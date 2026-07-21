@@ -1,32 +1,23 @@
 # customersfly.com
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+CustomersFly is a customer-retention system designed to help independent restaurants turn first-time guests into repeat customers.
 
-## Creating a project
+## Tech Stack
 
-If you're seeing this, you've probably already done this step. Congrats!
-
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-npx sv@0.16.3 create --template minimal --types ts --install npm ./
-```
+* **[SvelteKit](https://svelte.dev)** (Svelte 5, runes) - framework and routing
+* **[Tailwind CSS](https://tailwindcss.com)** (Tailwind v4) - styling
+* **[shadcn-svelte](https://www.shadcn-svelte.com)** - UI components
+* **[Better Auth](https://better-auth.com)** - authentication
+* **[Drizzle ORM](https://orm.drizzle.team)** - database queries and migrations
+* **[Neon](https://neon.com)** - serverless Postgres
+* **[Cloudflare Workers](https://www.cloudflare.com/products/workers)** - deployment
 
 ## Developing
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+Once you've installed dependencies with `npm install`, start a development server:
 
 ```sh
 npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
 ```
 
 ## Building
