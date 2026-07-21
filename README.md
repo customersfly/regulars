@@ -10,6 +10,7 @@ CustomersFly is a customer-retention system designed to help independent restaur
 * **[Better Auth](https://better-auth.com)** - authentication
 * **[Drizzle ORM](https://orm.drizzle.team)** - database queries and migrations
 * **[Neon](https://neon.com)** - serverless Postgres
+* **[Resend](https://resend.com)** - email delivery
 * **[Cloudflare Workers](https://www.cloudflare.com/products/workers)** - deployment
 
 ## Developing
