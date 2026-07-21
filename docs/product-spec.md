@@ -48,11 +48,13 @@ In simple terms, CustomersFly helps restaurants:
 
 ## Scope & Phasing
 
-**V1 — the core loop.** Signup, welcome offer, four-day reminder, in-restaurant redemption, next-day review request, owner dashboard, and admin dashboard. Email only, one location per restaurant.
+**Phase 1 — the public demo.** The first thing built is not a client system but the pitch: a homepage with a "Try the live demo" CTA leading to a self-guided walkthrough of the full loop for a fictional restaurant. The visitor signs up as a guest, receives the real welcome email, redeems their own offer playing the staff role, and sees the result land in a sample owner dashboard. Demo visitors who run a restaurant can opt in to be contacted, making the demo the sales-lead channel used to land the first clients — and building it forces the core guest-facing pages to exist before any real restaurant is onboarded.
 
-**Phase 2.** SMS messaging, birthday offers, win-back campaigns for inactive customers, one-off broadcasts (slow nights, new menu), automated Google-review tracking, and multi-location support. The v1 signup form already collects phone numbers and birthdays so these phases launch with data in place.
+**Phase 2 — the core loop.** Signup, welcome offer, four-day reminder, in-restaurant redemption, next-day review request, owner dashboard, and admin dashboard for real restaurant clients. Email only, one location per restaurant.
 
-See [functional-spec.md](functional-spec.md) for the full v1 behavior.
+**Phase 3.** SMS messaging, birthday offers, win-back campaigns for inactive customers, one-off broadcasts (slow nights, new menu), automated Google-review tracking, and multi-location support. The signup form already collects phone numbers and birthdays so these phases launch with data in place.
+
+See [functional-spec.md](functional-spec.md) for the full behavior and build order.
 
 ## Delivery Model
 
