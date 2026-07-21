@@ -11,7 +11,7 @@
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
-<ModeWatcher defaultTheme="light" />
+<ModeWatcher defaultMode="light" />
 
 <Toaster richColors />
 
