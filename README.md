@@ -12,6 +12,7 @@ CustomersFly is a customer-retention system designed to help independent restaur
 * **[Neon](https://neon.com)** - serverless Postgres
 * **[Resend](https://resend.com)** - email delivery
 * **[Cloudflare Workers](https://www.cloudflare.com/products/workers)** - deployment
+* **[Cloudflare R2](https://www.cloudflare.com/products/r2)** - object storage (restaurant logos and assets)
 
 ## Developing
 
