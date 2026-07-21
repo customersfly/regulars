@@ -8,6 +8,15 @@ CustomersFly is a customer-retention system designed to help independent restaur
 
 customersfly.com is a full-stack web app built with the tech stack as described in the README.md file.
 
+## Project Docs
+
+Product documentation lives in `docs/`:
+
+- `docs/product-spec.md` — product overview: the problem, vision, positioning, and delivery model.
+- `docs/functional-spec.md` — the required customer flow and system functionality: signup, offers, redemption, email automation, dashboards, user roles, and hard requirements.
+
+Read these before working on product features. Like this file, keep them up to date: if a change you make alters a flow, requirement, or behavior described there, update the relevant doc in the same commit.
+
 ## Agent Tooling
 
 - You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.
