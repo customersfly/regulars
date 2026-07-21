@@ -1,12 +1,14 @@
 # CustomersFly Functional Specification
 
-The required customer flow and system functionality for the first buildable version (v1). See [product-spec.md](product-spec.md) for the product overview and positioning.
+The required customer flow and system functionality, and the order to build it in. See [product-spec.md](product-spec.md) for the product overview and positioning.
 
-## Scope
+## Scope & Build Order
 
-V1 delivers the core retention loop, with all automated messaging sent via **email only** (Resend). Phone numbers are still collected so the list is SMS-ready, but no SMS is sent in v1. Each restaurant account represents exactly **one location** — multi-location brands are out of scope (they would be modeled as separate restaurant accounts for now).
+The system is built in three phases:
 
-Out-of-scope features are listed in [Phase 2](#phase-2-out-of-scope-for-v1).
+- **Phase 1 — public demo.** The homepage and the self-guided demo (§8): branded signup form, real welcome email via Resend, hosted offer page with QR, a login-free demo redemption page, and a seeded demo dashboard. This ships **before any real restaurant is onboarded** — it is the sales tool used to land the first clients, and it forces the core guest-facing pages to exist. Phase 1 needs no auth, no admin dashboard, and no scheduled email sequences (the demo previews those on-screen); it does need demo rate limiting and the data-purge job.
+- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the scheduled reminder and review-request sequence, the owner dashboard, and the admin dashboard. All automated messaging is **email only** (Resend). Phone numbers are collected so the list is SMS-ready, but no SMS is sent. Each restaurant account represents exactly **one location** — multi-location brands would be modeled as separate restaurant accounts for now.
+- **Phase 3 — later features.** Listed in [Phase 3](#phase-3-later).
 
 ## End-to-End Flow
 
@@ -46,7 +48,7 @@ Form fields:
 | --- | --- | --- |
 | First name | Yes | |
 | Email | Yes | Validated for format |
-| Phone number | No | Stored for future SMS; not used for messaging in v1 |
+| Phone number | No | Stored for future SMS; not used for messaging until SMS ships (Phase 3) |
 | Birthday | No | Month and day only — no year. Nudge copy: "so we can send you a birthday treat" |
 | Marketing consent | Yes | Checkbox, single opt-in (no confirmation email). Must be checked to join |
 
@@ -159,9 +161,9 @@ Estimated revenue   = Recorded revenue
 Net new Google reviews = Current reviews − Starting reviews
 ```
 
-The **average check** is configured per restaurant by the admin. Recorded and estimated revenue must be labeled distinctly so owners know which is measured and which is modeled. Google review totals are manually entered in v1.
+The **average check** is configured per restaurant by the admin. Recorded and estimated revenue must be labeled distinctly so owners know which is measured and which is modeled. Google review totals are manually entered until Phase 3.
 
-In addition to the dashboard, CustomersFly sends the owner a **monthly email summary** of the same numbers — prepared manually by CustomersFly in v1, automated later.
+In addition to the dashboard, CustomersFly sends the owner a **monthly email summary** of the same numbers — prepared manually by CustomersFly at first, automated in Phase 3.
 
 ## 7. CustomersFly Admin Dashboard
 
@@ -178,8 +180,29 @@ The CustomersFly administrator can:
 - View failed email sends / contact syncs and retry them
 - Export customer and performance data to CSV
 - Pause a restaurant's campaign — stops all automated emails; the signup page stays live and keeps recording signups
+- View and export demo sales leads (see §8)
 
 There is no self-serve restaurant signup: CustomersFly provisions every account, matching the managed-service delivery model.
+
+## 8. Public Demo (Phase 1)
+
+The public demo is **Phase 1 of the build** — it ships before any real restaurant exists and doubles as the sales tool for landing the first clients.
+
+The homepage carries a prominent CTA (e.g. **"Try the live demo"**) linking to a public, self-guided demo at `customersfly.com/demo`. The demo uses a fictional restaurant (working name: **Trattoria Sole** — placeholder branding, clearly not a real client) and walks the visitor through the entire loop in a few minutes, playing all three roles:
+
+1. **Guest — signup.** A short framing screen ("This is what your guests see"), then the real branded signup page for the demo restaurant. The form is identical to a real restaurant's, plus one extra optional checkbox: *"I run a restaurant — tell me about CustomersFly."*
+2. **Guest — welcome offer.** The confirmation page appears and the **real welcome email is sent** to the address the visitor entered — the inbox moment is the point of the demo. The flow also continues on-screen to the offer page (code + QR) so a slow inbox doesn't stall the walkthrough.
+3. **Staff — redemption.** A "now play the staff role" step opens the staff redemption page for the demo restaurant, which — unlike real restaurants — requires **no staff login** and is clearly labeled *Demo mode*. The visitor redeems their own code (scanning the QR with a second device also works) and optionally enters a check amount.
+4. **Owner — dashboard.** The final step shows the demo restaurant's dashboard, **seeded with realistic sample numbers**, with the visitor's own signup and redemption reflected on top of the seeded data.
+
+The reminder and review-request emails are **not** sent on their real multi-day schedule during the demo; instead the guided flow shows on-screen previews of them so the automation is visible without the wait.
+
+Demo guardrails:
+
+- Demo sends are **rate-limited** per IP address and per email address to protect the Resend quota.
+- The demo restaurant is flagged in the database and **excluded from all real reporting, metrics, and exports**.
+- Demo customers, offers, and redemptions are **purged automatically after 7 days** by a scheduled job.
+- Lead-capture opt-ins (name, email, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
 
 ## User Roles
 
@@ -204,9 +227,9 @@ Restaurant owners and staff must only see data belonging to their own restaurant
 - Error logging if Resend fails, with retry from the admin dashboard
 - Support multiple restaurants from the beginning; one location per restaurant
 
-## Phase 2 (out of scope for v1)
+## Phase 3 (later)
 
-Documented so v1 decisions don't paint us into a corner:
+Documented so earlier phases don't paint us into a corner:
 
 - **SMS messaging** (e.g. Twilio) with SMS consent and STOP handling — phone numbers are already collected
 - **Birthday offers** — birthday month/day is already collected
