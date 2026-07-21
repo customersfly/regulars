@@ -20,20 +20,20 @@ Give the restaurant a simple system for:
 ## Customer Experience
 
 1. **Sign-up** — A guest visits the restaurant and scans a QR code to join the restaurant's VIP or birthday club. They enter basic information such as their name, email address, phone number, and birthday.
-2. **Welcome offer** — After signing up, the guest receives a welcome message with a special offer (via email & text), such as a complimentary appetizer, dessert, or drink on their next visit.
+2. **Welcome offer** — After signing up, the guest receives a welcome message with a special offer via email (SMS is planned for a later phase), such as a complimentary appetizer, dessert, or drink on their next visit.
 3. **Return visit** — The offer gives the customer a reason to return. When the customer comes back, the restaurant records that the offer was redeemed so the same offer cannot be used repeatedly.
-4. **Ongoing engagement** — After the visit, the customer may receive a request to leave a Google review. Over time, the restaurant can also send birthday offers, slow-night promotions, new menu announcements, and offers designed to bring inactive customers back via other automation emails.
+4. **Ongoing engagement** — After the visit, the customer receives a request to leave a Google review. In later phases, the restaurant can also send birthday offers, slow-night promotions, new menu announcements, and offers designed to bring inactive customers back via other automation emails.
 
 ## Owner Dashboard
 
-The restaurant owner receives a simple dashboard or report showing results such as:
+The restaurant owner logs in to a simple dashboard — and receives a monthly email summary — showing results such as:
 
 - New VIP members
 - Offers sent and redeemed
 - Returning customers
 - Reviews generated
 - Campaign performance
-- Estimated revenue influenced
+- Revenue influenced: check amounts recorded at redemption, plus an estimate for redemptions where no amount was recorded
 
 ## Positioning
 
@@ -45,6 +45,14 @@ In simple terms, CustomersFly helps restaurants:
 - Give customers a reason to come back
 - Track when they return
 - Continue building the relationship
+
+## Scope & Phasing
+
+**V1 — the core loop.** Signup, welcome offer, four-day reminder, in-restaurant redemption, next-day review request, owner dashboard, and admin dashboard. Email only, one location per restaurant.
+
+**Phase 2.** SMS messaging, birthday offers, win-back campaigns for inactive customers, one-off broadcasts (slow nights, new menu), automated Google-review tracking, and multi-location support. The v1 signup form already collects phone numbers and birthdays so these phases launch with data in place.
+
+See [functional-spec.md](functional-spec.md) for the full v1 behavior.
 
 ## Delivery Model
 
