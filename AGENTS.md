@@ -8,6 +8,16 @@ CustomersFly is a customer-retention system designed to help independent restaur
 
 customersfly.com is a full-stack web app built with the tech stack as described in the README.md file.
 
+## Agent Tooling
+
+- You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.
+- You have access to the **shadcn-svelte skills** — use them when adding or working with UI components.
+- If either isn't available in your environment, prompt the user to install them before falling back to memory.
+
+## Use Current Docs
+
+Several parts of this stack evolve quickly and training data is often stale — when unsure about an API, check the official docs instead of guessing.
+
 ## Git Commits & Branches
 
 - Do **not** add the coding agent as a co-author on commits — no `Co-Authored-By` trailers, "Generated with" lines, or similar AI attribution in commit messages.
