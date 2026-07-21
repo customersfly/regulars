@@ -3,6 +3,8 @@
   import favicon from '$lib/assets/favicon.svg';
   import { ModeWatcher } from 'mode-watcher';
   import { Toaster } from '$lib/components/ui/sonner';
+  import Header from '$lib/components/header.svelte';
+  import Footer from '$lib/components/footer.svelte';
 
   let { children } = $props();
 </script>
@@ -13,4 +15,12 @@
 
 <Toaster richColors />
 
-{@render children()}
+<div class="flex min-h-svh flex-col">
+  <Header />
+
+  <main class="flex flex-1 flex-col">
+    {@render children()}
+  </main>
+
+  <Footer />
+</div>
