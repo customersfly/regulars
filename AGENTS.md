@@ -1,0 +1,21 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository.
+
+## Project Overview
+
+CustomersFly is a customer-retention system designed to help independent restaurants turn first-time guests into repeat customers.
+
+customersfly.com is a full-stack web app built with the tech stack as described in the README.md file.
+
+## Git Commits & Branches
+
+- Do **not** add the coding agent as a co-author on commits — no `Co-Authored-By` trailers, "Generated with" lines, or similar AI attribution in commit messages.
+- No AI attribution in branch names either — don't prefix branches with `claude/`, `ai/`, `agent/`, or similar. Name branches after the change, e.g. `feat/user-settings` or `fix/session-expiry`.
+- The same applies to PR titles and descriptions: describe the change, not the tool that made it.
+- Write concise, conventional commit messages describing the change itself.
+- Any non-trivial change — features, refactors, anything spanning multiple files or commits — goes on a feature branch with a PR; never push directly to `main`. Only trivial fixes may go to `main`, and only if explicitly asked.
+
+## Keeping This File Updated
+
+Treat AGENTS.md as living documentation. If a change you make invalidates anything here — new commands or scripts, moved directories, changed conventions, added dependencies or bindings, new env vars — update this file in the same commit. If you notice something in this file that no longer matches reality, fix it rather than working around it.
