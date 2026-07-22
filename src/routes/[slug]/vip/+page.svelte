@@ -7,6 +7,7 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import * as Field from '$lib/components/ui/field';
+	import * as NativeSelect from '$lib/components/ui/native-select';
 	import * as Alert from '$lib/components/ui/alert';
 	import * as Card from '$lib/components/ui/card';
 	import UtensilsIcon from '@lucide/svelte/icons/utensils';
@@ -22,10 +23,6 @@
 		'July', 'August', 'September', 'October', 'November', 'December'
 	];
 	const days = Array.from({ length: 31 }, (_, i) => i + 1);
-
-	// Native selects: best mobile pickers, no JS needed for form submission
-	const selectClass =
-		'dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border bg-transparent px-2.5 py-1 text-base transition-colors outline-none focus-visible:ring-3 md:text-sm';
 
 	let submitting = $state(false);
 	let succeeded = $derived(form && 'status' in form ? form : null);
@@ -154,28 +151,26 @@
 							<Field.Field>
 								<Field.FieldLabel for="birthdayMonth">Birthday <span class="font-normal text-muted-foreground">(optional)</span></Field.FieldLabel>
 								<div class="grid grid-cols-2 gap-2">
-									<select
+									<NativeSelect.Root
 										id="birthdayMonth"
 										name="birthdayMonth"
-										class={selectClass}
 										value={form?.values?.birthdayMonth ?? ''}
 									>
-										<option value="">Month</option>
+										<NativeSelect.Option value="">Month</NativeSelect.Option>
 										{#each months as month, i (month)}
-											<option value={i + 1}>{month}</option>
+											<NativeSelect.Option value={i + 1}>{month}</NativeSelect.Option>
 										{/each}
-									</select>
-									<select
+									</NativeSelect.Root>
+									<NativeSelect.Root
 										name="birthdayDay"
 										aria-label="Birthday day"
-										class={selectClass}
 										value={form?.values?.birthdayDay ?? ''}
 									>
-										<option value="">Day</option>
+										<NativeSelect.Option value="">Day</NativeSelect.Option>
 										{#each days as day (day)}
-											<option value={day}>{day}</option>
+											<NativeSelect.Option value={day}>{day}</NativeSelect.Option>
 										{/each}
-									</select>
+									</NativeSelect.Root>
 								</div>
 								<Field.FieldDescription>So we can send you a birthday treat.</Field.FieldDescription>
 							</Field.Field>
