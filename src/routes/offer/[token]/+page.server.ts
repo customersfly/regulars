@@ -34,6 +34,9 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		firstName: row.customer.firstName,
 		restaurantName: row.restaurant.name,
 		isDemo: row.restaurant.isDemo,
-		qrSvg: renderSVG(redeemUrl, { blackColor: 'currentColor', whiteColor: 'transparent' })
+		// Pinned dark-on-white (not currentColor) so the code stays scannable in
+		// dark mode — an inverted QR is rejected by many scanners. The white
+		// backing gives the required quiet zone regardless of the card theme.
+		qrSvg: renderSVG(redeemUrl, { blackColor: '#0c0a09', whiteColor: '#ffffff' })
 	};
 };

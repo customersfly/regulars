@@ -57,7 +57,7 @@
 				{/if}
 
 				<div
-					class="mx-auto w-44 rounded-2xl border border-dashed border-primary-ink/35 bg-primary/10 p-4 text-foreground [&_svg]:size-full"
+					class="mx-auto w-44 rounded-2xl border border-dashed border-primary-ink/35 bg-white p-4 [&_svg]:size-full"
 					class:opacity-40={data.status !== 'active'}
 				>
 					<!-- Safe: SVG generated server-side by uqr from our own redeem URL, never user input -->

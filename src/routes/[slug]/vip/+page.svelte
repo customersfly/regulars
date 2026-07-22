@@ -165,25 +165,31 @@
 							</Field.Field>
 							<Field.Field>
 								<Field.FieldLabel for="birthdayMonth">Birthday <span class="font-normal text-muted-foreground">(optional)</span></Field.FieldLabel>
+								<!-- Full-width (wrapper defaults to w-fit) and 16px on mobile so
+								     iOS Safari doesn't zoom on focus, matching the Input. Option
+								     values are strings so a restored form value (also a string)
+								     re-selects correctly after a failed submit. -->
 								<div class="grid grid-cols-2 gap-2">
 									<NativeSelect.Root
 										id="birthdayMonth"
 										name="birthdayMonth"
+										class="w-full [&>select]:text-base md:[&>select]:text-sm"
 										value={form?.values?.birthdayMonth ?? ''}
 									>
 										<NativeSelect.Option value="">Month</NativeSelect.Option>
 										{#each months as month, i (month)}
-											<NativeSelect.Option value={i + 1}>{month}</NativeSelect.Option>
+											<NativeSelect.Option value={String(i + 1)}>{month}</NativeSelect.Option>
 										{/each}
 									</NativeSelect.Root>
 									<NativeSelect.Root
 										name="birthdayDay"
 										aria-label="Birthday day"
+										class="w-full [&>select]:text-base md:[&>select]:text-sm"
 										value={form?.values?.birthdayDay ?? ''}
 									>
 										<NativeSelect.Option value="">Day</NativeSelect.Option>
 										{#each days as day (day)}
-											<NativeSelect.Option value={day}>{day}</NativeSelect.Option>
+											<NativeSelect.Option value={String(day)}>{day}</NativeSelect.Option>
 										{/each}
 									</NativeSelect.Root>
 								</div>
