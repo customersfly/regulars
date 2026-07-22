@@ -12,9 +12,12 @@ export const DEMO_OFFER_COOKIE = 'cf_demo_offer';
 // restaurant creation must reject these.
 export const RESERVED_SLUGS = ['demo', 'offer', 'redeem', 'login', 'account'] as const;
 
-// How long demo customers/offers live before the opportunistic purge.
-// Keep restaurant offerExpiryDays in sync so offers never outlive their data.
-export const DEMO_PURGE_DAYS = 7;
+// Demo offer validity. End-of-day expiry can push an offer up to ~24h past
+// createdAt + DEMO_OFFER_DAYS, so the purge (and cookie) run one day later to
+// avoid deleting an offer before its stated expiry.
+export const DEMO_OFFER_DAYS = 7;
+const DEMO_PURGE_DAYS = DEMO_OFFER_DAYS + 1;
+export const DEMO_COOKIE_MAX_AGE = DEMO_PURGE_DAYS * 86_400;
 
 const DEMO_RESTAURANT = {
 	name: 'Trattoria Sole',
@@ -22,8 +25,10 @@ const DEMO_RESTAURANT = {
 	// Matches the landing-page vignette: Trattoria Sole, SOL-XXXXXX, free tiramisù
 	codePrefix: 'SOL',
 	offerDescription: 'A free tiramisù on your next visit',
-	offerExpiryDays: DEMO_PURGE_DAYS,
+	offerExpiryDays: DEMO_OFFER_DAYS,
 	avgCheckCents: 6200,
+	// Fictional restaurant; Eastern is a plausible US default.
+	timezone: 'America/New_York',
 	isDemo: true
 };
 

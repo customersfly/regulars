@@ -73,7 +73,7 @@ Every new signup receives exactly one single-use offer.
 - **Code format:** `<PREFIX>-<CODE>`, e.g. `FIO-7X42P9`. The prefix is set per restaurant; the code is 6 characters from a charset that excludes ambiguous characters (`0/O`, `1/I`).
 - **Hosted offer page:** the welcome email links to an unguessable offer URL showing the restaurant branding, offer description, the code, a QR code, the expiration date, and current status (active / redeemed / expired).
 - **Offer QR:** encodes the staff redemption URL with the code pre-filled (see §3).
-- **Expiration:** default **30 days** from issue; configurable per restaurant by the admin.
+- **Expiration:** default **30 days** from issue; configurable per restaurant by the admin. An offer expires at the **end of that day in the restaurant's timezone** (a per-restaurant IANA timezone field), and every displayed expiration date is rendered in that zone so the email, offer page, and redemption page always agree.
 
 The system records for each offer:
 
@@ -169,7 +169,7 @@ In addition to the dashboard, CustomersFly sends the owner a **monthly email sum
 
 The CustomersFly administrator can:
 
-- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period
+- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period, timezone (IANA name; determines when offers expire and how their dates read)
 - Invite the restaurant owner by email
 - Create and rotate the restaurant's shared staff credential
 - Create or change the VIP offer
@@ -201,7 +201,7 @@ Demo guardrails:
 
 - Demo sends are **rate-limited** per IP address and per email address to protect the Resend quota.
 - The demo restaurant is flagged in the database and **excluded from all real reporting, metrics, and exports**.
-- Demo customers, offers, and redemptions are **purged automatically after 7 days**. In Phase 1 the purge runs opportunistically during demo requests (no cron infrastructure yet); Phase 2's scheduled job takes this over alongside the email sequence.
+- Demo customers, offers, and redemptions are **purged automatically about a week after signup** — one day past the offer's own expiry, so a live offer is never deleted before the date it promises. In Phase 1 the purge runs opportunistically during demo requests (no cron infrastructure yet); Phase 2's scheduled job takes this over alongside the email sequence.
 - Demo signups are **not synced to Resend contacts** — they'd pollute the audience and couldn't be purged. Contact sync (§1) applies to real restaurants only.
 - Lead-capture opt-ins (name, email, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
 

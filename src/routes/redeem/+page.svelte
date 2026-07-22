@@ -25,12 +25,6 @@
 	let redeemFailed = $derived(!!formMessage && !(form && 'redeemed' in form && form.redeemed));
 	let failedStatus = $derived(form && 'failedStatus' in form ? form.failedStatus : null);
 
-	const dateFmt = new Intl.DateTimeFormat('en-US', {
-		month: 'long',
-		day: 'numeric',
-		year: 'numeric'
-	});
-
 	const submitFn = () => {
 		submitting = true;
 		return async ({ update }: { update: () => Promise<void> }) => {
@@ -176,7 +170,7 @@
 				<Card.Content class="flex flex-col items-center gap-4">
 					<p class="font-mono text-xl font-bold tracking-[0.15em]">{data.code}</p>
 					<p class="text-sm text-muted-foreground">
-						Valid until {dateFmt.format(data.lookup.expiresAt)} &middot; one-time use
+						Valid until {data.lookup.expiresLabel} &middot; one-time use
 					</p>
 					<form method="post" action="?/redeem" use:enhance={submitFn} class="w-full">
 						<input type="hidden" name="code" value={data.code} />
@@ -214,8 +208,8 @@
 							<CircleAlertIcon />
 							<Alert.Title>Already redeemed</Alert.Title>
 							<Alert.Description>
-								This offer was used{data.lookup.redeemedAt
-									? ` on ${dateFmt.format(data.lookup.redeemedAt)}`
+								This offer was used{data.lookup.redeemedLabel
+									? ` on ${data.lookup.redeemedLabel}`
 									: ''}. Each offer works exactly once.
 							</Alert.Description>
 						</Alert.Root>
@@ -228,7 +222,7 @@
 							<CircleAlertIcon />
 							<Alert.Title>Expired</Alert.Title>
 							<Alert.Description>
-								This offer expired on {dateFmt.format(data.lookup.expiresAt)}.
+								This offer expired on {data.lookup.expiresLabel}.
 							</Alert.Description>
 						</Alert.Root>
 					{/if}

@@ -12,6 +12,11 @@ import {
 
 const uuid = () => crypto.randomUUID();
 
+// Store instants as timestamptz so they round-trip exactly regardless of the
+// process's local zone. Plain `timestamp` (without tz) is parsed in local time
+// on read, which shifts the instant by the server's offset (finding #5).
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
 export const restaurant = pgTable('restaurant', {
 	id: text('id').primaryKey().$defaultFn(uuid),
 	name: text('name').notNull(),
@@ -21,9 +26,12 @@ export const restaurant = pgTable('restaurant', {
 	offerDescription: text('offer_description').notNull(),
 	offerExpiryDays: integer('offer_expiry_days').notNull().default(30),
 	avgCheckCents: integer('avg_check_cents').notNull().default(0),
+	// IANA timezone; offers expire at end of day here and every offer date is
+	// rendered in it (Phase 2 admin sets this per restaurant).
+	timezone: text('timezone').notNull().default('UTC'),
 	// Every reporting/export/metrics query must exclude isDemo restaurants
 	isDemo: boolean('is_demo').notNull().default(false),
-	createdAt: timestamp('created_at').defaultNow().notNull()
+	createdAt: ts('created_at').defaultNow().notNull()
 });
 
 export const customer = pgTable(
@@ -39,9 +47,9 @@ export const customer = pgTable(
 		phone: text('phone'),
 		birthdayMonth: integer('birthday_month'),
 		birthdayDay: integer('birthday_day'),
-		consentAt: timestamp('consent_at').notNull(),
-		createdAt: timestamp('created_at').defaultNow().notNull(),
-		updatedAt: timestamp('updated_at')
+		consentAt: ts('consent_at').notNull(),
+		createdAt: ts('created_at').defaultNow().notNull(),
+		updatedAt: ts('updated_at')
 			.defaultNow()
 			.$onUpdate(() => new Date())
 			.notNull()
@@ -75,12 +83,12 @@ export const offer = pgTable(
 		code: text('code').notNull().unique(),
 		// Snapshot of the restaurant's offer description at issue time
 		description: text('description').notNull(),
-		issuedAt: timestamp('issued_at').defaultNow().notNull(),
-		expiresAt: timestamp('expires_at').notNull(),
-		welcomeSentAt: timestamp('welcome_sent_at'),
+		issuedAt: ts('issued_at').defaultNow().notNull(),
+		expiresAt: ts('expires_at').notNull(),
+		welcomeSentAt: ts('welcome_sent_at'),
 		// null = not yet redeemed; one-time redemption is enforced by a
 		// conditional UPDATE ... WHERE redeemed_at IS NULL
-		redeemedAt: timestamp('redeemed_at'),
+		redeemedAt: ts('redeemed_at'),
 		checkAmountCents: integer('check_amount_cents')
 	},
 	(table) => [
@@ -101,15 +109,15 @@ export const demoLead = pgTable('demo_lead', {
 	id: text('id').primaryKey().$defaultFn(uuid),
 	name: text('name').notNull(),
 	email: text('email').notNull(),
-	createdAt: timestamp('created_at').defaultNow().notNull(),
+	createdAt: ts('created_at').defaultNow().notNull(),
 	// Set once the notification email to CustomersFly succeeds
-	notifiedAt: timestamp('notified_at')
+	notifiedAt: ts('notified_at')
 });
 
 // Fixed-window rate limiting; key is namespaced, e.g. "send:demo:ip:1.2.3.4"
 export const rateLimit = pgTable('rate_limit', {
 	key: text('key').primaryKey(),
-	windowStart: timestamp('window_start').notNull(),
+	windowStart: ts('window_start').notNull(),
 	count: integer('count').notNull()
 });
 
