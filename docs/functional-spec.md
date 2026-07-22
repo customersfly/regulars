@@ -201,7 +201,8 @@ Demo guardrails:
 
 - Demo sends are **rate-limited** per IP address and per email address to protect the Resend quota.
 - The demo restaurant is flagged in the database and **excluded from all real reporting, metrics, and exports**.
-- Demo customers, offers, and redemptions are **purged automatically after 7 days** by a scheduled job.
+- Demo customers, offers, and redemptions are **purged automatically after 7 days**. In Phase 1 the purge runs opportunistically during demo requests (no cron infrastructure yet); Phase 2's scheduled job takes this over alongside the email sequence.
+- Demo signups are **not synced to Resend contacts** — they'd pollute the audience and couldn't be purged. Contact sync (§1) applies to real restaurants only.
 - Lead-capture opt-ins (name, email, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
 
 ## User Roles
