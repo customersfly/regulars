@@ -1,7 +1,6 @@
 <script lang="ts">
   import * as NavigationMenu from '$lib/components/ui/navigation-menu';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-  import * as Popover from '$lib/components/ui/popover';
   import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import * as Avatar from '$lib/components/ui/avatar';
   import * as Item from '$lib/components/ui/item';
@@ -20,6 +19,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Logo from '$lib/assets/logo.svelte';
+  import { fade } from 'svelte/transition';
 
   const navLinks = [
     { title: 'How it works', href: '/#how-it-works' },
@@ -39,6 +39,15 @@
 
   const initial = (name: string) => name.charAt(0).toUpperCase();
 
+  // Lock page scroll while the full-screen mobile menu is open.
+  $effect(() => {
+    if (!mobileMenuOpen) return;
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = '';
+    };
+  });
+
   async function signOut() {
     signOutDialogOpen = false;
     mobileMenuOpen = false;
@@ -51,16 +60,14 @@
   }
 </script>
 
-<svelte:window bind:scrollY />
+<svelte:window
+  bind:scrollY
+  onkeydown={(e) => {
+    if (e.key === 'Escape') mobileMenuOpen = false;
+  }}
+/>
 
-<!-- pointer-events-auto while the menu is open: the scroll lock sets pointer-events:none
-     on <body>, but the bar floats above the full-screen panel and must stay tappable -->
-<header
-  class={[
-    'fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-4',
-    mobileMenuOpen && 'pointer-events-auto'
-  ]}
->
+<header class="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-4">
   <div
     class={[
       'mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-2xl border px-3 pl-4 transition-all duration-300',
@@ -173,36 +180,46 @@
         {/if}
       </div>
 
-      <Popover.Root bind:open={mobileMenuOpen}>
-        <Popover.Trigger class={['lg:hidden', buttonVariants({ variant: 'ghost', size: 'icon' })]}>
-          <div class="flex h-8 flex-row items-center">
-            <div class="relative size-4">
-              <span
-                class={[
-                  'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
-                  mobileMenuOpen ? 'top-[0.4rem] -rotate-45' : 'top-1'
-                ]}
-              ></span>
-              <span
-                class={[
-                  'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
-                  mobileMenuOpen ? 'top-[0.4rem] rotate-45' : 'top-2.5'
-                ]}
-              ></span>
-            </div>
-            <span class="sr-only">Toggle Menu</span>
+      <Button
+        variant="ghost"
+        size="icon"
+        class="lg:hidden"
+        aria-expanded={mobileMenuOpen}
+        aria-controls="mobile-menu"
+        onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+      >
+        <div class="flex h-8 flex-row items-center">
+          <div class="relative size-4">
+            <span
+              class={[
+                'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
+                mobileMenuOpen ? 'top-[0.4rem] -rotate-45' : 'top-1'
+              ]}
+            ></span>
+            <span
+              class={[
+                'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
+                mobileMenuOpen ? 'top-[0.4rem] rotate-45' : 'top-2.5'
+              ]}
+            ></span>
           </div>
-        </Popover.Trigger>
-        <!-- .mobile-menu-panel: layout.css pins the floating wrapper to cover the whole
-             viewport, below the header (z-50) so the bar stays in place on top of it -->
-        <Popover.Content
-          class="mobile-menu-panel no-scrollbar h-svh w-svw overflow-y-auto rounded-none border-none ring-0 bg-background/90 p-0 shadow-none backdrop-blur-xl"
-          align="start"
-          side="bottom"
-          preventScroll
-        >
-          <!-- top padding clears the header bar (12px offset + 56px pill) floating above -->
-          <div class="flex min-h-full flex-col gap-8 overflow-auto px-6 pb-6 pt-21">
+          <span class="sr-only">Toggle Menu</span>
+        </div>
+      </Button>
+    </div>
+  </div>
+</header>
+
+<!-- Full-screen mobile menu: sits at z-40 behind the z-50 header bar, which stays put
+     on top; the pill goes transparent while open so this surface shows through.
+     Top padding clears the bar (12px offset + 56px pill). -->
+{#if mobileMenuOpen}
+  <div
+    id="mobile-menu"
+    class="fixed inset-0 z-40 overflow-y-auto bg-background/90 backdrop-blur-xl lg:hidden"
+    transition:fade={{ duration: 150 }}
+  >
+    <div class="flex min-h-svh flex-col gap-8 px-6 pb-6 pt-21">
             <div class="flex flex-col gap-1">
               {#each navLinks as { title, href }, i (href)}
                 <a
@@ -313,12 +330,9 @@
                 </ToggleGroup.Item>
               </ToggleGroup.Root>
             </div>
-          </div>
-        </Popover.Content>
-      </Popover.Root>
     </div>
   </div>
-</header>
+{/if}
 
 <AlertDialog.Root bind:open={signOutDialogOpen}>
   <AlertDialog.Content>
