@@ -49,14 +49,16 @@ function uniqueViolationConstraint(e: unknown): string | null {
 // so it can run on any signup path without blocking or duplicating.
 async function captureDemoLead(firstName: string, email: string): Promise<void> {
 	try {
-		const [existingLead] = await db
-			.select({ id: demoLead.id })
-			.from(demoLead)
-			.where(eq(demoLead.email, email))
-			.limit(1);
-		if (existingLead) return;
+		// Atomic insert-or-skip on the demo_lead.email unique index: race-safe, so
+		// concurrent submits can't create a duplicate row or fire a second
+		// notification. No row returned means it was already captured — skip.
+		const [row] = await db
+			.insert(demoLead)
+			.values({ name: firstName, email })
+			.onConflictDoNothing({ target: demoLead.email })
+			.returning();
+		if (!row) return;
 
-		const [row] = await db.insert(demoLead).values({ name: firstName, email }).returning();
 		if (env.LEAD_NOTIFY_EMAIL) {
 			const notified = await sendEmail(
 				env.LEAD_NOTIFY_EMAIL,
