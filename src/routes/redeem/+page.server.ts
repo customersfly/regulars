@@ -3,6 +3,7 @@ import { and, eq, gt, isNull } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { customer, offer, restaurant } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
+import { formatOfferDate } from '$lib/server/time';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 // The redeem page is login-free in demo mode, so throttle its writes per IP to
@@ -50,6 +51,7 @@ export const load: PageServerLoad = async ({ url }) => {
 	if (!row) return { code, lookup: { status: 'not-found' as const } };
 	assertDemo(row);
 
+	const tz = row.restaurant.timezone;
 	return {
 		code,
 		lookup: {
@@ -57,8 +59,9 @@ export const load: PageServerLoad = async ({ url }) => {
 			firstName: row.customer.firstName,
 			description: row.offer.description,
 			restaurantName: row.restaurant.name,
-			expiresAt: row.offer.expiresAt,
-			redeemedAt: row.offer.redeemedAt,
+			// Formatted in the restaurant's zone so the date is consistent everywhere.
+			expiresLabel: formatOfferDate(row.offer.expiresAt, tz),
+			redeemedLabel: row.offer.redeemedAt ? formatOfferDate(row.offer.redeemedAt, tz) : null,
 			checkAmountCents: row.offer.checkAmountCents
 		}
 	};

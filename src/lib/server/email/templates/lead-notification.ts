@@ -1,5 +1,6 @@
 import type { EmailMessage } from '../resend';
-import { emailShell, escapeHtml, formatDate } from './layout';
+import { formatOfferDate } from '../../time';
+import { emailShell, escapeHtml } from './layout';
 
 export interface LeadNotificationData {
 	name: string;
@@ -20,14 +21,14 @@ export function leadNotificationEmail(data: LeadNotificationData): EmailMessage 
 <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:15px;line-height:1.8;">
 <tr><td style="color:#78716c;padding-right:16px;">Name</td><td style="font-weight:600;">${escapeHtml(data.name)}</td></tr>
 <tr><td style="color:#78716c;padding-right:16px;">Email</td><td style="font-weight:600;"><a href="mailto:${escapeHtml(data.email)}" style="color:#1c1917;">${escapeHtml(data.email)}</a></td></tr>
-<tr><td style="color:#78716c;padding-right:16px;">Signed up</td><td>${formatDate(data.createdAt)}</td></tr>
+<tr><td style="color:#78716c;padding-right:16px;">Signed up</td><td>${formatOfferDate(data.createdAt, 'UTC')}</td></tr>
 </table>`
 	});
 	const text = `New sales lead from the demo.
 
 Name: ${data.name}
 Email: ${data.email}
-Signed up: ${formatDate(data.createdAt)}
+Signed up: ${formatOfferDate(data.createdAt, 'UTC')}
 
 They checked "I run a restaurant — tell me about CustomersFly."`;
 	return { subject, html, text };

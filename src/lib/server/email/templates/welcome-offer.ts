@@ -1,5 +1,6 @@
 import type { EmailMessage } from '../resend';
-import { button, codeBlock, emailShell, escapeHtml, formatDate } from './layout';
+import { formatOfferDate } from '../../time';
+import { button, codeBlock, emailShell, escapeHtml } from './layout';
 
 export interface OfferEmailData {
 	restaurantName: string;
@@ -8,11 +9,12 @@ export interface OfferEmailData {
 	code: string;
 	offerUrl: string;
 	expiresAt: Date;
+	timeZone: string;
 }
 
 export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
 	const subject = `Welcome to ${data.restaurantName} — your gift is inside`;
-	const expires = formatDate(data.expiresAt);
+	const expires = formatOfferDate(data.expiresAt, data.timeZone);
 	const html = emailShell({
 		brandName: data.restaurantName,
 		preheader: `${data.offerDescription} — valid until ${expires}`,

@@ -1,12 +1,13 @@
 import type { EmailMessage } from '../resend';
-import { button, codeBlock, emailShell, escapeHtml, formatDate } from './layout';
+import { formatOfferDate } from '../../time';
+import { button, codeBlock, emailShell, escapeHtml } from './layout';
 import type { OfferEmailData } from './welcome-offer';
 
 // Sent 4 days after signup if the welcome offer is still unredeemed.
 // In the demo this is only previewed on-screen, never actually sent.
 export function reminderEmail(data: OfferEmailData): EmailMessage {
 	const subject = `Your ${data.restaurantName} gift is still waiting`;
-	const expires = formatDate(data.expiresAt);
+	const expires = formatOfferDate(data.expiresAt, data.timeZone);
 	const html = emailShell({
 		brandName: data.restaurantName,
 		preheader: `Don't forget: ${data.offerDescription}`,

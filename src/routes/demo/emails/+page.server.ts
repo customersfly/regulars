@@ -4,6 +4,7 @@ import { customer, offer } from '$lib/server/db/schema';
 import { DEMO_OFFER_COOKIE, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
+import { offerExpiresAt } from '$lib/server/time';
 import type { PageServerLoad } from './$types';
 
 // These automated emails are never actually sent by the demo — the previews
@@ -30,7 +31,9 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 		offerDescription: visitor?.offer.description ?? rest.offerDescription,
 		code: visitor?.offer.code ?? 'SOL-7X42P9',
 		offerUrl: visitor ? `${url.origin}/offer/${visitor.offer.token}` : `${url.origin}/demo`,
-		expiresAt: visitor?.offer.expiresAt ?? new Date(Date.now() + rest.offerExpiryDays * 86_400_000)
+		expiresAt:
+			visitor?.offer.expiresAt ?? offerExpiresAt(new Date(), rest.offerExpiryDays, rest.timezone),
+		timeZone: rest.timezone
 	};
 
 	const reminder = reminderEmail(offerData);

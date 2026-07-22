@@ -5,6 +5,7 @@ import { db } from '$lib/server/db';
 import { customer, demoLead, offer, restaurant } from '$lib/server/db/schema';
 import { generateOfferCode, generateOfferToken } from '$lib/server/codes';
 import {
+	DEMO_COOKIE_MAX_AGE,
 	DEMO_OFFER_COOKIE,
 	DEMO_SLUG,
 	ensureDemoRestaurant,
@@ -15,10 +16,10 @@ import { sendEmail } from '$lib/server/email/resend';
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
 import { consumeRateLimit } from '$lib/server/rate-limit';
+import { offerExpiresAt } from '$lib/server/time';
 import type { Actions, PageServerLoad } from './$types';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DAY_MS = 86_400_000;
 // Max day per month with no year, so Feb allows 29 (mirrors the DB CHECK).
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -234,7 +235,9 @@ export const actions: Actions = {
 						customerId: cust!.id,
 						code: generateOfferCode(rest.codePrefix),
 						description: rest.offerDescription,
-						expiresAt: new Date(Date.now() + rest.offerExpiryDays * DAY_MS)
+						// End of day in the restaurant's zone, so the displayed date
+						// is honest and the email/offer page agree (finding #5).
+						expiresAt: offerExpiresAt(new Date(), rest.offerExpiryDays, rest.timezone)
 					})
 					.returning();
 			} catch (e) {
@@ -275,7 +278,8 @@ export const actions: Actions = {
 				offerDescription: activeOffer.description,
 				code: activeOffer.code,
 				offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
-				expiresAt: activeOffer.expiresAt
+				expiresAt: activeOffer.expiresAt,
+				timeZone: rest.timezone
 			})
 		);
 		if (sent.ok && !activeOffer.welcomeSentAt) {
@@ -295,7 +299,7 @@ export const actions: Actions = {
 				path: '/',
 				httpOnly: true,
 				sameSite: 'lax',
-				maxAge: 7 * 86_400
+				maxAge: DEMO_COOKIE_MAX_AGE
 			});
 		}
 

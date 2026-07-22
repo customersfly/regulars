@@ -10,12 +10,6 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
-
-	const dateFmt = new Intl.DateTimeFormat('en-US', {
-		month: 'long',
-		day: 'numeric',
-		year: 'numeric'
-	});
 </script>
 
 <Seo title="Your {data.restaurantName} offer" description="Your welcome gift from {data.restaurantName}." />
@@ -50,7 +44,7 @@
 					<Badge variant="secondary" class="rounded-full">Active</Badge>
 				{:else if data.status === 'redeemed'}
 					<Badge variant="outline" class="rounded-full">
-						Redeemed{data.redeemedAt ? ` on ${dateFmt.format(data.redeemedAt)}` : ''}
+						Redeemed{data.redeemedLabel ? ` on ${data.redeemedLabel}` : ''}
 					</Badge>
 				{:else}
 					<Badge variant="destructive" class="rounded-full">Expired</Badge>
@@ -67,7 +61,7 @@
 				<div>
 					<p class="font-mono text-2xl font-bold tracking-[0.15em]">{data.code}</p>
 					<p class="mt-1 text-sm text-muted-foreground">
-						Valid until {dateFmt.format(data.expiresAt)} &middot; one-time use
+						Valid until {data.expiresLabel} &middot; one-time use
 					</p>
 				</div>
 
@@ -102,7 +96,7 @@
 					{/if}
 				{:else}
 					<p class="text-sm text-muted-foreground">
-						This offer expired on {dateFmt.format(data.expiresAt)}.
+						This offer expired on {data.expiresLabel}.
 					</p>
 				{/if}
 			</Card.Content>

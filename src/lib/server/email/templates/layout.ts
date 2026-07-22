@@ -11,14 +11,6 @@ export function escapeHtml(value: string): string {
 		.replaceAll("'", '&#39;');
 }
 
-export function formatDate(date: Date): string {
-	return new Intl.DateTimeFormat('en-US', {
-		month: 'long',
-		day: 'numeric',
-		year: 'numeric'
-	}).format(date);
-}
-
 export function button(href: string, label: string): string {
 	return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto;"><tr><td style="border-radius:9999px;background:#1c1917;">
 <a href="${escapeHtml(href)}" style="display:inline-block;padding:13px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:9999px;">${escapeHtml(label)}</a>

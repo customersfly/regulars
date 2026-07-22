@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { renderSVG } from 'uqr';
 import { db } from '$lib/server/db';
 import { customer, offer, restaurant } from '$lib/server/db/schema';
+import { formatOfferDate } from '$lib/server/time';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url }) => {
@@ -25,12 +26,15 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	// The QR encodes the staff redemption URL with the code pre-filled.
 	const redeemUrl = `${url.origin}/redeem?code=${row.offer.code}`;
 
+	const tz = row.restaurant.timezone;
 	return {
 		status,
 		code: row.offer.code,
 		description: row.offer.description,
-		expiresAt: row.offer.expiresAt,
-		redeemedAt: row.offer.redeemedAt,
+		// Pre-formatted in the restaurant's zone (not the viewer's) so the date
+		// matches the email and doesn't flip on hydration.
+		expiresLabel: formatOfferDate(row.offer.expiresAt, tz),
+		redeemedLabel: row.offer.redeemedAt ? formatOfferDate(row.offer.redeemedAt, tz) : null,
 		firstName: row.customer.firstName,
 		restaurantName: row.restaurant.name,
 		isDemo: row.restaurant.isDemo,
