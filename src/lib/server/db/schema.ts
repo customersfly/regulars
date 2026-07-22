@@ -110,14 +110,22 @@ export const offer = pgTable(
 
 // Demo sales leads ("I run a restaurant" opt-ins). Kept separate from demo
 // customer data and never purged.
-export const demoLead = pgTable('demo_lead', {
-	id: text('id').primaryKey().$defaultFn(uuid),
-	name: text('name').notNull(),
-	email: text('email').notNull(),
-	createdAt: ts('created_at').defaultNow().notNull(),
-	// Set once the notification email to CustomersFly succeeds
-	notifiedAt: ts('notified_at')
-});
+export const demoLead = pgTable(
+	'demo_lead',
+	{
+		id: text('id').primaryKey().$defaultFn(uuid),
+		name: text('name').notNull(),
+		email: text('email').notNull(),
+		createdAt: ts('created_at').defaultNow().notNull(),
+		// Set once the notification email to CustomersFly succeeds
+		notifiedAt: ts('notified_at')
+	},
+	(table) => [
+		// One lead per email — makes capture race-safe (insert ... on conflict do
+		// nothing) so concurrent submits can't duplicate the row or its notification.
+		uniqueIndex('demo_lead_email_uq').on(table.email)
+	]
+);
 
 // Fixed-window rate limiting; key is namespaced, e.g. "send:demo:ip:1.2.3.4"
 export const rateLimit = pgTable('rate_limit', {
