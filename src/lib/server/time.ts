@@ -1,6 +1,7 @@
 // Timezone-aware date helpers for offers. Every Intl call passes an explicit
 // timeZone, so results are identical on the Node dev server and on workerd
-// (whose default zone is UTC) — the whole point of finding #5.
+// (whose default zone is UTC) — the email and offer/redeem pages then all show
+// the same date instead of diverging by the viewer's or server's zone.
 
 // Falls back to UTC for an invalid IANA name so a bad value never throws.
 function safeZone(timeZone: string): string {
