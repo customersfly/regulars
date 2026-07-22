@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { desc, eq, and } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { customer, demoLead, offer, restaurant } from '$lib/server/db/schema';
@@ -19,6 +19,8 @@ import type { Actions, PageServerLoad } from './$types';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY_MS = 86_400_000;
+// Max day per month with no year, so Feb allows 29 (mirrors the DB CHECK).
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 async function findRestaurant(slug: string): Promise<Restaurant | undefined> {
 	const [found] = await db.select().from(restaurant).where(eq(restaurant.slug, slug)).limit(1);
@@ -28,11 +30,44 @@ async function findRestaurant(slug: string): Promise<Restaurant | undefined> {
 	return undefined;
 }
 
-function isUniqueViolation(e: unknown): boolean {
-	const candidates = [e, (e as { cause?: unknown })?.cause];
-	return candidates.some(
-		(c) => (c as { code?: string })?.code === '23505' || /duplicate key/i.test(String(c))
-	);
+// Returns the violated unique-constraint name for a Postgres 23505 error (''
+// when unknown), or null when the error is not a unique violation.
+function uniqueViolationConstraint(e: unknown): string | null {
+	for (const c of [e, (e as { cause?: unknown })?.cause]) {
+		const err = c as { code?: string; constraint?: string } | undefined;
+		if (err?.code === '23505') return err.constraint ?? '';
+		if (/duplicate key/i.test(String(c))) {
+			return String(c).match(/unique constraint "([^"]+)"/i)?.[1] ?? '';
+		}
+	}
+	return null;
+}
+
+// Sales-lead capture — stored separately from demo customer data and never
+// purged. Idempotent per email (one row, one notification) and never throws,
+// so it can run on any signup path without blocking or duplicating.
+async function captureDemoLead(firstName: string, email: string): Promise<void> {
+	try {
+		const [existingLead] = await db
+			.select({ id: demoLead.id })
+			.from(demoLead)
+			.where(eq(demoLead.email, email))
+			.limit(1);
+		if (existingLead) return;
+
+		const [row] = await db.insert(demoLead).values({ name: firstName, email }).returning();
+		if (env.LEAD_NOTIFY_EMAIL) {
+			const notified = await sendEmail(
+				env.LEAD_NOTIFY_EMAIL,
+				leadNotificationEmail({ name: firstName, email, createdAt: row.createdAt })
+			);
+			if (notified.ok) {
+				await db.update(demoLead).set({ notifiedAt: new Date() }).where(eq(demoLead.id, row.id));
+			}
+		}
+	} catch (e) {
+		console.error('demo lead capture failed', e);
+	}
 }
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -70,12 +105,19 @@ export const actions: Actions = {
 		}
 		const birthdayMonth = monthRaw ? Number(monthRaw) : null;
 		const birthdayDay = dayRaw ? Number(dayRaw) : null;
-		if (
-			(birthdayMonth === null) !== (birthdayDay === null) ||
-			(birthdayMonth !== null && (birthdayMonth < 1 || birthdayMonth > 12)) ||
-			(birthdayDay !== null && (birthdayDay < 1 || birthdayDay > 31))
-		) {
-			return fail(400, { values, message: 'Please pick both a birthday month and day, or leave both empty.' });
+		// Both empty, or a real calendar month/day. Integer checks are required:
+		// Number('abc') is NaN and every NaN comparison is false, so without them
+		// non-numeric input slips past the ranges into an integer column and 500s.
+		const birthdayValid =
+			(birthdayMonth === null && birthdayDay === null) ||
+			(Number.isInteger(birthdayMonth) &&
+				Number.isInteger(birthdayDay) &&
+				birthdayMonth! >= 1 &&
+				birthdayMonth! <= 12 &&
+				birthdayDay! >= 1 &&
+				birthdayDay! <= DAYS_IN_MONTH[birthdayMonth! - 1]);
+		if (!birthdayValid) {
+			return fail(400, { values, message: 'Please pick a valid birthday month and day, or leave both empty.' });
 		}
 		if (!consent) {
 			return fail(400, { values, message: 'Please tick the box so we can send you your gift.' });
@@ -112,23 +154,36 @@ export const actions: Actions = {
 					birthdayDay: birthdayDay ?? existing.birthdayDay
 				})
 				.where(eq(customer.id, existing.id));
+			// A returning prospect ticking the box on this path is the canonical
+			// demo lead — capture it here too, not only on the new-signup path.
+			if (rest.isDemo && lead) await captureDemoLead(firstName, email);
 			return { status: 'already' as const };
 		}
 
-		// Every remaining path sends an email — apply the demo send limits first
-		// so the Resend quota is protected (functional spec §8)
-		if (rest.isDemo) {
-			const allowed =
-				(await consumeRateLimit(`demo-send:email:${email}`, 3, 3600)) &&
-				(await consumeRateLimit(`demo-send:ip:${event.getClientAddress()}`, 10, 3600)) &&
-				(await consumeRateLimit('demo-send:global', 300, 86_400));
-			if (!allowed) {
-				return fail(429, {
-					values,
-					message: "You've reached the demo's email limit — please try again in an hour."
-				});
-			}
+		// Every remaining path sends an email, so rate-limit before doing any work
+		// to protect the Resend quota (functional spec §8). This must apply to
+		// every restaurant, not just the demo, or a real restaurant's public
+		// signup POST becomes an uncapped mail cannon; the demo just runs tighter.
+		const [emailMax, ipMax, globalMax] = rest.isDemo ? [3, 10, 300] : [5, 30, 5000];
+		const scope = rest.isDemo ? 'demo' : rest.id;
+		const allowed =
+			(await consumeRateLimit(`send:${scope}:email:${email}`, emailMax, 3600)) &&
+			(await consumeRateLimit(`send:${scope}:ip:${event.getClientAddress()}`, ipMax, 3600)) &&
+			(await consumeRateLimit(`send:${scope}:global`, globalMax, 86_400));
+		if (!allowed) {
+			return fail(429, {
+				values,
+				message: rest.isDemo
+					? "You've reached the demo's email limit — please try again in an hour."
+					: "You've made too many requests — please try again in an hour."
+			});
 		}
+
+		// Whether this request is the one that first creates this email's row.
+		// Only a genuinely new signup may see its offer token on-screen; for an
+		// email that already exists we can't prove the submitter owns it, so the
+		// offer only goes to the inbox (prevents offer-takeover by email guess).
+		const isNewCustomer = !existing;
 
 		let cust = existing;
 		if (existing) {
@@ -157,7 +212,7 @@ export const actions: Actions = {
 					.returning();
 			} catch (e) {
 				// Double submit race on the (restaurant, email) unique index
-				if (isUniqueViolation(e)) {
+				if (uniqueViolationConstraint(e) !== null) {
 					return fail(409, { values, message: 'Looks like you just signed up — check your email.' });
 				}
 				throw e;
@@ -168,7 +223,7 @@ export const actions: Actions = {
 		// existing customer with no offer at all (partial earlier failure) is
 		// treated as new and gets one.
 		let activeOffer = existingActive ? latestOffer : undefined;
-		const status = activeOffer ? ('resent' as const) : ('new' as const);
+		let status = activeOffer ? ('resent' as const) : ('new' as const);
 		for (let attempt = 1; !activeOffer; attempt++) {
 			try {
 				[activeOffer] = await db
@@ -183,7 +238,29 @@ export const actions: Actions = {
 					})
 					.returning();
 			} catch (e) {
-				if (!isUniqueViolation(e) || attempt >= 3) throw e;
+				const constraint = uniqueViolationConstraint(e);
+				if (constraint === null) throw e;
+				if (constraint.includes('offer_customer_active')) {
+					// A concurrent request already issued this customer's one live
+					// offer — adopt it rather than creating a duplicate.
+					[activeOffer] = await db
+						.select()
+						.from(offer)
+						.where(
+							and(
+								eq(offer.customerId, cust!.id),
+								isNull(offer.redeemedAt),
+								gt(offer.expiresAt, new Date())
+							)
+						)
+						.orderBy(desc(offer.issuedAt))
+						.limit(1);
+					if (!activeOffer) throw e;
+					status = 'resent';
+					break;
+				}
+				// Code/token collision — retry with fresh values a few times.
+				if (attempt >= 3) throw e;
 			}
 		}
 
@@ -208,29 +285,12 @@ export const actions: Actions = {
 				.where(eq(offer.id, activeOffer.id));
 		}
 
-		// Sales-lead capture — stored separately from demo customer data and
-		// never purged. Failures must never block the signup.
-		if (rest.isDemo && lead) {
-			try {
-				const [row] = await db.insert(demoLead).values({ name: firstName, email }).returning();
-				if (env.LEAD_NOTIFY_EMAIL) {
-					const notified = await sendEmail(
-						env.LEAD_NOTIFY_EMAIL,
-						leadNotificationEmail({ name: firstName, email, createdAt: row.createdAt })
-					);
-					if (notified.ok) {
-						await db
-							.update(demoLead)
-							.set({ notifiedAt: new Date() })
-							.where(eq(demoLead.id, row.id));
-					}
-				}
-			} catch (e) {
-				console.error('demo lead capture failed', e);
-			}
-		}
+		if (rest.isDemo && lead) await captureDemoLead(firstName, email);
 
-		if (rest.isDemo) {
+		// Hand the offer token to the browser (cookie + response) only for a
+		// genuinely new signup. For an email that already existed, the offer is
+		// re-sent to the inbox and the on-screen flow stops at "check your email".
+		if (rest.isDemo && isNewCustomer) {
 			event.cookies.set(DEMO_OFFER_COOKIE, activeOffer.token, {
 				path: '/',
 				httpOnly: true,
@@ -239,6 +299,8 @@ export const actions: Actions = {
 			});
 		}
 
-		return { status, token: activeOffer.token, emailSent: sent.ok };
+		return isNewCustomer
+			? { status, token: activeOffer.token, emailSent: sent.ok }
+			: { status, emailSent: sent.ok };
 	}
 };

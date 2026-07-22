@@ -27,6 +27,8 @@
 	let submitting = $state(false);
 	let consentError = $state(false);
 	let succeeded = $derived(form && 'status' in form ? form : null);
+	// Only present for a genuinely new signup; existing emails get no token.
+	let continueToken = $derived(succeeded && 'token' in succeeded ? succeeded.token : null);
 </script>
 
 <Seo
@@ -71,7 +73,7 @@
 					{/if}
 				</Card.Header>
 				<Card.Content class="flex flex-col items-center gap-3">
-					{#if succeeded.status !== 'already'}
+					{#if continueToken}
 						{#if succeeded.emailSent === false}
 							<p class="text-sm text-muted-foreground">
 								The email couldn't be delivered to that address while the demo uses a test sender —
@@ -83,10 +85,14 @@
 								here.
 							</p>
 						{/if}
-						<Button href="/offer/{succeeded.token}" size="lg" class="rounded-full">
+						<Button href="/offer/{continueToken}" size="lg" class="rounded-full">
 							Continue to your offer
 							<ArrowRightIcon data-icon="inline-end" />
 						</Button>
+					{:else if succeeded.status === 'resent'}
+						<p class="text-sm text-muted-foreground">
+							Open the email we just sent to view your offer.
+						</p>
 					{:else if data.restaurant.isDemo}
 						<Button href="/demo/dashboard" size="lg" variant="outline" class="rounded-full">
 							See the owner dashboard
