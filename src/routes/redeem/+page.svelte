@@ -20,6 +20,10 @@
 	let submitting = $state(false);
 	let formMessage = $derived(form && 'message' in form ? form.message : null);
 	let checkSaved = $derived(form && 'checkSaved' in form ? form.checkSaved : false);
+	// A redeem attempt that failed (message present, not a redemption/recordCheck
+	// result). Its own branch keeps the stale "Valid offer" + Confirm card away.
+	let redeemFailed = $derived(!!formMessage && !(form && 'redeemed' in form && form.redeemed));
+	let failedStatus = $derived(form && 'failedStatus' in form ? form.failedStatus : null);
 
 	const dateFmt = new Intl.DateTimeFormat('en-US', {
 		month: 'long',
@@ -123,6 +127,40 @@
 					</Button>
 				</Card.Content>
 			</Card.Root>
+		{:else if redeemFailed}
+			<!-- A redeem attempt failed (already redeemed / expired / not found) -->
+			<Card.Root>
+				<Card.Header class="text-center">
+					<div class="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary-ink">
+						<CircleAlertIcon class="size-6" />
+					</div>
+					<Card.Title class="text-2xl">
+						{failedStatus === 'redeemed'
+							? 'Already redeemed'
+							: failedStatus === 'expired'
+								? 'Expired'
+								: "Couldn't redeem"}
+					</Card.Title>
+					<Card.Description class="text-base">{formMessage}</Card.Description>
+				</Card.Header>
+				<Card.Content class="flex flex-col gap-4">
+					<form method="get" class="flex flex-col gap-3">
+						<Input
+							name="code"
+							placeholder="SOL-XXXXXX"
+							autocomplete="off"
+							autocapitalize="characters"
+							spellcheck={false}
+							class="h-12 text-center font-mono text-lg tracking-[0.15em] uppercase"
+						/>
+						<Button type="submit" size="lg" class="h-12 rounded-full">Look up another code</Button>
+					</form>
+					<Button href="/demo/dashboard" variant="outline" class="rounded-full">
+						See the owner dashboard
+						<ArrowRightIcon data-icon="inline-end" />
+					</Button>
+				</Card.Content>
+			</Card.Root>
 		{:else if data.lookup && data.lookup.status === 'valid'}
 			<!-- Valid offer: confirm -->
 			<Card.Root class="text-center">
@@ -140,12 +178,6 @@
 					<p class="text-sm text-muted-foreground">
 						Valid until {dateFmt.format(data.lookup.expiresAt)} &middot; one-time use
 					</p>
-					{#if formMessage}
-						<Alert.Root variant="destructive">
-							<CircleAlertIcon />
-							<Alert.Description>{formMessage}</Alert.Description>
-						</Alert.Root>
-					{/if}
 					<form method="post" action="?/redeem" use:enhance={submitFn} class="w-full">
 						<input type="hidden" name="code" value={data.code} />
 						<Button type="submit" size="lg" class="h-14 w-full rounded-full text-base" disabled={submitting}>
