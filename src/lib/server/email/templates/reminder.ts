@@ -1,6 +1,6 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
-import { button, codeBlock, emailShell, escapeHtml } from './layout';
+import { button, codeBlock, emailShell, escapeHtml, textFooter } from './layout';
 import type { OfferEmailData } from './welcome-offer';
 
 // Sent 4 days after signup if the welcome offer is still unredeemed.
@@ -10,6 +10,7 @@ export function reminderEmail(data: OfferEmailData): EmailMessage {
 	const expires = formatOfferDate(data.expiresAt, data.timeZone);
 	const html = emailShell({
 		brandName: data.restaurantName,
+		unsubscribeUrl: data.unsubscribeUrl,
 		preheader: `Don't forget: ${data.offerDescription}`,
 		contentHtml: `
 <h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Still saving it for you, ${escapeHtml(data.firstName)}</h1>
@@ -28,6 +29,6 @@ ${data.offerDescription}
 Your offer code: ${data.code}
 View your offer: ${data.offerUrl}
 
-Valid until ${expires} — after that it's gone.`;
-	return { subject, html, text };
+Valid until ${expires} — after that it's gone.${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
+	return { subject, html, text, listUnsubscribeUrl: data.unsubscribeUrl };
 }

@@ -126,6 +126,8 @@ Customer status tags:
 
 Each status change is timestamped. When the offer is redeemed, the system updates the customer and schedules the review request.
 
+Unsubscribe: every customer gets a stable unsubscribe token at signup. Automated emails carry a footer unsubscribe link, a `List-Unsubscribe` / `List-Unsubscribe-Post` header (RFC 8058 one-click), and CustomersFly's postal address. The `/unsubscribe` route records the opt-out (GET shows a confirmation, since email link-scanners follow GET links; the POST performs it), and every automated send skips customers with an `unsubscribedAt` set. Setting `COMPANY_ADDRESS` to the real address and verifying a Resend sending domain are prerequisites before public sending is enabled.
+
 Failure handling: every failed Resend send or contact sync is logged, visible to the admin, and can be retried from the admin dashboard.
 
 ## 5. Review Request

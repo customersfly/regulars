@@ -1,10 +1,11 @@
 import type { EmailMessage } from '../resend';
-import { button, emailShell, escapeHtml } from './layout';
+import { button, emailShell, escapeHtml, textFooter } from './layout';
 
 export interface ReviewRequestData {
 	restaurantName: string;
 	firstName: string;
 	reviewUrl: string;
+	unsubscribeUrl: string;
 }
 
 // Sent the day after a confirmed redemption.
@@ -13,6 +14,7 @@ export function reviewRequestEmail(data: ReviewRequestData): EmailMessage {
 	const subject = `How was your visit to ${data.restaurantName}?`;
 	const html = emailShell({
 		brandName: data.restaurantName,
+		unsubscribeUrl: data.unsubscribeUrl,
 		preheader: `We'd love to hear what you thought`,
 		contentHtml: `
 <h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Thanks for coming back, ${escapeHtml(data.firstName)}!</h1>
@@ -27,6 +29,6 @@ It was great to see you again at ${data.restaurantName}. If you enjoyed your vis
 
 Leave a review: ${data.reviewUrl}
 
-Thank you — it means a lot.`;
-	return { subject, html, text };
+Thank you — it means a lot.${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
+	return { subject, html, text, listUnsubscribeUrl: data.unsubscribeUrl };
 }

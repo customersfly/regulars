@@ -208,7 +208,8 @@ export const actions: Actions = {
 						phone: phone || null,
 						birthdayMonth,
 						birthdayDay,
-						consentAt: new Date()
+						consentAt: new Date(),
+						unsubscribeToken: generateOfferToken()
 					})
 					.returning();
 			} catch (e) {
@@ -269,19 +270,23 @@ export const actions: Actions = {
 
 		// The real "inbox moment". A failed send is non-fatal: the on-screen
 		// flow continues either way (with onboarding@resend.dev only the Resend
-		// account owner's address actually receives mail).
-		const sent = await sendEmail(
-			email,
-			welcomeOfferEmail({
-				restaurantName: rest.name,
-				firstName,
-				offerDescription: activeOffer.description,
-				code: activeOffer.code,
-				offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
-				expiresAt: activeOffer.expiresAt,
-				timeZone: rest.timezone
-			})
-		);
+		// account owner's address actually receives mail). Skip entirely if the
+		// customer has unsubscribed — no automated send reaches an opt-out.
+		const sent = cust!.unsubscribedAt
+			? { ok: false }
+			: await sendEmail(
+					email,
+					welcomeOfferEmail({
+						restaurantName: rest.name,
+						firstName,
+						offerDescription: activeOffer.description,
+						code: activeOffer.code,
+						offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
+						expiresAt: activeOffer.expiresAt,
+						timeZone: rest.timezone,
+						unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`
+					})
+				);
 		if (sent.ok && !activeOffer.welcomeSentAt) {
 			await db
 				.update(offer)

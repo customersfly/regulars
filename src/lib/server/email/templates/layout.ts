@@ -2,6 +2,8 @@
 // email clients don't load stylesheets, so no Tailwind here. These same
 // functions render the real sends and the on-screen previews in /demo/emails.
 
+import { COMPANY_ADDRESS } from '$lib/constants';
+
 export function escapeHtml(value: string): string {
 	return value
 		.replaceAll('&', '&amp;')
@@ -28,8 +30,12 @@ export function emailShell(opts: {
 	brandName: string;
 	preheader: string;
 	contentHtml: string;
+	unsubscribeUrl?: string;
 }): string {
-	const { brandName, preheader, contentHtml } = opts;
+	const { brandName, preheader, contentHtml, unsubscribeUrl } = opts;
+	const unsubscribe = unsubscribeUrl
+		? `<br /><a href="${escapeHtml(unsubscribeUrl)}" style="color:#a8a29e;text-decoration:underline;">Unsubscribe</a>`
+		: '';
 	return `<!doctype html>
 <html lang="en">
 <body style="margin:0;padding:0;background:#f5f5f4;">
@@ -42,11 +48,18 @@ export function emailShell(opts: {
 ${contentHtml}
 </td></tr>
 </table>
-<div style="max-width:520px;margin:16px auto 0;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;color:#a8a29e;text-align:center;">
-Sent by CustomersFly on behalf of ${escapeHtml(brandName)}
+<div style="max-width:520px;margin:16px auto 0;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;color:#a8a29e;text-align:center;line-height:1.6;">
+Sent by CustomersFly on behalf of ${escapeHtml(brandName)}<br />${escapeHtml(COMPANY_ADDRESS)}${unsubscribe}
 </div>
 </td></tr>
 </table>
 </body>
 </html>`;
+}
+
+// Plain-text footer mirroring emailShell's, appended to each email's text body.
+export function textFooter(brandName: string, unsubscribeUrl?: string): string {
+	const lines = [`Sent by CustomersFly on behalf of ${brandName}`, COMPANY_ADDRESS];
+	if (unsubscribeUrl) lines.push(`Unsubscribe: ${unsubscribeUrl}`);
+	return `\n\n---\n${lines.join('\n')}`;
 }
