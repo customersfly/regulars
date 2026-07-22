@@ -25,6 +25,7 @@
 	const days = Array.from({ length: 31 }, (_, i) => i + 1);
 
 	let submitting = $state(false);
+	let consentError = $state(false);
 	let succeeded = $derived(form && 'status' in form ? form : null);
 </script>
 
@@ -108,7 +109,15 @@
 				<Card.Content>
 					<form
 						method="post"
-						use:enhance={() => {
+						use:enhance={({ formData, cancel }) => {
+							// The consent checkbox is validated here (not via native
+							// `required`) — the browser would anchor its bubble to the
+							// visually-hidden input, which reads as a dead submit button
+							if (formData.get('consent') !== 'on') {
+								consentError = true;
+								cancel();
+								return;
+							}
 							submitting = true;
 							return async ({ update }) => {
 								submitting = false;
@@ -174,12 +183,26 @@
 								</div>
 								<Field.FieldDescription>So we can send you a birthday treat.</Field.FieldDescription>
 							</Field.Field>
-							<Field.Field orientation="horizontal">
-								<Checkbox id="consent" name="consent" required />
-								<Field.FieldLabel for="consent" class="font-normal">
-									Yes — send me my welcome gift and occasional offers from {data.restaurant.name}.
-									Unsubscribe anytime.
-								</Field.FieldLabel>
+							<Field.Field orientation="horizontal" data-invalid={consentError ? true : undefined}>
+								<Checkbox
+									id="consent"
+									name="consent"
+									aria-invalid={consentError ? true : undefined}
+									onCheckedChange={(checked) => {
+										if (checked) consentError = false;
+									}}
+								/>
+								<Field.FieldContent>
+									<Field.FieldLabel for="consent" class="font-normal">
+										Yes — send me my welcome gift and occasional offers from {data.restaurant.name}.
+										Unsubscribe anytime.
+									</Field.FieldLabel>
+									{#if consentError}
+										<Field.FieldError>
+											Please tick the box so we can send you your gift.
+										</Field.FieldError>
+									{/if}
+								</Field.FieldContent>
 							</Field.Field>
 							{#if data.restaurant.isDemo}
 								<Field.Field orientation="horizontal">
