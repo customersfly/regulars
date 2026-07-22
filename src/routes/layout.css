@@ -2,128 +2,209 @@
 @import "tw-animate-css";
 @import "shadcn-svelte/tailwind.css";
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/fraunces";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.145 0 0);
-	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.145 0 0);
-	--primary: oklch(0.205 0 0);
-	--primary-foreground: oklch(0.985 0 0);
-	--secondary: oklch(0.97 0 0);
-	--secondary-foreground: oklch(0.205 0 0);
-	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
-	--accent: oklch(0.97 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--border: oklch(0.922 0 0);
-	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
-	--chart-1: oklch(0.87 0 0);
-	--chart-2: oklch(0.556 0 0);
-	--chart-3: oklch(0.439 0 0);
-	--chart-4: oklch(0.371 0 0);
-	--chart-5: oklch(0.269 0 0);
-	--radius: 0.625rem;
-	--sidebar: oklch(0.985 0 0);
-	--sidebar-foreground: oklch(0.145 0 0);
-	--sidebar-primary: oklch(0.205 0 0);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
-	--sidebar-accent: oklch(0.97 0 0);
-	--sidebar-accent-foreground: oklch(0.205 0 0);
-	--sidebar-border: oklch(0.922 0 0);
-	--sidebar-ring: oklch(0.708 0 0);
+  --background: oklch(0.9818 0.0089 78);
+  --foreground: oklch(0.2422 0.0181 44);
+  --card: oklch(0.995 0.006 80);
+  --card-foreground: oklch(0.2422 0.0181 44);
+  --popover: oklch(0.995 0.006 80);
+  --popover-foreground: oklch(0.2422 0.0181 44);
+  --primary: oklch(0.8 0.152 78);
+  --primary-foreground: oklch(0.2137 0.0212 62);
+  --primary-ink: oklch(0.5632 0.1206 66);
+  --secondary: oklch(0.9351 0.0187 80);
+  --secondary-foreground: oklch(0.3096 0.0223 44);
+  --muted: oklch(0.9451 0.0129 76);
+  --muted-foreground: oklch(0.5057 0.0263 47);
+  --accent: oklch(0.9401 0.0331 85);
+  --accent-foreground: oklch(0.3096 0.0223 44);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.9024 0.0164 76);
+  --input: oklch(0.9024 0.0164 76);
+  --ring: oklch(0.8 0.152 78);
+  --chart-1: oklch(0.8 0.152 78);
+  --chart-2: oklch(0.6271 0.0936 79);
+  --chart-3: oklch(0.5557 0.0739 132);
+  --chart-4: oklch(0.4636 0.0517 46);
+  --chart-5: oklch(0.8158 0.0678 58);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.9649 0.011 78);
+  --sidebar-foreground: oklch(0.2422 0.0181 44);
+  --sidebar-primary: oklch(0.8 0.152 78);
+  --sidebar-primary-foreground: oklch(0.2137 0.0212 62);
+  --sidebar-accent: oklch(0.9401 0.0331 85);
+  --sidebar-accent-foreground: oklch(0.3096 0.0223 44);
+  --sidebar-border: oklch(0.9024 0.0164 76);
+  --sidebar-ring: oklch(0.8 0.152 78);
 }
 
 .dark {
-	--background: oklch(0.145 0 0);
-	--foreground: oklch(0.985 0 0);
-	--card: oklch(0.205 0 0);
-	--card-foreground: oklch(0.985 0 0);
-	--popover: oklch(0.205 0 0);
-	--popover-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.922 0 0);
-	--primary-foreground: oklch(0.205 0 0);
-	--secondary: oklch(0.269 0 0);
-	--secondary-foreground: oklch(0.985 0 0);
-	--muted: oklch(0.269 0 0);
-	--muted-foreground: oklch(0.708 0 0);
-	--accent: oklch(0.269 0 0);
-	--accent-foreground: oklch(0.985 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 10%);
-	--input: oklch(1 0 0 / 15%);
-	--ring: oklch(0.556 0 0);
-	--chart-1: oklch(0.87 0 0);
-	--chart-2: oklch(0.556 0 0);
-	--chart-3: oklch(0.439 0 0);
-	--chart-4: oklch(0.371 0 0);
-	--chart-5: oklch(0.269 0 0);
-	--sidebar: oklch(0.205 0 0);
-	--sidebar-foreground: oklch(0.985 0 0);
-	--sidebar-primary: oklch(0.488 0.243 264.376);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
-	--sidebar-accent: oklch(0.269 0 0);
-	--sidebar-accent-foreground: oklch(0.985 0 0);
-	--sidebar-border: oklch(1 0 0 / 10%);
-	--sidebar-ring: oklch(0.556 0 0);
+  --background: oklch(0.1684 0.0122 48);
+  --foreground: oklch(0.9505 0.0122 78);
+  --card: oklch(0.2129 0.0143 48);
+  --card-foreground: oklch(0.9505 0.0122 78);
+  --popover: oklch(0.2129 0.0143 48);
+  --popover-foreground: oklch(0.9505 0.0122 78);
+  --primary: oklch(0.8203 0.1397 82);
+  --primary-foreground: oklch(0.2137 0.0212 62);
+  --primary-ink: oklch(0.8203 0.1397 82);
+  --secondary: oklch(0.2662 0.0155 50);
+  --secondary-foreground: oklch(0.9505 0.0122 78);
+  --muted: oklch(0.2662 0.0155 50);
+  --muted-foreground: oklch(0.7197 0.0217 60);
+  --accent: oklch(0.2965 0.0221 51);
+  --accent-foreground: oklch(0.9505 0.0122 78);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.8203 0.1397 82);
+  --chart-1: oklch(0.8203 0.1397 82);
+  --chart-2: oklch(0.7488 0.0921 80);
+  --chart-3: oklch(0.6559 0.0754 130);
+  --chart-4: oklch(0.5723 0.0567 48);
+  --chart-5: oklch(0.8158 0.0678 58);
+  --sidebar: oklch(0.2129 0.0143 48);
+  --sidebar-foreground: oklch(0.9505 0.0122 78);
+  --sidebar-primary: oklch(0.8203 0.1397 82);
+  --sidebar-primary-foreground: oklch(0.2137 0.0212 62);
+  --sidebar-accent: oklch(0.2965 0.0221 51);
+  --sidebar-accent-foreground: oklch(0.9505 0.0122 78);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.8203 0.1397 82);
 }
 
 @theme inline {
-	--font-sans: 'Inter Variable', sans-serif;
-	--color-sidebar-ring: var(--sidebar-ring);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar: var(--sidebar);
-	--color-chart-5: var(--chart-5);
-	--color-chart-4: var(--chart-4);
-	--color-chart-3: var(--chart-3);
-	--color-chart-2: var(--chart-2);
-	--color-chart-1: var(--chart-1);
-	--color-ring: var(--ring);
-	--color-input: var(--input);
-	--color-border: var(--border);
-	--color-destructive: var(--destructive);
-	--color-accent-foreground: var(--accent-foreground);
-	--color-accent: var(--accent);
-	--color-muted-foreground: var(--muted-foreground);
-	--color-muted: var(--muted);
-	--color-secondary-foreground: var(--secondary-foreground);
-	--color-secondary: var(--secondary);
-	--color-primary-foreground: var(--primary-foreground);
-	--color-primary: var(--primary);
-	--color-popover-foreground: var(--popover-foreground);
-	--color-popover: var(--popover);
-	--color-card-foreground: var(--card-foreground);
-	--color-card: var(--card);
-	--color-foreground: var(--foreground);
-	--color-background: var(--background);
-	--radius-sm: calc(var(--radius) * 0.6);
-	--radius-md: calc(var(--radius) * 0.8);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) * 1.4);
-	--radius-2xl: calc(var(--radius) * 1.8);
-	--radius-3xl: calc(var(--radius) * 2.2);
-	--radius-4xl: calc(var(--radius) * 2.6);
+  --font-sans: 'Inter Variable', sans-serif;
+  --font-display: 'Fraunces Variable', 'Georgia', serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --animate-marquee: marquee 32s linear infinite;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-float-slow: float 11s ease-in-out infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0) rotate(var(--float-rotate, 0deg));
+    }
+    50% {
+      transform: translateY(-12px) rotate(var(--float-rotate, 0deg));
+    }
+  }
 }
 
 @layer base {
-	* {
-		@apply border-border outline-ring/50;
-	}
-	body {
-		@apply bg-background text-foreground;
-	}
-	html {
-		@apply font-sans;
-	}
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans scroll-smooth;
+  }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+  font-variation-settings: 'SOFT' 60, 'WONK' 0;
+}
+
+/* Scroll-triggered reveal, driven by the `reveal` action adding `.is-revealed`.
+   Elements stay visible when JS never runs (SSR/no-JS) because the hidden state
+   is only applied under `.js-reveal` scoping set by the action itself. */
+@utility reveal {
+  opacity: 1;
+  transform: none;
+
+  &.js-reveal {
+    opacity: 0;
+    transform: translateY(1.75rem);
+    transition:
+      opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+
+  &.js-reveal.is-revealed {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Full-screen mobile nav: pin the popover's floating wrapper to cover the viewport
+   (including behind the floating header pill, which stays put at z-50 above it)
+   instead of letting floating-ui anchor it to the trigger button. !important beats
+   its inline styles. */
+[data-bits-floating-content-wrapper]:has(> .mobile-menu-panel) {
+  transform: none !important;
+  top: 0 !important;
+  left: 0 !important;
+  z-index: 40 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal.js-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .animate-marquee,
+  .animate-float,
+  .animate-float-slow {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
 }
