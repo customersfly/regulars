@@ -25,6 +25,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 		visitor = row;
 	}
 
+	const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.customer.unsubscribeToken ?? 'sample'}`;
 	const offerData = {
 		restaurantName: rest.name,
 		firstName: visitor?.customer.firstName ?? 'Sofia',
@@ -33,7 +34,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 		offerUrl: visitor ? `${url.origin}/offer/${visitor.offer.token}` : `${url.origin}/demo`,
 		expiresAt:
 			visitor?.offer.expiresAt ?? offerExpiresAt(new Date(), rest.offerExpiryDays, rest.timezone),
-		timeZone: rest.timezone
+		timeZone: rest.timezone,
+		unsubscribeUrl
 	};
 
 	const reminder = reminderEmail(offerData);
@@ -41,7 +43,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 		restaurantName: rest.name,
 		firstName: offerData.firstName,
 		// Placeholder until restaurants carry a real Google review link (Phase 2)
-		reviewUrl: 'https://maps.google.com/?q=Trattoria+Sole+reviews'
+		reviewUrl: 'https://maps.google.com/?q=Trattoria+Sole+reviews',
+		unsubscribeUrl
 	});
 
 	return {

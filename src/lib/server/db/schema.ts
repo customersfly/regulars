@@ -49,6 +49,10 @@ export const customer = pgTable(
 		birthdayMonth: integer('birthday_month'),
 		birthdayDay: integer('birthday_day'),
 		consentAt: ts('consent_at').notNull(),
+		// Stable per-customer token for the email unsubscribe link.
+		unsubscribeToken: text('unsubscribe_token').notNull().unique(),
+		// Set when the customer opts out; every automated send must skip them.
+		unsubscribedAt: ts('unsubscribed_at'),
 		createdAt: ts('created_at').defaultNow().notNull(),
 		updatedAt: ts('updated_at')
 			.defaultNow()

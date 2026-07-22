@@ -5,6 +5,8 @@ export interface EmailMessage {
 	subject: string;
 	html: string;
 	text: string;
+	// When set, adds RFC 8058 one-click unsubscribe headers pointing at this URL.
+	listUnsubscribeUrl?: string;
 }
 
 let client: Resend | undefined;
@@ -39,7 +41,13 @@ export async function sendEmail(
 			to,
 			subject: message.subject,
 			html: message.html,
-			text: message.text
+			text: message.text,
+			headers: message.listUnsubscribeUrl
+				? {
+						'List-Unsubscribe': `<${message.listUnsubscribeUrl}>`,
+						'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+					}
+				: undefined
 		});
 		if (error) {
 			console.error(`email: send to ${redactEmail(to)} failed: ${error.name}: ${error.message}`);
