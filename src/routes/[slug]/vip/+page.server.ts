@@ -235,8 +235,8 @@ export const actions: Actions = {
 						customerId: cust!.id,
 						code: generateOfferCode(rest.codePrefix),
 						description: rest.offerDescription,
-						// End of day in the restaurant's zone, so the displayed date
-						// is honest and the email/offer page agree (finding #5).
+						// End of day in the restaurant's zone, so the displayed date is
+						// honest and the email and offer page agree.
 						expiresAt: offerExpiresAt(new Date(), rest.offerExpiryDays, rest.timezone)
 					})
 					.returning();

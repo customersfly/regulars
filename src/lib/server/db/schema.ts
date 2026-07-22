@@ -14,7 +14,8 @@ const uuid = () => crypto.randomUUID();
 
 // Store instants as timestamptz so they round-trip exactly regardless of the
 // process's local zone. Plain `timestamp` (without tz) is parsed in local time
-// on read, which shifts the instant by the server's offset (finding #5).
+// on read, which shifts the instant by the server's offset and corrupts
+// end-of-day offer expiry dates.
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 export const restaurant = pgTable('restaurant', {
