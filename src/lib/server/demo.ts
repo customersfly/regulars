@@ -4,6 +4,10 @@ import { customer, rateLimit, restaurant } from './db/schema';
 
 export const DEMO_SLUG = 'trattoria-sole';
 
+// httpOnly cookie holding the visitor's demo offer token; personalizes the
+// /demo hub and dashboard. Lifetime matches DEMO_PURGE_DAYS.
+export const DEMO_OFFER_COOKIE = 'cf_demo_offer';
+
 // Route segments that can never be restaurant slugs. Phase 2's admin
 // restaurant creation must reject these.
 export const RESERVED_SLUGS = ['demo', 'offer', 'redeem', 'login', 'account'] as const;
@@ -15,8 +19,9 @@ export const DEMO_PURGE_DAYS = 7;
 const DEMO_RESTAURANT = {
 	name: 'Trattoria Sole',
 	slug: DEMO_SLUG,
-	codePrefix: 'TRA',
-	offerDescription: 'A complimentary tiramisù with your next meal',
+	// Matches the landing-page vignette: Trattoria Sole, SOL-XXXXXX, free tiramisù
+	codePrefix: 'SOL',
+	offerDescription: 'A free tiramisù on your next visit',
 	offerExpiryDays: DEMO_PURGE_DAYS,
 	avgCheckCents: 6200,
 	isDemo: true
