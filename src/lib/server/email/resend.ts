@@ -9,6 +9,15 @@ export interface EmailMessage {
 
 let client: Resend | undefined;
 
+// "someone@example.com" -> "som***@example.com"; keeps enough to debug a bounce
+// (which provider, roughly which address) without logging full PII, which the
+// demo's 7-day purge can't reach once it's in Cloudflare's log store.
+function redactEmail(to: string): string {
+	const at = to.lastIndexOf('@');
+	if (at <= 0) return `${to.slice(0, 3)}***`;
+	return `${to.slice(0, Math.min(3, at))}***${to.slice(at)}`;
+}
+
 /**
  * Sends an email via Resend using the configured EMAIL_FROM sender.
  * Never throws — callers treat a failed send as non-fatal and keep the
@@ -33,12 +42,13 @@ export async function sendEmail(
 			text: message.text
 		});
 		if (error) {
-			console.error(`email: send to ${to} failed: ${error.name}: ${error.message}`);
+			console.error(`email: send to ${redactEmail(to)} failed: ${error.name}: ${error.message}`);
 			return { ok: false, error: error.message };
 		}
 		return { ok: true };
 	} catch (e) {
-		console.error(`email: send to ${to} threw`, e);
+		const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+		console.error(`email: send to ${redactEmail(to)} threw: ${detail}`);
 		return { ok: false, error: e instanceof Error ? e.message : 'Unknown error' };
 	}
 }
