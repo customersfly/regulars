@@ -22,6 +22,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	const [off] = await db
 		.select({
 			issued: count(),
+			welcomeSent: sql<number>`count(*) filter (where ${offer.welcomeSentAt} is not null)`,
 			redeemed: count(offer.redeemedAt),
 			recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)`,
 			redeemedNoCheck: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null and ${offer.checkAmountCents} is null)`
@@ -31,6 +32,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
 	const liveSignups = Number(cust.signups);
 	const liveIssued = Number(off.issued);
+	const liveWelcomeSent = Number(off.welcomeSent);
 	const liveRedeemed = Number(off.redeemed);
 	const liveRecordedCents = Number(off.recordedCents);
 	const liveRedeemedNoCheck = Number(off.redeemedNoCheck);
@@ -66,7 +68,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		metrics: {
 			signups,
 			signupsThisWeek: b.signupsThisWeek + liveSignups,
-			welcomeSent: b.welcomeEmailsSent + liveIssued,
+			welcomeSent: b.welcomeEmailsSent + liveWelcomeSent,
 			redeemed,
 			redemptionRate: redeemed / offersIssued,
 			repeatVisits: redeemed,

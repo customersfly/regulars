@@ -1,5 +1,7 @@
+import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	check,
 	index,
 	integer,
 	pgTable,
@@ -47,7 +49,13 @@ export const customer = pgTable(
 	(table) => [
 		uniqueIndex('customer_restaurant_email_uq').on(table.restaurantId, table.email),
 		index('customer_restaurantId_idx').on(table.restaurantId),
-		index('customer_createdAt_idx').on(table.createdAt)
+		index('customer_createdAt_idx').on(table.createdAt),
+		// Birthday is month + day only (no year). Both null, or a real calendar
+		// date — Feb 29 allowed since there is no year. Backstops app validation.
+		check(
+			'customer_birthday_valid',
+			sql`(${table.birthdayMonth} is null and ${table.birthdayDay} is null) or (${table.birthdayMonth} between 1 and 12 and ${table.birthdayDay} between 1 and case ${table.birthdayMonth} when 2 then 29 when 4 then 30 when 6 then 30 when 9 then 30 when 11 then 30 else 31 end)`
+		)
 	]
 );
 
@@ -77,7 +85,13 @@ export const offer = pgTable(
 	},
 	(table) => [
 		index('offer_customerId_idx').on(table.customerId),
-		index('offer_restaurantId_idx').on(table.restaurantId)
+		index('offer_restaurantId_idx').on(table.restaurantId),
+		// One live offer per customer, enforced at the database level: a partial
+		// unique index over un-redeemed offers. Redeemed offers drop out, so a
+		// customer can be issued a fresh one only after the previous is used.
+		uniqueIndex('offer_customer_active_uq')
+			.on(table.customerId)
+			.where(sql`redeemed_at is null`)
 	]
 );
 
@@ -92,7 +106,7 @@ export const demoLead = pgTable('demo_lead', {
 	notifiedAt: timestamp('notified_at')
 });
 
-// Fixed-window rate limiting; key is namespaced, e.g. "demo-send:ip:1.2.3.4"
+// Fixed-window rate limiting; key is namespaced, e.g. "send:demo:ip:1.2.3.4"
 export const rateLimit = pgTable('rate_limit', {
 	key: text('key').primaryKey(),
 	windowStart: timestamp('window_start').notNull(),
