@@ -1,0 +1,32 @@
+import type { EmailMessage } from '../resend';
+import { button, codeBlock, emailShell, escapeHtml, formatDate } from './layout';
+import type { OfferEmailData } from './welcome-offer';
+
+// Sent 4 days after signup if the welcome offer is still unredeemed.
+// In the demo this is only previewed on-screen, never actually sent.
+export function reminderEmail(data: OfferEmailData): EmailMessage {
+	const subject = `Your ${data.restaurantName} gift is still waiting`;
+	const expires = formatDate(data.expiresAt);
+	const html = emailShell({
+		brandName: data.restaurantName,
+		preheader: `Don't forget: ${data.offerDescription}`,
+		contentHtml: `
+<h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Still saving it for you, ${escapeHtml(data.firstName)}</h1>
+<p style="font-size:15px;line-height:1.6;margin:0 0 8px;">Just a friendly reminder — your welcome gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:</p>
+<p style="font-size:17px;font-weight:600;line-height:1.5;margin:16px 0;color:#1c1917;">${escapeHtml(data.offerDescription)}</p>
+${codeBlock(data.code)}
+<p style="font-size:14px;line-height:1.6;margin:0;color:#57534e;">It's valid until <strong>${expires}</strong> — after that it's gone. Show it to a member of staff on your next visit.</p>
+${button(data.offerUrl, 'View your offer')}`
+	});
+	const text = `Still saving it for you, ${data.firstName}.
+
+Your welcome gift from ${data.restaurantName} hasn't been used yet:
+
+${data.offerDescription}
+
+Your offer code: ${data.code}
+View your offer: ${data.offerUrl}
+
+Valid until ${expires} — after that it's gone.`;
+	return { subject, html, text };
+}
