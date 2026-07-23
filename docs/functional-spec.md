@@ -61,6 +61,7 @@ After submission:
 3. **Existing customer:** update any newly provided fields — do **not** issue a new offer.
    - If their existing offer is still unredeemed and unexpired, re-send the welcome-offer email and show: "You're already a VIP — we've re-sent your offer to your email."
    - If their offer was already redeemed or has expired, show: "You're already a VIP." No email is sent. (Win-back offers are Phase 2.)
+   - **Security limitation (Phase 1).** The signup form is public and unauthenticated, and there is no email-ownership verification yet, so "update any newly provided fields" runs on an *unverified* submission. Anyone who knows an existing customer's email can therefore overwrite that customer's stored first name, phone, and birthday, and — because a valid consent tick re-subscribes — clear their `unsubscribedAt`. This **cannot** be used to take over an offer: the offer token and demo cookie are withheld from any submitter whose email already exists (the offer is only re-sent to the inbox), and every email carries a one-click unsubscribe link. The residual exposure is field tampering and unwanted re-subscription of someone who opted out. Accepted for Phase 1 (demo data, purged within ~8 days); **Phase 2 (accounts / email verification) must gate profile updates and re-subscription on a verified channel** — e.g. only fill empty fields on an unverified submit, or require a verification click before applying changes.
 
 Confirmation message for new signups:
 
@@ -73,7 +74,7 @@ Every new signup receives exactly one single-use offer.
 - **Code format:** `<PREFIX>-<CODE>`, e.g. `FIO-7X42P9`. The prefix is set per restaurant; the code is 6 characters from a charset that excludes ambiguous characters (`0/O`, `1/I`).
 - **Hosted offer page:** the welcome email links to an unguessable offer URL showing the restaurant branding, offer description, the code, a QR code, the expiration date, and current status (active / redeemed / expired).
 - **Offer QR:** encodes the staff redemption URL with the code pre-filled (see §3).
-- **Expiration:** default **30 days** from issue; configurable per restaurant by the admin.
+- **Expiration:** default **30 days** from issue; configurable per restaurant by the admin. An offer expires at the **end of that day in the restaurant's timezone** (a per-restaurant IANA timezone field), and every displayed expiration date is rendered in that zone so the email, offer page, and redemption page always agree.
 
 The system records for each offer:
 
@@ -126,6 +127,8 @@ Customer status tags:
 
 Each status change is timestamped. When the offer is redeemed, the system updates the customer and schedules the review request.
 
+Unsubscribe: every customer gets a stable unsubscribe token at signup. Automated emails carry a footer unsubscribe link, a `List-Unsubscribe` / `List-Unsubscribe-Post` header (RFC 8058 one-click), and CustomersFly's postal address. The `/unsubscribe` route records the opt-out (GET shows a confirmation, since email link-scanners follow GET links; the POST performs it), and every automated send skips customers with an `unsubscribedAt` set. Re-submitting the signup form with the required consent box ticked is treated as a fresh opt-in and clears `unsubscribedAt`, re-subscribing the customer. (In Phase 1 this happens on an unverified form post; once accounts / email verification exist, re-subscription should be gated on a verified channel.) Setting `COMPANY_ADDRESS` to the real address and verifying a Resend sending domain are prerequisites before public sending is enabled.
+
 Failure handling: every failed Resend send or contact sync is logged, visible to the admin, and can be retried from the admin dashboard.
 
 ## 5. Review Request
@@ -169,7 +172,7 @@ In addition to the dashboard, CustomersFly sends the owner a **monthly email sum
 
 The CustomersFly administrator can:
 
-- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period
+- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period, timezone (IANA name; determines when offers expire and how their dates read)
 - Invite the restaurant owner by email
 - Create and rotate the restaurant's shared staff credential
 - Create or change the VIP offer
@@ -201,7 +204,8 @@ Demo guardrails:
 
 - Demo sends are **rate-limited** per IP address and per email address to protect the Resend quota.
 - The demo restaurant is flagged in the database and **excluded from all real reporting, metrics, and exports**.
-- Demo customers, offers, and redemptions are **purged automatically after 7 days** by a scheduled job.
+- Demo customers, offers, and redemptions are **purged automatically about a week after signup** — one day past the offer's own expiry, so a live offer is never deleted before the date it promises. In Phase 1 the purge runs opportunistically during demo requests (no cron infrastructure yet); Phase 2's scheduled job takes this over alongside the email sequence.
+- Demo signups are **not synced to Resend contacts** — they'd pollute the audience and couldn't be purged. Contact sync (§1) applies to real restaurants only.
 - Lead-capture opt-ins (name, email, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
 
 ## User Roles
