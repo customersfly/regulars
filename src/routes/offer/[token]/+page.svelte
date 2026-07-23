@@ -76,7 +76,7 @@
 						</p>
 						<Button href="/redeem?code={data.code}" size="lg" class="rounded-full">
 							Redeem it as staff
-							<ArrowRightIcon data-icon="inline-end" />
+							<ArrowRightIcon />
 						</Button>
 					{:else}
 						<p class="text-sm text-muted-foreground">
@@ -91,7 +91,7 @@
 					{#if data.isDemo}
 						<Button href="/demo/dashboard" size="lg" variant="outline" class="rounded-full">
 							See the owner dashboard
-							<ArrowRightIcon data-icon="inline-end" />
+							<ArrowRightIcon />
 						</Button>
 					{/if}
 				{:else}

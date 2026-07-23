@@ -175,7 +175,7 @@
           <Button variant="ghost" class="text-muted-foreground hover:text-foreground" href="/login">Log in</Button>
           <Button class="rounded-xl" href="/demo">
             Try the demo
-            <ArrowRightIcon data-icon="inline-end" />
+            <ArrowRightIcon />
           </Button>
         {/if}
       </div>
@@ -286,7 +286,7 @@
                 {:else}
                   <Button href="/demo" size="lg" class="rounded-xl" onclick={() => (mobileMenuOpen = false)}>
                     Try the live demo
-                    <ArrowRightIcon data-icon="inline-end" />
+                    <ArrowRightIcon />
                   </Button>
                   <Button
                     href="/login"

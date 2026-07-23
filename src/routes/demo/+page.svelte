@@ -83,7 +83,7 @@
 			class="h-12 rounded-full px-6 text-base shadow-lg shadow-primary/25"
 		>
 			{primary.label}
-			<ArrowRightIcon data-icon="inline-end" />
+			<ArrowRightIcon />
 		</Button>
 		{#if data.progress === 'none'}
 			<p class="text-sm text-muted-foreground/80">
