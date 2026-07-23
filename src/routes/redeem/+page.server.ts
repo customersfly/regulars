@@ -129,11 +129,17 @@ export const actions: Actions = {
 		}
 
 		// First write wins: guarding on a null amount stops the value being
-		// overwritten on repeat calls (staff corrections are an admin action).
-		await db
+		// overwritten on repeat calls (staff corrections are an admin action). If
+		// the guard matches no row, an amount is already on file — report that
+		// honestly rather than falsely confirming this value was saved.
+		const updated = await db
 			.update(offer)
 			.set({ checkAmountCents: Math.round(amount * 100) })
-			.where(and(eq(offer.id, row.offer.id), isNull(offer.checkAmountCents)));
+			.where(and(eq(offer.id, row.offer.id), isNull(offer.checkAmountCents)))
+			.returning({ id: offer.id });
+		if (updated.length === 0) {
+			return { redeemed: true as const, alreadyRecorded: true as const };
+		}
 		return { redeemed: true as const, checkSaved: true as const };
 	}
 };
