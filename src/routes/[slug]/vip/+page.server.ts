@@ -163,7 +163,9 @@ export const actions: Actions = {
 					firstName,
 					phone: phone || existing.phone,
 					birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
-					birthdayDay: birthdayDay ?? existing.birthdayDay
+					birthdayDay: birthdayDay ?? existing.birthdayDay,
+					// The required consent tick is a fresh opt-in — re-subscribe.
+					unsubscribedAt: null
 				})
 				.where(eq(customer.id, existing.id));
 			// A returning prospect ticking the box on this path is the canonical
@@ -199,15 +201,19 @@ export const actions: Actions = {
 
 		let cust = existing;
 		if (existing) {
-			await db
+			// Re-fetch via .returning() so the send guard below sees the cleared
+			// unsubscribedAt (the required consent tick re-subscribes them).
+			[cust] = await db
 				.update(customer)
 				.set({
 					firstName,
 					phone: phone || existing.phone,
 					birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
-					birthdayDay: birthdayDay ?? existing.birthdayDay
+					birthdayDay: birthdayDay ?? existing.birthdayDay,
+					unsubscribedAt: null
 				})
-				.where(eq(customer.id, existing.id));
+				.where(eq(customer.id, existing.id))
+				.returning();
 		} else {
 			try {
 				[cust] = await db
