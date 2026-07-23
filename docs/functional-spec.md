@@ -61,6 +61,7 @@ After submission:
 3. **Existing customer:** update any newly provided fields — do **not** issue a new offer.
    - If their existing offer is still unredeemed and unexpired, re-send the welcome-offer email and show: "You're already a VIP — we've re-sent your offer to your email."
    - If their offer was already redeemed or has expired, show: "You're already a VIP." No email is sent. (Win-back offers are Phase 2.)
+   - **Security limitation (Phase 1).** The signup form is public and unauthenticated, and there is no email-ownership verification yet, so "update any newly provided fields" runs on an *unverified* submission. Anyone who knows an existing customer's email can therefore overwrite that customer's stored first name, phone, and birthday, and — because a valid consent tick re-subscribes — clear their `unsubscribedAt`. This **cannot** be used to take over an offer: the offer token and demo cookie are withheld from any submitter whose email already exists (the offer is only re-sent to the inbox), and every email carries a one-click unsubscribe link. The residual exposure is field tampering and unwanted re-subscription of someone who opted out. Accepted for Phase 1 (demo data, purged within ~8 days); **Phase 2 (accounts / email verification) must gate profile updates and re-subscription on a verified channel** — e.g. only fill empty fields on an unverified submit, or require a verification click before applying changes.
 
 Confirmation message for new signups:
 
