@@ -208,6 +208,10 @@ Demo guardrails:
 - Demo signups are **not synced to Resend contacts** — they'd pollute the audience and couldn't be purged. Contact sync (§1) applies to real restaurants only.
 - Lead-capture opt-ins (name, email, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
 
+### Pitch deck
+
+Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/pitch` — a full-screen, chrome-free slide experience used when pitching restaurant owners in person or by link. It walks problem → loop → product mocks → an interactive ROI calculator → the managed-service offer, and hands off to `/demo`. Slides are deep-linkable by hash (e.g. `/pitch#roi`), `?for=<name>` personalizes the title slide, and the page is `noindex` — it is a sales instrument, not a marketing page.
+
 ## User Roles
 
 | Role | Account | Capabilities |
