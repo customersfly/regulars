@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SITE_URL } from '$lib/constants';
+  import { SITE_NAME, SITE_URL, TAGLINE } from '$lib/constants';
 
   interface Props {
     title?: string;
@@ -7,22 +7,21 @@
     ogImage?: string;
   }
 
-  let { title, description, ogImage }: Props = $props();
+  let {
+    title,
+    description = `${TAGLINE}.`,
+    ogImage = '/social-preview.png'
+  }: Props = $props();
+
+  const fullTitle = $derived(
+    title ? `${title} - ${SITE_NAME}` : `${SITE_NAME} - ${TAGLINE}`
+  );
 </script>
 
 <svelte:head>
-  {#if title}
-    <title>{title} - CustomersFly</title>
-  {:else}
-    <title>CustomersFly - Turning first-time guests into repeat customers</title>
-  {/if}
-  <meta
-    name="description"
-    content={description || 'Turning first-time guests into repeat customers.'}
-  />
-  {#if ogImage}
-    <meta property="og:image" content="{SITE_URL}{ogImage}" />
-  {:else}
-    <meta property="og:image" content="{SITE_URL}/social-preview.png" />
-  {/if}
+  <title>{fullTitle}</title>
+  <meta name="description" content={description} />
+  <meta property="og:title" content={fullTitle} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content="{SITE_URL}{ogImage}" />
 </svelte:head>
