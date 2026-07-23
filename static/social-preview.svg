@@ -1,0 +1,127 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" role="img" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <title>CustomersFly - Turn first-time guests into regulars</title>
+  <desc>Social share image: the CustomersFly flying-pizza logo beside the headline "Turn first-time guests into regulars", with floating product cards on a warm cream background.</desc>
+
+  <defs>
+    <!-- flying pizza logo mark (680x680 artwork space) -->
+    <g id="mark">
+      <circle cx="430" cy="270" r="230" fill="#D97757"/>
+      <circle cx="430" cy="270" r="186" fill="#F5D0BC"/>
+      <circle cx="360" cy="190" r="30" fill="#D97757"/>
+      <circle cx="520" cy="220" r="30" fill="#D97757"/>
+      <circle cx="450" cy="350" r="30" fill="#D97757"/>
+      <circle cx="330" cy="320" r="30" fill="#D97757"/>
+      <circle cx="470" cy="130" r="30" fill="#D97757"/>
+      <line x1="60" y1="640" x2="210" y2="490" stroke="#D97757" stroke-width="26" stroke-linecap="round"/>
+      <line x1="170" y1="655" x2="300" y2="525" stroke="#D97757" stroke-width="26" stroke-linecap="round"/>
+      <line x1="40" y1="500" x2="150" y2="390" stroke="#D97757" stroke-width="26" stroke-linecap="round"/>
+    </g>
+
+    <!-- four-point sparkle, replaces the ✦ glyph; centered on its x/y -->
+    <path id="spark" d="M 0 -5.5 C 0.8 -1.9 1.9 -0.8 5.5 0 C 1.9 0.8 0.8 1.9 0 5.5 C -0.8 1.9 -1.9 0.8 -5.5 0 C -1.9 -0.8 -0.8 -1.9 0 -5.5 Z"/>
+
+    <!-- warm ambient blobs -->
+    <radialGradient id="blob-primary" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f3b033" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f3b033" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blob-accent" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f5ead3" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#f5ead3" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- dot grid, faded out toward the edges like the hero -->
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.5" fill="#e5ded3"/>
+    </pattern>
+    <radialGradient id="dot-fade" cx="45%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="dot-mask">
+      <rect width="1200" height="630" fill="url(#dot-fade)"/>
+    </mask>
+  </defs>
+
+  <!-- background -->
+  <rect width="1200" height="630" fill="#fcf8f3"/>
+  <circle cx="1120" cy="30" r="360" fill="url(#blob-primary)"/>
+  <circle cx="40" cy="330" r="320" fill="url(#blob-accent)"/>
+  <rect width="1200" height="630" fill="url(#dots)" mask="url(#dot-mask)"/>
+
+  <!-- dashed flight path behind the vignette -->
+  <path d="M 620 540 C 760 520 690 380 800 300 C 870 250 920 250 985 268"
+        fill="none" stroke="#d9d0c3" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>
+
+  <!-- wordmark -->
+  <use xlink:href="#mark" transform="translate(78, 42) scale(0.0735)"/>
+  <text x="140" y="80" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="31" fill="#271d19">CustomersFly</text>
+
+  <!-- badge pill -->
+  <g transform="translate(80, 140)">
+    <rect width="508" height="42" rx="21" fill="#f0e8dc"/>
+    <circle cx="26" cy="21" r="8" fill="#a4650f" opacity="0.35"/>
+    <circle cx="26" cy="21" r="4.5" fill="#a4650f"/>
+    <text x="44" y="27" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="18" font-weight="500" fill="#42362e">Done-for-you retention for independent restaurants</text>
+  </g>
+
+  <!-- headline -->
+  <text x="78" y="288" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="64" letter-spacing="-1.5" fill="#271d19">Turn first-time guests</text>
+  <text x="78" y="366" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="64" letter-spacing="-1.5" fill="#271d19">into <tspan font-style="italic" fill="#a4650f">regulars</tspan>.</text>
+
+  <!-- supporting copy -->
+  <text x="80" y="424" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="23" fill="#726158">Capture guests at the table, bring them back with offers,</text>
+  <text x="80" y="458" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="23" fill="#726158">and see exactly what it earned. No apps, no ads.</text>
+
+  <!-- CTA + domain -->
+  <g transform="translate(80, 492)">
+    <rect width="252" height="52" rx="26" fill="#f3b033"/>
+    <text x="30" y="33" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#241c11">Try the live demo</text>
+    <path d="M 204 26 h 18 m -7 -7 l 7 7 l -7 7" fill="none" stroke="#241c11" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="276" y="33" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="20" fill="#726158">customersfly.com</text>
+  </g>
+
+  <!-- flying pizza -->
+  <use xlink:href="#mark" transform="translate(790, 44) scale(0.48)"/>
+
+  <!-- redemption toast card -->
+  <g transform="rotate(-2 600 470) translate(600, 442)">
+    <rect width="278" height="58" rx="29" fill="#fffdf9" stroke="#e5ded3"/>
+    <circle cx="30" cy="29" r="11" fill="none" stroke="#a4650f" stroke-width="2.4"/>
+    <path d="M 25 29 l 3.5 3.5 l 6.5 -7" fill="none" stroke="#a4650f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="26" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#271d19">Offer redeemed</text>
+    <text x="52" y="45" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="13" fill="#726158">Table 12 &#183; $86 check recorded</text>
+  </g>
+
+  <!-- dashboard stat chip -->
+  <g transform="rotate(2 920 460) translate(908, 420)">
+    <rect width="262" height="88" rx="20" fill="#fffdf9" stroke="#e5ded3"/>
+    <circle cx="44" cy="44" r="21" fill="#f3b033" opacity="0.18"/>
+    <path d="M 34 50 l 7 -7 l 5 5 l 9 -9 m -6 0 h 6 v 6" fill="none" stroke="#a4650f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="80" y="41" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="27" font-weight="600" fill="#271d19">+128</text>
+    <text x="80" y="63" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="14" fill="#726158">new VIPs this month</text>
+  </g>
+
+  <!-- marquee band -->
+  <rect y="566" width="1200" height="64" fill="#faf5ec"/>
+  <line x1="0" y1="566" x2="1200" y2="566" stroke="#e5ded3"/>
+  <!-- marquee items laid out individually: the U+2726 sparkle is missing from common
+       system fonts, which forces whole-text font fallback in some rasterizers,
+       so the sparkles are drawn as paths instead -->
+  <g font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="18" font-weight="500" letter-spacing="0.4" fill="#726158">
+    <text x="106.2" y="604">VIP signups</text>
+    <text x="246.8" y="604">Welcome offers</text>
+    <text x="421.2" y="604">QR redemptions</text>
+    <text x="601" y="604">Review requests</text>
+    <text x="779.3" y="604">Birthday clubs</text>
+    <text x="942.3" y="604">Owner dashboard</text>
+  </g>
+  <g fill="#a4650f" opacity="0.55">
+    <use xlink:href="#spark" x="226.3" y="597.5"/>
+    <use xlink:href="#spark" x="400.7" y="597.5"/>
+    <use xlink:href="#spark" x="580.5" y="597.5"/>
+    <use xlink:href="#spark" x="758.8" y="597.5"/>
+    <use xlink:href="#spark" x="921.8" y="597.5"/>
+  </g>
+</svg>

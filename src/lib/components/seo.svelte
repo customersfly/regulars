@@ -20,6 +20,6 @@
   {#if ogImage}
     <meta property="og:image" content="{SITE_URL}{ogImage}" />
   {:else}
-    <meta property="og:image" content="{SITE_URL}/logo.png" />
+    <meta property="og:image" content="{SITE_URL}/social-preview.png" />
   {/if}
 </svelte:head>
