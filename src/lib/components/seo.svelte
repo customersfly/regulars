@@ -16,7 +16,10 @@
   {:else}
     <title>CustomersFly - Turning first-time guests into repeat customers</title>
   {/if}
-  <meta name="description" content={description || 'Turning first-time guests into repeat customers.'} />
+  <meta
+    name="description"
+    content={description || 'Turning first-time guests into repeat customers.'}
+  />
   {#if ogImage}
     <meta property="og:image" content="{SITE_URL}{ogImage}" />
   {:else}

@@ -19,10 +19,18 @@
   >
     <!-- decorative rings -->
     <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-      <div class="absolute -top-24 -left-24 size-96 rounded-full border border-primary-foreground/15"></div>
-      <div class="absolute -top-10 -left-10 size-64 rounded-full border border-primary-foreground/10"></div>
-      <div class="absolute -right-32 -bottom-40 size-112 rounded-full border border-primary-foreground/15"></div>
-      <div class="absolute -right-16 -bottom-24 size-80 rounded-full border border-primary-foreground/10"></div>
+      <div
+        class="absolute -top-24 -left-24 size-96 rounded-full border border-primary-foreground/15"
+      ></div>
+      <div
+        class="absolute -top-10 -left-10 size-64 rounded-full border border-primary-foreground/10"
+      ></div>
+      <div
+        class="absolute -right-32 -bottom-40 size-112 rounded-full border border-primary-foreground/15"
+      ></div>
+      <div
+        class="absolute -right-16 -bottom-24 size-80 rounded-full border border-primary-foreground/10"
+      ></div>
     </div>
 
     <div class="relative mx-auto flex max-w-2xl flex-col items-center text-center">
@@ -58,7 +66,9 @@
         Try the live demo
         <ArrowRightIcon class="size-4.5 transition-transform group-hover:translate-x-1" />
       </a>
-      <p class="mt-4 text-sm opacity-70">Free to try &middot; run a restaurant? Tell us in the demo and we'll reach out.</p>
+      <p class="mt-4 text-sm opacity-70">
+        Free to try &middot; run a restaurant? Tell us in the demo and we'll reach out.
+      </p>
     </div>
   </div>
 </section>

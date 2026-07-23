@@ -23,7 +23,9 @@
 <section class="relative py-24 sm:py-32">
   <div class="mx-auto w-full max-w-6xl px-6">
     <div class="mx-auto max-w-3xl text-center">
-      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">The problem</p>
+      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">
+        The problem
+      </p>
       <h2
         use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
@@ -31,7 +33,10 @@
         They loved dinner.<br />
         <span class="text-muted-foreground">Then they forgot you.</span>
       </h2>
-      <p use:reveal={160} class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
+      <p
+        use:reveal={160}
+        class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground"
+      >
         Most first-time guests never come back — not because the food failed them, but because
         nothing invited them back. Their next night out goes to whoever shows up in their feed.
         CustomersFly makes sure that's you.

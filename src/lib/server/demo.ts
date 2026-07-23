@@ -20,16 +20,16 @@ const DEMO_PURGE_DAYS = DEMO_OFFER_DAYS + 1;
 export const DEMO_COOKIE_MAX_AGE = DEMO_PURGE_DAYS * 86_400;
 
 const DEMO_RESTAURANT = {
-	name: 'Trattoria Sole',
-	slug: DEMO_SLUG,
-	// Matches the landing-page vignette: Trattoria Sole, SOL-XXXXXX, free tiramisù
-	codePrefix: 'SOL',
-	offerDescription: 'A free tiramisù on your next visit',
-	offerExpiryDays: DEMO_OFFER_DAYS,
-	avgCheckCents: 6200,
-	// Fictional restaurant; Eastern is a plausible US default.
-	timezone: 'America/New_York',
-	isDemo: true
+  name: 'Trattoria Sole',
+  slug: DEMO_SLUG,
+  // Matches the landing-page vignette: Trattoria Sole, SOL-XXXXXX, free tiramisù
+  codePrefix: 'SOL',
+  offerDescription: 'A free tiramisù on your next visit',
+  offerExpiryDays: DEMO_OFFER_DAYS,
+  avgCheckCents: 6200,
+  // Fictional restaurant; Eastern is a plausible US default.
+  timezone: 'America/New_York',
+  isDemo: true
 };
 
 export type Restaurant = typeof restaurant.$inferSelect;
@@ -42,17 +42,17 @@ let ensured: Promise<Restaurant> | undefined;
  * a fresh database — no seed script needed.
  */
 export function ensureDemoRestaurant(): Promise<Restaurant> {
-	ensured ??= db
-		.insert(restaurant)
-		.values(DEMO_RESTAURANT)
-		.onConflictDoUpdate({ target: restaurant.slug, set: DEMO_RESTAURANT })
-		.returning()
-		.then((rows) => rows[0])
-		.catch((e) => {
-			ensured = undefined;
-			throw e;
-		});
-	return ensured;
+  ensured ??= db
+    .insert(restaurant)
+    .values(DEMO_RESTAURANT)
+    .onConflictDoUpdate({ target: restaurant.slug, set: DEMO_RESTAURANT })
+    .returning()
+    .then((rows) => rows[0])
+    .catch((e) => {
+      ensured = undefined;
+      throw e;
+    });
+  return ensured;
 }
 
 /**
@@ -62,20 +62,22 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
  * swallowed — a purge hiccup must never break the demo itself.
  */
 export async function purgeDemoData(): Promise<void> {
-	try {
-		await db.delete(customer).where(
-			and(
-				lt(customer.createdAt, sql`now() - make_interval(days => ${DEMO_PURGE_DAYS})`),
-				inArray(
-					customer.restaurantId,
-					db.select({ id: restaurant.id }).from(restaurant).where(eq(restaurant.isDemo, true))
-				)
-			)
-		);
-		await db.delete(rateLimit).where(lt(rateLimit.windowStart, sql`now() - interval '2 days'`));
-	} catch (e) {
-		console.error('demo purge failed', e);
-	}
+  try {
+    await db
+      .delete(customer)
+      .where(
+        and(
+          lt(customer.createdAt, sql`now() - make_interval(days => ${DEMO_PURGE_DAYS})`),
+          inArray(
+            customer.restaurantId,
+            db.select({ id: restaurant.id }).from(restaurant).where(eq(restaurant.isDemo, true))
+          )
+        )
+      );
+    await db.delete(rateLimit).where(lt(rateLimit.windowStart, sql`now() - interval '2 days'`));
+  } catch (e) {
+    console.error('demo purge failed', e);
+  }
 }
 
 // Baseline sample numbers for the demo dashboard. Kept as code constants
@@ -83,14 +85,14 @@ export async function purgeDemoData(): Promise<void> {
 // activity on top. Values are self-consistent: 118 of 214 signups redeemed
 // (55%), 56 of those with a recorded check.
 export const DEMO_BASELINE = {
-	totalSignups: 214,
-	signupsThisWeek: 9,
-	welcomeEmailsSent: 209,
-	offersRedeemed: 118,
-	checksRecorded: 56,
-	recordedRevenueCents: 348_700,
-	reviewRequestsSent: 112,
-	reviewLinkClicks: 41,
-	googleReviewsStart: 87,
-	googleReviewsCurrent: 114
+  totalSignups: 214,
+  signupsThisWeek: 9,
+  welcomeEmailsSent: 209,
+  offersRedeemed: 118,
+  checksRecorded: 56,
+  recordedRevenueCents: 348_700,
+  reviewRequestsSent: 112,
+  reviewLinkClicks: 41,
+  googleReviewsStart: 87,
+  googleReviewsCurrent: 114
 };

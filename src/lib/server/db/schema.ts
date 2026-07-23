@@ -1,13 +1,13 @@
 import { sql } from 'drizzle-orm';
 import {
-	boolean,
-	check,
-	index,
-	integer,
-	pgTable,
-	text,
-	timestamp,
-	uniqueIndex
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex
 } from 'drizzle-orm/pg-core';
 
 const uuid = () => crypto.randomUUID();
@@ -19,119 +19,119 @@ const uuid = () => crypto.randomUUID();
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 export const restaurant = pgTable('restaurant', {
-	id: text('id').primaryKey().$defaultFn(uuid),
-	name: text('name').notNull(),
-	// Reserved slugs (never valid for a restaurant): demo, offer, redeem, login, account
-	slug: text('slug').notNull().unique(),
-	codePrefix: text('code_prefix').notNull(),
-	offerDescription: text('offer_description').notNull(),
-	offerExpiryDays: integer('offer_expiry_days').notNull().default(30),
-	avgCheckCents: integer('avg_check_cents').notNull().default(0),
-	// IANA timezone; offers expire at end of day here and every offer date is
-	// rendered in it (Phase 2 admin sets this per restaurant).
-	timezone: text('timezone').notNull().default('UTC'),
-	// Every reporting/export/metrics query must exclude isDemo restaurants
-	isDemo: boolean('is_demo').notNull().default(false),
-	createdAt: ts('created_at').defaultNow().notNull()
+  id: text('id').primaryKey().$defaultFn(uuid),
+  name: text('name').notNull(),
+  // Reserved slugs (never valid for a restaurant): demo, offer, redeem, login, account
+  slug: text('slug').notNull().unique(),
+  codePrefix: text('code_prefix').notNull(),
+  offerDescription: text('offer_description').notNull(),
+  offerExpiryDays: integer('offer_expiry_days').notNull().default(30),
+  avgCheckCents: integer('avg_check_cents').notNull().default(0),
+  // IANA timezone; offers expire at end of day here and every offer date is
+  // rendered in it (Phase 2 admin sets this per restaurant).
+  timezone: text('timezone').notNull().default('UTC'),
+  // Every reporting/export/metrics query must exclude isDemo restaurants
+  isDemo: boolean('is_demo').notNull().default(false),
+  createdAt: ts('created_at').defaultNow().notNull()
 });
 
 export const customer = pgTable(
-	'customer',
-	{
-		id: text('id').primaryKey().$defaultFn(uuid),
-		restaurantId: text('restaurant_id')
-			.notNull()
-			.references(() => restaurant.id, { onDelete: 'cascade' }),
-		firstName: text('first_name').notNull(),
-		// Always lowercased before insert/lookup
-		email: text('email').notNull(),
-		phone: text('phone'),
-		birthdayMonth: integer('birthday_month'),
-		birthdayDay: integer('birthday_day'),
-		consentAt: ts('consent_at').notNull(),
-		// Stable per-customer token for the email unsubscribe link.
-		unsubscribeToken: text('unsubscribe_token').notNull().unique(),
-		// Set when the customer opts out; every automated send must skip them.
-		unsubscribedAt: ts('unsubscribed_at'),
-		createdAt: ts('created_at').defaultNow().notNull(),
-		updatedAt: ts('updated_at')
-			.defaultNow()
-			.$onUpdate(() => new Date())
-			.notNull()
-	},
-	(table) => [
-		uniqueIndex('customer_restaurant_email_uq').on(table.restaurantId, table.email),
-		index('customer_restaurantId_idx').on(table.restaurantId),
-		index('customer_createdAt_idx').on(table.createdAt),
-		// Birthday is month + day only (no year). Both null, or a real calendar
-		// date — Feb 29 allowed since there is no year. Backstops app validation.
-		check(
-			'customer_birthday_valid',
-			sql`(${table.birthdayMonth} is null and ${table.birthdayDay} is null) or (${table.birthdayMonth} between 1 and 12 and ${table.birthdayDay} between 1 and case ${table.birthdayMonth} when 2 then 29 when 4 then 30 when 6 then 30 when 9 then 30 when 11 then 30 else 31 end)`
-		)
-	]
+  'customer',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    restaurantId: text('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    firstName: text('first_name').notNull(),
+    // Always lowercased before insert/lookup
+    email: text('email').notNull(),
+    phone: text('phone'),
+    birthdayMonth: integer('birthday_month'),
+    birthdayDay: integer('birthday_day'),
+    consentAt: ts('consent_at').notNull(),
+    // Stable per-customer token for the email unsubscribe link.
+    unsubscribeToken: text('unsubscribe_token').notNull().unique(),
+    // Set when the customer opts out; every automated send must skip them.
+    unsubscribedAt: ts('unsubscribed_at'),
+    createdAt: ts('created_at').defaultNow().notNull(),
+    updatedAt: ts('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull()
+  },
+  (table) => [
+    uniqueIndex('customer_restaurant_email_uq').on(table.restaurantId, table.email),
+    index('customer_restaurantId_idx').on(table.restaurantId),
+    index('customer_createdAt_idx').on(table.createdAt),
+    // Birthday is month + day only (no year). Both null, or a real calendar
+    // date — Feb 29 allowed since there is no year. Backstops app validation.
+    check(
+      'customer_birthday_valid',
+      sql`(${table.birthdayMonth} is null and ${table.birthdayDay} is null) or (${table.birthdayMonth} between 1 and 12 and ${table.birthdayDay} between 1 and case ${table.birthdayMonth} when 2 then 29 when 4 then 30 when 6 then 30 when 9 then 30 when 11 then 30 else 31 end)`
+    )
+  ]
 );
 
 export const offer = pgTable(
-	'offer',
-	{
-		id: text('id').primaryKey().$defaultFn(uuid),
-		// Unguessable token for the hosted offer URL
-		token: text('token').notNull().unique(),
-		restaurantId: text('restaurant_id')
-			.notNull()
-			.references(() => restaurant.id, { onDelete: 'cascade' }),
-		customerId: text('customer_id')
-			.notNull()
-			.references(() => customer.id, { onDelete: 'cascade' }),
-		// Globally unique: the redemption page looks up by bare code
-		code: text('code').notNull().unique(),
-		// Snapshot of the restaurant's offer description at issue time
-		description: text('description').notNull(),
-		issuedAt: ts('issued_at').defaultNow().notNull(),
-		expiresAt: ts('expires_at').notNull(),
-		welcomeSentAt: ts('welcome_sent_at'),
-		// null = not yet redeemed; one-time redemption is enforced by a
-		// conditional UPDATE ... WHERE redeemed_at IS NULL
-		redeemedAt: ts('redeemed_at'),
-		checkAmountCents: integer('check_amount_cents')
-	},
-	(table) => [
-		index('offer_customerId_idx').on(table.customerId),
-		index('offer_restaurantId_idx').on(table.restaurantId),
-		// One live offer per customer, enforced at the database level: a partial
-		// unique index over un-redeemed offers. Redeemed offers drop out, so a
-		// customer can be issued a fresh one only after the previous is used.
-		uniqueIndex('offer_customer_active_uq')
-			.on(table.customerId)
-			.where(sql`redeemed_at is null`)
-	]
+  'offer',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    // Unguessable token for the hosted offer URL
+    token: text('token').notNull().unique(),
+    restaurantId: text('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customer.id, { onDelete: 'cascade' }),
+    // Globally unique: the redemption page looks up by bare code
+    code: text('code').notNull().unique(),
+    // Snapshot of the restaurant's offer description at issue time
+    description: text('description').notNull(),
+    issuedAt: ts('issued_at').defaultNow().notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    welcomeSentAt: ts('welcome_sent_at'),
+    // null = not yet redeemed; one-time redemption is enforced by a
+    // conditional UPDATE ... WHERE redeemed_at IS NULL
+    redeemedAt: ts('redeemed_at'),
+    checkAmountCents: integer('check_amount_cents')
+  },
+  (table) => [
+    index('offer_customerId_idx').on(table.customerId),
+    index('offer_restaurantId_idx').on(table.restaurantId),
+    // One live offer per customer, enforced at the database level: a partial
+    // unique index over un-redeemed offers. Redeemed offers drop out, so a
+    // customer can be issued a fresh one only after the previous is used.
+    uniqueIndex('offer_customer_active_uq')
+      .on(table.customerId)
+      .where(sql`redeemed_at is null`)
+  ]
 );
 
 // Demo sales leads ("I run a restaurant" opt-ins). Kept separate from demo
 // customer data and never purged.
 export const demoLead = pgTable(
-	'demo_lead',
-	{
-		id: text('id').primaryKey().$defaultFn(uuid),
-		name: text('name').notNull(),
-		email: text('email').notNull(),
-		createdAt: ts('created_at').defaultNow().notNull(),
-		// Set once the notification email to CustomersFly succeeds
-		notifiedAt: ts('notified_at')
-	},
-	(table) => [
-		// One lead per email — makes capture race-safe (insert ... on conflict do
-		// nothing) so concurrent submits can't duplicate the row or its notification.
-		uniqueIndex('demo_lead_email_uq').on(table.email)
-	]
+  'demo_lead',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    name: text('name').notNull(),
+    email: text('email').notNull(),
+    createdAt: ts('created_at').defaultNow().notNull(),
+    // Set once the notification email to CustomersFly succeeds
+    notifiedAt: ts('notified_at')
+  },
+  (table) => [
+    // One lead per email — makes capture race-safe (insert ... on conflict do
+    // nothing) so concurrent submits can't duplicate the row or its notification.
+    uniqueIndex('demo_lead_email_uq').on(table.email)
+  ]
 );
 
 // Fixed-window rate limiting; key is namespaced, e.g. "send:demo:ip:1.2.3.4"
 export const rateLimit = pgTable('rate_limit', {
-	key: text('key').primaryKey(),
-	windowStart: ts('window_start').notNull(),
-	count: integer('count').notNull()
+  key: text('key').primaryKey(),
+  windowStart: ts('window_start').notNull(),
+  count: integer('count').notNull()
 });
 
 export * from './auth.schema';

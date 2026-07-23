@@ -18,10 +18,15 @@
 </script>
 
 <!-- `dark` forces the espresso palette for this band in both themes -->
-<section id="results" class="dark scroll-mt-24 overflow-hidden bg-background py-24 text-foreground sm:py-32">
+<section
+  id="results"
+  class="dark scroll-mt-24 overflow-hidden bg-background py-24 text-foreground sm:py-32"
+>
   <div class="mx-auto grid w-full max-w-6xl items-center gap-16 px-6 lg:grid-cols-[0.9fr_1.1fr]">
     <div class="max-w-xl">
-      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary uppercase">Owner dashboard</p>
+      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary uppercase">
+        Owner dashboard
+      </p>
       <h2
         use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
@@ -76,7 +81,9 @@
           {#each metrics as { label, value, delta } (label)}
             <div class="rounded-2xl border bg-background/60 p-4">
               <p class="text-xs text-muted-foreground">{label}</p>
-              <p class="mt-1.5 font-display text-2xl font-semibold tracking-tight sm:text-3xl">{value}</p>
+              <p class="mt-1.5 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+                {value}
+              </p>
               <p class="mt-1 text-[0.65rem] leading-snug text-muted-foreground">{delta}</p>
             </div>
           {/each}
@@ -90,7 +97,10 @@
           <div class="mt-3 flex h-20 items-end gap-1.5">
             {#each weeks as v, i (i)}
               <div
-                class={['flex-1 rounded-t-sm', i >= weeks.length - 3 ? 'bg-primary' : 'bg-primary/35']}
+                class={[
+                  'flex-1 rounded-t-sm',
+                  i >= weeks.length - 3 ? 'bg-primary' : 'bg-primary/35'
+                ]}
                 style="height: {(v / max) * 100}%"
               ></div>
             {/each}
@@ -99,7 +109,9 @@
 
         <div class="mt-3 flex items-center justify-between rounded-2xl border bg-background/60 p-4">
           <div class="flex items-center gap-2.5">
-            <div class="flex size-8 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <div
+              class="flex size-8 items-center justify-center rounded-full bg-primary/15 text-primary"
+            >
               <StarIcon class="size-4" />
             </div>
             <p class="text-sm">Google reviews</p>

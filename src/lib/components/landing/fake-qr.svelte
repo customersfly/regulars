@@ -28,7 +28,15 @@
   {/each}
   <!-- finder squares -->
   {#each [[0, 0], [SIZE - 3.5, 0], [0, SIZE - 3.5]] as [fx, fy] (`${fx}-${fy}`)}
-    <rect x={fx} y={fy} width="3.5" height="3.5" fill="none" stroke="currentColor" stroke-width="0.9" />
+    <rect
+      x={fx}
+      y={fy}
+      width="3.5"
+      height="3.5"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="0.9"
+    />
     <rect x={fx + 1.15} y={fy + 1.15} width="1.2" height="1.2" fill="currentColor" />
   {/each}
 </svg>
