@@ -32,7 +32,9 @@
 <section id="how-it-works" class="relative scroll-mt-24 border-t bg-card/50 py-24 sm:py-32">
   <div class="mx-auto w-full max-w-6xl px-6">
     <div class="max-w-2xl">
-      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">How it works</p>
+      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">
+        How it works
+      </p>
       <h2
         use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"

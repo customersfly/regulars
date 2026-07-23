@@ -1,8 +1,8 @@
 @import 'tailwindcss';
-@import "tw-animate-css";
-@import "shadcn-svelte/tailwind.css";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/fraunces";
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/fraunces';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -151,13 +151,15 @@
     @apply bg-background text-foreground;
   }
   html {
-    @apply font-sans scroll-smooth;
+    @apply scroll-smooth font-sans;
   }
 }
 
 @utility font-display {
   font-family: var(--font-display);
-  font-variation-settings: 'SOFT' 60, 'WONK' 0;
+  font-variation-settings:
+    'SOFT' 60,
+    'WONK' 0;
 }
 
 /* Scroll-triggered reveal, driven by the `reveal` action adding `.is-revealed`.

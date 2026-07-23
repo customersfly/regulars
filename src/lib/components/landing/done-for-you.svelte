@@ -26,7 +26,9 @@
 <section class="relative py-24 sm:py-32">
   <div class="mx-auto grid w-full max-w-6xl items-center gap-16 px-6 lg:grid-cols-2">
     <div class="max-w-xl">
-      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">Managed service</p>
+      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">
+        Managed service
+      </p>
       <h2
         use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
@@ -59,7 +61,7 @@
     <!-- monthly summary email mock -->
     <div use:reveal={240} class="relative mx-auto w-full max-w-md" aria-hidden="true">
       <div
-        class="absolute -top-6 -right-4 rotate-3 rounded-2xl border bg-card px-4 py-3 shadow-lg shadow-foreground/8 animate-float [--float-rotate:3deg]"
+        class="absolute -top-6 -right-4 rotate-3 animate-float rounded-2xl border bg-card px-4 py-3 shadow-lg shadow-foreground/8 [--float-rotate:3deg]"
       >
         <p class="text-xs text-muted-foreground">Redemption rate</p>
         <p class="font-display text-2xl font-semibold text-primary-ink">47%</p>
@@ -67,7 +69,9 @@
 
       <div class="rounded-3xl border bg-card p-6 shadow-xl shadow-foreground/8">
         <div class="flex items-center gap-3 border-b pb-4">
-          <div class="flex size-10 items-center justify-center rounded-full bg-primary/15 text-primary-ink">
+          <div
+            class="flex size-10 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
+          >
             <MailIcon class="size-4.5" />
           </div>
           <div>

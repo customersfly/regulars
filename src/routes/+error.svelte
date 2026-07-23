@@ -9,25 +9,31 @@
   let title = $derived(notFound ? 'Page not found' : 'Something went wrong');
   let description = $derived(
     notFound
-      ? "This page seems to have flown off somewhere. Check the address, or head back to the homepage."
+      ? 'This page seems to have flown off somewhere. Check the address, or head back to the homepage.'
       : page.error?.message || 'An unexpected error occurred. Please try again in a moment.'
   );
 </script>
 
-<Seo title={title} description="CustomersFly error page." />
+<Seo {title} description="CustomersFly error page." />
 
 <section class="relative flex flex-1 items-center overflow-hidden">
   <!-- warm ambient background -->
   <div class="pointer-events-none absolute inset-0" aria-hidden="true">
     <div class="absolute -top-32 -right-40 size-144 rounded-full bg-primary/10 blur-3xl"></div>
-    <div class="absolute -bottom-40 -left-48 size-112 rounded-full bg-accent/60 blur-3xl dark:bg-accent/25"></div>
     <div
-      class="absolute inset-0 opacity-[0.5] bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[28px_28px] mask-[radial-gradient(ellipse_70%_60%_at_50%_45%,black,transparent)]"
+      class="absolute -bottom-40 -left-48 size-112 rounded-full bg-accent/60 blur-3xl dark:bg-accent/25"
+    ></div>
+    <div
+      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_70%_60%_at_50%_45%,black,transparent)] bg-size-[28px_28px] opacity-[0.5]"
     ></div>
   </div>
 
-  <div class="relative mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 py-20 text-center">
-    <p class="font-display text-[clamp(5rem,18vw,9rem)] leading-none font-semibold tracking-tight text-primary-ink/90">
+  <div
+    class="relative mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 py-20 text-center"
+  >
+    <p
+      class="font-display text-[clamp(5rem,18vw,9rem)] leading-none font-semibold tracking-tight text-primary-ink/90"
+    >
       {page.status}
     </p>
 

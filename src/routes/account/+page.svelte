@@ -1,4 +1,4 @@
-<script lang='ts'>
+<script lang="ts">
   import { enhance } from '$app/forms';
   import type { PageServerData } from './$types';
   import { Button } from '$lib/components/ui/button';

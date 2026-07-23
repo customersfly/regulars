@@ -8,17 +8,17 @@ const CODE_LENGTH = 6;
  * DB (enforced by a unique constraint) — callers retry on unique violation.
  */
 export function generateOfferCode(prefix: string): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-	let code = '';
-	for (const byte of bytes) code += CODE_CHARSET[byte % CODE_CHARSET.length];
-	return `${prefix}-${code}`;
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  let code = '';
+  for (const byte of bytes) code += CODE_CHARSET[byte % CODE_CHARSET.length];
+  return `${prefix}-${code}`;
 }
 
 /** Unguessable token for the hosted offer URL (24 random bytes, base64url). */
 export function generateOfferToken(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(24));
-	return btoa(String.fromCharCode(...bytes))
-		.replaceAll('+', '-')
-		.replaceAll('/', '_')
-		.replace(/=+$/, '');
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
 }

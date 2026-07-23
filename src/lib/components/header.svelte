@@ -80,7 +80,9 @@
   >
     <div class="flex items-center gap-6">
       <a class="group flex items-center gap-2.5 text-lg font-semibold tracking-tight" href="/">
-        <Logo class="size-7 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:rotate-6" />
+        <Logo
+          class="size-7 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:rotate-6"
+        />
         CustomersFly
       </a>
 
@@ -90,7 +92,11 @@
             <NavigationMenu.Item>
               <NavigationMenu.Link>
                 {#snippet child()}
-                  <Button class="px-3.5 text-muted-foreground hover:text-foreground" variant="ghost" {href}>
+                  <Button
+                    class="px-3.5 text-muted-foreground hover:text-foreground"
+                    variant="ghost"
+                    {href}
+                  >
                     {title}
                   </Button>
                 {/snippet}
@@ -105,7 +111,10 @@
       <div class="flex items-center gap-2 max-lg:hidden">
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
-            class={[buttonVariants({ variant: 'ghost', size: 'icon' }), 'rounded-xl text-muted-foreground']}
+            class={[
+              buttonVariants({ variant: 'ghost', size: 'icon' }),
+              'rounded-xl text-muted-foreground'
+            ]}
           >
             {#if mode.current === 'light'}
               <SunIcon />
@@ -134,7 +143,9 @@
 
         {#if user}
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger class={[buttonVariants({ variant: 'ghost', size: 'icon' }), 'rounded-full']}>
+            <DropdownMenu.Trigger
+              class={[buttonVariants({ variant: 'ghost', size: 'icon' }), 'rounded-full']}
+            >
               <Avatar.Root class="size-7">
                 {#if user.image}
                   <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
@@ -149,7 +160,8 @@
                   {#if user.image}
                     <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
                   {/if}
-                  <Avatar.Fallback class="text-sm font-medium">{initial(user.name)}</Avatar.Fallback>
+                  <Avatar.Fallback class="text-sm font-medium">{initial(user.name)}</Avatar.Fallback
+                  >
                 </Avatar.Root>
                 <div class="min-w-0">
                   <p class="truncate text-sm font-medium">{user.name}</p>
@@ -172,7 +184,9 @@
             </DropdownMenu.Content>
           </DropdownMenu.Root>
         {:else}
-          <Button variant="ghost" class="text-muted-foreground hover:text-foreground" href="/login">Log in</Button>
+          <Button variant="ghost" class="text-muted-foreground hover:text-foreground" href="/login"
+            >Log in</Button
+          >
           <Button class="rounded-xl" href="/demo">
             Try the demo
             <ArrowRightIcon />
@@ -219,117 +233,122 @@
     class="fixed inset-0 z-40 overflow-y-auto bg-background/90 backdrop-blur-xl lg:hidden"
     transition:fade={{ duration: 150 }}
   >
-    <div class="flex min-h-svh flex-col gap-8 px-6 pb-6 pt-21">
-            <div class="flex flex-col gap-1">
-              {#each navLinks as { title, href }, i (href)}
-                <a
-                  class="flex items-center justify-between border-b border-border/60 py-4 font-display text-3xl font-medium active:opacity-60"
-                  style="--reveal-delay: {i * 60}ms"
-                  {href}
-                  onclick={() => (mobileMenuOpen = false)}
-                >
-                  {title}
-                  <ArrowRightIcon class="size-5 text-muted-foreground" />
-                </a>
-              {/each}
-            </div>
+    <div class="flex min-h-svh flex-col gap-8 px-6 pt-21 pb-6">
+      <div class="flex flex-col gap-1">
+        {#each navLinks as { title, href }, i (href)}
+          <a
+            class="flex items-center justify-between border-b border-border/60 py-4 font-display text-3xl font-medium active:opacity-60"
+            style="--reveal-delay: {i * 60}ms"
+            {href}
+            onclick={() => (mobileMenuOpen = false)}
+          >
+            {title}
+            <ArrowRightIcon class="size-5 text-muted-foreground" />
+          </a>
+        {/each}
+      </div>
 
-            <div class="mt-auto flex flex-col gap-8">
-              <div class="flex flex-col gap-3">
-                {#if user}
-                  <div class="flex items-center gap-3 px-1">
-                    <Avatar.Root class="size-11">
-                      {#if user.image}
-                        <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
-                      {/if}
-                      <Avatar.Fallback class="font-medium">{initial(user.name)}</Avatar.Fallback>
-                    </Avatar.Root>
-                    <div class="min-w-0">
-                      <p class="truncate font-medium">{user.name}</p>
-                      <p class="truncate text-sm text-muted-foreground">{user.email}</p>
-                    </div>
-                  </div>
-                  <Item.Group class="gap-2">
-                    <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
-                      {#snippet child({ props })}
-                        <a href="/account" onclick={() => (mobileMenuOpen = false)} {...props}>
-                          <Item.Media variant="icon">
-                            <UserIcon />
-                          </Item.Media>
-                          <Item.Content>
-                            <Item.Title>Account</Item.Title>
-                          </Item.Content>
-                          <ChevronRightIcon class="size-4 text-muted-foreground" />
-                        </a>
-                      {/snippet}
-                    </Item.Root>
-                    <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
-                      {#snippet child({ props })}
-                        <button
-                          type="button"
-                          onclick={() => {
-                            mobileMenuOpen = false;
-                            signOutDialogOpen = true;
-                          }}
-                          {...props}
-                        >
-                          <Item.Media variant="icon">
-                            <LogOutIcon />
-                          </Item.Media>
-                          <Item.Content>
-                            <Item.Title>Sign out</Item.Title>
-                          </Item.Content>
-                        </button>
-                      {/snippet}
-                    </Item.Root>
-                  </Item.Group>
-                {:else}
-                  <Button href="/demo" size="lg" class="rounded-xl" onclick={() => (mobileMenuOpen = false)}>
-                    Try the live demo
-                    <ArrowRightIcon />
-                  </Button>
-                  <Button
-                    href="/login"
-                    size="lg"
-                    variant="outline"
-                    class="rounded-xl"
-                    onclick={() => (mobileMenuOpen = false)}
-                  >
-                    Log in
-                  </Button>
+      <div class="mt-auto flex flex-col gap-8">
+        <div class="flex flex-col gap-3">
+          {#if user}
+            <div class="flex items-center gap-3 px-1">
+              <Avatar.Root class="size-11">
+                {#if user.image}
+                  <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
                 {/if}
+                <Avatar.Fallback class="font-medium">{initial(user.name)}</Avatar.Fallback>
+              </Avatar.Root>
+              <div class="min-w-0">
+                <p class="truncate font-medium">{user.name}</p>
+                <p class="truncate text-sm text-muted-foreground">{user.email}</p>
               </div>
-
-              <ToggleGroup.Root
-                type="single"
-                bind:value={
-                  () => userPrefersMode.current,
-                  (value) => {
-                    if (value) userPrefersMode.current = value as 'light' | 'dark' | 'system';
-                  }
-                }
-                class="bg-muted text-muted-foreground inline-flex w-full rounded-lg p-1"
-              >
-                <ToggleGroup.Item
-                  value="light"
-                  class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
-                >
-                  <SunIcon class="mr-2" /> Light
-                </ToggleGroup.Item>
-                <ToggleGroup.Item
-                  value="dark"
-                  class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
-                >
-                  <MoonIcon class="mr-2" /> Dark
-                </ToggleGroup.Item>
-                <ToggleGroup.Item
-                  value="system"
-                  class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
-                >
-                  <MonitorIcon class="mr-2" /> System
-                </ToggleGroup.Item>
-              </ToggleGroup.Root>
             </div>
+            <Item.Group class="gap-2">
+              <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
+                {#snippet child({ props })}
+                  <a href="/account" onclick={() => (mobileMenuOpen = false)} {...props}>
+                    <Item.Media variant="icon">
+                      <UserIcon />
+                    </Item.Media>
+                    <Item.Content>
+                      <Item.Title>Account</Item.Title>
+                    </Item.Content>
+                    <ChevronRightIcon class="size-4 text-muted-foreground" />
+                  </a>
+                {/snippet}
+              </Item.Root>
+              <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
+                {#snippet child({ props })}
+                  <button
+                    type="button"
+                    onclick={() => {
+                      mobileMenuOpen = false;
+                      signOutDialogOpen = true;
+                    }}
+                    {...props}
+                  >
+                    <Item.Media variant="icon">
+                      <LogOutIcon />
+                    </Item.Media>
+                    <Item.Content>
+                      <Item.Title>Sign out</Item.Title>
+                    </Item.Content>
+                  </button>
+                {/snippet}
+              </Item.Root>
+            </Item.Group>
+          {:else}
+            <Button
+              href="/demo"
+              size="lg"
+              class="rounded-xl"
+              onclick={() => (mobileMenuOpen = false)}
+            >
+              Try the live demo
+              <ArrowRightIcon />
+            </Button>
+            <Button
+              href="/login"
+              size="lg"
+              variant="outline"
+              class="rounded-xl"
+              onclick={() => (mobileMenuOpen = false)}
+            >
+              Log in
+            </Button>
+          {/if}
+        </div>
+
+        <ToggleGroup.Root
+          type="single"
+          bind:value={
+            () => userPrefersMode.current,
+            (value) => {
+              if (value) userPrefersMode.current = value as 'light' | 'dark' | 'system';
+            }
+          }
+          class="inline-flex w-full rounded-lg bg-muted p-1 text-muted-foreground"
+        >
+          <ToggleGroup.Item
+            value="light"
+            class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+          >
+            <SunIcon class="mr-2" /> Light
+          </ToggleGroup.Item>
+          <ToggleGroup.Item
+            value="dark"
+            class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+          >
+            <MoonIcon class="mr-2" /> Dark
+          </ToggleGroup.Item>
+          <ToggleGroup.Item
+            value="system"
+            class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+          >
+            <MonitorIcon class="mr-2" /> System
+          </ToggleGroup.Item>
+        </ToggleGroup.Root>
+      </div>
     </div>
   </div>
 {/if}
