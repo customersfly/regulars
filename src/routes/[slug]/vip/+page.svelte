@@ -87,7 +87,7 @@
 						{/if}
 						<Button href="/offer/{continueToken}" size="lg" class="rounded-full">
 							Continue to your offer
-							<ArrowRightIcon data-icon="inline-end" />
+							<ArrowRightIcon />
 						</Button>
 					{:else if succeeded.status === 'resent'}
 						<p class="text-sm text-muted-foreground">
@@ -96,7 +96,7 @@
 					{:else if data.restaurant.isDemo}
 						<Button href="/demo/dashboard" size="lg" variant="outline" class="rounded-full">
 							See the owner dashboard
-							<ArrowRightIcon data-icon="inline-end" />
+							<ArrowRightIcon />
 						</Button>
 					{/if}
 				</Card.Content>
@@ -234,7 +234,7 @@
 
 							<Button type="submit" size="lg" class="w-full rounded-full" disabled={submitting}>
 								{#if submitting}
-									<Spinner data-icon="inline-start" />
+									<Spinner />
 								{/if}
 								Join the club
 							</Button>

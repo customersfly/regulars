@@ -68,11 +68,11 @@
           class="h-12 rounded-full px-6 text-base shadow-lg shadow-primary/25 transition-shadow hover:shadow-xl hover:shadow-primary/30"
         >
           Try the live demo
-          <ArrowRightIcon data-icon="inline-end" />
+          <ArrowRightIcon />
         </Button>
         <Button href="#how-it-works" variant="ghost" class="h-12 rounded-full px-5 text-base text-muted-foreground">
           See how it works
-          <ArrowDownIcon data-icon="inline-end" />
+          <ArrowDownIcon />
         </Button>
       </div>
 

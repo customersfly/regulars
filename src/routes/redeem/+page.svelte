@@ -100,7 +100,7 @@
 											/>
 										</div>
 										<Button type="submit" variant="outline" disabled={submitting}>
-											{#if submitting}<Spinner data-icon="inline-start" />{/if}
+											{#if submitting}<Spinner />{/if}
 											Save
 										</Button>
 									</div>
@@ -122,7 +122,7 @@
 
 					<Button href="/demo/dashboard" size="lg" class="rounded-full">
 						See it on the owner dashboard
-						<ArrowRightIcon data-icon="inline-end" />
+						<ArrowRightIcon />
 					</Button>
 				</Card.Content>
 			</Card.Root>
@@ -156,7 +156,7 @@
 					</form>
 					<Button href="/demo/dashboard" variant="outline" class="rounded-full">
 						See the owner dashboard
-						<ArrowRightIcon data-icon="inline-end" />
+						<ArrowRightIcon />
 					</Button>
 				</Card.Content>
 			</Card.Root>
@@ -180,7 +180,7 @@
 					<form method="post" action="?/redeem" use:enhance={submitFn} class="w-full">
 						<input type="hidden" name="code" value={data.code} />
 						<Button type="submit" size="lg" class="h-14 w-full rounded-full text-base" disabled={submitting}>
-							{#if submitting}<Spinner data-icon="inline-start" />{/if}
+							{#if submitting}<Spinner />{/if}
 							Confirm redemption
 						</Button>
 					</form>
@@ -220,7 +220,7 @@
 						</Alert.Root>
 						<Button href="/demo/dashboard" variant="outline" class="rounded-full">
 							See the owner dashboard
-							<ArrowRightIcon data-icon="inline-end" />
+							<ArrowRightIcon />
 						</Button>
 					{:else if data.lookup?.status === 'expired'}
 						<Alert.Root>

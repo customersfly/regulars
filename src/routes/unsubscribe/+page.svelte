@@ -54,7 +54,7 @@
 						};
 					}}>
 						<Button type="submit" size="lg" class="w-full rounded-full" disabled={submitting}>
-							{#if submitting}<Spinner data-icon="inline-start" />{/if}
+							{#if submitting}<Spinner />{/if}
 							Unsubscribe
 						</Button>
 					</form>

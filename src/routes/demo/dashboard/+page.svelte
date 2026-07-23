@@ -220,7 +220,7 @@
 			</Button>
 			<Button href="/#how-it-works" class="rounded-full">
 				See how it works for your restaurant
-				<ArrowRightIcon data-icon="inline-end" />
+				<ArrowRightIcon />
 			</Button>
 		</div>
 	</div>

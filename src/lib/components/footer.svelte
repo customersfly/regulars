@@ -41,7 +41,7 @@
         </p>
         <Button href="/demo" class="rounded-xl">
           Try the live demo
-          <ArrowRightIcon data-icon="inline-end" />
+          <ArrowRightIcon />
         </Button>
       </div>
 

@@ -74,7 +74,7 @@
 	<div use:reveal class="mt-10 flex justify-center">
 		<Button href="/demo/dashboard" size="lg" class="rounded-full">
 			{data.redeemed ? 'Back to the owner dashboard' : 'See the owner dashboard'}
-			<ArrowRightIcon data-icon="inline-end" />
+			<ArrowRightIcon />
 		</Button>
 	</div>
 </div>
