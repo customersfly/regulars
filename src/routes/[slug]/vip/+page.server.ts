@@ -45,27 +45,36 @@ function uniqueViolationConstraint(e: unknown): string | null {
 }
 
 // Sales-lead capture — stored separately from demo customer data and never
-// purged. Idempotent per email (one row, one notification) and never throws,
-// so it can run on any signup path without blocking or duplicating.
+// purged. Idempotent per email (one row) and never throws, so it can run on
+// any signup path without blocking or duplicating. The notification is keyed
+// on notifiedAt, not row existence, so a lead whose first notification failed
+// is retried on a later capture instead of being lost.
 async function captureDemoLead(firstName: string, email: string): Promise<void> {
 	try {
-		// Atomic insert-or-skip on the demo_lead.email unique index: race-safe, so
-		// concurrent submits can't create a duplicate row or fire a second
-		// notification. No row returned means it was already captured — skip.
-		const [row] = await db
+		// Atomic insert-or-skip on the demo_lead.email unique index (race-safe).
+		// On a fresh insert we get the new row; on conflict we read the existing
+		// one, so either way we can inspect its notification state.
+		const inserted = await db
 			.insert(demoLead)
 			.values({ name: firstName, email })
 			.onConflictDoNothing({ target: demoLead.email })
 			.returning();
-		if (!row) return;
+		const [row] = inserted.length
+			? inserted
+			: await db.select().from(demoLead).where(eq(demoLead.email, email)).limit(1);
+		if (!row || row.notifiedAt) return; // already notified — nothing to do
 
 		if (env.LEAD_NOTIFY_EMAIL) {
 			const notified = await sendEmail(
 				env.LEAD_NOTIFY_EMAIL,
-				leadNotificationEmail({ name: firstName, email, createdAt: row.createdAt })
+				leadNotificationEmail({ name: row.name, email, createdAt: row.createdAt })
 			);
 			if (notified.ok) {
-				await db.update(demoLead).set({ notifiedAt: new Date() }).where(eq(demoLead.id, row.id));
+				// Guarded on isNull so a concurrent retry doesn't clobber the stamp.
+				await db
+					.update(demoLead)
+					.set({ notifiedAt: new Date() })
+					.where(and(eq(demoLead.id, row.id), isNull(demoLead.notifiedAt)));
 			}
 		}
 	} catch (e) {
