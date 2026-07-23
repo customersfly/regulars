@@ -1,0 +1,62 @@
+import { env } from '$env/dynamic/private';
+import { Resend } from 'resend';
+
+export interface EmailMessage {
+	subject: string;
+	html: string;
+	text: string;
+	// When set, adds RFC 8058 one-click unsubscribe headers pointing at this URL.
+	listUnsubscribeUrl?: string;
+}
+
+let client: Resend | undefined;
+
+// "someone@example.com" -> "som***@example.com"; keeps enough to debug a bounce
+// (which provider, roughly which address) without logging full PII, which the
+// demo's 7-day purge can't reach once it's in Cloudflare's log store.
+function redactEmail(to: string): string {
+	const at = to.lastIndexOf('@');
+	if (at <= 0) return `${to.slice(0, 3)}***`;
+	return `${to.slice(0, Math.min(3, at))}***${to.slice(at)}`;
+}
+
+/**
+ * Sends an email via Resend using the configured EMAIL_FROM sender.
+ * Never throws — callers treat a failed send as non-fatal and keep the
+ * on-screen flow going (with onboarding@resend.dev, Resend only delivers
+ * to the account owner's address and errors for everyone else).
+ */
+export async function sendEmail(
+	to: string,
+	message: EmailMessage
+): Promise<{ ok: boolean; error?: string }> {
+	if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+		console.error('email: RESEND_API_KEY or EMAIL_FROM is not set, skipping send');
+		return { ok: false, error: 'Email is not configured' };
+	}
+	client ??= new Resend(env.RESEND_API_KEY);
+	try {
+		const { error } = await client.emails.send({
+			from: env.EMAIL_FROM,
+			to,
+			subject: message.subject,
+			html: message.html,
+			text: message.text,
+			headers: message.listUnsubscribeUrl
+				? {
+						'List-Unsubscribe': `<${message.listUnsubscribeUrl}>`,
+						'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+					}
+				: undefined
+		});
+		if (error) {
+			console.error(`email: send to ${redactEmail(to)} failed: ${error.name}: ${error.message}`);
+			return { ok: false, error: error.message };
+		}
+		return { ok: true };
+	} catch (e) {
+		const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+		console.error(`email: send to ${redactEmail(to)} threw: ${detail}`);
+		return { ok: false, error: e instanceof Error ? e.message : 'Unknown error' };
+	}
+}
