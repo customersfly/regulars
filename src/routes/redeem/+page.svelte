@@ -20,6 +20,7 @@
 	let submitting = $state(false);
 	let formMessage = $derived(form && 'message' in form ? form.message : null);
 	let checkSaved = $derived(form && 'checkSaved' in form ? form.checkSaved : false);
+	let alreadyRecorded = $derived(form && 'alreadyRecorded' in form ? form.alreadyRecorded : false);
 	// A redeem attempt that failed (message present, not a redemption/recordCheck
 	// result). Its own branch keeps the stale "Valid offer" + Confirm card away.
 	let redeemFailed = $derived(!!formMessage && !(form && 'redeemed' in form && form.redeemed));
@@ -72,6 +73,10 @@
 				<Card.Content class="flex flex-col gap-5">
 					{#if checkSaved}
 						<p class="text-sm font-medium">Check amount recorded — thank you!</p>
+					{:else if alreadyRecorded}
+						<p class="text-sm font-medium text-muted-foreground">
+							A check amount is already recorded for this visit.
+						</p>
 					{:else}
 						<form method="post" action="?/recordCheck" use:enhance={submitFn} class="text-start">
 							<input type="hidden" name="code" value={data.code} />
