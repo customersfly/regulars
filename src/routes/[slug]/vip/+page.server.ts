@@ -64,9 +64,14 @@ async function captureDemoLead(firstName: string, email: string): Promise<void> 
       : await db.select().from(demoLead).where(eq(demoLead.email, email)).limit(1);
     if (!row || row.notifiedAt) return; // already notified — nothing to do
 
-    if (env.LEAD_NOTIFY_EMAIL) {
+    // LEAD_NOTIFY_EMAIL is a comma-separated list; one send reaches them all.
+    const recipients = (env.LEAD_NOTIFY_EMAIL ?? '')
+      .split(',')
+      .map((address) => address.trim())
+      .filter(Boolean);
+    if (recipients.length > 0) {
       const notified = await sendEmail(
-        env.LEAD_NOTIFY_EMAIL,
+        recipients,
         leadNotificationEmail({ name: row.name, email, createdAt: row.createdAt })
       );
       if (notified.ok) {
