@@ -127,6 +127,8 @@ Customer status tags:
 
 Each status change is timestamped. When the offer is redeemed, the system updates the customer and schedules the review request.
 
+Sender and replies: guest-facing emails are sent from the verified sending subdomain with the **restaurant's name** as the display name (internal mail shows "CustomersFly"). The sending address is send-only — replies to it go nowhere — so from Phase 2, guest-facing emails must set **Reply-To to the restaurant's contact email** (an admin-managed restaurant field), so a guest who replies ("can I book a table?") reaches the restaurant. The demo restaurant is fictional; its replies route to CustomersFly, since a demo visitor who replies is a prospect.
+
 Unsubscribe: every customer gets a stable unsubscribe token at signup. Automated emails carry a footer unsubscribe link, a `List-Unsubscribe` / `List-Unsubscribe-Post` header (RFC 8058 one-click), and CustomersFly's postal address. The `/unsubscribe` route records the opt-out (GET shows a confirmation, since email link-scanners follow GET links; the POST performs it), and every automated send skips customers with an `unsubscribedAt` set. Re-submitting the signup form with the required consent box ticked is treated as a fresh opt-in and clears `unsubscribedAt`, re-subscribing the customer. (In Phase 1 this happens on an unverified form post; once accounts / email verification exist, re-subscription should be gated on a verified channel.) Setting `COMPANY_ADDRESS` to the real address and verifying a Resend sending domain are prerequisites before public sending is enabled.
 
 Failure handling: every failed Resend send or contact sync is logged, visible to the admin, and can be retried from the admin dashboard.
@@ -172,7 +174,7 @@ In addition to the dashboard, CustomersFly sends the owner a **monthly email sum
 
 The CustomersFly administrator can:
 
-- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period, timezone (IANA name; determines when offers expire and how their dates read)
+- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period, timezone (IANA name; determines when offers expire and how their dates read), contact email (the Reply-To on guest-facing emails — see §4)
 - Invite the restaurant owner by email
 - Create and rotate the restaurant's shared staff credential
 - Create or change the VIP offer
