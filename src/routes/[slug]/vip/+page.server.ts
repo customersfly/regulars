@@ -298,9 +298,8 @@ export const actions: Actions = {
     }
 
     // The real "inbox moment". A failed send is non-fatal: the on-screen
-    // flow continues either way (with onboarding@resend.dev only the Resend
-    // account owner's address actually receives mail). Skip entirely if the
-    // customer has unsubscribed — no automated send reaches an opt-out.
+    // flow continues either way. Skip entirely if the customer has
+    // unsubscribed — no automated send reaches an opt-out.
     const sent = cust!.unsubscribedAt
       ? { ok: false }
       : await sendEmail(

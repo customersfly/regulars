@@ -70,12 +70,16 @@
             <Card.Title class="text-2xl">You're officially a {data.restaurant.name} VIP!</Card.Title
             >
             <Card.Description class="text-base">
-              Check your email for your complimentary gift.
+              {succeeded.emailSent === false
+                ? 'Your welcome gift is ready below.'
+                : 'Check your email for your complimentary gift.'}
             </Card.Description>
           {:else if succeeded.status === 'resent'}
             <Card.Title class="text-2xl">You're already a VIP</Card.Title>
             <Card.Description class="text-base">
-              We've re-sent your offer to your email.
+              {succeeded.emailSent === false
+                ? "We couldn't re-send your offer email just now — please try again in a few minutes."
+                : "We've re-sent your offer to your email."}
             </Card.Description>
           {:else}
             <Card.Title class="text-2xl">You're already a VIP</Card.Title>
@@ -89,8 +93,8 @@
           {#if continueToken}
             {#if succeeded.emailSent === false}
               <p class="text-sm text-muted-foreground">
-                The email couldn't be delivered to that address while the demo uses a test sender —
-                no problem, the flow continues right here.
+                We couldn't send the email just now — no problem, your offer is saved and waiting
+                right here.
               </p>
             {:else if data.restaurant.isDemo}
               <p class="text-sm text-muted-foreground">
@@ -102,7 +106,7 @@
               Continue to your offer
               <ArrowRightIcon />
             </Button>
-          {:else if succeeded.status === 'resent'}
+          {:else if succeeded.status === 'resent' && succeeded.emailSent !== false}
             <p class="text-sm text-muted-foreground">
               Open the email we just sent to view your offer.
             </p>
