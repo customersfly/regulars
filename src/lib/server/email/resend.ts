@@ -7,6 +7,10 @@ export interface EmailMessage {
   text: string;
   // When set, adds RFC 8058 one-click unsubscribe headers pointing at this URL.
   listUnsubscribeUrl?: string;
+  // Display name for the From header (e.g. the restaurant's name — the sender
+  // the guest actually recognizes). Defaults to "CustomersFly" for internal
+  // mail. The address always comes from EMAIL_FROM.
+  fromName?: string;
 }
 
 let client: Resend | undefined;
@@ -35,10 +39,14 @@ export async function sendEmail(
     return { ok: false, error: 'Email is not configured' };
   }
   const redacted = (Array.isArray(to) ? to : [to]).map(redactEmail).join(', ');
+  // EMAIL_FROM is the bare sender address; the display name is composed here.
+  // JSON.stringify produces an RFC 5322 quoted-string (escapes quotes and
+  // backslashes) so restaurant names can't break the header.
+  const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${env.EMAIL_FROM}>`;
   client ??= new Resend(env.RESEND_API_KEY);
   try {
     const { error } = await client.emails.send({
-      from: env.EMAIL_FROM,
+      from,
       to,
       subject: message.subject,
       html: message.html,
