@@ -21,19 +21,20 @@ function redactEmail(to: string): string {
 }
 
 /**
- * Sends an email via Resend using the configured EMAIL_FROM sender.
- * Never throws — callers treat a failed send as non-fatal and keep the
- * on-screen flow going (with onboarding@resend.dev, Resend only delivers
- * to the account owner's address and errors for everyone else).
+ * Sends an email via Resend using the configured EMAIL_FROM sender. Accepts a
+ * single recipient or a list (one API call, all in the To line — used for
+ * internal alerts like lead notifications). Never throws — callers treat a
+ * failed send as non-fatal and keep the on-screen flow going.
  */
 export async function sendEmail(
-  to: string,
+  to: string | string[],
   message: EmailMessage
 ): Promise<{ ok: boolean; error?: string }> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
     console.error('email: RESEND_API_KEY or EMAIL_FROM is not set, skipping send');
     return { ok: false, error: 'Email is not configured' };
   }
+  const redacted = (Array.isArray(to) ? to : [to]).map(redactEmail).join(', ');
   client ??= new Resend(env.RESEND_API_KEY);
   try {
     const { error } = await client.emails.send({
@@ -50,13 +51,13 @@ export async function sendEmail(
         : undefined
     });
     if (error) {
-      console.error(`email: send to ${redactEmail(to)} failed: ${error.name}: ${error.message}`);
+      console.error(`email: send to ${redacted} failed: ${error.name}: ${error.message}`);
       return { ok: false, error: error.message };
     }
     return { ok: true };
   } catch (e) {
     const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-    console.error(`email: send to ${redactEmail(to)} threw: ${detail}`);
+    console.error(`email: send to ${redacted} threw: ${detail}`);
     return { ok: false, error: e instanceof Error ? e.message : 'Unknown error' };
   }
 }
