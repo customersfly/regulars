@@ -30,5 +30,11 @@ Your offer code: ${data.code}
 View your offer: ${data.offerUrl}
 
 Valid until ${expires} — after that it's gone.${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
-  return { subject, html, text, listUnsubscribeUrl: data.unsubscribeUrl };
+  return {
+    subject,
+    html,
+    text,
+    listUnsubscribeUrl: data.unsubscribeUrl,
+    fromName: data.restaurantName
+  };
 }

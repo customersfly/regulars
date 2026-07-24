@@ -39,5 +39,11 @@ Your offer code: ${data.code}
 View your offer: ${data.offerUrl}
 
 Show this to a member of staff on your next visit. Valid until ${expires}. One-time use.${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
-  return { subject, html, text, listUnsubscribeUrl: data.unsubscribeUrl };
+  return {
+    subject,
+    html,
+    text,
+    listUnsubscribeUrl: data.unsubscribeUrl,
+    fromName: data.restaurantName
+  };
 }

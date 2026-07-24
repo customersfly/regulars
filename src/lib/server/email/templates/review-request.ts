@@ -30,5 +30,11 @@ It was great to see you again at ${data.restaurantName}. If you enjoyed your vis
 Leave a review: ${data.reviewUrl}
 
 Thank you — it means a lot.${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
-  return { subject, html, text, listUnsubscribeUrl: data.unsubscribeUrl };
+  return {
+    subject,
+    html,
+    text,
+    listUnsubscribeUrl: data.unsubscribeUrl,
+    fromName: data.restaurantName
+  };
 }
