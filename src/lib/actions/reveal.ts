@@ -22,7 +22,7 @@ function getObserver() {
  * Pair with the `reveal` utility class; pass a delay in ms to stagger siblings.
  */
 export const reveal: Action<HTMLElement, number | undefined> = (node, delay = 0) => {
-  node.classList.add('js-reveal');
+  node.classList.add('reveal', 'js-reveal');
   if (delay) node.style.setProperty('--reveal-delay', `${delay}ms`);
 
   // Elements already in the viewport at mount (above the fold) reveal without

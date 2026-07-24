@@ -5,12 +5,14 @@
     title?: string;
     description?: string;
     ogImage?: string;
+    noindex?: boolean;
   }
 
   let {
     title,
     description = `${TAGLINE}.`,
-    ogImage = '/social-preview.png'
+    ogImage = '/social-preview.png',
+    noindex = false
   }: Props = $props();
 
   const fullTitle = $derived(
@@ -24,4 +26,7 @@
   <meta property="og:title" content={fullTitle} />
   <meta property="og:description" content={description} />
   <meta property="og:image" content="{SITE_URL}{ogImage}" />
+  {#if noindex}
+    <meta name="robots" content="noindex, nofollow" />
+  {/if}
 </svelte:head>

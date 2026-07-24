@@ -1,0 +1,113 @@
+<script lang="ts">
+  import { replaceState } from '$app/navigation';
+  import Seo from '$lib/components/seo.svelte';
+  import PitchControls from '$lib/components/pitch/pitch-controls.svelte';
+  import { slides } from '$lib/components/pitch/slides';
+
+  let current = $state(0);
+  let navigated = $state(false);
+  let sections: HTMLElement[] = [];
+
+  function goTo(i: number) {
+    const idx = Math.max(0, Math.min(slides.length - 1, i));
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    sections[idx]?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable]')) return;
+
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) goTo(current + 1);
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) goTo(current - 1);
+    else if (e.key === 'Home') goTo(0);
+    else if (e.key === 'End') goTo(slides.length - 1);
+    else return;
+    e.preventDefault();
+  }
+
+  // The most-visible slide is `current` — one source of truth for keyboard,
+  // swipe, scrollbar, and hash-anchor entry. Multiple thresholds keep this
+  // correct even when a slide is taller than the viewport on small screens.
+  $effect(() => {
+    const ratios = new Map<Element, number>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) ratios.set(entry.target, entry.intersectionRatio);
+        let best = current;
+        let bestRatio = 0;
+        for (const [el, ratio] of ratios) {
+          if (ratio > bestRatio) {
+            bestRatio = ratio;
+            best = sections.indexOf(el as HTMLElement);
+          }
+        }
+        current = best;
+        if (best > 0) navigated = true;
+      },
+      { threshold: [0.15, 0.35, 0.55, 0.75] }
+    );
+    for (const el of sections) io.observe(el);
+    return () => io.disconnect();
+  });
+
+  // Keep the URL hash on the current slide so a reload or shared link resumes
+  // the deck in place. replaceState avoids piling up history entries. The mount
+  // run is skipped: the router isn't initialized yet, and it would clobber a
+  // deep-linked hash before the observer has caught up.
+  let hashSyncReady = false;
+  $effect(() => {
+    const hash = `#${slides[current].id}`;
+    if (!hashSyncReady) {
+      hashSyncReady = true;
+      return;
+    }
+    if (location.hash !== hash) replaceState(hash, {});
+  });
+</script>
+
+<Seo
+  title="Pitch"
+  description="How CustomersFly turns your first-time guests into regulars."
+  noindex
+/>
+
+<svelte:window {onkeydown} />
+
+<div class="deck h-svh snap-y snap-mandatory overflow-y-auto overscroll-contain">
+  {#each slides as slide, i (slide.id)}
+    <section
+      id={slide.id}
+      bind:this={sections[i]}
+      aria-label={slide.label}
+      class={[
+        'relative flex min-h-full snap-start snap-always flex-col justify-center overflow-hidden',
+        slide.class
+      ]}
+    >
+      <slide.component />
+    </section>
+  {/each}
+</div>
+
+<PitchControls
+  {current}
+  labels={slides.map((s) => s.label)}
+  {goTo}
+  hintVisible={!navigated}
+/>
+
+<style>
+  @media print {
+    .deck {
+      height: auto;
+      overflow: visible;
+    }
+    .deck > section {
+      min-height: auto;
+      padding: 2rem 0;
+      break-after: page;
+    }
+  }
+</style>
