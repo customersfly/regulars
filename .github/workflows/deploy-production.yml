@@ -17,16 +17,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Run migrations
-        run: npm run db:migrate
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - run: npm run build
         env:
           # Build-only placeholders: SvelteKit's post-build analysis imports server modules,
           # which require these to be set. Real values live on the workers, never in the build.
           DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
           BETTER_AUTH_SECRET: ci-build-placeholder-secret-not-used-at-runtime
+      - name: Run migrations
+        run: npm run db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - name: Deploy
         uses: cloudflare/wrangler-action@v4
         with:
