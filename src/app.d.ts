@@ -1,4 +1,5 @@
 import type { User, Session } from 'better-auth';
+import type { R2Bucket } from '@cloudflare/workers-types';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
@@ -12,7 +13,12 @@ declare global {
     // interface Error {}
     // interface PageData {}
     // interface PageState {}
-    // interface Platform {}
+
+    interface Platform {
+      env: {
+        UPLOADS: R2Bucket;
+      }
+    }
   }
 }
 
