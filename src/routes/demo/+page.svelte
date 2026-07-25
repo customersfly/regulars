@@ -138,11 +138,11 @@
 
   <div use:reveal class="mt-10 flex items-center justify-center">
     <a
-      href="/demo/emails"
+      href="/demo/messages"
       class="flex items-center gap-2 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
     >
       <MailIcon class="size-4" />
-      Sneak peek: the automated emails that follow
+      Sneak peek: the messages that send themselves
     </a>
   </div>
 </div>

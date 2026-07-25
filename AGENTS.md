@@ -17,6 +17,21 @@ Product documentation lives in `docs/`:
 
 Read these before working on product features. Like this file, keep them up to date: if a change you make alters a flow, requirement, or behavior described there, update the relevant doc in the same commit.
 
+## Environment
+
+Runtime config is read via `$env/dynamic/private` (never `$env/static/*` — production
+values live on the Cloudflare Worker, not in the build). `.env.example` documents every
+variable; keep it in sync.
+
+- `DATABASE_URL`, `ORIGIN`, `BETTER_AUTH_SECRET` — required; the app throws without the first.
+- `RESEND_API_KEY`, `EMAIL_FROM`, `LEAD_NOTIFY_EMAIL` — email delivery.
+- `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`,
+  `TWILIO_MESSAGING_SERVICE_SID`, `TWILIO_FROM_NUMBER` — welcome SMS.
+
+Messaging providers degrade rather than throw: with their variables unset, sends log and
+return `{ ok: false }`, and the signup flow completes normally. Preview deployments
+deliberately leave the Twilio variables unset.
+
 ## Agent Tooling
 
 - You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.

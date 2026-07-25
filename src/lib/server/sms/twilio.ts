@@ -1,0 +1,96 @@
+import { env } from '$env/dynamic/private';
+
+export interface SmsMessage {
+  body: string;
+}
+
+export type SmsResult =
+  | { ok: true; sid: string; status: string }
+  // `skipped` means we never reached Twilio, so there is no delivery problem to
+  // record — SMS is simply switched off (as it deliberately is on previews).
+  | { ok: false; error: string; code?: number; skipped?: true };
+
+// The recipient replied STOP. Twilio's own block list is authoritative and
+// enforces this at its layer; we cache it so we stop paying for rejected calls.
+export const SMS_ERROR_OPTED_OUT = 21610;
+
+// The guest is waiting on the form response this call sits inside, so a hung
+// Twilio request must not hold the page open indefinitely.
+const TIMEOUT_MS = 8_000;
+
+// "+15551234567" -> "+15***4567"; enough to line a failure up against the
+// Twilio console log without putting a full phone number into Cloudflare's log
+// store, which the demo's 7-day purge can't reach once it's there.
+function redactPhone(to: string): string {
+  return to.length <= 8 ? '***' : `${to.slice(0, 3)}***${to.slice(-4)}`;
+}
+
+/**
+ * Sends one SMS via Twilio's REST API. Never throws — callers treat a failed
+ * send as non-fatal and keep the on-screen flow going, exactly as with email.
+ * `to` must already be E.164 (see phone.ts).
+ */
+export async function sendSms(to: string, message: SmsMessage): Promise<SmsResult> {
+  const accountSid = env.TWILIO_ACCOUNT_SID;
+  const keySid = env.TWILIO_API_KEY_SID;
+  const keySecret = env.TWILIO_API_KEY_SECRET;
+  if (!accountSid || !keySid || !keySecret) {
+    console.error('sms: TWILIO_ACCOUNT_SID or API key credentials are not set, skipping send');
+    return { ok: false, error: 'SMS is not configured', skipped: true };
+  }
+
+  // A Messaging Service carries the verified sender and Twilio's own STOP/HELP
+  // handling, so it is preferred. The bare From number is the fallback for
+  // Twilio's test credentials, which reject MessagingServiceSid outright.
+  const sender: Record<string, string> | undefined = env.TWILIO_MESSAGING_SERVICE_SID
+    ? { MessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID }
+    : env.TWILIO_FROM_NUMBER
+      ? { From: env.TWILIO_FROM_NUMBER }
+      : undefined;
+  if (!sender) {
+    console.error('sms: no TWILIO_MESSAGING_SERVICE_SID or TWILIO_FROM_NUMBER set, skipping send');
+    return { ok: false, error: 'SMS is not configured', skipped: true };
+  }
+
+  const redacted = redactPhone(to);
+  try {
+    // The SID in the path is the *account's*, even when authenticating with an
+    // API key — the key's own SID is the Basic auth username.
+    const response = await fetch(
+      `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Basic ${btoa(`${keySid}:${keySecret}`)}`,
+          'content-type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({ ...sender, To: to, Body: message.body }),
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+      }
+    );
+
+    // Twilio reports application errors in the JSON body, so it is read on both
+    // paths — the numeric `code` is what callers branch on. It is not always
+    // present, so nothing may depend on it existing.
+    const payload = (await response.json().catch(() => null)) as {
+      sid?: string;
+      status?: string;
+      message?: string;
+      code?: number;
+    } | null;
+
+    if (!response.ok || !payload?.sid) {
+      const detail = payload?.message ?? `HTTP ${response.status}`;
+      console.error(`sms: send to ${redacted} failed: ${payload?.code ?? 'unknown'}: ${detail}`);
+      return { ok: false, error: detail, code: payload?.code };
+    }
+    // Note this only means Twilio accepted the message. Carrier filtering and
+    // unverified-sender rejections surface later, as delivery errors we do not
+    // currently receive (no status callback — see docs/functional-spec.md §4).
+    return { ok: true, sid: payload.sid, status: payload.status ?? 'unknown' };
+  } catch (e) {
+    const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    console.error(`sms: send to ${redacted} threw: ${detail}`);
+    return { ok: false, error: e instanceof Error ? e.message : 'Unknown error' };
+  }
+}

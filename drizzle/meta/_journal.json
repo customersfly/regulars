@@ -8,6 +8,13 @@
       "when": 1784986075124,
       "tag": "0000_large_gravity",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1785017675218,
+      "tag": "0001_nifty_zaran",
+      "breakpoints": true
     }
   ]
 }

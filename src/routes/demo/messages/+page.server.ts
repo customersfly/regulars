@@ -4,11 +4,14 @@ import { customer, offer } from '$lib/server/db/schema';
 import { DEMO_OFFER_COOKIE, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
+import { segments } from '$lib/server/sms/templates/layout';
+import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { offerExpiresAt } from '$lib/server/time';
 import type { PageServerLoad } from './$types';
 
-// These automated emails are never actually sent by the demo — the previews
-// below are rendered by the exact same template functions the real sends use.
+// Every preview below is rendered by the exact same template function the real
+// send uses. The welcome text really is sent at signup (when the guest opts in);
+// the reminder and review-request emails are the ones the demo never sends.
 export const load: PageServerLoad = async ({ cookies, url }) => {
   const rest = await ensureDemoRestaurant();
 
@@ -38,6 +41,13 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     unsubscribeUrl
   };
 
+  const welcomeSms = welcomeOfferSms({
+    restaurantName: rest.name,
+    offerDescription: offerData.offerDescription,
+    code: offerData.code,
+    offerUrl: offerData.offerUrl
+  });
+
   const reminder = reminderEmail(offerData);
   const review = reviewRequestEmail({
     restaurantName: rest.name,
@@ -49,7 +59,9 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 
   return {
     firstName: offerData.firstName,
+    restaurantName: rest.name,
     redeemed: Boolean(visitor?.offer.redeemedAt),
+    welcomeSms: { body: welcomeSms.body, segments: segments(welcomeSms.body) },
     reminder: { subject: reminder.subject, html: reminder.html },
     review: { subject: review.subject, html: review.html }
   };
