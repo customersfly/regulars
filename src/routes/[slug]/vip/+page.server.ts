@@ -15,6 +15,9 @@ import {
 import { sendEmail } from '$lib/server/email/resend';
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
+import { toE164 } from '$lib/server/sms/phone';
+import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
+import { SMS_ERROR_OPTED_OUT, sendSms } from '$lib/server/sms/twilio';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { offerExpiresAt } from '$lib/server/time';
 import type { Actions, PageServerLoad } from './$types';
@@ -87,6 +90,77 @@ async function captureDemoLead(firstName: string, email: string): Promise<void> 
   }
 }
 
+// The welcome text — same offer, same code, same link as the welcome email.
+// Demo-only for now, so a real restaurant's public, unauthenticated signup POST
+// can't become a metered spend surface before consent handling is proven.
+//
+// Never throws. It runs after the offer exists and the email has gone out, so a
+// throw here would 500 a request that already succeeded. That matters more than
+// it looks: consumeRateLimit deliberately throws on a database error, which the
+// email path can absorb because it runs before any writes, and this cannot.
+//
+// `attempted` separates "we called Twilio and it failed" (worth recording on
+// the offer) from "not eligible" (nothing happened, nothing to record).
+async function sendWelcomeSms(args: {
+  restaurant: Restaurant;
+  customer: typeof customer.$inferSelect;
+  offer: typeof offer.$inferSelect;
+  origin: string;
+  clientAddress: string;
+}): Promise<{ ok: boolean; attempted: boolean; sid?: string; error?: string }> {
+  const { restaurant: rest, customer: cust, offer: off, origin, clientAddress } = args;
+  try {
+    if (!rest.isDemo) return { ok: false, attempted: false };
+    // An email opt-out silences every channel — /unsubscribe promises to stop
+    // messages from the restaurant, not just its emails.
+    if (!cust.smsConsentAt || cust.smsOptedOutAt || cust.unsubscribedAt) {
+      return { ok: false, attempted: false };
+    }
+    const to = toE164(cust.phone);
+    if (!to) return { ok: false, attempted: false };
+
+    // A separate `sms:` namespace, consumed here rather than in the pre-flight
+    // chain above, so an exhausted SMS budget can never block or 429 the email
+    // send. The daily global is a hard spend cap — the only thing standing
+    // between a bot and a Twilio bill.
+    const allowed =
+      (await consumeRateLimit(`sms:demo:phone:${to}`, 3, 3600)) &&
+      (await consumeRateLimit(`sms:demo:ip:${clientAddress}`, 5, 3600)) &&
+      (await consumeRateLimit('sms:demo:global', 100, 86_400));
+    if (!allowed) return { ok: false, attempted: false };
+
+    const result = await sendSms(
+      to,
+      welcomeOfferSms({
+        restaurantName: rest.name,
+        offerDescription: off.description,
+        code: off.code,
+        offerUrl: `${origin}/offer/${off.token}`
+      })
+    );
+    if (result.ok) return { ok: true, attempted: true, sid: result.sid };
+    // Twilio was never called — nothing failed, so nothing to record.
+    if (result.skipped) return { ok: false, attempted: false };
+
+    if (result.code === SMS_ERROR_OPTED_OUT) {
+      // Guarded on isNull so a concurrent send can't clobber the first stamp,
+      // matching how /unsubscribe records an email opt-out.
+      await db
+        .update(customer)
+        .set({ smsOptedOutAt: new Date() })
+        .where(and(eq(customer.id, cust.id), isNull(customer.smsOptedOutAt)));
+    }
+    return {
+      ok: false,
+      attempted: true,
+      error: (result.code ? `${result.code}: ${result.error}` : result.error).slice(0, 200)
+    };
+  } catch (e) {
+    console.error('welcome sms failed', e);
+    return { ok: false, attempted: false };
+  }
+}
+
 export const load: PageServerLoad = async ({ params }) => {
   const found = await findRestaurant(params.slug);
   if (!found) error(404, 'Restaurant not found');
@@ -113,8 +187,19 @@ export const actions: Actions = {
     const dayRaw = formData.get('birthdayDay')?.toString() ?? '';
     const consent = formData.get('consent') === 'on';
     const lead = formData.get('lead') === 'on';
+    const smsConsent = formData.get('smsConsent') === 'on';
+    // SMS is demo-only for now — one predicate, one place to widen later.
+    const wantsSms = rest.isDemo && smsConsent;
 
-    const values = { firstName, email, phone, birthdayMonth: monthRaw, birthdayDay: dayRaw, lead };
+    const values = {
+      firstName,
+      email,
+      phone,
+      birthdayMonth: monthRaw,
+      birthdayDay: dayRaw,
+      lead,
+      smsConsent
+    };
 
     if (!firstName) return fail(400, { values, message: 'Please enter your first name.' });
     if (!EMAIL_RE.test(email)) {
@@ -141,6 +226,13 @@ export const actions: Actions = {
     }
     if (!consent) {
       return fail(400, { values, message: 'Please tick the box so we can send you your gift.' });
+    }
+    // Asked for a text but gave us nothing to text. Deliberately the only
+    // phone check: an unparseable number silently skips SMS instead of
+    // blocking the signup, since a rejection there is as likely to be our
+    // narrow US-only parser as the guest mistyping.
+    if (wantsSms && !phone) {
+      return fail(400, { values, message: 'Add your mobile number so we can text you your gift.' });
     }
 
     if (rest.isDemo) await purgeDemoData();
@@ -174,7 +266,11 @@ export const actions: Actions = {
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
           // The required consent tick is a fresh opt-in — re-subscribe.
-          unsubscribedAt: null
+          unsubscribedAt: null,
+          // Ticking grants and clears any cached STOP; not ticking leaves both
+          // alone. Unticking is not a revocation signal — replying STOP is.
+          smsConsentAt: wantsSms ? new Date() : existing.smsConsentAt,
+          smsOptedOutAt: wantsSms ? null : existing.smsOptedOutAt
         })
         .where(eq(customer.id, existing.id));
       // A returning prospect ticking the box on this path is the canonical
@@ -219,7 +315,9 @@ export const actions: Actions = {
           phone: phone || existing.phone,
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
-          unsubscribedAt: null
+          unsubscribedAt: null,
+          smsConsentAt: wantsSms ? new Date() : existing.smsConsentAt,
+          smsOptedOutAt: wantsSms ? null : existing.smsOptedOutAt
         })
         .where(eq(customer.id, existing.id))
         .returning();
@@ -235,6 +333,7 @@ export const actions: Actions = {
             birthdayMonth,
             birthdayDay,
             consentAt: new Date(),
+            smsConsentAt: wantsSms ? new Date() : null,
             unsubscribeToken: generateOfferToken()
           })
           .returning();
@@ -297,26 +396,46 @@ export const actions: Actions = {
       }
     }
 
-    // The real "inbox moment". A failed send is non-fatal: the on-screen
-    // flow continues either way. Skip entirely if the customer has
-    // unsubscribed — no automated send reaches an opt-out.
-    const sent = cust!.unsubscribedAt
-      ? { ok: false }
-      : await sendEmail(
-          email,
-          welcomeOfferEmail({
-            restaurantName: rest.name,
-            firstName,
-            offerDescription: activeOffer.description,
-            code: activeOffer.code,
-            offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
-            expiresAt: activeOffer.expiresAt,
-            timeZone: rest.timezone,
-            unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`
-          })
-        );
-    if (sent.ok && !activeOffer.welcomeSentAt) {
-      await db.update(offer).set({ welcomeSentAt: new Date() }).where(eq(offer.id, activeOffer.id));
+    // The real "inbox moment". A failed send on either channel is non-fatal:
+    // the on-screen flow continues regardless, and email is the reliable one.
+    // Both helpers are non-throwing, so they run together rather than in
+    // series — the guest is waiting on this response. Email is skipped
+    // entirely for an opt-out; no automated send reaches one.
+    const [sent, smsSent] = await Promise.all([
+      cust!.unsubscribedAt
+        ? Promise.resolve({ ok: false })
+        : sendEmail(
+            email,
+            welcomeOfferEmail({
+              restaurantName: rest.name,
+              firstName,
+              offerDescription: activeOffer.description,
+              code: activeOffer.code,
+              offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
+              expiresAt: activeOffer.expiresAt,
+              timeZone: rest.timezone,
+              unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`
+            })
+          ),
+      sendWelcomeSms({
+        restaurant: rest,
+        customer: cust!,
+        offer: activeOffer,
+        origin: event.url.origin,
+        clientAddress: event.getClientAddress()
+      })
+    ]);
+
+    // One write for whatever landed, rather than one per channel.
+    const stamps: Partial<typeof offer.$inferInsert> = {};
+    if (sent.ok && !activeOffer.welcomeSentAt) stamps.welcomeSentAt = new Date();
+    if (smsSent.ok && !activeOffer.welcomeSmsSentAt) {
+      stamps.welcomeSmsSentAt = new Date();
+      stamps.welcomeSmsSid = smsSent.sid;
+    }
+    if (smsSent.attempted && !smsSent.ok) stamps.welcomeSmsError = smsSent.error;
+    if (Object.keys(stamps).length > 0) {
+      await db.update(offer).set(stamps).where(eq(offer.id, activeOffer.id));
     }
 
     if (rest.isDemo && lead) await captureDemoLead(firstName, email);
@@ -334,7 +453,7 @@ export const actions: Actions = {
     }
 
     return isNewCustomer
-      ? { status, token: activeOffer.token, emailSent: sent.ok }
-      : { status, emailSent: sent.ok };
+      ? { status, token: activeOffer.token, emailSent: sent.ok, smsSent: smsSent.ok }
+      : { status, emailSent: sent.ok, smsSent: smsSent.ok };
   }
 };

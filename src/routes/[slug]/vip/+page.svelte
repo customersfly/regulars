@@ -36,6 +36,7 @@
 
   let submitting = $state(false);
   let consentError = $state(false);
+  let smsPhoneError = $state(false);
   let succeeded = $derived(form && 'status' in form ? form : null);
   // Only present for a genuinely new signup; existing emails get no token.
   let continueToken = $derived(succeeded && 'token' in succeeded ? succeeded.token : null);
@@ -72,7 +73,9 @@
             <Card.Description class="text-base">
               {succeeded.emailSent === false
                 ? 'Your welcome gift is ready below.'
-                : 'Check your email for your complimentary gift.'}
+                : succeeded.smsSent
+                  ? 'Check your phone and your email — your complimentary gift is on its way.'
+                  : 'Check your email for your complimentary gift.'}
             </Card.Description>
           {:else if succeeded.status === 'resent'}
             <Card.Title class="text-2xl">You're already a VIP</Card.Title>
@@ -145,6 +148,15 @@
                 cancel();
                 return;
               }
+              // Asked for a text without leaving a number to text
+              if (
+                formData.get('smsConsent') === 'on' &&
+                !String(formData.get('phone') ?? '').trim()
+              ) {
+                smsPhoneError = true;
+                cancel();
+                return;
+              }
               submitting = true;
               return async ({ update }) => {
                 submitting = false;
@@ -176,7 +188,7 @@
               </Field.Field>
               <Field.Field>
                 <Field.FieldLabel for="phone"
-                  >Phone <span class="font-normal text-muted-foreground">(optional)</span
+                  >Mobile <span class="font-normal text-muted-foreground">(optional)</span
                   ></Field.FieldLabel
                 >
                 <Input
@@ -245,6 +257,36 @@
                 </Field.FieldContent>
               </Field.Field>
               {#if data.restaurant.isDemo}
+                <Field.Field
+                  orientation="horizontal"
+                  data-invalid={smsPhoneError ? true : undefined}
+                >
+                  <Checkbox
+                    id="smsConsent"
+                    name="smsConsent"
+                    checked={form?.values?.smsConsent ?? false}
+                    aria-invalid={smsPhoneError ? true : undefined}
+                    onCheckedChange={(checked) => {
+                      if (!checked) smsPhoneError = false;
+                    }}
+                  />
+                  <Field.FieldContent>
+                    <Field.FieldLabel for="smsConsent" class="font-normal">
+                      Text me my gift too.
+                    </Field.FieldLabel>
+                    <Field.FieldDescription>
+                      {data.restaurant.name} (via CustomersFly) will text your welcome offer and occasional
+                      VIP offers to the number above. Msg &amp; data rates may apply. Reply STOP to opt
+                      out, HELP for help.
+                    </Field.FieldDescription>
+                    {#if smsPhoneError}
+                      <Field.FieldError>
+                        Add your mobile number above so we can text you.
+                      </Field.FieldError>
+                    {/if}
+                  </Field.FieldContent>
+                </Field.Field>
+
                 <Field.Field orientation="horizontal">
                   <Checkbox id="lead" name="lead" checked={form?.values?.lead ?? false} />
                   <Field.FieldLabel for="lead" class="font-normal">

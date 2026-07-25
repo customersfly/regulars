@@ -37,12 +37,13 @@
         {:else if unsubscribed}
           <Card.Title class="text-2xl">You're unsubscribed</Card.Title>
           <Card.Description class="text-base">
-            You won't receive any more emails from {data.restaurantName}.
+            You won't receive any more emails or texts from {data.restaurantName}.
           </Card.Description>
         {:else}
           <Card.Title class="text-2xl">Unsubscribe?</Card.Title>
           <Card.Description class="text-base">
-            Stop receiving emails from {data.restaurantName}. You can always sign up again later.
+            Stop receiving emails and texts from {data.restaurantName}. You can always sign up again
+            later.
           </Card.Description>
         {/if}
       </Card.Header>
