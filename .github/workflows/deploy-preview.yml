@@ -17,6 +17,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Type-check
+        run: npm run check
+      - name: Check schema changes have a committed migration
+        run: |
+          npm run db:generate
+          if [ -n "$(git status --porcelain -- drizzle)" ]; then
+            echo "::error::Schema changed without a migration. Run 'npm run db:generate' and commit the drizzle/ folder."
+            git status --porcelain -- drizzle
+            exit 1
+          fi
+        env:
+          # drizzle.config.ts requires DATABASE_URL to be set, but `generate` never connects.
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
       - run: npm run build
         env:
           # Build-only placeholders: SvelteKit's post-build analysis imports server modules,
