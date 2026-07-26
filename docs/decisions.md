@@ -113,3 +113,59 @@ point do the `hooks.server.ts` work properly:
   `__SVELTEKIT_DEV__` false, so the production CSRF behavior is reproducible locally. Also
   re-check that a normal cross-origin form POST still 403s — that is the regression the
   hand-written replacement must not introduce.
+
+---
+
+## 2. Email and SMS opt out independently
+
+**Decided:** July 2026, shortly after §1. This **reverses** the original approach, in which an
+email unsubscribe suppressed both channels.
+
+`customer.unsubscribedAt` governs email only. `customer.smsOptedOutAt` governs texts. Neither
+implies the other.
+
+### Why
+
+The first design had an email unsubscribe silence texts too, on the reasoning that
+`/unsubscribe` promised to stop messages from the restaurant and offered no channel picker.
+That was defensible, but it made the two opt-outs **asymmetric for no principled reason**:
+STOP set `smsOptedOutAt` and stopped only texts, while the unsubscribe link stopped
+everything. Same product, two different scopes, depending on which mechanism the guest
+happened to use.
+
+Routing each channel through its own native mechanism is better on three counts:
+
+1. **It matches how guests behave.** Nobody hunts for an unsubscribe link to stop texts —
+   they reply STOP, because every message says to.
+2. **STOP is enforced below us.** Twilio's block list stops texts whether our app is
+   deployed, healthy, or broken. An email unsubscribe depends on our own code checking a
+   column before every send. Putting SMS opt-out on the mechanism that cannot fail is
+   strictly more reliable.
+3. **It preserves the channel that's worth more.** For a restaurant VIP club the text is the
+   higher-value channel, and losing it because a guest tired of email volume is a real cost
+   to the restaurant that the guest never asked for.
+
+### What this depends on
+
+**Copy, entirely.** A guest who clicks "unsubscribe" often means "stop contacting me", not
+"stop one channel". The split is only honest if the page says what it covers, so
+`/unsubscribe` states that it stops emails, points at STOP for texts, and carries a
+secondary "stop texts as well" action that sets `smsOptedOutAt` for anyone who wants
+everything to stop. If that copy is ever weakened, this decision stops being defensible.
+
+Worth knowing: TCPA governs calls and texts, not email, so an email unsubscribe click is a
+CAN-SPAM opt-out rather than a TCPA revocation. But revocation guidance leans toward
+honoring a request through any reasonable means, which is the other reason the page must
+offer a way to stop everything rather than leaving that guest stuck.
+
+### Implementation note
+
+The channel is a **body field** on the existing default action, not a named action.
+SvelteKit forbids a default action alongside named ones, and the default has to stay the
+RFC 8058 one-click target. Mail providers' one-click POST never sends the field, so it
+always resolves to "email" — which is what an unsubscribe click from an email means.
+
+### What would change the answer
+
+A real preference centre (Phase 2), which replaces two independent opt-outs with one place a
+guest can see and manage both — plus per-channel granularity the current pair can't express.
