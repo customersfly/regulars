@@ -1,7 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { asc, eq, isNotNull } from 'drizzle-orm';
-import { APIError } from 'better-auth/api';
-import { auth } from '$lib/server/auth';
+import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { restaurant, user } from '$lib/server/db/schema';
 import { generateStaffPassword } from '$lib/server/codes';
@@ -80,13 +79,19 @@ export const actions: Actions = {
         headers: event.request.headers
       });
     } catch (e) {
-      if (e instanceof APIError) {
+      // Only the duplicate-email code means what the friendly message says.
+      // createUser throws the same APIError class for permission failures and
+      // for a role missing from the ROLES map, and reporting those as
+      // "already has an account" would hide a real misconfiguration.
+      if (apiErrorCode(e) === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
         return fail(400, {
           message:
             'That email already has a CustomersFly account. One account belongs to one restaurant.'
         });
       }
-      console.error(`admin: creating owner failed: ${e instanceof Error ? e.message : e}`);
+      console.error(
+        `admin: creating owner failed: ${apiErrorCode(e) ?? (e instanceof Error ? e.message : e)}`
+      );
       return fail(500, { message: "Couldn't create that owner account. Please try again." });
     }
 

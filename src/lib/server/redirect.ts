@@ -1,3 +1,5 @@
+import { isAdmin } from './auth';
+
 /**
  * Sanitizes a `?redirect=` value before we send a browser to it. Only
  * same-origin absolute paths are allowed: anything protocol-relative ("//evil")
@@ -13,11 +15,19 @@ export function safeRedirect(target: string | null | undefined): string | null {
 
 /** The path to send someone to after signing in, given their role. */
 export function landingPath(user: { role?: string | null } | undefined): string {
-  return user?.role === 'admin' ? '/admin' : '/account';
+  return isAdmin(user) ? '/admin' : '/account';
 }
 
-/** Builds the login URL that returns to `event.url` once signed in. */
-export function loginUrlFor(url: URL): string {
-  const target = `${url.pathname}${url.search}`;
-  return target === '/' ? '/login' : `/login?redirect=${encodeURIComponent(target)}`;
+/**
+ * Builds the login URL that returns to `target` once signed in.
+ *
+ * Pass a URL only from a `load`, where it is the page the browser is actually
+ * on. Inside a form action it is not: submitting to `action="?/redeem"`
+ * replaces the whole query string, so `event.url` there is `/redeem?/redeem`
+ * with the real parameters gone. Actions should pass the path they want to
+ * come back to as a string.
+ */
+export function loginUrlFor(target: URL | string): string {
+  const path = typeof target === 'string' ? target : `${target.pathname}${target.search}`;
+  return path === '/' ? '/login' : `/login?redirect=${encodeURIComponent(path)}`;
 }

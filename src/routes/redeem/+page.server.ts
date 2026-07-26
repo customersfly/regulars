@@ -1,7 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, gt, isNull } from 'drizzle-orm';
+import { isAdmin } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { customer, offer, restaurant } from '$lib/server/db/schema';
+import { DEMO_OFFER_COOKIE } from '$lib/server/demo';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { loginUrlFor } from '$lib/server/redirect';
 import { formatOfferDate } from '$lib/server/time';
@@ -53,20 +55,29 @@ function assertCanRedeem(
 
   const { user } = event.locals;
   // Signed out on a restaurant phone that just scanned a QR: send them to log
-  // in and come straight back to the code they scanned.
-  if (!user) redirect(302, loginUrlFor(event.url));
-  if (user.role === 'admin') return;
-  if (user.role === 'staff' && user.restaurantId === row.restaurant.id) return;
+  // in and come straight back to the code they scanned. The return path is
+  // built from the code rather than event.url, which in a form action is
+  // `/redeem?/redeem` — the scanned code already stripped out of it.
+  if (!user) redirect(302, loginUrlFor(`/redeem?code=${encodeURIComponent(row.offer.code)}`));
+  if (isAdmin(user)) return;
 
-  error(403, 'This offer belongs to a different restaurant.');
+  if (user.role === 'staff') {
+    if (user.restaurantId === row.restaurant.id) return;
+    error(403, 'This offer belongs to a different restaurant.');
+  }
+
+  // Signed in, but as an owner (or anything else that isn't staff). Their
+  // restaurant may well be the right one, so don't claim otherwise.
+  error(403, 'Only restaurant staff can redeem offers.');
 }
 
 export const load: PageServerLoad = async (event) => {
   const code = normalizeCode(event.url.searchParams.get('code'));
-  // With no code looked up yet there is no restaurant to ask, so fall back to
-  // who's asking: a signed-in staff member is at a real restaurant typing a
-  // code, anyone else arrived here from the demo walkthrough.
-  const isDemoVisitor = !event.locals.user;
+  // With no offer looked up there is no restaurant to ask, so fall back to the
+  // demo walkthrough's own cookie. Being signed out is NOT the same signal: a
+  // real staff member whose session expired would then be shown "no staff
+  // login needed", which is the opposite of what happens when they enter a code.
+  const isDemoVisitor = !!event.cookies.get(DEMO_OFFER_COOKIE);
 
   if (!code) return { code: '', isDemo: isDemoVisitor, lookup: null };
 
