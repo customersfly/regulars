@@ -63,10 +63,12 @@ export const customer = pgTable(
     // not consent to SMS, and TCPA wants the opt-in for texts recorded in its
     // own right. Null means "never ticked the box".
     smsConsentAt: ts('sms_consent_at'),
-    // SMS opt-out. Set either from Twilio error 21610 (the recipient replied
-    // STOP — Twilio's block list is authoritative and enforces it at its own
-    // layer, so this mainly caches what Twilio already knows), or from the
-    // explicit "stop texts as well" action on /unsubscribe.
+    // SMS opt-out — purely a cache of Twilio's block list, set from error 21610
+    // when a send is rejected because the recipient replied STOP. Twilio is the
+    // source of truth and enforces the block itself; this only saves us the
+    // rejected call. Nothing else writes it, deliberately: a second, app-only
+    // way to stop texts would make this a thing to reason about rather than a
+    // cache that can be safely wrong.
     smsOptedOutAt: ts('sms_opted_out_at'),
     // Stable per-customer token for the unsubscribe link. Named for the email
     // convention and the public /unsubscribe route it points at, though the

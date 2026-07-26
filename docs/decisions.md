@@ -152,21 +152,27 @@ Routing each channel through its own native mechanism is better on three counts:
 
 **Copy, entirely.** A guest who clicks "unsubscribe" often means "stop contacting me", not
 "stop one channel". The split is only honest if the page says what it covers, so
-`/unsubscribe` states that it stops emails, points at STOP for texts, and carries a
-secondary "stop texts as well" action that sets `smsOptedOutAt` for anyone who wants
-everything to stop. If that copy is ever weakened, this decision stops being defensible.
+`/unsubscribe` states that it stops emails and tells the reader to reply STOP for texts. If
+that line is ever removed, this decision stops being defensible.
 
 Worth knowing: TCPA governs calls and texts, not email, so an email unsubscribe click is a
-CAN-SPAM opt-out rather than a TCPA revocation. But revocation guidance leans toward
-honoring a request through any reasonable means, which is the other reason the page must
-offer a way to stop everything rather than leaving that guest stuck.
+CAN-SPAM opt-out rather than a TCPA revocation. Revocation guidance leans toward honoring a
+request through any reasonable means — which constrains us from *refusing* a revocation, not
+from choosing which affordances to build. Offering STOP as the sole SMS opt-out, and saying
+so plainly, is the standard pattern.
 
-### Implementation note
+### Why there is no "stop texts too" button
 
-The channel is a **body field** on the existing default action, not a named action.
-SvelteKit forbids a default action alongside named ones, and the default has to stay the
-RFC 8058 one-click target. Mail providers' one-click POST never sends the field, so it
-always resolves to "email" — which is what an unsubscribe click from an email means.
+An earlier revision put one on `/unsubscribe`, for the guest who wants everything stopped
+from one place. It was removed, because it created a **second kind of SMS opt-out**: one
+living only in our database, with no matching entry on Twilio's block list.
+
+That distinction is expensive. With it, `smsOptedOutAt` is a state we have to reason about —
+whether clearing it on a re-submitted signup form is safe depends on which kind of opt-out it
+was. Without it, the column is purely a cache of Twilio's block list: a guest who replied
+STOP stays blocked by Twilio regardless of what we store, so the value can be wrong in either
+direction without consequence, and the next send simply re-caches it. One mechanism per
+channel keeps the column a performance optimization instead of a source of truth.
 
 ### What would change the answer
 
