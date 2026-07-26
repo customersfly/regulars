@@ -1,14 +1,18 @@
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { customer, offer } from '$lib/server/db/schema';
+import { generateOfferToken } from '$lib/server/codes';
 import { DEMO_OFFER_COOKIE, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
+import { segments } from '$lib/server/sms/templates/layout';
+import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { offerExpiresAt } from '$lib/server/time';
 import type { PageServerLoad } from './$types';
 
-// These automated emails are never actually sent by the demo — the previews
-// below are rendered by the exact same template functions the real sends use.
+// Every preview below is rendered by the exact same template function the real
+// send uses. The welcome text really is sent at signup (when the guest opts in);
+// the reminder and review-request emails are the ones the demo never sends.
 export const load: PageServerLoad = async ({ cookies, url }) => {
   const rest = await ensureDemoRestaurant();
 
@@ -38,6 +42,22 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     unsubscribeUrl
   };
 
+  // The SMS gets its own URL rather than reusing offerData's. Without a visitor
+  // that one falls back to /demo, which is ~30 characters against a real offer
+  // link's ~63 — enough shorter that the preview would keep description text a
+  // real send has to clamp, and report a segment count no real message has.
+  // offerData.offerUrl can't just be changed: the reminder email preview below
+  // renders it as a button, and a placeholder token would leave it dead.
+  const smsOfferUrl = visitor
+    ? `${url.origin}/offer/${visitor.offer.token}`
+    : `${url.origin}/offer/${generateOfferToken()}`;
+  const welcomeSms = welcomeOfferSms({
+    restaurantName: rest.name,
+    offerDescription: offerData.offerDescription,
+    code: offerData.code,
+    offerUrl: smsOfferUrl
+  });
+
   const reminder = reminderEmail(offerData);
   const review = reviewRequestEmail({
     restaurantName: rest.name,
@@ -49,7 +69,15 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 
   return {
     firstName: offerData.firstName,
+    restaurantName: rest.name,
     redeemed: Boolean(visitor?.offer.redeemedAt),
+    welcomeSms: {
+      body: welcomeSms.body,
+      segments: segments(welcomeSms.body),
+      // Only the visitor's own offer link goes anywhere; the placeholder used
+      // for length fidelity must not be rendered as a clickable dead link.
+      live: Boolean(visitor)
+    },
     reminder: { subject: reminder.subject, html: reminder.html },
     review: { subject: review.subject, html: review.html }
   };

@@ -191,7 +191,7 @@
                       : ''}
                     <Badge class="ms-1 rounded-full">That's you</Badge>
                     <a
-                      href="/demo/emails"
+                      href="/demo/messages"
                       class="mt-1 flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:underline"
                     >
                       <ClockIcon class="size-3" />

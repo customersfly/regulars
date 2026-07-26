@@ -46,23 +46,32 @@
           </Card.Description>
         {/if}
       </Card.Header>
-      {#if data.status === 'confirm' && !unsubscribed}
-        <Card.Content>
-          <form
-            method="post"
-            use:enhance={() => {
-              submitting = true;
-              return async ({ update }) => {
-                submitting = false;
-                await update();
-              };
-            }}
-          >
-            <Button type="submit" size="lg" class="w-full rounded-full" disabled={submitting}>
-              {#if submitting}<Spinner />{/if}
-              Unsubscribe
-            </Button>
-          </form>
+      {#if data.status !== 'not-found'}
+        <Card.Content class="flex flex-col gap-5">
+          {#if !unsubscribed}
+            <form
+              method="post"
+              use:enhance={() => {
+                submitting = true;
+                return async ({ update }) => {
+                  submitting = false;
+                  await update();
+                };
+              }}
+            >
+              <Button type="submit" size="lg" class="w-full rounded-full" disabled={submitting}>
+                {#if submitting}<Spinner />{/if}
+                Unsubscribe from emails
+              </Button>
+            </form>
+          {/if}
+
+          <!-- Texts are stopped by replying STOP, not from here — say so, rather
+               than let someone leave assuming this page covered both. -->
+          <p class="border-t pt-5 text-sm text-muted-foreground">
+            This covers emails. To stop texts, reply
+            <strong class="font-semibold text-foreground">STOP</strong> to any message from us.
+          </p>
         </Card.Content>
       {/if}
     </Card.Root>

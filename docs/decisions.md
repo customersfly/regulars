@@ -1,0 +1,227 @@
+# Decision Log
+
+Engineering decisions whose *reasoning* outlives the diff — the ones where the obvious
+approach was rejected for a non-obvious reason, and where a future reader would otherwise
+"fix" it back. Behavior belongs in `functional-spec.md`; this is why the code is shaped the
+way it is.
+
+Newest last. Each entry: what was decided, what forced it, what it costs, and what would
+change the answer.
+
+---
+
+## 1. No Twilio webhooks (no status callback, no inbound handler)
+
+**Decided:** July 2026, with the welcome SMS.
+
+Twilio offers two webhooks we would normally want:
+
+- **Status callback** — delivery updates as they happen: `queued` → `sent` → `delivered`, or
+  `undelivered`/`failed` with an error code.
+- **Inbound handler** — messages sent *to* our number: `STOP`, `HELP`, or a guest replying
+  with a question.
+
+We use neither, and adding one is not a small change.
+
+### What forces this
+
+Twilio posts server-to-server as `application/x-www-form-urlencoded` with **no `Origin`
+header** — there is no browser involved, so there is no origin to send. SvelteKit rejects
+precisely that shape. From `internal_respond` in
+`node_modules/@sveltejs/kit/src/runtime/server/respond.js`:
+
+```js
+const forbidden =
+  is_form_content_type(request) &&
+  (request.method === 'POST' || ...) &&
+  request_origin !== url.origin &&
+  (!request_origin || !options.csrf_trusted_origins.includes(request_origin));
+```
+
+The `!request_origin` clause is the problem: **a missing origin is treated as hostile**. This
+is not only a Twilio problem — it also cost us RFC 8058 one-click unsubscribe (§3), which
+shares the same request shape.
+
+Three details make this worse than it first appears.
+
+1. **It runs before routing** — before `reroute`, before the `handle` hook, before SvelteKit
+   has resolved which route this is. There is no per-route exemption and no hook early
+   enough to intercept it.
+2. **`csrf.trustedOrigins` cannot help.** It is an allowlist of origins, and Twilio sends
+   none. There is nothing to add to the list. (`csrf.checkOrigin` still exists but is
+   deprecated in favour of `trustedOrigins: ['*']`.)
+3. **It is skipped in dev** (`if (!__SVELTEKIT_DEV__)`). A webhook endpoint therefore works
+   perfectly under `npm run dev` and returns 403 in production — the failure only appears
+   after deploy.
+
+The only route through is `csrf: { trustedOrigins: ['*'] }` in `vite.config.ts`, which
+disables the check for the **whole application**, plus a hand-written replacement in
+`hooks.server.ts` that exempts `/api/twilio/*` and re-implements the framework's logic for
+everything else. That converts a framework security control protecting every form in the app
+— signup, redeem, login, account, unsubscribe — into code we own and must keep correct
+indefinitely. Disproportionate for a feature that currently fires on one demo restaurant.
+
+### What we do instead
+
+**STOP still works — Twilio handles it.** The Messaging Service performs opt-out management
+at its own layer: it auto-replies, adds the number to a block list, and blocks later sends.
+A subsequent send to that number fails at *create* time with error **21610**, which we catch
+synchronously and cache as `customer.smsOptedOutAt`. Compliance does not depend on the
+webhook.
+
+**Delivery is inspectable, not automated.** `offer.welcomeSmsSid` stores the Twilio message
+SID so any send can be looked up in the Twilio console. `offer.welcomeSmsError` records
+create-time failures.
+
+### What it costs
+
+**Twilio accepting a message is not delivery.** Carrier filtering (30007) and unverified
+toll-free sender rejection (30032) are `3xxxx` *delivery* errors that arrive **after** the
+API call returns. They never reach us. So `welcomeSmsSentAt` can be stamped and
+`welcomeSmsError` left empty for a message a carrier silently dropped — which is exactly the
+state to expect while a toll-free number is still pending verification.
+
+We also receive no inbound replies other than the STOP handling above. A guest texting back
+a question reaches nobody.
+
+### Known live discrepancy
+
+A status callback URL (`https://customersfly.com/api/twilio/status`) **is** configured on the
+Messaging Service in the Twilio console, pointing at an endpoint that does not exist. A
+callback set there applies to every message through the service — it does not need the
+per-message `StatusCallback` parameter, which we don't send.
+
+Expect **error 11200 (HTTP retrieval failure)** against every message in the Twilio debugger.
+This is noise, not breakage: status callbacks are fire-and-forget and a failing one has no
+effect on delivery. Note the request fails with **403, not 404** — the CSRF check above runs
+before routing, so it never reaches the missing route.
+
+Left in place deliberately, so the decision can be made once toll-free verification clears
+and we know whether automated delivery tracking is actually wanted. Resolve it by either
+building the endpoint (below) or clearing the URL from the Messaging Service — and from the
+phone number configuration, if it was set in both places.
+
+### What would change the answer
+
+SMS moving beyond the demo, or delivery rates being wanted on the owner dashboard. At that
+point do the `hooks.server.ts` work properly:
+
+- Disable the built-in check with `trustedOrigins: ['*']` and replicate it in a `handle`
+  hook, sequenced first, exempting only `/api/twilio/*`.
+- Validate `X-Twilio-Signature` on every exempted endpoint — HMAC-SHA1 over the full URL
+  plus sorted POST parameters, keyed with the account **auth token** (not an API key
+  secret), compared in constant time. Once CSRF is off for those paths, the signature *is*
+  the authentication.
+- Test against the built worker, not the dev server: `wrangler dev` runs with
+  `__SVELTEKIT_DEV__` false, so the production CSRF behavior is reproducible locally. Also
+  re-check that a normal cross-origin form POST still 403s — that is the regression the
+  hand-written replacement must not introduce.
+
+---
+
+## 2. Email and SMS opt out independently
+
+**Decided:** July 2026, shortly after §1. This **reverses** the original approach, in which an
+email unsubscribe suppressed both channels.
+
+`customer.emailOptedOutAt` governs email only. `customer.smsOptedOutAt` governs texts. Neither
+implies the other.
+
+### Why
+
+The first design had an email unsubscribe silence texts too, on the reasoning that
+`/unsubscribe` promised to stop messages from the restaurant and offered no channel picker.
+That was defensible, but it made the two opt-outs **asymmetric for no principled reason**:
+STOP set `smsOptedOutAt` and stopped only texts, while the unsubscribe link stopped
+everything. Same product, two different scopes, depending on which mechanism the guest
+happened to use.
+
+Routing each channel through its own native mechanism is better on three counts:
+
+1. **It matches how guests behave.** Nobody hunts for an unsubscribe link to stop texts —
+   they reply STOP, because every message says to.
+2. **STOP is enforced below us.** Twilio's block list stops texts whether our app is
+   deployed, healthy, or broken. An email unsubscribe depends on our own code checking a
+   column before every send. Putting SMS opt-out on the mechanism that cannot fail is
+   strictly more reliable.
+3. **It preserves the channel that's worth more.** For a restaurant VIP club the text is the
+   higher-value channel, and losing it because a guest tired of email volume is a real cost
+   to the restaurant that the guest never asked for.
+
+### What this depends on
+
+**Copy, entirely.** A guest who clicks "unsubscribe" often means "stop contacting me", not
+"stop one channel". The split is only honest if the page says what it covers, so
+`/unsubscribe` states that it stops emails and tells the reader to reply STOP for texts. If
+that line is ever removed, this decision stops being defensible.
+
+Worth knowing: TCPA governs calls and texts, not email, so an email unsubscribe click is a
+CAN-SPAM opt-out rather than a TCPA revocation. Revocation guidance leans toward honoring a
+request through any reasonable means — which constrains us from *refusing* a revocation, not
+from choosing which affordances to build. Offering STOP as the sole SMS opt-out, and saying
+so plainly, is the standard pattern.
+
+### Why there is no "stop texts too" button
+
+An earlier revision put one on `/unsubscribe`, for the guest who wants everything stopped
+from one place. It was removed, because it created a **second kind of SMS opt-out**: one
+living only in our database, with no matching entry on Twilio's block list.
+
+That distinction is expensive. With it, `smsOptedOutAt` is a state we have to reason about —
+whether clearing it on a re-submitted signup form is safe depends on which kind of opt-out it
+was. Without it, the column is purely a cache of Twilio's block list: a guest who replied
+STOP stays blocked by Twilio regardless of what we store, so the value can be wrong in either
+direction without consequence, and the next send simply re-caches it. One mechanism per
+channel keeps the column a performance optimization instead of a source of truth.
+
+### What would change the answer
+
+A real preference centre (Phase 2), which replaces two independent opt-outs with one place a
+guest can see and manage both — plus per-channel granularity the current pair can't express.
+
+---
+
+## 3. Emails carry `List-Unsubscribe` but not `List-Unsubscribe-Post`
+
+**Decided:** July 2026, after a review found the one-click endpoint was returning 403 in
+production.
+
+Guest emails advertise an unsubscribe URL, so providers surface their own unsubscribe
+affordance. They do **not** advertise RFC 8058 one-click, so providers link to
+`/unsubscribe` rather than POSTing it directly.
+
+### Why
+
+This is §1's constraint biting a second time, in our own code rather than Twilio's.
+
+A one-click POST comes from the mail provider's server: `application/x-www-form-urlencoded`,
+no `Origin` header. That is exactly the shape SvelteKit's pre-routing CSRF check rejects, so
+advertising one-click produced a button that **403'd every time in production** while
+passing in dev, where the check is disabled. Verified against the built worker:
+
+```
+POST /unsubscribe  (form-encoded, no Origin)   -> 403 Cross-site POST form submissions are forbidden
+POST /unsubscribe  (form-encoded, with Origin) -> 200
+```
+
+A working unsubscribe link beats a one-click button that silently fails. Dropping the header
+means providers render a link, the guest lands on the confirmation page, and its own form
+POSTs same-origin — which passes the check.
+
+### What it costs
+
+RFC 8058 one-click is required of **bulk** senders (Gmail/Yahoo, >5,000 messages/day). We
+are nowhere near that, but this becomes a compliance problem if volume grows. It is also
+mildly worse UX: one extra click.
+
+### What would change the answer
+
+Approaching bulk-sender volume. Restoring one-click requires the same app-wide CSRF
+replacement described in §1 — `trustedOrigins: ['*']` plus a hand-written check in
+`hooks.server.ts` exempting `/unsubscribe`. That was rejected here as disproportionate: it
+moves a framework control protecting all five form actions into code we own, and the repo
+has **no tests**. Note the payoffs compound — doing that work once would restore one-click
+*and* unblock the Twilio webhooks in §1, so weigh them together rather than separately.
+
+Do not re-add `List-Unsubscribe-Post` without doing that work first; on its own it produces a
+button that fails 100% of the time, and only in production.

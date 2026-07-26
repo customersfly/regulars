@@ -11,6 +11,7 @@ CustomersFly is a customer-retention system designed to help independent restaur
 - **[Drizzle ORM](https://orm.drizzle.team)** - database queries and migrations
 - **[Neon](https://neon.com)** - serverless Postgres
 - **[Resend](https://resend.com)** - email delivery
+- **[Twilio](https://www.twilio.com)** - SMS delivery
 - **[Cloudflare Workers](https://www.cloudflare.com/products/workers)** - deployment
 - **[Cloudflare R2](https://www.cloudflare.com/products/r2)** - object storage (restaurant logos and assets)
 

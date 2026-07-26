@@ -1,5 +1,6 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
+  import SmsPreview from '$lib/components/demo/sms-preview.svelte';
   import { reveal } from '$lib/actions/reveal';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -27,8 +28,8 @@
 </script>
 
 <Seo
-  title="Automated emails"
-  description="Preview the reminder and review-request emails CustomersFly sends automatically."
+  title="Automated messages"
+  description="Preview the welcome text and the follow-up emails CustomersFly sends automatically."
 />
 
 <div class="mx-auto w-full max-w-3xl px-4 py-12 sm:py-16">
@@ -39,18 +40,43 @@
     <h1
       class="font-display text-[clamp(2rem,5vw,3rem)] leading-[1.05] font-semibold tracking-tight text-balance"
     >
-      The follow-ups you never have to remember.
+      The messages you never have to remember.
     </h1>
     <p class="max-w-xl text-base leading-relaxed text-pretty text-muted-foreground">
-      After the welcome offer, CustomersFly keeps working on its own. The demo doesn't make you wait
-      four days — here's exactly what {data.firstName === 'Sofia' ? 'a guest' : data.firstName} would
-      receive, rendered by the same templates that send the real thing.
+      A text lands the moment your guest signs up, and CustomersFly keeps working on its own from
+      there. The demo doesn't make you wait four days — here's exactly what {data.firstName ===
+      'Sofia'
+        ? 'a guest'
+        : data.firstName} would receive, rendered by the same templates that send the real thing.
     </p>
   </div>
 
   <div class="mt-12 flex flex-col gap-8">
+    <div use:reveal>
+      <Card.Root>
+        <Card.Header>
+          <div class="flex items-center gap-2 text-sm font-semibold text-primary-ink">
+            <ClockIcon class="size-4" />
+            Immediately after signup
+          </div>
+          <Card.Title class="text-lg">Your welcome offer, by text</Card.Title>
+          <Card.Description>
+            Sent alongside the welcome email, the moment the guest signs up
+          </Card.Description>
+        </Card.Header>
+        <Card.Content>
+          <SmsPreview
+            restaurantName={data.restaurantName}
+            body={data.welcomeSms.body}
+            segments={data.welcomeSms.segments}
+            live={data.welcomeSms.live}
+          />
+        </Card.Content>
+      </Card.Root>
+    </div>
+
     {#each previews as preview, i (preview.timing)}
-      <div use:reveal={i * 80}>
+      <div use:reveal={(i + 1) * 80}>
         <Card.Root>
           <Card.Header>
             <div class="flex items-center gap-2 text-sm font-semibold text-primary-ink">

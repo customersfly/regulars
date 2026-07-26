@@ -1,6 +1,6 @@
 // Shared building blocks for transactional emails. Inline styles only —
 // email clients don't load stylesheets, so no Tailwind here. These same
-// functions render the real sends and the on-screen previews in /demo/emails.
+// functions render the real sends and the on-screen previews in /demo/messages.
 
 import { COMPANY_ADDRESS } from '$lib/constants';
 
