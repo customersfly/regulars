@@ -280,14 +280,17 @@ export const actions: Actions = {
           // number they control. Changing a number needs Phase 2 verification.
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
-          // The required consent tick is a fresh opt-in, so it re-subscribes
-          // the email channel. It does NOT clear smsOptedOutAt: an SMS opt-out
-          // is a revocation, and this submission is unverified, so anyone
-          // knowing the address could otherwise switch a guest's texts back on.
-          // Consent is still recorded; the opt-out simply outranks it in
-          // sendWelcomeSms. Re-enabling texts needs the Phase 2 preference centre.
+          // The required consent tick is a fresh opt-in on both channels, so it
+          // re-subscribes both. Recording smsConsentAt while leaving a stale
+          // smsOptedOutAt would store consent we then refuse to act on.
+          // Safe because our column only caches: a guest who actually replied
+          // STOP is blocked by Twilio's own list regardless, so the next send
+          // comes back 21610 (a 400 — no message, no charge) and re-caches it.
+          // Clearing this can only undo the softer opt-out from /unsubscribe,
+          // which is the same strength of signal as an email unsubscribe click.
           unsubscribedAt: null,
-          smsConsentAt: new Date()
+          smsConsentAt: new Date(),
+          smsOptedOutAt: null
         })
         .where(eq(customer.id, existing.id));
       // A returning prospect ticking the box on this path is the canonical
@@ -333,7 +336,8 @@ export const actions: Actions = {
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
           unsubscribedAt: null,
-          smsConsentAt: new Date()
+          smsConsentAt: new Date(),
+          smsOptedOutAt: null
         })
         .where(eq(customer.id, existing.id))
         .returning();
