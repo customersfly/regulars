@@ -124,7 +124,7 @@ point do the `hooks.server.ts` work properly:
 **Decided:** July 2026, shortly after §1. This **reverses** the original approach, in which an
 email unsubscribe suppressed both channels.
 
-`customer.unsubscribedAt` governs email only. `customer.smsOptedOutAt` governs texts. Neither
+`customer.emailOptedOutAt` governs email only. `customer.smsOptedOutAt` governs texts. Neither
 implies the other.
 
 ### Why

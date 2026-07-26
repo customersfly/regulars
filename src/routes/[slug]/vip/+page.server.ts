@@ -118,7 +118,7 @@ async function sendWelcomeSms(args: {
     // same rule that withholds the offer token from the response. Texting the
     // number on file would hand the offer code to whoever posted the form.
     if (!isNewCustomer) return { ok: false, attempted: false };
-    // Deliberately does NOT check unsubscribedAt: the channels opt out
+    // Deliberately does NOT check emailOptedOutAt: the channels opt out
     // independently, each through its own native mechanism. STOP (enforced by
     // Twilio itself) stops texts; the unsubscribe link stops emails and says so.
     // /unsubscribe also offers an explicit "stop texts as well" for anyone who
@@ -288,7 +288,7 @@ export const actions: Actions = {
           // comes back 21610 (a 400 — no message, no charge) and re-caches it.
           // Clearing this can only undo the softer opt-out from /unsubscribe,
           // which is the same strength of signal as an email unsubscribe click.
-          unsubscribedAt: null,
+          emailOptedOutAt: null,
           smsConsentAt: new Date(),
           smsOptedOutAt: null
         })
@@ -327,7 +327,7 @@ export const actions: Actions = {
     let cust = existing;
     if (existing) {
       // Re-fetch via .returning() so the send guard below sees the cleared
-      // unsubscribedAt (the required consent tick re-subscribes them).
+      // emailOptedOutAt (the required consent tick re-subscribes them).
       [cust] = await db
         .update(customer)
         .set({
@@ -335,7 +335,7 @@ export const actions: Actions = {
           // Not `phone` — see the note on the other update branch above.
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
-          unsubscribedAt: null,
+          emailOptedOutAt: null,
           smsConsentAt: new Date(),
           smsOptedOutAt: null
         })
@@ -352,7 +352,7 @@ export const actions: Actions = {
             phone,
             birthdayMonth,
             birthdayDay,
-            consentAt: new Date(),
+            emailConsentAt: new Date(),
             smsConsentAt: new Date(),
             unsubscribeToken: generateOfferToken()
           })
@@ -422,7 +422,7 @@ export const actions: Actions = {
     // series — the guest is waiting on this response. Email is skipped
     // entirely for an opt-out; no automated send reaches one.
     const [sent, smsSent] = await Promise.all([
-      cust!.unsubscribedAt
+      cust!.emailOptedOutAt
         ? Promise.resolve({ ok: false })
         : sendEmail(
             email,
