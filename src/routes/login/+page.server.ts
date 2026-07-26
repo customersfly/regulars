@@ -46,10 +46,14 @@ export const actions: Actions = {
     // Better Auth's own rate limiter only runs for requests routed through its
     // HTTP handler, and we call auth.api directly — so these are the only limits
     // on this endpoint. Per-IP catches someone walking a list of addresses;
-    // per-email caps how much mail one address can be made to receive.
+    // per-email caps how much mail one address can be made to receive; the
+    // daily global cap backstops both, like every other public send path
+    // (see the signup action's send:*:global). A handful of owners will never
+    // touch it — it exists for the botnet that rotates IPs.
     const withinIp = await consumeRateLimit(`otp:ip:${event.getClientAddress()}`, 10, 3600);
     const withinEmail = await consumeRateLimit(`otp:email:${email}`, 5, 3600);
-    if (!withinIp || !withinEmail) {
+    const withinGlobal = await consumeRateLimit('otp:global', 500, 86_400);
+    if (!withinIp || !withinEmail || !withinGlobal) {
       return fail(429, {
         step: 'email' as const,
         email,
