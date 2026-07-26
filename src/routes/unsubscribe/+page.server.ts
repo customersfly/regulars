@@ -7,7 +7,7 @@ async function lookup(token: string) {
   const [row] = await db
     .select({
       id: customer.id,
-      unsubscribedAt: customer.unsubscribedAt,
+      emailOptedOutAt: customer.emailOptedOutAt,
       smsOptedOutAt: customer.smsOptedOutAt,
       restaurantName: restaurant.name
     })
@@ -20,14 +20,14 @@ async function lookup(token: string) {
 
 // GET is intentionally read-only: email link-scanners issue GET requests, so
 // unsubscribing here would opt people out who never clicked. The actual opt-out
-// is the POST action below (also the RFC 8058 one-click target).
+// is the POST action below, reached from the page's own form.
 export const load: PageServerLoad = async ({ url }) => {
   const token = url.searchParams.get('token') ?? '';
   if (!token) return { status: 'not-found' as const };
   const row = await lookup(token);
   if (!row) return { status: 'not-found' as const };
   return {
-    status: row.unsubscribedAt ? ('already' as const) : ('confirm' as const),
+    status: row.emailOptedOutAt ? ('already' as const) : ('confirm' as const),
     textsStopped: Boolean(row.smsOptedOutAt),
     restaurantName: row.restaurantName
   };
@@ -51,8 +51,8 @@ export const actions: Actions = {
     if (token) {
       // Each guarded on isNull so the first opt-out timestamp is preserved.
       const set =
-        channel === 'texts' ? { smsOptedOutAt: new Date() } : { unsubscribedAt: new Date() };
-      const unset = channel === 'texts' ? customer.smsOptedOutAt : customer.unsubscribedAt;
+        channel === 'texts' ? { smsOptedOutAt: new Date() } : { emailOptedOutAt: new Date() };
+      const unset = channel === 'texts' ? customer.smsOptedOutAt : customer.emailOptedOutAt;
       await db
         .update(customer)
         .set(set)

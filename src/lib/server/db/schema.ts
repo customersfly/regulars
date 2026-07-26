@@ -50,22 +50,28 @@ export const customer = pgTable(
     phone: text('phone').notNull(),
     birthdayMonth: integer('birthday_month'),
     birthdayDay: integer('birthday_day'),
-    consentAt: ts('consent_at').notNull(),
-    // Stable per-customer token for the email unsubscribe link.
-    unsubscribeToken: text('unsubscribe_token').notNull().unique(),
-    // Email opt-out. Every automated *email* must skip them; texts are governed
+    // Consent and opt-out are paired per channel: <channel>ConsentAt records
+    // the opt-in, <channel>OptedOutAt the revocation. "Opted out" rather than
+    // "unsubscribed" because it has to cover both an unsubscribe click and a
+    // STOP reply, and neither channel's word fits the other.
+    emailConsentAt: ts('email_consent_at').notNull(),
+    // Email opt-out. Every automated email must skip them; texts are governed
     // by smsOptedOutAt instead, since each channel opts out through its own
     // native mechanism (unsubscribe link vs replying STOP).
-    unsubscribedAt: ts('unsubscribed_at'),
-    // Consent to be texted. Separate from consentAt: consent to email is not
-    // consent to SMS, and TCPA wants the opt-in for texts recorded in its own
-    // right. Null means "never ticked the SMS box".
+    emailOptedOutAt: ts('email_opted_out_at'),
+    // Consent to be texted. Separate from emailConsentAt: consent to email is
+    // not consent to SMS, and TCPA wants the opt-in for texts recorded in its
+    // own right. Null means "never ticked the box".
     smsConsentAt: ts('sms_consent_at'),
     // SMS opt-out. Set either from Twilio error 21610 (the recipient replied
     // STOP — Twilio's block list is authoritative and enforces it at its own
-    // layer, so this mainly saves us paying for calls it will reject), or from
-    // the explicit "stop texts as well" action on /unsubscribe.
+    // layer, so this mainly caches what Twilio already knows), or from the
+    // explicit "stop texts as well" action on /unsubscribe.
     smsOptedOutAt: ts('sms_opted_out_at'),
+    // Stable per-customer token for the unsubscribe link. Named for the email
+    // convention and the public /unsubscribe route it points at, though the
+    // page it opens now manages both channels.
+    unsubscribeToken: text('unsubscribe_token').notNull().unique(),
     createdAt: ts('created_at').defaultNow().notNull(),
     updatedAt: ts('updated_at')
       .defaultNow()
