@@ -247,7 +247,7 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 
 Restaurant owners and staff must only see data belonging to their own restaurant.
 
-**Nobody can sign themselves up.** There is no registration form: CustomersFly creates every account, matching the managed-service model. Owners and staff are created by an administrator in the admin dashboard. The first administrator is created by hand, once per database, with a single INSERT (see README) — deliberately not from an environment variable or a first-run screen, so that **the database is the only place that decides who is an administrator**. See [decisions.md §5](decisions.md).
+**Nobody can sign themselves up.** There is no registration form: CustomersFly creates every account, matching the managed-service model. Owners and staff are created by an administrator in the admin dashboard. Administrators are created by hand, directly in the database — deliberately not from an environment variable or a first-run screen, so that **the database is the only place that decides who is an administrator**. See [decisions.md §5](decisions.md).
 
 Owners and admins have **no password at all** — no credential record exists for them, so there is nothing to guess, leak, or reset. "Inviting" an owner is therefore just creating their account and emailing them a link to the sign-in page; there is no invitation token, and a forwarded invite grants nothing, since signing in still requires reading a code sent to that owner's inbox. Re-inviting simply re-sends that email. Sign-in codes are email only, never text: see [decisions.md §4](decisions.md) for why the passwordless mechanism is a code rather than a magic link.
 
