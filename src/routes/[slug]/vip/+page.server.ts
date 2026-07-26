@@ -198,7 +198,7 @@ export const actions: Actions = {
       return fail(400, { values, message: 'Please enter a valid email address.' });
     }
     if (!phone) {
-      return fail(400, { values, message: 'Please enter your mobile number.' });
+      return fail(400, { values, message: 'Please enter your phone number.' });
     }
     // Validated, not just present: an unusable number would silently cost the
     // guest the text half of a signup that now asks for it. The parser is
@@ -208,7 +208,7 @@ export const actions: Actions = {
       return fail(400, {
         values,
         message:
-          "Please enter a valid mobile number — include the country code if you're outside the US."
+          "Please enter a valid phone number — include the country code if you're outside the US."
       });
     }
     const birthdayMonth = monthRaw ? Number(monthRaw) : null;
