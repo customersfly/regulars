@@ -45,7 +45,9 @@ export const customer = pgTable(
     firstName: text('first_name').notNull(),
     // Always lowercased before insert/lookup
     email: text('email').notNull(),
-    phone: text('phone'),
+    // Required at signup and validated to E.164 before insert (the raw text is
+    // what's stored; normalization happens again at send time).
+    phone: text('phone').notNull(),
     birthdayMonth: integer('birthday_month'),
     birthdayDay: integer('birthday_day'),
     consentAt: ts('consent_at').notNull(),

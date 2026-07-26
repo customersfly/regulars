@@ -15,6 +15,13 @@
       "when": 1785017675218,
       "tag": "0001_nifty_zaran",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785072216208,
+      "tag": "0002_fat_randall_flagg",
+      "breakpoints": true
     }
   ]
 }
