@@ -1,4 +1,4 @@
-import type { User, Session } from 'better-auth';
+import type { SessionUser, Session } from '$lib/server/auth';
 import type { R2Bucket } from '@cloudflare/workers-types';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
@@ -6,7 +6,10 @@ import type { R2Bucket } from '@cloudflare/workers-types';
 declare global {
   namespace App {
     interface Locals {
-      user?: User;
+      // Inferred from our own auth instance rather than better-auth's base
+      // types, so `role` (admin plugin) and `restaurantId` (additionalFields)
+      // are visible to every load function and action.
+      user?: SessionUser;
       session?: Session;
     }
 

@@ -8,9 +8,22 @@ export const DEMO_SLUG = 'trattoria-sole';
 // /demo hub and dashboard. Lifetime matches DEMO_PURGE_DAYS.
 export const DEMO_OFFER_COOKIE = 'cf_demo_offer';
 
-// Route segments that can never be restaurant slugs. Phase 2's admin
-// restaurant creation must reject these.
-export const RESERVED_SLUGS = ['demo', 'offer', 'redeem', 'login', 'account'] as const;
+// Route segments that can never be restaurant slugs, because /<slug>/vip would
+// otherwise collide with a real top-level route. Admin restaurant creation must
+// reject these; keep it in step with the top level of src/routes.
+export const RESERVED_SLUGS = [
+  'demo',
+  'offer',
+  'redeem',
+  'login',
+  'account',
+  'admin',
+  'dashboard',
+  'api',
+  'auth',
+  'pitch',
+  'unsubscribe'
+] as const;
 
 // Demo offer validity. End-of-day expiry can push an offer up to ~24h past
 // createdAt + DEMO_OFFER_DAYS, so the purge (and cookie) run one day later to

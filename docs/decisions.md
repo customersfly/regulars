@@ -225,3 +225,98 @@ has **no tests**. Note the payoffs compound — doing that work once would resto
 
 Do not re-add `List-Unsubscribe-Post` without doing that work first; on its own it produces a
 button that fails 100% of the time, and only in production.
+
+---
+
+## 4. Passwordless sign-in is an emailed code, not a magic link
+
+**Decided:** July 2026, with the first real accounts (roles, owner invitations, staff logins).
+
+Owners and CustomersFly admins sign in by entering their email, receiving a six-digit code, and
+typing it in. They have no password — no credential record exists for them at all. Staff are the
+exception and keep a shared password, because a shared login has no inbox to send a code to.
+
+### Why not a magic link
+
+A magic link is a single-use token in a URL, consumed by a **GET**. That is the same shape this
+repo already documented as unsafe in §3: mail security scanners (Outlook SafeLinks, and most
+corporate filters) fetch every link in an incoming message to check it. A scanner that follows
+the link **consumes the token before the recipient ever clicks**, and the owner sees "this link
+has expired" on a link they never used. We already accommodate this behaviour on `/unsubscribe`,
+where GET is deliberately read-only for exactly this reason.
+
+A code has no such failure mode: nothing is consumed by reading the email. It also survives the
+common case where mail is read on a phone but the dashboard is open on the restaurant's laptop —
+a link signs you in on whichever device opened it, a code signs you in where you're typing.
+
+### What it costs
+
+One extra step for the user, and a login page with two states instead of one. Codes are also
+weaker per-character than a token, which is why the plugin's attempt budget matters: three wrong
+codes invalidates it, and expiry is ten minutes.
+
+### Two things this decision depends on
+
+**The unknown-email path must stay silent.** Better Auth's `sendVerificationOTP` deliberately
+returns success without sending anything when no account exists (`disableSignUp: true`), so the
+page shows "check your email" either way. That is what stops the login form becoming a test for
+whether a given address is a client. Do not "improve" it into a "no account found" message, and
+do not use `checkVerificationOTP` on this page — that one throws `USER_NOT_FOUND` and enumerates.
+
+**Rate limiting is ours.** Better Auth's built-in limiter only runs for requests routed through
+its HTTP handler. Our form actions call `auth.api.*` directly and bypass it entirely, so the
+`consumeRateLimit` calls in the login actions are the only limit on sending codes. Removing them
+does not fall back to a framework default — it removes the limit.
+
+### What would change the answer
+
+Guests ever needing to sign in. This is a staff/owner login at very low volume, where an extra
+step costs little; a guest-facing login would weigh the friction differently. Also worth
+revisiting if Better Auth adds a scanner-safe link flow (one that requires a confirming POST from
+the page rather than consuming on GET), which would remove the objection above.
+
+---
+
+## 5. Administrators are granted in the database, never from configuration
+
+**Decided:** July 2026, immediately after §4, replacing a first draft that read admin addresses
+from an `ADMIN_EMAILS` environment variable.
+
+The `user.role` column is the **only** thing that makes someone an administrator. There is no env
+var, no allowlist, no bootstrap screen. Admins are inserted by hand — a single row with
+`role = 'admin'` and `email_verified = true`, no password and no `account` row, since they sign in
+with an emailed code (§4). Owner and staff accounts are created through the admin dashboard.
+
+### Why the env var was removed
+
+It read well — no seed step, self-healing on a fresh database, and it mirrored
+`ensureDemoRestaurant()`. Three things were wrong with it.
+
+1. **It granted privilege from an unauthenticated endpoint.** The upsert ran inside the public
+   `/login` send-code action, on an address supplied by whoever posted the form. Nothing was
+   exploitable as written — you still had to receive the code — but "public request handler that
+   can mint an administrator" is a bad shape to keep around while the config it trusts lives
+   somewhere as mutable as a deploy variable.
+2. **It made demotion silently impossible.** The upsert was
+   `on conflict do update set role = 'admin'`, so revoking an admin in the database and forgetting
+   the variable meant their next sign-in **restored the role**. The database looked like the
+   source of truth and wasn't, with nothing at the database layer to reveal the override.
+3. **The convenience it bought was near zero.** Because admins and owners are passwordless (§4),
+   creating one is a plain INSERT — no hash to generate, no second row. The env var saved a single
+   SQL statement, run once, at the cost of the two problems above.
+
+A dev-only variant (allowlist honoured only when `dev`) was considered and rejected: this repo has
+already been bitten twice by auth-adjacent behaviour that differs between dev and production
+(§1, §3), and a divergence in *who is an administrator* is the worst possible place to add a third.
+
+### What it costs
+
+A manual step per database, and a genuine ordering constraint: migrations must be applied before
+the first admin can be inserted. Someone who deletes the last admin row locks themselves out of
+`/admin` until they insert another — which is the intended property, not a defect.
+
+### What would change the answer
+
+Self-serve restaurant signup (explicitly not the model — functional spec §7), or enough
+administrators that provisioning by hand stops being a once-ever action. At that point the answer
+is an invite flow owned by existing admins, still writing to the database — not configuration.

@@ -37,21 +37,25 @@
 
 <Seo title="Redeem an offer" description="Staff redemption for CustomersFly offers." />
 
-<!-- Phase 1: only the demo restaurant redeems here, so the walkthrough banner
-     is always shown. Phase 2 keys this off the looked-up restaurant. -->
-<DemoStepper step={3} />
+<!-- Walkthrough chrome belongs to the demo restaurant only. Real staff see a
+     plain redemption tool, and their owner dashboard doesn't exist yet. -->
+{#if data.isDemo}
+  <DemoStepper step={3} />
+{/if}
 
 <div class="flex flex-1 flex-col items-center px-4 py-10 sm:py-14">
   <div class="w-full max-w-md">
-    <div class="mb-4 flex flex-col items-center gap-2 text-center">
-      <Badge variant="outline" class="rounded-full border-primary-ink/40 text-primary-ink">
-        Demo mode — no staff login needed
-      </Badge>
-      <p class="text-sm text-muted-foreground">
-        You're now the member of staff. In a real restaurant this page stays signed in on the
-        service device.
-      </p>
-    </div>
+    {#if data.isDemo}
+      <div class="mb-4 flex flex-col items-center gap-2 text-center">
+        <Badge variant="outline" class="rounded-full border-primary-ink/40 text-primary-ink">
+          Demo mode — no staff login needed
+        </Badge>
+        <p class="text-sm text-muted-foreground">
+          You're now the member of staff. In a real restaurant this page stays signed in on the
+          service device.
+        </p>
+      </div>
+    {/if}
 
     {#if form?.redeemed}
       <!-- Redemption confirmed -->
@@ -123,10 +127,16 @@
             </Alert.Root>
           {/if}
 
-          <Button href="/demo/dashboard" size="lg" class="rounded-full">
-            See it on the owner dashboard
-            <ArrowRightIcon />
-          </Button>
+          {#if data.isDemo}
+            <Button href="/demo/dashboard" size="lg" class="rounded-full">
+              See it on the owner dashboard
+              <ArrowRightIcon />
+            </Button>
+          {:else}
+            <Button href="/redeem" size="lg" variant="outline" class="rounded-full">
+              Redeem another code
+            </Button>
+          {/if}
         </Card.Content>
       </Card.Root>
     {:else if redeemFailed}
@@ -159,10 +169,12 @@
             />
             <Button type="submit" size="lg" class="h-12 rounded-full">Look up another code</Button>
           </form>
-          <Button href="/demo/dashboard" variant="outline" class="rounded-full">
-            See the owner dashboard
-            <ArrowRightIcon />
-          </Button>
+          {#if data.isDemo}
+            <Button href="/demo/dashboard" variant="outline" class="rounded-full">
+              See the owner dashboard
+              <ArrowRightIcon />
+            </Button>
+          {/if}
         </Card.Content>
       </Card.Root>
     {:else if data.lookup && data.lookup.status === 'valid'}
@@ -230,10 +242,12 @@
                   : ''}. Each offer works exactly once.
               </Alert.Description>
             </Alert.Root>
-            <Button href="/demo/dashboard" variant="outline" class="rounded-full">
-              See the owner dashboard
-              <ArrowRightIcon />
-            </Button>
+            {#if data.isDemo}
+              <Button href="/demo/dashboard" variant="outline" class="rounded-full">
+                See the owner dashboard
+                <ArrowRightIcon />
+              </Button>
+            {/if}
           {:else if data.lookup?.status === 'expired'}
             <Alert.Root>
               <CircleAlertIcon />

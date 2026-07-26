@@ -14,6 +14,21 @@ export function generateOfferCode(prefix: string): string {
   return `${prefix}-${code}`;
 }
 
+/**
+ * Password for a restaurant's shared staff credential, e.g. "K4PM-7RTX-92WD".
+ * Uses the same unambiguous charset as offer codes because it gets read off a
+ * screen and typed into a phone, often by someone who didn't generate it.
+ */
+export function generateStaffPassword(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  let out = '';
+  for (const [i, byte] of bytes.entries()) {
+    if (i > 0 && i % 4 === 0) out += '-';
+    out += CODE_CHARSET[byte % CODE_CHARSET.length];
+  }
+  return out;
+}
+
 /** Unguessable token for the hosted offer URL (24 random bytes, base64url). */
 export function generateOfferToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));

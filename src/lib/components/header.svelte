@@ -16,6 +16,7 @@
   import MonitorIcon from '@lucide/svelte/icons/monitor';
   import UserIcon from '@lucide/svelte/icons/user';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
+  import ShieldIcon from '@lucide/svelte/icons/shield';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Logo from '$lib/assets/logo.svelte';
@@ -32,10 +33,15 @@
   let scrollY = $state(0);
   let scrolled = $derived(scrollY > 12);
 
-  // Prerendered pages bake layout data at build time without a session, so page.data.user
-  // only holds until the client session store resolves and takes over.
-  const session = authClient.useSession();
-  let user = $derived($session.isPending ? page.data.user : $session.data?.user);
+  // The server session (layout data) is the only source of truth here. Sign-in
+  // and sign-out both go through server actions, which the client-side
+  // useSession store never hears about — preferring it left this header
+  // showing "Log in" to someone who had just signed in. Nothing in the app is
+  // prerendered, so layout data is always request-time fresh; a route that
+  // ever opts into prerendering would bake user as undefined and need this
+  // revisited.
+  let user = $derived(page.data.user);
+  let isAdmin = $derived(user?.role === 'admin');
 
   const initial = (name: string) => name.charAt(0).toUpperCase();
 
@@ -169,6 +175,16 @@
                 </div>
               </div>
               <DropdownMenu.Separator />
+              {#if isAdmin}
+                <DropdownMenu.Item>
+                  {#snippet child({ props })}
+                    <a href="/admin" {...props}>
+                      <ShieldIcon />
+                      Admin
+                    </a>
+                  {/snippet}
+                </DropdownMenu.Item>
+              {/if}
               <DropdownMenu.Item>
                 {#snippet child({ props })}
                   <a href="/account" {...props}>
@@ -264,6 +280,21 @@
               </div>
             </div>
             <Item.Group class="gap-2">
+              {#if isAdmin}
+                <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
+                  {#snippet child({ props })}
+                    <a href="/admin" onclick={() => (mobileMenuOpen = false)} {...props}>
+                      <Item.Media variant="icon">
+                        <ShieldIcon />
+                      </Item.Media>
+                      <Item.Content>
+                        <Item.Title>Admin</Item.Title>
+                      </Item.Content>
+                      <ChevronRightIcon class="size-4 text-muted-foreground" />
+                    </a>
+                  {/snippet}
+                </Item.Root>
+              {/if}
               <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
                 {#snippet child({ props })}
                   <a href="/account" onclick={() => (mobileMenuOpen = false)} {...props}>

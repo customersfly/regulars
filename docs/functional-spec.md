@@ -93,7 +93,9 @@ One-time redemption is enforced at the database level — the same offer can nev
 
 ## 3. Redemption Process
 
-**Staff access:** one shared staff login per restaurant (Better Auth), intended to stay signed in on the restaurant's device(s). The owner or CustomersFly admin can rotate the credential when staff turn over.
+**Staff access:** one shared staff login per restaurant (Better Auth), intended to stay signed in on the restaurant's device(s). The login name is synthetic and assigned — `<slug>@staff.customersfly.com`, on a subdomain with no mailboxes — because staff need something to read off a card and type on a phone, not an inbox. Its password is generated, shown **once** when created, and rotatable when staff turn over; rotating it also signs out every device using the old one. Staff are the only role with a password at all (see [User Roles](#user-roles)). Rotation is a CustomersFly admin action today; giving owners the same button comes with the owner dashboard.
+
+A staff session may only redeem offers belonging to **its own** restaurant — another restaurant's code returns 403. A CustomersFly admin can redeem anywhere, for support. Owners deliberately cannot redeem: their view is read-only, and redemption is the write that moves the revenue figures their dashboard reports.
 
 When the customer returns:
 
@@ -195,8 +197,8 @@ In addition to the dashboard, CustomersFly sends the owner a **monthly email sum
 The CustomersFly administrator can:
 
 - Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period, timezone (IANA name; determines when offers expire and how their dates read), contact email (the Reply-To on guest-facing emails — see §4)
-- Invite the restaurant owner by email
-- Create and rotate the restaurant's shared staff credential
+- Invite the restaurant owner by email — creates their account and emails them the sign-in link (no token to accept; see [User Roles](#user-roles))
+- Create and rotate the restaurant's shared staff credential — the generated password is displayed once, and rotating revokes every session signed in with the old one
 - Create or change the VIP offer
 - Generate the signup QR code
 - View customers by restaurant
@@ -236,14 +238,18 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 
 ## User Roles
 
-| Role | Account | Capabilities |
-| --- | --- | --- |
-| **Guest** | None | Signs up, receives and shows an offer. |
-| **Restaurant staff** | One shared login per restaurant | Validates and confirms redemptions only. |
-| **Restaurant owner** | Individual, invited by admin | Views that restaurant's dashboard (read-only). |
-| **CustomersFly administrator** | Individual | Manages every restaurant and account. |
+| Role | Account | Signs in with | Capabilities |
+| --- | --- | --- | --- |
+| **Guest** | None | — | Signs up, receives and shows an offer. |
+| **Restaurant staff** | One shared login per restaurant | Assigned address + generated password | Validates and confirms redemptions only, for their own restaurant. |
+| **Restaurant owner** | Individual, created by admin | Six-digit code emailed on request | Views that restaurant's dashboard (read-only). |
+| **CustomersFly administrator** | Individual | Six-digit code emailed on request | Manages every restaurant and account. |
 
 Restaurant owners and staff must only see data belonging to their own restaurant.
+
+**Nobody can sign themselves up.** There is no registration form: CustomersFly creates every account, matching the managed-service model. Owners and staff are created by an administrator in the admin dashboard. Administrators are created by hand, directly in the database — deliberately not from an environment variable or a first-run screen, so that **the database is the only place that decides who is an administrator**. See [decisions.md §5](decisions.md).
+
+Owners and admins have **no password at all** — no credential record exists for them, so there is nothing to guess, leak, or reset. "Inviting" an owner is therefore just creating their account and emailing them a link to the sign-in page; there is no invitation token, and a forwarded invite grants nothing, since signing in still requires reading a code sent to that owner's inbox. Re-inviting simply re-sends that email. Sign-in codes are email only, never text: see [decisions.md §4](decisions.md) for why the passwordless mechanism is a code rather than a magic link.
 
 ## Important Requirements
 
