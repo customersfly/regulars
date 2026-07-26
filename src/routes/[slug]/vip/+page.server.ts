@@ -185,25 +185,31 @@ export const actions: Actions = {
     const phone = (formData.get('phone')?.toString() ?? '').trim();
     const monthRaw = formData.get('birthdayMonth')?.toString() ?? '';
     const dayRaw = formData.get('birthdayDay')?.toString() ?? '';
+    // One tick covers both channels — the label says "by email and text", so it
+    // records consent for both. Only the *sending* of SMS is demo-gated (see
+    // sendWelcomeSms), so real restaurants build an SMS-ready list meanwhile.
     const consent = formData.get('consent') === 'on';
     const lead = formData.get('lead') === 'on';
-    const smsConsent = formData.get('smsConsent') === 'on';
-    // SMS is demo-only for now — one predicate, one place to widen later.
-    const wantsSms = rest.isDemo && smsConsent;
 
-    const values = {
-      firstName,
-      email,
-      phone,
-      birthdayMonth: monthRaw,
-      birthdayDay: dayRaw,
-      lead,
-      smsConsent
-    };
+    const values = { firstName, email, phone, birthdayMonth: monthRaw, birthdayDay: dayRaw, lead };
 
     if (!firstName) return fail(400, { values, message: 'Please enter your first name.' });
     if (!EMAIL_RE.test(email)) {
       return fail(400, { values, message: 'Please enter a valid email address.' });
+    }
+    if (!phone) {
+      return fail(400, { values, message: 'Please enter your mobile number.' });
+    }
+    // Validated, not just present: an unusable number would silently cost the
+    // guest the text half of a signup that now asks for it. The parser is
+    // US-first, so an international guest has to include their country code —
+    // a deliberate trade for a US restaurant product.
+    if (!toE164(phone)) {
+      return fail(400, {
+        values,
+        message:
+          "Please enter a valid mobile number — include the country code if you're outside the US."
+      });
     }
     const birthdayMonth = monthRaw ? Number(monthRaw) : null;
     const birthdayDay = dayRaw ? Number(dayRaw) : null;
@@ -226,13 +232,6 @@ export const actions: Actions = {
     }
     if (!consent) {
       return fail(400, { values, message: 'Please tick the box so we can send you your gift.' });
-    }
-    // Asked for a text but gave us nothing to text. Deliberately the only
-    // phone check: an unparseable number silently skips SMS instead of
-    // blocking the signup, since a rejection there is as likely to be our
-    // narrow US-only parser as the guest mistyping.
-    if (wantsSms && !phone) {
-      return fail(400, { values, message: 'Add your mobile number so we can text you your gift.' });
     }
 
     if (rest.isDemo) await purgeDemoData();
@@ -262,15 +261,14 @@ export const actions: Actions = {
         .update(customer)
         .set({
           firstName,
-          phone: phone || existing.phone,
+          phone,
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
-          // The required consent tick is a fresh opt-in — re-subscribe.
+          // The required consent tick is a fresh opt-in on both channels —
+          // re-subscribe, and clear any STOP we had cached from Twilio.
           unsubscribedAt: null,
-          // Ticking grants and clears any cached STOP; not ticking leaves both
-          // alone. Unticking is not a revocation signal — replying STOP is.
-          smsConsentAt: wantsSms ? new Date() : existing.smsConsentAt,
-          smsOptedOutAt: wantsSms ? null : existing.smsOptedOutAt
+          smsConsentAt: new Date(),
+          smsOptedOutAt: null
         })
         .where(eq(customer.id, existing.id));
       // A returning prospect ticking the box on this path is the canonical
@@ -312,12 +310,12 @@ export const actions: Actions = {
         .update(customer)
         .set({
           firstName,
-          phone: phone || existing.phone,
+          phone,
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
           unsubscribedAt: null,
-          smsConsentAt: wantsSms ? new Date() : existing.smsConsentAt,
-          smsOptedOutAt: wantsSms ? null : existing.smsOptedOutAt
+          smsConsentAt: new Date(),
+          smsOptedOutAt: null
         })
         .where(eq(customer.id, existing.id))
         .returning();
@@ -329,11 +327,11 @@ export const actions: Actions = {
             restaurantId: rest.id,
             firstName,
             email,
-            phone: phone || null,
+            phone,
             birthdayMonth,
             birthdayDay,
             consentAt: new Date(),
-            smsConsentAt: wantsSms ? new Date() : null,
+            smsConsentAt: new Date(),
             unsubscribeToken: generateOfferToken()
           })
           .returning();

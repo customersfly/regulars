@@ -48,12 +48,13 @@ Form fields:
 | --- | --- | --- |
 | First name | Yes | |
 | Email | Yes | Validated for format |
-| Phone number | No | Used for the welcome SMS when SMS consent is given (demo restaurant only). Normalized to E.164 at send time, never at rest; an unrecognized number silently skips SMS rather than blocking signup |
+| Phone number | Yes | Mobile number for the welcome SMS. **Validated** to E.164 on submit, not merely required — an unparseable number is rejected rather than silently costing the guest the SMS channel. The parser is US-first, so an international guest must include their country code. Stored as typed and normalized again at send time |
 | Birthday | No | Month and day only — no year. Nudge copy: "so we can send you a birthday treat" |
-| Marketing consent | Yes | Checkbox, single opt-in (no confirmation email). Must be checked to join |
-| SMS consent | No | Separate checkbox — consent to email is not consent to texts. Shown on the demo restaurant only. Ticking it without a phone number is the one phone-related validation error. Copy must identify the sender, disclose recurring messages and rates, and give STOP/HELP |
+| Marketing consent | Yes | **One** checkbox covering both channels ("by email and text"). Single opt-in, no confirmation message. Must be checked to join. Copy must identify the sender, disclose that rates may apply, and give STOP/HELP. Records `consentAt` and `smsConsentAt` together, so consent is still queryable per channel when they later diverge |
 
 Recorded automatically: restaurant, signup date and time, consent timestamp, SMS consent timestamp.
+
+Consent is recorded for **every** restaurant, not just the demo — only SMS *sending* is demo-gated (§4), so real restaurants build an SMS-ready list in the meantime.
 
 After submission:
 
@@ -140,6 +141,8 @@ Send SMS through Twilio, addressing a **Messaging Service** rather than a bare n
 
 Eligibility for any SMS send, all four required: the restaurant is the demo restaurant, `smsConsentAt` is set, `smsOptedOutAt` is null, and `unsubscribedAt` is null. The email opt-out deliberately suppresses **both** channels — `/unsubscribe` promises to stop messages from the restaurant and offers no channel picker, so texting someone who used it would be a broken promise. Splitting the channels requires a preference centre and per-channel unsubscribe UI first.
 
+Consent comes from the single signup checkbox, whose copy covers both channels — TCPA requires express written consent with clear disclosure, not a physically separate tick. `smsConsentAt` is nonetheless stored separately from `consentAt` so the channels can diverge later without a backfill, and because STOP handling hangs off it.
+
 Opt-out: STOP is handled at Twilio's layer, not ours. A send to a number that replied STOP fails with error **21610**, which is recorded as `smsOptedOutAt` so later sends skip the call entirely. Ticking the SMS box again is a fresh written opt-in and clears that cache; unticking it is not a revocation signal, because only STOP is.
 
 There is deliberately **no status callback and no inbound webhook**. SvelteKit's CSRF check runs before routing and rejects form-encoded POSTs that carry no `Origin` header — which is exactly what a Twilio webhook is — and it cannot be exempted per-route. Enabling one means disabling the framework check app-wide and re-implementing it in `hooks.server.ts`, which is too much blast radius for a demo-gated feature. The consequence: Twilio **accepting** a message is not delivery, and delivery failures (30007 carrier filtering, 30032 unverified toll-free sender) never reach us. `offer.welcomeSmsSid` is stored so a send can be looked up in the Twilio console, and `offer.welcomeSmsError` records create-time failures.
@@ -211,7 +214,7 @@ The public demo is **Phase 1 of the build** — it ships before any real restaur
 The homepage carries a prominent CTA (e.g. **"Try the live demo"**) linking to a public, self-guided demo at `customersfly.com/demo`. The demo uses a fictional restaurant (working name: **Trattoria Sole** — placeholder branding, clearly not a real client) and walks the visitor through the entire loop in a few minutes, playing all three roles:
 
 1. **Guest — signup.** A short framing screen ("This is what your guests see"), then the real branded signup page for the demo restaurant. The form is identical to a real restaurant's, plus one extra optional checkbox: *"I run a restaurant — tell me about CustomersFly."*
-2. **Guest — welcome offer.** The confirmation page appears and the **real welcome email is sent** to the address the visitor entered — the inbox moment is the point of the demo. If the visitor also gave a phone number and ticked the SMS box, a **real welcome text** goes out at the same time. The flow also continues on-screen to the offer page (code + QR) so a slow inbox doesn't stall the walkthrough.
+2. **Guest — welcome offer.** The confirmation page appears and the **real welcome email is sent** to the address the visitor entered — the inbox moment is the point of the demo. A **real welcome text** goes out at the same time, to the mobile number the form requires. The flow also continues on-screen to the offer page (code + QR) so a slow inbox doesn't stall the walkthrough.
 3. **Staff — redemption.** A "now play the staff role" step opens the staff redemption page for the demo restaurant, which — unlike real restaurants — requires **no staff login** and is clearly labeled *Demo mode*. The visitor redeems their own code (scanning the QR with a second device also works) and optionally enters a check amount.
 4. **Owner — dashboard.** The final step shows the demo restaurant's dashboard, **seeded with realistic sample numbers**, with the visitor's own signup and redemption reflected on top of the seeded data.
 
