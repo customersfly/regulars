@@ -38,6 +38,7 @@ Several parts of this stack evolve quickly and training data is often stale — 
 - The same applies to PR titles and descriptions: describe the change, not the tool that made it.
 - Write concise, conventional commit messages describing the change itself.
 - Any non-trivial change — features, refactors, anything spanning multiple files or commits — goes on a feature branch with a PR; never push directly to `main`. Only trivial fixes may go to `main`, and only if explicitly asked.
+- If you push more changes to a branch after its PR is opened, update the PR description so it still reflects the full change set.
 
 ## Keeping This File Updated
 
