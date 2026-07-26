@@ -407,13 +407,19 @@ export const actions: Actions = {
       }
     }
 
+    // A paused restaurant records the signup, the consent and the offer as
+    // normal but sends nothing at all — that is what pausing is for, and the
+    // guest still reaches their offer on screen. Checked here rather than
+    // inside each sender so there is one place that decides.
+    const paused = rest.pausedAt !== null;
+
     // The real "inbox moment". A failed send on either channel is non-fatal:
     // the on-screen flow continues regardless, and email is the reliable one.
     // Both helpers are non-throwing, so they run together rather than in
     // series — the guest is waiting on this response. Email is skipped
     // entirely for an opt-out; no automated send reaches one.
     const [sent, smsSent] = await Promise.all([
-      cust!.emailOptedOutAt
+      paused || cust!.emailOptedOutAt
         ? Promise.resolve({ ok: false })
         : sendEmail(
             email,
@@ -425,17 +431,22 @@ export const actions: Actions = {
               offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
               expiresAt: activeOffer.expiresAt,
               timeZone: rest.timezone,
-              unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`
+              unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
+              contactEmail: rest.contactEmail ?? undefined
             })
           ),
-      sendWelcomeSms({
-        restaurant: rest,
-        customer: cust!,
-        offer: activeOffer,
-        isNewCustomer,
-        origin: event.url.origin,
-        clientAddress: event.getClientAddress()
-      })
+      paused
+        ? Promise.resolve({ ok: false, attempted: false } as Awaited<
+            ReturnType<typeof sendWelcomeSms>
+          >)
+        : sendWelcomeSms({
+            restaurant: rest,
+            customer: cust!,
+            offer: activeOffer,
+            isNewCustomer,
+            origin: event.url.origin,
+            clientAddress: event.getClientAddress()
+          })
     ]);
 
     // One write for whatever landed, rather than one per channel.
