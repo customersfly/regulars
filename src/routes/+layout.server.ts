@@ -1,8 +1,10 @@
 import type { LayoutServerLoad } from './$types';
 
-// Caution: on prerendered routes this runs at BUILD time with no cookies,
-// so `user` is baked in as undefined there. Anything personalized that can appear on a
-// prerendered page must read the client-side session instead (see header.svelte).
+// This is the source of truth for "who is signed in" across the UI (see
+// header.svelte). That works because no route is prerendered: on a prerendered
+// route this would run at BUILD time with no cookies and bake `user` in as
+// undefined, so opting any page into prerendering means rethinking how the
+// header learns about the session.
 export const load: LayoutServerLoad = ({ locals }) => {
   return { user: locals.user };
 };

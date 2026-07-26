@@ -33,10 +33,14 @@
   let scrollY = $state(0);
   let scrolled = $derived(scrollY > 12);
 
-  // Prerendered pages bake layout data at build time without a session, so page.data.user
-  // only holds until the client session store resolves and takes over.
-  const session = authClient.useSession();
-  let user = $derived($session.isPending ? page.data.user : $session.data?.user);
+  // The server session (layout data) is the only source of truth here. Sign-in
+  // and sign-out both go through server actions, which the client-side
+  // useSession store never hears about — preferring it left this header
+  // showing "Log in" to someone who had just signed in. Nothing in the app is
+  // prerendered, so layout data is always request-time fresh; a route that
+  // ever opts into prerendering would bake user as undefined and need this
+  // revisited.
+  let user = $derived(page.data.user);
   let isAdmin = $derived(user?.role === 'admin');
 
   const initial = (name: string) => name.charAt(0).toUpperCase();
