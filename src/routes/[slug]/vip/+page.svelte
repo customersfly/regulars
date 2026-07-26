@@ -36,7 +36,6 @@
 
   let submitting = $state(false);
   let consentError = $state(false);
-  let smsPhoneError = $state(false);
   let succeeded = $derived(form && 'status' in form ? form : null);
   // Only present for a genuinely new signup; existing emails get no token.
   let continueToken = $derived(succeeded && 'token' in succeeded ? succeeded.token : null);
@@ -148,15 +147,6 @@
                 cancel();
                 return;
               }
-              // Asked for a text without leaving a number to text
-              if (
-                formData.get('smsConsent') === 'on' &&
-                !String(formData.get('phone') ?? '').trim()
-              ) {
-                smsPhoneError = true;
-                cancel();
-                return;
-              }
               submitting = true;
               return async ({ update }) => {
                 submitting = false;
@@ -187,15 +177,14 @@
                 />
               </Field.Field>
               <Field.Field>
-                <Field.FieldLabel for="phone"
-                  >Mobile <span class="font-normal text-muted-foreground">(optional)</span
-                  ></Field.FieldLabel
-                >
+                <Field.FieldLabel for="phone">Mobile</Field.FieldLabel>
                 <Input
                   id="phone"
                   name="phone"
                   type="tel"
                   autocomplete="tel"
+                  inputmode="tel"
+                  required
                   value={form?.values?.phone ?? ''}
                 />
               </Field.Field>
@@ -246,9 +235,13 @@
                 />
                 <Field.FieldContent>
                   <Field.FieldLabel for="consent" class="font-normal">
-                    Yes — send me my welcome gift and occasional offers from {data.restaurant.name}.
-                    Unsubscribe anytime.
+                    Yes — send me my welcome gift and occasional offers from {data.restaurant.name} by
+                    email and text.
                   </Field.FieldLabel>
+                  <Field.FieldDescription>
+                    Sent by {data.restaurant.name} via CustomersFly. Msg &amp; data rates may apply.
+                    Reply STOP to opt out, HELP for help. Unsubscribe anytime.
+                  </Field.FieldDescription>
                   {#if consentError}
                     <Field.FieldError>
                       Please tick the box so we can send you your gift.
@@ -257,36 +250,6 @@
                 </Field.FieldContent>
               </Field.Field>
               {#if data.restaurant.isDemo}
-                <Field.Field
-                  orientation="horizontal"
-                  data-invalid={smsPhoneError ? true : undefined}
-                >
-                  <Checkbox
-                    id="smsConsent"
-                    name="smsConsent"
-                    checked={form?.values?.smsConsent ?? false}
-                    aria-invalid={smsPhoneError ? true : undefined}
-                    onCheckedChange={(checked) => {
-                      if (!checked) smsPhoneError = false;
-                    }}
-                  />
-                  <Field.FieldContent>
-                    <Field.FieldLabel for="smsConsent" class="font-normal">
-                      Text me my gift too.
-                    </Field.FieldLabel>
-                    <Field.FieldDescription>
-                      {data.restaurant.name} (via CustomersFly) will text your welcome offer and occasional
-                      VIP offers to the number above. Msg &amp; data rates may apply. Reply STOP to opt
-                      out, HELP for help.
-                    </Field.FieldDescription>
-                    {#if smsPhoneError}
-                      <Field.FieldError>
-                        Add your mobile number above so we can text you.
-                      </Field.FieldError>
-                    {/if}
-                  </Field.FieldContent>
-                </Field.Field>
-
                 <Field.Field orientation="horizontal">
                   <Checkbox id="lead" name="lead" checked={form?.values?.lead ?? false} />
                   <Field.FieldLabel for="lead" class="font-normal">

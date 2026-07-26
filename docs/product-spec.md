@@ -20,7 +20,7 @@ Give the restaurant a simple system for:
 ## Customer Experience
 
 1. **Sign-up** — A guest visits the restaurant and scans a QR code to join the restaurant's VIP or birthday club. They enter basic information such as their name, email address, phone number, and birthday.
-2. **Welcome offer** — After signing up, the guest receives a welcome message with a special offer — by email, and by text when they opt in and leave a mobile number — such as a complimentary appetizer, dessert, or drink on their next visit.
+2. **Welcome offer** — After signing up, the guest receives a welcome message with a special offer by email and by text, such as a complimentary appetizer, dessert, or drink on their next visit.
 3. **Return visit** — The offer gives the customer a reason to return. When the customer comes back, the restaurant records that the offer was redeemed so the same offer cannot be used repeatedly.
 4. **Ongoing engagement** — After the visit, the customer receives a request to leave a Google review. In later phases, the restaurant can also send birthday offers, slow-night promotions, new menu announcements, and offers designed to bring inactive customers back via other automation emails.
 
