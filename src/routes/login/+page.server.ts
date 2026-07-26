@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
 import type { Actions, PageServerLoad } from './$types';
-import { apiErrorCode, auth } from '$lib/server/auth';
+import { apiErrorCode, auth, takeOtpEmailFailure } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
@@ -70,10 +70,10 @@ export const actions: Actions = {
       return fail(500, sendFailed);
     }
 
-    // A failed send does NOT reject the call above — Better Auth catches and
-    // logs anything its sendVerificationOTP callback throws, then reports
-    // success. The callback records the failure on locals instead.
-    if (event.locals.otpEmailError) return fail(500, sendFailed);
+    // A failed send does NOT reject the call above — Better Auth reports
+    // success whatever its send callback does, so the failure comes back
+    // out of band.
+    if (takeOtpEmailFailure()) return fail(500, sendFailed);
 
     // An unknown email reaches here having sent nothing and created nothing,
     // and is answered exactly like a real one — that is what keeps this form

@@ -32,6 +32,39 @@ const ROLES = {
   staff: defaultAc.newRole({ user: [], session: [] })
 };
 
+/**
+ * How a failed sign-in code email gets back to the login page.
+ *
+ * Better Auth generates the OTP itself and only hands it to the callback below,
+ * then discards whatever that callback does: it runs through
+ * `runInBackgroundOrAwait`, whose catch only logs, and the endpoint answers
+ * `{ success: true }` either way. There is no return value to inspect and no
+ * exception to catch, so the failure has to travel out of band.
+ *
+ * Keyed on the request rather than kept in `locals`: this concerns exactly one
+ * action, and `App.Locals` is shared by every route in the app. A WeakMap needs
+ * no cleanup — the entry dies with the request it belongs to.
+ */
+const otpEmailFailures = new WeakMap<Request, string>();
+
+function currentRequest(): Request | undefined {
+  try {
+    return getRequestEvent().request;
+  } catch {
+    // Outside a request context, which this flow never is.
+    return undefined;
+  }
+}
+
+/** Reads and clears the failure recorded for the request being handled. */
+export function takeOtpEmailFailure(): string | undefined {
+  const request = currentRequest();
+  if (!request) return undefined;
+  const error = otpEmailFailures.get(request);
+  otpEmailFailures.delete(request);
+  return error;
+}
+
 export const auth = betterAuth({
   baseURL: env.ORIGIN,
   secret: env.BETTER_AUTH_SECRET,
@@ -62,20 +95,13 @@ export const auth = betterAuth({
         // password reset would both mint a credential account for an owner who
         // deliberately has none.
         if (type !== 'sign-in') return;
+        // Awaiting the send leaks timing (unknown emails return sooner) — the
+        // accepted trade for a low-volume staff/owner login.
         const result = await sendEmail(email, signInOtpEmail({ otp, expiresMinutes: 10 }));
         if (result.ok) return;
-        // Throwing here would be swallowed: Better Auth runs this callback
-        // through `runInBackgroundOrAwait`, whose catch only logs, and the
-        // endpoint returns { success: true } regardless. So the failure is
-        // handed back through the request instead, where the login action can
-        // see it. Awaiting the send leaks timing (unknown emails return
-        // sooner) — the accepted trade for a low-volume staff/owner login.
-        try {
-          getRequestEvent().locals.otpEmailError = result.error ?? 'Unknown error';
-        } catch {
-          // No request context (never expected on this path) — the log below
-          // is then the only trace.
-        }
+        // Throwing here would vanish — see otpEmailFailures above.
+        const request = currentRequest();
+        if (request) otpEmailFailures.set(request, result.error ?? 'Unknown error');
         console.error(`auth: sign-in OTP email failed: ${result.error}`);
       }
     }),

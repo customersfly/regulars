@@ -11,10 +11,6 @@ declare global {
       // are visible to every load function and action.
       user?: SessionUser;
       session?: Session;
-      // Set when the sign-in code email fails to send. Better Auth swallows
-      // exceptions thrown from its sendVerificationOTP callback, so this is how
-      // the failure reaches the login action (see src/lib/server/auth.ts).
-      otpEmailError?: string;
     }
 
     // interface Error {}
