@@ -283,9 +283,9 @@ the page rather than consuming on GET), which would remove the objection above.
 from an `ADMIN_EMAILS` environment variable.
 
 The `user.role` column is the **only** thing that makes someone an administrator. There is no env
-var, no allowlist, no bootstrap screen. The first admin is one INSERT, run once per database
-(README, "Creating the first administrator"); every later account is created through the admin
-dashboard.
+var, no allowlist, no bootstrap screen. Admins are inserted by hand — a single row with
+`role = 'admin'` and `email_verified = true`, no password and no `account` row, since they sign in
+with an emailed code (§4). Owner and staff accounts are created through the admin dashboard.
 
 ### Why the env var was removed
 
