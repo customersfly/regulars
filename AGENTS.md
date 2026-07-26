@@ -14,6 +14,10 @@ Product documentation lives in `docs/`:
 
 - `docs/product-spec.md` — product overview: the problem, vision, positioning, and delivery model.
 - `docs/functional-spec.md` — the required customer flow and system functionality: signup, offers, redemption, email automation, dashboards, user roles, and hard requirements.
+- `docs/decisions.md` — engineering decisions where the obvious approach was rejected for a
+  non-obvious reason. **Read this before "fixing" something that looks wrong**, and add an
+  entry when you make a call a future reader would otherwise undo. Notably: adding a Twilio
+  webhook is not a small change (§1).
 
 Read these before working on product features. Like this file, keep them up to date: if a change you make alters a flow, requirement, or behavior described there, update the relevant doc in the same commit.
 
@@ -37,4 +41,4 @@ Several parts of this stack evolve quickly and training data is often stale — 
 
 ## Keeping This File Updated
 
-Treat AGENTS.md as living documentation. If a change you make invalidates anything here — new commands or scripts, moved directories, changed conventions, added dependencies or bindings, new env vars — update this file in the same commit. If you notice something in this file that no longer matches reality, fix it rather than working around it.
+Treat AGENTS.md as living documentation. If a change you make invalidates anything here — new commands or scripts, moved directories, changed conventions, added dependencies or bindings — update this file in the same commit. New environment variables belong in `.env.example` instead, which is the single source of truth for them. If you notice something in this file that no longer matches reality, fix it rather than working around it.

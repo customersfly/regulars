@@ -5,7 +5,9 @@ export interface EmailMessage {
   subject: string;
   html: string;
   text: string;
-  // When set, adds RFC 8058 one-click unsubscribe headers pointing at this URL.
+  // When set, adds a List-Unsubscribe header pointing at this URL, so providers
+  // surface their own unsubscribe affordance. Deliberately *not* RFC 8058
+  // one-click — see docs/decisions.md §3.
   listUnsubscribeUrl?: string;
   // Display name for the From header (e.g. the restaurant's name — the sender
   // the guest actually recognizes). Defaults to "CustomersFly" for internal
@@ -51,11 +53,13 @@ export async function sendEmail(
       subject: message.subject,
       html: message.html,
       text: message.text,
+      // List-Unsubscribe only. Adding List-Unsubscribe-Post would make providers
+      // POST the URL directly, and SvelteKit's CSRF check rejects form-encoded
+      // POSTs with no Origin header before routing — so one-click would 403 in
+      // production while passing in dev. Without the Post header, providers link
+      // to the page instead and its own form POSTs same-origin. decisions.md §3.
       headers: message.listUnsubscribeUrl
-        ? {
-            'List-Unsubscribe': `<${message.listUnsubscribeUrl}>`,
-            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
-          }
+        ? { 'List-Unsubscribe': `<${message.listUnsubscribeUrl}>` }
         : undefined
     });
     if (error) {

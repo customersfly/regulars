@@ -45,14 +45,43 @@ export const customer = pgTable(
     firstName: text('first_name').notNull(),
     // Always lowercased before insert/lookup
     email: text('email').notNull(),
-    phone: text('phone'),
+    // Required at signup and validated to E.164 before insert (the raw text is
+    // what's stored; normalization happens again at send time).
+    phone: text('phone').notNull(),
     birthdayMonth: integer('birthday_month'),
     birthdayDay: integer('birthday_day'),
-    consentAt: ts('consent_at').notNull(),
-    // Stable per-customer token for the email unsubscribe link.
+    // Consent and opt-out are paired per channel: <channel>ConsentAt records
+    // the opt-in, <channel>OptedOutAt the revocation. "Opted out" rather than
+    // "unsubscribed" because it has to cover both an unsubscribe click and a
+    // STOP reply, and neither channel's word fits the other.
+    //
+    // Both consent columns hold the *most recent* opt-in, refreshed whenever a
+    // re-submitted signup form re-subscribes the customer. The original moment
+    // isn't lost: consent is required to join and one tick covers both
+    // channels, so createdAt below IS the first consent, for both of them.
+    emailConsentAt: ts('email_consent_at').notNull(),
+    // Email opt-out. Every automated email must skip them; texts are governed
+    // by smsOptedOutAt instead, since each channel opts out through its own
+    // native mechanism (unsubscribe link vs replying STOP).
+    emailOptedOutAt: ts('email_opted_out_at'),
+    // Consent to be texted. Separate from emailConsentAt: consent to email is
+    // not consent to SMS, and TCPA wants the opt-in for texts recorded in its
+    // own right. Null means "never ticked the box".
+    smsConsentAt: ts('sms_consent_at'),
+    // SMS opt-out — purely a cache of Twilio's block list, set from error 21610
+    // when a send is rejected because the recipient replied STOP. Twilio is the
+    // source of truth and enforces the block itself; this only saves us the
+    // rejected call. Nothing else writes it, deliberately: a second, app-only
+    // way to stop texts would make this a thing to reason about rather than a
+    // cache that can be safely wrong.
+    smsOptedOutAt: ts('sms_opted_out_at'),
+    // Stable per-customer token for the unsubscribe link. Named for the email
+    // convention and the public /unsubscribe route it points at, though the
+    // page it opens now manages both channels.
     unsubscribeToken: text('unsubscribe_token').notNull().unique(),
-    // Set when the customer opts out; every automated send must skip them.
-    unsubscribedAt: ts('unsubscribed_at'),
+    // Signup moment, and therefore the first consent on both channels — the row
+    // only exists because someone ticked the required box. The consent columns
+    // above move on re-subscribe; this one never does.
     createdAt: ts('created_at').defaultNow().notNull(),
     updatedAt: ts('updated_at')
       .defaultNow()
@@ -91,6 +120,14 @@ export const offer = pgTable(
     issuedAt: ts('issued_at').defaultNow().notNull(),
     expiresAt: ts('expires_at').notNull(),
     welcomeSentAt: ts('welcome_sent_at'),
+    welcomeSmsSentAt: ts('welcome_sms_sent_at'),
+    // Twilio message SID. Acceptance is not delivery — carrier filtering and
+    // unverified-sender rejections land afterwards, and with no status callback
+    // (functional spec §4) this SID is the only handle for looking a send up in
+    // the Twilio console.
+    welcomeSmsSid: text('welcome_sms_sid'),
+    // Last SMS failure as "<code>: <message>", for the same reason.
+    welcomeSmsError: text('welcome_sms_error'),
     // null = not yet redeemed; one-time redemption is enforced by a
     // conditional UPDATE ... WHERE redeemed_at IS NULL
     redeemedAt: ts('redeemed_at'),

@@ -39,6 +39,21 @@
   let succeeded = $derived(form && 'status' in form ? form : null);
   // Only present for a genuinely new signup; existing emails get no token.
   let continueToken = $derived(succeeded && 'token' in succeeded ? succeeded.token : null);
+
+  // Which channels actually delivered. Both can fail independently and neither
+  // is fatal, so every line of the confirmation card reads from these rather
+  // than assuming email — the 'already' status carries neither flag.
+  let emailSent = $derived(
+    succeeded && 'emailSent' in succeeded ? succeeded.emailSent !== false : false
+  );
+  let smsSent = $derived(succeeded && 'smsSent' in succeeded ? succeeded.smsSent === true : false);
+  let anySent = $derived(emailSent || smsSent);
+  // "your phone and your email" / "your phone" / "your email"
+  let inbox = $derived(
+    emailSent && smsSent ? 'your phone and your email' : smsSent ? 'your phone' : 'your email'
+  );
+  // "text and email" / "text" / "email"
+  let channel = $derived(emailSent && smsSent ? 'text and email' : smsSent ? 'text' : 'email');
 </script>
 
 <Seo
@@ -70,16 +85,16 @@
             <Card.Title class="text-2xl">You're officially a {data.restaurant.name} VIP!</Card.Title
             >
             <Card.Description class="text-base">
-              {succeeded.emailSent === false
-                ? 'Your welcome gift is ready below.'
-                : 'Check your email for your complimentary gift.'}
+              {anySent
+                ? `Check ${inbox} for your complimentary gift.`
+                : 'Your welcome gift is ready below.'}
             </Card.Description>
           {:else if succeeded.status === 'resent'}
             <Card.Title class="text-2xl">You're already a VIP</Card.Title>
             <Card.Description class="text-base">
-              {succeeded.emailSent === false
-                ? "We couldn't re-send your offer email just now — please try again in a few minutes."
-                : "We've re-sent your offer to your email."}
+              {anySent
+                ? `We've re-sent your offer by ${channel}.`
+                : "We couldn't re-send your offer just now — please try again in a few minutes."}
             </Card.Description>
           {:else}
             <Card.Title class="text-2xl">You're already a VIP</Card.Title>
@@ -91,24 +106,24 @@
         </Card.Header>
         <Card.Content class="flex flex-col items-center gap-3">
           {#if continueToken}
-            {#if succeeded.emailSent === false}
+            {#if !anySent}
               <p class="text-sm text-muted-foreground">
-                We couldn't send the email just now — no problem, your offer is saved and waiting
-                right here.
+                We couldn't send it just now — no problem, your offer is saved and waiting right
+                here.
               </p>
             {:else if data.restaurant.isDemo}
               <p class="text-sm text-muted-foreground">
-                In real life your guest opens the email — to keep the demo moving, continue right
-                here.
+                In real life your guest opens the message on their phone — to keep the demo moving,
+                continue right here.
               </p>
             {/if}
             <Button href="/offer/{continueToken}" size="lg" class="rounded-full">
               Continue to your offer
               <ArrowRightIcon />
             </Button>
-          {:else if succeeded.status === 'resent' && succeeded.emailSent !== false}
+          {:else if succeeded.status === 'resent' && anySent}
             <p class="text-sm text-muted-foreground">
-              Open the email we just sent to view your offer.
+              We just sent it to {inbox} — open it to view your offer.
             </p>
           {:else if data.restaurant.isDemo}
             <Button href="/demo/dashboard" size="lg" variant="outline" class="rounded-full">
@@ -175,15 +190,14 @@
                 />
               </Field.Field>
               <Field.Field>
-                <Field.FieldLabel for="phone"
-                  >Phone <span class="font-normal text-muted-foreground">(optional)</span
-                  ></Field.FieldLabel
-                >
+                <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
                 <Input
                   id="phone"
                   name="phone"
                   type="tel"
                   autocomplete="tel"
+                  inputmode="tel"
+                  required
                   value={form?.values?.phone ?? ''}
                 />
               </Field.Field>
@@ -234,9 +248,13 @@
                 />
                 <Field.FieldContent>
                   <Field.FieldLabel for="consent" class="font-normal">
-                    Yes — send me my welcome gift and occasional offers from {data.restaurant.name}.
-                    Unsubscribe anytime.
+                    Yes — send me my welcome gift and occasional offers from {data.restaurant.name} by
+                    email and text.
                   </Field.FieldLabel>
+                  <Field.FieldDescription>
+                    Sent by {data.restaurant.name} via CustomersFly. Msg &amp; data rates may apply.
+                    Reply STOP to opt out, HELP for help. Unsubscribe anytime.
+                  </Field.FieldDescription>
                   {#if consentError}
                     <Field.FieldError>
                       Please tick the box so we can send you your gift.

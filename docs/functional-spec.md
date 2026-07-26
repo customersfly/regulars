@@ -6,8 +6,8 @@ The required customer flow and system functionality, and the order to build it i
 
 The system is built in three phases:
 
-- **Phase 1 — public demo.** The homepage and the self-guided demo (§8): branded signup form, real welcome email via Resend, hosted offer page with QR, a login-free demo redemption page, and a seeded demo dashboard. This ships **before any real restaurant is onboarded** — it is the sales tool used to land the first clients, and it forces the core guest-facing pages to exist. Phase 1 needs no auth, no admin dashboard, and no scheduled email sequences (the demo previews those on-screen); it does need demo rate limiting and the data-purge job.
-- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the scheduled reminder and review-request sequence, the owner dashboard, and the admin dashboard. All automated messaging is **email only** (Resend). Phone numbers are collected so the list is SMS-ready, but no SMS is sent. Each restaurant account represents exactly **one location** — multi-location brands would be modeled as separate restaurant accounts for now.
+- **Phase 1 — public demo.** The homepage and the self-guided demo (§8): branded signup form, real welcome email via Resend, real welcome SMS via Twilio (opt-in, demo restaurant only), hosted offer page with QR, a login-free demo redemption page, and a seeded demo dashboard. This ships **before any real restaurant is onboarded** — it is the sales tool used to land the first clients, and it forces the core guest-facing pages to exist. Phase 1 needs no auth, no admin dashboard, and no scheduled email sequences (the demo previews those on-screen); it does need demo rate limiting and the data-purge job.
+- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the scheduled reminder and review-request sequence, the owner dashboard, and the admin dashboard. The **scheduled** sequence (reminder, review request) is email only (Resend). The welcome SMS (§4) stays gated to the demo restaurant until per-restaurant senders exist, so real restaurants collect phone numbers without texting on them. Each restaurant account represents exactly **one location** — multi-location brands would be modeled as separate restaurant accounts for now.
 - **Phase 3 — later features.** Listed in [Phase 3](#phase-3-later).
 
 ## End-to-End Flow
@@ -48,11 +48,15 @@ Form fields:
 | --- | --- | --- |
 | First name | Yes | |
 | Email | Yes | Validated for format |
-| Phone number | No | Stored for future SMS; not used for messaging until SMS ships (Phase 3) |
+| Phone number | Yes | Used for the welcome SMS. **Validated** to E.164 on submit, not merely required — an unparseable number is rejected rather than silently costing the guest the SMS channel. The parser is US-first, so an international guest must include their country code. Stored as typed and normalized again at send time |
 | Birthday | No | Month and day only — no year. Nudge copy: "so we can send you a birthday treat" |
-| Marketing consent | Yes | Checkbox, single opt-in (no confirmation email). Must be checked to join |
+| Marketing consent | Yes | **One** checkbox covering both channels ("by email and text"). Single opt-in, no confirmation message. Must be checked to join. Copy must identify the sender, disclose that rates may apply, and give STOP/HELP. Records `emailConsentAt` and `smsConsentAt` together, so consent is still queryable per channel when they later diverge |
 
-Recorded automatically: restaurant, signup date and time, consent timestamp.
+Recorded automatically: restaurant, signup date and time, and a consent timestamp per channel.
+
+The two consent timestamps hold the **most recent** opt-in and move together, refreshed whenever a re-submitted form re-subscribes the customer. The original opt-in is not lost to that: consent is required to join and one checkbox covers both channels, so the row's `createdAt` *is* the first consent, for both. That split — `createdAt` for the original, per-channel columns for the current — is what a single timestamp per channel cannot express on its own. A full consent history (each opt-in and opt-out as its own append-only row, with the disclosure text shown) is a Phase 2 concern, alongside the preference centre.
+
+Consent is recorded for **every** restaurant, not just the demo — only SMS *sending* is demo-gated (§4), so real restaurants build an SMS-ready list in the meantime.
 
 After submission:
 
@@ -61,7 +65,7 @@ After submission:
 3. **Existing customer:** update any newly provided fields — do **not** issue a new offer.
    - If their existing offer is still unredeemed and unexpired, re-send the welcome-offer email and show: "You're already a VIP — we've re-sent your offer to your email."
    - If their offer was already redeemed or has expired, show: "You're already a VIP." No email is sent. (Win-back offers are Phase 2.)
-   - **Security limitation (Phase 1).** The signup form is public and unauthenticated, and there is no email-ownership verification yet, so "update any newly provided fields" runs on an *unverified* submission. Anyone who knows an existing customer's email can therefore overwrite that customer's stored first name, phone, and birthday, and — because a valid consent tick re-subscribes — clear their `unsubscribedAt`. This **cannot** be used to take over an offer: the offer token and demo cookie are withheld from any submitter whose email already exists (the offer is only re-sent to the inbox), and every email carries a one-click unsubscribe link. The residual exposure is field tampering and unwanted re-subscription of someone who opted out. Accepted for Phase 1 (demo data, purged within ~8 days); **Phase 2 (accounts / email verification) must gate profile updates and re-subscription on a verified channel** — e.g. only fill empty fields on an unverified submit, or require a verification click before applying changes.
+   - **Security limitation (Phase 1).** The signup form is public and unauthenticated, and there is no email-ownership verification yet, so "update any newly provided fields" runs on an *unverified* submission. Anyone who knows an existing customer's email can therefore overwrite that customer's stored first name and birthday, and — because a valid consent tick re-subscribes — clear their `emailOptedOutAt` and `smsOptedOutAt` (see §4 on why the latter is safe — Twilio independently enforces a real STOP). **Phone is excluded**: it is a messaging destination, so an existing customer's number is never updated from an unverified submission (changing it will require Phase 2 verification). Without that exclusion, an attacker could point a guest's welcome text at a number they control. This **cannot** be used to take over an offer: the offer token and demo cookie are withheld from any submitter whose email already exists (the offer is only re-sent to the inbox), and every email carries an unsubscribe link. The residual exposure is field tampering and unwanted re-subscription of someone who opted out. Accepted for Phase 1 (demo data, purged within ~8 days); **Phase 2 (accounts / email verification) must gate profile updates and re-subscription on a verified channel** — e.g. only fill empty fields on an unverified submit, or require a verification click before applying changes.
 
 Confirmation message for new signups:
 
@@ -102,7 +106,7 @@ When the customer returns:
 
 The staff page must be extremely simple and work well on a phone — large touch targets, minimal typing. Mistaken redemptions are corrected by the CustomersFly admin (see §7), not by staff.
 
-## 4. Email Automation
+## 4. Messaging Automation
 
 Do not build a custom email platform — send all email through Resend. Sequence timing is driven by the app: a scheduled job (Cloudflare Workers cron trigger) runs periodically and sends whatever is due.
 
@@ -129,9 +133,25 @@ Each status change is timestamped. When the offer is redeemed, the system update
 
 Sender and replies: guest-facing emails are sent from the verified sending subdomain with the **restaurant's name** as the display name (internal mail shows "CustomersFly"). The sending address is send-only — replies to it go nowhere — so from Phase 2, guest-facing emails must set **Reply-To to the restaurant's contact email** (an admin-managed restaurant field), so a guest who replies ("can I book a table?") reaches the restaurant. The demo restaurant is fictional; its replies route to CustomersFly, since a demo visitor who replies is a prospect.
 
-Unsubscribe: every customer gets a stable unsubscribe token at signup. Automated emails carry a footer unsubscribe link, a `List-Unsubscribe` / `List-Unsubscribe-Post` header (RFC 8058 one-click), and CustomersFly's postal address. The `/unsubscribe` route records the opt-out (GET shows a confirmation, since email link-scanners follow GET links; the POST performs it), and every automated send skips customers with an `unsubscribedAt` set. Re-submitting the signup form with the required consent box ticked is treated as a fresh opt-in and clears `unsubscribedAt`, re-subscribing the customer. (In Phase 1 this happens on an unverified form post; once accounts / email verification exist, re-subscription should be gated on a verified channel.) Setting `COMPANY_ADDRESS` to the real address and verifying a Resend sending domain are prerequisites before public sending is enabled.
+Unsubscribe: every customer gets a stable unsubscribe token at signup. Automated emails carry a footer unsubscribe link, a `List-Unsubscribe` header, and CustomersFly's postal address. They deliberately do **not** carry `List-Unsubscribe-Post`: a provider's RFC 8058 one-click POST is form-encoded with no `Origin` header, which SvelteKit's pre-routing CSRF check rejects with a 403 in production (though not in dev). Providers therefore link to `/unsubscribe` instead, where the page's own form POSTs same-origin and succeeds. See [decisions.md §3](decisions.md) before re-adding it. The `/unsubscribe` route records the opt-out (GET shows a confirmation, since email link-scanners follow GET links; the POST performs it), and every automated **email** skips customers with an `emailOptedOutAt` set. The page states plainly that it covers email and tells the reader to reply STOP for texts. It deliberately offers no button for texts: that would create a second kind of SMS opt-out living only in our database, and `smsOptedOutAt` is meant to stay a plain cache of Twilio's block list (see [decisions.md §2](decisions.md)). Re-submitting the signup form with the required consent box ticked is treated as a fresh opt-in and clears `emailOptedOutAt`, re-subscribing the customer. (In Phase 1 this happens on an unverified form post; once accounts / email verification exist, re-subscription should be gated on a verified channel.) Setting `COMPANY_ADDRESS` to the real address and verifying a Resend sending domain are prerequisites before public sending is enabled.
 
 Failure handling: every failed Resend send or contact sync is logged, visible to the admin, and can be retried from the admin dashboard.
+
+### SMS (welcome offer only)
+
+Send SMS through Twilio, addressing a **Messaging Service** rather than a bare number so the verified sender and Twilio's own STOP/HELP handling come with it. Only the welcome offer is texted, and only for the demo restaurant — it carries the same offer, code and link as the welcome email, so a guest who gets both sees one offer delivered twice.
+
+Eligibility for any SMS send, all four required: the restaurant is the demo restaurant, the signup **created** the customer (not a re-submission of an existing email), `smsConsentAt` is set, and `smsOptedOutAt` is null. The new-customer condition is a security control, not a preference: for an email that already exists we cannot prove the submitter owns it, so a re-send goes to the inbox and nowhere else — texting the number on file would hand the offer code to whoever posted the form. This mirrors the rule that withholds the offer token from the response on that same path. It deliberately does **not** check `emailOptedOutAt` — the channels opt out independently, each through its own native mechanism (see [decisions.md §2](decisions.md)). `/unsubscribe` governs email and says so, directing anyone who wants texts stopped to reply STOP.
+
+Consent comes from the single signup checkbox, whose copy covers both channels — TCPA requires express written consent with clear disclosure, not a physically separate tick. `smsConsentAt` is nonetheless stored separately from `emailConsentAt` so the channels can diverge later without a backfill, and because STOP handling hangs off it.
+
+Opt-out: STOP is handled at Twilio's layer, not ours. A send to a number that replied STOP fails with error **21610**, which is recorded as `smsOptedOutAt` so later sends skip the call entirely. Re-submitting the signup form with the consent box ticked is a fresh written opt-in on both channels, so it clears `smsOptedOutAt` alongside `emailOptedOutAt` — recording new consent while keeping a stale opt-out would mean storing consent the system then refuses to act on. This is safe because `smsOptedOutAt` is only a cache: a guest who genuinely replied STOP stays blocked by Twilio's own list, so the next send returns 21610 (a 400 — no message created, no charge) and re-caches it. Clearing it can therefore only undo the softer opt-out taken via `/unsubscribe`, which is the same strength of signal as an email unsubscribe click. Unticking the box is not a revocation signal, because only STOP is.
+
+There is deliberately **no status callback and no inbound webhook** — see [decisions.md §1](decisions.md) for why, and read it before adding one. The behavioral consequence: Twilio **accepting** a message is not delivery, and delivery failures (30007 carrier filtering, 30032 unverified toll-free sender) never reach us, so `welcomeSmsSentAt` can be stamped for a message a carrier silently dropped. `offer.welcomeSmsSid` is stored so a send can be looked up in the Twilio console, and `offer.welcomeSmsError` records create-time failures.
+
+Message construction: one GSM-7 segment (160 characters), assembled against a septet budget rather than written as a fixed string — the offer URL is ~63 characters in production but ~98 on a preview deployment. Restaurant-supplied text is folded into GSM-7 first, because a single curly quote or emoji switches the whole message to UCS-2 and halves the budget to 70. When there is no room, the offer description is dropped before anything else; the offer page carries it in full.
+
+Failure on either channel is non-fatal — the on-screen flow completes regardless, and email is the reliable one.
 
 ## 5. Review Request
 
@@ -196,7 +216,7 @@ The public demo is **Phase 1 of the build** — it ships before any real restaur
 The homepage carries a prominent CTA (e.g. **"Try the live demo"**) linking to a public, self-guided demo at `customersfly.com/demo`. The demo uses a fictional restaurant (working name: **Trattoria Sole** — placeholder branding, clearly not a real client) and walks the visitor through the entire loop in a few minutes, playing all three roles:
 
 1. **Guest — signup.** A short framing screen ("This is what your guests see"), then the real branded signup page for the demo restaurant. The form is identical to a real restaurant's, plus one extra optional checkbox: *"I run a restaurant — tell me about CustomersFly."*
-2. **Guest — welcome offer.** The confirmation page appears and the **real welcome email is sent** to the address the visitor entered — the inbox moment is the point of the demo. The flow also continues on-screen to the offer page (code + QR) so a slow inbox doesn't stall the walkthrough.
+2. **Guest — welcome offer.** The confirmation page appears and the **real welcome email is sent** to the address the visitor entered — the inbox moment is the point of the demo. A **real welcome text** goes out at the same time, to the phone number the form requires. The flow also continues on-screen to the offer page (code + QR) so a slow inbox doesn't stall the walkthrough.
 3. **Staff — redemption.** A "now play the staff role" step opens the staff redemption page for the demo restaurant, which — unlike real restaurants — requires **no staff login** and is clearly labeled *Demo mode*. The visitor redeems their own code (scanning the QR with a second device also works) and optionally enters a check amount.
 4. **Owner — dashboard.** The final step shows the demo restaurant's dashboard, **seeded with realistic sample numbers**, with the visitor's own signup and redemption reflected on top of the seeded data.
 
@@ -204,7 +224,7 @@ The reminder and review-request emails are **not** sent on their real multi-day 
 
 Demo guardrails:
 
-- Demo sends are **rate-limited** per IP address and per email address to protect the Resend quota.
+- Demo sends are **rate-limited** per IP address and per email address to protect the Resend quota. SMS carries its own separate limits (per phone, per IP, and a daily global cap), consumed after the email send rather than alongside it, so an exhausted SMS budget can never block a welcome email. Unlike the email quota, the SMS global cap is a hard **spend** limit — each text costs real money.
 - The demo restaurant is flagged in the database and **excluded from all real reporting, metrics, and exports**.
 - Demo customers, offers, and redemptions are **purged automatically about a week after signup** — one day past the offer's own expiry, so a live offer is never deleted before the date it promises. In Phase 1 the purge runs opportunistically during demo requests (no cron infrastructure yet); Phase 2's scheduled job takes this over alongside the email sequence.
 - Demo signups are **not synced to Resend contacts** — they'd pollute the audience and couldn't be purged. Contact sync (§1) applies to real restaurants only.
@@ -241,7 +261,7 @@ Restaurant owners and staff must only see data belonging to their own restaurant
 
 Documented so earlier phases don't paint us into a corner:
 
-- **SMS messaging** (e.g. Twilio) with SMS consent and STOP handling — phone numbers are already collected
+- **SMS beyond the welcome offer** — reminders, birthday and win-back texts, and broadcasts. Also what the demo-only gate is waiting on: per-restaurant senders (each restaurant registered as its own brand, rather than every restaurant sending from one number), a proper preference centre (replacing today's two independent opt-outs with something a guest can see and manage in one place), and delivery-status ingestion (see §4 on why there is no webhook today)
 - **Birthday offers** — birthday month/day is already collected
 - **Win-back campaigns** for inactive customers
 - **One-off broadcasts** (slow-night promotions, new menu announcements)
