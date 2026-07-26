@@ -25,7 +25,7 @@
   <div class="w-full max-w-md">
     {#if data.isDemo}
       <p class="mb-4 text-center text-sm text-muted-foreground">
-        This is the hosted offer page from the welcome email.
+        This is the hosted offer page the welcome text and email both link to.
       </p>
     {/if}
 
