@@ -280,14 +280,18 @@ export const actions: Actions = {
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
           // The required consent tick is a fresh opt-in on both channels, so it
-          // re-subscribes both. Recording smsConsentAt while leaving a stale
-          // smsOptedOutAt would store consent we then refuse to act on.
+          // re-subscribes both and both consent stamps move together. The
+          // original opt-in is still on record as customer.createdAt, which
+          // only exists because the box was ticked in the first place.
+          // Recording consent while leaving a stale smsOptedOutAt would store
+          // consent we then refuse to act on.
           // Safe because our column only caches: a guest who actually replied
           // STOP is blocked by Twilio's own list regardless, so the next send
           // comes back 21610 (a 400 — no message, no charge) and re-caches it.
           // Clearing this can only undo the softer opt-out from /unsubscribe,
           // which is the same strength of signal as an email unsubscribe click.
           emailOptedOutAt: null,
+          emailConsentAt: new Date(),
           smsConsentAt: new Date(),
           smsOptedOutAt: null
         })
@@ -335,6 +339,7 @@ export const actions: Actions = {
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
           emailOptedOutAt: null,
+          emailConsentAt: new Date(),
           smsConsentAt: new Date(),
           smsOptedOutAt: null
         })
