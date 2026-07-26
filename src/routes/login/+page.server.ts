@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
 import type { Actions, PageServerLoad } from './$types';
-import { auth } from '$lib/server/auth';
+import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
@@ -14,12 +14,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // used, or for an email with no account. Distinguishing them would turn the
 // form into an account-existence oracle.
 const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
-
-function apiErrorCode(e: unknown): string | undefined {
-  if (!(e instanceof APIError)) return undefined;
-  const body = e.body as { code?: string } | undefined;
-  return body?.code;
-}
 
 /**
  * Where to send someone who has just signed in. Reading the role from our own
@@ -63,20 +57,27 @@ export const actions: Actions = {
       });
     }
 
+    const sendFailed = {
+      step: 'email' as const,
+      email,
+      message: "We couldn't send your code just now. Please try again in a moment."
+    };
+
     try {
       await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
     } catch (e) {
-      // Only a real send failure lands here. An unknown email succeeds silently
-      // (nothing sent, no account created), which is what keeps this from
-      // revealing who has an account.
       console.error(`login: sending sign-in code failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, {
-        step: 'email' as const,
-        email,
-        message: "We couldn't send your code just now. Please try again in a moment."
-      });
+      return fail(500, sendFailed);
     }
 
+    // A failed send does NOT reject the call above — Better Auth catches and
+    // logs anything its sendVerificationOTP callback throws, then reports
+    // success. The callback records the failure on locals instead.
+    if (event.locals.otpEmailError) return fail(500, sendFailed);
+
+    // An unknown email reaches here having sent nothing and created nothing,
+    // and is answered exactly like a real one — that is what keeps this form
+    // from revealing who has an account.
     return { step: 'code' as const, email };
   },
 

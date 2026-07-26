@@ -18,30 +18,48 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
+  type Restaurant = PageData['restaurants'][number];
+
   let submitting = $state(false);
-  let inviteFor = $state<string | null>(null);
-  let credentialFor = $state<string | null>(null);
+  let inviteOpen = $state(false);
+  let credentialOpen = $state(false);
+  let target = $state<Restaurant | null>(null);
 
   let message = $derived(form && 'message' in form ? form.message : null);
   let invited = $derived(form && 'invited' in form ? form : null);
   let credential = $derived(form && 'credential' in form ? form : null);
 
+  function openDialog(restaurant: Restaurant, kind: 'invite' | 'credential') {
+    target = restaurant;
+    inviteOpen = kind === 'invite';
+    credentialOpen = kind === 'credential';
+  }
+
   function track() {
     submitting = true;
-    return async ({ update }: { update: () => Promise<void> }) => {
+    return async ({
+      result,
+      update
+    }: {
+      result: { type: string };
+      update: (opts?: { reset?: boolean }) => Promise<void>;
+    }) => {
       submitting = false;
-      // Keep the dialog open so the one-time password stays on screen; the
-      // result panels below have their own dismiss.
-      inviteFor = null;
-      credentialFor = null;
-      await update();
+      // The dialog is deliberately never closed from here, and the result is
+      // rendered inside it. A failure keeps what was typed so one field can be
+      // corrected instead of retyping everything; a success shows the new staff
+      // password, which is displayed once and would be lost to an auto-close.
+      // The admin dismisses the dialog themselves.
+      await update({ reset: result.type === 'success' });
     };
   }
 </script>
 
 <Seo title="Admin" description="CustomersFly administration." noindex />
 
-{#if message}
+<!-- Only when no dialog is open; an open dialog shows the same message inside
+     itself, next to the field that needs fixing. -->
+{#if message && !inviteOpen && !credentialOpen}
   <Alert.Root variant="destructive" class="mb-6">
     <CircleAlertIcon />
     <Alert.Description>{message}</Alert.Description>
@@ -138,11 +156,11 @@
                 {/if}
               </Table.Cell>
               <Table.Cell class="text-right whitespace-nowrap">
-                <Button variant="outline" size="sm" onclick={() => (inviteFor = r.id)}>
+                <Button variant="outline" size="sm" onclick={() => openDialog(r, 'invite')}>
                   <MailPlusIcon />
                   Invite owner
                 </Button>
-                <Button variant="outline" size="sm" onclick={() => (credentialFor = r.id)}>
+                <Button variant="outline" size="sm" onclick={() => openDialog(r, 'credential')}>
                   <KeyRoundIcon />
                   {r.hasStaffCredential ? 'Rotate staff' : 'Create staff'}
                 </Button>
@@ -161,68 +179,92 @@
   </Card.Content>
 </Card.Root>
 
-{#each data.restaurants as r (r.id)}
-  <Dialog.Root open={inviteFor === r.id} onOpenChange={(o) => (inviteFor = o ? r.id : null)}>
-    <Dialog.Content>
-      <Dialog.Header>
-        <Dialog.Title>Invite an owner to {r.name}</Dialog.Title>
-        <Dialog.Description>
-          We'll create their account and email them a link to sign in. There's no password — they
-          get a code by email each time.
-        </Dialog.Description>
-      </Dialog.Header>
-      <form method="post" action="?/inviteOwner" use:enhance={track}>
-        <input type="hidden" name="restaurantId" value={r.id} />
-        <Field.FieldGroup>
-          <Field.Field>
-            <Field.FieldLabel for="owner-name-{r.id}">Name</Field.FieldLabel>
-            <Input id="owner-name-{r.id}" name="name" autocomplete="off" required />
-          </Field.Field>
-          <Field.Field>
-            <Field.FieldLabel for="owner-email-{r.id}">Email</Field.FieldLabel>
-            <Input
-              id="owner-email-{r.id}"
-              name="email"
-              type="email"
-              autocomplete="off"
-              required
-            />
-          </Field.Field>
-          <Button type="submit" disabled={submitting}>
-            {#if submitting}<Spinner />{/if}
-            Create account and send invite
-          </Button>
-        </Field.FieldGroup>
-      </form>
-    </Dialog.Content>
-  </Dialog.Root>
-
-  <Dialog.Root
-    open={credentialFor === r.id}
-    onOpenChange={(o) => (credentialFor = o ? r.id : null)}
-  >
-    <Dialog.Content>
-      <Dialog.Header>
-        <Dialog.Title>
-          {r.hasStaffCredential ? 'Rotate' : 'Create'} the staff login for {r.name}
-        </Dialog.Title>
-        <Dialog.Description>
-          {#if r.hasStaffCredential}
-            A new password is generated and shown once. Everyone currently signed in with the old
-            one is signed out — plan this around a shift change.
-          {:else}
-            Staff sign in as <span class="font-mono">{r.staffEmail}</span> with a generated password,
-            shown once here.
-          {/if}
-        </Dialog.Description>
-      </Dialog.Header>
-      <form method="post" action="?/staffCredential" use:enhance={track}>
-        <input type="hidden" name="restaurantId" value={r.id} />
+<!-- One dialog of each kind, pointed at whichever restaurant was picked, rather
+     than a pair mounted per table row. -->
+<Dialog.Root bind:open={inviteOpen}>
+  <Dialog.Content>
+    <Dialog.Header>
+      <Dialog.Title>Invite an owner to {target?.name}</Dialog.Title>
+      <Dialog.Description>
+        We'll create their account and email them a link to sign in. There's no password — they get
+        a code by email each time.
+      </Dialog.Description>
+    </Dialog.Header>
+    <form method="post" action="?/inviteOwner" use:enhance={track}>
+      <input type="hidden" name="restaurantId" value={target?.id} />
+      <Field.FieldGroup>
+        <Field.Field>
+          <Field.FieldLabel for="owner-name">Name</Field.FieldLabel>
+          <Input id="owner-name" name="name" autocomplete="off" required />
+        </Field.Field>
+        <Field.Field>
+          <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
+          <Input id="owner-email" name="email" type="email" autocomplete="off" required />
+        </Field.Field>
+        {#if message}
+          <Alert.Root variant="destructive">
+            <CircleAlertIcon />
+            <Alert.Description>{message}</Alert.Description>
+          </Alert.Root>
+        {:else if invited}
+          <Alert.Root>
+            <CircleCheckIcon />
+            <Alert.Description>
+              {invited.email} can now sign in with an emailed code.
+              {#if !invited.emailSent}
+                The invite email couldn't be sent — let them know directly.
+              {/if}
+            </Alert.Description>
+          </Alert.Root>
+        {/if}
         <Button type="submit" disabled={submitting}>
           {#if submitting}<Spinner />{/if}
-          {r.hasStaffCredential ? 'Rotate password' : 'Create staff login'}
+          Create account and send invite
         </Button>
-      </form>
-    </Dialog.Content>
-  </Dialog.Root>
-{/each}
+      </Field.FieldGroup>
+    </form>
+  </Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root bind:open={credentialOpen}>
+  <Dialog.Content>
+    <Dialog.Header>
+      <Dialog.Title>
+        {target?.hasStaffCredential ? 'Rotate' : 'Create'} the staff login for {target?.name}
+      </Dialog.Title>
+      <Dialog.Description>
+        {#if target?.hasStaffCredential}
+          A new password is generated and shown once. Everyone currently signed in with the old one
+          is signed out — plan this around a shift change.
+        {:else}
+          Staff sign in as <span class="font-mono">{target?.staffEmail}</span> with a generated
+          password, shown once here.
+        {/if}
+      </Dialog.Description>
+    </Dialog.Header>
+    <form method="post" action="?/staffCredential" use:enhance={track} class="flex flex-col gap-4">
+      <input type="hidden" name="restaurantId" value={target?.id} />
+      {#if message}
+        <Alert.Root variant="destructive">
+          <CircleAlertIcon />
+          <Alert.Description>{message}</Alert.Description>
+        </Alert.Root>
+      {:else if credential}
+        <Alert.Root>
+          <CircleCheckIcon />
+          <Alert.Description>
+            Password {credential.rotated ? 'rotated' : 'created'}. Write it down — this is the only
+            time it's shown.
+            <span class="mt-1 block font-mono text-base font-bold tracking-[0.1em]">
+              {credential.password}
+            </span>
+          </Alert.Description>
+        </Alert.Root>
+      {/if}
+      <Button type="submit" disabled={submitting}>
+        {#if submitting}<Spinner />{/if}
+        {target?.hasStaffCredential ? 'Rotate password' : 'Create staff login'}
+      </Button>
+    </form>
+  </Dialog.Content>
+</Dialog.Root>

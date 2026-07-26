@@ -5,6 +5,7 @@ import { admin } from 'better-auth/plugins/admin';
 import { adminAc, defaultAc } from 'better-auth/plugins/admin/access';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
+import { APIError } from 'better-auth/api';
 import { getRequestEvent } from '$app/server';
 import { db } from '$lib/server/db';
 import { sendEmail } from '$lib/server/email/resend';
@@ -62,11 +63,20 @@ export const auth = betterAuth({
         // deliberately has none.
         if (type !== 'sign-in') return;
         const result = await sendEmail(email, signInOtpEmail({ otp, expiresMinutes: 10 }));
-        // sendEmail never throws; throwing here is what turns a failed send
-        // into a visible error on the login page instead of a code that never
-        // arrives. Awaiting it leaks timing (unknown emails return sooner), which
-        // is the accepted trade for a low-volume staff/owner login.
-        if (!result.ok) throw new Error(`sign-in OTP email failed: ${result.error}`);
+        if (result.ok) return;
+        // Throwing here would be swallowed: Better Auth runs this callback
+        // through `runInBackgroundOrAwait`, whose catch only logs, and the
+        // endpoint returns { success: true } regardless. So the failure is
+        // handed back through the request instead, where the login action can
+        // see it. Awaiting the send leaks timing (unknown emails return
+        // sooner) — the accepted trade for a low-volume staff/owner login.
+        try {
+          getRequestEvent().locals.otpEmailError = result.error ?? 'Unknown error';
+        } catch {
+          // No request context (never expected on this path) — the log below
+          // is then the only trace.
+        }
+        console.error(`auth: sign-in OTP email failed: ${result.error}`);
       }
     }),
     sveltekitCookies(getRequestEvent) // make sure this is the last plugin in the array
@@ -81,4 +91,16 @@ export type Role = 'admin' | 'owner' | 'staff';
 
 export function isAdmin(user: { role?: string | null } | undefined): boolean {
   return user?.role === 'admin';
+}
+
+/**
+ * Better Auth's machine-readable reason for a failure, e.g. 'INVALID_OTP' or
+ * 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL'. Prefer this over matching on the
+ * human-readable message, and over treating every APIError alike — one endpoint
+ * throws the same class for duplicate records, permission failures, and
+ * misconfigured roles.
+ */
+export function apiErrorCode(e: unknown): string | undefined {
+  if (!(e instanceof APIError)) return undefined;
+  return (e.body as { code?: string } | undefined)?.code;
 }
