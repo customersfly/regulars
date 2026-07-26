@@ -168,6 +168,7 @@ export const load: PageServerLoad = async ({ params }) => {
       name: found.name,
       slug: found.slug,
       offerDescription: found.offerDescription,
+      logoKey: found.logoKey,
       isDemo: found.isDemo
     }
   };
