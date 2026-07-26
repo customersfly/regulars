@@ -54,6 +54,11 @@ export const customer = pgTable(
     // the opt-in, <channel>OptedOutAt the revocation. "Opted out" rather than
     // "unsubscribed" because it has to cover both an unsubscribe click and a
     // STOP reply, and neither channel's word fits the other.
+    //
+    // Both consent columns hold the *most recent* opt-in, refreshed whenever a
+    // re-submitted signup form re-subscribes the customer. The original moment
+    // isn't lost: consent is required to join and one tick covers both
+    // channels, so createdAt below IS the first consent, for both of them.
     emailConsentAt: ts('email_consent_at').notNull(),
     // Email opt-out. Every automated email must skip them; texts are governed
     // by smsOptedOutAt instead, since each channel opts out through its own
@@ -74,6 +79,9 @@ export const customer = pgTable(
     // convention and the public /unsubscribe route it points at, though the
     // page it opens now manages both channels.
     unsubscribeToken: text('unsubscribe_token').notNull().unique(),
+    // Signup moment, and therefore the first consent on both channels — the row
+    // only exists because someone ticked the required box. The consent columns
+    // above move on re-subscribe; this one never does.
     createdAt: ts('created_at').defaultNow().notNull(),
     updatedAt: ts('updated_at')
       .defaultNow()

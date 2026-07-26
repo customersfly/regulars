@@ -52,7 +52,9 @@ Form fields:
 | Birthday | No | Month and day only — no year. Nudge copy: "so we can send you a birthday treat" |
 | Marketing consent | Yes | **One** checkbox covering both channels ("by email and text"). Single opt-in, no confirmation message. Must be checked to join. Copy must identify the sender, disclose that rates may apply, and give STOP/HELP. Records `emailConsentAt` and `smsConsentAt` together, so consent is still queryable per channel when they later diverge |
 
-Recorded automatically: restaurant, signup date and time, consent timestamp, SMS consent timestamp.
+Recorded automatically: restaurant, signup date and time, and a consent timestamp per channel.
+
+The two consent timestamps hold the **most recent** opt-in and move together, refreshed whenever a re-submitted form re-subscribes the customer. The original opt-in is not lost to that: consent is required to join and one checkbox covers both channels, so the row's `createdAt` *is* the first consent, for both. That split — `createdAt` for the original, per-channel columns for the current — is what a single timestamp per channel cannot express on its own. A full consent history (each opt-in and opt-out as its own append-only row, with the disclosure text shown) is a Phase 2 concern, alongside the preference centre.
 
 Consent is recorded for **every** restaurant, not just the demo — only SMS *sending* is demo-gated (§4), so real restaurants build an SMS-ready list in the meantime.
 
