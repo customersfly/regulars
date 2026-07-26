@@ -56,8 +56,13 @@ function currentRequest(): Request | undefined {
   }
 }
 
-/** Reads and clears the failure recorded for the request being handled. */
-export function takeOtpEmailFailure(): string | undefined {
+/**
+ * Reads and clears the failure recorded for the request being handled.
+ * Deliberately not exported: it is only meaningful in the instant after a send
+ * resolves, so `sendSignInCode` owns the pairing and nobody else can mis-order
+ * it. It also consumes the value, so a second caller would see nothing.
+ */
+function takeOtpEmailFailure(): string | undefined {
   const request = currentRequest();
   if (!request) return undefined;
   const error = otpEmailFailures.get(request);
@@ -89,6 +94,11 @@ export const auth = betterAuth({
       // No self-signup: an OTP for an unknown email sends nothing and returns
       // success anyway, so the login page can't be used to enumerate accounts.
       disableSignUp: true,
+      // Do NOT set `advanced.backgroundTasks.handler` on this instance (e.g. to
+      // hand sends to waitUntil). Better Auth only awaits the callback below
+      // when no handler is configured; with one, the send is fired off and this
+      // request finishes first, so sendSignInCode would report success for
+      // every failed email and the login page would go back to lying.
       expiresIn: OTP_EXPIRY_SECONDS,
       async sendVerificationOTP({ otp, email, type }) {
         // Sign-in is the only OTP flow we expose. Email verification and
@@ -108,6 +118,28 @@ export const auth = betterAuth({
     sveltekitCookies(getRequestEvent) // make sure this is the last plugin in the array
   ]
 });
+
+/**
+ * Emails a sign-in code, reporting whether it actually went out.
+ *
+ * The send and the failure check are one call on purpose. The failure arrives
+ * out of band and is only readable in the moment after the send resolves, so
+ * leaving the two halves for callers to order correctly would be a trap that
+ * nothing type-checks. Here there is no order to get wrong.
+ *
+ * An unknown email counts as sent: nothing goes out and nothing is recorded,
+ * and the caller must not be able to tell that apart from a real send — that is
+ * what stops the login form answering "does this address have an account?".
+ */
+export async function sendSignInCode(email: string): Promise<boolean> {
+  try {
+    await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+  } catch (e) {
+    console.error(`auth: sending sign-in code failed: ${e instanceof Error ? e.message : e}`);
+    return false;
+  }
+  return !takeOtpEmailFailure();
+}
 
 export type SessionUser = typeof auth.$Infer.Session.user;
 export type Session = typeof auth.$Infer.Session.session;

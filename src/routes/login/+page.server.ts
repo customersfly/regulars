@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
 import type { Actions, PageServerLoad } from './$types';
-import { apiErrorCode, auth, takeOtpEmailFailure } from '$lib/server/auth';
+import { apiErrorCode, auth, sendSignInCode } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
@@ -57,23 +57,13 @@ export const actions: Actions = {
       });
     }
 
-    const sendFailed = {
-      step: 'email' as const,
-      email,
-      message: "We couldn't send your code just now. Please try again in a moment."
-    };
-
-    try {
-      await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
-    } catch (e) {
-      console.error(`login: sending sign-in code failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, sendFailed);
+    if (!(await sendSignInCode(email))) {
+      return fail(500, {
+        step: 'email' as const,
+        email,
+        message: "We couldn't send your code just now. Please try again in a moment."
+      });
     }
-
-    // A failed send does NOT reject the call above — Better Auth reports
-    // success whatever its send callback does, so the failure comes back
-    // out of band.
-    if (takeOtpEmailFailure()) return fail(500, sendFailed);
 
     // An unknown email reaches here having sent nothing and created nothing,
     // and is answered exactly like a real one — that is what keeps this form
