@@ -61,6 +61,19 @@ Never run migrations against the `production` branch manually — CI/CD does it 
 
 `db:migrate` only applies migration files not yet recorded in the target database's `__drizzle_migrations` table, so re-runs are safe.
 
+### Creating the first administrator
+
+There is no signup screen and no bootstrap environment variable: an administrator exists because a row says so. Grant one by hand, once per database — in the Neon SQL editor for `production`, or against `dev` locally:
+
+```sql
+insert into "user" (id, name, email, email_verified, role)
+values (gen_random_uuid()::text, 'Your Name', 'you@example.com', true, 'admin');
+```
+
+That is the whole account. Administrators and owners have no password — they sign in with a code emailed on request — so there is nothing to hash and no second row to create. `email_verified` is `true` because entering that code proves the same thing a verification link would.
+
+The same statement with `role` set to `'owner'` and `restaurant_id` set to a restaurant creates an owner, though the admin dashboard does that for you. To change or revoke someone's access, update or delete their row; nothing outside the database can grant it back. See [docs/decisions.md](docs/decisions.md) §5.
+
 ## Building
 
 To create a production version of your app:

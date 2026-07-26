@@ -274,3 +274,49 @@ Guests ever needing to sign in. This is a staff/owner login at very low volume, 
 step costs little; a guest-facing login would weigh the friction differently. Also worth
 revisiting if Better Auth adds a scanner-safe link flow (one that requires a confirming POST from
 the page rather than consuming on GET), which would remove the objection above.
+
+---
+
+## 5. Administrators are granted in the database, never from configuration
+
+**Decided:** July 2026, immediately after §4, replacing a first draft that read admin addresses
+from an `ADMIN_EMAILS` environment variable.
+
+The `user.role` column is the **only** thing that makes someone an administrator. There is no env
+var, no allowlist, no bootstrap screen. The first admin is one INSERT, run once per database
+(README, "Creating the first administrator"); every later account is created through the admin
+dashboard.
+
+### Why the env var was removed
+
+It read well — no seed step, self-healing on a fresh database, and it mirrored
+`ensureDemoRestaurant()`. Three things were wrong with it.
+
+1. **It granted privilege from an unauthenticated endpoint.** The upsert ran inside the public
+   `/login` send-code action, on an address supplied by whoever posted the form. Nothing was
+   exploitable as written — you still had to receive the code — but "public request handler that
+   can mint an administrator" is a bad shape to keep around while the config it trusts lives
+   somewhere as mutable as a deploy variable.
+2. **It made demotion silently impossible.** The upsert was
+   `on conflict do update set role = 'admin'`, so revoking an admin in the database and forgetting
+   the variable meant their next sign-in **restored the role**. The database looked like the
+   source of truth and wasn't, with nothing at the database layer to reveal the override.
+3. **The convenience it bought was near zero.** Because admins and owners are passwordless (§4),
+   creating one is a plain INSERT — no hash to generate, no second row. The env var saved a single
+   SQL statement, run once, at the cost of the two problems above.
+
+A dev-only variant (allowlist honoured only when `dev`) was considered and rejected: this repo has
+already been bitten twice by auth-adjacent behaviour that differs between dev and production
+(§1, §3), and a divergence in *who is an administrator* is the worst possible place to add a third.
+
+### What it costs
+
+A manual step per database, and a genuine ordering constraint: migrations must be applied before
+the first admin can be inserted. Someone who deletes the last admin row locks themselves out of
+`/admin` until they insert another — which is the intended property, not a defect.
+
+### What would change the answer
+
+Self-serve restaurant signup (explicitly not the model — functional spec §7), or enough
+administrators that provisioning by hand stops being a once-ever action. At that point the answer
+is an invite flow owned by existing admins, still writing to the database — not configuration.
