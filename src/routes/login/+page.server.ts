@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
 import type { Actions, PageServerLoad } from './$types';
 import { auth } from '$lib/server/auth';
-import { ensureAdminUser } from '$lib/server/admins';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
@@ -63,10 +62,6 @@ export const actions: Actions = {
         message: 'Too many sign-in codes requested. Please try again in an hour.'
       });
     }
-
-    // Bootstrap: a listed ADMIN_EMAILS address becomes an admin account on its
-    // first sign-in attempt. No-op for everyone else.
-    await ensureAdminUser(email);
 
     try {
       await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
