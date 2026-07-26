@@ -64,6 +64,11 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
           authorization: `Basic ${btoa(`${keySid}:${keySecret}`)}`,
           'content-type': 'application/x-www-form-urlencoded'
         },
+        // No StatusCallback here, deliberately. Receiving one means an endpoint
+        // Twilio can POST to, and SvelteKit 403s form-encoded POSTs that carry
+        // no Origin header — before routing, so it can't be exempted per-route,
+        // and only in production, so it looks fine in dev. See docs/decisions.md
+        // §1 before adding it.
         body: new URLSearchParams({ ...sender, To: to, Body: message.body }),
         signal: AbortSignal.timeout(TIMEOUT_MS)
       }
@@ -84,9 +89,10 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
       console.error(`sms: send to ${redacted} failed: ${payload?.code ?? 'unknown'}: ${detail}`);
       return { ok: false, error: detail, code: payload?.code };
     }
-    // Note this only means Twilio accepted the message. Carrier filtering and
-    // unverified-sender rejections surface later, as delivery errors we do not
-    // currently receive (no status callback — see docs/functional-spec.md §4).
+    // Accepted, not delivered. Carrier filtering (30007) and unverified-sender
+    // rejection (30032) arrive after this response as delivery errors we never
+    // receive, so a caller stamping "sent" on this may be recording a message
+    // that was silently dropped (docs/decisions.md §1).
     return { ok: true, sid: payload.sid, status: payload.status ?? 'unknown' };
   } catch (e) {
     const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
