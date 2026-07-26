@@ -11,27 +11,10 @@
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   let submitting = $state(false);
-  // Channels opt out independently — this page covers email, STOP covers texts
-  // (Twilio enforces that one itself). `form` gives immediate feedback before
-  // enhance's update() re-runs the load.
-  let emailStopped = $derived(
-    data.status === 'already' || (form?.done === true && form.channel === 'email')
-  );
-  let textsStopped = $derived(
-    ('textsStopped' in data && data.textsStopped === true) ||
-      (form?.done === true && form.channel === 'texts')
-  );
-
-  function submit() {
-    submitting = true;
-    return async ({ update }: { update: () => Promise<void> }) => {
-      submitting = false;
-      await update();
-    };
-  }
+  let unsubscribed = $derived(form?.done || data.status === 'already');
 </script>
 
-<Seo title="Unsubscribe" description="Manage your CustomersFly message preferences." />
+<Seo title="Unsubscribe" description="Manage your CustomersFly email preferences." />
 
 <div class="flex flex-1 flex-col items-center px-4 py-14">
   <div class="w-full max-w-md">
@@ -40,7 +23,7 @@
         <div
           class="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
         >
-          {#if emailStopped}
+          {#if unsubscribed}
             <CircleCheckIcon class="size-6" />
           {:else}
             <MailXIcon class="size-6" />
@@ -51,7 +34,7 @@
           <Card.Description class="text-base">
             This unsubscribe link is invalid or has expired.
           </Card.Description>
-        {:else if emailStopped}
+        {:else if unsubscribed}
           <Card.Title class="text-2xl">You're unsubscribed</Card.Title>
           <Card.Description class="text-base">
             You won't receive any more emails from {data.restaurantName}.
@@ -65,8 +48,17 @@
       </Card.Header>
       {#if data.status !== 'not-found'}
         <Card.Content class="flex flex-col gap-5">
-          {#if !emailStopped}
-            <form method="post" use:enhance={submit}>
+          {#if !unsubscribed}
+            <form
+              method="post"
+              use:enhance={() => {
+                submitting = true;
+                return async ({ update }) => {
+                  submitting = false;
+                  await update();
+                };
+              }}
+            >
               <Button type="submit" size="lg" class="w-full rounded-full" disabled={submitting}>
                 {#if submitting}<Spinner />{/if}
                 Unsubscribe from emails
@@ -74,34 +66,12 @@
             </form>
           {/if}
 
-          <!-- Texts are a separate opt-out, so say so rather than let someone
-               leave assuming this page covered both. -->
-          <div class="border-t pt-5 text-sm text-muted-foreground">
-            {#if textsStopped}
-              <p>
-                Texts are stopped too — you won't get any more from {data.restaurantName}.
-              </p>
-            {:else}
-              <p class="mb-3">
-                Texts are separate. Reply
-                <strong class="font-semibold text-foreground">STOP</strong> to any message from us, or
-                stop them here.
-              </p>
-              <form method="post" use:enhance={submit}>
-                <input type="hidden" name="channel" value="texts" />
-                <Button
-                  type="submit"
-                  variant="outline"
-                  size="lg"
-                  class="w-full rounded-full"
-                  disabled={submitting}
-                >
-                  {#if submitting}<Spinner />{/if}
-                  Stop texts as well
-                </Button>
-              </form>
-            {/if}
-          </div>
+          <!-- Texts are stopped by replying STOP, not from here — say so, rather
+               than let someone leave assuming this page covered both. -->
+          <p class="border-t pt-5 text-sm text-muted-foreground">
+            This covers emails. To stop texts, reply
+            <strong class="font-semibold text-foreground">STOP</strong> to any message from us.
+          </p>
         </Card.Content>
       {/if}
     </Card.Root>

@@ -119,10 +119,9 @@ async function sendWelcomeSms(args: {
     // number on file would hand the offer code to whoever posted the form.
     if (!isNewCustomer) return { ok: false, attempted: false };
     // Deliberately does NOT check emailOptedOutAt: the channels opt out
-    // independently, each through its own native mechanism. STOP (enforced by
-    // Twilio itself) stops texts; the unsubscribe link stops emails and says so.
-    // /unsubscribe also offers an explicit "stop texts as well" for anyone who
-    // wants both, which sets smsOptedOutAt — the flag checked here.
+    // independently, each through its own native mechanism. STOP stops texts
+    // and is enforced by Twilio itself; the unsubscribe link stops emails and
+    // says as much on the page.
     if (!cust.smsConsentAt || cust.smsOptedOutAt) {
       return { ok: false, attempted: false };
     }
