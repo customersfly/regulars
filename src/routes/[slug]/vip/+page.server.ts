@@ -17,7 +17,7 @@ import { leadNotificationEmail } from '$lib/server/email/templates/lead-notifica
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
-import { SMS_ERROR_OPTED_OUT, sendSms } from '$lib/server/sms/twilio';
+import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { offerExpiresAt } from '$lib/server/time';
 import type { Actions, PageServerLoad } from './$types';
@@ -111,13 +111,19 @@ async function sendWelcomeSms(args: {
   const { restaurant: rest, customer: cust, offer: off, origin, clientAddress } = args;
   try {
     if (!rest.isDemo) return { ok: false, attempted: false };
-    // An email opt-out silences every channel — /unsubscribe promises to stop
-    // messages from the restaurant, not just its emails.
-    if (!cust.smsConsentAt || cust.smsOptedOutAt || cust.unsubscribedAt) {
+    // Deliberately does NOT check unsubscribedAt: the channels opt out
+    // independently, each through its own native mechanism. STOP (enforced by
+    // Twilio itself) stops texts; the unsubscribe link stops emails and says so.
+    // /unsubscribe also offers an explicit "stop texts as well" for anyone who
+    // wants both, which sets smsOptedOutAt — the flag checked here.
+    if (!cust.smsConsentAt || cust.smsOptedOutAt) {
       return { ok: false, attempted: false };
     }
     const to = toE164(cust.phone);
     if (!to) return { ok: false, attempted: false };
+    // Before the rate limits, not after: the SMS quota caps real spend, so an
+    // unconfigured environment must not burn it on sends that can't happen.
+    if (!isSmsConfigured()) return { ok: false, attempted: false };
 
     // A separate `sms:` namespace, consumed here rather than in the pre-flight
     // chain above, so an exhausted SMS budget can never block or 429 the email

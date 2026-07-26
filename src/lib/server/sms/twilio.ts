@@ -18,6 +18,21 @@ export const SMS_ERROR_OPTED_OUT = 21610;
 // Twilio request must not hold the page open indefinitely.
 const TIMEOUT_MS = 8_000;
 
+/**
+ * Whether a send would reach Twilio at all. Callers check this *before* spending
+ * rate-limit budget — that quota exists to cap real money, and previews (and
+ * most local dev) deliberately run unconfigured, where burning it protects
+ * nothing and just exhausts a limit no send was going to use.
+ */
+export function isSmsConfigured(): boolean {
+  return Boolean(
+    env.TWILIO_ACCOUNT_SID &&
+      env.TWILIO_API_KEY_SID &&
+      env.TWILIO_API_KEY_SECRET &&
+      (env.TWILIO_MESSAGING_SERVICE_SID || env.TWILIO_FROM_NUMBER)
+  );
+}
+
 // "+15551234567" -> "+15***4567"; enough to line a failure up against the
 // Twilio console log without putting a full phone number into Cloudflare's log
 // store, which the demo's 7-day purge can't reach once it's there.

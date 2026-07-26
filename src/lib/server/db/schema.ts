@@ -53,17 +53,18 @@ export const customer = pgTable(
     consentAt: ts('consent_at').notNull(),
     // Stable per-customer token for the email unsubscribe link.
     unsubscribeToken: text('unsubscribe_token').notNull().unique(),
-    // Set when the customer opts out; every automated send must skip them.
-    // Covers both channels — /unsubscribe offers no channel picker, so texting
-    // someone who clicked it would be a broken promise.
+    // Email opt-out. Every automated *email* must skip them; texts are governed
+    // by smsOptedOutAt instead, since each channel opts out through its own
+    // native mechanism (unsubscribe link vs replying STOP).
     unsubscribedAt: ts('unsubscribed_at'),
     // Consent to be texted. Separate from consentAt: consent to email is not
     // consent to SMS, and TCPA wants the opt-in for texts recorded in its own
     // right. Null means "never ticked the SMS box".
     smsConsentAt: ts('sms_consent_at'),
-    // Cached from Twilio error 21610 (recipient replied STOP). Twilio's block
-    // list is the source of truth and enforces the opt-out at its own layer;
-    // this just saves us paying for calls it will reject.
+    // SMS opt-out. Set either from Twilio error 21610 (the recipient replied
+    // STOP — Twilio's block list is authoritative and enforces it at its own
+    // layer, so this mainly saves us paying for calls it will reject), or from
+    // the explicit "stop texts as well" action on /unsubscribe.
     smsOptedOutAt: ts('sms_opted_out_at'),
     createdAt: ts('created_at').defaultNow().notNull(),
     updatedAt: ts('updated_at')
