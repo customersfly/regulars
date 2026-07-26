@@ -1,8 +1,11 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, gt, isNull } from 'drizzle-orm';
+import { isAdmin } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { customer, offer, restaurant } from '$lib/server/db/schema';
+import { DEMO_OFFER_COOKIE } from '$lib/server/demo';
 import { consumeRateLimit } from '$lib/server/rate-limit';
+import { loginUrlFor } from '$lib/server/redirect';
 import { formatOfferDate } from '$lib/server/time';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -35,25 +38,57 @@ function offerStatus(row: NonNullable<Awaited<ReturnType<typeof lookupByCode>>>)
       : ('valid' as const);
 }
 
-// TODO Phase 2: real restaurants require a staff session gate here. Phase 1
-// only has the demo restaurant, whose redemption page is deliberately open.
-function assertDemo(row: NonNullable<Awaited<ReturnType<typeof lookupByCode>>>) {
-  if (!row.restaurant.isDemo) {
-    error(403, 'Redemption for this restaurant requires a staff login.');
+/**
+ * Who may redeem this offer. The demo restaurant stays open — playing the staff
+ * role without an account is the point of the walkthrough (functional spec §8).
+ * Every real restaurant needs its own staff credential, or a CustomersFly admin.
+ *
+ * Owners are deliberately excluded even for their own restaurant: their view is
+ * read-only, and redemption is the one write that moves the revenue numbers
+ * their dashboard reports.
+ */
+function assertCanRedeem(
+  row: NonNullable<Awaited<ReturnType<typeof lookupByCode>>>,
+  event: RequestEvent
+) {
+  if (row.restaurant.isDemo) return;
+
+  const { user } = event.locals;
+  // Signed out on a restaurant phone that just scanned a QR: send them to log
+  // in and come straight back to the code they scanned. The return path is
+  // built from the code rather than event.url, which in a form action is
+  // `/redeem?/redeem` — the scanned code already stripped out of it.
+  if (!user) redirect(302, loginUrlFor(`/redeem?code=${encodeURIComponent(row.offer.code)}`));
+  if (isAdmin(user)) return;
+
+  if (user.role === 'staff') {
+    if (user.restaurantId === row.restaurant.id) return;
+    error(403, 'This offer belongs to a different restaurant.');
   }
+
+  // Signed in, but as an owner (or anything else that isn't staff). Their
+  // restaurant may well be the right one, so don't claim otherwise.
+  error(403, 'Only restaurant staff can redeem offers.');
 }
 
-export const load: PageServerLoad = async ({ url }) => {
-  const code = normalizeCode(url.searchParams.get('code'));
-  if (!code) return { code: '', lookup: null };
+export const load: PageServerLoad = async (event) => {
+  const code = normalizeCode(event.url.searchParams.get('code'));
+  // With no offer looked up there is no restaurant to ask, so fall back to the
+  // demo walkthrough's own cookie. Being signed out is NOT the same signal: a
+  // real staff member whose session expired would then be shown "no staff
+  // login needed", which is the opposite of what happens when they enter a code.
+  const isDemoVisitor = !!event.cookies.get(DEMO_OFFER_COOKIE);
+
+  if (!code) return { code: '', isDemo: isDemoVisitor, lookup: null };
 
   const row = await lookupByCode(code);
-  if (!row) return { code, lookup: { status: 'not-found' as const } };
-  assertDemo(row);
+  if (!row) return { code, isDemo: isDemoVisitor, lookup: { status: 'not-found' as const } };
+  assertCanRedeem(row, event);
 
   const tz = row.restaurant.timezone;
   return {
     code,
+    isDemo: row.restaurant.isDemo,
     lookup: {
       status: offerStatus(row),
       firstName: row.customer.firstName,
@@ -78,7 +113,7 @@ export const actions: Actions = {
 
     const row = await lookupByCode(code);
     if (!row) return fail(404, { message: 'That code was not found.' });
-    assertDemo(row);
+    assertCanRedeem(row, event);
 
     // One-time redemption enforced at the database level: a conditional
     // UPDATE that only lands if the offer is still unredeemed and unexpired
@@ -126,7 +161,7 @@ export const actions: Actions = {
 
     const row = await lookupByCode(code);
     if (!row) return fail(404, { message: 'That code was not found.' });
-    assertDemo(row);
+    assertCanRedeem(row, event);
     if (!row.offer.redeemedAt) {
       return fail(409, { message: 'Confirm the redemption before recording a check amount.' });
     }

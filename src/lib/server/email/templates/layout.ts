@@ -19,9 +19,9 @@ export function button(href: string, label: string): string {
 </td></tr></table>`;
 }
 
-export function codeBlock(code: string): string {
+export function codeBlock(code: string, label = 'Your offer code'): string {
   return `<div style="margin:24px 0;padding:18px;border:1px dashed #a8a29e;border-radius:12px;background:#fafaf9;text-align:center;">
-<div style="font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:#78716c;margin-bottom:6px;">Your offer code</div>
+<div style="font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:#78716c;margin-bottom:6px;">${escapeHtml(label)}</div>
 <div style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:26px;font-weight:700;letter-spacing:0.12em;color:#1c1917;">${escapeHtml(code)}</div>
 </div>`;
 }
