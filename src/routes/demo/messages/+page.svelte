@@ -61,7 +61,7 @@
           </div>
           <Card.Title class="text-lg">Your welcome offer, by text</Card.Title>
           <Card.Description>
-            Sent alongside the welcome email when the guest opts in to texts
+            Sent alongside the welcome email, the moment the guest signs up
           </Card.Description>
         </Card.Header>
         <Card.Content>

@@ -20,7 +20,7 @@
       icon: UserIcon,
       role: 'You play the guest',
       title: 'Sign up at the table',
-      copy: 'Scan the VIP QR code, drop your name and email, and a welcome gift lands in your inbox — a real email, sent for real.',
+      copy: 'Scan the VIP QR code, drop your details, and a welcome gift lands on your phone and in your inbox — a real text and a real email, sent for real.',
       href: `/${data.demoSlug}/vip`,
       done: data.progress !== 'none'
     },
@@ -89,7 +89,7 @@
     </Button>
     {#if data.progress === 'none'}
       <p class="text-sm text-muted-foreground/80">
-        Use your real email — the welcome offer is a real email.
+        Use your real email and phone number — the welcome offer is a real email and a real text.
       </p>
     {/if}
   </div>
