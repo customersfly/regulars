@@ -136,11 +136,19 @@
     {:else}
       <Card.Root>
         <Card.Header class="text-center">
-          <div
-            class="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
-          >
-            <UtensilsIcon class="size-6" />
-          </div>
+          {#if data.restaurant.logoKey}
+            <img
+              src="/logos/{data.restaurant.logoKey}"
+              alt="{data.restaurant.name} logo"
+              class="mx-auto mb-2 size-12 rounded-full object-cover"
+            />
+          {:else}
+            <div
+              class="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
+            >
+              <UtensilsIcon class="size-6" />
+            </div>
+          {/if}
           <Card.Title class="font-display text-3xl">{data.restaurant.name}</Card.Title>
           <Card.Description class="text-base">
             Join the VIP club and get <span class="font-semibold text-foreground"
