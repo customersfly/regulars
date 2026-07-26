@@ -5,13 +5,17 @@
   let {
     restaurantName,
     body,
-    segments
-  }: { restaurantName: string; body: string; segments: number } = $props();
+    segments,
+    live = false
+  }: { restaurantName: string; body: string; segments: number; live?: boolean } = $props();
 
-  // The offer link in the body is the visitor's own live token, so render it as
-  // a real anchor — the preview doubles as a working continue button.
+  // When the body carries the visitor's own offer token, render it as a real
+  // anchor — the preview doubles as a working continue button. The sample body
+  // shown to someone who hasn't signed up carries a placeholder token instead,
+  // which is there for length fidelity and points at nothing, so it stays plain
+  // text (which is how an unopened text message looks anyway).
   let parts = $derived.by(() => {
-    const match = body.match(/https?:\/\/\S+/);
+    const match = live ? body.match(/https?:\/\/\S+/) : null;
     if (!match || match.index === undefined) return { before: body, url: null, after: '' };
     return {
       before: body.slice(0, match.index),

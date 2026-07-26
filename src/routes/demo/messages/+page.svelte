@@ -69,6 +69,7 @@
             restaurantName={data.restaurantName}
             body={data.welcomeSms.body}
             segments={data.welcomeSms.segments}
+            live={data.welcomeSms.live}
           />
         </Card.Content>
       </Card.Root>

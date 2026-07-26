@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { customer, offer } from '$lib/server/db/schema';
+import { generateOfferToken } from '$lib/server/codes';
 import { DEMO_OFFER_COOKIE, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
@@ -41,11 +42,20 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     unsubscribeUrl
   };
 
+  // The SMS gets its own URL rather than reusing offerData's. Without a visitor
+  // that one falls back to /demo, which is ~30 characters against a real offer
+  // link's ~63 — enough shorter that the preview would keep description text a
+  // real send has to clamp, and report a segment count no real message has.
+  // offerData.offerUrl can't just be changed: the reminder email preview below
+  // renders it as a button, and a placeholder token would leave it dead.
+  const smsOfferUrl = visitor
+    ? `${url.origin}/offer/${visitor.offer.token}`
+    : `${url.origin}/offer/${generateOfferToken()}`;
   const welcomeSms = welcomeOfferSms({
     restaurantName: rest.name,
     offerDescription: offerData.offerDescription,
     code: offerData.code,
-    offerUrl: offerData.offerUrl
+    offerUrl: smsOfferUrl
   });
 
   const reminder = reminderEmail(offerData);
@@ -61,7 +71,13 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     firstName: offerData.firstName,
     restaurantName: rest.name,
     redeemed: Boolean(visitor?.offer.redeemedAt),
-    welcomeSms: { body: welcomeSms.body, segments: segments(welcomeSms.body) },
+    welcomeSms: {
+      body: welcomeSms.body,
+      segments: segments(welcomeSms.body),
+      // Only the visitor's own offer link goes anywhere; the placeholder used
+      // for length fidelity must not be rendered as a clickable dead link.
+      live: Boolean(visitor)
+    },
     reminder: { subject: reminder.subject, html: reminder.html },
     review: { subject: review.subject, html: review.html }
   };

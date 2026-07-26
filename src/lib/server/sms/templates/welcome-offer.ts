@@ -1,4 +1,3 @@
-import { dev } from '$app/environment';
 import type { SmsMessage } from '../twilio';
 import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from './layout';
 
@@ -40,7 +39,10 @@ export function welcomeOfferSms(data: OfferSmsData): SmsMessage {
   const description = trimmed && !/[.!?]$/.test(trimmed) ? `${trimmed}.` : trimmed;
 
   const body = [lead, description, tail].filter(Boolean).join(' ');
-  if (dev && segments(body) > 1) {
+  // Warns in production too, deliberately: extra segments are billed, so the
+  // one environment where an overflow costs money is the last place to go quiet
+  // about it. Worker observability is on, so this reaches the logs.
+  if (segments(body) > 1) {
     console.warn(`sms: welcome offer is ${segments(body)} segments (${septets(body)} septets)`);
   }
   return { body };
