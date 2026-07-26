@@ -225,3 +225,52 @@ has **no tests**. Note the payoffs compound — doing that work once would resto
 
 Do not re-add `List-Unsubscribe-Post` without doing that work first; on its own it produces a
 button that fails 100% of the time, and only in production.
+
+---
+
+## 4. Passwordless sign-in is an emailed code, not a magic link
+
+**Decided:** July 2026, with the first real accounts (roles, owner invitations, staff logins).
+
+Owners and CustomersFly admins sign in by entering their email, receiving a six-digit code, and
+typing it in. They have no password — no credential record exists for them at all. Staff are the
+exception and keep a shared password, because a shared login has no inbox to send a code to.
+
+### Why not a magic link
+
+A magic link is a single-use token in a URL, consumed by a **GET**. That is the same shape this
+repo already documented as unsafe in §3: mail security scanners (Outlook SafeLinks, and most
+corporate filters) fetch every link in an incoming message to check it. A scanner that follows
+the link **consumes the token before the recipient ever clicks**, and the owner sees "this link
+has expired" on a link they never used. We already accommodate this behaviour on `/unsubscribe`,
+where GET is deliberately read-only for exactly this reason.
+
+A code has no such failure mode: nothing is consumed by reading the email. It also survives the
+common case where mail is read on a phone but the dashboard is open on the restaurant's laptop —
+a link signs you in on whichever device opened it, a code signs you in where you're typing.
+
+### What it costs
+
+One extra step for the user, and a login page with two states instead of one. Codes are also
+weaker per-character than a token, which is why the plugin's attempt budget matters: three wrong
+codes invalidates it, and expiry is ten minutes.
+
+### Two things this decision depends on
+
+**The unknown-email path must stay silent.** Better Auth's `sendVerificationOTP` deliberately
+returns success without sending anything when no account exists (`disableSignUp: true`), so the
+page shows "check your email" either way. That is what stops the login form becoming a test for
+whether a given address is a client. Do not "improve" it into a "no account found" message, and
+do not use `checkVerificationOTP` on this page — that one throws `USER_NOT_FOUND` and enumerates.
+
+**Rate limiting is ours.** Better Auth's built-in limiter only runs for requests routed through
+its HTTP handler. Our form actions call `auth.api.*` directly and bypass it entirely, so the
+`consumeRateLimit` calls in the login actions are the only limit on sending codes. Removing them
+does not fall back to a framework default — it removes the limit.
+
+### What would change the answer
+
+Guests ever needing to sign in. This is a staff/owner login at very low volume, where an extra
+step costs little; a guest-facing login would weigh the friction differently. Also worth
+revisiting if Better Auth adds a scanner-safe link flow (one that requires a confirming POST from
+the page rather than consuming on GET), which would remove the objection above.
