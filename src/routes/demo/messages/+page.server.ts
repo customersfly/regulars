@@ -62,8 +62,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   const review = reviewRequestEmail({
     restaurantName: rest.name,
     firstName: offerData.firstName,
-    // Placeholder until restaurants carry a real Google review link (Phase 2)
-    reviewUrl: 'https://maps.google.com/?q=Trattoria+Sole+reviews',
+    reviewUrl: rest.googleReviewUrl ?? '',
     unsubscribeUrl
   });
 

@@ -7,9 +7,8 @@ import { generateStaffPassword } from '$lib/server/codes';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { staffEmailFor } from '$lib/server/staff';
+import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const load: PageServerLoad = async () => {
   const [restaurants, members] = await Promise.all([

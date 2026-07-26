@@ -20,9 +20,9 @@ import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { offerExpiresAt } from '$lib/server/time';
+import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Max day per month with no year, so Feb allows 29 (mirrors the DB CHECK).
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -32,19 +32,6 @@ async function findRestaurant(slug: string): Promise<Restaurant | undefined> {
   // Self-heals on a fresh database
   if (slug === DEMO_SLUG) return ensureDemoRestaurant();
   return undefined;
-}
-
-// Returns the violated unique-constraint name for a Postgres 23505 error (''
-// when unknown), or null when the error is not a unique violation.
-function uniqueViolationConstraint(e: unknown): string | null {
-  for (const c of [e, (e as { cause?: unknown })?.cause]) {
-    const err = c as { code?: string; constraint?: string } | undefined;
-    if (err?.code === '23505') return err.constraint ?? '';
-    if (/duplicate key/i.test(String(c))) {
-      return String(c).match(/unique constraint "([^"]+)"/i)?.[1] ?? '';
-    }
-  }
-  return null;
 }
 
 // Sales-lead capture — stored separately from demo customer data and never

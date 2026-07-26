@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { renderSVG } from 'uqr';
+import { qrSvg } from '$lib/server/qr';
 import { db } from '$lib/server/db';
 import { customer, offer, restaurant } from '$lib/server/db/schema';
 import { formatOfferDate } from '$lib/server/time';
@@ -38,9 +38,6 @@ export const load: PageServerLoad = async ({ params, url }) => {
     firstName: row.customer.firstName,
     restaurantName: row.restaurant.name,
     isDemo: row.restaurant.isDemo,
-    // Pinned dark-on-white (not currentColor) so the code stays scannable in
-    // dark mode — an inverted QR is rejected by many scanners. The white
-    // backing gives the required quiet zone regardless of the card theme.
-    qrSvg: renderSVG(redeemUrl, { blackColor: '#0c0a09', whiteColor: '#ffffff' })
+    qrSvg: qrSvg(redeemUrl)
   };
 };
