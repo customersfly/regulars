@@ -81,6 +81,23 @@ state to expect while a toll-free number is still pending verification.
 We also receive no inbound replies other than the STOP handling above. A guest texting back
 a question reaches nobody.
 
+### Known live discrepancy
+
+A status callback URL (`https://customersfly.com/api/twilio/status`) **is** configured on the
+Messaging Service in the Twilio console, pointing at an endpoint that does not exist. A
+callback set there applies to every message through the service — it does not need the
+per-message `StatusCallback` parameter, which we don't send.
+
+Expect **error 11200 (HTTP retrieval failure)** against every message in the Twilio debugger.
+This is noise, not breakage: status callbacks are fire-and-forget and a failing one has no
+effect on delivery. Note the request fails with **403, not 404** — the CSRF check above runs
+before routing, so it never reaches the missing route.
+
+Left in place deliberately, so the decision can be made once toll-free verification clears
+and we know whether automated delivery tracking is actually wanted. Resolve it by either
+building the endpoint (below) or clearing the URL from the Messaging Service — and from the
+phone number configuration, if it was set in both places.
+
 ### What would change the answer
 
 SMS moving beyond the demo, or delivery rates being wanted on the owner dashboard. At that
