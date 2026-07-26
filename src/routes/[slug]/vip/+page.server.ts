@@ -105,12 +105,19 @@ async function sendWelcomeSms(args: {
   restaurant: Restaurant;
   customer: typeof customer.$inferSelect;
   offer: typeof offer.$inferSelect;
+  isNewCustomer: boolean;
   origin: string;
   clientAddress: string;
 }): Promise<{ ok: boolean; attempted: boolean; sid?: string; error?: string }> {
-  const { restaurant: rest, customer: cust, offer: off, origin, clientAddress } = args;
+  const { restaurant: rest, customer: cust, offer: off, isNewCustomer, origin, clientAddress } =
+    args;
   try {
     if (!rest.isDemo) return { ok: false, attempted: false };
+    // First signup only. For an email that already exists we can't prove the
+    // submitter owns it, so a re-send goes to the inbox and nowhere else — the
+    // same rule that withholds the offer token from the response. Texting the
+    // number on file would hand the offer code to whoever posted the form.
+    if (!isNewCustomer) return { ok: false, attempted: false };
     // Deliberately does NOT check unsubscribedAt: the channels opt out
     // independently, each through its own native mechanism. STOP (enforced by
     // Twilio itself) stops texts; the unsubscribe link stops emails and says so.
@@ -267,7 +274,10 @@ export const actions: Actions = {
         .update(customer)
         .set({
           firstName,
-          phone,
+          // `phone` is deliberately NOT updated. It is a messaging destination
+          // now, and this submission is unverified — anyone who knows an
+          // existing customer's email could otherwise point their texts at a
+          // number they control. Changing a number needs Phase 2 verification.
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
           // The required consent tick is a fresh opt-in on both channels —
@@ -316,7 +326,7 @@ export const actions: Actions = {
         .update(customer)
         .set({
           firstName,
-          phone,
+          // Not `phone` — see the note on the other update branch above.
           birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
           birthdayDay: birthdayDay ?? existing.birthdayDay,
           unsubscribedAt: null,
@@ -425,6 +435,7 @@ export const actions: Actions = {
         restaurant: rest,
         customer: cust!,
         offer: activeOffer,
+        isNewCustomer,
         origin: event.url.origin,
         clientAddress: event.getClientAddress()
       })
