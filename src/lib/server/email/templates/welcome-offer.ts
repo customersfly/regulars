@@ -11,6 +11,9 @@ export interface OfferEmailData {
   expiresAt: Date;
   timeZone: string;
   unsubscribeUrl: string;
+  // The restaurant's own address, so a guest replying to this email ("can I
+  // book a table?") reaches them rather than the send-only sender.
+  contactEmail?: string;
 }
 
 export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
@@ -44,6 +47,7 @@ Show this to a member of staff on your next visit. Valid until ${expires}. One-t
     html,
     text,
     listUnsubscribeUrl: data.unsubscribeUrl,
-    fromName: data.restaurantName
+    fromName: data.restaurantName,
+    replyTo: data.contactEmail
   };
 }
