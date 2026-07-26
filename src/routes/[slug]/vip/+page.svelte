@@ -177,7 +177,7 @@
                 />
               </Field.Field>
               <Field.Field>
-                <Field.FieldLabel for="phone">Mobile</Field.FieldLabel>
+                <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
                 <Input
                   id="phone"
                   name="phone"
