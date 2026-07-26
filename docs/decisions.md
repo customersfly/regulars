@@ -38,7 +38,10 @@ const forbidden =
   (!request_origin || !options.csrf_trusted_origins.includes(request_origin));
 ```
 
-The `!request_origin` clause is the problem: **a missing origin is treated as hostile**.
+The `!request_origin` clause is the problem: **a missing origin is treated as hostile**. This
+is not only a Twilio problem — it also cost us RFC 8058 one-click unsubscribe (§3), which
+shares the same request shape.
+
 Three details make this worse than it first appears.
 
 1. **It runs before routing** — before `reroute`, before the `handle` hook, before SvelteKit
@@ -169,3 +172,50 @@ always resolves to "email" — which is what an unsubscribe click from an email 
 
 A real preference centre (Phase 2), which replaces two independent opt-outs with one place a
 guest can see and manage both — plus per-channel granularity the current pair can't express.
+
+---
+
+## 3. Emails carry `List-Unsubscribe` but not `List-Unsubscribe-Post`
+
+**Decided:** July 2026, after a review found the one-click endpoint was returning 403 in
+production.
+
+Guest emails advertise an unsubscribe URL, so providers surface their own unsubscribe
+affordance. They do **not** advertise RFC 8058 one-click, so providers link to
+`/unsubscribe` rather than POSTing it directly.
+
+### Why
+
+This is §1's constraint biting a second time, in our own code rather than Twilio's.
+
+A one-click POST comes from the mail provider's server: `application/x-www-form-urlencoded`,
+no `Origin` header. That is exactly the shape SvelteKit's pre-routing CSRF check rejects, so
+advertising one-click produced a button that **403'd every time in production** while
+passing in dev, where the check is disabled. Verified against the built worker:
+
+```
+POST /unsubscribe  (form-encoded, no Origin)   -> 403 Cross-site POST form submissions are forbidden
+POST /unsubscribe  (form-encoded, with Origin) -> 200
+```
+
+A working unsubscribe link beats a one-click button that silently fails. Dropping the header
+means providers render a link, the guest lands on the confirmation page, and its own form
+POSTs same-origin — which passes the check.
+
+### What it costs
+
+RFC 8058 one-click is required of **bulk** senders (Gmail/Yahoo, >5,000 messages/day). We
+are nowhere near that, but this becomes a compliance problem if volume grows. It is also
+mildly worse UX: one extra click.
+
+### What would change the answer
+
+Approaching bulk-sender volume. Restoring one-click requires the same app-wide CSRF
+replacement described in §1 — `trustedOrigins: ['*']` plus a hand-written check in
+`hooks.server.ts` exempting `/unsubscribe`. That was rejected here as disproportionate: it
+moves a framework control protecting all five form actions into code we own, and the repo
+has **no tests**. Note the payoffs compound — doing that work once would restore one-click
+*and* unblock the Twilio webhooks in §1, so weigh them together rather than separately.
+
+Do not re-add `List-Unsubscribe-Post` without doing that work first; on its own it produces a
+button that fails 100% of the time, and only in production.

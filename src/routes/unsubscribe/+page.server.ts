@@ -34,20 +34,19 @@ export const load: PageServerLoad = async ({ url }) => {
 };
 
 export const actions: Actions = {
-  // This must stay the *default* action — it is the RFC 8058 one-click target,
-  // and SvelteKit forbids a default action alongside named ones. So the channel
-  // is a body field rather than a second action. Mail providers' one-click POST
-  // never sends it, which is correct: an unsubscribe click from an email means
-  // stop the emails.
+  // Stays the *default* action because both of the page's forms post to it and
+  // SvelteKit forbids a default action alongside named ones, so the channel is
+  // a body field rather than a second action. Emails carry List-Unsubscribe but
+  // not List-Unsubscribe-Post, so providers link here rather than POSTing —
+  // their POST would be rejected by the CSRF check (docs/decisions.md §3).
   default: async ({ url, request }) => {
-    // Token comes from the query string (both forms and providers' one-click
-    // POST hit this same URL), never from the body.
+    // Token comes from the query string, never from the body.
     const token = url.searchParams.get('token') ?? '';
     let channel: 'email' | 'texts' = 'email';
     try {
       channel = (await request.formData()).get('channel') === 'texts' ? 'texts' : 'email';
     } catch {
-      // A one-click POST with an unexpected body still means "stop the emails".
+      // An unexpected or absent body still means "stop the emails".
     }
     if (token) {
       // Each guarded on isNull so the first opt-out timestamp is preserved.
