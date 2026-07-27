@@ -7,7 +7,7 @@
  * See docs/decisions.md, "The schedule is a separate Worker".
  *
  * Two schedules now, at two endpoints: the message sequence hourly, and
- * broadcast runs every two minutes. Both are just a POST — all the work happens
+ * broadcast runs every minute. Both are just a POST — all the work happens
  * behind the endpoint, and this only decides when.
  *
  * Deliberately has no database, no bindings and no imports from the app.
@@ -24,7 +24,7 @@ interface Env {
 
 /** Must match the `triggers.crons` entries in wrangler.jsonc exactly. */
 const HOURLY = '7 * * * *';
-const EVERY_TWO_MINUTES = '*/2 * * * *';
+const EVERY_MINUTE = '* * * * *';
 
 async function post(url: string, secret: string, label: string): Promise<void> {
   if (!url || !secret) {
@@ -56,7 +56,7 @@ async function post(url: string, secret: string, label: string): Promise<void> {
 export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     // Explicit cases with a default that does nothing. A fallthrough here would
-    // run the hourly sequence every two minutes, which is far worse than a
+    // run the hourly sequence once a minute, which is far worse than a
     // schedule that silently does nothing and shows up in the logs.
     switch (controller.cron) {
       case HOURLY:
@@ -65,7 +65,7 @@ export default {
         // than a moment.
         ctx.waitUntil(post(env.CRON_TARGET_URL, env.CRON_SECRET, 'sequence'));
         break;
-      case EVERY_TWO_MINUTES:
+      case EVERY_MINUTE:
         ctx.waitUntil(post(env.CRON_BROADCAST_URL, env.CRON_SECRET, 'broadcasts'));
         break;
       default:

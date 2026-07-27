@@ -15,7 +15,7 @@ import { claimBroadcastMessage, offerExpiry, releaseClaim, settleMessage } from 
 import { uniqueViolationConstraint } from './validation';
 
 /**
- * Draining broadcast runs, a batch every two minutes.
+ * Draining broadcast runs, a batch a minute.
  *
  * The claim (`message.runId`) is what makes this safe to run twice at once and
  * safe to resume after a crash: winning the insert grants the right to mail
@@ -24,30 +24,53 @@ import { uniqueViolationConstraint } from './validation';
  * "A broadcast is a run, and the run names the claim".
  */
 
-/** Recipients per run, per tick. A soft cap — the deadline is the real one. */
-export const BATCH = 80;
-
 /**
- * 1.67 sends a second, under Resend's ~2/s, leaving headroom for the hourly
- * sequence overlapping at :07. A 429 here is expensive: it costs a round trip
- * and puts the recipient back in the queue.
+ * Recipients per run, per tick.
+ *
+ * Bounded by Cloudflare's ~1000 subrequests per invocation, not by time: at 4
+ * calls per recipient, `3 + MAX_RUNS_PER_TICK x (5 + BATCH x 4)` has to stay
+ * under it with room to spare. Raising this without cutting the per-recipient
+ * call count is how a drain starts dying halfway through a batch.
  */
-export const GAP_MS = 600;
+export const BATCH = 110;
 
 /**
- * Runs drained per tick, oldest first. Also the platform-wide spend ceiling —
- * 2 x BATCH every two minutes is 4,800 emails an hour no matter how many
- * restaurants are blasting — and what keeps subrequests inside Cloudflare's
- * per-invocation limit.
+ * Minimum spacing between send *starts* — a ceiling of 8/s, under Resend's
+ * documented **10 requests/second per team**. That limit is fixed per team
+ * rather than by plan, and Resend raises it by request.
+ *
+ * In practice it rarely bites: a Resend round trip is ~265ms, so sequential
+ * awaits already pace near 4/s on their own. It is insurance for the day the
+ * provider is fast, which is exactly when a flat post-send sleep would fail to
+ * hold the line.
+ *
+ * A 429 is not catastrophic — the claim is refunded and the recipient comes
+ * back next tick — but it costs a round trip and stops the batch.
+ */
+export const GAP_MS = 125;
+
+/**
+ * Runs drained per tick, oldest first.
+ *
+ * Two rather than one deliberately. One run per tick would let `BATCH` roughly
+ * double, since it is subrequest-bound, and a single campaign would finish
+ * about twice as fast — but a second restaurant's broadcast would then wait for
+ * the first to finish entirely. "My send hasn't started" is a worse experience
+ * than "it took eighteen minutes".
  */
 export const MAX_RUNS_PER_TICK = 2;
 
 /**
- * Wall-clock stop, comfortably inside Cloudflare's ~100s edge timeout on the
- * cron Worker's fetch. Checked before each recipient, so a slow Resend day
- * shortens the batch instead of losing the whole tick.
+ * Wall-clock stop, inside Cloudflare's ~100s edge timeout on the cron Worker's
+ * fetch and inside the one-minute cron interval, so ticks cannot routinely
+ * overlap.
+ *
+ * A full batch measured ~29s against a real provider, so there is roughly a
+ * third in hand. It is the binding constraint on a slow day — which is the
+ * point: the batch shortens and the run continues next tick, rather than the
+ * invocation being cut off mid-send with claims left dangling.
  */
-export const DRAIN_DEADLINE_MS = 55_000;
+export const DRAIN_DEADLINE_MS = 45_000;
 
 /** A claim older than this was abandoned by a Worker that died mid-send. */
 export const STALE_PENDING_MINUTES = 15;
@@ -284,6 +307,14 @@ async function drainRun(
   const rows = await dueRecipients(work.restaurantId, work.runId, work.startedAt, BATCH);
   summary.due = rows.length;
 
+  // Earliest the next send may *start*, so the provider's own latency counts
+  // toward the interval. A flat sleep after each send would add to it instead:
+  // a Resend round trip is ~265ms on its own, so sequential awaits already pace
+  // near 4/s and the sleep would only make a batch slower without making it
+  // safer. Measuring from the start holds the ceiling at 1000/GAP_MS per second
+  // however fast or slow the provider happens to be.
+  let nextSlot = Date.now();
+
   for (const row of rows) {
     if (Date.now() > deadline) break;
 
@@ -323,6 +354,10 @@ async function drainRun(
             }
           : undefined;
 
+      const wait = nextSlot - Date.now();
+      if (wait > 0) await sleep(wait);
+      nextSlot = Date.now() + GAP_MS;
+
       const sent = await sendEmail(
         row.email,
         broadcastEmail({
@@ -352,8 +387,6 @@ async function drainRun(
       });
       if (sent.ok) summary.sent++;
       else summary.failed++;
-
-      await sleep(GAP_MS);
     } catch (e) {
       // One recipient's failure must not cost the rest of the batch theirs.
       summary.errors++;

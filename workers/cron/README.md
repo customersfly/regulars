@@ -5,13 +5,13 @@ The schedules, and nothing else. Two of them, dispatched on `controller.cron`:
 | Schedule | Endpoint | What it does |
 | --- | --- | --- |
 | `7 * * * *` | `/api/cron/messages` | Reminders, review requests, the demo purge, the review-count refresh |
-| `*/2 * * * *` | `/api/cron/broadcasts` | Drains a batch of any broadcast that is sending |
+| `* * * * *` | `/api/cron/broadcasts` | Drains a batch of any broadcast that is sending |
 
 All the work happens behind those endpoints; this Worker only decides when. The
 cron expressions are matched literally in `src/index.ts`, so changing one in
 `wrangler.jsonc` means changing it in both places. An unrecognised expression
 logs and does nothing on purpose — a fallthrough that ran the hourly sequence
-every two minutes would be far worse.
+once a minute would be far worse.
 
 It exists as a separate Worker because the app's own Worker cannot have a cron
 trigger — `@sveltejs/adapter-cloudflare` regenerates its entry point on every
@@ -54,7 +54,7 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=7+*+*+*+*"
 ```
 
 ```sh
-curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*/2+*+*+*+*"
+curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"
 ```
 
 The run summary comes back in the Worker's log line, not in those responses.

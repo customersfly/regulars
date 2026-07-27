@@ -6,7 +6,7 @@ import { bearerToken, secretMatches } from '$lib/server/secrets';
 import type { RequestHandler } from './$types';
 
 /**
- * Draining broadcast runs, driven from outside every two minutes.
+ * Draining broadcast runs, driven from outside once a minute.
  *
  * Its own route rather than a branch of `/api/cron/messages`, for two reasons:
  * it gets a fresh subrequest budget, which is what the batch size is derived

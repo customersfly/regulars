@@ -841,23 +841,37 @@ someone who joined ten minutes ago.
 
 ### The numbers, and where they come from
 
-The binding constraint is **Cloudflare's ~100s edge timeout** on the cron Worker's `fetch`, then
-Resend's ~2 requests/second, then ~1000 subrequests per invocation. CPU is not a constraint and
-nobody should tune for it: the per-recipient work is string concatenation, on the order of 160ms
-against a 30s budget.
+The binding constraint is **Cloudflare's ~1000 subrequests per invocation**, then the one-minute
+cron interval, then Resend's rate limit. CPU is not one and nobody should tune for it: the
+per-recipient work is string concatenation, on the order of 160ms against a 30s budget.
 
 ```
 fixed per tick:  sweep + promote + select runs                        =   3
 per run:         load + select batch + pause re-check + finalize      =   5
 per recipient:   offer + claim + Resend + settle                      =   4   (3 for an announcement)
 
-MAX_RUNS_PER_TICK 2, BATCH 80:  3 + 2 x (5 + 80 x 4) = 653, inside 1000 with reserve.
+MAX_RUNS_PER_TICK 2, BATCH 110:  3 + 2 x (5 + 110 x 4) = 893, inside 1000 with reserve.
 ```
 
-`GAP_MS = 600` is 1.67/s, leaving headroom under Resend's limit for the hourly sequence overlapping
-at :07. Throughput is 4,800/hour; a 2,000-guest list drains in about 25 minutes.
-`DRAIN_DEADLINE_MS` is the real control and `BATCH` a soft cap — a deadline adapts to a slow Resend
-day, a fixed batch does not.
+**Resend's limit is 10 requests/second per team** — fixed per team rather than per plan, and raised
+by request for trusted senders. An earlier version of this paced at 1.67/s against a figure of
+"about 2/s" carried over from a stale comment in `sequence.ts`. It was wrong, and cost a five-fold
+slowdown for nothing. Check the number before trusting it again.
+
+`GAP_MS = 125` is a ceiling of 8/s, and it is measured between send **starts**, not as a sleep
+after each send. That distinction is load-bearing in both directions. A Resend round trip is
+~265ms, so sequential awaits already pace near 4/s unaided — a post-send sleep would simply add to
+that, making batches slower without making them safer. And on a day the provider is fast, only
+start-to-start spacing actually holds a ceiling at all.
+
+Measured, not estimated: a full batch of 110 takes ~29s against a real provider, so the deadline
+has about a third in hand. Throughput is therefore set by the cron interval, which is why the
+trigger is every minute rather than every two: **6,600/hour for one campaign**, 13,200 across two.
+A 2,000-guest list finishes in about twenty minutes, a 500-guest one in five.
+
+Worth knowing about the plan, separately from the rate limit: Resend's free tier allows **100 emails
+a day**, which no amount of pacing works around — broadcasts need a paid plan to function at all,
+and the paid plans are what remove the daily cap rather than what raise the per-second rate.
 
 ### A 429 refunds the claim
 
@@ -881,7 +895,7 @@ complete at all, and puts the casualties in the admin's retry view instead of hi
 The cron Worker already exists (§7) and the fan-out is naturally resumable from the ledger, so a
 `*/2 * * * *` trigger alongside the hourly one costs a `switch` on `controller.cron` and nothing
 else. Queues would add a binding, a consumer, and a dead-letter policy to get retry semantics the
-claim already provides. The idle cost is one indexed query every two minutes.
+claim already provides. The idle cost is one indexed query a minute.
 
 The drain is its own endpoint rather than a branch of `/api/cron/messages`, so it gets a fresh
 subrequest budget and a slow broadcast can never delay the hourly sequence.

@@ -18,10 +18,13 @@ import { canEmail, canRequestReview } from './sending';
 const BATCH = 15;
 
 /**
- * Resend's default account limit is around two requests a second. Sequential
- * awaits alone would outrun it, and a 429 here is expensive rather than merely
- * slow: the send settles as `failed`, and a failed row blocks that stage from
- * ever being claimed again (deliberately — see `claimMessage`).
+ * Resend's documented limit is 10 requests a second per team, so this is far
+ * more conservative than it needs to be — deliberately. This stage sends at
+ * most 30 emails an hour and has no throughput pressure whatsoever, while a
+ * 429 here is expensive rather than merely slow: the send settles as `failed`,
+ * and a failed row blocks that stage from ever being claimed again (see
+ * `claimMessage`). The broadcast drain, which does care about throughput,
+ * paces from the real limit instead.
  */
 const GAP_MS = 500;
 
