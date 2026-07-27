@@ -179,6 +179,20 @@
 
     <Card.Root>
       <Card.Header>
+        <Card.Title>Broadcasts</Card.Title>
+        <Card.Description>
+          One-off messages to this restaurant's VIP list, with an offer or without.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content>
+        <Button href="/admin/restaurants/{data.restaurant.id}/broadcasts" variant="outline">
+          Manage broadcasts
+        </Button>
+      </Card.Content>
+    </Card.Root>
+
+    <Card.Root>
+      <Card.Header>
         <Card.Title>Access</Card.Title>
       </Card.Header>
       <Card.Content class="flex flex-col gap-3 text-sm">

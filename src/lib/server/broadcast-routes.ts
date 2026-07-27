@@ -1,0 +1,245 @@
+import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
+import { parseBroadcastForm } from './broadcast-form';
+import type { BroadcastSummary } from './broadcasts';
+import {
+  cancelBroadcast,
+  countRecipients,
+  createTemplate,
+  deleteBroadcast,
+  deleteTemplate,
+  getBroadcast,
+  listBroadcasts,
+  listTemplates,
+  previewBroadcast,
+  saveBroadcast,
+  sendTestBroadcast,
+  startBroadcast,
+  type StartFailure
+} from './broadcasts';
+import { db } from './db';
+import { campaign, restaurant } from './db/schema';
+import { and, eq } from 'drizzle-orm';
+
+/**
+ * The load functions and actions behind both broadcast surfaces.
+ *
+ * `/admin/restaurants/[id]/broadcasts` and `/dashboard/broadcasts` differ in
+ * exactly one thing: where the restaurant id comes from. Everything else — what
+ * the page shows, what each action validates, what it returns — is here, so the
+ * two cannot drift into disagreeing about who may send what.
+ *
+ * Routes pass a `resolve` that produces the id: `params.id` for admin, the
+ * session for owners. Nothing downstream ever reads it from the request body.
+ */
+
+type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string }>;
+
+/** The admin resolver — any restaurant, since the /admin guard already ran. */
+export async function restaurantFromParams(event: RequestEvent) {
+  const id = event.params.id ?? '';
+  const [row] = await db
+    .select({ id: restaurant.id, name: restaurant.name })
+    .from(restaurant)
+    .where(eq(restaurant.id, id))
+    .limit(1);
+  if (!row) error(404, 'That restaurant no longer exists.');
+  return row;
+}
+
+export async function listPageData(restaurantId: string) {
+  const [broadcasts, templates, recipients, welcomeTemplateId] = await Promise.all([
+    listBroadcasts(restaurantId),
+    listTemplates(restaurantId),
+    countRecipients(restaurantId),
+    welcomeTemplate(restaurantId)
+  ]);
+  return {
+    broadcasts,
+    // The welcome campaign's template is deliberately hidden: editing it would
+    // silently rewrite the offer every new signup receives, and the RESTRICT
+    // foreign key means deleting it fails anyway. The library is for offers a
+    // broadcast can attach, not for the one the signup flow depends on.
+    templates: templates.filter((t) => t.id !== welcomeTemplateId),
+    recipients
+  };
+}
+
+async function welcomeTemplate(restaurantId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ templateId: campaign.templateId })
+    .from(campaign)
+    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'welcome')))
+    .limit(1);
+  return row?.templateId ?? null;
+}
+
+/**
+ * The URL segment used for a broadcast that does not exist yet. Composing
+ * happens at `/broadcasts/new` and the first save redirects to the real id, so
+ * the editor is one component rather than a create form and an edit form.
+ */
+export const NEW = 'new';
+
+/** An unsaved draft, shaped like a saved one so the editor needs no branch. */
+function emptyBroadcast(): BroadcastSummary {
+  return {
+    id: '',
+    name: '',
+    subject: '',
+    body: '',
+    status: 'draft',
+    templateId: null,
+    offerDescription: null,
+    offerEndsAt: null,
+    scheduledFor: null,
+    sentAt: null,
+    createdAt: new Date(),
+    run: null,
+    progress: { sent: 0, failed: 0, pending: 0 }
+  };
+}
+
+export async function editorPageData(restaurantId: string, campaignId: string, origin: string) {
+  if (campaignId === NEW) {
+    const blank = emptyBroadcast();
+    const { templates, recipients } = await listPageData(restaurantId);
+    return { broadcast: blank, templates, recipients, previewHtml: '' };
+  }
+  const found = await getBroadcast(restaurantId, campaignId);
+  // Scoped by restaurant inside getBroadcast, so somebody else's campaign id is
+  // indistinguishable from one that never existed. That is the intent.
+  if (!found) error(404, 'That broadcast no longer exists.');
+  const [{ templates, recipients }, previewHtml] = await Promise.all([
+    listPageData(restaurantId),
+    previewBroadcast(restaurantId, found, origin)
+  ]);
+  return { broadcast: found, templates, recipients, previewHtml };
+}
+
+const START_MESSAGES: Record<StartFailure, string> = {
+  'rate-limited': "That's three broadcasts today already. You can send more tomorrow.",
+  'too-many-recipients': 'This list is larger than a single broadcast can send to.',
+  'no-recipients': 'There is nobody to send to yet — your VIP list is empty.',
+  'not-startable': 'This broadcast has already been sent or cancelled.',
+  paused: 'This restaurant is paused, so no automated mail is going out.'
+};
+
+export interface BroadcastRouteContext {
+  /** Whose restaurant this is — `params.id` for admin, the session for owners. */
+  resolve: Resolve;
+  /** Where a redirect after create or delete should land. */
+  basePath: (event: RequestEvent) => string;
+  /**
+   * The campaign being acted on, empty on the list page. Passed in rather than
+   * read from `event.params` here, so this module stays ignorant of what the
+   * two route trees call their segments.
+   */
+  campaignId: (event: RequestEvent) => string;
+}
+
+/** Every action both surfaces expose. */
+export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRouteContext) {
+  const actions: Actions = {
+    save: async (event) => {
+      const rest = await resolve(event);
+      const form = parseBroadcastForm(await event.request.formData());
+      if (form.message) return fail(400, { values: form.values, message: form.message });
+
+      const existing = campaignId(event);
+      const saved = await saveBroadcast(rest.id, form.parsed, existing || undefined);
+      if (!saved) {
+        return fail(400, {
+          values: form.values,
+          message: 'That broadcast can no longer be edited.'
+        });
+      }
+      // A new one gets its own URL so the editor has something to save against.
+      if (!existing) redirect(303, `${basePath(event)}/${saved}`);
+      return { saved: true as const };
+    },
+
+    start: async (event) => {
+      const rest = await resolve(event);
+      const formData = await event.request.formData();
+      const when = (formData.get('scheduledFor')?.toString() ?? '').trim();
+      const scheduledFor = when ? new Date(when) : null;
+      if (when && Number.isNaN(scheduledFor?.getTime())) {
+        return fail(400, { message: 'Please enter a valid send time.' });
+      }
+
+      const result = await startBroadcast({
+        restaurantId: rest.id,
+        campaignId: campaignId(event),
+        scheduledFor
+      });
+      if (!result.ok) return fail(400, { message: START_MESSAGES[result.reason] });
+      return { started: true as const, scheduled: result.scheduled };
+    },
+
+    cancel: async (event) => {
+      const rest = await resolve(event);
+      const stopped = await cancelBroadcast(rest.id, campaignId(event));
+      if (!stopped) return fail(400, { message: 'That broadcast could not be stopped.' });
+      return { cancelled: true as const };
+    },
+
+    remove: async (event) => {
+      const rest = await resolve(event);
+      const formData = await event.request.formData();
+      const id = formData.get('campaignId')?.toString() || campaignId(event);
+      const deleted = await deleteBroadcast(rest.id, id);
+      if (!deleted) return fail(400, { message: 'Only a draft can be deleted.' });
+      redirect(303, basePath(event));
+    },
+
+    test: async (event) => {
+      const rest = await resolve(event);
+      const to = (
+        (await event.request.formData()).get('to')?.toString() ?? ''
+      )
+        .trim()
+        .toLowerCase();
+      if (!to) return fail(400, { message: 'Please enter an address to send the test to.' });
+
+      const sent = await sendTestBroadcast(
+        rest.id,
+        campaignId(event),
+        to,
+        event.url.origin
+      );
+      if (!sent) return fail(500, { message: "We couldn't send the test just now." });
+      return { tested: true as const, to };
+    },
+
+    addTemplate: async (event) => {
+      const rest = await resolve(event);
+      const formData = await event.request.formData();
+      const name = (formData.get('templateName')?.toString() ?? '').trim();
+      const description = (formData.get('templateDescription')?.toString() ?? '').trim();
+      const daysRaw = (formData.get('templateExpiryDays')?.toString() ?? '').trim();
+      const expiryDays = daysRaw ? Number(daysRaw) : null;
+
+      if (!name) return fail(400, { message: 'Please name the offer.' });
+      if (!description) return fail(400, { message: 'Please describe the offer.' });
+      if (expiryDays !== null && (!Number.isInteger(expiryDays) || expiryDays < 1 || expiryDays > 365)) {
+        return fail(400, { message: 'Offer expiry must be between 1 and 365 days.' });
+      }
+
+      await createTemplate(rest.id, { name, description, expiryDays });
+      return { templateAdded: true as const };
+    },
+
+    removeTemplate: async (event) => {
+      const rest = await resolve(event);
+      const id = (await event.request.formData()).get('templateId')?.toString() ?? '';
+      const deleted = await deleteTemplate(rest.id, id);
+      if (!deleted) {
+        return fail(400, {
+          message: 'That offer is attached to a broadcast, so it cannot be deleted.'
+        });
+      }
+      return { templateRemoved: true as const };
+    }
+  };
+  return actions;
+}
