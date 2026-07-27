@@ -15,7 +15,7 @@
     expiryDays: number | null;
   }
 
-  let { templates, submitting = false }: { templates: Template[]; submitting?: boolean } = $props();
+  let { templates }: { templates: Template[] } = $props();
 
   function track() {
     return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
@@ -87,8 +87,7 @@
             Shown to guests exactly as written.
           </Field.FieldDescription>
         </Field.Field>
-        <Button type="submit" variant="outline" size="sm" class="w-fit" disabled={submitting}>
-          {#if submitting}<Spinner />{/if}
+        <Button type="submit" variant="outline" size="sm" class="w-fit">
           Add offer
         </Button>
       </Field.FieldGroup>

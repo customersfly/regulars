@@ -18,6 +18,7 @@ import {
 } from './broadcasts';
 import { db } from './db';
 import { campaign, restaurant } from './db/schema';
+import { EMAIL_RE } from './validation';
 import { and, eq } from 'drizzle-orm';
 
 /**
@@ -121,7 +122,8 @@ const START_MESSAGES: Record<StartFailure, string> = {
   'too-many-recipients': 'This list is larger than a single broadcast can send to.',
   'no-recipients': 'There is nobody to send to yet — your VIP list is empty.',
   'not-startable': 'This broadcast has already been sent or cancelled.',
-  paused: 'This restaurant is paused, so no automated mail is going out.'
+  paused: 'This restaurant is paused, so no automated mail is going out.',
+  demo: 'The demo restaurant never sends broadcasts — its signups are real people from the marketing site.'
 };
 
 export interface BroadcastRouteContext {
@@ -185,9 +187,11 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
     remove: async (event) => {
       const rest = await resolve(event);
-      const formData = await event.request.formData();
-      const id = formData.get('campaignId')?.toString() || campaignId(event);
-      const deleted = await deleteBroadcast(rest.id, id);
+      // From the route, never the body. `deleteBroadcast` scopes by restaurant
+      // so a posted id could not reach anything anyway, but accepting one here
+      // would contradict the rule this whole module is built on and invite the
+      // next action to do the same somewhere it does matter.
+      const deleted = await deleteBroadcast(rest.id, campaignId(event));
       if (!deleted) return fail(400, { message: 'Only a draft can be deleted.' });
       redirect(303, basePath(event));
     },
@@ -199,7 +203,9 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       )
         .trim()
         .toLowerCase();
-      if (!to) return fail(400, { message: 'Please enter an address to send the test to.' });
+      if (!EMAIL_RE.test(to)) {
+        return fail(400, { message: 'Please enter a valid address to send the test to.' });
+      }
 
       const sent = await sendTestBroadcast(
         rest.id,
