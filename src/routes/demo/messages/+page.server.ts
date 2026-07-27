@@ -41,7 +41,10 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     offerUrl: visitor ? `${url.origin}/offer/${visitor.offer.token}` : `${url.origin}/demo`,
     expiresAt: visitor?.offer.expiresAt ?? offerExpiry(welcome?.expiryDays ?? null, rest),
     timeZone: rest.timezone,
-    unsubscribeUrl
+    unsubscribeUrl,
+    // Carried so the preview keeps matching the real send, which sets this as
+    // the Reply-To.
+    contactEmail: rest.contactEmail ?? undefined
   };
 
   // The SMS gets its own URL rather than reusing offerData's. Without a visitor
@@ -65,7 +68,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     restaurantName: rest.name,
     firstName: offerData.firstName,
     reviewUrl: rest.googleReviewUrl ?? '',
-    unsubscribeUrl
+    unsubscribeUrl,
+    contactEmail: rest.contactEmail ?? undefined
   });
 
   return {
