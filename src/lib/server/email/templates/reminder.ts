@@ -35,6 +35,7 @@ Valid until ${expires} — after that it's gone.${textFooter(data.restaurantName
     html,
     text,
     listUnsubscribeUrl: data.unsubscribeUrl,
-    fromName: data.restaurantName
+    fromName: data.restaurantName,
+    replyTo: data.contactEmail
   };
 }

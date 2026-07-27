@@ -6,6 +6,8 @@ export interface ReviewRequestData {
   firstName: string;
   reviewUrl: string;
   unsubscribeUrl: string;
+  /** Reply-To, so a guest who replies reaches the restaurant (spec §4). */
+  contactEmail?: string;
 }
 
 // Sent the day after a confirmed redemption.
@@ -35,6 +37,7 @@ Thank you — it means a lot.${textFooter(data.restaurantName, data.unsubscribeU
     html,
     text,
     listUnsubscribeUrl: data.unsubscribeUrl,
-    fromName: data.restaurantName
+    fromName: data.restaurantName,
+    replyTo: data.contactEmail
   };
 }
