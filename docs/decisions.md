@@ -668,8 +668,13 @@ little budget and showing up only in the cron log. The fix, if it ever bites, is
 column — speculative today.
 
 Cost scales with client count: one call per restaurant per day. The `places:refresh:global` cap of
-200/day is the backstop against a runaway (if the insert failed, every restaurant would stay
+1000/day is the backstop against a runaway (if the insert failed, every restaurant would stay
 perpetually due), and it is the one number not to raise without saying why.
+
+At `BATCH = 25` and an hourly cron the job cannot spend more than 600 calls a day regardless, so
+the cap is currently headroom rather than a live brake — the batch size is the real limiter, and
+also the ceiling on how many restaurants can be covered in a day. Raise `BATCH` before assuming
+more than 600 clients get a daily reading.
 
 ### What would change the answer
 
