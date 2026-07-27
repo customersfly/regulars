@@ -14,7 +14,7 @@ The repo ships **two** Cloudflare Workers, so the root `wrangler.jsonc` is not t
 
 - **`customersfly`** — the app. Built by the SvelteKit adapter; config in `wrangler.jsonc`.
 - **`customersfly-cron`** — the schedules, and nothing else. Two of them: the automated message
-  sequence hourly, and broadcast runs every two minutes, dispatched on `controller.cron` to two
+  sequence hourly, and broadcast runs every minute, dispatched on `controller.cron` to two
   endpoints. Config and source in `workers/cron/`. It exists because the adapter regenerates the
   app's Worker entry on every build and cannot add a `scheduled` export (see `docs/decisions.md`,
   "The schedule is a separate Worker").
