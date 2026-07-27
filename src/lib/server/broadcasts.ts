@@ -432,6 +432,48 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
 }
 
 /**
+ * The composed message as a guest would receive it, built by the same function
+ * that sends it — so a preview can never drift from the real thing. Sample
+ * values stand in for the per-recipient parts.
+ */
+async function buildSample(restaurantId: string, found: BroadcastSummary, origin: string) {
+  const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
+  if (!rest) return null;
+
+  const template = found.templateId
+    ? (await listTemplates(restaurantId)).find((t) => t.id === found.templateId)
+    : undefined;
+
+  return broadcastEmail({
+    restaurantName: rest.name,
+    firstName: 'there',
+    subject: found.subject,
+    body: found.body,
+    unsubscribeUrl: `${origin}/unsubscribe?token=sample`,
+    contactEmail: rest.contactEmail ?? undefined,
+    offer: template
+      ? {
+          description: template.description,
+          code: `${rest.codePrefix}-SAMPLE`,
+          url: `${origin}/offer/sample`,
+          expiresAt: found.offerEndsAt ?? offerExpiry(template.expiryDays, rest),
+          timeZone: rest.timezone
+        }
+      : undefined
+  });
+}
+
+/** Rendered HTML for the composer's preview pane. */
+export async function previewBroadcast(
+  restaurantId: string,
+  found: BroadcastSummary,
+  origin: string
+): Promise<string> {
+  const built = await buildSample(restaurantId, found, origin);
+  return built?.html ?? '';
+}
+
+/**
  * Sends one copy of the composed message to a chosen address, with a made-up
  * code when it is an offer drop.
  *
@@ -449,34 +491,8 @@ export async function sendTestBroadcast(
   const found = await getBroadcast(restaurantId, campaignId);
   if (!found) return false;
 
-  const [rest] = await db
-    .select()
-    .from(restaurant)
-    .where(eq(restaurant.id, restaurantId))
-    .limit(1);
-  if (!rest) return false;
-
-  const template = found.templateId
-    ? (await listTemplates(restaurantId)).find((t) => t.id === found.templateId)
-    : undefined;
-
-  const built = broadcastEmail({
-    restaurantName: rest.name,
-    firstName: 'there',
-    subject: found.subject,
-    body: found.body,
-    unsubscribeUrl: `${origin}/unsubscribe?token=preview`,
-    contactEmail: rest.contactEmail ?? undefined,
-    offer: template
-      ? {
-          description: template.description,
-          code: `${rest.codePrefix}-SAMPLE`,
-          url: `${origin}/offer/preview`,
-          expiresAt: found.offerEndsAt ?? offerExpiry(template.expiryDays, rest),
-          timeZone: rest.timezone
-        }
-      : undefined
-  });
+  const built = await buildSample(restaurantId, found, origin);
+  if (!built) return false;
 
   const sent = await sendEmail(to, { ...built, subject: `[Test] ${built.subject}` });
   return sent.ok;

@@ -1,0 +1,18 @@
+<script lang="ts">
+  import Seo from '$lib/components/seo.svelte';
+  import BroadcastEditor from '$lib/components/broadcasts/broadcast-editor.svelte';
+  import type { ActionData, PageData } from './$types';
+
+  let { data, form }: { data: PageData; form: ActionData } = $props();
+</script>
+
+<Seo title={data.broadcast.name || 'New broadcast'} description="Compose a broadcast." noindex />
+
+<BroadcastEditor
+  broadcast={data.broadcast}
+  templates={data.templates}
+  recipients={data.recipients}
+  previewHtml={data.previewHtml}
+  basePath="/admin/restaurants/{data.restaurantId}/broadcasts"
+  {form}
+/>
