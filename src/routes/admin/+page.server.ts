@@ -105,6 +105,10 @@ export const actions: Actions = {
       })
     );
 
+    // Deliberately not written to the message ledger: that table is the guest
+    // delivery history the restaurant sees. This is a one-off provisioning
+    // action whose outcome the admin reads below as it happens, and Resend's
+    // own log is the place to go looking afterwards.
     return {
       invited: true as const,
       email,

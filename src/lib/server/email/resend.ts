@@ -39,7 +39,7 @@ function redactEmail(to: string): string {
 export async function sendEmail(
   to: string | string[],
   message: EmailMessage
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; id?: string; error?: string }> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
     console.error('email: RESEND_API_KEY or EMAIL_FROM is not set, skipping send');
     return { ok: false, error: 'Email is not configured' };
@@ -51,7 +51,7 @@ export async function sendEmail(
   const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${env.EMAIL_FROM}>`;
   client ??= new Resend(env.RESEND_API_KEY);
   try {
-    const { error } = await client.emails.send({
+    const { data, error } = await client.emails.send({
       from,
       to,
       subject: message.subject,
@@ -71,7 +71,10 @@ export async function sendEmail(
       console.error(`email: send to ${redacted} failed: ${error.name}: ${error.message}`);
       return { ok: false, error: error.message };
     }
-    return { ok: true };
+    // Resend's message id: the handle for looking a send up in their console,
+    // and what delivery/click webhooks correlate on. Recorded on the message
+    // ledger row.
+    return { ok: true, id: data?.id };
   } catch (e) {
     const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     console.error(`email: send to ${redacted} threw: ${detail}`);

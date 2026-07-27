@@ -5,6 +5,7 @@ import {
   index,
   integer,
   pgTable,
+  real,
   text,
   timestamp,
   uniqueIndex
@@ -25,7 +26,9 @@ export const restaurant = pgTable('restaurant', {
   // live in RESERVED_SLUGS (src/lib/server/validation.ts), the single list.
   slug: text('slug').notNull().unique(),
   codePrefix: text('code_prefix').notNull(),
-  offerDescription: text('offer_description').notNull(),
+  // The welcome offer's text lives on its offer_template, reached through this
+  // restaurant's `welcome` campaign — see offerTemplate/campaign below.
+  // Default validity when a template doesn't set its own expiryDays.
   offerExpiryDays: integer('offer_expiry_days').notNull().default(30),
   avgCheckCents: integer('avg_check_cents').notNull().default(0),
   // IANA timezone; offers expire at end of day here and every offer date is
@@ -118,6 +121,79 @@ export const customer = pgTable(
   ]
 );
 
+/**
+ * Reusable offer text. A restaurant's welcome offer is one of these, reached
+ * through its `welcome` campaign; later ones are attached to broadcasts.
+ */
+export const offerTemplate = pgTable('offer_template', {
+  id: text('id').primaryKey().$defaultFn(uuid),
+  restaurantId: text('restaurant_id')
+    .notNull()
+    .references(() => restaurant.id, { onDelete: 'cascade' }),
+  // Admin-facing label ("Welcome offer"), not shown to guests.
+  name: text('name').notNull(),
+  // Guest-facing text, snapshotted into offer.description at issue time.
+  description: text('description').notNull(),
+  // Null falls back to restaurant.offerExpiryDays.
+  expiryDays: integer('expiry_days'),
+  createdAt: ts('created_at').defaultNow().notNull()
+});
+
+/**
+ * Every offer comes from a campaign — including the welcome offer, whose
+ * campaign is a permanent system row per restaurant (`type = 'welcome'`,
+ * created alongside the restaurant and never listed or deleted as a broadcast).
+ * That uniformity is why one partial unique index on offer covers welcome
+ * offers, broadcasts, and future birthday/win-back sources alike.
+ */
+export const campaign = pgTable(
+  'campaign',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    restaurantId: text('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    // 'welcome' (system automation) | 'broadcast' (composed send).
+    // Later: 'birthday', 'winback' — new values, not new tables.
+    type: text('type').notNull(),
+    name: text('name').notNull(),
+    // For a broadcast, presence IS the distinction: null = announcement,
+    // set = offer drop. Always set for 'welcome'. RESTRICT so a template that
+    // has been sent can't be deleted out from under its history.
+    templateId: text('template_id').references(() => offerTemplate.id, {
+      onDelete: 'restrict'
+    }),
+    /**
+     * 'email' | 'sms' | 'both'. Per-recipient eligibility is still per channel
+     * (email needs no opt-out; sms needs consent and no opt-out).
+     *
+     * NOT YET CONSULTED BY ANY SEND. Whether a welcome text goes out is still
+     * decided by `restaurant.isDemo` in the signup action, so this column is
+     * recorded intent, not behavior — changing it to 'both' will not start
+     * texting anyone. Whoever turns SMS on for real restaurants owns
+     * reconciling the two, so there is one answer to "does this restaurant
+     * text?" rather than two that happen to agree.
+     */
+    channels: text('channels').notNull().default('email'),
+    // Composed broadcasts only; welcome content comes from code-built templates.
+    subject: text('subject'),
+    body: text('body'),
+    // 'active' for automations; 'draft'|'scheduled'|'sending'|'sent' for broadcasts.
+    status: text('status').notNull().default('draft'),
+    scheduledFor: ts('scheduled_for'),
+    sentAt: ts('sent_at'),
+    // Broadcast override: a fixed end date instead of days-from-send.
+    offerEndsAt: ts('offer_ends_at'),
+    createdAt: ts('created_at').defaultNow().notNull()
+  },
+  (table) => [
+    index('campaign_restaurantId_idx').on(table.restaurantId),
+    // Exactly one welcome campaign per restaurant. This is what makes "one live
+    // welcome offer per customer" fall out of the offer index below.
+    uniqueIndex('campaign_welcome_uq').on(table.restaurantId).where(sql`type = 'welcome'`)
+  ]
+);
+
 export const offer = pgTable(
   'offer',
   {
@@ -130,21 +206,20 @@ export const offer = pgTable(
     customerId: text('customer_id')
       .notNull()
       .references(() => customer.id, { onDelete: 'cascade' }),
+    // What issued this offer. RESTRICT: a campaign that has issued offers keeps
+    // its history — deleting it would orphan them from their origin.
+    campaignId: text('campaign_id')
+      .notNull()
+      .references(() => campaign.id, { onDelete: 'restrict' }),
     // Globally unique: the redemption page looks up by bare code
     code: text('code').notNull().unique(),
-    // Snapshot of the restaurant's offer description at issue time
+    // Snapshot of the template's description at issue time
     description: text('description').notNull(),
     issuedAt: ts('issued_at').defaultNow().notNull(),
     expiresAt: ts('expires_at').notNull(),
-    welcomeSentAt: ts('welcome_sent_at'),
-    welcomeSmsSentAt: ts('welcome_sms_sent_at'),
-    // Twilio message SID. Acceptance is not delivery — carrier filtering and
-    // unverified-sender rejections land afterwards, and with no status callback
-    // (functional spec §4) this SID is the only handle for looking a send up in
-    // the Twilio console.
-    welcomeSmsSid: text('welcome_sms_sid'),
-    // Last SMS failure as "<code>: <message>", for the same reason.
-    welcomeSmsError: text('welcome_sms_error'),
+    // Delivery lives in `message`, one row per channel per attempt — an offer
+    // can be delivered by email and text, retried, or re-sent, and each of
+    // those is a fact with its own timestamp rather than a column here.
     // null = not yet redeemed; one-time redemption is enforced by a
     // conditional UPDATE ... WHERE redeemed_at IS NULL
     redeemedAt: ts('redeemed_at'),
@@ -153,11 +228,19 @@ export const offer = pgTable(
   (table) => [
     index('offer_customerId_idx').on(table.customerId),
     index('offer_restaurantId_idx').on(table.restaurantId),
-    // One live offer per customer, enforced at the database level: a partial
-    // unique index over un-redeemed offers. Redeemed offers drop out, so a
-    // customer can be issued a fresh one only after the previous is used.
+    // One live offer per customer *per campaign*, enforced at the database
+    // level. Redeemed offers drop out of the index, so a customer can be issued
+    // a fresh one only after the previous is used. Because a restaurant has
+    // exactly one welcome campaign, this also gives "one live welcome offer per
+    // customer" without a second index, and it already covers broadcasts and
+    // any future campaign type.
+    //
+    // The NAME is load-bearing: the signup flow tells this race apart from a
+    // code/token collision with `constraint.includes('offer_customer_active')`
+    // (src/routes/[slug]/vip/+page.server.ts). Renaming it silently turns the
+    // adopt-concurrent-offer path into three wasted retries and a 500.
     uniqueIndex('offer_customer_active_uq')
-      .on(table.customerId)
+      .on(table.customerId, table.campaignId)
       .where(sql`redeemed_at is null`)
   ]
 );
@@ -179,6 +262,99 @@ export const demoLead = pgTable(
     // nothing) so concurrent submits can't duplicate the row or its notification.
     uniqueIndex('demo_lead_email_uq').on(table.email)
   ]
+);
+
+/**
+ * Every message sent to a guest, on either channel: what was attempted, to
+ * whom, and how it went. Successes and failures both — this is the delivery
+ * history, not an error log.
+ *
+ * Guest messaging only. Operational mail (owner invites, sign-in codes, lead
+ * alerts) is deliberately absent: it is one-off, the sender sees the outcome on
+ * screen as it happens, and Resend's own log is a better place for it than a
+ * table every guest-facing query would then have to filter. That is what lets
+ * restaurant, customer and campaign all be NOT NULL here.
+ *
+ * Guest PII (the recipient address) rides on customerId's CASCADE, so the demo
+ * purge erases a guest's messages along with the guest — with no operational
+ * rows in the table, that covers every row without exception.
+ */
+export const message = pgTable(
+  'message',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    restaurantId: text('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customer.id, { onDelete: 'cascade' }),
+    // Null for an announcement broadcast, which carries no offer.
+    offerId: text('offer_id').references(() => offer.id, { onDelete: 'cascade' }),
+    // Every guest message comes from a campaign, the welcome one included.
+    // RESTRICT so a campaign can't be deleted out from under its send history.
+    campaignId: text('campaign_id')
+      .notNull()
+      .references(() => campaign.id, { onDelete: 'restrict' }),
+    // 'email' | 'sms'
+    channel: text('channel').notNull(),
+    /**
+     * Which message in the campaign's sequence this is:
+     * 'initial' | 'reminder' | 'review-request'.
+     *
+     * Deliberately not the campaign's own type — a welcome campaign sends all
+     * three about one offer, so `campaign.type` can't tell them apart, and the
+     * cron's "has the reminder gone out yet?" lookup depends on the difference.
+     * 'initial' rather than 'welcome' because the first send of a birthday,
+     * win-back or broadcast campaign is not a welcome.
+     */
+    kind: text('kind').notNull(),
+    // Address or E.164 number exactly as sent.
+    recipient: text('recipient').notNull(),
+    // 'sent' | 'failed' for direct sends; 'pending' (claimed) and 'skipped'
+    // (ineligible on this channel) additionally for campaign fan-out.
+    status: text('status').notNull(),
+    error: text('error'),
+    // A retry bumps this on the same row; a genuine re-send is a new row.
+    attempts: integer('attempts').notNull().default(1),
+    sentAt: ts('sent_at'),
+    // Resend email id or Twilio SID — the handle for looking a send up in the
+    // provider's console, and what delivery webhooks correlate on.
+    providerId: text('provider_id'),
+    deliveredAt: ts('delivered_at'),
+    clickedAt: ts('clicked_at'),
+    createdAt: ts('created_at').defaultNow().notNull()
+  },
+  (table) => [
+    // Deliberately no uniqueness here: every send is an event, and a guest who
+    // re-submits the signup form really was emailed twice. A batch fan-out is
+    // the one thing that will need deduplication, and it doesn't exist yet —
+    // see decisions.md §6 for the trap to avoid when it does.
+    //
+    // "Has the reminder for this offer gone out yet?"
+    index('message_offer_kind_idx').on(table.offerId, table.kind),
+    index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt)
+  ]
+);
+
+/**
+ * Manually entered or Places-refreshed Google review totals. The first entry
+ * for a restaurant is its starting count; net-new is latest minus first.
+ */
+export const reviewCountEntry = pgTable(
+  'review_count_entry',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    restaurantId: text('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    count: integer('count').notNull(),
+    rating: real('rating'),
+    // 'manual' | 'places'
+    source: text('source').notNull(),
+    createdAt: ts('created_at').defaultNow().notNull()
+  },
+  (table) => [index('review_count_restaurant_created_idx').on(table.restaurantId, table.createdAt)]
 );
 
 // Fixed-window rate limiting; key is namespaced, e.g. "send:demo:ip:1.2.3.4"
