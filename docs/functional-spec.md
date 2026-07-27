@@ -94,9 +94,9 @@ One-time redemption is enforced at the database level — the same offer can nev
 
 ## 3. Redemption Process
 
-**Staff access:** one shared staff login per restaurant (Better Auth), intended to stay signed in on the restaurant's device(s). The login name is synthetic and assigned — `<slug>@staff.customersfly.com`, on a subdomain with no mailboxes — because staff need something to read off a card and type on a phone, not an inbox. Its password is generated, shown **once** when created, and rotatable when staff turn over; rotating it also signs out every device using the old one. Staff are the only role with a password at all (see [User Roles](#user-roles)). Rotation is a CustomersFly admin action today; giving owners the same button comes with the owner dashboard.
+**Staff access:** one shared staff login per restaurant (Better Auth), intended to stay signed in on the restaurant's device(s). The login name is synthetic and assigned — `<slug>@staff.customersfly.com`, on a subdomain with no mailboxes — because staff need something to read off a card and type on a phone, not an inbox. Its password is generated, shown **once** when created, and rotatable when staff turn over; rotating it also signs out every device using the old one. Staff are the only role with a password at all (see [User Roles](#user-roles)). Both the owner (from their dashboard, §6) and a CustomersFly admin (§7) can rotate it — turnover is the owner's problem to solve at the moment it happens, not a support ticket.
 
-A staff session may only redeem offers belonging to **its own** restaurant — another restaurant's code returns 403. A CustomersFly admin can redeem anywhere, for support. Owners deliberately cannot redeem: their view is read-only, and redemption is the write that moves the revenue figures their dashboard reports.
+A staff session may only redeem offers belonging to **its own** restaurant — another restaurant's code returns 403. A CustomersFly admin can redeem anywhere, for support. Owners deliberately cannot redeem: their dashboard reports on redemptions, so letting it also create them would let the reported figures be moved from the same screen that reports them.
 
 When the customer returns:
 
@@ -203,6 +203,8 @@ Expired-but-unredeemed offers stay in the redemption-rate denominator. Removing 
 
 Google review totals refresh **automatically**, once a day, on the scheduled run (§4) — read from the Places API through the place ID provisioning already stored. Nobody types them in. The first reading is that restaurant's baseline, so net-new only appears from the second day onward; until then the dashboard says it is tracking rather than showing a misleading zero. Figures are as of the last refresh, not live.
 
+The dashboard also carries the **staff login**: the assigned sign-in name, and a button to set a new password when staff turn over (§3). It is the one thing on the page that writes rather than reports.
+
 In addition to the dashboard, CustomersFly sends the owner a **monthly email summary** of the same numbers — prepared manually by CustomersFly at first, automated in Phase 3.
 
 ## 7. CustomersFly Admin Dashboard
@@ -256,7 +258,7 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 | --- | --- | --- | --- |
 | **Guest** | None | — | Signs up, receives and shows an offer. |
 | **Restaurant staff** | One shared login per restaurant | Assigned address + generated password | Validates and confirms redemptions only, for their own restaurant. |
-| **Restaurant owner** | Individual, created by admin | Six-digit code emailed on request | Views that restaurant's dashboard (read-only). |
+| **Restaurant owner** | Individual, created by admin | Six-digit code emailed on request | Views that restaurant's dashboard; rotates its staff password. Cannot redeem. |
 | **CustomersFly administrator** | Individual | Six-digit code emailed on request | Manages every restaurant and account. |
 
 Restaurant owners and staff must only see data belonging to their own restaurant.
