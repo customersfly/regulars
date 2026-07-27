@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, isNotNull, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
 import { db } from './db';
-import { customer, offer, restaurant } from './db/schema';
+import { customer, message, offer, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
@@ -32,9 +32,40 @@ export interface RunSummary {
   claimed: number;
   sent: number;
   failed: number;
+  /** Claimed, then found ineligible before the send — see `stillEligible`. */
+  skipped: number;
+  /** Rows abandoned because something threw. The rest of the run continues. */
+  errors: number;
 }
 
-const empty = (): RunSummary => ({ due: 0, claimed: 0, sent: 0, failed: 0 });
+const empty = (): RunSummary => ({ due: 0, claimed: 0, sent: 0, failed: 0, skipped: 0, errors: 0 });
+
+/**
+ * Offers that already have a row for this stage, in any state.
+ *
+ * Without this the batch is picked purely by age, so once more than `BATCH`
+ * offers are eligible at once the same already-sent rows win the limit on
+ * every run — `claimMessage` rejects them all and the run does nothing, while
+ * the offers behind them are never selected at all and eventually age out of
+ * the window unmailed. The claim still decides who may send; this only stops
+ * the batch being spent on rows that have already had their turn.
+ *
+ * Uses `message_offer_kind_idx` on (offerId, kind).
+ */
+function alreadyHandled(kind: 'reminder' | 'review-request') {
+  return notExists(
+    db
+      .select({ one: sql`1` })
+      .from(message)
+      .where(
+        and(
+          eq(message.offerId, offer.id),
+          eq(message.kind, kind),
+          eq(message.channel, 'email')
+        )
+      )
+  );
+}
 
 /**
  * Windows are plain UTC, with no timezone conversion, because each one is
@@ -82,7 +113,8 @@ async function dueReminders(now: Date) {
         lte(offer.issuedAt, reminderTo),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
-        isNull(customer.emailOptedOutAt)
+        isNull(customer.emailOptedOutAt),
+        alreadyHandled('reminder')
       )
     )
     .orderBy(asc(offer.issuedAt))
@@ -105,7 +137,8 @@ async function dueReviewRequests(now: Date) {
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         isNotNull(restaurant.googleReviewUrl),
-        isNull(customer.emailOptedOutAt)
+        isNull(customer.emailOptedOutAt),
+        alreadyHandled('review-request')
       )
     )
     .orderBy(asc(offer.redeemedAt))
@@ -115,9 +148,30 @@ async function dueReviewRequests(now: Date) {
 type Row = Awaited<ReturnType<typeof dueReminders>>[number];
 
 /**
- * Claim, send, settle — in that order, for one row. The claim is what makes
- * this safe to run again: a stage already claimed returns null and is skipped,
- * so a re-run mails nobody twice.
+ * Whether the offer still deserves this stage, read fresh.
+ *
+ * The batch was selected seconds ago and is worked through one row at a time,
+ * so an offer can be redeemed — or a redemption undone by an admin — in the
+ * gap. Without this a guest who redeems mid-batch is told their gift is still
+ * waiting. The row-level re-check above only covers the guest's own consent
+ * and the restaurant's pause; this covers the offer itself.
+ */
+async function stillEligible(offerId: string, kind: 'reminder' | 'review-request') {
+  const [fresh] = await db
+    .select({ redeemedAt: offer.redeemedAt, expiresAt: offer.expiresAt })
+    .from(offer)
+    .where(eq(offer.id, offerId))
+    .limit(1);
+  if (!fresh) return false;
+  return kind === 'reminder'
+    ? fresh.redeemedAt === null && fresh.expiresAt > new Date()
+    : fresh.redeemedAt !== null;
+}
+
+/**
+ * Claim, re-check, send, settle — in that order, for one row. The claim is what
+ * makes this safe to run again: a stage already claimed returns null and is
+ * skipped, so a re-run mails nobody twice.
  */
 async function deliver(
   row: Row,
@@ -137,6 +191,15 @@ async function deliver(
   if (!id) return false;
   summary.claimed++;
 
+  if (!(await stillEligible(row.offer.id, kind))) {
+    // Settled rather than deleted: the row is the record that this stage was
+    // considered and consciously not sent, and leaving it in place stops a
+    // later run reconsidering an offer whose moment has passed.
+    await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
+    summary.skipped++;
+    return false;
+  }
+
   const sent = await sendEmail(row.customer.email, build(row));
   await settleMessage(id, {
     status: sent.ok ? 'sent' : 'failed',
@@ -146,6 +209,24 @@ async function deliver(
   if (sent.ok) summary.sent++;
   else summary.failed++;
   return true;
+}
+
+/**
+ * Runs one row's delivery, keeping a failure to that row.
+ *
+ * `claimMessage` throws on purpose — a claim it could not write is a send that
+ * must not happen — but a transient database error on one guest is no reason
+ * to abandon the other fourteen, the whole second stage, and the demo purge
+ * that runs after this. The row simply goes unclaimed and next run picks it up.
+ */
+async function attempt(summary: RunSummary, run: () => Promise<boolean>): Promise<boolean> {
+  try {
+    return await run();
+  } catch (e) {
+    summary.errors++;
+    console.error(`sequence: row failed: ${e instanceof Error ? e.message : e}`);
+    return false;
+  }
 }
 
 /**
@@ -163,26 +244,28 @@ export async function runSequence(
   const reminderRows = await dueReminders(now);
   reminders.due = reminderRows.length;
   for (const row of reminderRows) {
-    // The SQL already filtered on these, but the row was read a moment ago and
-    // a guest can unsubscribe in that moment. Re-checking costs nothing and
-    // keeps the decision in one place.
+    // The SQL already filtered on the guest's consent and the restaurant's
+    // pause, but the row was read a moment ago and either can change in that
+    // moment. The offer's own state is re-read inside `deliver`.
     if (!canEmail(row.restaurant, row.customer)) continue;
-    const attempted = await deliver(
-      row,
-      'reminder',
-      (r) =>
-        reminderEmail({
-          restaurantName: r.restaurant.name,
-          firstName: r.customer.firstName,
-          offerDescription: r.offer.description,
-          code: r.offer.code,
-          offerUrl: `${origin}/offer/${r.offer.token}`,
-          expiresAt: r.offer.expiresAt,
-          timeZone: r.restaurant.timezone,
-          unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-          contactEmail: r.restaurant.contactEmail ?? undefined
-        }),
-      reminders
+    const attempted = await attempt(reminders, () =>
+      deliver(
+        row,
+        'reminder',
+        (r) =>
+          reminderEmail({
+            restaurantName: r.restaurant.name,
+            firstName: r.customer.firstName,
+            offerDescription: r.offer.description,
+            code: r.offer.code,
+            offerUrl: `${origin}/offer/${r.offer.token}`,
+            expiresAt: r.offer.expiresAt,
+            timeZone: r.restaurant.timezone,
+            unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
+            contactEmail: r.restaurant.contactEmail ?? undefined
+          }),
+        reminders
+      )
     );
     if (attempted) await sleep(GAP_MS);
   }
@@ -192,19 +275,21 @@ export async function runSequence(
   for (const row of reviewRows) {
     if (!canEmail(row.restaurant, row.customer)) continue;
     if (!canRequestReview(row.restaurant)) continue;
-    const attempted = await deliver(
-      row,
-      'review-request',
-      (r) =>
-        reviewRequestEmail({
-          restaurantName: r.restaurant.name,
-          firstName: r.customer.firstName,
-          // canRequestReview already proved this is set.
-          reviewUrl: r.restaurant.googleReviewUrl!,
-          unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-          contactEmail: r.restaurant.contactEmail ?? undefined
-        }),
-      reviewRequests
+    const attempted = await attempt(reviewRequests, () =>
+      deliver(
+        row,
+        'review-request',
+        (r) =>
+          reviewRequestEmail({
+            restaurantName: r.restaurant.name,
+            firstName: r.customer.firstName,
+            // canRequestReview already proved this is set.
+            reviewUrl: r.restaurant.googleReviewUrl!,
+            unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
+            contactEmail: r.restaurant.contactEmail ?? undefined
+          }),
+        reviewRequests
+      )
     );
     if (attempted) await sleep(GAP_MS);
   }

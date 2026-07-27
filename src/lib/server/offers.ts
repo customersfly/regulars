@@ -240,7 +240,12 @@ export async function claimMessage(claim: MessageClaim): Promise<string | null> 
  */
 export async function settleMessage(
   id: string,
-  outcome: { status: 'sent' | 'failed'; providerId?: string | null; error?: string | null }
+  outcome: {
+    /** 'skipped' when the claim was taken but the send became inappropriate. */
+    status: 'sent' | 'failed' | 'skipped';
+    providerId?: string | null;
+    error?: string | null;
+  }
 ): Promise<void> {
   try {
     await db
