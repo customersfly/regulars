@@ -165,12 +165,6 @@ export interface MessageRecord {
   campaignId: string;
   /** Absent for an announcement broadcast, which carries no offer. */
   offerId?: string | null;
-  /**
-   * Set only by a fan-out claiming one recipient for one run; see the column
-   * comment on `message.runKey`. Leaving it unset means "no deduplication",
-   * which is what every direct send wants.
-   */
-  runKey?: string | null;
   providerId?: string | null;
   error?: string | null;
 }

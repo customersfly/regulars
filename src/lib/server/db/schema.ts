@@ -163,8 +163,17 @@ export const campaign = pgTable(
     templateId: text('template_id').references(() => offerTemplate.id, {
       onDelete: 'restrict'
     }),
-    // 'email' | 'sms' | 'both'. Per-recipient eligibility is still per channel
-    // (email needs no opt-out; sms needs consent and no opt-out).
+    /**
+     * 'email' | 'sms' | 'both'. Per-recipient eligibility is still per channel
+     * (email needs no opt-out; sms needs consent and no opt-out).
+     *
+     * NOT YET CONSULTED BY ANY SEND. Whether a welcome text goes out is still
+     * decided by `restaurant.isDemo` in the signup action, so this column is
+     * recorded intent, not behavior — changing it to 'both' will not start
+     * texting anyone. Whoever turns SMS on for real restaurants owns
+     * reconciling the two, so there is one answer to "does this restaurant
+     * text?" rather than two that happen to agree.
+     */
     channels: text('channels').notNull().default('email'),
     // Composed broadcasts only; welcome content comes from code-built templates.
     subject: text('subject'),
@@ -287,17 +296,6 @@ export const message = pgTable(
     campaignId: text('campaign_id')
       .notNull()
       .references(() => campaign.id, { onDelete: 'restrict' }),
-    /**
-     * Which execution of a fan-out this row claims, and the only thing that
-     * deduplicates a send. Null for ordinary sends, where a re-send is new
-     * history rather than a mistake.
-     *
-     * A one-shot broadcast runs once, so any constant does ('once'). A
-     * perpetual automation runs again and again, so its key must name the run
-     * (a date, say): a birthday campaign that keyed on the campaign alone
-     * would send to each guest once and never again.
-     */
-    runKey: text('run_key'),
     // 'email' | 'sms'
     channel: text('channel').notNull(),
     /**
@@ -328,15 +326,11 @@ export const message = pgTable(
     createdAt: ts('created_at').defaultNow().notNull()
   },
   (table) => [
-    // One row per recipient per channel per run, so a fan-out is resumable and
-    // can't double-send. Keyed on runKey rather than on a `kind` value: every
-    // guest message belongs to a campaign, so anything looser also catches the
-    // initial and reminder rows and makes a legitimate re-send collide. Naming
-    // the run is also what lets a perpetual automation send again next year
-    // while staying deduplicated within today's run.
-    uniqueIndex('message_fanout_send_uq')
-      .on(table.campaignId, table.runKey, table.customerId, table.channel)
-      .where(sql`run_key is not null`),
+    // Deliberately no uniqueness here: every send is an event, and a guest who
+    // re-submits the signup form really was emailed twice. A batch fan-out is
+    // the one thing that will need deduplication, and it doesn't exist yet —
+    // see decisions.md §6 for the trap to avoid when it does.
+    //
     // "Has the reminder for this offer gone out yet?"
     index('message_offer_kind_idx').on(table.offerId, table.kind),
     index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt)
