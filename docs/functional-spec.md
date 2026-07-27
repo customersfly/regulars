@@ -144,6 +144,8 @@ Unsubscribe: every customer gets a stable unsubscribe token at signup. Automated
 
 Delivery history: every message sent to a **guest**, on **either channel**, is recorded — successes and failures alike — in a single ledger, with the recipient as addressed, the provider's message id (Resend id or Twilio SID) for console lookup, and the error text when one failed. Email and text are recorded identically; neither channel is a second-class citizen. Each row says which campaign sent it and which stage of that campaign's sequence it is (initial, reminder, review request). Failed sends are visible to the admin and can be retried from the admin dashboard.
 
+For **email**, that history goes further than "we handed it to Resend": a webhook folds delivery, clicks, bounces and complaints back onto the same row, so a send that Resend accepted and a mailbox then rejected reads as failed rather than sent. This is exactly the asymmetry §1 describes for **SMS**, where Twilio accepting a message is all we ever learn and a carrier dropping it never reaches us. Email is the better-instrumented channel, and the two should not be read as equally certain.
+
 Operational mail — owner invites, sign-in codes, lead alerts — is deliberately **not** in that ledger: it is one-off, its outcome is shown to whoever triggered it at the time, and Resend's own log covers it afterwards. See [decisions.md §6](decisions.md).
 
 ### SMS (welcome offer only)
@@ -169,7 +171,7 @@ The day after a confirmed redemption, send the restaurant's Google review link. 
 Track:
 
 - Review request sent
-- Review link clicked (via Resend click tracking)
+- Review link clicked (via Resend click tracking). Requires click tracking to be switched on in the Resend dashboard, which is a **domain-level** setting: it rewrites the links in every email we send, not only review requests. Clicks on the unsubscribe link are deliberately not counted — every automated email carries one, and counting it as engagement would make this figure meaningless.
 
 Do not mark a review as completed unless there is reliable confirmation — Google will not identify which subscriber posted a review. Net-new reviews are measured from the manually entered totals (see §6).
 

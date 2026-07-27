@@ -518,3 +518,67 @@ the cron Worker's logs, which is why it logs the endpoint's run summary rather t
 The adapter gaining a supported hook for extra Worker exports — at which point the endpoint can stay
 and the second Worker simply goes away, since the endpoint is the part that does the work. Or a move
 to Cloudflare Queues, which would want a different shape entirely.
+
+---
+
+## 8. The Resend webhook is authenticated by an unguessable URL, not a signature
+
+**Decided:** July 2026, with the scheduled sequence.
+
+`/api/resend/[secret]` ingests delivery and click events. Resend signs every webhook with Svix
+headers (`svix-id`, `svix-timestamp`, `svix-signature`); we do not verify them. The secret in the
+path is the only credential.
+
+### This does not contradict §1 — and the reason matters
+
+§1 concluded that adding a Twilio webhook is not a small change, because SvelteKit's pre-routing
+CSRF check rejects server-to-server POSTs with no `Origin` header. It is easy to read that as
+"webhooks are hard here" and abandon this one too. That reading is wrong, and the difference is one
+line of framework code:
+
+```js
+const forbidden =
+  is_form_content_type(request) &&      // ← first conjunct
+  (request.method === 'POST' || ...) &&
+  request_origin !== url.origin && ...
+```
+
+`is_form_content_type` covers exactly `application/x-www-form-urlencoded`, `multipart/form-data`,
+`text/plain` and SvelteKit's own binary form type. Twilio posts form-encoded and is caught.
+**Resend posts JSON and is never evaluated at all.** The constraint in §1 is about form encoding,
+not about webhooks as a category, and none of its machinery — `trustedOrigins: ['*']`, a
+hand-written CSRF replacement in `hooks.server.ts` — is needed here.
+
+The corollary is the thing to keep in mind: because the CSRF check never fires, it is also not
+protecting this route. Nothing does, except what the handler itself checks.
+
+### Why the URL rather than the signature
+
+Verifying Svix means either a new runtime dependency or hand-rolled HMAC-SHA256 over
+`id.timestamp.body` with a base64 key, plus timestamp-window handling to make replay protection
+real. Weighed against what an attacker actually gains here, that was judged disproportionate: the
+handler **only ever correlates ids it issued itself**. It looks a `providerId` up in the ledger and,
+finding a row, writes a timestamp or a status. It creates nothing, authorizes nothing, and trusts no
+other field in the payload. Forging an event requires guessing both a 32-byte URL secret and a
+Resend UUID, and the prize is a false delivery or click timestamp.
+
+Unmatched ids answer 200 without writing or logging. That is the *common* case, not an error:
+operational mail is deliberately outside the ledger (§6), so every invite and sign-in code Resend
+reports on will miss. A non-200 would make Svix retry it for hours, and logging it would flood.
+
+### What it costs
+
+The URL **is** the password. It sits in Resend's dashboard config, it would leak through any proxy
+or access log that records full paths, and rotating it means editing it in two places. There is no
+replay protection: the same event can be posted repeatedly, which is survivable only because every
+write is idempotent — `deliveredAt` and `clickedAt` are guarded on `isNull`, and a bounce rewrite is
+a no-op.
+
+We also cannot prove a caller is Resend. Delivery and click figures are therefore *assertions from
+an unauthenticated source*, and any dashboard built on them should be read with that in mind.
+
+### What would change the answer
+
+A webhook that moves money, changes consent, or creates records rather than annotating existing
+ones — then the signature stops being optional. Also volume: at a scale where forged clicks could
+meaningfully distort what a restaurant is billed or shown, verify properly.
