@@ -7,7 +7,7 @@ The required customer flow and system functionality, and the order to build it i
 The system is built in three phases:
 
 - **Phase 1 — public demo.** The homepage and the self-guided demo (§8): branded signup form, real welcome email via Resend, real welcome SMS via Twilio (opt-in, demo restaurant only), hosted offer page with QR, a login-free demo redemption page, and a seeded demo dashboard. This ships **before any real restaurant is onboarded** — it is the sales tool used to land the first clients, and it forces the core guest-facing pages to exist. Phase 1 needs no auth, no admin dashboard, and no scheduled email sequences (the demo previews those on-screen); it does need demo rate limiting and the data-purge job.
-- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the scheduled reminder and review-request sequence, the owner dashboard, and the admin dashboard. The **scheduled** sequence (reminder, review request) is email only (Resend). The welcome SMS (§4) stays gated to the demo restaurant until per-restaurant senders exist, so real restaurants collect phone numbers without texting on them. Each restaurant account represents exactly **one location** — multi-location brands would be modeled as separate restaurant accounts for now.
+- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the scheduled reminder and review-request sequence, one-off broadcasts to a restaurant's VIP list, the owner dashboard, and the admin dashboard. The **scheduled** sequence (reminder, review request) is email only (Resend). The welcome SMS (§4) stays gated to the demo restaurant until per-restaurant senders exist, so real restaurants collect phone numbers without texting on them. Each restaurant account represents exactly **one location** — multi-location brands would be modeled as separate restaurant accounts for now.
 - **Phase 3 — later features.** Listed in [Phase 3](#phase-3-later).
 
 ## End-to-End Flow
@@ -61,7 +61,7 @@ Consent is recorded for **every** restaurant, not just the demo — only SMS *se
 After submission:
 
 1. Validate the form and check for an existing customer with the same email or phone **within that restaurant**.
-2. **New customer:** save to the database, add the contact to Resend, issue their unique offer, trigger the welcome-offer email, show the confirmation page.
+2. **New customer:** save to the database, issue their unique offer, trigger the welcome-offer email, show the confirmation page.
 3. **Existing customer:** update any newly provided fields — do **not** issue a new offer.
    - If their existing offer is still unredeemed and unexpired, re-send the welcome-offer email and show: "You're already a VIP — we've re-sent your offer to your email."
    - If their offer was already redeemed or has expired, show: "You're already a VIP." No email is sent. (Win-back offers are Phase 2.)
@@ -164,6 +164,33 @@ Message construction: one GSM-7 segment (160 characters), assembled against a se
 
 Failure on either channel is non-fatal — the on-screen flow completes regardless, and email is the reliable one.
 
+### Broadcasts
+
+Beyond the automated sequence above, a restaurant can send a **one-off broadcast** to its VIP list — a slow-night promotion, a new menu, a seasonal note. Both the owner (from their dashboard, §6) and a CustomersFly admin (§7) can compose and send one.
+
+A broadcast is one of two shapes, decided by whether an offer is attached:
+
+- **Offer drop** — every recipient gets their own unique code, exactly as at signup, and the same redemption flow (§3) applies. The offer's expiry can be a fixed end date for everyone, rather than counting days from when each guest receives it.
+- **Announcement** — the message alone, with no offer and no code.
+
+The composer takes a subject and a body as **plain text**; blank lines become paragraphs. It never accepts HTML. A preview renders the message through the same code that sends it, and a **test send** to any single address is available before committing — that test is not recorded as guest delivery.
+
+Sending is paced, so a broadcast completes over minutes rather than instantly: roughly a hundred guests a minute, with the first emails going out within a minute of pressing send. The UI reports progress and the count of anything that could not be delivered.
+
+Four rules are load-bearing:
+
+- **Nobody is mailed twice.** Each recipient is claimed before their send, so a run interrupted halfway — by a deploy, a timeout, a provider limit — resumes without re-mailing anyone.
+- **The audience is fixed when the broadcast starts.** A guest who signs up while it is still sending is not swept into it; they get the welcome sequence, which is the right message for someone who just joined.
+- **A sent broadcast is finished.** Re-sending to non-openers is a new broadcast, not a second run of the same one, because a guest can hold only one unredeemed offer per campaign.
+- **Stopping is not unsending.** Cancelling prevents further sends; anyone already emailed stays emailed.
+
+Opt-outs and pausing apply exactly as they do to the automated sequence: an unsubscribed guest is never a recipient, and a paused restaurant sends nothing at all.
+
+Broadcasts are **email only**. `campaign.channels` records intent, but SMS beyond the welcome text is Phase 3 and no broadcast consults it. A limit of three broadcasts per restaurant per day applies to owners and admins alike — the sending quota and the guest's inbox do not care who pressed the button.
+
+The mechanism, the claim, and the arithmetic behind the pacing are in [decisions.md, "A broadcast is a run, and the run names the claim"](decisions.md).
+
+
 ## 5. Review Request
 
 The day after a confirmed redemption, send the restaurant's Google review link. Only when the restaurant has one: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the send is skipped rather than failed.
@@ -203,7 +230,7 @@ Expired-but-unredeemed offers stay in the redemption-rate denominator. Removing 
 
 Google review totals refresh **automatically**, once a day, on the scheduled run (§4) — read from the Places API through the place ID provisioning already stored. Nobody types them in. The first reading is that restaurant's baseline, so net-new only appears from the second day onward; until then the dashboard says it is tracking rather than showing a misleading zero. Figures are as of the last refresh, not live.
 
-The dashboard also carries the **staff login**: the assigned sign-in name, and a button to set a new password when staff turn over (§3). It is the one thing on the page that writes rather than reports.
+The dashboard also carries the **staff login** — the assigned sign-in name, and a button to set a new password when staff turn over (§3) — and the owner's **broadcasts** (§4), where they compose and send a one-off message to their VIP list. Those two are what the owner can change from here; everything else on the page reports.
 
 In addition to the dashboard, CustomersFly sends the owner a **monthly email summary** of the same numbers — prepared manually by CustomersFly at first, automated in Phase 3.
 
@@ -216,11 +243,12 @@ The CustomersFly administrator can:
 - Logos are PNG, JPEG or WebP up to 2 MB. SVG is rejected: it is a scriptable document, and these are served from our own origin to guests
 - Invite the restaurant owner by email — creates their account and emails them the sign-in link (no token to accept; see [User Roles](#user-roles))
 - Create and rotate the restaurant's shared staff credential — the generated password is displayed once, and rotating revokes every session signed in with the old one
-- Create or change the VIP offer
+- Create or change the VIP offer, and keep a library of further offers a broadcast can attach
+- Compose, schedule and send a **broadcast** to a restaurant's VIP list, and stop one partway (§4)
 - Generate the signup QR code
 - View customers by restaurant
 - View and correct redemptions (including undoing a mistaken redemption)
-- View failed sends on either channel, plus failed contact syncs, and retry them
+- View failed sends on either channel and retry them
 - Export customer and performance data to CSV
 - Pause a restaurant's campaign — suppresses **every** automated send, the welcome offer included, since a paused client generating mail is the opposite of what pausing means. The signup page stays live and still records the customer, their consent timestamps and their offer; the guest simply reaches the offer on screen rather than by email. The scheduled sequence (§4) skips paused restaurants for the same reason
 - View and export demo sales leads (see §8)
@@ -245,7 +273,7 @@ Demo guardrails:
 - Demo sends are **rate-limited** per IP address and per email address to protect the Resend quota. SMS carries its own separate limits (per phone, per IP, and a daily global cap), consumed after the email send rather than alongside it, so an exhausted SMS budget can never block a welcome email. Unlike the email quota, the SMS global cap is a hard **spend** limit — each text costs real money.
 - The demo restaurant is flagged in the database and **excluded from all real reporting, metrics, and exports**.
 - Demo customers, offers, and redemptions are **purged automatically about a week after signup** — one day past the offer's own expiry, so a live offer is never deleted before the date it promises. The scheduled job (§4) now runs the purge on every pass. It **also** still runs opportunistically during demo requests, and both paths are needed: preview deployments have no cron pointed at them, so without the opportunistic call their demo data would never expire.
-- Demo signups are **not synced to Resend contacts** — they'd pollute the audience and couldn't be purged. Contact sync (§1) applies to real restaurants only.
+- Demo data is purged on a schedule (below), so nothing a demo visitor enters outlives its window.
 - Lead-capture opt-ins (name, email, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
 
 ### Pitch deck
@@ -258,7 +286,7 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 | --- | --- | --- | --- |
 | **Guest** | None | — | Signs up, receives and shows an offer. |
 | **Restaurant staff** | One shared login per restaurant | Assigned address + generated password | Validates and confirms redemptions only, for their own restaurant. |
-| **Restaurant owner** | Individual, created by admin | Six-digit code emailed on request | Views that restaurant's dashboard; rotates its staff password. Cannot redeem. |
+| **Restaurant owner** | Individual, created by admin | Six-digit code emailed on request | Views that restaurant's dashboard; rotates its staff password; sends broadcasts to its VIP list. Cannot redeem. |
 | **CustomersFly administrator** | Individual | Six-digit code emailed on request | Manages every restaurant and account. |
 
 Restaurant owners and staff must only see data belonging to their own restaurant.
@@ -286,6 +314,5 @@ Documented so earlier phases don't paint us into a corner:
 - **SMS beyond the welcome offer** — reminders, birthday and win-back texts, and broadcasts. Also what the demo-only gate is waiting on: per-restaurant senders (each restaurant registered as its own brand, rather than every restaurant sending from one number), a proper preference centre (replacing today's two independent opt-outs with something a guest can see and manage in one place), and delivery-status ingestion (see §4 on why there is no webhook today)
 - **Birthday offers** — birthday month/day is already collected
 - **Win-back campaigns** for inactive customers
-- **One-off broadcasts** (slow-night promotions, new menu announcements)
 - **Automated monthly owner summary email** (replacing the manual send)
 - **Multi-location restaurants** under one brand
