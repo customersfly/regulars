@@ -1,12 +1,16 @@
 import { env } from '$env/dynamic/private';
 
 /**
- * Google Places (New), used only to fill in a restaurant's details while an
- * admin provisions it. The API key stays on the server — the browser talks to
- * our own /admin/api/places/* endpoints, which sit behind the admin guard.
+ * Google Places (New). Today this fills in a restaurant's details while an
+ * admin provisions it; because provisioning also stores the place ID, the same
+ * key and the same `placeDetails` call are what will refresh Google review
+ * counts instead of an admin typing them in (functional spec §6).
  *
- * Everything here is optional: with no key configured the admin form simply
- * hides its search box and every field is typed by hand.
+ * The API key stays on the server — the browser talks to our own
+ * /admin/api/places/* endpoints, which sit behind the admin guard.
+ *
+ * With no key configured, provisioning degrades to manual entry rather than
+ * breaking. Anything reading review counts from Google would degrade with it.
  */
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
