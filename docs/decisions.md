@@ -520,20 +520,20 @@ and the second Worker simply goes away, since the endpoint is the part that does
 to Cloudflare Queues, which would want a different shape entirely.
 
 ---
-
-## 8. The Resend webhook is authenticated by an unguessable URL, not a signature
+## 8. The Resend webhook verifies a signature; the Twilio constraint does not apply to it
 
 **Decided:** July 2026, with the scheduled sequence.
 
-`/api/resend/[secret]` ingests delivery and click events. Resend signs every webhook with Svix
-headers (`svix-id`, `svix-timestamp`, `svix-signature`); we do not verify them. The secret in the
-path is the only credential.
+`/api/resend` ingests delivery and click events. It verifies Svix's signature — the scheme Resend
+signs with — using WebCrypto, hand-written rather than pulled in as a dependency: it is one
+HMAC-SHA256 and a timestamp comparison, and the repo's runtime dependencies are worth keeping at
+two.
 
-### This does not contradict §1 — and the reason matters
+### First: this does not contradict §1, and the reason matters
 
 §1 concluded that adding a Twilio webhook is not a small change, because SvelteKit's pre-routing
 CSRF check rejects server-to-server POSTs with no `Origin` header. It is easy to read that as
-"webhooks are hard here" and abandon this one too. That reading is wrong, and the difference is one
+"webhooks are hard here" and give up on this one. That reading is wrong, and the difference is one
 line of framework code:
 
 ```js
@@ -545,40 +545,70 @@ const forbidden =
 
 `is_form_content_type` covers exactly `application/x-www-form-urlencoded`, `multipart/form-data`,
 `text/plain` and SvelteKit's own binary form type. Twilio posts form-encoded and is caught.
-**Resend posts JSON and is never evaluated at all.** The constraint in §1 is about form encoding,
-not about webhooks as a category, and none of its machinery — `trustedOrigins: ['*']`, a
-hand-written CSRF replacement in `hooks.server.ts` — is needed here.
+**Resend posts JSON and is never evaluated at all.** §1 is about form encoding, not about webhooks
+as a category, and none of its machinery is needed here.
 
-The corollary is the thing to keep in mind: because the CSRF check never fires, it is also not
-protecting this route. Nothing does, except what the handler itself checks.
+Confirmed against the built worker, where `__SVELTEKIT_DEV__` is false and production behaviour
+reproduces — same route, same missing `Origin`:
 
-### Why the URL rather than the signature
+| `content-type` | Result |
+| --- | --- |
+| `application/json` | 200 |
+| `application/x-www-form-urlencoded` | 403 Cross-site POST form submissions are forbidden |
 
-Verifying Svix means either a new runtime dependency or hand-rolled HMAC-SHA256 over
-`id.timestamp.body` with a base64 key, plus timestamp-window handling to make replay protection
-real. Weighed against what an attacker actually gains here, that was judged disproportionate: the
-handler **only ever correlates ids it issued itself**. It looks a `providerId` up in the ledger and,
-finding a row, writes a timestamp or a status. It creates nothing, authorizes nothing, and trusts no
-other field in the payload. Forging an event requires guessing both a 32-byte URL secret and a
-Resend UUID, and the prize is a false delivery or click timestamp.
+The corollary is what forces the rest of this entry: because the CSRF check never fires, it is also
+not protecting this route. Nothing is, except what the handler checks itself.
 
-Unmatched ids answer 200 without writing or logging. That is the *common* case, not an error:
-operational mail is deliberately outside the ledger (§6), so every invite and sign-in code Resend
-reports on will miss. A non-200 would make Svix retry it for hours, and logging it would flood.
+### Why a signature and not a key in a header
+
+Because we do not make this request. Sending mail is *our* call to Resend, so `RESEND_API_KEY` goes
+in a header we compose. A webhook is Resend calling *us*: we are the server, and the only thing we
+configure in advance is the URL. Resend's webhook API accepts exactly `endpoint` and `events` —
+there is no field for custom headers, so `Authorization: Bearer …` is not available at any price.
+(Svix supports per-endpoint headers at its own API level; Resend does not expose that.)
+
+That leaves recognising the caller after the fact, which is what the signature is for.
+
+An earlier version of this endpoint instead put an unguessable secret in the URL path
+(`/api/resend/<secret>`). It worked, but a credential in a URL is a bad shape: it lives in Resend's
+dashboard config, leaks through any log that records full paths, cannot be rotated without editing
+it in two places, and offers no replay protection at all. The signature costs about twenty-five
+lines and removes every one of those problems.
+
+### How it works, and the parts that are easy to get wrong
+
+Resend sends `svix-id`, `svix-timestamp` and `svix-signature`. We HMAC-SHA256 over
+`${svix-id}.${svix-timestamp}.${raw body}` with the base64-decoded portion of the `whsec_` secret,
+and compare against the header.
+
+Three details are load-bearing:
+
+- **The body must be the raw text.** The signature covers exact bytes, so reading the request as
+  JSON and re-serialising it changes them and the check fails for entirely the wrong reason. The
+  handler reads `await request.text()` and parses afterwards.
+- **The timestamp window is the replay protection.** A signature alone stays valid forever; without
+  a window, a captured request could be posted back at any point. Five minutes, matching Svix's own
+  libraries.
+- **`svix-signature` can carry several signatures**, space-delimited and each prefixed `v1,`. More
+  than one appears while a signing secret is being rotated, and any match is valid. Handling only
+  the first would break silently, but only during a rotation.
 
 ### What it costs
 
-The URL **is** the password. It sits in Resend's dashboard config, it would leak through any proxy
-or access log that records full paths, and rotating it means editing it in two places. There is no
-replay protection: the same event can be posted repeatedly, which is survivable only because every
-write is idempotent — `deliveredAt` and `clickedAt` are guarded on `isNull`, and a bounce rewrite is
-a no-op.
+The signing secret is shown once, when the webhook endpoint is created in Resend's dashboard, and
+must be set as a Worker secret by hand. Losing it means creating a new endpoint.
 
-We also cannot prove a caller is Resend. Delivery and click figures are therefore *assertions from
-an unauthenticated source*, and any dashboard built on them should be read with that in mind.
+Verification also means a wrongly-configured secret produces total silence rather than obvious
+breakage: every event 401s, nothing is recorded, and the ledger simply never gains a `deliveredAt`.
+That failure looks exactly like "no webhook configured".
+
+Unmatched `email_id`s still answer 200 without writing or logging — that is the *common* case, not
+an error, because operational mail is deliberately outside the ledger (§6), so every invite and
+sign-in code Resend reports on will miss. A non-200 would make Svix retry it for hours.
 
 ### What would change the answer
 
-A webhook that moves money, changes consent, or creates records rather than annotating existing
-ones — then the signature stops being optional. Also volume: at a scale where forged clicks could
-meaningfully distort what a restaurant is billed or shown, verify properly.
+Little. If Resend ever supports custom headers, a bearer key would be simpler and equally sound, but
+there is no reason to migrate. If the payload ever drives something consequential — money, consent,
+record creation rather than annotation — the timestamp window should tighten and the handler should
+start treating unknown ids as suspicious rather than routine.
