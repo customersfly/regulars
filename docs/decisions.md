@@ -675,3 +675,77 @@ perpetually due), and it is the one number not to raise without saying why.
 
 Google exposing review counts in a cheaper tier, or a client wanting genuinely live figures badly
 enough to pay per view. Neither is close.
+
+---
+
+## 10. Staff passwords are set through Better Auth's internals, not its admin plugin
+
+**Decided:** July 2026, when owners gained the ability to rotate their own staff password.
+
+`issueStaffCredential` in `src/lib/server/staff.ts` creates and rotates the shared staff login by
+calling `auth.$context.internalAdapter` directly — `updatePassword`, `createAccount`,
+`deleteUserSessions` — rather than `auth.api.setUserPassword` and `auth.api.revokeUserSessions`.
+**Authorization becomes the caller's responsibility**, and both call sites establish it before
+calling: `/admin` through the admin guard, `/dashboard` by taking the restaurant from the
+signed-in owner's session and never from the request body.
+
+### What forces this
+
+Spec §3 says owners rotate their own staff password. The admin plugin cannot express that, and
+the two ways of trying are both wrong.
+
+**Omitting the request headers does not work.** `setUserPassword` and `revokeUserSessions` are
+both declared `use: [adminMiddleware]`, and that middleware is:
+
+```js
+const adminMiddleware = createAuthMiddleware(async (ctx) => {
+  const session = await getAuthoritativeSessionFromCtx(ctx);
+  if (!session) throw APIError.fromStatus("UNAUTHORIZED");
+  return { session };
+});
+```
+
+No headers means no session means 401. Note this is *not* the case the owner-invite comment
+warns about: `createUser` carries no such middleware and does its own
+`if (!session && (ctx.request || ctx.headers)) throw`, which genuinely does skip every check when
+called with no headers at all. That warning is specific to `createUser` and still stands.
+
+**Granting `owner` a narrow permission is far worse.** Better Auth's permission check is:
+
+```js
+const roles = (input.role || input.options?.defaultRole || "user").split(",");
+for (const role of roles) if ((acRoles[role]?.authorize(input.permissions))?.success) return true;
+```
+
+It reads the **caller's** role and never looks at the user being targeted, and these endpoints are
+mounted publicly at `/api/auth/admin/*`. So `owner: defaultAc.newRole({ user: ['set-password'] })`
+would let any signed-in owner POST `/api/auth/admin/set-user-password` with a CustomersFly
+**admin's** user id and put a password on an account that deliberately has none — a full takeover
+of the account that provisions every restaurant. `ROLES` must stay as it is.
+
+### What we do instead
+
+The same internal calls the plugin's own handler makes once its permission check has passed, with
+our own authorization in front. Ours is in one respect stricter than the plugin's: it is scoped to
+a specific restaurant, which the plugin has no concept of.
+
+The restaurant id on the owner path comes from `locals.user.restaurantId` and never from the
+form — there is nothing in the request for a crafted post to point at another restaurant. That is
+the whole security argument on that route, so it is a single function, `requireOwnerRestaurant`,
+used by both the loader and the action.
+
+### What it costs
+
+`internalAdapter` is semi-internal API. A Better Auth major could rename these methods. The
+mitigation is that it is a **typed** interface, so a signature change fails `npm run check` rather
+than breaking quietly at runtime, and all of it is confined to one function.
+
+There is also now one behaviour worth knowing: rotation deletes every session for the staff user,
+so every device signed in with the old password is signed out. That is the point — a rotation
+prompted by staff turnover that left the departing person signed in would achieve nothing — but it
+means an owner rotating the password mid-service signs out the tablet at the till.
+
+### What would change the answer
+
+Better Auth growing per-resource authorization, or the staff credential becoming per-person
+accounts rather than one shared login, at which point none of this shape survives anyway.
