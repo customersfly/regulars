@@ -534,7 +534,7 @@
             }
           ],
           "isUnique": true,
-          "where": "campaign_id is not null",
+          "where": "campaign_id is not null and kind = 'campaign'",
           "concurrently": false,
           "method": "btree",
           "with": {}
