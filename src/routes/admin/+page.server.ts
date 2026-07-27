@@ -3,10 +3,9 @@ import { asc, eq, isNotNull } from 'drizzle-orm';
 import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { restaurant, user } from '$lib/server/db/schema';
-import { generateStaffPassword } from '$lib/server/codes';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
-import { staffEmailFor } from '$lib/server/staff';
+import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -125,43 +124,16 @@ export const actions: Actions = {
     const row = await findRestaurant(restaurantId);
     if (!row) return fail(404, { message: 'That restaurant no longer exists.' });
 
-    const email = staffEmailFor(row.slug);
-    const password = generateStaffPassword();
-
-    const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
-
+    // Authorization for this is the /admin guard, which the hook and this
+    // route's layout both enforce. The owner dashboard calls the same helper
+    // after establishing it a different way — see issueStaffCredential.
     try {
-      if (existing) {
-        await auth.api.setUserPassword({
-          body: { userId: existing.id, newPassword: password },
-          headers: event.request.headers
-        });
-        // setUserPassword leaves existing sessions alive, so a rotation
-        // prompted by staff turnover would otherwise change nothing for the
-        // person we're rotating it away from.
-        await auth.api.revokeUserSessions({
-          body: { userId: existing.id },
-          headers: event.request.headers
-        });
-      } else {
-        await auth.api.createUser({
-          body: {
-            email,
-            name: `${row.name} staff`,
-            password,
-            role: 'staff',
-            data: { restaurantId }
-          },
-          headers: event.request.headers
-        });
-      }
+      // Shown once and never stored in readable form — Better Auth keeps only
+      // the hash, so a lost password is re-rotated rather than looked up.
+      return { credential: true as const, ...(await issueStaffCredential(row)) };
     } catch (e) {
       console.error(`admin: staff credential failed: ${e instanceof Error ? e.message : e}`);
       return fail(500, { message: "Couldn't set the staff password. Please try again." });
     }
-
-    // Shown once and never stored in readable form — Better Auth keeps only the
-    // hash, so a lost password is re-rotated rather than looked up.
-    return { credential: true as const, rotated: !!existing, email, password };
   }
 };

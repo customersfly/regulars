@@ -43,16 +43,25 @@
           Redeem an offer
           <ArrowRightIcon />
         </Button>
-      {:else}
+        <!-- The same condition landingPath uses to send someone to /dashboard.
+             Offering the button under any looser one links into a 403. -->
+      {:else if data.user.role === 'owner' && data.restaurant}
+        <Button href="/dashboard" size="lg" class="rounded-full">
+          See your results
+          <ArrowRightIcon />
+        </Button>
         <p class="text-sm text-muted-foreground">
-          Your results dashboard is on its way. In the meantime, your VIP signup page is live at
-          {#if data.restaurant}
-            <a href="/{data.restaurant.slug}/vip" class="font-medium underline underline-offset-2">
-              /{data.restaurant.slug}/vip
-            </a>.
-          {:else}
-            your restaurant's signup link.
-          {/if}
+          Your VIP signup page is live at
+          <a href="/{data.restaurant.slug}/vip" class="font-medium underline underline-offset-2">
+            /{data.restaurant.slug}/vip
+          </a>.
+        </p>
+      {:else}
+        <!-- An owner whose restaurant isn't linked yet. /dashboard would 403,
+             so say what's happening instead of offering a button into it. -->
+        <p class="text-sm text-muted-foreground">
+          Your account isn't linked to a restaurant yet — CustomersFly is still setting yours up.
+          Your results dashboard appears here once it is.
         </p>
       {/if}
 

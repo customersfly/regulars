@@ -33,6 +33,18 @@ const handleGuards: Handle = async ({ event, resolve }) => {
 
   if (pathname === '/account' && !user) redirect(302, loginUrlFor(event.url));
 
+  // Prefix-matched like /admin, so a route added under /dashboard later
+  // inherits the role check instead of depending on its author to repeat it.
+  // *Which* restaurant an owner may look at is still decided in the page load,
+  // from their session — that part cannot be answered from the path alone.
+  if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
+    if (!user) redirect(302, loginUrlFor(event.url));
+    // Admins have their own area and no restaurant of their own. A 403 would be
+    // wrong for the one account that can legitimately see every restaurant.
+    if (isAdmin(user)) redirect(302, '/admin');
+    if (user.role !== 'owner') error(403, 'The results dashboard is for restaurant owners.');
+  }
+
   return resolve(event);
 };
 

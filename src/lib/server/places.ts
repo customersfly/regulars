@@ -1,16 +1,16 @@
 import { env } from '$env/dynamic/private';
 
 /**
- * Google Places (New). Today this fills in a restaurant's details while an
- * admin provisions it; because provisioning also stores the place ID, the same
- * key and the same `placeDetails` call are what will refresh Google review
- * counts instead of an admin typing them in (functional spec §6).
+ * Google Places (New). Two callers, deliberately separate: `placeDetails` fills
+ * in a restaurant while an admin provisions it, and `placeReviewStats` refreshes
+ * Google review counts on the schedule, reached through the place ID that
+ * provisioning stored (functional spec §6).
  *
  * The API key stays on the server — the browser talks to our own
  * /admin/api/places/* endpoints, which sit behind the admin guard.
  *
- * With no key configured, provisioning degrades to manual entry rather than
- * breaking. Anything reading review counts from Google would degrade with it.
+ * With no key configured, provisioning degrades to typing the details in by
+ * hand, and review counts simply stop refreshing. Neither breaks.
  */
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
@@ -56,7 +56,10 @@ async function callPlaces(url: string, fieldMask: string, body?: unknown): Promi
       'X-Goog-FieldMask': fieldMask,
       ...(body ? { 'Content-Type': 'application/json' } : {})
     },
-    body: body ? JSON.stringify(body) : undefined
+    body: body ? JSON.stringify(body) : undefined,
+    // A hung request here would stall whatever is waiting on it — for the
+    // scheduled refresh that is the rest of the cron run.
+    signal: AbortSignal.timeout(10_000)
   });
   if (!response.ok) {
     // Google puts the useful part in the body; the status alone rarely says
@@ -131,4 +134,26 @@ export async function placeDetails(placeId: string, sessionToken: string): Promi
     rating: data.rating ?? null,
     userRatingCount: data.userRatingCount ?? null
   };
+}
+
+/**
+ * Just the review figures for a place, for the scheduled refresh.
+ *
+ * Separate from `placeDetails` rather than a parameter on it, because that call
+ * is one half of an Autocomplete *billing session*: its `sessionToken` groups an
+ * admin's keystrokes and their final lookup into a single charge. A background
+ * refresh has no session and must not invent one.
+ *
+ * `rating` and `userRatingCount` are Enterprise-tier fields, so every call here
+ * is metered. This may only be reached from a scheduled, throttled caller —
+ * never from a page load, where each viewer would cost a request.
+ */
+export async function placeReviewStats(
+  placeId: string
+): Promise<{ rating: number | null; userRatingCount: number | null }> {
+  const data = (await callPlaces(
+    `${DETAILS_URL}/${encodeURIComponent(placeId)}`,
+    'id,rating,userRatingCount'
+  )) as { rating?: number; userRatingCount?: number };
+  return { rating: data.rating ?? null, userRatingCount: data.userRatingCount ?? null };
 }
