@@ -459,3 +459,62 @@ which the cost of getting it wrong stops being hypothetical.
 Nothing short of dropping campaigns as a product concept. If per-message-type stamp columns
 ever look tempting again, the question to ask is what the second channel and the second
 attempt look like — that is what these columns could not express.
+
+---
+
+## 7. The schedule is a separate Worker calling an HTTP endpoint
+
+**Decided:** July 2026, with the reminder and review-request sequence.
+
+The automated sequence needs a clock. Cloudflare Workers has one built in — a cron trigger
+invoking a `scheduled()` handler — and we do not use it on the app's own Worker. Instead a second,
+near-empty Worker (`customersfly-cron`) wakes hourly and POSTs to `/api/cron/messages`, which does
+all the work.
+
+### What forces this
+
+`@sveltejs/adapter-cloudflare` generates the Worker entry point, and its whole option surface is
+`config`, `fallback`, `routes` and `platformProxy`. None of them add an export. Worse, the adapter
+takes whatever wrangler's `main` points at and **deletes and rewrites it on every build**
+(`builder.rimraf(worker_dest)` immediately before copying its own template in), so the usual trick —
+point `main` at a hand-written entry that re-exports the SvelteKit worker and adds `scheduled` —
+does not survive a single `npm run build`.
+
+Writing that entry *outside* the adapter's path fails for a second, subtler reason.
+`$env/dynamic/private` is not process env: it is a module the SvelteKit runtime populates during
+`Server.init()`. `src/lib/server/db` reads `DATABASE_URL` from it **at import time** and throws when
+it is missing. Code reached from a hand-written entry rather than through the Kit server bundle
+would therefore fail on import, before any handler ran.
+
+### What we do instead
+
+An ordinary `+server.ts` route, authenticated by a plain API key in an `Authorization: Bearer`
+header, and a Worker whose entire body is one `fetch()`. The endpoint runs inside the normal
+SvelteKit request lifecycle, so env, database and bindings all work exactly as they do everywhere
+else in the app — which is the real prize, not the HTTP hop.
+
+A **service binding** between the two Workers was considered. It would keep the call off the public
+internet, but the route stays publicly reachable either way and so needs its own credential
+regardless; the binding would add configuration to both sides and remove nothing.
+
+The cron lives in `workers/cron/wrangler.jsonc` and deliberately **not** in the app's own config:
+`triggers` is one of wrangler's inheritable keys, so a cron declared at the top level would also
+attach itself to every PR preview Worker, pointing a live schedule at preview databases.
+
+### What it costs
+
+A second deployable, with its own deploy step and its own copy of the shared key. The app's
+`wrangler.jsonc` no longer tells the whole story of what runs — hence the note in AGENTS.md.
+
+Preview deployments get no cron at all. That is the right default, but it means the sequence cannot
+be exercised on a preview: end-to-end verification is local (`wrangler dev --test-scheduled`, or
+curling the endpoint directly) or production.
+
+And the schedule is now a network call that can fail on its own. A failed trigger is visible only in
+the cron Worker's logs, which is why it logs the endpoint's run summary rather than discarding it.
+
+### What would change the answer
+
+The adapter gaining a supported hook for extra Worker exports — at which point the endpoint can stay
+and the second Worker simply goes away, since the endpoint is the part that does the work. Or a move
+to Cloudflare Queues, which would want a different shape entirely.
