@@ -31,6 +31,17 @@ function redactEmail(to: string): string {
 }
 
 /**
+ * Whether a send can even be attempted. Mirrors `isSmsConfigured()`.
+ *
+ * Matters most to the scheduled sequence, which claims a send before making
+ * it: without checking this first, a deploy missing the key would claim every
+ * due offer in the system and mark them all failed, with no automatic way back.
+ */
+export function isEmailConfigured(): boolean {
+  return Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+}
+
+/**
  * Sends an email via Resend using the configured EMAIL_FROM sender. Accepts a
  * single recipient or a list (one API call, all in the To line — used for
  * internal alerts like lead notifications). Never throws — callers treat a
