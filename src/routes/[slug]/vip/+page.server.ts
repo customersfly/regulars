@@ -20,9 +20,9 @@ import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { offerExpiresAt } from '$lib/server/time';
+import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Max day per month with no year, so Feb allows 29 (mirrors the DB CHECK).
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -32,19 +32,6 @@ async function findRestaurant(slug: string): Promise<Restaurant | undefined> {
   // Self-heals on a fresh database
   if (slug === DEMO_SLUG) return ensureDemoRestaurant();
   return undefined;
-}
-
-// Returns the violated unique-constraint name for a Postgres 23505 error (''
-// when unknown), or null when the error is not a unique violation.
-function uniqueViolationConstraint(e: unknown): string | null {
-  for (const c of [e, (e as { cause?: unknown })?.cause]) {
-    const err = c as { code?: string; constraint?: string } | undefined;
-    if (err?.code === '23505') return err.constraint ?? '';
-    if (/duplicate key/i.test(String(c))) {
-      return String(c).match(/unique constraint "([^"]+)"/i)?.[1] ?? '';
-    }
-  }
-  return null;
 }
 
 // Sales-lead capture — stored separately from demo customer data and never
@@ -181,6 +168,7 @@ export const load: PageServerLoad = async ({ params }) => {
       name: found.name,
       slug: found.slug,
       offerDescription: found.offerDescription,
+      logoKey: found.logoKey,
       isDemo: found.isDemo
     }
   };
@@ -420,13 +408,19 @@ export const actions: Actions = {
       }
     }
 
+    // A paused restaurant records the signup, the consent and the offer as
+    // normal but sends nothing at all — that is what pausing is for, and the
+    // guest still reaches their offer on screen. Checked here rather than
+    // inside each sender so there is one place that decides.
+    const paused = rest.pausedAt !== null;
+
     // The real "inbox moment". A failed send on either channel is non-fatal:
     // the on-screen flow continues regardless, and email is the reliable one.
     // Both helpers are non-throwing, so they run together rather than in
     // series — the guest is waiting on this response. Email is skipped
     // entirely for an opt-out; no automated send reaches one.
     const [sent, smsSent] = await Promise.all([
-      cust!.emailOptedOutAt
+      paused || cust!.emailOptedOutAt
         ? Promise.resolve({ ok: false })
         : sendEmail(
             email,
@@ -438,17 +432,22 @@ export const actions: Actions = {
               offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
               expiresAt: activeOffer.expiresAt,
               timeZone: rest.timezone,
-              unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`
+              unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
+              contactEmail: rest.contactEmail ?? undefined
             })
           ),
-      sendWelcomeSms({
-        restaurant: rest,
-        customer: cust!,
-        offer: activeOffer,
-        isNewCustomer,
-        origin: event.url.origin,
-        clientAddress: event.getClientAddress()
-      })
+      paused
+        ? Promise.resolve({ ok: false, attempted: false } as Awaited<
+            ReturnType<typeof sendWelcomeSms>
+          >)
+        : sendWelcomeSms({
+            restaurant: rest,
+            customer: cust!,
+            offer: activeOffer,
+            isNewCustomer,
+            origin: event.url.origin,
+            clientAddress: event.getClientAddress()
+          })
     ]);
 
     // One write for whatever landed, rather than one per channel.

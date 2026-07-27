@@ -13,6 +13,10 @@ export interface EmailMessage {
   // the guest actually recognizes). Defaults to "CustomersFly" for internal
   // mail. The address always comes from EMAIL_FROM.
   fromName?: string;
+  // Where replies go. EMAIL_FROM is send-only, so without this a guest who
+  // replies to their welcome email reaches nobody; guest-facing mail sets it
+  // to the restaurant's contact address. Internal mail leaves it unset.
+  replyTo?: string;
 }
 
 let client: Resend | undefined;
@@ -53,6 +57,7 @@ export async function sendEmail(
       subject: message.subject,
       html: message.html,
       text: message.text,
+      replyTo: message.replyTo,
       // List-Unsubscribe only. Adding List-Unsubscribe-Post would make providers
       // POST the URL directly, and SvelteKit's CSRF check rejects form-encoded
       // POSTs with no Origin header before routing — so one-click would 403 in

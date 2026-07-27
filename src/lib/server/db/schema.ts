@@ -21,15 +21,32 @@ const ts = (name: string) => timestamp(name, { withTimezone: true });
 export const restaurant = pgTable('restaurant', {
   id: text('id').primaryKey().$defaultFn(uuid),
   name: text('name').notNull(),
-  // Reserved slugs (never valid for a restaurant): demo, offer, redeem, login, account
+  // Immutable once set — it is printed on the table QR codes. Reserved values
+  // live in RESERVED_SLUGS (src/lib/server/validation.ts), the single list.
   slug: text('slug').notNull().unique(),
   codePrefix: text('code_prefix').notNull(),
   offerDescription: text('offer_description').notNull(),
   offerExpiryDays: integer('offer_expiry_days').notNull().default(30),
   avgCheckCents: integer('avg_check_cents').notNull().default(0),
   // IANA timezone; offers expire at end of day here and every offer date is
-  // rendered in it (Phase 2 admin sets this per restaurant).
+  // rendered in it.
   timezone: text('timezone').notNull().default('UTC'),
+  // R2 object key for the uploaded logo, served from /logos/<key>. Null falls
+  // back to a generic icon on the guest-facing pages.
+  logoKey: text('logo_key'),
+  // Where review requests send the guest. Built from googlePlaceId at
+  // provisioning time, but editable — a restaurant may prefer its own link.
+  googleReviewUrl: text('google_review_url'),
+  // Reply-To on guest-facing email, so a guest who replies reaches the
+  // restaurant rather than the send-only sending address.
+  contactEmail: text('contact_email'),
+  // Google Places (New) place ID, captured when the admin picks the restaurant
+  // from search. Kept so review counts can later be refreshed from the Places
+  // API instead of typed in by hand.
+  googlePlaceId: text('google_place_id'),
+  // When set, every automated send for this restaurant is suppressed — the
+  // signup page stays live and keeps recording customers, offers and consent.
+  pausedAt: ts('paused_at'),
   // Every reporting/export/metrics query must exclude isDemo restaurants
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: ts('created_at').defaultNow().notNull()

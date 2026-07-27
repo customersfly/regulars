@@ -7,8 +7,7 @@ import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { landingPath, safeRedirect } from '$lib/server/redirect';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { EMAIL_RE } from '$lib/server/validation';
 
 // One message for every way a code can be wrong — expired, mistyped, already
 // used, or for an email with no account. Distinguishing them would turn the
