@@ -1,6 +1,7 @@
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, rateLimit, restaurant } from './db/schema';
+import { ensureWelcomeCampaign } from './offers';
 
 export const DEMO_SLUG = 'trattoria-sole';
 
@@ -23,7 +24,6 @@ const DEMO_RESTAURANT = {
   slug: DEMO_SLUG,
   // Matches the landing-page vignette: Trattoria Sole, SOL-XXXXXX, free tiramisù
   codePrefix: 'SOL',
-  offerDescription: 'A free tiramisù on your next visit',
   offerExpiryDays: DEMO_OFFER_DAYS,
   avgCheckCents: 6200,
   // Fictional restaurant; Eastern is a plausible US default.
@@ -37,14 +37,24 @@ const DEMO_RESTAURANT = {
   isDemo: true
 };
 
+// The demo's welcome offer. Lives on a template reached through the demo's
+// welcome campaign, like every other restaurant's — and on both channels,
+// because the demo really does text the offer it emails.
+const DEMO_WELCOME = {
+  description: 'A free tiramisù on your next visit',
+  expiryDays: DEMO_OFFER_DAYS,
+  channels: 'both'
+};
+
 export type Restaurant = typeof restaurant.$inferSelect;
 
 let ensured: Promise<Restaurant> | undefined;
 
 /**
- * Idempotently upserts the demo restaurant (config lives in code; edits
- * propagate on deploy) and caches the row per worker isolate. Self-heals on
- * a fresh database — no seed script needed.
+ * Idempotently upserts the demo restaurant and the welcome campaign that
+ * issues its offers (config lives in code; edits propagate on deploy), and
+ * caches the row per worker isolate. Self-heals on a fresh database — which is
+ * what makes an empty preview branch work with no seed step.
  */
 export function ensureDemoRestaurant(): Promise<Restaurant> {
   ensured ??= db
@@ -52,7 +62,13 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
     .values(DEMO_RESTAURANT)
     .onConflictDoUpdate({ target: restaurant.slug, set: DEMO_RESTAURANT })
     .returning()
-    .then((rows) => rows[0])
+    .then(async (rows) => {
+      const row = rows[0];
+      // Chained inside the memoized promise so a caller that awaits the demo
+      // restaurant is guaranteed it can already issue offers.
+      await ensureWelcomeCampaign(row.id, DEMO_WELCOME);
+      return row;
+    })
     .catch((e) => {
       ensured = undefined;
       throw e;

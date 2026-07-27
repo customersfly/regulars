@@ -69,17 +69,20 @@ A subsequent send to that number fails at *create* time with error **21610**, wh
 synchronously and cache as `customer.smsOptedOutAt`. Compliance does not depend on the
 webhook.
 
-**Delivery is inspectable, not automated.** `offer.welcomeSmsSid` stores the Twilio message
-SID so any send can be looked up in the Twilio console. `offer.welcomeSmsError` records
-create-time failures.
+**Delivery is inspectable, not automated.** Every send attempt writes a `message` row.
+`message.providerId` stores the Twilio message SID so any send can be looked up in the
+Twilio console, and `message.error` records create-time failures. A 21610 is the one
+exception: it writes no row at all, because it is an opt-out signal cached to
+`customer.smsOptedOutAt`, and parking it in a ledger the admin retries failed sends from
+would be a compliance bug rather than a bookkeeping one.
 
 ### What it costs
 
 **Twilio accepting a message is not delivery.** Carrier filtering (30007) and unverified
 toll-free sender rejection (30032) are `3xxxx` *delivery* errors that arrive **after** the
-API call returns. They never reach us. So `welcomeSmsSentAt` can be stamped and
-`welcomeSmsError` left empty for a message a carrier silently dropped — which is exactly the
-state to expect while a toll-free number is still pending verification.
+API call returns. They never reach us. So a `message` row can read `status = 'sent'` with an
+empty `error` for a message a carrier silently dropped — which is exactly the state to
+expect while a toll-free number is still pending verification.
 
 We also receive no inbound replies other than the STOP handling above. A guest texting back
 a question reaches nobody.
@@ -320,3 +323,116 @@ the first admin can be inserted. Someone who deletes the last admin row locks th
 Self-serve restaurant signup (explicitly not the model — functional spec §7), or enough
 administrators that provisioning by hand stops being a once-ever action. At that point the answer
 is an invite flow owned by existing admins, still writing to the database — not configuration.
+
+---
+
+## 6. Every offer belongs to a campaign, and every send is a row in one ledger
+
+The welcome offer is not a special case in the schema. Each restaurant permanently owns a
+system campaign of `type = 'welcome'`, and `offer.campaignId` is **NOT NULL** — there is no
+such thing as an offer with no origin. Separately, every message sent to a **guest**, on either
+channel, is a row in `message`; the offer table carries no delivery columns at all.
+
+### What forced it
+
+The shape this replaced had `restaurant.offerDescription` as the one offer a restaurant could
+ever have, four delivery columns on `offer` (`welcomeSentAt`, `welcomeSmsSentAt`,
+`welcomeSmsSid`, `welcomeSmsError`), and no record of a failed send anywhere. Three problems
+compounded:
+
+1. **Delivery facts on the offer only fit the welcome offer.** A reminder, a review request
+   and a broadcast are all sends about an offer, and each would have wanted its own pair of
+   stamp columns. That is a column per message type per channel, forever.
+2. **Email had a history and SMS did not.** The stamps recorded that a text was attempted but
+   nothing about a second attempt, and an email failure vanished entirely. The two channels
+   are the same product promise to a restaurant; recording them differently made "did this
+   guest hear from us?" answerable only for email.
+3. **A one-offer-per-restaurant column cannot grow into a campaign.** Broadcasts, birthday
+   offers and win-backs all issue offers. Bolting `campaignId` on as *nullable* would have
+   meant every future query carrying "…or it's the welcome one" in its WHERE clause.
+
+Making welcome a campaign like any other means broadcast machinery is exercised by the flow
+that runs on every signup, rather than by a feature that ships later and is tested less.
+
+### What it costs
+
+A restaurant is only usable once its welcome campaign exists, so creation is a two-step write
+with no transaction available (neon-http has no interactive transactions). `ensureWelcomeCampaign`
+is therefore an idempotent upsert used by both the admin form and the demo self-heal, and the
+admin create action compensates — deleting the restaurant row and its uploaded logo — if the
+campaign write fails. A restaurant that cannot issue its welcome offer would 500 every guest
+who reached its signup page, which is worse than no restaurant.
+
+The ledger also holds guest PII (the recipient address). `message.customerId` is therefore
+**NOT NULL and CASCADE**, so the demo purge erases a guest's messages along with the guest by
+construction rather than by remembering to — and because there are no customer-less rows, that
+covers the table exhaustively.
+
+### Operational mail stays out of it
+
+Owner invites, sign-in codes and lead alerts are **not** recorded. They were, briefly, and the
+argument for removing them is that they are a different kind of thing: one-off actions whose
+outcome the person triggering them reads on screen as it happens, rather than automated sends
+a restaurant needs an audit trail for. Resend's own log is the better place to look afterwards.
+
+Keeping them out is what lets `restaurantId`, `customerId` and `campaignId` all be NOT NULL,
+which is worth more than the rows were: the table means exactly one thing, and no guest-facing
+query has to remember to exclude rows with no guest. The cost is that "was this owner ever
+successfully invited?" is answered in Resend rather than here, bounded by their retention and
+by staying on Resend.
+
+### `kind` is the stage, not the campaign type
+
+`campaign.type` says why an offer exists — welcome, birthday, win-back, broadcast.
+`message.kind` says which message in that campaign's sequence a row is:
+`'initial' | 'reminder' | 'review-request'`.
+
+They are genuinely different axes, and the temptation is to collapse them. A welcome campaign
+sends all three of those about a single offer, so every one of those rows shares a `campaignId`,
+an `offerId` and a `campaign.type` — `kind` is the only thing that separates them, and the
+cron's "has the reminder gone out yet?" lookup (`message_offer_kind_idx`) is exactly that
+question. Collapse them and the reminder either never sends or sends on every run.
+
+The value is `'initial'` rather than `'welcome'` because the first send of a birthday or
+broadcast campaign is not a welcome. For the same reason there is no `'broadcast'` kind: a
+blast's first message is an `'initial'` one like any other, and `campaign.type` already
+records that it was a blast.
+
+### The ledger has no uniqueness constraint, and the fan-out will need one
+
+`message` deliberately carries no unique index. Every send is an event: a guest who
+re-submits the signup form really was emailed twice, and both rows are the truth.
+
+A **batch fan-out** is the one thing that will need deduplication, because it has to be
+resumable — if a broadcast dies at recipient 4,000 of 10,000, the retry must not mail the
+first 4,000 again. Nothing fans out yet, so the constraint is left to whoever builds it. This
+section exists because two plausible-looking versions of it were written first, and both were
+wrong in ways much cheaper to read about than to rediscover.
+
+1. Keyed on `campaign_id is not null`. Since every offer now belongs to a campaign, this also
+   caught welcome messages: a guest re-submitting the signup form collided with their own
+   first welcome email, and the row was silently dropped.
+2. Keyed on the campaign, restricted to a `kind` value. That fixed the collision but tied
+   deduplication to the campaign rather than to the send — and a perpetual automation reuses
+   one campaign row forever. A birthday campaign's 2027 run would collide with its own 2026
+   row and the guest would simply stop receiving birthday offers. No duplicate, no error,
+   just silence discovered a year later.
+
+The second failure is the one to hold onto, because it argues against the obvious repair.
+Widening the predicate to admit a new `kind` reintroduces the first failure for that kind;
+keying on the campaign reintroduces the second. **The unit of deduplication is one execution
+of a fan-out, not the campaign** — only naming the run separates "this run already reached
+Alice" from "Alice has been reached before". A one-shot broadcast can use any constant for
+that name; a perpetual automation needs the run's date.
+
+Whatever names the run, the guarantee is only as strong as the discipline to set it. The
+airtight alternative is a dedicated claim table, where inserting the row *is* the claim and
+cannot be skipped. That was weighed against keeping a single ledger and the ledger won, but
+the choice is worth re-opening when the fan-out is actually built — that is the point at
+which the cost of getting it wrong stops being hypothetical.
+
+### What would change the answer
+
+Nothing short of dropping campaigns as a product concept. If per-message-type stamp columns
+ever look tempting again, the question to ask is what the second channel and the second
+attempt look like — that is what these columns could not express.
