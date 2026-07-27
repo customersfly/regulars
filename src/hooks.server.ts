@@ -42,7 +42,7 @@ const handleGuards: Handle = async ({ event, resolve }) => {
     // Admins have their own area and no restaurant of their own. A 403 would be
     // wrong for the one account that can legitimately see every restaurant.
     if (isAdmin(user)) redirect(302, '/admin');
-    if (user.role !== 'owner') error(403, 'The results dashboard is for restaurant owners.');
+    if (user.role !== 'owner') error(403, 'This area is for restaurant owners.');
   }
 
   return resolve(event);
