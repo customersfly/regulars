@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { message } from '$lib/server/db/schema';
-import { secretMatches } from '$lib/server/secrets';
+import { svixHeaders, verifySvixSignature } from '$lib/server/svix';
 import type { RequestHandler } from './$types';
 
 /**
@@ -11,8 +11,9 @@ import type { RequestHandler } from './$types';
  *
  * Unlike Twilio's callbacks (decisions.md §1), this needs no CSRF workaround:
  * SvelteKit's pre-routing check only guards form content types and Resend posts
- * JSON. The other side of that coin is that nothing guards it either, which is
- * what the secret in the path is for — see decisions.md §8.
+ * JSON. The other side of that coin is that nothing guards it either — hence
+ * the signature check, which is the only thing standing between this endpoint
+ * and the open internet (decisions.md §8).
  */
 
 /** What we read out of a payload. Everything else in it is ignored. */
@@ -37,16 +38,26 @@ function eventTime(...candidates: (string | undefined)[]): Date {
   return new Date();
 }
 
-export const POST: RequestHandler = async ({ params, request }) => {
-  // 404 rather than 401, and the same for an unconfigured deploy: a wrong
-  // guess should not confirm that the route is even here.
-  if (!secretMatches(params.secret, env.RESEND_WEBHOOK_SECRET)) {
-    error(404, 'Not found.');
+export const POST: RequestHandler = async ({ request }) => {
+  // Read the body as text, not JSON: the signature covers the exact bytes, and
+  // parsing then re-serialising would change them.
+  const body = await request.text();
+
+  const verified = await verifySvixSignature({
+    secret: env.RESEND_WEBHOOK_SECRET,
+    headers: svixHeaders(request),
+    body
+  });
+  if (!verified) {
+    // Deliberately unspecific, and deliberately not logged: an endpoint on the
+    // open internet gets background noise, and neither the caller nor our logs
+    // benefit from a running commentary on it.
+    error(401, 'Not authorized.');
   }
 
   let event: ResendEvent;
   try {
-    event = (await request.json()) as ResendEvent;
+    event = JSON.parse(body) as ResendEvent;
   } catch {
     error(400, 'Malformed payload.');
   }
