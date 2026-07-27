@@ -18,8 +18,8 @@ import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
+import { findWelcomeCampaign, offerExpiry, recordMessage } from '$lib/server/offers';
 import { consumeRateLimit } from '$lib/server/rate-limit';
-import { offerExpiresAt } from '$lib/server/time';
 import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -95,7 +95,13 @@ async function sendWelcomeSms(args: {
   isNewCustomer: boolean;
   origin: string;
   clientAddress: string;
-}): Promise<{ ok: boolean; attempted: boolean; sid?: string; error?: string }> {
+}): Promise<{
+  ok: boolean;
+  attempted: boolean;
+  sid?: string;
+  error?: string;
+  optedOut?: boolean;
+}> {
   const { restaurant: rest, customer: cust, offer: off, isNewCustomer, origin, clientAddress } =
     args;
   try {
@@ -141,7 +147,8 @@ async function sendWelcomeSms(args: {
     // Twilio was never called — nothing failed, so nothing to record.
     if (result.skipped) return { ok: false, attempted: false };
 
-    if (result.code === SMS_ERROR_OPTED_OUT) {
+    const optedOut = result.code === SMS_ERROR_OPTED_OUT;
+    if (optedOut) {
       // Guarded on isNull so a concurrent send can't clobber the first stamp,
       // matching how /unsubscribe records an email opt-out.
       await db
@@ -152,6 +159,9 @@ async function sendWelcomeSms(args: {
     return {
       ok: false,
       attempted: true,
+      // Reported separately from the error text so callers can tell "this guest
+      // has opted out" from "this send failed" without parsing a message.
+      optedOut,
       error: (result.code ? `${result.code}: ${result.error}` : result.error).slice(0, 200)
     };
   } catch (e) {
@@ -160,14 +170,30 @@ async function sendWelcomeSms(args: {
   }
 }
 
+/**
+ * The welcome campaign and its text. Every restaurant has one — the migration
+ * backfilled existing restaurants, provisioning creates it, and the demo
+ * self-heals — so its absence means the data is broken, not that this is a
+ * case to handle gracefully.
+ */
+async function requireWelcome(restaurantId: string, slug: string) {
+  const welcome = await findWelcomeCampaign(restaurantId);
+  if (!welcome) {
+    console.error(`vip: restaurant ${slug} (${restaurantId}) has no welcome campaign`);
+    error(500, 'This signup page is not fully set up yet.');
+  }
+  return welcome;
+}
+
 export const load: PageServerLoad = async ({ params }) => {
   const found = await findRestaurant(params.slug);
   if (!found) error(404, 'Restaurant not found');
+  const welcome = await requireWelcome(found.id, found.slug);
   return {
     restaurant: {
       name: found.name,
       slug: found.slug,
-      offerDescription: found.offerDescription,
+      offerDescription: welcome.description,
       logoKey: found.logoKey,
       isDemo: found.isDemo
     }
@@ -236,6 +262,8 @@ export const actions: Actions = {
 
     if (rest.isDemo) await purgeDemoData();
 
+    const welcome = await requireWelcome(rest.id, rest.slug);
+
     const [existing] = await db
       .select()
       .from(customer)
@@ -244,10 +272,13 @@ export const actions: Actions = {
 
     let latestOffer;
     if (existing) {
+      // Scoped to the welcome campaign: a broadcast or birthday offer the guest
+      // is holding is a different offer, and must not stand in for — or be
+      // re-sent as — their welcome one.
       [latestOffer] = await db
         .select()
         .from(offer)
-        .where(eq(offer.customerId, existing.id))
+        .where(and(eq(offer.customerId, existing.id), eq(offer.campaignId, welcome.campaignId)))
         .orderBy(desc(offer.issuedAt))
         .limit(1);
     }
@@ -374,16 +405,19 @@ export const actions: Actions = {
             token: generateOfferToken(),
             restaurantId: rest.id,
             customerId: cust!.id,
+            campaignId: welcome.campaignId,
             code: generateOfferCode(rest.codePrefix),
-            description: rest.offerDescription,
+            description: welcome.description,
             // End of day in the restaurant's zone, so the displayed date is
             // honest and the email and offer page agree.
-            expiresAt: offerExpiresAt(new Date(), rest.offerExpiryDays, rest.timezone)
+            expiresAt: offerExpiry(welcome.expiryDays, rest)
           })
           .returning();
       } catch (e) {
         const constraint = uniqueViolationConstraint(e);
         if (constraint === null) throw e;
+        // Matched by name, which is why offer_customer_active_uq keeps that
+        // name across schema changes (see the index comment in db/schema.ts).
         if (constraint.includes('offer_customer_active')) {
           // A concurrent request already issued this customer's one live
           // offer — adopt it rather than creating a duplicate.
@@ -393,6 +427,7 @@ export const actions: Actions = {
             .where(
               and(
                 eq(offer.customerId, cust!.id),
+                eq(offer.campaignId, welcome.campaignId),
                 isNull(offer.redeemedAt),
                 gt(offer.expiresAt, new Date())
               )
@@ -421,7 +456,7 @@ export const actions: Actions = {
     // entirely for an opt-out; no automated send reaches one.
     const [sent, smsSent] = await Promise.all([
       paused || cust!.emailOptedOutAt
-        ? Promise.resolve({ ok: false })
+        ? Promise.resolve<Awaited<ReturnType<typeof sendEmail>>>({ ok: false })
         : sendEmail(
             email,
             welcomeOfferEmail({
@@ -450,17 +485,41 @@ export const actions: Actions = {
           })
     ]);
 
-    // One write for whatever landed, rather than one per channel.
-    const stamps: Partial<typeof offer.$inferInsert> = {};
-    if (sent.ok && !activeOffer.welcomeSentAt) stamps.welcomeSentAt = new Date();
-    if (smsSent.ok && !activeOffer.welcomeSmsSentAt) {
-      stamps.welcomeSmsSentAt = new Date();
-      stamps.welcomeSmsSid = smsSent.sid;
+    // Record what was actually attempted. A re-send is a new row, not an edit
+    // of the first one — "we emailed this offer twice" is the history.
+    const ledger = { restaurantId: rest.id, customerId: cust!.id, offerId: activeOffer.id, campaignId: welcome.campaignId } as const;
+    const records: Promise<void>[] = [];
+    if (!paused && !cust!.emailOptedOutAt) {
+      records.push(
+        recordMessage({
+          ...ledger,
+          channel: 'email',
+          kind: 'welcome',
+          recipient: email,
+          status: sent.ok ? 'sent' : 'failed',
+          providerId: sent.ok ? (sent.id ?? null) : null,
+          error: sent.ok ? null : (sent.error ?? null)
+        })
+      );
     }
-    if (smsSent.attempted && !smsSent.ok) stamps.welcomeSmsError = smsSent.error;
-    if (Object.keys(stamps).length > 0) {
-      await db.update(offer).set(stamps).where(eq(offer.id, activeOffer.id));
+    // Only a real attempt is worth a row. A 21610 is Twilio telling us the
+    // guest replied STOP — an opt-out already cached on the customer, not a
+    // delivery failure, and putting it in a retryable ledger would be a
+    // compliance bug rather than a bookkeeping one.
+    if (smsSent.attempted && !smsSent.optedOut) {
+      records.push(
+        recordMessage({
+          ...ledger,
+          channel: 'sms',
+          kind: 'welcome',
+          recipient: cust!.phone,
+          status: smsSent.ok ? 'sent' : 'failed',
+          providerId: smsSent.sid ?? null,
+          error: smsSent.ok ? null : (smsSent.error ?? null)
+        })
+      );
     }
+    await Promise.all(records);
 
     if (rest.isDemo && lead) await captureDemoLead(firstName, email);
 

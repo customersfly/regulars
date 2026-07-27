@@ -7,7 +7,7 @@ import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
 import { segments } from '$lib/server/sms/templates/layout';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
-import { offerExpiresAt } from '$lib/server/time';
+import { findWelcomeCampaign, offerExpiry } from '$lib/server/offers';
 import type { PageServerLoad } from './$types';
 
 // Every preview below is rendered by the exact same template function the real
@@ -29,15 +29,17 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     visitor = row;
   }
 
+  // Without a visitor offer, preview the text the welcome campaign would send.
+  const welcome = await findWelcomeCampaign(rest.id);
+
   const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.customer.unsubscribeToken ?? 'sample'}`;
   const offerData = {
     restaurantName: rest.name,
     firstName: visitor?.customer.firstName ?? 'Sofia',
-    offerDescription: visitor?.offer.description ?? rest.offerDescription,
+    offerDescription: visitor?.offer.description ?? welcome?.description ?? '',
     code: visitor?.offer.code ?? 'SOL-7X42P9',
     offerUrl: visitor ? `${url.origin}/offer/${visitor.offer.token}` : `${url.origin}/demo`,
-    expiresAt:
-      visitor?.offer.expiresAt ?? offerExpiresAt(new Date(), rest.offerExpiryDays, rest.timezone),
+    expiresAt: visitor?.offer.expiresAt ?? offerExpiry(welcome?.expiryDays ?? null, rest),
     timeZone: rest.timezone,
     unsubscribeUrl
   };
