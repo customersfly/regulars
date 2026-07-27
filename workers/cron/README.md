@@ -27,7 +27,7 @@ wrangler secret put CRON_SECRET --name customersfly
 
 ```sh
 # workers/cron/.dev.vars  (git-ignored)
-CRON_TARGET_URL="http://localhost:5199/api/cron/messages"
+CRON_TARGET_URL="http://localhost:5173/api/cron/messages"
 CRON_SECRET="…the value from your .env…"
 ```
 
@@ -43,7 +43,7 @@ To exercise the endpoint without the Worker at all, call it directly:
 ```sh
 curl -X POST -H "authorization: Bearer $CRON_SECRET" \
      -H 'content-type: application/json' -d '{}' \
-     http://localhost:5199/api/cron/messages
+     http://localhost:5173/api/cron/messages
 ```
 
 ## Deployment
