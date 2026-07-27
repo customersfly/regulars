@@ -3,6 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offer, restaurant, user } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
+import { ensureWelcomeCampaign, findWelcomeCampaign } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { qrSvg } from '$lib/server/qr';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
@@ -18,7 +19,7 @@ export const load: PageServerLoad = async (event) => {
   const row = await findRestaurant(event.params.id);
   if (!row) error(404, 'Restaurant not found');
 
-  const [members, [issued]] = await Promise.all([
+  const [members, [issued], welcome] = await Promise.all([
     db
       .select({ id: user.id, email: user.email, name: user.name, role: user.role })
       .from(user)
@@ -26,13 +27,16 @@ export const load: PageServerLoad = async (event) => {
       .orderBy(asc(user.email)),
     // The code prefix is baked into every code already issued, so changing it
     // afterwards would leave existing codes unexplainable.
-    db.select({ id: offer.id }).from(offer).where(eq(offer.restaurantId, row.id)).limit(1)
+    db.select({ id: offer.id }).from(offer).where(eq(offer.restaurantId, row.id)).limit(1),
+    findWelcomeCampaign(row.id)
   ]);
 
   const signupUrl = `${event.url.origin}/${row.slug}/vip`;
 
   return {
-    restaurant: row,
+    // The form edits the welcome text as though it were a restaurant field;
+    // it lives on the welcome campaign's template.
+    restaurant: { ...row, offerDescription: welcome?.description ?? '' },
     owners: members.filter((m) => m.role === 'owner'),
     staffEmail: staffEmailFor(row.slug),
     hasStaffCredential: members.some((m) => m.role === 'staff'),
@@ -81,17 +85,24 @@ export const actions: Actions = {
       }
     }
 
+    // The welcome text is stored on the welcome campaign's template.
+    const { offerDescription, ...restaurantColumns } = form.parsed;
+
     try {
       await db
         .update(restaurant)
         .set({
-          ...form.parsed,
+          ...restaurantColumns,
           // Neither is editable after creation; parse already resolves them,
           // but pin them here so a crafted post can't smuggle a change.
           slug: row.slug,
           ...(newLogo ? { logoKey: newLogo.key } : {})
         })
         .where(eq(restaurant.id, row.id));
+      // Upsert rather than update: it also repairs a restaurant that somehow
+      // lost its welcome campaign, which is the difference between a broken
+      // signup page and a fixed one.
+      await ensureWelcomeCampaign(row.id, { description: offerDescription });
     } catch (e) {
       console.error(`admin: saving restaurant failed: ${e instanceof Error ? e.message : e}`);
       return fail(500, { values: form.values, message: "Couldn't save those changes." });
