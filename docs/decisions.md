@@ -330,8 +330,8 @@ is an invite flow owned by existing admins, still writing to the database — no
 
 The welcome offer is not a special case in the schema. Each restaurant permanently owns a
 system campaign of `type = 'welcome'`, and `offer.campaignId` is **NOT NULL** — there is no
-such thing as an offer with no origin. Separately, every outbound message on either channel
-is a row in `message`; the offer table carries no delivery columns at all.
+such thing as an offer with no origin. Separately, every message sent to a **guest**, on either
+channel, is a row in `message`; the offer table carries no delivery columns at all.
 
 ### What forced it
 
@@ -364,9 +364,39 @@ campaign write fails. A restaurant that cannot issue its welcome offer would 500
 who reached its signup page, which is worse than no restaurant.
 
 The ledger also holds guest PII (the recipient address). `message.customerId` is therefore
-**CASCADE**, so the demo purge erases a guest's messages along with the guest by construction
-rather than by remembering to. Operational mail — invites, sign-in codes, lead notifications —
-has no customer and survives.
+**NOT NULL and CASCADE**, so the demo purge erases a guest's messages along with the guest by
+construction rather than by remembering to — and because there are no customer-less rows, that
+covers the table exhaustively.
+
+### Operational mail stays out of it
+
+Owner invites, sign-in codes and lead alerts are **not** recorded. They were, briefly, and the
+argument for removing them is that they are a different kind of thing: one-off actions whose
+outcome the person triggering them reads on screen as it happens, rather than automated sends
+a restaurant needs an audit trail for. Resend's own log is the better place to look afterwards.
+
+Keeping them out is what lets `restaurantId`, `customerId` and `campaignId` all be NOT NULL,
+which is worth more than the rows were: the table means exactly one thing, and no guest-facing
+query has to remember to exclude rows with no guest. The cost is that "was this owner ever
+successfully invited?" is answered in Resend rather than here, bounded by their retention and
+by staying on Resend.
+
+### `kind` is the stage, not the campaign type
+
+`campaign.type` says why an offer exists — welcome, birthday, win-back, broadcast.
+`message.kind` says which message in that campaign's sequence a row is:
+`'initial' | 'reminder' | 'review-request'`.
+
+They are genuinely different axes, and the temptation is to collapse them. A welcome campaign
+sends all three of those about a single offer, so every one of those rows shares a `campaignId`,
+an `offerId` and a `campaign.type` — `kind` is the only thing that separates them, and the
+cron's "has the reminder gone out yet?" lookup (`message_offer_kind_idx`) is exactly that
+question. Collapse them and the reminder either never sends or sends on every run.
+
+The value is `'initial'` rather than `'welcome'` because the first send of a birthday or
+broadcast campaign is not a welcome. For the same reason there is no `'broadcast'` kind: a
+blast's first message is an `'initial'` one like any other, and `campaign.type` already
+records that it was a blast.
 
 ### Deduplication is per run, not per campaign
 
@@ -376,8 +406,8 @@ send — and `message_fanout_send_uq` on `(campaignId, runKey, customerId, chann
 makes claiming atomic.
 
 **`runKey` is the whole mechanism, and a null one means "never deduplicate".** That is the
-right default: welcome, reminder and invite sends are events, and a guest who re-submits the
-signup form should get a second welcome row, because we really did email them twice.
+right default: an initial send and a reminder are events, and a guest who re-submits the
+signup form should get a second row, because we really did email them twice.
 
 Two earlier versions of this predicate were wrong, both instructively:
 

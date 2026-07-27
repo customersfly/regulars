@@ -154,21 +154,23 @@ export async function ensureWelcomeCampaign(
 
 export interface MessageRecord {
   channel: 'email' | 'sms';
-  kind: 'welcome' | 'reminder' | 'review-request' | 'campaign' | 'invite' | 'otp' | 'lead';
+  /** Which message in the campaign's sequence; see `message.kind`. */
+  kind: 'initial' | 'reminder' | 'review-request';
   recipient: string;
   status: 'pending' | 'sent' | 'failed' | 'skipped';
-  restaurantId?: string | null;
-  customerId?: string | null;
+  // Required, because the ledger only holds guest messages: every one of them
+  // is to a customer of a restaurant, sent by a campaign.
+  restaurantId: string;
+  customerId: string;
+  campaignId: string;
+  /** Absent for an announcement broadcast, which carries no offer. */
   offerId?: string | null;
-  campaignId?: string | null;
   /**
    * Set only by a fan-out claiming one recipient for one run; see the column
    * comment on `message.runKey`. Leaving it unset means "no deduplication",
    * which is what every direct send wants.
    */
   runKey?: string | null;
-  userId?: string | null;
-  demoLeadId?: string | null;
   providerId?: string | null;
   error?: string | null;
 }

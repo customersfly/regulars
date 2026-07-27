@@ -503,7 +503,7 @@ export const actions: Actions = {
         recordMessage({
           ...ledger,
           channel: 'email',
-          kind: 'welcome',
+          kind: 'initial',
           recipient: email,
           status: sent.ok ? 'sent' : 'failed',
           providerId: sent.ok ? (sent.id ?? null) : null,
@@ -520,7 +520,7 @@ export const actions: Actions = {
         recordMessage({
           ...ledger,
           channel: 'sms',
-          kind: 'welcome',
+          kind: 'initial',
           // The E.164 number as dialled, not the raw string the guest typed —
           // this is the value that matches Twilio's console and its webhooks.
           recipient: smsSent.recipient ?? cust!.phone,

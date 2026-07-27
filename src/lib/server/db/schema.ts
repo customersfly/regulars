@@ -10,7 +10,6 @@ import {
   timestamp,
   uniqueIndex
 } from 'drizzle-orm/pg-core';
-import { user } from './auth.schema';
 
 const uuid = () => crypto.randomUUID();
 
@@ -257,29 +256,41 @@ export const demoLead = pgTable(
 );
 
 /**
- * Every outbound message, on either channel: what was attempted, to whom, and
- * how it went. Successes and failures both — this is the delivery history, not
- * an error log.
+ * Every message sent to a guest, on either channel: what was attempted, to
+ * whom, and how it went. Successes and failures both — this is the delivery
+ * history, not an error log.
+ *
+ * Guest messaging only. Operational mail (owner invites, sign-in codes, lead
+ * alerts) is deliberately absent: it is one-off, the sender sees the outcome on
+ * screen as it happens, and Resend's own log is a better place for it than a
+ * table every guest-facing query would then have to filter. That is what lets
+ * restaurant, customer and campaign all be NOT NULL here.
  *
  * Guest PII (the recipient address) rides on customerId's CASCADE, so the demo
- * purge erases a guest's messages along with the guest. Operational mail
- * (invite, OTP, lead notification) has no customer and survives.
+ * purge erases a guest's messages along with the guest — with no operational
+ * rows in the table, that covers every row without exception.
  */
 export const message = pgTable(
   'message',
   {
     id: text('id').primaryKey().$defaultFn(uuid),
-    restaurantId: text('restaurant_id').references(() => restaurant.id, {
-      onDelete: 'cascade'
-    }),
-    customerId: text('customer_id').references(() => customer.id, { onDelete: 'cascade' }),
+    restaurantId: text('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customer.id, { onDelete: 'cascade' }),
+    // Null for an announcement broadcast, which carries no offer.
     offerId: text('offer_id').references(() => offer.id, { onDelete: 'cascade' }),
+    // Every guest message comes from a campaign, the welcome one included.
     // RESTRICT so a campaign can't be deleted out from under its send history.
-    campaignId: text('campaign_id').references(() => campaign.id, { onDelete: 'restrict' }),
+    campaignId: text('campaign_id')
+      .notNull()
+      .references(() => campaign.id, { onDelete: 'restrict' }),
     /**
      * Which execution of a fan-out this row claims, and the only thing that
-     * deduplicates a send. Null for ordinary sends — welcome, reminder, invite
-     * — where a re-send is new history rather than a mistake.
+     * deduplicates a send. Null for ordinary sends, where a re-send is new
+     * history rather than a mistake.
      *
      * A one-shot broadcast runs once, so any constant does ('once'). A
      * perpetual automation runs again and again, so its key must name the run
@@ -287,13 +298,18 @@ export const message = pgTable(
      * would send to each guest once and never again.
      */
     runKey: text('run_key'),
-    // Owner invites and admin sign-in codes. SET NULL: the log outlives the
-    // account it was about.
-    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
-    demoLeadId: text('demo_lead_id').references(() => demoLead.id, { onDelete: 'set null' }),
     // 'email' | 'sms'
     channel: text('channel').notNull(),
-    // 'welcome' | 'reminder' | 'review-request' | 'campaign' | 'invite' | 'otp' | 'lead'
+    /**
+     * Which message in the campaign's sequence this is:
+     * 'initial' | 'reminder' | 'review-request'.
+     *
+     * Deliberately not the campaign's own type — a welcome campaign sends all
+     * three about one offer, so `campaign.type` can't tell them apart, and the
+     * cron's "has the reminder gone out yet?" lookup depends on the difference.
+     * 'initial' rather than 'welcome' because the first send of a birthday,
+     * win-back or broadcast campaign is not a welcome.
+     */
     kind: text('kind').notNull(),
     // Address or E.164 number exactly as sent.
     recipient: text('recipient').notNull(),
@@ -314,13 +330,13 @@ export const message = pgTable(
   (table) => [
     // One row per recipient per channel per run, so a fan-out is resumable and
     // can't double-send. Keyed on runKey rather than on a `kind` value: every
-    // offer belongs to a campaign now, so anything looser also catches welcome
-    // and reminder rows and makes a legitimate re-send collide. Naming the run
-    // is also what lets a perpetual automation send again next year while
-    // staying deduplicated within today's run.
+    // guest message belongs to a campaign, so anything looser also catches the
+    // initial and reminder rows and makes a legitimate re-send collide. Naming
+    // the run is also what lets a perpetual automation send again next year
+    // while staying deduplicated within today's run.
     uniqueIndex('message_fanout_send_uq')
       .on(table.campaignId, table.runKey, table.customerId, table.channel)
-      .where(sql`campaign_id is not null and run_key is not null`),
+      .where(sql`run_key is not null`),
     // "Has the reminder for this offer gone out yet?"
     index('message_offer_kind_idx').on(table.offerId, table.kind),
     index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt)
