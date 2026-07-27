@@ -314,8 +314,8 @@
             <p class="text-sm text-muted-foreground">
               Sent to {num.format(broadcast.progress.sent)} guest{broadcast.progress.sent === 1
                 ? ''
-                : 's'}. To send again, make a new broadcast — a guest can only hold one unredeemed
-              offer per campaign.
+                : 's'}. To send again, make a new broadcast, so each send keeps its own
+              numbers.
             </p>
           {/if}
         </Card.Content>

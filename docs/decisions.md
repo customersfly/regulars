@@ -819,17 +819,47 @@ identically. It earns its place by keeping the index off every non-broadcast row
 the table. Anyone who "simplifies" it away believing it does correctness work has misread it — and
 anyone who *widens* it should re-read §6, where widening a predicate is exactly what went wrong twice.
 
-### One run per broadcast, and `sent` is terminal
+### The active-offer index keys on the send, not the campaign
 
-`offer_customer_active_uq` is `(customer_id, campaign_id) WHERE redeemed_at is null`. A second run
-of the same campaign therefore cannot issue an offer to anyone still holding an unredeemed one from
-the first — and the index **cannot be made expiry-aware**, because a partial index predicate must be
-IMMUTABLE and `now()` is not.
+`offer_customer_active_uq` is `(customer_id, coalesce(run_id, campaign_id)) WHERE redeemed_at is null`
+— one unredeemed offer per customer **per send**.
 
-So a broadcast gets exactly one run that reaches `sent`, and `sent` is terminal. Re-sending to
-non-openers is a new campaign, not a second run of this one. This is enforced in
-`src/lib/server/broadcasts.ts` rather than by the index, because the index cannot express it. It is
-the paragraph most likely to be "fixed" by someone who has not hit the IMMUTABLE wall themselves.
+It was originally keyed on the campaign, which works for a one-shot broadcast and is fatal for
+anything recurring. A campaign row is permanent and reused: a birthday campaign's 2027 run would
+collide with its own unredeemed 2026 offer, and the guest would silently receive nothing. Worse, the
+drain's adopt path would hand back that year-old row and mail an expired code. Keying on the run —
+the same `campaign_run` the claim already names — gives each execution its own slot. The welcome
+offer has no run, falls back to the campaign, and keeps exactly the guarantee it always had.
+
+The predicate stays `redeemed_at is null` and says nothing about expiry, because **it cannot**. A
+partial index predicate must be IMMUTABLE and `now()` is not; `expires_at > now()` is rejected
+outright with 42P17. That is not a Postgres quirk to work around: a partial index is a physical
+structure whose membership is decided when a row is written, and a predicate that changed its answer
+over time would leave the index silently disagreeing with its own definition.
+
+### Whether a guest may hold several live codes is a policy, and lives in the audience query
+
+The index above deliberately does not answer it. It cannot see expiry, and its only available answer
+is a hard insert failure — a blunt instrument for a question that deserves nuance.
+
+So an **offer drop skips guests who already hold an unredeemed, unexpired offer** (`audienceWhere` in
+`broadcasts.ts`). Someone holding a live offer already has a reason to come in, so a second code is
+waste; once it expires unused they become reachable again. An **announcement skips the exclusion
+entirely** — it issues nothing, so there is nothing to stack and no reason to narrow who hears the
+news.
+
+The exclusion is measured against the run's start, not the clock. With `now()` there, an offer
+expiring mid-drain would quietly add its holder to a run already in progress: the audience would grow
+while it sent and `plannedRecipients` would understate it. Anchoring to the freeze keeps the whole
+audience a pure function of `run.started_at`, which is the entire point of freezing it. The planned
+count is measured by the same rule the drain sends by, in both the start path and the self-heal path
+— a denominator counted differently from the audience is just a wrong number on a progress bar.
+
+A consequence worth stating plainly: a guest **can** now hold more than one live offer, if a
+restaurant sends offers from two campaigns close together, since the exclusion is checked when a run
+starts rather than continuously. The daily send limit bounds how often that can happen. If it ever
+needs to be airtight, the answer is a written `closed_at` column rather than a cleverer index — that
+would be immutable, and could then carry the rule in the database.
 
 ### The audience is frozen at the run's start
 
