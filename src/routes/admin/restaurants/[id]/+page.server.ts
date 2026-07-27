@@ -1,0 +1,110 @@
+import { error, fail } from '@sveltejs/kit';
+import { asc, eq } from 'drizzle-orm';
+import { db } from '$lib/server/db';
+import { offer, restaurant, user } from '$lib/server/db/schema';
+import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
+import { isPlacesConfigured } from '$lib/server/places';
+import { qrSvg, svgDownloadHref } from '$lib/server/qr';
+import { parseRestaurantForm } from '$lib/server/restaurant-form';
+import { staffEmailFor } from '$lib/server/staff';
+import type { Actions, PageServerLoad } from './$types';
+
+async function findRestaurant(id: string) {
+  const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id)).limit(1);
+  return row;
+}
+
+export const load: PageServerLoad = async (event) => {
+  const row = await findRestaurant(event.params.id);
+  if (!row) error(404, 'Restaurant not found');
+
+  const [members, [issued]] = await Promise.all([
+    db
+      .select({ id: user.id, email: user.email, name: user.name, role: user.role })
+      .from(user)
+      .where(eq(user.restaurantId, row.id))
+      .orderBy(asc(user.email)),
+    // The code prefix is baked into every code already issued, so changing it
+    // afterwards would leave existing codes unexplainable.
+    db.select({ id: offer.id }).from(offer).where(eq(offer.restaurantId, row.id)).limit(1)
+  ]);
+
+  const signupUrl = `${event.url.origin}/${row.slug}/vip`;
+  const svg = qrSvg(signupUrl);
+
+  return {
+    restaurant: row,
+    owners: members.filter((m) => m.role === 'owner'),
+    staffEmail: staffEmailFor(row.slug),
+    hasStaffCredential: members.some((m) => m.role === 'staff'),
+    hasIssuedOffers: Boolean(issued),
+    signupUrl,
+    qrSvg: svg,
+    qrHref: svgDownloadHref(svg),
+    placesEnabled: isPlacesConfigured(),
+    timezones: Intl.supportedValuesOf('timeZone'),
+    logoAccept: LOGO_ACCEPT_ATTR
+  };
+};
+
+export const actions: Actions = {
+  save: async (event) => {
+    const row = await findRestaurant(event.params.id);
+    if (!row) error(404, 'Restaurant not found');
+
+    // Whether the prefix is locked has to be known before parsing, since the
+    // form omits a disabled input entirely.
+    const [issued] = await db
+      .select({ id: offer.id })
+      .from(offer)
+      .where(eq(offer.restaurantId, row.id))
+      .limit(1);
+
+    const formData = await event.request.formData();
+    const form = parseRestaurantForm(formData, {
+      includeSlug: false,
+      existingSlug: row.slug,
+      lockedCodePrefix: issued ? row.codePrefix : undefined
+    });
+    if (form.message) return fail(400, { values: form.values, message: form.message });
+
+    const bucket = event.platform?.env.UPLOADS;
+    if (form.logo.status === 'ok' && !bucket) {
+      return fail(500, { values: form.values, message: 'Uploads are not configured.' });
+    }
+
+    const newLogo = form.logo.status === 'ok' ? form.logo : null;
+    if (newLogo && bucket) await putLogo(bucket, newLogo);
+
+    try {
+      await db
+        .update(restaurant)
+        .set({
+          ...form.parsed,
+          // Neither is editable after creation; parse already resolves them,
+          // but pin them here so a crafted post can't smuggle a change.
+          slug: row.slug,
+          ...(newLogo ? { logoKey: newLogo.key } : {})
+        })
+        .where(eq(restaurant.id, row.id));
+    } catch (e) {
+      console.error(`admin: saving restaurant failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { values: form.values, message: "Couldn't save those changes." });
+    }
+
+    // Only once the row points at the new object, so a failure above can never
+    // leave the restaurant referencing a logo we already deleted.
+    if (newLogo && bucket) await deleteLogo(bucket, row.logoKey);
+
+    return { saved: true as const };
+  },
+
+  togglePause: async (event) => {
+    const row = await findRestaurant(event.params.id);
+    if (!row) error(404, 'Restaurant not found');
+
+    const pausedAt = row.pausedAt ? null : new Date();
+    await db.update(restaurant).set({ pausedAt }).where(eq(restaurant.id, row.id));
+    return { paused: pausedAt !== null };
+  }
+};
