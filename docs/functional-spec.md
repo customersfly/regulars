@@ -173,7 +173,7 @@ Track:
 - Review request sent
 - Review link clicked (via Resend click tracking). **Not enabled yet.** The webhook handles the event, but it only fires once click tracking is switched on in the Resend dashboard, and that is a **domain-level** setting: it rewrites the links in every email we send, not only review requests. Deferred until the owner dashboard actually needs the figure. When it is enabled, clicks on the unsubscribe link are deliberately not counted — every automated email carries one, and counting it as engagement would make this number meaningless.
 
-Do not mark a review as completed unless there is reliable confirmation — Google will not identify which subscriber posted a review. Net-new reviews are measured from the manually entered totals (see §6).
+Do not mark a review as completed unless there is reliable confirmation — Google will not identify which subscriber posted a review. Net-new reviews are measured from the totals the scheduled job refreshes from the Places API (see §6).
 
 ## 6. Restaurant Dashboard
 
@@ -184,7 +184,7 @@ The owner logs in to a live dashboard showing:
 - Offers redeemed and redemption rate
 - Confirmed repeat visits
 - Revenue: **recorded** and **estimated** (see below)
-- Review requests sent and review-link clicks
+- Review requests sent
 - Starting, current, and net new Google review counts
 
 The main calculations:
@@ -197,7 +197,11 @@ Estimated revenue   = Recorded revenue
 Net new Google reviews = Current reviews − Starting reviews
 ```
 
-The **average check** is configured per restaurant by the admin. Recorded and estimated revenue must be labeled distinctly so owners know which is measured and which is modeled. Google review totals are manually entered for now — though provisioning already stores each restaurant's Google **place ID** (§7), so the Phase 3 automation is a Place Details call rather than a new integration.
+The **average check** is configured per restaurant by the admin. Recorded and estimated revenue must be labeled distinctly so owners know which is measured and which is modeled.
+
+Expired-but-unredeemed offers stay in the redemption-rate denominator. Removing them would make the rate *rise* the more guests ignored their offer, which is the opposite of what the number is for.
+
+Google review totals refresh **automatically**, once a day, on the scheduled run (§4) — read from the Places API through the place ID provisioning already stored. Nobody types them in. The first reading is that restaurant's baseline, so net-new only appears from the second day onward; until then the dashboard says it is tracking rather than showing a misleading zero. Figures are as of the last refresh, not live.
 
 In addition to the dashboard, CustomersFly sends the owner a **monthly email summary** of the same numbers — prepared manually by CustomersFly at first, automated in Phase 3.
 
@@ -214,7 +218,6 @@ The CustomersFly administrator can:
 - Generate the signup QR code
 - View customers by restaurant
 - View and correct redemptions (including undoing a mistaken redemption)
-- Manually enter Google review totals
 - View failed sends on either channel, plus failed contact syncs, and retry them
 - Export customer and performance data to CSV
 - Pause a restaurant's campaign — suppresses **every** automated send, the welcome offer included, since a paused client generating mail is the opposite of what pausing means. The signup page stays live and still records the customer, their consent timestamps and their offer; the guest simply reaches the offer on screen rather than by email. The scheduled sequence (§4) skips paused restaurants for the same reason
@@ -282,6 +285,5 @@ Documented so earlier phases don't paint us into a corner:
 - **Birthday offers** — birthday month/day is already collected
 - **Win-back campaigns** for inactive customers
 - **One-off broadcasts** (slow-night promotions, new menu announcements)
-- **Automated Google review counts** (replacing manual entry)
 - **Automated monthly owner summary email** (replacing the manual send)
 - **Multi-location restaurants** under one brand

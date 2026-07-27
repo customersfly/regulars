@@ -612,3 +612,66 @@ Little. If Resend ever supports custom headers, a bearer key would be simpler an
 there is no reason to migrate. If the payload ever drives something consequential — money, consent,
 record creation rather than annotation — the timestamp window should tighten and the handler should
 start treating unknown ids as suspicious rather than routine.
+
+---
+
+## 9. Google review counts are read on a schedule and stored, never on page load
+
+**Decided:** July 2026, with the owner dashboard.
+
+The owner dashboard reports how many Google reviews a restaurant has gained since starting.
+Those figures come from the Places API, refreshed once a day by the scheduled run and written to
+`review_count_entry`. The dashboard only ever reads that table.
+
+### What forces this
+
+`rating` and `userRatingCount` are **Enterprise-tier** fields in Places API (New). Every request
+carrying them is metered. A dashboard that fetched them while rendering would bill a request per
+page view — an owner refreshing their numbers on a slow afternoon would be spending money each
+time, and the figure would not even be more current, because Google's own counts lag.
+
+Reading on a schedule inverts that: cost becomes a function of how many restaurants exist, not of
+how often anyone looks.
+
+### What we do instead
+
+One reading per restaurant per day, taken at the end of the existing cron run. Readings are
+**append-only**: the first is that restaurant's baseline, the latest is its current count, and
+net-new is the difference. Nothing is ever updated in place, so the history stays intact.
+
+Which restaurants are due is derived from the readings themselves — "no entry newer than 20
+hours" — rather than from a `lastRefreshedAt` column. The entry table already records exactly
+when we last looked; a second place to write that down is a second place for it to disagree.
+Twenty rather than twenty-four because the cron runs hourly: at exactly 24 a restaurant refreshed
+at 09:07 would miss its slot the next day and drift an hour daily through the schedule.
+
+Paused restaurants are skipped. Pausing means stop spending on this client, and this spends.
+
+**A missing key is not an error.** `refreshReviewCounts` returns `skipped: true` and the run
+carries on. This is deliberately unlike the `isEmailConfigured` check that gates the sends, which
+*is* fatal — because claiming a send with no provider marks every due offer failed and poisons the
+ledger. Nothing equivalent happens here: no key simply means no reading today, and taking the
+message sequence down over it would be a far worse outcome than a stale number.
+
+### What it costs
+
+Figures are as of the last refresh, not live. An owner watching a review land on Google will not
+see the count move until the next day.
+
+Every restaurant that already had a place ID gets its baseline on the day this ships, so "net new
+since launch" really means "since we started counting". There is no way to recover a true
+historical baseline — the Places API only ever reports the total right now. The dashboard says
+"tracking since {date}" rather than showing a misleading `+0`.
+
+A restaurant whose listing is merged or removed will fail every 20 hours indefinitely, consuming a
+little budget and showing up only in the cron log. The fix, if it ever bites, is a failure-streak
+column — speculative today.
+
+Cost scales with client count: one call per restaurant per day. The `places:refresh:global` cap of
+200/day is the backstop against a runaway (if the insert failed, every restaurant would stay
+perpetually due), and it is the one number not to raise without saying why.
+
+### What would change the answer
+
+Google exposing review counts in a cheaper tier, or a client wanting genuinely live figures badly
+enough to pay per view. Neither is close.
