@@ -16,7 +16,7 @@
     "CRON_TARGET_URL": "https://customersfly.com/api/cron/messages"
   }
 
-  // CRON_SECRET is a secret, not a var:
-  //   wrangler secret put CRON_SECRET --name customersfly-cron
-  // It must match the value set on the customersfly Worker.
+  // CRON_SECRET is deliberately absent: it is a secret, set on the Worker
+  // itself rather than committed here, and must match the value on the
+  // customersfly Worker.
 }
