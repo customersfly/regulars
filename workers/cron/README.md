@@ -16,12 +16,8 @@ build and offers no way to add a `scheduled` export. See
 | `CRON_TARGET_URL` | var, in `wrangler.jsonc` | The app's cron endpoint |
 | `CRON_SECRET` | secret | Must match the value on the `customersfly` Worker |
 
-Set the secret once per Worker — it is not passed by CI:
-
-```sh
-wrangler secret put CRON_SECRET --name customersfly-cron
-wrangler secret put CRON_SECRET --name customersfly
-```
+CI does not pass the secret, so it is set on the Worker directly and lives there
+until changed.
 
 ## Running it locally
 
