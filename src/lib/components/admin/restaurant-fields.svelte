@@ -38,7 +38,7 @@
     logoAccept: string;
   } = $props();
 
-  let matchedAddress = $state<string | null>(null);
+  let matched = $state<PlaceDetails | null>(null);
   // Suppresses slug auto-suggestion once the admin types their own. On the
   // edit form the slug is fixed, so it starts as already "touched".
   let slugTouched = $state(untrack(() => editingSlug));
@@ -72,8 +72,10 @@
     if (!values.codePrefix) {
       values.codePrefix = (details.name.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'VIP');
     }
-    matchedAddress = details.address;
+    matched = details;
   }
+
+  const reviewCount = new Intl.NumberFormat('en-US');
 </script>
 
 {#if placesEnabled}
@@ -86,10 +88,18 @@
   </Field.Field>
 {/if}
 
-{#if matchedAddress}
-  <p class="rounded-md bg-muted px-3 py-2 text-sm">
-    Matched <span class="font-medium">{values.name}</span> — {matchedAddress}
-  </p>
+{#if matched}
+  <!-- Address and review standing both come back with the lookup; showing them
+       is how the admin confirms they picked the right branch rather than a
+       same-named restaurant across town. -->
+  <div class="rounded-md bg-muted px-3 py-2 text-sm">
+    <p>Matched <span class="font-medium">{matched.name}</span> — {matched.address}</p>
+    {#if matched.rating !== null && matched.userRatingCount !== null}
+      <p class="text-muted-foreground">
+        {matched.rating} stars from {reviewCount.format(matched.userRatingCount)} Google reviews today
+      </p>
+    {/if}
+  </div>
 {/if}
 
 <Field.Field>
