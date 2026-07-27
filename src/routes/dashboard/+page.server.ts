@@ -1,11 +1,11 @@
-import { error, redirect, type RequestEvent } from '@sveltejs/kit';
+import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import { isAdmin } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { customer, message, offer, restaurant, reviewCountEntry, user } from '$lib/server/db/schema';
 import { findWelcomeCampaign } from '$lib/server/offers';
 import { loginUrlFor } from '$lib/server/redirect';
-import { staffEmailFor } from '$lib/server/staff';
+import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -170,4 +170,21 @@ export const load: PageServerLoad = async (event) => {
   };
 };
 
-export const actions: Actions = {};
+export const actions: Actions = {
+  /**
+   * Rotate the shared staff password (functional spec §3). The admin action of
+   * the same name calls the identical helper; the only difference is how each
+   * route establishes the right to do it — `/admin` by the admin guard, here by
+   * the owner's own session naming the restaurant.
+   */
+  rotateStaff: async (event) => {
+    const rest = await requireOwnerRestaurant(event);
+    try {
+      const credential = await issueStaffCredential(rest);
+      return { credential: true, ...credential };
+    } catch (e) {
+      console.error('dashboard: staff credential failed:', e);
+      return fail(500, { message: "We couldn't set a new staff password just now." });
+    }
+  }
+};
