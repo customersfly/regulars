@@ -30,7 +30,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
       welcomeSent: sql<number>`count(*) filter (where exists (
         select 1 from ${message}
         where ${message.offerId} = ${offer.id}
-          and ${message.kind} = 'welcome'
+          and ${message.kind} = 'initial'
           and ${message.channel} = 'email'
           and ${message.status} = 'sent'
       ))`,
