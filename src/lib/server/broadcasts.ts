@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, isNotNull, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -75,7 +75,8 @@ export type StartFailure =
   | 'too-many-recipients'
   | 'no-recipients'
   | 'not-startable'
-  | 'paused';
+  | 'paused'
+  | 'demo';
 
 export type StartResult = { ok: true; scheduled: boolean } | { ok: false; reason: StartFailure };
 
@@ -109,16 +110,20 @@ function isEditable(status: string): boolean {
  * Served by `customer_restaurant_created_idx`, with the anti-join on
  * `offer_customerId_idx`.
  */
-export function audienceWhere(
-  restaurantId: string,
-  before?: Date,
-  skipHoldingLiveOffer = false
-) {
+export interface AudienceOptions {
+  /** Freeze the audience at this instant. Omitted means "as of now".*/
+  before?: Date;
+  /** Offer drops only: skip anyone already holding a live offer. */
+  isOfferDrop?: boolean;
+}
+
+export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
+  const { before, isOfferDrop = false } = opts;
   return and(
     eq(customer.restaurantId, restaurantId),
     isNull(customer.emailOptedOutAt),
     before ? lte(customer.createdAt, before) : undefined,
-    skipHoldingLiveOffer
+    isOfferDrop
       ? notExists(
           db
             .select({ one: sql`1` })
@@ -143,13 +148,12 @@ export function audienceWhere(
 
 export async function countRecipients(
   restaurantId: string,
-  before?: Date,
-  skipHoldingLiveOffer = false
+  opts: AudienceOptions = {}
 ): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(customer)
-    .where(audienceWhere(restaurantId, before, skipHoldingLiveOffer));
+    .where(audienceWhere(restaurantId, opts));
   return Number(row?.n ?? 0);
 }
 
@@ -182,7 +186,13 @@ async function latestRun(campaignId: string) {
   return row;
 }
 
-/** Broadcasts only — the welcome campaign is a system row and never listed. */
+/**
+ * Broadcasts only — the welcome campaign is a system row and never listed.
+ *
+ * Three queries regardless of how many broadcasts there are. Doing this per row
+ * would be 1 + 2N round trips to Neon, and a restaurant with twenty broadcasts
+ * would pay forty of them to draw one table.
+ */
 export async function listBroadcasts(restaurantId: string): Promise<BroadcastSummary[]> {
   const rows = await db
     .select({ c: campaign, templateName: offerTemplate.name })
@@ -190,13 +200,47 @@ export async function listBroadcasts(restaurantId: string): Promise<BroadcastSum
     .leftJoin(offerTemplate, eq(offerTemplate.id, campaign.templateId))
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'broadcast')))
     .orderBy(desc(campaign.createdAt));
+  if (rows.length === 0) return [];
 
-  return Promise.all(
-    rows.map(async ({ c, templateName }) => {
-      const run = await latestRun(c.id);
-      return shape(c, templateName, run, await progressFor(run?.id ?? null));
-    })
+  const campaignIds = rows.map((r) => r.c.id);
+
+  // The newest run per campaign, picked in SQL rather than by sorting in JS.
+  const runs = await db
+    .selectDistinctOn([campaignRun.campaignId])
+    .from(campaignRun)
+    .where(inArray(campaignRun.campaignId, campaignIds))
+    .orderBy(campaignRun.campaignId, desc(campaignRun.startedAt));
+  const runByCampaign = new Map(runs.map((r) => [r.campaignId, r]));
+
+  const runIds = runs.map((r) => r.id);
+  const counts = runIds.length
+    ? await db
+        .select({
+          runId: message.runId,
+          sent: sql<number>`count(*) filter (where ${message.status} = 'sent')`,
+          failed: sql<number>`count(*) filter (where ${message.status} = 'failed')`,
+          pending: sql<number>`count(*) filter (where ${message.status} = 'pending')`
+        })
+        .from(message)
+        .where(inArray(message.runId, runIds))
+        .groupBy(message.runId)
+    : [];
+  const progressByRun = new Map(
+    counts.map((c) => [
+      c.runId,
+      { sent: Number(c.sent), failed: Number(c.failed), pending: Number(c.pending) }
+    ])
   );
+
+  return rows.map(({ c, templateName }) => {
+    const run = runByCampaign.get(c.id);
+    return shape(
+      c,
+      templateName,
+      run,
+      progressByRun.get(run?.id ?? '') ?? { sent: 0, failed: 0, pending: 0 }
+    );
+  });
 }
 
 export async function getBroadcast(
@@ -406,13 +450,16 @@ export async function startBroadcast(args: {
   if (!existing || !isEditable(existing.status)) return { ok: false, reason: 'not-startable' };
 
   const [rest] = await db
-    .select({ pausedAt: restaurant.pausedAt })
+    .select({ pausedAt: restaurant.pausedAt, isDemo: restaurant.isDemo })
     .from(restaurant)
     .where(eq(restaurant.id, restaurantId))
     .limit(1);
   if (!rest || rest.pausedAt !== null) return { ok: false, reason: 'paused' };
+  // Refused here as well as filtered in the drain, so the UI says why rather
+  // than accepting a send that would then quietly never go out.
+  if (rest.isDemo) return { ok: false, reason: 'demo' };
 
-  const recipients = await countRecipients(restaurantId, undefined, Boolean(existing.templateId));
+  const recipients = await countRecipients(restaurantId, { isOfferDrop: Boolean(existing.templateId) });
   if (recipients === 0) return { ok: false, reason: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
 
@@ -544,7 +591,7 @@ export async function sendTestBroadcast(
   return sent.ok;
 }
 
-/** Broadcasts with work outstanding, oldest run first. Used only by the drain. */
+/** Broadcasts with work outstanding, longest-waiting first. Used only by the drain. */
 export async function campaignsNeedingDrain(limit: number) {
   return db
     .select({
@@ -557,12 +604,30 @@ export async function campaignsNeedingDrain(limit: number) {
       startedAt: campaignRun.startedAt
     })
     .from(campaign)
+    .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
     .leftJoin(
       campaignRun,
       and(eq(campaignRun.campaignId, campaign.id), eq(campaignRun.status, 'running'))
     )
-    .where(and(eq(campaign.type, 'broadcast'), eq(campaign.status, 'sending')))
-    .orderBy(campaignRun.startedAt)
+    .where(
+      and(
+        eq(campaign.type, 'broadcast'),
+        eq(campaign.status, 'sending'),
+        // Demo restaurants never send, exactly as in the scheduled sequence and
+        // the review refresh. The demo restaurant collects real signups from the
+        // marketing site, and blasting those people is the one thing the demo
+        // must never do.
+        eq(restaurant.isDemo, false),
+        // Re-checked here as well as per-run: a restaurant paused mid-drain
+        // should stop being selected, not merely stop being sent to.
+        isNull(restaurant.pausedAt)
+      )
+    )
+    // NULLS FIRST is load-bearing. A campaign promoted a moment ago has no run
+    // yet, and Postgres sorts NULLs last by default — so with two long
+    // broadcasts already running it would sort behind them on every tick and
+    // never start. Creating its run is the cheap part; do that first.
+    .orderBy(sql`${campaignRun.startedAt} asc nulls first`)
     .limit(limit);
 }
 

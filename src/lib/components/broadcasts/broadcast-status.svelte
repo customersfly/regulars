@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Badge } from '$lib/components/ui/badge';
+  import { BROADCAST_PER_MINUTE } from '$lib/constants';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   let { broadcast, showCounts = false }: { broadcast: BroadcastSummary; showCounts?: boolean } =
@@ -44,9 +45,11 @@
 {#if showCounts && broadcast.status === 'sending'}
   <p class="mt-2 text-xs text-muted-foreground">
     Sending continues on its own — you can close this page. Roughly
-    {num.format(110)} guests a minute.
+    {num.format(BROADCAST_PER_MINUTE)} guests a minute.
     {#if total > done}
-      About {Math.max(1, Math.ceil((total - done) / 110))} minute{(total - done) / 110 > 1
+      About {Math.max(1, Math.ceil((total - done) / BROADCAST_PER_MINUTE))} minute{(total - done) /
+        BROADCAST_PER_MINUTE >
+      1
         ? 's'
         : ''} left.
     {/if}

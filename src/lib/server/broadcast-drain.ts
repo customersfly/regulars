@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, isNotNull, isNull, lt, notExists, sql } from 'drizzle-orm';
+import { BROADCAST_PER_MINUTE } from '$lib/constants';
 import {
   audienceWhere,
   campaignsNeedingDrain,
@@ -32,7 +33,7 @@ import { uniqueViolationConstraint } from './validation';
  * under it with room to spare. Raising this without cutting the per-recipient
  * call count is how a drain starts dying halfway through a batch.
  */
-export const BATCH = 110;
+export const BATCH = BROADCAST_PER_MINUTE;
 
 /**
  * Minimum spacing between send *starts* — a ceiling of 8/s, under Resend's
@@ -142,7 +143,7 @@ function dueRecipients(
     .from(customer)
     .where(
       and(
-        audienceWhere(restaurantId, startedAt, isOfferDrop),
+        audienceWhere(restaurantId, { before: startedAt, isOfferDrop }),
         notExists(
           db
             .select({ one: sql`1` })
@@ -460,7 +461,7 @@ export async function runDueBroadcasts(
             item.campaignId,
             // Counted by the same rule the drain sends by, so the progress
             // denominator matches the audience rather than the whole list.
-            await countRecipients(item.restaurantId, undefined, Boolean(item.templateId))
+            await countRecipients(item.restaurantId, { isOfferDrop: Boolean(item.templateId) })
           ));
         const startedAt =
           item.startedAt ??
