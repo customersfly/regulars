@@ -42,6 +42,29 @@ export function isEmailConfigured(): boolean {
 }
 
 /**
+ * Resend declining because of *our* limits rather than anything about the
+ * message: the per-second rate, or a spent daily/monthly quota. Nothing was
+ * sent in any of these cases, which is what makes them distinct from a
+ * validation error or a bad address — the recipient is still owed their mail.
+ *
+ * The broadcast drain uses this to *unclaim* a recipient instead of settling
+ * them `failed`, because a failed row would exclude them from the run forever.
+ */
+const DECLINED_BY_OUR_LIMITS = new Set([
+  'rate_limit_exceeded',
+  'daily_quota_exceeded',
+  'monthly_quota_exceeded'
+]);
+
+export interface SendResult {
+  ok: boolean;
+  id?: string;
+  error?: string;
+  /** See DECLINED_BY_OUR_LIMITS: nothing was sent, so the send is worth retrying. */
+  rateLimited?: boolean;
+}
+
+/**
  * Sends an email via Resend using the configured EMAIL_FROM sender. Accepts a
  * single recipient or a list (one API call, all in the To line — used for
  * internal alerts like lead notifications). Never throws — callers treat a
@@ -50,7 +73,7 @@ export function isEmailConfigured(): boolean {
 export async function sendEmail(
   to: string | string[],
   message: EmailMessage
-): Promise<{ ok: boolean; id?: string; error?: string }> {
+): Promise<SendResult> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
     console.error('email: RESEND_API_KEY or EMAIL_FROM is not set, skipping send');
     return { ok: false, error: 'Email is not configured' };
@@ -80,7 +103,11 @@ export async function sendEmail(
     });
     if (error) {
       console.error(`email: send to ${redacted} failed: ${error.name}: ${error.message}`);
-      return { ok: false, error: error.message };
+      return {
+        ok: false,
+        error: error.message,
+        rateLimited: DECLINED_BY_OUR_LIMITS.has(error.name)
+      };
     }
     // Resend's message id: the handle for looking a send up in their console,
     // and what delivery/click webhooks correlate on. Recorded on the message
