@@ -1,12 +1,13 @@
-import { count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { customer, offer } from '$lib/server/db/schema';
+import { customer, message, offer } from '$lib/server/db/schema';
 import {
   DEMO_BASELINE,
   DEMO_OFFER_COOKIE,
   ensureDemoRestaurant,
   purgeDemoData
 } from '$lib/server/demo';
+import { findWelcomeCampaign } from '$lib/server/offers';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
@@ -19,16 +20,30 @@ export const load: PageServerLoad = async ({ cookies }) => {
     .select({ signups: count() })
     .from(customer)
     .where(eq(customer.restaurantId, rest.id));
+  // Scoped to the welcome campaign so these stay a welcome-funnel story once
+  // broadcasts can issue offers too. "Welcome sent" now counts ledger rows —
+  // delivery is no longer a column on the offer.
+  const welcome = await findWelcomeCampaign(rest.id);
   const [off] = await db
     .select({
       issued: count(),
-      welcomeSent: sql<number>`count(*) filter (where ${offer.welcomeSentAt} is not null)`,
+      welcomeSent: sql<number>`count(*) filter (where exists (
+        select 1 from ${message}
+        where ${message.offerId} = ${offer.id}
+          and ${message.kind} = 'welcome'
+          and ${message.channel} = 'email'
+          and ${message.status} = 'sent'
+      ))`,
       redeemed: count(offer.redeemedAt),
       recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)`,
       redeemedNoCheck: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null and ${offer.checkAmountCents} is null)`
     })
     .from(offer)
-    .where(eq(offer.restaurantId, rest.id));
+    .where(
+      welcome
+        ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
+        : eq(offer.restaurantId, rest.id)
+    );
 
   const liveSignups = Number(cust.signups);
   const liveIssued = Number(off.issued);
