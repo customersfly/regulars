@@ -111,7 +111,11 @@ The staff page must be extremely simple and work well on a phone — large touch
 
 ## 4. Messaging Automation
 
-Do not build a custom email platform — send all email through Resend. Sequence timing is driven by the app: a scheduled job (Cloudflare Workers cron trigger) runs periodically and sends whatever is due.
+Do not build a custom email platform — send all email through Resend. Sequence timing is driven by the app: a separate `customersfly-cron` Worker calls a key-authenticated endpoint on the app every hour, and that endpoint sends whatever is due. It runs in production only — preview deployments have no cron pointed at them (see [decisions.md §7](decisions.md) for why the schedule lives in its own Worker).
+
+Each due send is **claimed before it is attempted**: the ledger row is written first, so a run that repeats — a retry, an overlap, a replay — mails nobody twice. The trade is deliberate: a run that dies mid-send leaves a claimed row and the guest never gets that one message, which is the better failure than mailing them twice. A failed send is recorded and **never retried automatically**; retrying is an admin decision (§7).
+
+Both stages look one day back as well as forward, so the first run after a deploy sends at most a day's worth rather than every unredeemed offer ever issued. The cost: if the cron is down for more than a day, the sends that fall past that window are skipped rather than delayed.
 
 The v1 sequence:
 
@@ -160,7 +164,7 @@ Failure on either channel is non-fatal — the on-screen flow completes regardle
 
 ## 5. Review Request
 
-The day after a confirmed redemption, send the restaurant's Google review link.
+The day after a confirmed redemption, send the restaurant's Google review link. Only when the restaurant has one: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the send is skipped rather than failed.
 
 Track:
 
@@ -233,7 +237,7 @@ Demo guardrails:
 
 - Demo sends are **rate-limited** per IP address and per email address to protect the Resend quota. SMS carries its own separate limits (per phone, per IP, and a daily global cap), consumed after the email send rather than alongside it, so an exhausted SMS budget can never block a welcome email. Unlike the email quota, the SMS global cap is a hard **spend** limit — each text costs real money.
 - The demo restaurant is flagged in the database and **excluded from all real reporting, metrics, and exports**.
-- Demo customers, offers, and redemptions are **purged automatically about a week after signup** — one day past the offer's own expiry, so a live offer is never deleted before the date it promises. In Phase 1 the purge runs opportunistically during demo requests (no cron infrastructure yet); Phase 2's scheduled job takes this over alongside the email sequence.
+- Demo customers, offers, and redemptions are **purged automatically about a week after signup** — one day past the offer's own expiry, so a live offer is never deleted before the date it promises. The scheduled job (§4) now runs the purge on every pass. It **also** still runs opportunistically during demo requests, and both paths are needed: preview deployments have no cron pointed at them, so without the opportunistic call their demo data would never expire.
 - Demo signups are **not synced to Resend contacts** — they'd pollute the audience and couldn't be purged. Contact sync (§1) applies to real restaurants only.
 - Lead-capture opt-ins (name, email, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
 
