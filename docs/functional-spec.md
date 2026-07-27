@@ -181,7 +181,8 @@ Four rules are load-bearing:
 
 - **Nobody is mailed twice.** Each recipient is claimed before their send, so a run interrupted halfway — by a deploy, a timeout, a provider limit — resumes without re-mailing anyone.
 - **The audience is fixed when the broadcast starts.** A guest who signs up while it is still sending is not swept into it; they get the welcome sequence, which is the right message for someone who just joined.
-- **A sent broadcast is finished.** Re-sending to non-openers is a new broadcast, not a second run of the same one, because a guest can hold only one unredeemed offer per campaign.
+- **A sent broadcast is finished.** Re-sending to non-openers is a new broadcast rather than a second run of the same one, so each send keeps its own numbers.
+- **An offer drop skips guests who already hold a live offer.** Somebody with an unredeemed, unexpired offer already has a reason to come in, so a second code is waste; once it expires unused they are reachable again. Announcements skip nobody — they issue nothing to stack.
 - **Stopping is not unsending.** Cancelling prevents further sends; anyone already emailed stays emailed.
 
 Opt-outs and pausing apply exactly as they do to the automated sequence: an unsubscribed guest is never a recipient, and a paused restaurant sends nothing at all.
