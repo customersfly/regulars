@@ -131,9 +131,3 @@ export function parseRestaurantForm(
     }
   };
 }
-
-/** "FIOR D'ITALIA" -> "FIO". A starting point the admin can overwrite. */
-export function suggestCodePrefix(name: string): string {
-  const letters = name.toUpperCase().replace(/[^A-Z]/g, '');
-  return letters.slice(0, 3) || 'VIP';
-}

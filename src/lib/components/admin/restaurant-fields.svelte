@@ -50,8 +50,9 @@
     values.slug = slugifyClient(values.name);
   }
 
-  // Mirrors slugify() in $lib/server/validation — the server re-validates, so
-  // this only has to produce a good suggestion.
+  // The only slug-suggestion implementation — the server never invents slugs,
+  // it only validates the submitted one (slugProblem in $lib/server/validation),
+  // so this just has to produce a good starting point.
   function slugifyClient(name: string): string {
     return name
       .normalize('NFKD')
