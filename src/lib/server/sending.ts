@@ -24,7 +24,7 @@ export function isPaused(rest: { pausedAt: Date | null }): boolean {
  * Whether an automated *email* may go to this guest.
  *
  * Deliberately says nothing about SMS: the two channels opt out independently
- * through their own native mechanisms (decisions.md §2), so a text is governed
+ * through their own native mechanisms (decisions.md), so a text is governed
  * by `smsOptedOutAt` and Twilio's own block list, never by this.
  */
 export function canEmail(

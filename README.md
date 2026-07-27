@@ -67,7 +67,7 @@ Never run migrations against the `production` branch manually — CI/CD does it 
 The reminder and review-request emails (functional spec §4) are sent by a job that runs hourly. It
 lives behind `POST /api/cron/messages`, authenticated with the `CRON_SECRET` API key, and a separate
 `customersfly-cron` Worker is what calls it on a schedule — see
-[`workers/cron/`](workers/cron/README.md) and [decisions.md §7](docs/decisions.md) for why the
+[`workers/cron/`](workers/cron/README.md) and [decisions.md](docs/decisions.md) for why the
 schedule cannot live on the app's own Worker.
 
 Run it by hand at any time:
@@ -83,7 +83,7 @@ is attempted, so running it repeatedly is safe — nobody is mailed twice.
 
 Delivery outcomes come back the other way: Resend posts to `/api/resend`, which verifies the
 signature on each event and records deliveries, bounces and complaints against the send they belong
-to ([decisions.md §8](docs/decisions.md)).
+to ([decisions.md](docs/decisions.md)).
 
 Both need secrets set on the Workers — `CRON_SECRET` and `RESEND_WEBHOOK_SECRET`, described in
 `.env.example`.
