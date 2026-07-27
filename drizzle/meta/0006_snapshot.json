@@ -429,6 +429,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "run_key": {
+          "name": "run_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "text",
@@ -511,11 +517,17 @@
         }
       },
       "indexes": {
-        "message_campaign_send_uq": {
-          "name": "message_campaign_send_uq",
+        "message_fanout_send_uq": {
+          "name": "message_fanout_send_uq",
           "columns": [
             {
               "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -534,7 +546,7 @@
             }
           ],
           "isUnique": true,
-          "where": "campaign_id is not null and kind = 'campaign'",
+          "where": "campaign_id is not null and run_key is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

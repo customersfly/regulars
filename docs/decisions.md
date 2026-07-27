@@ -368,11 +368,37 @@ The ledger also holds guest PII (the recipient address). `message.customerId` is
 rather than by remembering to. Operational mail — invites, sign-in codes, lead notifications —
 has no customer and survives.
 
-One trap is worth naming, because it was already fallen into once: the partial unique index
-that makes a broadcast fan-out resumable is predicated on `kind = 'campaign'`, **not** on
-`campaign_id is not null`. Since every offer now has a campaign, the looser predicate also
-covered welcome messages, and a guest re-submitting the signup form collided with their own
-first welcome email. A re-send is new history, not a mutation of the old row.
+### Deduplication is per run, not per campaign
+
+A fan-out has to be resumable: if a broadcast dies at recipient 4,000 of 10,000, the retry
+must not mail the first 4,000 again. The ledger is itself the claim — insert the row, then
+send — and `message_fanout_send_uq` on `(campaignId, runKey, customerId, channel)` is what
+makes claiming atomic.
+
+**`runKey` is the whole mechanism, and a null one means "never deduplicate".** That is the
+right default: welcome, reminder and invite sends are events, and a guest who re-submits the
+signup form should get a second welcome row, because we really did email them twice.
+
+Two earlier versions of this predicate were wrong, both instructively:
+
+1. `campaign_id is not null` — since every offer now belongs to a campaign, this also covered
+   welcome messages, so a guest re-submitting the signup form collided with their own first
+   welcome email and the row was silently dropped.
+2. `kind = 'campaign'` — this fixed that, but keyed deduplication to the campaign rather than
+   to the send. A perpetual automation would then mail each guest **once ever**: a birthday
+   campaign's 2027 run would collide with its own 2026 row and the guest would simply stop
+   receiving birthday offers, with nothing raised anywhere.
+
+The second failure is the one to keep in mind, because it argues against the obvious repair.
+Adding a `'birthday'` value to `message.kind` and widening the predicate to match would bring
+back failure 1 for that kind; keying on the campaign brings back failure 2. Only naming the
+run separates "this run already reached Alice" from "Alice has been reached before".
+
+So a fan-out sets `runKey` to whatever identifies one execution — a one-shot broadcast can use
+any constant, a perpetual automation needs the run's date. Forgetting it means no
+deduplication at all, which shows up immediately as duplicate sends in a test run rather than
+as a year of silence. Making it impossible to forget would take a dedicated claim table, where
+inserting the row *is* the claim; that was deliberately traded away to keep one ledger.
 
 ### What would change the answer
 
