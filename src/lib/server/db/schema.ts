@@ -301,12 +301,14 @@ export const message = pgTable(
     createdAt: ts('created_at').defaultNow().notNull()
   },
   (table) => [
-    // One row per recipient per channel within a campaign, so a large fan-out
-    // is resumable and can't double-send. Partial because only campaign sends
-    // are deduplicated this way — NULL campaign_id rows never collide.
+    // One row per recipient per channel within a broadcast fan-out, so a large
+    // send is resumable and can't double-send. Restricted to kind 'campaign'
+    // on purpose: every offer belongs to a campaign now, so a predicate of
+    // just "campaign_id is not null" would also cover welcome and reminder
+    // rows and make a legitimate re-send collide with the original.
     uniqueIndex('message_campaign_send_uq')
       .on(table.campaignId, table.customerId, table.channel)
-      .where(sql`campaign_id is not null`),
+      .where(sql`campaign_id is not null and kind = 'campaign'`),
     // "Has the reminder for this offer gone out yet?"
     index('message_offer_kind_idx').on(table.offerId, table.kind),
     index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt)
