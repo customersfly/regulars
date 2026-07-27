@@ -81,18 +81,12 @@ curl -X POST -H "authorization: Bearer $CRON_SECRET" \
 It returns a summary of what was due, claimed and sent. Each send is claimed in the ledger before it
 is attempted, so running it repeatedly is safe — nobody is mailed twice.
 
-Two things must be set up by hand, once, outside the repo:
+Delivery outcomes come back the other way: Resend posts to `/api/resend`, which verifies the
+signature on each event and records deliveries, bounces and complaints against the send they belong
+to ([decisions.md §8](docs/decisions.md)).
 
-- `wrangler secret put CRON_SECRET` on **both** Workers, with the same value.
-- In the Resend dashboard: add a webhook pointing at `/api/resend`, subscribed to
-  `email.delivered`, `email.bounced`, `email.complained` and `email.failed`. Copy the `whsec_`
-  signing secret it shows you — it is shown once — and set it as `RESEND_WEBHOOK_SECRET` on the
-  Worker. The endpoint verifies that signature and rejects anything else.
-
-  `email.clicked` is also handled, but it only ever fires if click tracking is switched on, which is
-  a **domain-level** setting that rewrites the links in *every* email you send, not just review
-  requests. It is off, and nothing depends on it until the owner dashboard wants a review-click
-  figure.
+Both need secrets set on the Workers — `CRON_SECRET` and `RESEND_WEBHOOK_SECRET`, described in
+`.env.example`.
 
 ## Building
 
