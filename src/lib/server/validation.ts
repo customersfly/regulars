@@ -39,22 +39,9 @@ export function isReservedSlug(slug: string): boolean {
   return (RESERVED_SLUGS as readonly string[]).includes(slug.toLowerCase());
 }
 
-/** Turns a restaurant name into a slug candidate: "Café Böhme" -> "cafe-bohme". */
-export function slugify(name: string): string {
-  return (
-    name
-      // NFKD splits "é" into "e" plus a combining accent, and stripping the
-      // accents then leaves the base letters — otherwise the whole character
-      // would be lost to the non-alphanumeric replace below.
-      .normalize('NFKD')
-      .replace(/\p{Diacritic}/gu, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, SLUG_MAX_LENGTH)
-      .replace(/-+$/, '')
-  );
-}
+// Note: slug *suggestion* (name -> "cafe-bohme") is client-side only, in
+// restaurant-fields.svelte — the server never invents slugs, it only validates
+// the one submitted.
 
 /** Human-readable reason the slug is unusable, or null when it's fine. */
 export function slugProblem(slug: string): string | null {
