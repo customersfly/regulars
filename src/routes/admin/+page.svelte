@@ -14,6 +14,7 @@
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import KeyRoundIcon from '@lucide/svelte/icons/key-round';
   import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
+  import PlusIcon from '@lucide/svelte/icons/plus';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -106,11 +107,17 @@
 {/if}
 
 <Card.Root>
-  <Card.Header>
-    <Card.Title>Restaurants</Card.Title>
-    <Card.Description>
-      Every restaurant account, its owners, and its shared staff login.
-    </Card.Description>
+  <Card.Header class="flex-row items-start justify-between gap-4">
+    <div>
+      <Card.Title>Restaurants</Card.Title>
+      <Card.Description>
+        Every restaurant account, its owners, and its shared staff login.
+      </Card.Description>
+    </div>
+    <Button href="/admin/restaurants/new" size="sm">
+      <PlusIcon />
+      New restaurant
+    </Button>
   </Card.Header>
   <Card.Content>
     <div class="overflow-x-auto">
@@ -128,14 +135,33 @@
             <Table.Row>
               <Table.Cell>
                 <div class="flex items-center gap-2">
-                  <span class="font-medium">{r.name}</span>
-                  {#if r.isDemo}
-                    <Badge variant="secondary" class="rounded-full">Demo</Badge>
+                  {#if r.logoKey}
+                    <img
+                      src="/logos/{r.logoKey}"
+                      alt=""
+                      class="size-7 shrink-0 rounded-full object-cover"
+                    />
                   {/if}
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <a
+                        href="/admin/restaurants/{r.id}"
+                        class="font-medium underline-offset-2 hover:underline"
+                      >
+                        {r.name}
+                      </a>
+                      {#if r.isDemo}
+                        <Badge variant="secondary" class="rounded-full">Demo</Badge>
+                      {/if}
+                      {#if r.pausedAt}
+                        <Badge variant="destructive" class="rounded-full">Paused</Badge>
+                      {/if}
+                    </div>
+                    <a href="/{r.slug}/vip" class="text-xs text-muted-foreground hover:underline">
+                      /{r.slug}/vip
+                    </a>
+                  </div>
                 </div>
-                <a href="/{r.slug}/vip" class="text-xs text-muted-foreground hover:underline">
-                  /{r.slug}/vip
-                </a>
               </Table.Cell>
               <Table.Cell>
                 {#if r.owners.length}

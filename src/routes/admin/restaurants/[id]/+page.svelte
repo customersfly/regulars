@@ -1,0 +1,231 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { enhance } from '$app/forms';
+  import { page } from '$app/state';
+  import Seo from '$lib/components/seo.svelte';
+  import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
+  import { Badge } from '$lib/components/ui/badge';
+  import { Button } from '$lib/components/ui/button';
+  import { Spinner } from '$lib/components/ui/spinner';
+  import * as Alert from '$lib/components/ui/alert';
+  import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import * as Card from '$lib/components/ui/card';
+  import * as Field from '$lib/components/ui/field';
+  import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import DownloadIcon from '@lucide/svelte/icons/download';
+  import type { ActionData, PageData } from './$types';
+
+  let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  let submitting = $state(false);
+  let pauseDialogOpen = $state(false);
+  const justCreated = page.url.searchParams.has('created');
+
+  // Seeded from the saved restaurant once, then owned by the form: re-deriving
+  // would wipe an in-progress edit every time the page data refreshed. untrack
+  // states that intent rather than leaving it to be inferred.
+  let values = $state(
+    untrack(() => ({
+      name: data.restaurant.name,
+      slug: data.restaurant.slug,
+      codePrefix: data.restaurant.codePrefix,
+      offerDescription: data.restaurant.offerDescription,
+      offerExpiryDays: String(data.restaurant.offerExpiryDays),
+      avgCheck: (data.restaurant.avgCheckCents / 100).toFixed(2),
+      timezone: data.restaurant.timezone,
+      contactEmail: data.restaurant.contactEmail ?? '',
+      googleReviewUrl: data.restaurant.googleReviewUrl ?? '',
+      googlePlaceId: data.restaurant.googlePlaceId ?? ''
+    }))
+  );
+
+  let paused = $derived(data.restaurant.pausedAt !== null);
+
+  function track() {
+    submitting = true;
+    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+      submitting = false;
+      pauseDialogOpen = false;
+      await update({ reset: false });
+    };
+  }
+</script>
+
+<Seo title={data.restaurant.name} description="Restaurant settings." noindex />
+
+<Button href="/admin" variant="ghost" size="sm" class="mb-4">
+  <ArrowLeftIcon />
+  All restaurants
+</Button>
+
+<div class="mb-6 flex flex-wrap items-center gap-3">
+  <h2 class="font-display text-2xl font-semibold">{data.restaurant.name}</h2>
+  {#if data.restaurant.isDemo}
+    <Badge variant="secondary" class="rounded-full">Demo</Badge>
+  {/if}
+  {#if paused}
+    <Badge variant="destructive" class="rounded-full">Paused</Badge>
+  {/if}
+</div>
+
+{#if justCreated}
+  <Alert.Root class="mb-6">
+    <CircleCheckIcon />
+    <Alert.Title>Restaurant created</Alert.Title>
+    <Alert.Description>
+      Print the signup QR code below, then invite the owner from the restaurant list.
+    </Alert.Description>
+  </Alert.Root>
+{/if}
+
+{#if form && 'saved' in form}
+  <Alert.Root class="mb-6">
+    <CircleCheckIcon />
+    <Alert.Description>Changes saved.</Alert.Description>
+  </Alert.Root>
+{/if}
+
+<div class="grid gap-6 lg:grid-cols-[1fr_20rem]">
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>Settings</Card.Title>
+    </Card.Header>
+    <Card.Content>
+      <form
+        method="post"
+        action="?/save"
+        enctype="multipart/form-data"
+        use:enhance={track}
+      >
+        <Field.FieldGroup>
+          <RestaurantFields
+            bind:values
+            timezones={data.timezones}
+            placesEnabled={data.placesEnabled}
+            editingSlug
+            lockCodePrefix={data.hasIssuedOffers}
+            currentLogoKey={data.restaurant.logoKey}
+            logoAccept={data.logoAccept}
+          />
+
+          {#if data.hasIssuedOffers}
+            <p class="text-sm text-muted-foreground">
+              The offer code prefix is fixed now that offers have been issued — existing codes
+              carry it.
+            </p>
+          {/if}
+
+          {#if form?.message}
+            <Alert.Root variant="destructive">
+              <CircleAlertIcon />
+              <Alert.Description>{form.message}</Alert.Description>
+            </Alert.Root>
+          {/if}
+
+          <Button type="submit" disabled={submitting}>
+            {#if submitting}<Spinner />{/if}
+            Save changes
+          </Button>
+        </Field.FieldGroup>
+      </form>
+    </Card.Content>
+  </Card.Root>
+
+  <div class="flex flex-col gap-6">
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Signup QR code</Card.Title>
+        <Card.Description class="font-mono text-xs break-all">{data.signupUrl}</Card.Description>
+      </Card.Header>
+      <Card.Content class="flex flex-col items-center gap-3">
+        <div class="w-40 bg-white p-3 [&_svg]:size-full">
+          {@html data.qrSvg}
+        </div>
+        <Button href="/admin/restaurants/{data.restaurant.id}/qr" download variant="outline">
+          <DownloadIcon />
+          Download SVG
+        </Button>
+      </Card.Content>
+    </Card.Root>
+
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Campaign</Card.Title>
+        <Card.Description>
+          {#if paused}
+            Paused — signups are still recorded, but nothing is sent.
+          {:else}
+            Running — guests get their welcome offer as they sign up.
+          {/if}
+        </Card.Description>
+      </Card.Header>
+      <Card.Content>
+        {#if paused}
+          <form method="post" action="?/togglePause" use:enhance={track}>
+            <Button type="submit" disabled={submitting}>
+              {#if submitting}<Spinner />{/if}
+              Resume campaign
+            </Button>
+          </form>
+        {:else}
+          <Button variant="outline" onclick={() => (pauseDialogOpen = true)}>
+            Pause campaign
+          </Button>
+        {/if}
+      </Card.Content>
+    </Card.Root>
+
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Access</Card.Title>
+      </Card.Header>
+      <Card.Content class="flex flex-col gap-3 text-sm">
+        <div>
+          <p class="text-muted-foreground">Owners</p>
+          {#if data.owners.length}
+            <ul>
+              {#each data.owners as owner (owner.id)}
+                <li>{owner.email}</li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="text-muted-foreground">None yet</p>
+          {/if}
+        </div>
+        <div>
+          <p class="text-muted-foreground">Staff login</p>
+          {#if data.hasStaffCredential}
+            <p class="font-mono text-xs break-all">{data.staffEmail}</p>
+          {:else}
+            <p class="text-muted-foreground">Not set up</p>
+          {/if}
+        </div>
+        <p class="text-muted-foreground">
+          Invite an owner or rotate the staff password from the
+          <a href="/admin" class="underline underline-offset-2">restaurant list</a>.
+        </p>
+      </Card.Content>
+    </Card.Root>
+  </div>
+</div>
+
+<AlertDialog.Root bind:open={pauseDialogOpen}>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>Pause {data.restaurant.name}?</AlertDialog.Title>
+      <AlertDialog.Description>
+        The signup page stays live and keeps recording guests, their consent and their offers —
+        but nothing is sent while paused: no welcome email, no welcome text, and none of the
+        follow-up automation.
+      </AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+      <form method="post" action="?/togglePause" use:enhance={track}>
+        <AlertDialog.Action type="submit">Pause campaign</AlertDialog.Action>
+      </form>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>

@@ -8,22 +8,8 @@ export const DEMO_SLUG = 'trattoria-sole';
 // /demo hub and dashboard. Lifetime matches DEMO_PURGE_DAYS.
 export const DEMO_OFFER_COOKIE = 'cf_demo_offer';
 
-// Route segments that can never be restaurant slugs, because /<slug>/vip would
-// otherwise collide with a real top-level route. Admin restaurant creation must
-// reject these; keep it in step with the top level of src/routes.
-export const RESERVED_SLUGS = [
-  'demo',
-  'offer',
-  'redeem',
-  'login',
-  'account',
-  'admin',
-  'dashboard',
-  'api',
-  'auth',
-  'pitch',
-  'unsubscribe'
-] as const;
+// RESERVED_SLUGS moved to $lib/server/validation, next to the slug rules that
+// enforce it.
 
 // Demo offer validity. End-of-day expiry can push an offer up to ~24h past
 // createdAt + DEMO_OFFER_DAYS, so the purge (and cookie) run one day later to
@@ -42,6 +28,12 @@ const DEMO_RESTAURANT = {
   avgCheckCents: 6200,
   // Fictional restaurant; Eastern is a plausible US default.
   timezone: 'America/New_York',
+  // Fictional, so there is nothing real to review — this only has to look
+  // plausible in the review-request preview at /demo/messages.
+  googleReviewUrl: 'https://maps.google.com/?q=Trattoria+Sole+reviews',
+  // A demo visitor who replies to a guest email is a prospect, so their reply
+  // should reach us rather than a fictional restaurant (functional spec §4).
+  contactEmail: 'will@customersfly.com',
   isDemo: true
 };
 

@@ -36,6 +36,13 @@
       "when": 1785094528322,
       "tag": "0004_auth_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1785109426651,
+      "tag": "0005_restaurant_provisioning",
+      "breakpoints": true
     }
   ]
 }
