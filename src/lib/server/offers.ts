@@ -184,3 +184,75 @@ export async function recordMessage(record: MessageRecord): Promise<void> {
     console.error(`message: could not record ${record.channel} ${record.kind}`, e);
   }
 }
+
+/**
+ * A scheduled send about one specific offer. `offerId` is required because it
+ * is half the claim key — a stage with no offer has nothing to be at-most-once
+ * about.
+ */
+export interface MessageClaim {
+  channel: 'email' | 'sms';
+  kind: 'reminder' | 'review-request';
+  recipient: string;
+  restaurantId: string;
+  customerId: string;
+  campaignId: string;
+  offerId: string;
+}
+
+/**
+ * Takes the right to send, by writing the ledger row before the send happens.
+ * Returns the row id, or null when this stage was already claimed.
+ *
+ * Deliberately the opposite of `recordMessage` in two ways. It runs first
+ * rather than last, because a scheduled job that sends and then records will
+ * re-send forever if the record fails. And it **throws** on a database error:
+ * a claim we could not write is a send we must not make.
+ *
+ * Note that *any* existing row blocks, including a failed one. The cron must
+ * not re-mail a bad address every hour; re-sending a failure is the admin's
+ * decision, not the schedule's.
+ */
+export async function claimMessage(claim: MessageClaim): Promise<string | null> {
+  const [row] = await db
+    .insert(message)
+    .values({ ...claim, status: 'pending' })
+    // The `where` is the arbiter predicate, not a filter: it has to match
+    // `message_scheduled_send_uq`'s own predicate verbatim or Postgres cannot
+    // work out which index to infer the conflict from.
+    .onConflictDoNothing({
+      target: [message.offerId, message.kind, message.channel],
+      where: sql`kind <> 'initial'`
+    })
+    .returning({ id: message.id });
+  return row?.id ?? null;
+}
+
+/**
+ * Settles a claimed row once the provider has answered. Never throws, for the
+ * same reason `recordMessage` doesn't: the mail either went or it didn't, and
+ * losing that fact is better than losing the run. A swallowed failure leaves a
+ * stuck 'pending' row, which is a send that didn't happen twice — visible, and
+ * the safer direction to fail in.
+ *
+ * Leaves `attempts` alone: the claim starts it at 1, and bumping it belongs to
+ * whatever retries a failure later.
+ */
+export async function settleMessage(
+  id: string,
+  outcome: { status: 'sent' | 'failed'; providerId?: string | null; error?: string | null }
+): Promise<void> {
+  try {
+    await db
+      .update(message)
+      .set({
+        status: outcome.status,
+        providerId: outcome.providerId ?? null,
+        error: outcome.error ?? null,
+        sentAt: outcome.status === 'sent' ? new Date() : null
+      })
+      .where(eq(message.id, id));
+  } catch (e) {
+    console.error(`message: could not settle ${id} as ${outcome.status}`, e);
+  }
+}
