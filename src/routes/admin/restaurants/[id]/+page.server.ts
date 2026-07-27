@@ -99,13 +99,30 @@ export const actions: Actions = {
           ...(newLogo ? { logoKey: newLogo.key } : {})
         })
         .where(eq(restaurant.id, row.id));
+    } catch (e) {
+      console.error(`admin: saving restaurant failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { values: form.values, message: "Couldn't save those changes." });
+    }
+
+    try {
       // Upsert rather than update: it also repairs a restaurant that somehow
       // lost its welcome campaign, which is the difference between a broken
       // signup page and a fixed one.
       await ensureWelcomeCampaign(row.id, { description: offerDescription });
     } catch (e) {
-      console.error(`admin: saving restaurant failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { values: form.values, message: "Couldn't save those changes." });
+      // The restaurant row is already committed and there is no transaction to
+      // roll it back (neon-http has none). Undoing it here would be worse than
+      // the partial write: the old values could overwrite a concurrent edit by
+      // another admin. So report what actually happened instead of claiming
+      // nothing saved — this call is idempotent, so saving again finishes it.
+      console.error(
+        `admin: saving welcome offer failed: ${e instanceof Error ? e.message : e}`
+      );
+      return fail(500, {
+        values: form.values,
+        message:
+          "The restaurant details were saved, but the welcome offer text wasn't. Please save again."
+      });
     }
 
     // Only once the row points at the new object, so a failure above can never
