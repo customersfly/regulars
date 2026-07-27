@@ -83,6 +83,7 @@ Every new signup receives exactly one single-use offer.
 The system records for each offer:
 
 - Customer and restaurant
+- The campaign that issued it — every offer has one, and each restaurant permanently owns a system **welcome campaign** that issues the signup offer (see §4)
 - Offer description at time of issue
 - Code
 - Date issued and expiration date
@@ -137,7 +138,7 @@ Sender and replies: guest-facing emails are sent from the verified sending subdo
 
 Unsubscribe: every customer gets a stable unsubscribe token at signup. Automated emails carry a footer unsubscribe link, a `List-Unsubscribe` header, and CustomersFly's postal address. They deliberately do **not** carry `List-Unsubscribe-Post`: a provider's RFC 8058 one-click POST is form-encoded with no `Origin` header, which SvelteKit's pre-routing CSRF check rejects with a 403 in production (though not in dev). Providers therefore link to `/unsubscribe` instead, where the page's own form POSTs same-origin and succeeds. See [decisions.md §3](decisions.md) before re-adding it. The `/unsubscribe` route records the opt-out (GET shows a confirmation, since email link-scanners follow GET links; the POST performs it), and every automated **email** skips customers with an `emailOptedOutAt` set. The page states plainly that it covers email and tells the reader to reply STOP for texts. It deliberately offers no button for texts: that would create a second kind of SMS opt-out living only in our database, and `smsOptedOutAt` is meant to stay a plain cache of Twilio's block list (see [decisions.md §2](decisions.md)). Re-submitting the signup form with the required consent box ticked is treated as a fresh opt-in and clears `emailOptedOutAt`, re-subscribing the customer. (In Phase 1 this happens on an unverified form post; once accounts / email verification exist, re-subscription should be gated on a verified channel.) Setting `COMPANY_ADDRESS` to the real address and verifying a Resend sending domain are prerequisites before public sending is enabled.
 
-Failure handling: every failed Resend send or contact sync is logged, visible to the admin, and can be retried from the admin dashboard.
+Delivery history: every outbound message on **either channel** is recorded — successes and failures alike — in a single ledger, with the recipient as addressed, the provider's message id (Resend id or Twilio SID) for console lookup, and the error text when one failed. Email and text are recorded identically; neither channel is a second-class citizen. Failed sends are visible to the admin and can be retried from the admin dashboard.
 
 ### SMS (welcome offer only)
 
@@ -149,7 +150,7 @@ Consent comes from the single signup checkbox, whose copy covers both channels �
 
 Opt-out: STOP is handled at Twilio's layer, not ours. A send to a number that replied STOP fails with error **21610**, which is recorded as `smsOptedOutAt` so later sends skip the call entirely. Re-submitting the signup form with the consent box ticked is a fresh written opt-in on both channels, so it clears `smsOptedOutAt` alongside `emailOptedOutAt` — recording new consent while keeping a stale opt-out would mean storing consent the system then refuses to act on. This is safe because `smsOptedOutAt` is only a cache: a guest who genuinely replied STOP stays blocked by Twilio's own list, so the next send returns 21610 (a 400 — no message created, no charge) and re-caches it. Clearing it can therefore only undo the softer opt-out taken via `/unsubscribe`, which is the same strength of signal as an email unsubscribe click. Unticking the box is not a revocation signal, because only STOP is.
 
-There is deliberately **no status callback and no inbound webhook** — see [decisions.md §1](decisions.md) for why, and read it before adding one. The behavioral consequence: Twilio **accepting** a message is not delivery, and delivery failures (30007 carrier filtering, 30032 unverified toll-free sender) never reach us, so `welcomeSmsSentAt` can be stamped for a message a carrier silently dropped. `offer.welcomeSmsSid` is stored so a send can be looked up in the Twilio console, and `offer.welcomeSmsError` records create-time failures.
+There is deliberately **no status callback and no inbound webhook** — see [decisions.md §1](decisions.md) for why, and read it before adding one. The behavioral consequence: Twilio **accepting** a message is not delivery, and delivery failures (30007 carrier filtering, 30032 unverified toll-free sender) never reach us, so a `message` row can read `status = 'sent'` for a message a carrier silently dropped. `message.providerId` holds the Twilio SID so a send can be looked up in the console, and `message.error` records create-time failures. A 21610 writes no row — it is an opt-out, not a delivery failure.
 
 Message construction: one GSM-7 segment (160 characters), assembled against a septet budget rather than written as a fixed string — the offer URL is ~63 characters in production but ~98 on a preview deployment. Restaurant-supplied text is folded into GSM-7 first, because a single curly quote or emoji switches the whole message to UCS-2 and halves the budget to 70. When there is no room, the offer description is dropped before anything else; the offer page carries it in full.
 
@@ -206,7 +207,7 @@ The CustomersFly administrator can:
 - View customers by restaurant
 - View and correct redemptions (including undoing a mistaken redemption)
 - Manually enter Google review totals
-- View failed email sends / contact syncs and retry them
+- View failed sends on either channel, plus failed contact syncs, and retry them
 - Export customer and performance data to CSV
 - Pause a restaurant's campaign — suppresses **every** automated send, the welcome offer included, since a paused client generating mail is the opposite of what pausing means. The signup page stays live and still records the customer, their consent timestamps and their offer; the guest simply reaches the offer on screen rather than by email. The scheduled sequence (§4) skips paused restaurants for the same reason
 - View and export demo sales leads (see §8)
