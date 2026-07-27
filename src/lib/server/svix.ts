@@ -9,7 +9,7 @@ import { secretMatches } from './secrets';
  *
  * This exists because a webhook is a request *we do not make* — Resend calls
  * us, so there is no header of ours to authenticate with, and the only thing we
- * control is what we can recognise after the fact. See decisions.md.
+ * control is what we can recognise after the fact. See decisions.md, "The Resend webhook verifies a signature".
  */
 
 /**

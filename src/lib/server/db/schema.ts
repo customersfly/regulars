@@ -341,7 +341,7 @@ export const message = pgTable(
      * send, where a guest who re-submits the signup form genuinely was emailed
      * twice and both rows are the truth. And it keeps the unit of
      * deduplication at *one offer's sequence stage* rather than the campaign,
-     * which is the trap decisions.md documents: an offer is a one-shot
+     * which is the trap decisions.md, "Every offer belongs to a campaign" documents: an offer is a one-shot
      * object, so a perpetual automation can never collide with its own earlier
      * run. `offerId` is nullable and Postgres treats NULLs as distinct, so a
      * future announcement broadcast (no offer) stays unconstrained.

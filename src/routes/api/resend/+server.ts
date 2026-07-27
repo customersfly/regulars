@@ -9,11 +9,11 @@ import type { RequestHandler } from './$types';
 /**
  * Resend delivery events, folded back onto the ledger row that sent them.
  *
- * Unlike Twilio's callbacks (decisions.md), this needs no CSRF workaround:
+ * Unlike Twilio's callbacks (decisions.md, "No Twilio webhooks"), this needs no CSRF workaround:
  * SvelteKit's pre-routing check only guards form content types and Resend posts
  * JSON. The other side of that coin is that nothing guards it either — hence
  * the signature check, which is the only thing standing between this endpoint
- * and the open internet (decisions.md).
+ * and the open internet (decisions.md, "The Resend webhook verifies a signature").
  */
 
 /** What we read out of a payload. Everything else in it is ignored. */
