@@ -44,16 +44,18 @@
           <ArrowRightIcon />
         </Button>
       {:else}
-        <p class="text-sm text-muted-foreground">
-          Your results dashboard is on its way. In the meantime, your VIP signup page is live at
-          {#if data.restaurant}
+        <Button href="/dashboard" size="lg" class="rounded-full">
+          See your results
+          <ArrowRightIcon />
+        </Button>
+        {#if data.restaurant}
+          <p class="text-sm text-muted-foreground">
+            Your VIP signup page is live at
             <a href="/{data.restaurant.slug}/vip" class="font-medium underline underline-offset-2">
               /{data.restaurant.slug}/vip
             </a>.
-          {:else}
-            your restaurant's signup link.
-          {/if}
-        </p>
+          </p>
+        {/if}
       {/if}
 
       <form method="post" action="?/signOut" use:enhance>
