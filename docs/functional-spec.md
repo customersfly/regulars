@@ -171,7 +171,7 @@ The day after a confirmed redemption, send the restaurant's Google review link. 
 Track:
 
 - Review request sent
-- Review link clicked (via Resend click tracking). **Not enabled yet.** The webhook handles the event, but it only fires once click tracking is switched on in the Resend dashboard, and that is a **domain-level** setting: it rewrites the links in every email we send, not only review requests. Deferred until the owner dashboard actually needs the figure. When it is enabled, clicks on the unsubscribe link are deliberately not counted — every automated email carries one, and counting it as engagement would make this number meaningless.
+- Review link clicked (via Resend click tracking). **Not enabled, and not planned.** The webhook already handles the event, but it only fires once click tracking is switched on in the Resend dashboard, and that is a **domain-level** setting: it rewrites the links in *every* email we send, not only review requests. The owner dashboard (§6) deliberately omits the figure rather than showing a permanent zero, which would read as "nobody clicks our links" instead of "we don't measure this". If it is ever switched on, clicks on the unsubscribe link must not be counted — every automated email carries one, and counting it as engagement would make the number meaningless.
 
 Do not mark a review as completed unless there is reliable confirmation — Google will not identify which subscriber posted a review. Net-new reviews are measured from the totals the scheduled job refreshes from the Places API (see §6).
 
