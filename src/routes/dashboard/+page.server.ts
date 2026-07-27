@@ -37,7 +37,11 @@ async function requireOwnerRestaurant(event: RequestEvent) {
 
 export const load: PageServerLoad = async (event) => {
   const rest = await requireOwnerRestaurant(event);
-  const welcome = await findWelcomeCampaign(rest.id);
+
+  // Only the two campaign-scoped queries wait on this; the rest start now.
+  // Awaiting it up front would have put a whole round trip in front of five
+  // queries that never look at the result.
+  const welcomeCampaign = findWelcomeCampaign(rest.id);
 
   const [
     [signups],
@@ -59,36 +63,40 @@ export const load: PageServerLoad = async (event) => {
 
       // Scoped to the welcome campaign, like the demo dashboard, so these stay
       // a welcome-funnel story once broadcasts can issue offers too.
-      db
-        .select({
-          issued: count(),
-          redeemed: count(offer.redeemedAt),
-          recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)`,
-          redeemedNoCheck: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null and ${offer.checkAmountCents} is null)`
-        })
-        .from(offer)
-        .where(
-          welcome
-            ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
-            : eq(offer.restaurantId, rest.id)
-        ),
+      welcomeCampaign.then((welcome) =>
+        db
+          .select({
+            issued: count(),
+            redeemed: count(offer.redeemedAt),
+            recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)`,
+            redeemedNoCheck: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null and ${offer.checkAmountCents} is null)`
+          })
+          .from(offer)
+          .where(
+            welcome
+              ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
+              : eq(offer.restaurantId, rest.id)
+          )
+      ),
 
       // The welcome send is the 'initial' message, counted from the ledger
       // rather than correlated against each offer. Campaign-scoped like the
       // aggregate above, so this stays a welcome-funnel figure once broadcasts
       // can issue offers of their own.
-      db
-        .select({ sent: count() })
-        .from(message)
-        .where(
-          and(
-            eq(message.restaurantId, rest.id),
-            eq(message.kind, 'initial'),
-            eq(message.channel, 'email'),
-            eq(message.status, 'sent'),
-            ...(welcome ? [eq(message.campaignId, welcome.campaignId)] : [])
+      welcomeCampaign.then((welcome) =>
+        db
+          .select({ sent: count() })
+          .from(message)
+          .where(
+            and(
+              eq(message.restaurantId, rest.id),
+              eq(message.kind, 'initial'),
+              eq(message.channel, 'email'),
+              eq(message.status, 'sent'),
+              ...(welcome ? [eq(message.campaignId, welcome.campaignId)] : [])
+            )
           )
-        ),
+      ),
 
       db
         .select({ sent: count() })
@@ -147,9 +155,6 @@ export const load: PageServerLoad = async (event) => {
       // Null rather than 0/0. A restaurant that has issued nothing has no rate,
       // and NaN renders as "NaN%".
       redemptionRate: issued > 0 ? redeemed / issued : null,
-      // Same number as redemptions on purpose: a confirmed redemption is the
-      // confirmed return visit. There is no second source for this.
-      repeatVisits: redeemed,
       recordedCents,
       estimatedCents: recordedCents + Number(offers.redeemedNoCheck) * rest.avgCheckCents,
       avgCheckCents: rest.avgCheckCents,

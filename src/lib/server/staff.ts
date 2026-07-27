@@ -17,7 +17,7 @@ export interface StaffCredential {
   email: string;
   /** Plaintext. The only moment it exists in readable form. */
   password: string;
-  /** False the first time a restaurant gets a credential, true thereafter. */
+  /** False when this is the account's first password, true when it replaced one. */
   rotated: boolean;
 }
 
@@ -75,8 +75,16 @@ export async function issueStaffCredential(rest: {
     // Setting a password leaves existing sessions alive, so a rotation prompted
     // by staff turnover would otherwise change nothing for the person it is
     // being rotated away from.
+    //
+    // Strictly after the password write, never concurrent with it: if the
+    // sessions were cleared first, someone who knows the old password — which
+    // is exactly who a rotation is aimed at — could sign in during the gap and
+    // hold a session that outlives the rotation.
     await ctx.internalAdapter.deleteUserSessions(existing.user.id);
-    return { email, password, rotated: true };
+    // A user row can exist with no credential account (a create that got as far
+    // as the user and no further). Issuing that account's first password is a
+    // creation, not a rotation, and the UI says one or the other.
+    return { email, password, rotated: Boolean(credential) };
   }
 
   const created = await ctx.internalAdapter.createUser({

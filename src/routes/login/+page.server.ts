@@ -21,7 +21,11 @@ const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
  * headers can't work either — the new cookie only exists on the response.
  */
 async function landingPathFor(email: string): Promise<string> {
-  const [row] = await db.select({ role: user.role }).from(user).where(eq(user.email, email)).limit(1);
+  const [row] = await db
+    .select({ role: user.role, restaurantId: user.restaurantId })
+    .from(user)
+    .where(eq(user.email, email))
+    .limit(1);
   return landingPath(row);
 }
 

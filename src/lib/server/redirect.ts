@@ -14,11 +14,15 @@ export function safeRedirect(target: string | null | undefined): string | null {
 }
 
 /** The path to send someone to after signing in, given their role. */
-export function landingPath(user: { role?: string | null } | undefined): string {
+export function landingPath(
+  user: { role?: string | null; restaurantId?: string | null } | undefined
+): string {
   if (isAdmin(user)) return '/admin';
-  // An owner signs in to look at their numbers. Staff keep /account, which is
-  // where their "Redeem an offer" link lives.
-  if (user?.role === 'owner') return '/dashboard';
+  // An owner signs in to look at their numbers — but only once there is a
+  // restaurant to show. Without one /dashboard is a 403, and /account says
+  // what's missing in plain words. Staff keep /account too, which is where
+  // their "Redeem an offer" link lives.
+  if (user?.role === 'owner' && user.restaurantId) return '/dashboard';
   return '/account';
 }
 

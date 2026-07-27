@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
+import { attempt } from './batch';
 import { db } from './db';
 import { customer, message, offer, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -212,24 +213,6 @@ async function deliver(
 }
 
 /**
- * Runs one row's delivery, keeping a failure to that row.
- *
- * `claimMessage` throws on purpose — a claim it could not write is a send that
- * must not happen — but a transient database error on one guest is no reason
- * to abandon the other fourteen, the whole second stage, and the demo purge
- * that runs after this. The row simply goes unclaimed and next run picks it up.
- */
-async function attempt(summary: RunSummary, run: () => Promise<boolean>): Promise<boolean> {
-  try {
-    return await run();
-  } catch (e) {
-    summary.errors++;
-    console.error(`sequence: row failed: ${e instanceof Error ? e.message : e}`);
-    return false;
-  }
-}
-
-/**
  * Runs both stages. `origin` builds the links in the mail, so it has to be the
  * public origin of the deployment rather than anything derived from the cron
  * caller's own request.
@@ -248,7 +231,11 @@ export async function runSequence(
     // pause, but the row was read a moment ago and either can change in that
     // moment. The offer's own state is re-read inside `deliver`.
     if (!canEmail(row.restaurant, row.customer)) continue;
-    const attempted = await attempt(reminders, () =>
+    // `claimMessage` throws on purpose — a claim it could not write is a send
+    // that must not happen — but one guest's transient error is no reason to
+    // abandon the rest of the batch. The row goes unclaimed and next run takes
+    // it.
+    const attempted = await attempt(reminders, `sequence: ${row.offer.id}`, () =>
       deliver(
         row,
         'reminder',
@@ -275,7 +262,7 @@ export async function runSequence(
   for (const row of reviewRows) {
     if (!canEmail(row.restaurant, row.customer)) continue;
     if (!canRequestReview(row.restaurant)) continue;
-    const attempted = await attempt(reviewRequests, () =>
+    const attempted = await attempt(reviewRequests, `sequence: ${row.offer.id}`, () =>
       deliver(
         row,
         'review-request',
