@@ -79,7 +79,10 @@
     {
       icon: RepeatIcon,
       label: 'Repeat visits confirmed',
-      value: num.format(m.repeatVisits),
+      // Deliberately the same number as redemptions: a confirmed redemption is
+      // the confirmed return visit, and there is no second source for it. The
+      // sub-line says so, since two tiles showing one number reads as a bug.
+      value: num.format(m.redeemed),
       sub: 'every redemption is a guest who came back'
     }
   ]);

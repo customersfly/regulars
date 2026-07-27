@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
+import { attempt } from './batch';
 import { db } from './db';
 import { restaurant, reviewCountEntry } from './db/schema';
 import { isPlacesConfigured, placeReviewStats } from './places';
@@ -118,28 +119,29 @@ export async function refreshReviewCounts(): Promise<ReviewRefreshSummary> {
 
     for (const row of rows) {
       if (!row.placeId) continue;
-      try {
+      // One restaurant's bad place ID must not cost the others their reading.
+      const outcome = await attempt(summary, `reviews: ${row.id}`, async () => {
         if (!(await consumeRateLimit('places:refresh:global', DAILY_CALLS, 86_400))) {
-          summary.skipped = true;
-          break;
+          return 'budget-spent' as const;
         }
-        const stats = await placeReviewStats(row.placeId);
-        if (stats.userRatingCount === null) {
-          summary.missing++;
-          continue;
-        }
+        const stats = await placeReviewStats(row.placeId!);
+        if (stats.userRatingCount === null) return 'missing' as const;
+
         await db.insert(reviewCountEntry).values({
           restaurantId: row.id,
           count: stats.userRatingCount,
           rating: stats.rating,
           source: 'places'
         });
-        summary.written++;
-      } catch (e) {
-        // One restaurant's bad place ID must not cost the others their reading.
-        summary.errors++;
-        console.error(`reviews: ${row.id} failed: ${e instanceof Error ? e.message : e}`);
+        return 'written' as const;
+      });
+
+      if (outcome === 'budget-spent') {
+        summary.skipped = true;
+        break;
       }
+      if (outcome === 'missing') summary.missing++;
+      if (outcome === 'written') summary.written++;
     }
   } catch (e) {
     console.error(`reviews: refresh failed: ${e instanceof Error ? e.message : e}`);
