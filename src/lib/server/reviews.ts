@@ -33,8 +33,13 @@ const MIN_HOURS = 20;
  * The runaway it guards against is specific: if the insert below started
  * failing, every restaurant would stay perpetually due and be called on every
  * hourly run.
+ *
+ * Headroom, not a brake, at the current settings: `BATCH` × 24 hourly runs is
+ * 600 calls a day, so the job cannot reach this number and the runaway above
+ * would burn 600/day rather than trip it. Raising `BATCH` past ~41 is what
+ * makes this the binding limit again.
  */
-const DAILY_CALLS = 200;
+const DAILY_CALLS = 1000;
 
 export interface ReviewRefreshSummary {
   /** Restaurants due a reading this run. */
