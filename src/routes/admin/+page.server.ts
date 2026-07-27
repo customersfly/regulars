@@ -17,6 +17,8 @@ export const load: PageServerLoad = async () => {
         id: restaurant.id,
         name: restaurant.name,
         slug: restaurant.slug,
+        logoKey: restaurant.logoKey,
+        pausedAt: restaurant.pausedAt,
         isDemo: restaurant.isDemo
       })
       .from(restaurant)
