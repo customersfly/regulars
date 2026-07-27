@@ -59,10 +59,13 @@ export function parseRestaurantForm(
     lockedCodePrefix?: string;
   }
 ): ParsedRestaurantForm {
+  // Empty when the input was disabled, since a disabled input submits nothing.
+  const submittedCodePrefix = str(formData, 'codePrefix').toUpperCase();
+
   const values: RestaurantFormValues = {
     name: str(formData, 'name'),
     slug: options.includeSlug ? str(formData, 'slug').toLowerCase() : (options.existingSlug ?? ''),
-    codePrefix: options.lockedCodePrefix ?? str(formData, 'codePrefix').toUpperCase(),
+    codePrefix: options.lockedCodePrefix ?? submittedCodePrefix,
     offerDescription: str(formData, 'offerDescription'),
     offerExpiryDays: str(formData, 'offerExpiryDays'),
     avgCheck: str(formData, 'avgCheck'),
@@ -89,7 +92,18 @@ export function parseRestaurantForm(
   let message: string | null = null;
   if (!values.name) message = 'Please enter the restaurant name.';
   else if (options.includeSlug && slugProblem(values.slug)) message = slugProblem(values.slug);
-  else if (!/^[A-Z]{2,5}$/.test(values.codePrefix)) {
+  else if (
+    options.lockedCodePrefix &&
+    submittedCodePrefix &&
+    submittedCodePrefix !== options.lockedCodePrefix
+  ) {
+    // The form rendered the prefix as editable, but an offer has been issued
+    // since — so it is locked now and this edit can't be applied. Say so:
+    // quietly keeping the stored value would report "Changes saved" over a
+    // change that didn't happen.
+    message =
+      'This restaurant has issued its first offer since you opened this page, so the code prefix is now fixed. Reload to see the current settings.';
+  } else if (!/^[A-Z]{2,5}$/.test(values.codePrefix)) {
     message = 'Offer code prefix must be 2–5 letters.';
   } else if (!values.offerDescription) message = 'Please describe the welcome offer.';
   else if (!expiryValid) message = 'Offer expiry must be between 1 and 365 days.';

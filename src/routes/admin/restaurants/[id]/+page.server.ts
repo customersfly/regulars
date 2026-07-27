@@ -4,7 +4,7 @@ import { db } from '$lib/server/db';
 import { offer, restaurant, user } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
 import { isPlacesConfigured } from '$lib/server/places';
-import { qrSvg, svgDownloadHref } from '$lib/server/qr';
+import { qrSvg } from '$lib/server/qr';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { staffEmailFor } from '$lib/server/staff';
 import type { Actions, PageServerLoad } from './$types';
@@ -30,7 +30,6 @@ export const load: PageServerLoad = async (event) => {
   ]);
 
   const signupUrl = `${event.url.origin}/${row.slug}/vip`;
-  const svg = qrSvg(signupUrl);
 
   return {
     restaurant: row,
@@ -39,8 +38,7 @@ export const load: PageServerLoad = async (event) => {
     hasStaffCredential: members.some((m) => m.role === 'staff'),
     hasIssuedOffers: Boolean(issued),
     signupUrl,
-    qrSvg: svg,
-    qrHref: svgDownloadHref(svg),
+    qrSvg: qrSvg(signupUrl),
     placesEnabled: isPlacesConfigured(),
     timezones: Intl.supportedValuesOf('timeZone'),
     logoAccept: LOGO_ACCEPT_ATTR
@@ -74,7 +72,14 @@ export const actions: Actions = {
     }
 
     const newLogo = form.logo.status === 'ok' ? form.logo : null;
-    if (newLogo && bucket) await putLogo(bucket, newLogo);
+    if (newLogo && bucket) {
+      try {
+        await putLogo(bucket, newLogo);
+      } catch (e) {
+        console.error(`admin: uploading logo failed: ${e instanceof Error ? e.message : e}`);
+        return fail(500, { values: form.values, message: "Couldn't upload that logo." });
+      }
+    }
 
     try {
       await db

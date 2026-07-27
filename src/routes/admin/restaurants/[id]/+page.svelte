@@ -143,7 +143,7 @@
         <div class="w-40 bg-white p-3 [&_svg]:size-full">
           {@html data.qrSvg}
         </div>
-        <Button href={data.qrHref} download="{data.restaurant.slug}-signup-qr.svg" variant="outline">
+        <Button href="/admin/restaurants/{data.restaurant.id}/qr" download variant="outline">
           <DownloadIcon />
           Download SVG
         </Button>
