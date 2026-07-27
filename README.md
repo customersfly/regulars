@@ -75,7 +75,7 @@ Run it by hand at any time:
 ```sh
 curl -X POST -H "authorization: Bearer $CRON_SECRET" \
      -H 'content-type: application/json' -d '{}' \
-     http://localhost:5199/api/cron/messages
+     http://localhost:5173/api/cron/messages
 ```
 
 It returns a summary of what was due, claimed and sent. Each send is claimed in the ledger before it
