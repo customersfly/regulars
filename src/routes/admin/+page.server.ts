@@ -6,6 +6,7 @@ import { restaurant, user } from '$lib/server/db/schema';
 import { generateStaffPassword } from '$lib/server/codes';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
+import { recordMessage } from '$lib/server/offers';
 import { staffEmailFor } from '$lib/server/staff';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
@@ -104,6 +105,18 @@ export const actions: Actions = {
         loginUrl: `${event.url.origin}/login`
       })
     );
+
+    // Until now a failed invite left no trace at all: the account existed and
+    // the email was simply gone. The ledger is what makes it findable later.
+    await recordMessage({
+      channel: 'email',
+      kind: 'invite',
+      recipient: email,
+      status: sent.ok ? 'sent' : 'failed',
+      restaurantId: row.id,
+      providerId: sent.ok ? (sent.id ?? null) : null,
+      error: sent.ok ? null : (sent.error ?? null)
+    });
 
     return {
       invited: true as const,

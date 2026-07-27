@@ -1,7 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
+import { ensureWelcomeCampaign } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { uniqueViolationConstraint } from '$lib/server/validation';
@@ -36,11 +38,15 @@ export const actions: Actions = {
       }
     }
 
+    // The welcome text belongs to the restaurant's welcome campaign, not to the
+    // restaurant row.
+    const { offerDescription, ...restaurantColumns } = form.parsed;
+
     let created;
     try {
       [created] = await db
         .insert(restaurant)
-        .values({ ...form.parsed, logoKey: newLogo?.key ?? null })
+        .values({ ...restaurantColumns, logoKey: newLogo?.key ?? null })
         .returning({ id: restaurant.id });
     } catch (e) {
       // No row will reference this upload, and a duplicate slug is an ordinary
@@ -55,6 +61,18 @@ export const actions: Actions = {
         });
       }
       console.error(`admin: creating restaurant failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { values: form.values, message: "Couldn't create that restaurant." });
+    }
+
+    try {
+      await ensureWelcomeCampaign(created.id, { description: offerDescription });
+    } catch (e) {
+      // A restaurant that can't issue its welcome offer is worse than no
+      // restaurant: its signup page would 500 for every guest. There are no
+      // transactions here, so undo the parts that did land.
+      console.error(`admin: creating welcome campaign failed: ${e instanceof Error ? e.message : e}`);
+      await db.delete(restaurant).where(eq(restaurant.id, created.id));
+      if (newLogo && bucket) await deleteLogo(bucket, newLogo.key);
       return fail(500, { values: form.values, message: "Couldn't create that restaurant." });
     }
 
