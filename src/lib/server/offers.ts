@@ -69,10 +69,20 @@ export async function ensureWelcomeCampaign(
   const name = values.name ?? 'Welcome offer';
   const existing = await findWelcomeCampaign(restaurantId);
 
+  // Only what the caller actually asked to change. `expiryDays ?? null` would
+  // clear a template's override on every save that doesn't mention it — and
+  // the admin form never mentions it, so editing a restaurant's name would
+  // quietly reset how long its welcome offer lasts.
+  const templateValues = {
+    name,
+    description: values.description,
+    ...(values.expiryDays === undefined ? {} : { expiryDays: values.expiryDays })
+  };
+
   if (existing) {
     await db
       .update(offerTemplate)
-      .set({ name, description: values.description, expiryDays: values.expiryDays ?? null })
+      .set(templateValues)
       .where(eq(offerTemplate.id, existing.templateId));
     if (values.channels && values.channels !== existing.channels) {
       await db
@@ -93,26 +103,40 @@ export async function ensureWelcomeCampaign(
     })
     .returning({ id: offerTemplate.id });
 
-  const created = await db
-    .insert(campaign)
-    .values({
-      restaurantId,
-      type: 'welcome',
-      name,
-      templateId: template.id,
-      channels: values.channels ?? 'email',
-      status: 'active'
-    })
-    // A concurrent request may have created the welcome campaign between the
-    // lookup above and here; the partial unique index arbitrates and we defer.
-    // `where` here is the arbiter predicate — it has to match the index's own
-    // (`on conflict (restaurant_id) where type = 'welcome' do nothing`), or
-    // Postgres can't tell which index to infer.
-    .onConflictDoNothing({
-      target: [campaign.restaurantId],
-      where: sql`type = 'welcome'`
-    })
-    .returning({ id: campaign.id });
+  let created;
+  try {
+    created = await db
+      .insert(campaign)
+      .values({
+        restaurantId,
+        type: 'welcome',
+        name,
+        templateId: template.id,
+        channels: values.channels ?? 'email',
+        status: 'active'
+      })
+      // A concurrent request may have created the welcome campaign between the
+      // lookup above and here; the partial unique index arbitrates and we defer.
+      // `where` here is the arbiter predicate — it has to match the index's own
+      // (`on conflict (restaurant_id) where type = 'welcome' do nothing`), or
+      // Postgres can't tell which index to infer.
+      .onConflictDoNothing({
+        target: [campaign.restaurantId],
+        where: sql`type = 'welcome'`
+      })
+      .returning({ id: campaign.id });
+  } catch (e) {
+    // Losing the race is handled below; this is the other way out — a real
+    // error, with the template already committed and nothing pointing at it.
+    // The admin create path would sweep it up by deleting the restaurant, but
+    // the demo self-heal keeps its restaurant, so there the orphan is forever.
+    try {
+      await db.delete(offerTemplate).where(eq(offerTemplate.id, template.id));
+    } catch (cleanup) {
+      console.error('offers: could not remove an orphaned welcome template', cleanup);
+    }
+    throw e;
+  }
 
   if (created.length === 0) {
     // They won. Point the surviving campaign's template at this text so the
@@ -121,7 +145,7 @@ export async function ensureWelcomeCampaign(
     if (winner) {
       await db
         .update(offerTemplate)
-        .set({ name, description: values.description, expiryDays: values.expiryDays ?? null })
+        .set(templateValues)
         .where(eq(offerTemplate.id, winner.templateId));
     }
     await db.delete(offerTemplate).where(eq(offerTemplate.id, template.id));

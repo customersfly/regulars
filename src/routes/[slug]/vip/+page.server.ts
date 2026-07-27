@@ -101,6 +101,8 @@ async function sendWelcomeSms(args: {
   sid?: string;
   error?: string;
   optedOut?: boolean;
+  /** The E.164 number Twilio was given — set whenever `attempted`. */
+  recipient?: string;
 }> {
   const { restaurant: rest, customer: cust, offer: off, isNewCustomer, origin, clientAddress } =
     args;
@@ -143,7 +145,7 @@ async function sendWelcomeSms(args: {
         offerUrl: `${origin}/offer/${off.token}`
       })
     );
-    if (result.ok) return { ok: true, attempted: true, sid: result.sid };
+    if (result.ok) return { ok: true, attempted: true, sid: result.sid, recipient: to };
     // Twilio was never called — nothing failed, so nothing to record.
     if (result.skipped) return { ok: false, attempted: false };
 
@@ -162,6 +164,7 @@ async function sendWelcomeSms(args: {
       // Reported separately from the error text so callers can tell "this guest
       // has opted out" from "this send failed" without parsing a message.
       optedOut,
+      recipient: to,
       error: (result.code ? `${result.code}: ${result.error}` : result.error).slice(0, 200)
     };
   } catch (e) {
@@ -449,15 +452,20 @@ export const actions: Actions = {
     // inside each sender so there is one place that decides.
     const paused = rest.pausedAt !== null;
 
+    // Decided once and read twice — once to send, once to record. The SMS side
+    // gets that guarantee from sendWelcomeSms's `attempted` flag; spelling the
+    // condition out at both call sites instead is how a later suppression rule
+    // ends up in the send but not in the ledger.
+    const emailAllowed = !paused && !cust!.emailOptedOutAt;
+
     // The real "inbox moment". A failed send on either channel is non-fatal:
     // the on-screen flow continues regardless, and email is the reliable one.
     // Both helpers are non-throwing, so they run together rather than in
     // series — the guest is waiting on this response. Email is skipped
     // entirely for an opt-out; no automated send reaches one.
     const [sent, smsSent] = await Promise.all([
-      paused || cust!.emailOptedOutAt
-        ? Promise.resolve<Awaited<ReturnType<typeof sendEmail>>>({ ok: false })
-        : sendEmail(
+      emailAllowed
+        ? sendEmail(
             email,
             welcomeOfferEmail({
               restaurantName: rest.name,
@@ -470,7 +478,8 @@ export const actions: Actions = {
               unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
               contactEmail: rest.contactEmail ?? undefined
             })
-          ),
+          )
+        : Promise.resolve<Awaited<ReturnType<typeof sendEmail>>>({ ok: false }),
       paused
         ? Promise.resolve({ ok: false, attempted: false } as Awaited<
             ReturnType<typeof sendWelcomeSms>
@@ -489,7 +498,7 @@ export const actions: Actions = {
     // of the first one — "we emailed this offer twice" is the history.
     const ledger = { restaurantId: rest.id, customerId: cust!.id, offerId: activeOffer.id, campaignId: welcome.campaignId } as const;
     const records: Promise<void>[] = [];
-    if (!paused && !cust!.emailOptedOutAt) {
+    if (emailAllowed) {
       records.push(
         recordMessage({
           ...ledger,
@@ -512,7 +521,9 @@ export const actions: Actions = {
           ...ledger,
           channel: 'sms',
           kind: 'welcome',
-          recipient: cust!.phone,
+          // The E.164 number as dialled, not the raw string the guest typed —
+          // this is the value that matches Twilio's console and its webhooks.
+          recipient: smsSent.recipient ?? cust!.phone,
           status: smsSent.ok ? 'sent' : 'failed',
           providerId: smsSent.sid ?? null,
           error: smsSent.ok ? null : (smsSent.error ?? null)
