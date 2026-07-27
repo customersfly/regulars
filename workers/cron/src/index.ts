@@ -4,7 +4,7 @@
  * The app itself cannot carry a cron trigger: adapter-cloudflare regenerates
  * its worker entry on every build and offers no way to add a `scheduled`
  * export, so the schedule has to live somewhere the adapter doesn't touch.
- * See docs/decisions.md §7.
+ * See docs/decisions.md.
  *
  * Deliberately has no database, no bindings and no imports from the app. All
  * the work happens behind the endpoint; this only decides when.
@@ -29,7 +29,7 @@ async function trigger(env: Env): Promise<void> {
         authorization: `Bearer ${env.CRON_SECRET}`,
         // JSON on purpose. SvelteKit's pre-routing CSRF check tests the
         // content type first and only guards form encodings, so this passes
-        // where a form-encoded post would 403 in production (decisions.md §1).
+        // where a form-encoded post would 403 in production (decisions.md).
         'content-type': 'application/json'
       },
       body: '{}'
