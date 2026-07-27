@@ -229,6 +229,74 @@ export async function claimMessage(claim: MessageClaim): Promise<string | null> 
 }
 
 /**
+ * One recipient of one broadcast run.
+ *
+ * `runId` is required because it *is* the claim: naming the execution is what
+ * separates "this run already reached Alice" from "Alice has been reached
+ * before". Requiring it in the type is what stops a future caller quietly
+ * dropping it, which is the failure mode a separate claim table would have
+ * guarded against — see decisions.md, "A broadcast is a run, and the run names
+ * the claim".
+ *
+ * `kind` is `'initial'` because a blast's first message is an initial one like
+ * any other; `campaign.type` already records that it was a blast.
+ */
+export interface BroadcastClaim {
+  channel: 'email';
+  kind: 'initial';
+  recipient: string;
+  restaurantId: string;
+  customerId: string;
+  campaignId: string;
+  runId: string;
+  /** Null for an announcement, which carries no offer. */
+  offerId?: string | null;
+}
+
+/**
+ * Takes the right to mail one recipient in one run. Returns the row id, or null
+ * when this run already reached them.
+ *
+ * Throws on a database error, exactly like `claimMessage` and for the same
+ * reason: a claim we could not write is a send we must not make.
+ */
+export async function claimBroadcastMessage(claim: BroadcastClaim): Promise<string | null> {
+  const [row] = await db
+    .insert(message)
+    .values({ ...claim, status: 'pending' })
+    // Arbiter predicate, not a filter — it has to imply
+    // `message_broadcast_claim_uq`'s own predicate or Postgres cannot work out
+    // which index to infer the conflict from.
+    .onConflictDoNothing({
+      target: [message.runId, message.customerId, message.channel],
+      where: sql`run_id is not null`
+    })
+    .returning({ id: message.id });
+  return row?.id ?? null;
+}
+
+/**
+ * Gives back a claim that was never spent.
+ *
+ * The *only* legitimate caller is a send the provider declined on our own
+ * limits, where nothing went out and the recipient is still owed their mail.
+ * Settling those `failed` instead would drop them from the run permanently,
+ * because the drain's anti-join tests whether a row exists, not its status.
+ *
+ * Never use this for a send that failed on its merits — a bad address must stay
+ * in the ledger, or the next tick simply tries it again forever.
+ */
+export async function releaseClaim(id: string): Promise<void> {
+  try {
+    await db.delete(message).where(eq(message.id, id));
+  } catch (e) {
+    // Leaves a `pending` row, which the stale sweep will settle as failed. That
+    // costs one recipient their mail; throwing here would cost the whole batch.
+    console.error(`offers: releasing claim ${id} failed: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/**
  * Settles a claimed row once the provider has answered. Never throws, for the
  * same reason `recordMessage` doesn't: the mail either went or it didn't, and
  * losing that fact is better than losing the run. A swallowed failure leaves a
