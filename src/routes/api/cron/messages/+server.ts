@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { purgeDemoData } from '$lib/server/demo';
 import { isEmailConfigured } from '$lib/server/email/resend';
+import { refreshReviewCounts } from '$lib/server/reviews';
 import { bearerToken, secretMatches } from '$lib/server/secrets';
 import { runSequence } from '$lib/server/sequence';
 import type { RequestHandler } from './$types';
@@ -43,7 +44,12 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // cron pointed at them, and without those their demo data would never expire.
   await purgeDemoData();
 
-  const summary = { ok: true as const, ms: Date.now() - started, reminders, reviewRequests };
+  // Last on purpose. It makes metered API calls, and nothing it does may delay
+  // or endanger the sends above — so it also swallows its own failures rather
+  // than throwing into a run that has already delivered mail.
+  const reviews = await refreshReviewCounts();
+
+  const summary = { ok: true as const, ms: Date.now() - started, reminders, reviewRequests, reviews };
   console.log(`cron: ${JSON.stringify(summary)}`);
   return json(summary);
 };
