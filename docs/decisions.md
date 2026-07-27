@@ -398,16 +398,39 @@ broadcast campaign is not a welcome. For the same reason there is no `'broadcast
 blast's first message is an `'initial'` one like any other, and `campaign.type` already
 records that it was a blast.
 
-### The ledger has no uniqueness constraint, and the fan-out will need one
+### Uniqueness in the ledger: one index, and why it is the right one
 
-`message` deliberately carries no unique index. Every send is an event: a guest who
-re-submits the signup form really was emailed twice, and both rows are the truth.
+Every send is an event, so the ledger's default is no uniqueness at all: a guest who re-submits
+the signup form really was emailed twice, and both rows are the truth.
 
-A **batch fan-out** is the one thing that will need deduplication, because it has to be
-resumable — if a broadcast dies at recipient 4,000 of 10,000, the retry must not mail the
-first 4,000 again. Nothing fans out yet, so the constraint is left to whoever builds it. This
-section exists because two plausible-looking versions of it were written first, and both were
-wrong in ways much cheaper to read about than to rediscover.
+There is exactly one exception, added with the scheduled sequence (§7):
+
+```sql
+CREATE UNIQUE INDEX "message_scheduled_send_uq"
+  ON "message" ("offer_id","kind","channel") WHERE "kind" <> 'initial';
+```
+
+A scheduled send writes its row **before** calling the provider, so winning that insert is what
+grants the right to send. That ordering is the whole point: `recordMessage` swallows its errors by
+design, so a job that sends first and records second will re-send forever the moment a record
+fails. Claiming first converts that into the opposite failure — a stuck `pending` row, a mail that
+never went — which is the safer direction and is visible to the admin retry view.
+
+`kind <> 'initial'` is load-bearing twice. It exempts the welcome send, preserving the legitimate
+duplicate above. And it keeps the unit of deduplication at **one offer's sequence stage**, which is
+what makes this index safe where the two below were not: an offer is a one-shot object, so a
+perpetual automation can never collide with its own earlier run. `offer_id` is nullable and
+Postgres treats NULLs as distinct, so a future announcement broadcast stays unconstrained.
+
+Note `message_offer_kind_idx` remains despite looking redundant — the unique index is *partial* and
+cannot serve a `kind = 'initial'` lookup, which is what the demo dashboard counts.
+
+A **batch fan-out** will need a second, different constraint — and must not try to reuse the one
+above. It has to be resumable: if a broadcast dies at recipient 4,000 of 10,000, the retry must not
+mail the first 4,000 again. That is a claim per *recipient per run*, not per offer stage, and
+nothing fans out yet, so it is left to whoever builds it. What follows is written down because two
+plausible-looking versions of it were tried first, and both were wrong in ways much cheaper to read
+about than to rediscover.
 
 1. Keyed on `campaign_id is not null`. Since every offer now belongs to a campaign, this also
    caught welcome messages: a guest re-submitting the signup form collided with their own
@@ -436,3 +459,156 @@ which the cost of getting it wrong stops being hypothetical.
 Nothing short of dropping campaigns as a product concept. If per-message-type stamp columns
 ever look tempting again, the question to ask is what the second channel and the second
 attempt look like — that is what these columns could not express.
+
+---
+
+## 7. The schedule is a separate Worker calling an HTTP endpoint
+
+**Decided:** July 2026, with the reminder and review-request sequence.
+
+The automated sequence needs a clock. Cloudflare Workers has one built in — a cron trigger
+invoking a `scheduled()` handler — and we do not use it on the app's own Worker. Instead a second,
+near-empty Worker (`customersfly-cron`) wakes hourly and POSTs to `/api/cron/messages`, which does
+all the work.
+
+### What forces this
+
+`@sveltejs/adapter-cloudflare` generates the Worker entry point, and its whole option surface is
+`config`, `fallback`, `routes` and `platformProxy`. None of them add an export. Worse, the adapter
+takes whatever wrangler's `main` points at and **deletes and rewrites it on every build**
+(`builder.rimraf(worker_dest)` immediately before copying its own template in), so the usual trick —
+point `main` at a hand-written entry that re-exports the SvelteKit worker and adds `scheduled` —
+does not survive a single `npm run build`.
+
+Writing that entry *outside* the adapter's path fails for a second, subtler reason.
+`$env/dynamic/private` is not process env: it is a module the SvelteKit runtime populates during
+`Server.init()`. `src/lib/server/db` reads `DATABASE_URL` from it **at import time** and throws when
+it is missing. Code reached from a hand-written entry rather than through the Kit server bundle
+would therefore fail on import, before any handler ran.
+
+### What we do instead
+
+An ordinary `+server.ts` route, authenticated by a plain API key in an `Authorization: Bearer`
+header, and a Worker whose entire body is one `fetch()`. The endpoint runs inside the normal
+SvelteKit request lifecycle, so env, database and bindings all work exactly as they do everywhere
+else in the app — which is the real prize, not the HTTP hop.
+
+A **service binding** between the two Workers was considered. It would keep the call off the public
+internet, but the route stays publicly reachable either way and so needs its own credential
+regardless; the binding would add configuration to both sides and remove nothing.
+
+The cron lives in `workers/cron/wrangler.jsonc` and deliberately **not** in the app's own config:
+`triggers` is one of wrangler's inheritable keys, so a cron declared at the top level would also
+attach itself to every PR preview Worker, pointing a live schedule at preview databases.
+
+### What it costs
+
+A second deployable, with its own deploy step and its own copy of the shared key. The app's
+`wrangler.jsonc` no longer tells the whole story of what runs — hence the note in AGENTS.md.
+
+Preview deployments get no cron at all. That is the right default, but it means the sequence cannot
+be exercised on a preview: end-to-end verification is local (`wrangler dev --test-scheduled`, or
+curling the endpoint directly) or production.
+
+And the schedule is now a network call that can fail on its own. A failed trigger is visible only in
+the cron Worker's logs, which is why it logs the endpoint's run summary rather than discarding it.
+
+### What would change the answer
+
+The adapter gaining a supported hook for extra Worker exports — at which point the endpoint can stay
+and the second Worker simply goes away, since the endpoint is the part that does the work. Or a move
+to Cloudflare Queues, which would want a different shape entirely.
+
+---
+## 8. The Resend webhook verifies a signature; the Twilio constraint does not apply to it
+
+**Decided:** July 2026, with the scheduled sequence.
+
+`/api/resend` ingests delivery and click events. It verifies Svix's signature — the scheme Resend
+signs with — using WebCrypto, hand-written rather than pulled in as a dependency: it is one
+HMAC-SHA256 and a timestamp comparison, and the repo's runtime dependencies are worth keeping at
+two.
+
+### First: this does not contradict §1, and the reason matters
+
+§1 concluded that adding a Twilio webhook is not a small change, because SvelteKit's pre-routing
+CSRF check rejects server-to-server POSTs with no `Origin` header. It is easy to read that as
+"webhooks are hard here" and give up on this one. That reading is wrong, and the difference is one
+line of framework code:
+
+```js
+const forbidden =
+  is_form_content_type(request) &&      // ← first conjunct
+  (request.method === 'POST' || ...) &&
+  request_origin !== url.origin && ...
+```
+
+`is_form_content_type` covers exactly `application/x-www-form-urlencoded`, `multipart/form-data`,
+`text/plain` and SvelteKit's own binary form type. Twilio posts form-encoded and is caught.
+**Resend posts JSON and is never evaluated at all.** §1 is about form encoding, not about webhooks
+as a category, and none of its machinery is needed here.
+
+Confirmed against the built worker, where `__SVELTEKIT_DEV__` is false and production behaviour
+reproduces — same route, same missing `Origin`:
+
+| `content-type` | Result |
+| --- | --- |
+| `application/json` | 200 |
+| `application/x-www-form-urlencoded` | 403 Cross-site POST form submissions are forbidden |
+
+The corollary is what forces the rest of this entry: because the CSRF check never fires, it is also
+not protecting this route. Nothing is, except what the handler checks itself.
+
+### Why a signature and not a key in a header
+
+Because we do not make this request. Sending mail is *our* call to Resend, so `RESEND_API_KEY` goes
+in a header we compose. A webhook is Resend calling *us*: we are the server, and the only thing we
+configure in advance is the URL. Resend's webhook API accepts exactly `endpoint` and `events` —
+there is no field for custom headers, so `Authorization: Bearer …` is not available at any price.
+(Svix supports per-endpoint headers at its own API level; Resend does not expose that.)
+
+That leaves recognising the caller after the fact, which is what the signature is for.
+
+An earlier version of this endpoint instead put an unguessable secret in the URL path
+(`/api/resend/<secret>`). It worked, but a credential in a URL is a bad shape: it lives in Resend's
+dashboard config, leaks through any log that records full paths, cannot be rotated without editing
+it in two places, and offers no replay protection at all. The signature costs about twenty-five
+lines and removes every one of those problems.
+
+### How it works, and the parts that are easy to get wrong
+
+Resend sends `svix-id`, `svix-timestamp` and `svix-signature`. We HMAC-SHA256 over
+`${svix-id}.${svix-timestamp}.${raw body}` with the base64-decoded portion of the `whsec_` secret,
+and compare against the header.
+
+Three details are load-bearing:
+
+- **The body must be the raw text.** The signature covers exact bytes, so reading the request as
+  JSON and re-serialising it changes them and the check fails for entirely the wrong reason. The
+  handler reads `await request.text()` and parses afterwards.
+- **The timestamp window is the replay protection.** A signature alone stays valid forever; without
+  a window, a captured request could be posted back at any point. Five minutes, matching Svix's own
+  libraries.
+- **`svix-signature` can carry several signatures**, space-delimited and each prefixed `v1,`. More
+  than one appears while a signing secret is being rotated, and any match is valid. Handling only
+  the first would break silently, but only during a rotation.
+
+### What it costs
+
+The signing secret is shown once, when the webhook endpoint is created in Resend's dashboard, and
+must be set as a Worker secret by hand. Losing it means creating a new endpoint.
+
+Verification also means a wrongly-configured secret produces total silence rather than obvious
+breakage: every event 401s, nothing is recorded, and the ledger simply never gains a `deliveredAt`.
+That failure looks exactly like "no webhook configured".
+
+Unmatched `email_id`s still answer 200 without writing or logging — that is the *common* case, not
+an error, because operational mail is deliberately outside the ledger (§6), so every invite and
+sign-in code Resend reports on will miss. A non-200 would make Svix retry it for hours.
+
+### What would change the answer
+
+Little. If Resend ever supports custom headers, a bearer key would be simpler and equally sound, but
+there is no reason to migrate. If the payload ever drives something consequential — money, consent,
+record creation rather than annotation — the timestamp window should tighten and the handler should
+start treating unknown ids as suspicious rather than routine.

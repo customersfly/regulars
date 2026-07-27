@@ -1,0 +1,49 @@
+import { error, json } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
+import { purgeDemoData } from '$lib/server/demo';
+import { isEmailConfigured } from '$lib/server/email/resend';
+import { bearerToken, secretMatches } from '$lib/server/secrets';
+import { runSequence } from '$lib/server/sequence';
+import type { RequestHandler } from './$types';
+
+/**
+ * The scheduled sequence, driven from outside.
+ *
+ * This is an HTTP endpoint rather than a Workers `scheduled()` handler because
+ * adapter-cloudflare regenerates the worker entry on every build and offers no
+ * way to add exports to it — see decisions.md, "The schedule is a separate Worker". The `customersfly-cron`
+ * worker calls this hourly.
+ *
+ * Authentication is a plain API key in an Authorization header. Nothing else
+ * guards it: SvelteKit's CSRF check only covers form content types, and the
+ * route sits outside the /admin and /account prefixes the hooks guard.
+ */
+export const POST: RequestHandler = async ({ request, url }) => {
+  if (!env.CRON_SECRET) {
+    // Unconfigured rather than unauthorized: the deployment cannot run the
+    // sequence at all, and saying so plainly is what makes that visible in the
+    // cron worker's logs instead of looking like a bad key.
+    error(503, 'The scheduled sender is not configured.');
+  }
+  if (!secretMatches(bearerToken(request), env.CRON_SECRET)) {
+    error(401, 'Not authorized.');
+  }
+  // Checked before anything is claimed. A claim is a promise to send, and
+  // claiming without a working provider would mark every due offer failed —
+  // and a failed row is never retried automatically.
+  if (!isEmailConfigured()) {
+    error(503, 'Email is not configured.');
+  }
+
+  const started = Date.now();
+  const { reminders, reviewRequests } = await runSequence(url.origin);
+
+  // Phase 2's scheduled job takes the demo purge over (spec §8). The
+  // opportunistic calls in the demo routes stay: preview deployments have no
+  // cron pointed at them, and without those their demo data would never expire.
+  await purgeDemoData();
+
+  const summary = { ok: true as const, ms: Date.now() - started, reminders, reviewRequests };
+  console.log(`cron: ${JSON.stringify(summary)}`);
+  return json(summary);
+};

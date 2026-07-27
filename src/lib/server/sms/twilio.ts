@@ -107,7 +107,7 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
     // Accepted, not delivered. Carrier filtering (30007) and unverified-sender
     // rejection (30032) arrive after this response as delivery errors we never
     // receive, so a caller stamping "sent" on this may be recording a message
-    // that was silently dropped (docs/decisions.md §1).
+    // that was silently dropped (docs/decisions.md, "No Twilio webhooks").
     return { ok: true, sid: payload.sid, status: payload.status ?? 'unknown' };
   } catch (e) {
     const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);

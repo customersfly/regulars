@@ -7,7 +7,7 @@ export interface EmailMessage {
   text: string;
   // When set, adds a List-Unsubscribe header pointing at this URL, so providers
   // surface their own unsubscribe affordance. Deliberately *not* RFC 8058
-  // one-click — see docs/decisions.md §3.
+  // one-click — see docs/decisions.md, "Emails carry `List-Unsubscribe` but not `List-Unsubscribe-Post`".
   listUnsubscribeUrl?: string;
   // Display name for the From header (e.g. the restaurant's name — the sender
   // the guest actually recognizes). Defaults to "CustomersFly" for internal
@@ -28,6 +28,17 @@ function redactEmail(to: string): string {
   const at = to.lastIndexOf('@');
   if (at <= 0) return `${to.slice(0, 3)}***`;
   return `${to.slice(0, Math.min(3, at))}***${to.slice(at)}`;
+}
+
+/**
+ * Whether a send can even be attempted. Mirrors `isSmsConfigured()`.
+ *
+ * Matters most to the scheduled sequence, which claims a send before making
+ * it: without checking this first, a deploy missing the key would claim every
+ * due offer in the system and mark them all failed, with no automatic way back.
+ */
+export function isEmailConfigured(): boolean {
+  return Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
 }
 
 /**
@@ -62,7 +73,7 @@ export async function sendEmail(
       // POST the URL directly, and SvelteKit's CSRF check rejects form-encoded
       // POSTs with no Origin header before routing — so one-click would 403 in
       // production while passing in dev. Without the Post header, providers link
-      // to the page instead and its own form POSTs same-origin. decisions.md §3.
+      // to the page instead and its own form POSTs same-origin. decisions.md, "Emails carry `List-Unsubscribe` but not `List-Unsubscribe-Post`".
       headers: message.listUnsubscribeUrl
         ? { 'List-Unsubscribe': `<${message.listUnsubscribeUrl}>` }
         : undefined

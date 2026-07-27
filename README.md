@@ -62,6 +62,32 @@ Never run migrations against the `production` branch manually — CI/CD does it 
 
 `db:migrate` only applies migration files not yet recorded in the target database's `__drizzle_migrations` table, so re-runs are safe.
 
+## Scheduled jobs
+
+The reminder and review-request emails (functional spec §4) are sent by a job that runs hourly. It
+lives behind `POST /api/cron/messages`, authenticated with the `CRON_SECRET` API key, and a separate
+`customersfly-cron` Worker is what calls it on a schedule — see
+[`workers/cron/`](workers/cron/README.md) and [decisions.md, "The schedule is a separate Worker"](docs/decisions.md) for why the
+schedule cannot live on the app's own Worker.
+
+Run it by hand at any time:
+
+```sh
+curl -X POST -H "authorization: Bearer $CRON_SECRET" \
+     -H 'content-type: application/json' -d '{}' \
+     http://localhost:5173/api/cron/messages
+```
+
+It returns a summary of what was due, claimed and sent. Each send is claimed in the ledger before it
+is attempted, so running it repeatedly is safe — nobody is mailed twice.
+
+Delivery outcomes come back the other way: Resend posts to `/api/resend`, which verifies the
+signature on each event and records deliveries, bounces and complaints against the send they belong
+to ([decisions.md, "The Resend webhook verifies a signature"](docs/decisions.md)).
+
+Both need secrets set on the Workers — `CRON_SECRET` and `RESEND_WEBHOOK_SECRET`, described in
+`.env.example`.
+
 ## Building
 
 To create a production version of your app:

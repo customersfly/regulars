@@ -19,6 +19,7 @@ import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
 import { findWelcomeCampaign, offerExpiry, recordMessage } from '$lib/server/offers';
+import { canEmail, isPaused } from '$lib/server/sending';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
@@ -450,13 +451,13 @@ export const actions: Actions = {
     // normal but sends nothing at all — that is what pausing is for, and the
     // guest still reaches their offer on screen. Checked here rather than
     // inside each sender so there is one place that decides.
-    const paused = rest.pausedAt !== null;
+    const paused = isPaused(rest);
 
     // Decided once and read twice — once to send, once to record. The SMS side
     // gets that guarantee from sendWelcomeSms's `attempted` flag; spelling the
     // condition out at both call sites instead is how a later suppression rule
     // ends up in the send but not in the ledger.
-    const emailAllowed = !paused && !cust!.emailOptedOutAt;
+    const emailAllowed = canEmail(rest, cust!);
 
     // The real "inbox moment". A failed send on either channel is non-fatal:
     // the on-screen flow continues regardless, and email is the reliable one.
