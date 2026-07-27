@@ -1,0 +1,22 @@
+{
+  "name": "customersfly-cron",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-16",
+  "observability": { "logs": { "enabled": true } },
+
+  // Hourly, offset from the top of the hour: :00 is when everyone else's crons
+  // fire too, and Cloudflare makes no promise about punctuality under load.
+  // Both sequence windows are a day wide, so the exact minute is irrelevant.
+  "triggers": { "crons": ["7 * * * *"] },
+
+  // Deliberately NOT in the app's own wrangler.jsonc: `triggers` is an
+  // inheritable key, so a cron declared there would also attach itself to
+  // every PR preview Worker.
+  "vars": {
+    "CRON_TARGET_URL": "https://customersfly.com/api/cron/messages"
+  }
+
+  // CRON_SECRET is a secret, not a var:
+  //   wrangler secret put CRON_SECRET --name customersfly-cron
+  // It must match the value set on the customersfly Worker.
+}

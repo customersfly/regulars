@@ -8,6 +8,19 @@ CustomersFly is a customer-retention system designed to help independent restaur
 
 customersfly.com is a full-stack web app built with the tech stack as described in the README.md file.
 
+## Deployables
+
+The repo ships **two** Cloudflare Workers, so the root `wrangler.jsonc` is not the whole picture:
+
+- **`customersfly`** — the app. Built by the SvelteKit adapter; config in `wrangler.jsonc`.
+- **`customersfly-cron`** — the schedule for the automated message sequence, and nothing else.
+  Config and source in `workers/cron/`. It exists because the adapter regenerates the app's Worker
+  entry on every build and cannot add a `scheduled` export (see `docs/decisions.md` §7).
+
+Both deploy from `.github/workflows/deploy-production.yml`. Previews deploy only the app —
+deliberately, so no live schedule ever points at a preview database. Note `triggers` is an
+inheritable wrangler key: keep the cron in the cron Worker's own config, never the root one.
+
 ## Project Docs
 
 Product documentation lives in `docs/`:

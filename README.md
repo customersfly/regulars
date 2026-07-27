@@ -62,6 +62,33 @@ Never run migrations against the `production` branch manually — CI/CD does it 
 
 `db:migrate` only applies migration files not yet recorded in the target database's `__drizzle_migrations` table, so re-runs are safe.
 
+## Scheduled jobs
+
+The reminder and review-request emails (functional spec §4) are sent by a job that runs hourly. It
+lives behind `POST /api/cron/messages`, authenticated with the `CRON_SECRET` API key, and a separate
+`customersfly-cron` Worker is what calls it on a schedule — see
+[`workers/cron/`](workers/cron/README.md) and [decisions.md §7](docs/decisions.md) for why the
+schedule cannot live on the app's own Worker.
+
+Run it by hand at any time:
+
+```sh
+curl -X POST -H "authorization: Bearer $CRON_SECRET" \
+     -H 'content-type: application/json' -d '{}' \
+     http://localhost:5199/api/cron/messages
+```
+
+It returns a summary of what was due, claimed and sent. Each send is claimed in the ledger before it
+is attempted, so running it repeatedly is safe — nobody is mailed twice.
+
+Two things must be set up by hand, once, outside the repo:
+
+- `wrangler secret put CRON_SECRET` on **both** Workers, with the same value.
+- In the Resend dashboard: enable click tracking, and add a webhook pointing at
+  `/api/resend/<RESEND_WEBHOOK_SECRET>` subscribed to `email.delivered`, `email.clicked`,
+  `email.bounced`, `email.complained` and `email.failed`. Note that enabling click tracking rewrites
+  the links in *every* email, not just review requests.
+
 ## Building
 
 To create a production version of your app:
