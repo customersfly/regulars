@@ -161,6 +161,12 @@ export interface MessageRecord {
   customerId?: string | null;
   offerId?: string | null;
   campaignId?: string | null;
+  /**
+   * Set only by a fan-out claiming one recipient for one run; see the column
+   * comment on `message.runKey`. Leaving it unset means "no deduplication",
+   * which is what every direct send wants.
+   */
+  runKey?: string | null;
   userId?: string | null;
   demoLeadId?: string | null;
   providerId?: string | null;

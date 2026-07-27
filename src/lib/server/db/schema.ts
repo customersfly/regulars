@@ -276,6 +276,17 @@ export const message = pgTable(
     offerId: text('offer_id').references(() => offer.id, { onDelete: 'cascade' }),
     // RESTRICT so a campaign can't be deleted out from under its send history.
     campaignId: text('campaign_id').references(() => campaign.id, { onDelete: 'restrict' }),
+    /**
+     * Which execution of a fan-out this row claims, and the only thing that
+     * deduplicates a send. Null for ordinary sends — welcome, reminder, invite
+     * — where a re-send is new history rather than a mistake.
+     *
+     * A one-shot broadcast runs once, so any constant does ('once'). A
+     * perpetual automation runs again and again, so its key must name the run
+     * (a date, say): a birthday campaign that keyed on the campaign alone
+     * would send to each guest once and never again.
+     */
+    runKey: text('run_key'),
     // Owner invites and admin sign-in codes. SET NULL: the log outlives the
     // account it was about.
     userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
@@ -301,14 +312,15 @@ export const message = pgTable(
     createdAt: ts('created_at').defaultNow().notNull()
   },
   (table) => [
-    // One row per recipient per channel within a broadcast fan-out, so a large
-    // send is resumable and can't double-send. Restricted to kind 'campaign'
-    // on purpose: every offer belongs to a campaign now, so a predicate of
-    // just "campaign_id is not null" would also cover welcome and reminder
-    // rows and make a legitimate re-send collide with the original.
-    uniqueIndex('message_campaign_send_uq')
-      .on(table.campaignId, table.customerId, table.channel)
-      .where(sql`campaign_id is not null and kind = 'campaign'`),
+    // One row per recipient per channel per run, so a fan-out is resumable and
+    // can't double-send. Keyed on runKey rather than on a `kind` value: every
+    // offer belongs to a campaign now, so anything looser also catches welcome
+    // and reminder rows and makes a legitimate re-send collide. Naming the run
+    // is also what lets a perpetual automation send again next year while
+    // staying deduplicated within today's run.
+    uniqueIndex('message_fanout_send_uq')
+      .on(table.campaignId, table.runKey, table.customerId, table.channel)
+      .where(sql`campaign_id is not null and run_key is not null`),
     // "Has the reminder for this offer gone out yet?"
     index('message_offer_kind_idx').on(table.offerId, table.kind),
     index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt)
