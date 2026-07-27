@@ -177,7 +177,7 @@ Do not mark a review as completed unless there is reliable confirmation — Goog
 
 ## 6. Restaurant Dashboard
 
-The owner logs in to a live dashboard showing:
+The owner logs in and lands on a live dashboard at `/dashboard`, showing:
 
 - Total VIP signups, and new signups this week
 - Welcome offers sent
@@ -190,7 +190,7 @@ The owner logs in to a live dashboard showing:
 The main calculations:
 
 ```
-Redemption rate     = Offers redeemed ÷ Valid offers issued
+Redemption rate     = Offers redeemed ÷ Offers issued
 Recorded revenue    = Sum of check amounts entered at redemption
 Estimated revenue   = Recorded revenue
                       + (redemptions without a check amount × average check)

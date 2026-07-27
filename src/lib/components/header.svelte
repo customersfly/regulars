@@ -17,6 +17,7 @@
   import UserIcon from '@lucide/svelte/icons/user';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import ShieldIcon from '@lucide/svelte/icons/shield';
+  import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Logo from '$lib/assets/logo.svelte';
@@ -42,6 +43,7 @@
   // revisited.
   let user = $derived(page.data.user);
   let isAdmin = $derived(user?.role === 'admin');
+  let isOwner = $derived(user?.role === 'owner');
 
   const initial = (name: string) => name.charAt(0).toUpperCase();
 
@@ -185,6 +187,16 @@
                   {/snippet}
                 </DropdownMenu.Item>
               {/if}
+              {#if isOwner}
+                <DropdownMenu.Item>
+                  {#snippet child({ props })}
+                    <a href="/dashboard" {...props}>
+                      <ChartNoAxesColumnIcon />
+                      Your results
+                    </a>
+                  {/snippet}
+                </DropdownMenu.Item>
+              {/if}
               <DropdownMenu.Item>
                 {#snippet child({ props })}
                   <a href="/account" {...props}>
@@ -289,6 +301,21 @@
                       </Item.Media>
                       <Item.Content>
                         <Item.Title>Admin</Item.Title>
+                      </Item.Content>
+                      <ChevronRightIcon class="size-4 text-muted-foreground" />
+                    </a>
+                  {/snippet}
+                </Item.Root>
+              {/if}
+              {#if isOwner}
+                <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
+                  {#snippet child({ props })}
+                    <a href="/dashboard" onclick={() => (mobileMenuOpen = false)} {...props}>
+                      <Item.Media variant="icon">
+                        <ChartNoAxesColumnIcon />
+                      </Item.Media>
+                      <Item.Content>
+                        <Item.Title>Your results</Item.Title>
                       </Item.Content>
                       <ChevronRightIcon class="size-4 text-muted-foreground" />
                     </a>

@@ -15,7 +15,11 @@ export function safeRedirect(target: string | null | undefined): string | null {
 
 /** The path to send someone to after signing in, given their role. */
 export function landingPath(user: { role?: string | null } | undefined): string {
-  return isAdmin(user) ? '/admin' : '/account';
+  if (isAdmin(user)) return '/admin';
+  // An owner signs in to look at their numbers. Staff keep /account, which is
+  // where their "Redeem an offer" link lives.
+  if (user?.role === 'owner') return '/dashboard';
+  return '/account';
 }
 
 /**

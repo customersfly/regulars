@@ -33,6 +33,10 @@ const handleGuards: Handle = async ({ event, resolve }) => {
 
   if (pathname === '/account' && !user) redirect(302, loginUrlFor(event.url));
 
+  // Only the signed-in check here; which restaurant an owner may look at is
+  // decided in the page load, from their session.
+  if (pathname === '/dashboard' && !user) redirect(302, loginUrlFor(event.url));
+
   return resolve(event);
 };
 
