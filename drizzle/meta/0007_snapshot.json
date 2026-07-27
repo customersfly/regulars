@@ -429,12 +429,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "run_key": {
-          "name": "run_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "channel": {
           "name": "channel",
           "type": "text",
@@ -505,40 +499,6 @@
         }
       },
       "indexes": {
-        "message_fanout_send_uq": {
-          "name": "message_fanout_send_uq",
-          "columns": [
-            {
-              "expression": "campaign_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "run_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "customer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "run_key is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "message_offer_kind_idx": {
           "name": "message_offer_kind_idx",
           "columns": [

@@ -20,7 +20,6 @@ CREATE TABLE "message" (
 	"customer_id" text NOT NULL,
 	"offer_id" text,
 	"campaign_id" text NOT NULL,
-	"run_key" text,
 	"channel" text NOT NULL,
 	"kind" text NOT NULL,
 	"recipient" text NOT NULL,
@@ -64,7 +63,6 @@ ALTER TABLE "offer_template" ADD CONSTRAINT "offer_template_restaurant_id_restau
 ALTER TABLE "review_count_entry" ADD CONSTRAINT "review_count_entry_restaurant_id_restaurant_id_fk" FOREIGN KEY ("restaurant_id") REFERENCES "public"."restaurant"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "campaign_restaurantId_idx" ON "campaign" USING btree ("restaurant_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "campaign_welcome_uq" ON "campaign" USING btree ("restaurant_id") WHERE type = 'welcome';--> statement-breakpoint
-CREATE UNIQUE INDEX "message_fanout_send_uq" ON "message" USING btree ("campaign_id","run_key","customer_id","channel") WHERE run_key is not null;--> statement-breakpoint
 CREATE INDEX "message_offer_kind_idx" ON "message" USING btree ("offer_id","kind");--> statement-breakpoint
 CREATE INDEX "message_restaurant_created_idx" ON "message" USING btree ("restaurant_id","created_at");--> statement-breakpoint
 CREATE INDEX "review_count_restaurant_created_idx" ON "review_count_entry" USING btree ("restaurant_id","created_at");--> statement-breakpoint
