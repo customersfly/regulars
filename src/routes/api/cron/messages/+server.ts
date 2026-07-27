@@ -11,7 +11,7 @@ import type { RequestHandler } from './$types';
  *
  * This is an HTTP endpoint rather than a Workers `scheduled()` handler because
  * adapter-cloudflare regenerates the worker entry on every build and offers no
- * way to add exports to it — see decisions.md. The `customersfly-cron`
+ * way to add exports to it — see decisions.md, "The schedule is a separate Worker". The `customersfly-cron`
  * worker calls this hourly.
  *
  * Authentication is a plain API key in an Authorization header. Nothing else

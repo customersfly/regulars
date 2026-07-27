@@ -7,7 +7,7 @@ work: reminders, review requests, and the demo purge.
 It exists as a separate Worker because the app's own Worker cannot have a cron
 trigger — `@sveltejs/adapter-cloudflare` regenerates its entry point on every
 build and offers no way to add a `scheduled` export. See
-[docs/decisions.md](../../docs/decisions.md).
+[docs/decisions.md, "The schedule is a separate Worker"](../../docs/decisions.md).
 
 ## Configuration
 
