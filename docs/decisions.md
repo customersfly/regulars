@@ -398,16 +398,39 @@ broadcast campaign is not a welcome. For the same reason there is no `'broadcast
 blast's first message is an `'initial'` one like any other, and `campaign.type` already
 records that it was a blast.
 
-### The ledger has no uniqueness constraint, and the fan-out will need one
+### Uniqueness in the ledger: one index, and why it is the right one
 
-`message` deliberately carries no unique index. Every send is an event: a guest who
-re-submits the signup form really was emailed twice, and both rows are the truth.
+Every send is an event, so the ledger's default is no uniqueness at all: a guest who re-submits
+the signup form really was emailed twice, and both rows are the truth.
 
-A **batch fan-out** is the one thing that will need deduplication, because it has to be
-resumable — if a broadcast dies at recipient 4,000 of 10,000, the retry must not mail the
-first 4,000 again. Nothing fans out yet, so the constraint is left to whoever builds it. This
-section exists because two plausible-looking versions of it were written first, and both were
-wrong in ways much cheaper to read about than to rediscover.
+There is exactly one exception, added with the scheduled sequence (§7):
+
+```sql
+CREATE UNIQUE INDEX "message_scheduled_send_uq"
+  ON "message" ("offer_id","kind","channel") WHERE "kind" <> 'initial';
+```
+
+A scheduled send writes its row **before** calling the provider, so winning that insert is what
+grants the right to send. That ordering is the whole point: `recordMessage` swallows its errors by
+design, so a job that sends first and records second will re-send forever the moment a record
+fails. Claiming first converts that into the opposite failure — a stuck `pending` row, a mail that
+never went — which is the safer direction and is visible to the admin retry view.
+
+`kind <> 'initial'` is load-bearing twice. It exempts the welcome send, preserving the legitimate
+duplicate above. And it keeps the unit of deduplication at **one offer's sequence stage**, which is
+what makes this index safe where the two below were not: an offer is a one-shot object, so a
+perpetual automation can never collide with its own earlier run. `offer_id` is nullable and
+Postgres treats NULLs as distinct, so a future announcement broadcast stays unconstrained.
+
+Note `message_offer_kind_idx` remains despite looking redundant — the unique index is *partial* and
+cannot serve a `kind = 'initial'` lookup, which is what the demo dashboard counts.
+
+A **batch fan-out** will need a second, different constraint — and must not try to reuse the one
+above. It has to be resumable: if a broadcast dies at recipient 4,000 of 10,000, the retry must not
+mail the first 4,000 again. That is a claim per *recipient per run*, not per offer stage, and
+nothing fans out yet, so it is left to whoever builds it. What follows is written down because two
+plausible-looking versions of it were tried first, and both were wrong in ways much cheaper to read
+about than to rediscover.
 
 1. Keyed on `campaign_id is not null`. Since every offer now belongs to a campaign, this also
    caught welcome messages: a guest re-submitting the signup form collided with their own

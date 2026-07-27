@@ -311,8 +311,13 @@ export const message = pgTable(
     kind: text('kind').notNull(),
     // Address or E.164 number exactly as sent.
     recipient: text('recipient').notNull(),
-    // 'sent' | 'failed' for direct sends; 'pending' (claimed) and 'skipped'
-    // (ineligible on this channel) additionally for campaign fan-out.
+    /**
+     * 'sent' | 'failed' for a direct send. A scheduled send starts life as
+     * 'pending' — the row is written *before* the provider is called, so the
+     * row itself is the claim on that send (see `message_scheduled_send_uq`)
+     * — and is settled to 'sent' or 'failed' once the provider answers.
+     * 'skipped' is reserved for a fan-out recording per-channel ineligibility.
+     */
     status: text('status').notNull(),
     error: text('error'),
     // A retry bumps this on the same row; a genuine re-send is a new row.
@@ -326,14 +331,31 @@ export const message = pgTable(
     createdAt: ts('created_at').defaultNow().notNull()
   },
   (table) => [
-    // Deliberately no uniqueness here: every send is an event, and a guest who
-    // re-submits the signup form really was emailed twice. A batch fan-out is
-    // the one thing that will need deduplication, and it doesn't exist yet —
-    // see decisions.md §6 for the trap to avoid when it does.
-    //
-    // "Has the reminder for this offer gone out yet?"
+    /**
+     * One scheduled send per stage per offer per channel. The cron writes this
+     * row *before* calling the provider, so winning the insert is what grants
+     * the right to send — which is the only way to be sure a retry can't mail
+     * the same guest twice, given `recordMessage` swallows its errors.
+     *
+     * `kind <> 'initial'` is load-bearing twice over. It exempts the welcome
+     * send, where a guest who re-submits the signup form genuinely was emailed
+     * twice and both rows are the truth. And it keeps the unit of
+     * deduplication at *one offer's sequence stage* rather than the campaign,
+     * which is the trap decisions.md §6 documents: an offer is a one-shot
+     * object, so a perpetual automation can never collide with its own earlier
+     * run. `offerId` is nullable and Postgres treats NULLs as distinct, so a
+     * future announcement broadcast (no offer) stays unconstrained.
+     */
+    uniqueIndex('message_scheduled_send_uq')
+      .on(table.offerId, table.kind, table.channel)
+      .where(sql`kind <> 'initial'`),
+    // "Has the reminder for this offer gone out yet?" Still needed despite the
+    // index above: that one is partial and cannot serve a kind = 'initial'
+    // lookup, which is what the demo dashboard counts.
     index('message_offer_kind_idx').on(table.offerId, table.kind),
-    index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt)
+    index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt),
+    // The Resend webhook's only lookup key.
+    index('message_provider_idx').on(table.providerId)
   ]
 );
 
