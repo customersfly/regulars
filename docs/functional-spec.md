@@ -188,7 +188,7 @@ Estimated revenue   = Recorded revenue
 Net new Google reviews = Current reviews − Starting reviews
 ```
 
-The **average check** is configured per restaurant by the admin. Recorded and estimated revenue must be labeled distinctly so owners know which is measured and which is modeled. Google review totals are manually entered until Phase 3.
+The **average check** is configured per restaurant by the admin. Recorded and estimated revenue must be labeled distinctly so owners know which is measured and which is modeled. Google review totals are manually entered for now — though provisioning already stores each restaurant's Google **place ID** (§7), so the Phase 3 automation is a Place Details call rather than a new integration.
 
 In addition to the dashboard, CustomersFly sends the owner a **monthly email summary** of the same numbers — prepared manually by CustomersFly at first, automated in Phase 3.
 
@@ -196,7 +196,9 @@ In addition to the dashboard, CustomersFly sends the owner a **monthly email sum
 
 The CustomersFly administrator can:
 
-- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period, timezone (IANA name; determines when offers expire and how their dates read), contact email (the Reply-To on guest-facing emails — see §4)
+- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, average check, offer description, offer expiration period, timezone (IANA name; determines when offers expire and how their dates read), contact email (the Reply-To on guest-facing emails — see §4). A **Google Places search** on the form fills in the name, review link and timezone from the restaurant's listing, and stores its **place ID** — every field stays editable, and with no Places key configured the search is hidden and everything is typed by hand
+- The **URL slug is fixed once the restaurant exists**, because it is printed on the table QR codes; the offer code prefix locks the same way as soon as any offer carries it. Both are enforced server-side, not merely disabled in the form
+- Logos are PNG, JPEG or WebP up to 2 MB. SVG is rejected: it is a scriptable document, and these are served from our own origin to guests
 - Invite the restaurant owner by email — creates their account and emails them the sign-in link (no token to accept; see [User Roles](#user-roles))
 - Create and rotate the restaurant's shared staff credential — the generated password is displayed once, and rotating revokes every session signed in with the old one
 - Create or change the VIP offer
@@ -206,7 +208,7 @@ The CustomersFly administrator can:
 - Manually enter Google review totals
 - View failed email sends / contact syncs and retry them
 - Export customer and performance data to CSV
-- Pause a restaurant's campaign — stops all automated emails; the signup page stays live and keeps recording signups
+- Pause a restaurant's campaign — suppresses **every** automated send, the welcome offer included, since a paused client generating mail is the opposite of what pausing means. The signup page stays live and still records the customer, their consent timestamps and their offer; the guest simply reaches the offer on screen rather than by email. The scheduled sequence (§4) skips paused restaurants for the same reason
 - View and export demo sales leads (see §8)
 
 There is no self-serve restaurant signup: CustomersFly provisions every account, matching the managed-service delivery model.
