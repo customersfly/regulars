@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, lt, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, lt, notExists, sql } from 'drizzle-orm';
 import {
   audienceWhere,
   campaignsNeedingDrain,
@@ -125,7 +125,13 @@ async function sweepStale(now: Date): Promise<number> {
  * cannot keep returning the same head of the queue the way a purely
  * age-ordered batch would.
  */
-function dueRecipients(restaurantId: string, runId: string, startedAt: Date, limit: number) {
+function dueRecipients(
+  restaurantId: string,
+  runId: string,
+  startedAt: Date,
+  limit: number,
+  isOfferDrop: boolean
+) {
   return db
     .select({
       id: customer.id,
@@ -136,7 +142,7 @@ function dueRecipients(restaurantId: string, runId: string, startedAt: Date, lim
     .from(customer)
     .where(
       and(
-        audienceWhere(restaurantId, startedAt),
+        audienceWhere(restaurantId, startedAt, isOfferDrop),
         notExists(
           db
             .select({ one: sql`1` })
@@ -156,7 +162,7 @@ function dueRecipients(restaurantId: string, runId: string, startedAt: Date, lim
 }
 
 /**
- * This recipient's offer for this campaign, creating it if it isn't there.
+ * This recipient's offer for this run, creating it if it isn't there.
  *
  * Runs *before* the claim on purpose. A crash between the two leaves an offer
  * nobody was told about, which the next tick adopts because the recipient still
@@ -164,8 +170,12 @@ function dueRecipients(restaurantId: string, runId: string, startedAt: Date, lim
  * a guest who never gets their mail. The adopt path also covers two drains
  * racing on the same recipient.
  *
- * No expiry filter on the adopt, unlike the signup flow: within a run the
- * surviving row is one this run just created, not an old expired offer.
+ * The adopt is scoped to this run and **refuses an expired offer**. Since
+ * `offer_customer_active_uq` keys on the run, the only row that can collide is
+ * one this run itself created moments ago, so an expired match means something
+ * is wrong — a clock, a hand-edited row, an offer window of zero. Mailing a
+ * dead code is worse than failing this recipient and moving on, so it throws
+ * and the per-row handler counts it.
  */
 interface IssuedOffer {
   id: string;
@@ -178,6 +188,7 @@ async function ensureOffer(args: {
   restaurantId: string;
   customerId: string;
   campaignId: string;
+  runId: string;
   description: string;
   expiresAt: Date;
   codePrefix: string;
@@ -201,6 +212,7 @@ async function ensureOffer(args: {
           restaurantId: args.restaurantId,
           customerId: args.customerId,
           campaignId: args.campaignId,
+          runId: args.runId,
           code: generateOfferCode(args.codePrefix),
           description: args.description,
           expiresAt: args.expiresAt
@@ -217,8 +229,11 @@ async function ensureOffer(args: {
           .where(
             and(
               eq(offer.customerId, args.customerId),
-              eq(offer.campaignId, args.campaignId),
-              isNull(offer.redeemedAt)
+              eq(offer.runId, args.runId),
+              isNull(offer.redeemedAt),
+              // Never adopt something already dead: mailing an expired code is
+              // worse than skipping this recipient. See the note above.
+              gt(offer.expiresAt, new Date())
             )
           )
           .limit(1);
@@ -245,9 +260,10 @@ async function finishIfDrained(
   restaurantId: string,
   campaignId: string,
   runId: string,
-  startedAt: Date
+  startedAt: Date,
+  isOfferDrop: boolean
 ): Promise<boolean> {
-  const remaining = await dueRecipients(restaurantId, runId, startedAt, 1);
+  const remaining = await dueRecipients(restaurantId, runId, startedAt, 1, isOfferDrop);
   if (remaining.length > 0) return false;
 
   const [inFlight] = await db
@@ -304,7 +320,14 @@ async function drainRun(
   // stop mailing its guests now, not at the end of whatever is already moving.
   if (!ctx || ctx.r.pausedAt !== null) return summary;
 
-  const rows = await dueRecipients(work.restaurantId, work.runId, work.startedAt, BATCH);
+  const isOfferDrop = Boolean(ctx.t);
+  const rows = await dueRecipients(
+    work.restaurantId,
+    work.runId,
+    work.startedAt,
+    BATCH,
+    isOfferDrop
+  );
   summary.due = rows.length;
 
   // Earliest the next send may *start*, so the provider's own latency counts
@@ -324,6 +347,7 @@ async function drainRun(
             restaurantId: work.restaurantId,
             customerId: row.id,
             campaignId: work.campaignId,
+            runId: work.runId,
             description: ctx.t.description,
             expiresAt: ctx.c.offerEndsAt ?? offerExpiry(ctx.t.expiryDays, ctx.r),
             codePrefix: ctx.r.codePrefix
@@ -401,7 +425,8 @@ async function drainRun(
       work.restaurantId,
       work.campaignId,
       work.runId,
-      work.startedAt
+      work.startedAt,
+      isOfferDrop
     );
   }
   return summary;
@@ -430,7 +455,13 @@ export async function runDueBroadcasts(
         // A campaign promoted a moment ago, or one whose Worker died between
         // promotion and ensureRun, has no live run yet. Same repair either way.
         const runId =
-          item.runId ?? (await ensureRun(item.campaignId, await countRecipients(item.restaurantId)));
+          item.runId ??
+          (await ensureRun(
+            item.campaignId,
+            // Counted by the same rule the drain sends by, so the progress
+            // denominator matches the audience rather than the whole list.
+            await countRecipients(item.restaurantId, undefined, Boolean(item.templateId))
+          ));
         const startedAt =
           item.startedAt ??
           (

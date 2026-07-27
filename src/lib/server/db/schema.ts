@@ -269,6 +269,15 @@ export const offer = pgTable(
     campaignId: text('campaign_id')
       .notNull()
       .references(() => campaign.id, { onDelete: 'restrict' }),
+    /**
+     * Which execution of a fan-out issued this, and null for the welcome offer,
+     * which is issued one guest at a time rather than in a run.
+     *
+     * It exists to key the active-offer index below on the *send* rather than
+     * the campaign — see that index for why that distinction decides whether a
+     * yearly automation can ever work.
+     */
+    runId: text('run_id').references(() => campaignRun.id, { onDelete: 'restrict' }),
     // Globally unique: the redemption page looks up by bare code
     code: text('code').notNull().unique(),
     // Snapshot of the template's description at issue time
@@ -286,19 +295,33 @@ export const offer = pgTable(
   (table) => [
     index('offer_customerId_idx').on(table.customerId),
     index('offer_restaurantId_idx').on(table.restaurantId),
-    // One live offer per customer *per campaign*, enforced at the database
-    // level. Redeemed offers drop out of the index, so a customer can be issued
-    // a fresh one only after the previous is used. Because a restaurant has
-    // exactly one welcome campaign, this also gives "one live welcome offer per
-    // customer" without a second index, and it already covers broadcasts and
-    // any future campaign type.
-    //
-    // The NAME is load-bearing: the signup flow tells this race apart from a
-    // code/token collision with `constraint.includes('offer_customer_active')`
-    // (src/routes/[slug]/vip/+page.server.ts). Renaming it silently turns the
-    // adopt-concurrent-offer path into three wasted retries and a 500.
+    /**
+     * One unredeemed offer per customer **per send**, enforced in the database.
+     * Redeemed offers drop out, freeing the slot.
+     *
+     * Keyed on `coalesce(run_id, campaign_id)`, not on the campaign, and the
+     * difference is what decides whether a yearly automation can exist at all.
+     * A campaign row is permanent and reused: a birthday campaign's 2027 run
+     * would collide with its own 2026 offer and the guest would silently get
+     * nothing. A run names one execution, so each send gets its own slot. The
+     * welcome offer has no run and falls back to the campaign, which is the
+     * same guarantee it has always had.
+     *
+     * The predicate stays `redeemed_at is null` and deliberately says nothing
+     * about expiry, because it cannot: a partial index predicate must be
+     * IMMUTABLE and `now()` is not, so `expires_at > now()` is rejected
+     * outright (42P17). *Whether a guest holding a live offer should receive
+     * another* is therefore a question for the audience query, where it can be
+     * answered with nuance, rather than for this index, which can only ever
+     * answer it with a hard failure. See `broadcasts.ts`.
+     *
+     * The NAME is load-bearing: the signup flow tells this race apart from a
+     * code/token collision with `constraint.includes('offer_customer_active')`
+     * (src/routes/[slug]/vip/+page.server.ts). Renaming it silently turns the
+     * adopt-concurrent-offer path into three wasted retries and a 500.
+     */
     uniqueIndex('offer_customer_active_uq')
-      .on(table.customerId, table.campaignId)
+      .on(table.customerId, sql`coalesce(${table.runId}, ${table.campaignId})`)
       .where(sql`redeemed_at is null`)
   ]
 );

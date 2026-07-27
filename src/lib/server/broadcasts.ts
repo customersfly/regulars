@@ -1,6 +1,6 @@
-import { and, count, desc, eq, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNotNull, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
 import { db } from './db';
-import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
+import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
@@ -16,8 +16,9 @@ import { consumeRateLimit } from './rate-limit';
  * another restaurant's campaign no matter what it posts. Keep it that way: a
  * function that takes only a campaign id is one route bug away from a leak.
  *
- * The claim, the run, and why `sent` is terminal live in decisions.md,
- * "A broadcast is a run, and the run names the claim".
+ * The claim, the run, and how the active-offer index keys on the send rather
+ * than the campaign are in decisions.md, "A broadcast is a run, and the run
+ * names the claim".
  */
 
 /**
@@ -93,21 +94,62 @@ function isEditable(status: string): boolean {
  * signs up mid-drain gets the welcome sequence instead, which is the right
  * message for someone who joined ten minutes ago.
  *
- * Served by `customer_restaurant_created_idx`.
+ * `skipHoldingLiveOffer` is the answer to "may a guest hold several codes at
+ * once?", and it lives here rather than in a database constraint on purpose.
+ * `offer_customer_active_uq` cannot express it — a partial index predicate must
+ * be IMMUTABLE, so it can never know what "expired" means — and even if it
+ * could, its only available answer is a hard failure. Here the question can be
+ * answered the way it should be: somebody already holding an unredeemed,
+ * unexpired offer has a reason to come in already, so a second code is waste;
+ * once that offer expires unused they become reachable again.
+ *
+ * It applies to offer drops only. An announcement issues nothing, so there is
+ * nothing to stack and no reason to narrow who hears the news.
+ *
+ * Served by `customer_restaurant_created_idx`, with the anti-join on
+ * `offer_customerId_idx`.
  */
-export function audienceWhere(restaurantId: string, before?: Date) {
+export function audienceWhere(
+  restaurantId: string,
+  before?: Date,
+  skipHoldingLiveOffer = false
+) {
   return and(
     eq(customer.restaurantId, restaurantId),
     isNull(customer.emailOptedOutAt),
-    before ? lte(customer.createdAt, before) : undefined
+    before ? lte(customer.createdAt, before) : undefined,
+    skipHoldingLiveOffer
+      ? notExists(
+          db
+            .select({ one: sql`1` })
+            .from(offer)
+            .where(
+              and(
+                eq(offer.customerId, customer.id),
+                isNull(offer.redeemedAt),
+                // Measured against the freeze, not the clock. With `now()` here
+                // an offer expiring mid-drain would quietly add its holder to a
+                // run already in progress, so the audience would grow while it
+                // sent and `plannedRecipients` would understate it. Anchoring
+                // to `before` keeps the whole audience a pure function of the
+                // run's start, which is the property the freeze exists for.
+                gt(offer.expiresAt, before ?? sql`now()`)
+              )
+            )
+        )
+      : undefined
   );
 }
 
-export async function countRecipients(restaurantId: string, before?: Date): Promise<number> {
+export async function countRecipients(
+  restaurantId: string,
+  before?: Date,
+  skipHoldingLiveOffer = false
+): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(customer)
-    .where(audienceWhere(restaurantId, before));
+    .where(audienceWhere(restaurantId, before, skipHoldingLiveOffer));
   return Number(row?.n ?? 0);
 }
 
@@ -355,8 +397,12 @@ export async function startBroadcast(args: {
   const { restaurantId, campaignId, scheduledFor } = args;
 
   const existing = await getBroadcast(restaurantId, campaignId);
-  // `sent` is terminal — see decisions.md §11 on why a re-send is a new
-  // campaign rather than a second run of this one.
+  // A broadcast sends once. The database no longer forces this — the active
+  // offer index keys on the run, so a second run would be legal, which is what
+  // makes yearly automations possible. Keeping broadcasts one-shot is a product
+  // choice: a re-send with different copy is a different message, and giving it
+  // its own campaign keeps "sent to 500, 100 redeemed" true forever instead of
+  // blurring several runs together.
   if (!existing || !isEditable(existing.status)) return { ok: false, reason: 'not-startable' };
 
   const [rest] = await db
@@ -366,7 +412,7 @@ export async function startBroadcast(args: {
     .limit(1);
   if (!rest || rest.pausedAt !== null) return { ok: false, reason: 'paused' };
 
-  const recipients = await countRecipients(restaurantId);
+  const recipients = await countRecipients(restaurantId, undefined, Boolean(existing.templateId));
   if (recipients === 0) return { ok: false, reason: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
 
@@ -504,6 +550,9 @@ export async function campaignsNeedingDrain(limit: number) {
     .select({
       campaignId: campaign.id,
       restaurantId: campaign.restaurantId,
+      // Needed before the run exists: the planned count has to be measured by
+      // the same rule the drain will send by, or the denominator is a lie.
+      templateId: campaign.templateId,
       runId: campaignRun.id,
       startedAt: campaignRun.startedAt
     })

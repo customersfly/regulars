@@ -71,6 +71,13 @@
       "when": 1785188139020,
       "tag": "0009_happy_the_liberteens",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1785193248309,
+      "tag": "0010_clear_otto_octavius",
+      "breakpoints": true
     }
   ]
 }
