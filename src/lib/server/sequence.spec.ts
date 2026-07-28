@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
-import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
+import { makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
 import { message, offer } from './db/schema';
 import { runSequence } from './sequence';
 
@@ -19,12 +19,10 @@ const DAYS = 86_400_000;
 async function offerAged(
   daysAgo: number,
   over: Parameters<typeof makeOffer>[1] = {},
-  restOver: Parameters<typeof makeRestaurant>[0] = {},
-  custOver: Parameters<typeof makeCustomer>[1] = {}
+  restOver: Parameters<typeof makeWelcomedGuest>[0] = {},
+  custOver: Parameters<typeof makeWelcomedGuest>[1] = {}
 ) {
-  const rest = await makeRestaurant(restOver);
-  const { campaign: welcome } = await makeWelcome(rest.id);
-  const cust = await makeCustomer(rest.id, custOver);
+  const { rest, welcome, cust } = await makeWelcomedGuest(restOver, custOver);
   const off = await makeOffer(
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
     {
@@ -75,7 +73,7 @@ describe('the reminder stage', () => {
     expect(reminders.due).toBe(0);
   });
 
-  it.each<[string, Parameters<typeof makeRestaurant>[0]]>([
+  it.each<[string, Parameters<typeof makeWelcomedGuest>[0]]>([
     ['a demo restaurant', { isDemo: true }],
     ['a paused restaurant', { pausedAt: NOW }]
   ])('skips %s', async (_label, restOver) => {
