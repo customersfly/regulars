@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { formatOfferDate, offerExpiresAt } from './time';
+
+const NY = 'America/New_York';
+
+/** What a UTC instant looks like on a wall clock in `zone`. */
+function wallClock(instant: Date, zone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).format(instant);
+}
+
+describe('offerExpiresAt', () => {
+  it('lands at the last moment of the local day, whatever time of day it is issued', () => {
+    // 09:00 and 23:50 on the same local date must produce the same expiry —
+    // the promise on the offer is a date, not a duration.
+    const morning = offerExpiresAt(new Date('2026-07-22T13:00:00Z'), 7, NY); // 09:00 EDT
+    const nearMidnight = offerExpiresAt(new Date('2026-07-23T03:50:00Z'), 7, NY); // 23:50 EDT Jul 22
+
+    expect(wallClock(morning, NY)).toBe('2026-07-29, 23:59:59');
+    expect(nearMidnight.getTime()).toBe(morning.getTime());
+    expect(morning.getMilliseconds()).toBe(999);
+  });
+
+  it('counts local days across a spring-forward boundary', () => {
+    // 2026-03-08 is the US DST change. Seven days from Mar 5 is Mar 12, and the
+    // offset has moved from -05:00 to -04:00 in between — adding 7×86400000ms
+    // would land an hour early and, at the wrong time of day, on Mar 11.
+    const expiry = offerExpiresAt(new Date('2026-03-05T17:00:00Z'), 7, NY);
+    expect(wallClock(expiry, NY)).toBe('2026-03-12, 23:59:59');
+    expect(expiry.toISOString()).toBe('2026-03-13T03:59:59.999Z'); // -04:00, not -05:00
+  });
+
+  it('counts local days across a fall-back boundary', () => {
+    // 2026-11-01: the day is 25 hours long and the offset goes -04:00 → -05:00.
+    const expiry = offerExpiresAt(new Date('2026-10-29T16:00:00Z'), 7, NY);
+    expect(wallClock(expiry, NY)).toBe('2026-11-05, 23:59:59');
+    expect(expiry.toISOString()).toBe('2026-11-06T04:59:59.999Z');
+  });
+
+  it('rolls over months and years', () => {
+    expect(wallClock(offerExpiresAt(new Date('2026-12-28T15:00:00Z'), 7, NY), NY)).toBe(
+      '2027-01-04, 23:59:59'
+    );
+    expect(wallClock(offerExpiresAt(new Date('2026-01-30T15:00:00Z'), 1, NY), NY)).toBe(
+      '2026-01-31, 23:59:59'
+    );
+  });
+
+  it('treats zero days as end of today', () => {
+    expect(wallClock(offerExpiresAt(new Date('2026-07-22T13:00:00Z'), 0, NY), NY)).toBe(
+      '2026-07-22, 23:59:59'
+    );
+  });
+
+  it('falls back to UTC for a zone it does not recognise rather than throwing', () => {
+    const expiry = offerExpiresAt(new Date('2026-07-22T13:00:00Z'), 7, 'Mars/Olympus_Mons');
+    expect(expiry.toISOString()).toBe('2026-07-29T23:59:59.999Z');
+  });
+
+  it('respects the zone it is given, not the machine running the test', () => {
+    const at = new Date('2026-07-22T13:00:00Z');
+    const ny = offerExpiresAt(at, 7, NY);
+    const tokyo = offerExpiresAt(at, 7, 'Asia/Tokyo');
+    // Same instant, same day count, different local midnights.
+    expect(ny.getTime()).not.toBe(tokyo.getTime());
+  });
+});
+
+describe('formatOfferDate', () => {
+  it('renders the date as seen in the restaurant, not in UTC', () => {
+    // 01:30 UTC on Jul 23 is still the evening of Jul 22 in New York, and the
+    // guest's email has to agree with the staff member's screen.
+    const instant = new Date('2026-07-23T01:30:00Z');
+    expect(formatOfferDate(instant, NY)).toBe('July 22, 2026');
+    expect(formatOfferDate(instant, 'UTC')).toBe('July 23, 2026');
+  });
+
+  it('does not throw on an unusable zone', () => {
+    expect(formatOfferDate(new Date('2026-07-22T13:00:00Z'), 'nonsense')).toBe('July 22, 2026');
+  });
+});
