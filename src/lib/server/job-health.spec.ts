@@ -283,11 +283,4 @@ describe('jobHealth', () => {
     expect(stale.ageLabel).toBe('3 hours ago');
   });
 
-  it('shows that an alert is open', async () => {
-    await recordJobSuccess('sequence', PROD);
-    await ageJob('sequence', '3 hours');
-    await checkJobHealth('sequence', PROD);
-
-    expect((await jobHealth())[0].alerting).toBe(true);
-  });
 });

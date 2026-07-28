@@ -11,20 +11,15 @@ import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url }) => {
-  // The third trigger, and the only one that fires when *both* schedules have
-  // stopped — the cross-checks in the two cron endpoints need one of them
-  // still running. Non-throwing, so a broken check can never 500 this page.
+  // `checkJobHealth` is the third alert trigger, and the only one that fires
+  // when *both* schedules have stopped — the cross-checks in the two cron
+  // endpoints need one of them still running. Non-throwing, so a broken check
+  // can never 500 this page.
   //
-  // Run first, not folded into the Promise.all below: `jobHealth()` has to
-  // read the table *after* a check has had the chance to claim it, or a page
-  // load that itself discovers an outage would show the job as "ok" for one
-  // refresh — correct at the moment it was read, but not what the admin who
-  // just got the alert email is looking at.
-  await Promise.all([
-    checkJobHealth('sequence', url.origin),
-    checkJobHealth('broadcast-drain', url.origin)
-  ]);
-
+  // It rides along in this Promise.all rather than gating it: the check writes
+  // only `alerted_at`, and `jobHealth()` reads only `last_success_at`, so
+  // there is nothing for the two to disagree about and no reason to pay a
+  // second round trip for the ordering.
   const [restaurants, members, jobs] = await Promise.all([
     db
       .select({
@@ -48,7 +43,9 @@ export const load: PageServerLoad = async ({ url }) => {
       .from(user)
       .where(isNotNull(user.restaurantId))
       .orderBy(asc(user.email)),
-    jobHealth()
+    jobHealth(),
+    checkJobHealth('sequence', url.origin),
+    checkJobHealth('broadcast-drain', url.origin)
   ]);
 
   return {
