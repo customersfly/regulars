@@ -205,6 +205,12 @@
         <Button href="/admin/restaurants/{data.restaurant.id}/offers" variant="outline">
           Offers and redemptions
         </Button>
+        <Button href="/admin/restaurants/{data.restaurant.id}/sends" variant="outline">
+          Failed sends
+          {#if data.failedSends}
+            <Badge variant="destructive" class="rounded-full">{data.failedSends}</Badge>
+          {/if}
+        </Button>
       </Card.Content>
     </Card.Root>
 
