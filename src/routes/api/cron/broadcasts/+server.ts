@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { runDueBroadcasts } from '$lib/server/broadcast-drain';
 import { isEmailConfigured } from '$lib/server/email/resend';
+import { checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
 import { bearerToken, secretMatches } from '$lib/server/secrets';
 import type { RequestHandler } from './$types';
 
@@ -33,6 +34,13 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
   const started = Date.now();
   const broadcasts = await runDueBroadcasts(url.origin);
+
+  // The heartbeat, and this job's turn to watch the other one. Both are
+  // non-throwing — a failed check must not turn a completed drain into a 500.
+  // Recorded only after the work, and only past the guards above, so a
+  // deployment that cannot actually send never looks alive.
+  await recordJobSuccess('broadcast-drain', url.origin);
+  await checkJobHealth('sequence', url.origin);
 
   const summary = { ok: true as const, ms: Date.now() - started, broadcasts };
   console.log(`cron: ${JSON.stringify(summary)}`);
