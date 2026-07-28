@@ -36,6 +36,26 @@ Product documentation lives in `docs/`:
 
 Read these before working on product features. Like this file, keep them up to date: if a change you make alters a flow, requirement, or behavior described there, update the relevant doc in the same commit.
 
+## Tests
+
+- `npm test` — the whole suite, once. `npm run test:unit` watches. `npm run test:coverage` reports
+  coverage with no threshold attached.
+- **Both deploy workflows run `npm test` before anything ships** — on every PR update ahead of the
+  preview deploy, and on push to `main` ahead of the migration and the two worker deploys.
+- Needs no secrets, no network and no database: DB-backed tests run against an in-process PGlite
+  migrated from the same `drizzle/` folder production uses, and the providers are mocked. Values
+  come from the committed `.env.test`.
+- The harness is `src/tests/support/` — `db.ts` (the PGlite instance and `resetDb`), `seed.ts` (row
+  builders), `providers.ts` (email/SMS mocks and `resetProviders`), `msw.ts`, `svix-sign.ts`. Specs
+  live next to the module they cover, except `src/tests/meta.spec.ts`.
+- DB-backed specs opt in with `beforeEach(resetDb)`; there is no global one, so a pure unit test
+  never starts Postgres.
+- Two things that will bite: `vi.clearAllMocks()` keeps implementations, so use `resetProviders()`
+  in `beforeEach`; and `vi.stubEnv` cannot reach `$env/dynamic/private` (a virtual module), so mock
+  that module directly when a test needs a different environment.
+- PGlite is single-connection, so a genuine race cannot be reproduced. Write the interleaving out
+  instead — claim A, claim B, settle A — and say so in the test.
+
 ## Agent Tooling
 
 - You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.

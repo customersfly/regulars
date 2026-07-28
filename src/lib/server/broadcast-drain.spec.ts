@@ -1,0 +1,441 @@
+import { eq, sql } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetDb, testDb } from '../../tests/support/db';
+import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
+import {
+  daysFromNow,
+  makeBroadcast,
+  makeCustomer,
+  makeMessage,
+  makeOffer,
+  makeRestaurant,
+  makeRun,
+  makeTemplate,
+  makeWelcome
+} from '../../tests/support/seed';
+import { runDueBroadcasts, STALE_PENDING_MINUTES } from './broadcast-drain';
+import { cancelBroadcast } from './broadcasts';
+import { campaign, campaignRun, message, offer } from './db/schema';
+
+vi.mock('$lib/server/email/resend', async () =>
+  (await import('../../tests/support/providers')).emailMock()
+);
+
+const ORIGIN = 'https://test.local';
+
+/**
+ * PGlite runs one statement at a time, so nothing here is a real race. That is
+ * a feature: every "two drains at once" scenario below is written as the exact
+ * interleaving it would resolve into — claim A, claim B, settle A — which is
+ * far more repeatable than firing two requests and hoping to hit the window.
+ */
+
+/** A broadcast in flight, with `count` opted-in guests. */
+async function sending(count: number, opts: { offerDrop?: boolean } = {}) {
+  const rest = await makeRestaurant();
+  const template = opts.offerDrop ? await makeTemplate(rest.id) : null;
+  const broadcast = await makeBroadcast(rest.id, {
+    status: 'sending',
+    templateId: template?.id ?? null
+  });
+  const customers = [];
+  for (let i = 0; i < count; i++) customers.push(await makeCustomer(rest.id));
+  const run = await makeRun(broadcast.id, { plannedRecipients: count });
+  return { rest, broadcast, run, customers, template };
+}
+
+describe('runDueBroadcasts', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('mails everyone once, issues their offers, and finishes the run', async () => {
+    const { broadcast, run, customers } = await sending(3, { offerDrop: true });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ due: 3, sent: 3, failed: 0, finished: true });
+    expect((await sentTo()).sort()).toEqual(customers.map((c) => c.email).sort());
+
+    const db = await testDb();
+    // One ledger row and one offer per guest, both tied to this run.
+    const rows = await db.select().from(message).where(eq(message.runId, run.id));
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => r.status === 'sent')).toBe(true);
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(3);
+
+    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    expect(after.status).toBe('done');
+    expect(after.finishedAt).toBeInstanceOf(Date);
+    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+    expect(c.status).toBe('sent');
+    expect(c.sentAt).toBeInstanceOf(Date);
+  });
+
+  it('sends an announcement without minting offers', async () => {
+    const { run } = await sending(2);
+
+    await runDueBroadcasts(ORIGIN);
+
+    const db = await testDb();
+    expect(await db.select().from(offer)).toHaveLength(0);
+    const rows = await db.select().from(message).where(eq(message.runId, run.id));
+    expect(rows.every((r) => r.offerId === null)).toBe(true);
+  });
+
+  it('puts the guest’s own code in the email it sends them', async () => {
+    const { customers } = await sending(1, { offerDrop: true });
+    await runDueBroadcasts(ORIGIN);
+
+    const db = await testDb();
+    const [issued] = await db.select().from(offer);
+    const { sendEmail } = await emailSpy();
+    const [to, payload] = sendEmail.mock.calls[0];
+    expect(to).toBe(customers[0].email);
+    expect(payload.html).toContain(issued.code);
+    expect(payload.html).toContain(`${ORIGIN}/offer/${issued.token}`);
+  });
+
+  it('leaves out a guest who signed up after the run started', async () => {
+    // The audience is frozen at the run's start, or the run has no defined
+    // terminating set and can never be finished.
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
+    const early = await makeCustomer(rest.id, { createdAt: daysFromNow(-1) });
+    await makeRun(broadcast.id, { plannedRecipients: 1 });
+    // Signed up after the run took its snapshot.
+    const latecomer = await makeCustomer(rest.id, { createdAt: daysFromNow(1) });
+
+    await runDueBroadcasts(ORIGIN);
+
+    const mailed = await sentTo();
+    expect(mailed).toEqual([early.email]);
+    expect(mailed).not.toContain(latecomer.email);
+  });
+
+  it('skips an opted-out guest', async () => {
+    const { rest, customers } = await sending(1);
+    await makeCustomer(rest.id, { emailOptedOutAt: new Date() });
+
+    await runDueBroadcasts(ORIGIN);
+
+    expect(await sentTo()).toEqual([customers[0].email]);
+  });
+
+  it('does not reach a recipient another drain already claimed', async () => {
+    // The anti-join. This is what makes the batch advance rather than
+    // returning the same head of the queue every tick.
+    const { rest, broadcast, run, customers } = await sending(2);
+    await makeMessage({
+      restaurantId: rest.id,
+      customerId: customers[0].id,
+      campaignId: broadcast.id,
+      runId: run.id,
+      recipient: customers[0].email
+    });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0].due).toBe(1);
+    expect(await sentTo()).toEqual([customers[1].email]);
+  });
+
+  it('never mints a second offer for a guest already holding a live one', async () => {
+    // The audience query excludes them outright, which is why `ensureOffer`'s
+    // adopt-on-23505 path is not reachable from here: it exists for two drains
+    // genuinely racing to insert the same offer, and PGlite runs one statement
+    // at a time. That path stays covered by the constraint test in
+    // db/schema.spec.ts and by the claim test in offers.spec.ts.
+    const { rest, broadcast, run, customers } = await sending(1, { offerDrop: true });
+    await makeOffer({
+      restaurantId: rest.id,
+      customerId: customers[0].id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0].due).toBe(0);
+    expect(await sentTo()).toEqual([]);
+    const db = await testDb();
+    expect(await db.select().from(offer)).toHaveLength(1);
+  });
+
+  it('keeps the batch going when one guest holds an expired, unredeemed offer', async () => {
+    // A nastier corner: the expired offer no longer excludes them from the
+    // audience, but `offer_customer_active_uq` knows nothing about expiry, so
+    // minting the replacement violates it — and the adopt path finds nothing
+    // live to adopt. That one recipient is an error; the rest of the run must
+    // still go out.
+    const { rest, broadcast, run, customers } = await sending(2, { offerDrop: true });
+    await makeOffer(
+      {
+        restaurantId: rest.id,
+        customerId: customers[0].id,
+        campaignId: broadcast.id,
+        runId: run.id
+      },
+      { expiresAt: daysFromNow(-1) }
+    );
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0].errors).toBe(1);
+    expect(tick.runs[0].sent).toBe(1);
+    expect(await sentTo()).toEqual([customers[1].email]);
+  });
+
+  it('gives the claim back when the provider declines on its own limits', async () => {
+    // Nothing was sent, so settling `failed` would drop that guest from the
+    // run for good — the anti-join tests existence, not status.
+    const { run, customers } = await sending(2);
+    const { sendEmail } = await emailSpy();
+    sendEmail
+      .mockResolvedValueOnce({ ok: true, id: 're_1' })
+      .mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
+
+    const first = await runDueBroadcasts(ORIGIN);
+    expect(first.runs[0].rateLimited).toBe(true);
+    expect(first.runs[0].finished).toBe(false);
+
+    const db = await testDb();
+    // One settled row; the refused claim was deleted rather than left behind.
+    expect(await db.select().from(message).where(eq(message.runId, run.id))).toHaveLength(1);
+
+    // Next tick, with the limit lifted, reaches the guest who was refused.
+    sendEmail.mockResolvedValue({ ok: true, id: 're_2' });
+    const second = await runDueBroadcasts(ORIGIN);
+    expect(second.runs[0].finished).toBe(true);
+
+    // Asserted on the ledger rather than on the calls: the refused recipient
+    // was *attempted* twice, which is the point — they were not dropped — but
+    // only one send ever landed, so there is exactly one row each.
+    const settled = await db.select().from(message).where(eq(message.runId, run.id));
+    expect(settled).toHaveLength(2);
+    expect(settled.every((r) => r.status === 'sent')).toBe(true);
+    expect(settled.map((r) => r.recipient).sort()).toEqual(customers.map((c) => c.email).sort());
+  });
+
+  it('records a send that failed on its merits, and still finishes', async () => {
+    // A bad address is a fact about that guest, not a reason to stall the run.
+    const { run } = await sending(2);
+    const { sendEmail } = await emailSpy();
+    sendEmail
+      .mockResolvedValueOnce({ ok: true, id: 're_1' })
+      .mockResolvedValueOnce({ ok: false, error: 'invalid recipient' });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 1, failed: 1, finished: true });
+    const db = await testDb();
+    const rows = await db.select().from(message).where(eq(message.runId, run.id));
+    expect(rows.map((r) => r.status).sort()).toEqual(['failed', 'sent']);
+  });
+
+  it('will not finish a run while a claim is still in flight', async () => {
+    // due = 0 is not enough. Without the pending check, one drain can mark a
+    // run done while another drain's claimed rows are still going out — and if
+    // that one dies, the run reads `done` with guests never mailed.
+    const { rest, broadcast, run, customers } = await sending(2);
+    const db = await testDb();
+    // Claim both, settle only one: exactly the state a second drain leaves.
+    for (const [i, c] of customers.entries()) {
+      await makeMessage(
+        {
+          restaurantId: rest.id,
+          customerId: c.id,
+          campaignId: broadcast.id,
+          runId: run.id,
+          recipient: c.email
+        },
+        { status: i === 0 ? 'sent' : 'pending' }
+      );
+    }
+
+    const blocked = await runDueBroadcasts(ORIGIN);
+    expect(blocked.runs[0]).toMatchObject({ due: 0, finished: false });
+    expect((await db.select().from(campaignRun).where(eq(campaignRun.id, run.id)))[0].status).toBe(
+      'running'
+    );
+
+    // Settle the straggler, and the next tick can close the run.
+    await db.update(message).set({ status: 'sent' }).where(eq(message.status, 'pending'));
+    const done = await runDueBroadcasts(ORIGIN);
+    expect(done.runs[0].finished).toBe(true);
+  });
+
+  it('stops mid-batch when the broadcast is cancelled while it sends', async () => {
+    // "Stop sending" promises nobody else is emailed. The check runs every
+    // STOP_CHECK_EVERY recipients, so the bound is that many more — not the
+    // rest of the batch.
+    //
+    // The drain paces itself with a real `setTimeout` (GAP_MS between sends),
+    // and the cancel here lands on send one while the stop-check only fires
+    // after STOP_CHECK_EVERY — so ~20 paced sends happen before it notices,
+    // which is ~2.4s of genuine sleeping. Collapsing the delay to zero keeps
+    // the ordering the assertion depends on while giving that time back; the
+    // pacing itself is not what this test is about. Not fake timers: PGlite's
+    // own async work resolves on real timers and freezing the clock would
+    // deadlock it.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest, broadcast, customers } = await sending(40);
+      const { sendEmail } = await emailSpy();
+      let calls = 0;
+      sendEmail.mockImplementation(async () => {
+        if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
+        return { ok: true, id: `re_${calls}` };
+      });
+
+      const tick = await runDueBroadcasts(ORIGIN);
+
+      expect(tick.runs[0].stopped).toBe(true);
+      expect(tick.runs[0].finished).toBe(false);
+      expect(calls).toBeLessThan(customers.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('refuses to drain a paused restaurant', async () => {
+    const { rest } = await sending(2);
+    const db = await testDb();
+    await db.execute(sql`update "restaurant" set paused_at = now() where id = ${rest.id}`);
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs).toHaveLength(0);
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('self-heals a sending campaign that has no run', async () => {
+    // A crash between promotion and ensureRun leaves this. The drain repairs
+    // it on the same code path rather than needing its own recovery job.
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id);
+    const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0].sent).toBe(1);
+    const db = await testDb();
+    const [run] = await db.select().from(campaignRun);
+    expect(run.campaignId).toBe(broadcast.id);
+    expect(run.plannedRecipients).toBe(1);
+  });
+
+  it('promotes a scheduled broadcast and drains it in the same tick', async () => {
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id);
+    await makeBroadcast(rest.id, { status: 'scheduled', scheduledFor: daysFromNow(-0.1) });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.promoted).toBe(1);
+    expect(tick.runs[0].sent).toBe(1);
+  });
+});
+
+describe('the stale-claim sweep', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  /** Ages a claim past the sweep window; the sweep measures with SQL now(). */
+  async function age(messageId: string, minutes: number) {
+    const db = await testDb();
+    await db.execute(
+      sql`update "message" set created_at = now() - make_interval(mins => ${minutes}) where id = ${messageId}`
+    );
+  }
+
+  it('settles a broadcast claim its Worker abandoned, letting the run finish', async () => {
+    const { rest, broadcast, run, customers } = await sending(1);
+    const db = await testDb();
+    const [claim] = await db
+      .insert(message)
+      .values({
+        restaurantId: rest.id,
+        customerId: customers[0].id,
+        campaignId: broadcast.id,
+        runId: run.id,
+        channel: 'email',
+        kind: 'initial',
+        recipient: customers[0].email,
+        status: 'pending'
+      })
+      .returning();
+    await age(claim.id, STALE_PENDING_MINUTES + 1);
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.swept).toBe(1);
+    const [after] = await db.select().from(message).where(eq(message.id, claim.id));
+    expect(after.status).toBe('failed');
+    expect(after.error).toBe('abandoned mid-send');
+    // ...and with nothing left in flight, the run closes.
+    expect(tick.runs[0].finished).toBe(true);
+  });
+
+  it('settles an abandoned reminder too, which belongs to no run at all', async () => {
+    // The sweep used to be scoped to broadcast claims. A reminder whose Worker
+    // died stayed `pending` forever — and since the sequence tests whether a
+    // row exists rather than what it says, that guest never got that stage
+    // again, and nothing surfaced it.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const cust = await makeCustomer(rest.id);
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: welcome.id
+    });
+    const db = await testDb();
+    const [claim] = await db
+      .insert(message)
+      .values({
+        restaurantId: rest.id,
+        customerId: cust.id,
+        campaignId: welcome.id,
+        offerId: off.id,
+        channel: 'email',
+        kind: 'reminder',
+        recipient: cust.email,
+        status: 'pending'
+      })
+      .returning();
+    await age(claim.id, STALE_PENDING_MINUTES + 1);
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.swept).toBe(1);
+    const [after] = await db.select().from(message).where(eq(message.id, claim.id));
+    expect(after.status).toBe('failed');
+  });
+
+  it('leaves a claim that is merely still in flight alone', async () => {
+    const { rest, broadcast, run, customers } = await sending(1);
+    const db = await testDb();
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: customers[0].id,
+        campaignId: broadcast.id,
+        runId: run.id,
+        recipient: customers[0].email
+      },
+      { status: 'pending' }
+    );
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.swept).toBe(0);
+    const [row] = await db.select().from(message);
+    expect(row.status).toBe('pending');
+  });
+});

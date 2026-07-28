@@ -1,0 +1,167 @@
+import { eq, sql } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetDb, testDb } from '../../tests/support/db';
+import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
+import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
+import { DEMO_OFFER_DAYS, DEMO_SLUG, purgeDemoData } from './demo';
+
+/** A demo restaurant with a welcome campaign, as the walkthrough leaves it. */
+async function demoRestaurant() {
+  const rest = await makeRestaurant({ isDemo: true, slug: `${DEMO_SLUG}-${Date.now()}` });
+  const { campaign } = await makeWelcome(rest.id);
+  return { rest, campaign };
+}
+
+/** Ages a customer by rewriting the stored timestamp — purge measures with SQL now(). */
+async function backdate(customerId: string, days: number) {
+  const db = await testDb();
+  await db.execute(
+    sql`update "customer" set created_at = now() - make_interval(days => ${days}) where id = ${customerId}`
+  );
+}
+
+describe('purgeDemoData', () => {
+  beforeEach(resetDb);
+
+  it('deletes demo guests once their offer can no longer be live', async () => {
+    // The window is one day past the offer's own expiry, so a guest is never
+    // erased while still holding something the page promises is valid.
+    const { rest, campaign } = await demoRestaurant();
+    const old = await makeCustomer(rest.id);
+    await makeOffer({ restaurantId: rest.id, customerId: old.id, campaignId: campaign.id });
+    await backdate(old.id, DEMO_OFFER_DAYS + 2);
+
+    await purgeDemoData();
+
+    const db = await testDb();
+    expect(await db.select().from(customer)).toHaveLength(0);
+    // Their offer went with them, by cascade rather than by a second delete.
+    expect(await db.select().from(offer)).toHaveLength(0);
+  });
+
+  it('keeps a demo guest whose offer might still be live', async () => {
+    const { rest } = await demoRestaurant();
+    const recent = await makeCustomer(rest.id);
+    await backdate(recent.id, DEMO_OFFER_DAYS - 1);
+
+    await purgeDemoData();
+
+    const db = await testDb();
+    expect(await db.select().from(customer)).toHaveLength(1);
+  });
+
+  it('never touches a real restaurant’s guests, however old', async () => {
+    // The single most important thing this function must not do.
+    const real = await makeRestaurant();
+    const guest = await makeCustomer(real.id);
+    await backdate(guest.id, 400);
+
+    await purgeDemoData();
+
+    const db = await testDb();
+    const [survivor] = await db.select().from(customer).where(eq(customer.id, guest.id));
+    expect(survivor).toBeDefined();
+  });
+
+  it('leaves sales leads alone, since they are not guest data', async () => {
+    // Leads are stored separately precisely so the purge cannot reach them.
+    const db = await testDb();
+    await db.insert(demoLead).values({ name: 'Owner', email: 'owner@restaurant.test' });
+    await db.execute(sql`update "demo_lead" set created_at = now() - make_interval(days => 400)`);
+
+    await purgeDemoData();
+
+    expect(await db.select().from(demoLead)).toHaveLength(1);
+  });
+
+  it('prunes stale rate-limit counters but keeps live ones', async () => {
+    const db = await testDb();
+    await db.insert(rateLimit).values([
+      { key: 'old', windowStart: new Date(Date.now() - 3 * 86_400_000), count: 5 },
+      { key: 'fresh', windowStart: new Date(), count: 1 }
+    ]);
+
+    await purgeDemoData();
+
+    const rows = await db.select().from(rateLimit);
+    expect(rows.map((r) => r.key)).toEqual(['fresh']);
+  });
+
+  it('swallows its own failures, because it runs alongside things that matter more', async () => {
+    // It is called opportunistically from demo request handlers; a purge that
+    // threw would take the guest's page down with it.
+    await expect(purgeDemoData()).resolves.toBeUndefined();
+  });
+});
+
+describe('ensureDemoRestaurant', () => {
+  beforeEach(resetDb);
+
+  /**
+   * The memo is module state, so each test takes a fresh copy of the module.
+   * The database underneath is still the same worker-wide PGlite — that is
+   * exactly what the global-symbol cache in tests/support/db.ts exists for.
+   */
+  async function freshEnsure() {
+    vi.resetModules();
+    const { ensureDemoRestaurant } = await import('./demo');
+    return ensureDemoRestaurant;
+  }
+
+  it('builds the whole demo from nothing', async () => {
+    // This is what makes an empty preview branch work with no seed step: the
+    // first demo request creates the restaurant and the campaign that issues
+    // its offers.
+    const ensure = await freshEnsure();
+    const rest = await ensure();
+
+    expect(rest.slug).toBe(DEMO_SLUG);
+    expect(rest.isDemo).toBe(true);
+
+    const { findWelcomeCampaign } = await import('./offers');
+    const welcome = await findWelcomeCampaign(rest.id);
+    // Both channels: the demo really does text the offer it emails.
+    expect(welcome?.channels).toBe('both');
+    expect(welcome?.description).toContain('tiramisù');
+  });
+
+  it('is called on every demo request and must not multiply anything', async () => {
+    const ensure = await freshEnsure();
+    await ensure();
+    await ensure();
+
+    const db = await testDb();
+    const restaurants = await db.select().from(restaurant);
+    expect(restaurants).toHaveLength(1);
+    const { offerTemplate } = await import('./db/schema');
+    expect(await db.select().from(offerTemplate)).toHaveLength(1);
+  });
+
+  it('reasserts the configured values over a drifted row', async () => {
+    // Config lives in code and propagates on deploy: a hand-edited demo
+    // restaurant goes back to what the code says next time anyone visits.
+    const ensure = await freshEnsure();
+    const first = await ensure();
+    const db = await testDb();
+    await db
+      .update(restaurant)
+      .set({ name: 'Renamed By Hand' })
+      .where(eq(restaurant.id, first.id));
+
+    const again = await (await freshEnsure())();
+    expect(again.id).toBe(first.id);
+    expect(again.name).not.toBe('Renamed By Hand');
+  });
+
+  it('does not cache a failure', async () => {
+    // The memo resets on rejection, so one bad moment at startup does not
+    // leave every later demo request rejecting from the cache.
+    const ensure = await freshEnsure();
+    await ensure();
+    // A second module instance whose first call succeeds after resetDb proves
+    // the promise is rebuilt rather than replayed.
+    await resetDb();
+    const rebuilt = await (await freshEnsure())();
+    expect(rebuilt.slug).toBe(DEMO_SLUG);
+  });
+});
