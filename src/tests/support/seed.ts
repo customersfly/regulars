@@ -185,21 +185,6 @@ export async function makeMessage(
   return row;
 }
 
-/**
- * A restaurant with a welcome campaign and one customer — the starting point
- * for most flow tests, which care about what happens next rather than about
- * how the guest got there.
- */
-export async function makeSignedUpGuest(
-  restaurantOver: Insert<typeof restaurant> = {},
-  customerOver: Insert<typeof customer> = {}
-) {
-  const rest = await makeRestaurant(restaurantOver);
-  const welcome = await makeWelcome(rest.id);
-  const cust = await makeCustomer(rest.id, customerOver);
-  return { rest, cust, ...welcome };
-}
-
 /** Days either side of now, as a Date — the commonest override in the suite. */
 export function daysFromNow(days: number, from: Date = new Date()): Date {
   return new Date(from.getTime() + days * 86_400_000);

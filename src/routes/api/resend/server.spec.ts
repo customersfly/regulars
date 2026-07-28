@@ -45,7 +45,7 @@ async function rowById(id: string) {
 }
 
 /** Posts an event, correctly signed unless told otherwise. */
-async function post(payload: unknown, opts: Parameters<typeof signedRequest>[0] extends never ? never : Partial<Parameters<typeof signedRequest>[0]> = {}) {
+async function post(payload: unknown, opts: Partial<Parameters<typeof signedRequest>[0]> = {}) {
   const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
   const request = signedRequest({ secret: SECRET, body, ...opts });
   return POST({ request } as Parameters<typeof POST>[0]);

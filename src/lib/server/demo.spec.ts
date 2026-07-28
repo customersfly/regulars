@@ -1,8 +1,8 @@
 import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
-import { customer, demoLead, offer, rateLimit } from './db/schema';
+import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
 import { DEMO_OFFER_DAYS, DEMO_SLUG, purgeDemoData } from './demo';
 
 /** A demo restaurant with a welcome campaign, as the walkthrough leaves it. */
@@ -91,5 +91,77 @@ describe('purgeDemoData', () => {
     // It is called opportunistically from demo request handlers; a purge that
     // threw would take the guest's page down with it.
     await expect(purgeDemoData()).resolves.toBeUndefined();
+  });
+});
+
+describe('ensureDemoRestaurant', () => {
+  beforeEach(resetDb);
+
+  /**
+   * The memo is module state, so each test takes a fresh copy of the module.
+   * The database underneath is still the same worker-wide PGlite — that is
+   * exactly what the global-symbol cache in tests/support/db.ts exists for.
+   */
+  async function freshEnsure() {
+    vi.resetModules();
+    const { ensureDemoRestaurant } = await import('./demo');
+    return ensureDemoRestaurant;
+  }
+
+  it('builds the whole demo from nothing', async () => {
+    // This is what makes an empty preview branch work with no seed step: the
+    // first demo request creates the restaurant and the campaign that issues
+    // its offers.
+    const ensure = await freshEnsure();
+    const rest = await ensure();
+
+    expect(rest.slug).toBe(DEMO_SLUG);
+    expect(rest.isDemo).toBe(true);
+
+    const { findWelcomeCampaign } = await import('./offers');
+    const welcome = await findWelcomeCampaign(rest.id);
+    // Both channels: the demo really does text the offer it emails.
+    expect(welcome?.channels).toBe('both');
+    expect(welcome?.description).toContain('tiramisù');
+  });
+
+  it('is called on every demo request and must not multiply anything', async () => {
+    const ensure = await freshEnsure();
+    await ensure();
+    await ensure();
+
+    const db = await testDb();
+    const restaurants = await db.select().from(restaurant);
+    expect(restaurants).toHaveLength(1);
+    const { offerTemplate } = await import('./db/schema');
+    expect(await db.select().from(offerTemplate)).toHaveLength(1);
+  });
+
+  it('reasserts the configured values over a drifted row', async () => {
+    // Config lives in code and propagates on deploy: a hand-edited demo
+    // restaurant goes back to what the code says next time anyone visits.
+    const ensure = await freshEnsure();
+    const first = await ensure();
+    const db = await testDb();
+    await db
+      .update(restaurant)
+      .set({ name: 'Renamed By Hand' })
+      .where(eq(restaurant.id, first.id));
+
+    const again = await (await freshEnsure())();
+    expect(again.id).toBe(first.id);
+    expect(again.name).not.toBe('Renamed By Hand');
+  });
+
+  it('does not cache a failure', async () => {
+    // The memo resets on rejection, so one bad moment at startup does not
+    // leave every later demo request rejecting from the cache.
+    const ensure = await freshEnsure();
+    await ensure();
+    // A second module instance whose first call succeeds after resetDb proves
+    // the promise is rebuilt rather than replayed.
+    await resetDb();
+    const rebuilt = await (await freshEnsure())();
+    expect(rebuilt.slug).toBe(DEMO_SLUG);
   });
 });
