@@ -161,7 +161,7 @@
             {:else}
               <Table.Row>
                 <Table.Cell colspan={8} class="text-center text-muted-foreground">
-                  No offers here.
+                  {data.offers.total ? 'No offers on this page.' : 'No offers here.'}
                 </Table.Cell>
               </Table.Row>
             {/each}

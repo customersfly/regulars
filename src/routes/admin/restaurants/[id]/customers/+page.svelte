@@ -104,7 +104,9 @@
             {:else}
               <Table.Row>
                 <Table.Cell colspan={6} class="text-center text-muted-foreground">
-                  No guests yet.
+                  <!-- An out-of-range ?page= is an empty page, not an empty
+                       restaurant, and saying otherwise reads as data loss. -->
+                  {data.customers.total ? 'No guests on this page.' : 'No guests yet.'}
                 </Table.Cell>
               </Table.Row>
             {/each}
