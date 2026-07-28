@@ -1,8 +1,5 @@
-import {
-  broadcastActions,
-  listPageData,
-  restaurantFromParams
-} from '$lib/server/broadcast-routes';
+import { restaurantFromParams } from '$lib/server/admin-routes';
+import { broadcastActions, listPageData } from '$lib/server/broadcast-routes';
 import type { Actions, PageServerLoad } from './$types';
 
 // Wiring only. Authorization is the /admin guard in +layout.server.ts, which

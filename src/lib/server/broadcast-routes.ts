@@ -35,18 +35,6 @@ import { and, eq } from 'drizzle-orm';
 
 type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string }>;
 
-/** The admin resolver — any restaurant, since the /admin guard already ran. */
-export async function restaurantFromParams(event: RequestEvent) {
-  const id = event.params.id ?? '';
-  const [row] = await db
-    .select({ id: restaurant.id, name: restaurant.name })
-    .from(restaurant)
-    .where(eq(restaurant.id, id))
-    .limit(1);
-  if (!row) error(404, 'That restaurant no longer exists.');
-  return row;
-}
-
 /**
  * The offer library, minus the welcome campaign's own template.
  *

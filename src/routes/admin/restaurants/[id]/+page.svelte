@@ -193,6 +193,20 @@
 
     <Card.Root>
       <Card.Header>
+        <Card.Title>Records</Card.Title>
+        <Card.Description>
+          This restaurant's guests and the offers it has issued them.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content class="flex flex-col items-start gap-3">
+        <Button href="/admin/restaurants/{data.restaurant.id}/customers" variant="outline">
+          Customers
+        </Button>
+      </Card.Content>
+    </Card.Root>
+
+    <Card.Root>
+      <Card.Header>
         <Card.Title>Access</Card.Title>
       </Card.Header>
       <Card.Content class="flex flex-col gap-3 text-sm">
