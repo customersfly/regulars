@@ -8,6 +8,7 @@ import {
   restaurant
 } from '$lib/server/db/schema';
 import { generateOfferCode, generateOfferToken } from '$lib/server/codes';
+import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/paging';
 import { testDb } from './db';
 
 /**
@@ -184,6 +185,33 @@ export async function makeMessage(
     .returning();
   return row;
 }
+
+/**
+ * A restaurant with its welcome campaign and one guest — the three rows almost
+ * every flow test needs before it can say anything interesting.
+ *
+ * Stops there deliberately. What each spec builds on top differs in ways worth
+ * seeing at the point of use (a live offer, a failed send, an offer aged four
+ * days), so this covers the identical prefix and leaves the interesting part
+ * to the caller.
+ */
+export async function makeWelcomedGuest(
+  restaurantOver: Insert<typeof restaurant> = {},
+  customerOver: Insert<typeof customer> = {}
+) {
+  const rest = await makeRestaurant(restaurantOver);
+  const { campaign: welcome, template } = await makeWelcome(rest.id);
+  const cust = await makeCustomer(rest.id, customerOver);
+  return { rest, welcome, template, cust };
+}
+
+/**
+ * The first page, at the size the admin lists actually use.
+ *
+ * Most list tests do not care about paging and just need something to pass;
+ * the ones that do care build their own with an explicit page number.
+ */
+export const FIRST_PAGE: PageRequest = { page: 1, perPage: DEFAULT_PER_PAGE, offset: 0 };
 
 /** Days either side of now, as a Date — the commonest override in the suite. */
 export function daysFromNow(days: number, from: Date = new Date()): Date {
