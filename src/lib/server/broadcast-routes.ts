@@ -100,7 +100,6 @@ function emptyBroadcast(): BroadcastSummary {
     body: '',
     status: 'draft',
     templateId: null,
-    offerDescription: null,
     offerEndsAt: null,
     scheduledFor: null,
     sentAt: null,

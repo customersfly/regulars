@@ -62,7 +62,6 @@ export interface BroadcastSummary {
   body: string;
   status: BroadcastStatus;
   templateId: string | null;
-  offerDescription: string | null;
   offerEndsAt: Date | null;
   scheduledFor: Date | null;
   sentAt: Date | null;
@@ -197,9 +196,8 @@ async function latestRun(campaignId: string) {
  */
 export async function listBroadcasts(restaurantId: string): Promise<BroadcastSummary[]> {
   const rows = await db
-    .select({ c: campaign, templateName: offerTemplate.name })
+    .select({ c: campaign })
     .from(campaign)
-    .leftJoin(offerTemplate, eq(offerTemplate.id, campaign.templateId))
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'broadcast')))
     .orderBy(desc(campaign.createdAt));
   if (rows.length === 0) return [];
@@ -234,11 +232,10 @@ export async function listBroadcasts(restaurantId: string): Promise<BroadcastSum
     ])
   );
 
-  return rows.map(({ c, templateName }) => {
+  return rows.map(({ c }) => {
     const run = runByCampaign.get(c.id);
     return shape(
       c,
-      templateName,
       run,
       progressByRun.get(run?.id ?? '') ?? { sent: 0, failed: 0, pending: 0 }
     );
@@ -250,9 +247,8 @@ export async function getBroadcast(
   campaignId: string
 ): Promise<BroadcastSummary | undefined> {
   const [row] = await db
-    .select({ c: campaign, templateName: offerTemplate.name })
+    .select({ c: campaign })
     .from(campaign)
-    .leftJoin(offerTemplate, eq(offerTemplate.id, campaign.templateId))
     // Scoped by restaurant as well as id: a crafted post naming somebody else's
     // campaign finds nothing rather than editing it.
     .where(
@@ -265,12 +261,11 @@ export async function getBroadcast(
     .limit(1);
   if (!row) return undefined;
   const run = await latestRun(row.c.id);
-  return shape(row.c, row.templateName, run, await progressFor(run?.id ?? null));
+  return shape(row.c, run, await progressFor(run?.id ?? null));
 }
 
 function shape(
   c: typeof campaign.$inferSelect,
-  offerDescription: string | null,
   run: typeof campaignRun.$inferSelect | undefined,
   progress: BroadcastProgress
 ): BroadcastSummary {
@@ -281,7 +276,6 @@ function shape(
     body: c.body ?? '',
     status: c.status as BroadcastStatus,
     templateId: c.templateId,
-    offerDescription,
     offerEndsAt: c.offerEndsAt,
     scheduledFor: c.scheduledFor,
     sentAt: c.sentAt,
