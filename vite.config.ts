@@ -32,6 +32,9 @@ export default defineConfig({
         test: {
           name: 'server',
           environment: 'node',
+          // Loads .env.test and swaps the database for an in-process PGlite.
+          // See src/tests/support/setup.ts.
+          setupFiles: ['./src/tests/support/setup.ts'],
           include: ['src/**/*.{test,spec}.{js,ts}'],
           exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
         }
