@@ -455,6 +455,7 @@ async function drainRun(
           body: ctx.c.body ?? '',
           unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
           contactEmail: ctx.r.contactEmail ?? undefined,
+          postalAddress: ctx.r.address ?? undefined,
           offer: offerFields
         })
       );

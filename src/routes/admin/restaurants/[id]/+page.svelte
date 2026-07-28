@@ -37,7 +37,8 @@
       timezone: data.restaurant.timezone,
       contactEmail: data.restaurant.contactEmail ?? '',
       googleReviewUrl: data.restaurant.googleReviewUrl ?? '',
-      googlePlaceId: data.restaurant.googlePlaceId ?? ''
+      googlePlaceId: data.restaurant.googlePlaceId ?? '',
+      address: data.restaurant.address ?? ''
     }))
   );
 

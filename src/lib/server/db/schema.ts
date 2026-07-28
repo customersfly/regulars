@@ -49,6 +49,14 @@ export const restaurant = pgTable('restaurant', {
   // from search. Kept so review counts can later be refreshed from the Places
   // API instead of typed in by hand.
   googlePlaceId: text('google_place_id'),
+  // Postal address in the footer of every guest-facing email — CAN-SPAM wants
+  // the advertiser's, and for a restaurant's offer that is the restaurant. The
+  // Places picker fills it in, but it is plain editable text and stored rather
+  // than resolved at send time: the sends run in the cron Worker, where a
+  // Places outage would mean no footer at all. Null falls back to
+  // COMPANY_ADDRESS, which is right for the demo restaurant — its mail is
+  // really CustomersFly's own marketing.
+  address: text('address'),
   // When set, every automated send for this restaurant is suppressed — the
   // signup page stays live and keeps recording customers, offers and consent.
   pausedAt: ts('paused_at'),

@@ -26,7 +26,8 @@
     timezone: 'America/New_York',
     contactEmail: '',
     googleReviewUrl: '',
-    googlePlaceId: ''
+    googlePlaceId: '',
+    address: ''
   });
 </script>
 

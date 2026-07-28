@@ -44,7 +44,11 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     unsubscribeUrl,
     // Carried so the preview keeps matching the real send, which sets this as
     // the Reply-To.
-    contactEmail: rest.contactEmail ?? undefined
+    contactEmail: rest.contactEmail ?? undefined,
+    // Same reason. The demo restaurant is fictional and has none, so the footer
+    // falls back to CustomersFly's own address — which is the honest one here,
+    // since demo mail really is our marketing.
+    postalAddress: rest.address ?? undefined
   };
 
   // The SMS gets its own URL rather than reusing offerData's. Without a visitor
@@ -69,7 +73,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     firstName: offerData.firstName,
     reviewUrl: rest.googleReviewUrl ?? '',
     unsubscribeUrl,
-    contactEmail: rest.contactEmail ?? undefined
+    contactEmail: rest.contactEmail ?? undefined,
+    postalAddress: rest.address ?? undefined
   });
 
   return {

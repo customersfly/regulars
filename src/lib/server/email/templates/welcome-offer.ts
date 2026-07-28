@@ -14,6 +14,8 @@ export interface OfferEmailData {
   // The restaurant's own address, so a guest replying to this email ("can I
   // book a table?") reaches them rather than the send-only sender.
   contactEmail?: string;
+  /** The restaurant's postal address for the compliance footer — see emailShell. */
+  postalAddress?: string;
 }
 
 export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
@@ -22,6 +24,7 @@ export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
   const html = emailShell({
     brandName: data.restaurantName,
     unsubscribeUrl: data.unsubscribeUrl,
+    address: data.postalAddress,
     preheader: `${data.offerDescription} — valid until ${expires}`,
     contentHtml: `
 <h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">You're officially a VIP, ${escapeHtml(data.firstName)}!</h1>
@@ -41,7 +44,7 @@ ${data.offerDescription}
 Your offer code: ${data.code}
 View your offer: ${data.offerUrl}
 
-Show this to a member of staff on your next visit. Valid until ${expires}. One-time use.${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
+Show this to a member of staff on your next visit. Valid until ${expires}. One-time use.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
   return {
     subject,
     html,

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { COMPANY_ADDRESS } from '$lib/constants';
+import type { EmailMessage } from './resend';
 import { broadcastEmail } from './templates/broadcast';
 import { escapeHtml } from './templates/layout';
 import { reminderEmail } from './templates/reminder';
 import { reviewRequestEmail } from './templates/review-request';
+import { signInOtpEmail } from './templates/sign-in-otp';
 import { welcomeOfferEmail } from './templates/welcome-offer';
 
 const NY = 'America/New_York';
@@ -13,7 +16,7 @@ const EXPIRES = new Date('2026-07-29T03:59:59.999Z');
 const HOSTILE = '<img src=x onerror="alert(1)">';
 const UNSUBSCRIBE = 'https://test.local/unsubscribe?token=abc';
 
-const welcome = () =>
+const welcome = (postalAddress?: string) =>
   welcomeOfferEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
@@ -22,10 +25,11 @@ const welcome = () =>
     offerUrl: 'https://test.local/offer/tok',
     expiresAt: EXPIRES,
     timeZone: NY,
-    unsubscribeUrl: UNSUBSCRIBE
+    unsubscribeUrl: UNSUBSCRIBE,
+    postalAddress
   });
 
-const reminder = () =>
+const reminder = (postalAddress?: string) =>
   reminderEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
@@ -34,26 +38,37 @@ const reminder = () =>
     offerUrl: 'https://test.local/offer/tok',
     expiresAt: EXPIRES,
     timeZone: NY,
-    unsubscribeUrl: UNSUBSCRIBE
+    unsubscribeUrl: UNSUBSCRIBE,
+    postalAddress
   });
 
-const review = () =>
+const review = (postalAddress?: string) =>
   reviewRequestEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
     reviewUrl: 'https://g.page/r/test/review',
-    unsubscribeUrl: UNSUBSCRIBE
+    unsubscribeUrl: UNSUBSCRIBE,
+    postalAddress
   });
 
-const broadcast = (offer?: Parameters<typeof broadcastEmail>[0]['offer']) =>
+const broadcast = (offer?: Parameters<typeof broadcastEmail>[0]['offer'], postalAddress?: string) =>
   broadcastEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
     subject: 'A word from us',
     body: HOSTILE,
     unsubscribeUrl: UNSUBSCRIBE,
+    postalAddress,
     offer
   });
+
+/** Every template a guest can receive, each built with an optional address. */
+const GUEST_TEMPLATES: [string, (postalAddress?: string) => EmailMessage][] = [
+  ['welcome offer', welcome],
+  ['reminder', reminder],
+  ['review request', review],
+  ['broadcast', (postalAddress) => broadcast(undefined, postalAddress)]
+];
 
 describe('escapeHtml', () => {
   it('neutralises every character that could break out of text', () => {
@@ -65,12 +80,7 @@ describe('escapeHtml', () => {
   });
 });
 
-describe.each([
-  ['welcome offer', welcome],
-  ['reminder', reminder],
-  ['review request', review],
-  ['broadcast', () => broadcast()]
-])('%s email', (_name, build) => {
+describe.each(GUEST_TEMPLATES)('%s email', (_name, build) => {
   it('never emits guest- or owner-supplied markup raw', () => {
     const { html } = build();
     // What matters is that the payload cannot open a tag or close an
@@ -95,6 +105,51 @@ describe.each([
     expect(subject.length).toBeGreaterThan(0);
     expect(html.length).toBeGreaterThan(0);
     expect(text.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the compliance footer', () => {
+  // CAN-SPAM wants the advertiser's postal address on every commercial message,
+  // and for a restaurant's offer the advertiser is the restaurant — not us.
+  const ADDRESS = '12 Harbour Row, Portland, ME 04101';
+
+  it.each(GUEST_TEMPLATES)('%s carries the restaurant’s own address', (_name, build) => {
+    const { html, text } = build(ADDRESS);
+    expect(html).toContain(ADDRESS);
+    expect(text).toContain(ADDRESS);
+    expect(html).not.toContain(COMPANY_ADDRESS);
+    expect(text).not.toContain(COMPANY_ADDRESS);
+  });
+
+  it.each(GUEST_TEMPLATES)('%s falls back to ours when the restaurant has none', (_name, build) => {
+    // Restaurants provisioned before the address existed still send, and the
+    // demo restaurant is fictional — its mail really is CustomersFly's own.
+    const { html, text } = build();
+    expect(html).toContain(COMPANY_ADDRESS);
+    expect(text).toContain(COMPANY_ADDRESS);
+  });
+
+  it('treats a blank address as none rather than printing an empty line', () => {
+    // The form stores '' as null, but nothing stops a direct write. `||`
+    // rather than `??` is what makes this hold.
+    const { html, text } = welcome('');
+    expect(html).toContain(COMPANY_ADDRESS);
+    expect(text).toContain(COMPANY_ADDRESS);
+  });
+
+  it('escapes the address, which is free text an admin typed', () => {
+    // Ampersands are ordinary in a street address ("Smith & Sons Building").
+    const { html } = welcome('1 Smith & Sons Building <Suite 2>');
+    expect(html).toContain('1 Smith &amp; Sons Building &lt;Suite 2&gt;');
+    expect(html).not.toContain('<Suite 2>');
+  });
+
+  it('keeps our address on platform mail, which no restaurant advertises', () => {
+    // Sign-in codes go to owners and admins on our own behalf. The template
+    // takes no address at all, and this is the assertion that says so on
+    // purpose rather than by omission.
+    const { html } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
+    expect(html).toContain(COMPANY_ADDRESS);
   });
 });
 

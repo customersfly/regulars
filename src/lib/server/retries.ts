@@ -403,6 +403,7 @@ export async function retryMessage(
       timezone: restaurant.timezone,
       contactEmail: restaurant.contactEmail,
       googleReviewUrl: restaurant.googleReviewUrl,
+      address: restaurant.address,
       pausedAt: restaurant.pausedAt
     })
     .from(message)
@@ -651,6 +652,7 @@ interface BuildRow {
   timezone: string;
   contactEmail: string | null;
   googleReviewUrl: string | null;
+  address: string | null;
 }
 
 /**
@@ -670,6 +672,7 @@ interface BuildRow {
 function build(row: BuildRow, origin: string) {
   const unsubscribeUrl = `${origin}/unsubscribe?token=${row.unsubscribeToken}`;
   const contactEmail = row.contactEmail ?? undefined;
+  const postalAddress = row.address ?? undefined;
 
   if (row.kind === 'reminder') {
     return reminderEmail({
@@ -681,7 +684,8 @@ function build(row: BuildRow, origin: string) {
       expiresAt: row.offerExpiresAt!,
       timeZone: row.timezone,
       unsubscribeUrl,
-      contactEmail
+      contactEmail,
+      postalAddress
     });
   }
 
@@ -692,7 +696,8 @@ function build(row: BuildRow, origin: string) {
       // blockingReason proved this is set.
       reviewUrl: row.googleReviewUrl!,
       unsubscribeUrl,
-      contactEmail
+      contactEmail,
+      postalAddress
     });
   }
 
@@ -704,6 +709,7 @@ function build(row: BuildRow, origin: string) {
       body: row.campaignBody ?? '',
       unsubscribeUrl,
       contactEmail,
+      postalAddress,
       offer: row.offerId
         ? {
             description: row.offerDescription!,
@@ -725,7 +731,8 @@ function build(row: BuildRow, origin: string) {
     expiresAt: row.offerExpiresAt!,
     timeZone: row.timezone,
     unsubscribeUrl,
-    contactEmail
+    contactEmail,
+    postalAddress
   });
 }
 
