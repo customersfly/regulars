@@ -270,7 +270,7 @@ describe('jobHealth', () => {
     const rows = await jobHealth();
 
     expect(rows.map((r) => r.job)).toEqual(['sequence', 'broadcast-drain']);
-    expect(rows[0]).toMatchObject({ status: 'never', lastSuccessAt: null, ageLabel: null });
+    expect(rows[0]).toMatchObject({ status: 'never', ageLabel: null });
   });
 
   it('reads ok while fresh and stale once the threshold passes', async () => {

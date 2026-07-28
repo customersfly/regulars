@@ -93,7 +93,6 @@ export interface JobHealthRow {
   job: JobName;
   label: string;
   status: JobStatus;
-  lastSuccessAt: Date | null;
   /** "14 minutes ago", or null when it has never run. */
   ageLabel: string | null;
 }
@@ -229,7 +228,6 @@ export async function jobHealth(): Promise<JobHealthRow[]> {
   const rows = await db
     .select({
       job: jobRun.job,
-      lastSuccessAt: jobRun.lastSuccessAt,
       ageSeconds: sql<number>`extract(epoch from (now() - ${jobRun.lastSuccessAt}))::int`
     })
     .from(jobRun);
@@ -241,20 +239,13 @@ export async function jobHealth(): Promise<JobHealthRow[]> {
   return (Object.keys(JOBS) as JobName[]).map((job) => {
     const row = byJob.get(job);
     if (!row) {
-      return {
-        job,
-        label: JOBS[job].label,
-        status: 'never',
-        lastSuccessAt: null,
-        ageLabel: null
-      };
+      return { job, label: JOBS[job].label, status: 'never', ageLabel: null };
     }
     const age = Number(row.ageSeconds);
     return {
       job,
       label: JOBS[job].label,
       status: age > JOBS[job].staleAfterSeconds ? 'stale' : 'ok',
-      lastSuccessAt: row.lastSuccessAt,
       ageLabel: formatAge(age)
     };
   });
