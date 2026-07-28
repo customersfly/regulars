@@ -165,7 +165,7 @@
             {:else}
               <Table.Row>
                 <Table.Cell colspan={6} class="text-center text-muted-foreground">
-                  Nothing failed.
+                  {data.sends.total ? 'Nothing on this page.' : 'Nothing failed.'}
                 </Table.Cell>
               </Table.Row>
             {/each}
