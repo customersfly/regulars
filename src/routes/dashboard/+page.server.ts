@@ -1,39 +1,11 @@
-import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
-import { isAdmin } from '$lib/server/auth';
 import { db } from '$lib/server/db';
-import { customer, message, offer, restaurant, reviewCountEntry, user } from '$lib/server/db/schema';
+import { customer, message, offer, reviewCountEntry, user } from '$lib/server/db/schema';
 import { findWelcomeCampaign } from '$lib/server/offers';
-import { loginUrlFor } from '$lib/server/redirect';
+import { requireOwnerRestaurant } from '$lib/server/owner';
 import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
 import type { Actions, PageServerLoad } from './$types';
-
-/**
- * The signed-in owner's own restaurant.
- *
- * This is the only place the dashboard learns which restaurant it is looking
- * at, and the id comes from the session — never from the request. That is what
- * makes the page and its action safe: there is nothing in a form for a crafted
- * post to point at somebody else's restaurant.
- */
-async function requireOwnerRestaurant(event: RequestEvent) {
-  const { user: signedIn } = event.locals;
-  // A literal path, not event.url: inside a form action that reads
-  // '/dashboard?/rotateStaff', which is not somewhere to send anyone back to.
-  if (!signedIn) redirect(302, loginUrlFor('/dashboard'));
-  // Admins have their own area and no restaurant of their own.
-  if (isAdmin(signedIn)) redirect(302, '/admin');
-  if (signedIn.role !== 'owner') error(403, 'The results dashboard is for restaurant owners.');
-  if (!signedIn.restaurantId) error(403, "This account isn't linked to a restaurant yet.");
-
-  const [row] = await db
-    .select()
-    .from(restaurant)
-    .where(eq(restaurant.id, signedIn.restaurantId))
-    .limit(1);
-  if (!row) error(404, 'That restaurant no longer exists.');
-  return row;
-}
 
 export const load: PageServerLoad = async (event) => {
   const rest = await requireOwnerRestaurant(event);

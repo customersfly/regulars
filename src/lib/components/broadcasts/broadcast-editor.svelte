@@ -1,0 +1,379 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { enhance } from '$app/forms';
+  import { Badge } from '$lib/components/ui/badge';
+  import { Button } from '$lib/components/ui/button';
+  import { Input } from '$lib/components/ui/input';
+  import { Spinner } from '$lib/components/ui/spinner';
+  import { Textarea } from '$lib/components/ui/textarea';
+  import * as Alert from '$lib/components/ui/alert';
+  import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import * as Card from '$lib/components/ui/card';
+  import * as Field from '$lib/components/ui/field';
+  import * as NativeSelect from '$lib/components/ui/native-select';
+  import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import SendIcon from '@lucide/svelte/icons/send';
+  import BroadcastStatus from './broadcast-status.svelte';
+  import type { BroadcastSummary } from '$lib/server/broadcasts';
+
+  interface Template {
+    id: string;
+    name: string;
+    description: string;
+    expiryDays: number | null;
+  }
+
+  let {
+    broadcast,
+    templates,
+    recipients,
+    basePath,
+    previewHtml,
+    form
+  }: {
+    broadcast: BroadcastSummary;
+    templates: Template[];
+    recipients: number;
+    basePath: string;
+    previewHtml: string;
+    form: Record<string, unknown> | null;
+  } = $props();
+
+  const num = new Intl.NumberFormat('en-US');
+
+  // Floor for the schedule picker. Convenience only — the server rejects a past
+  // time regardless, since nothing stops a crafted post.
+  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+
+  let submitting = $state(false);
+  let sendOpen = $state(false);
+  let stopOpen = $state(false);
+
+  // Seeded once and then owned by the form, so a re-render can't clobber what
+  // is being typed. `untrack` is what the restaurant edit page does for the
+  // same reason.
+  let values = $state(
+    untrack(() => ({
+      name: broadcast.name,
+      subject: broadcast.subject,
+      body: broadcast.body,
+      templateId: broadcast.templateId ?? '',
+      offerEndsAt: broadcast.offerEndsAt
+        ? new Date(broadcast.offerEndsAt).toISOString().slice(0, 10)
+        : '',
+      scheduledFor: broadcast.scheduledFor
+        ? new Date(broadcast.scheduledFor).toISOString().slice(0, 16)
+        : ''
+    }))
+  );
+
+  let message = $derived(form && 'message' in form ? (form.message as string) : null);
+  let saved = $derived(Boolean(form && 'saved' in form));
+  let started = $derived(form && 'started' in form ? form : null);
+  let tested = $derived(form && 'tested' in form ? form : null);
+
+  let editable = $derived(broadcast.status === 'draft' || broadcast.status === 'scheduled');
+  let live = $derived(broadcast.status === 'sending');
+
+  function track() {
+    submitting = true;
+    return async ({
+      result,
+      update
+    }: {
+      result: { type: string };
+      update: (opts?: { reset?: boolean }) => Promise<void>;
+    }) => {
+      submitting = false;
+      sendOpen = false;
+      stopOpen = false;
+      await update({ reset: false });
+    };
+  }
+</script>
+
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-col gap-2">
+      <a
+        href={basePath}
+        class="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeftIcon class="size-4" />
+        All broadcasts
+      </a>
+      <h1 class="font-display text-2xl font-semibold tracking-tight">
+        {broadcast.name || 'New broadcast'}
+      </h1>
+    </div>
+    <BroadcastStatus {broadcast} showCounts />
+  </div>
+
+  {#if message}
+    <Alert.Root variant="destructive">
+      <CircleAlertIcon />
+      <Alert.Description>{message}</Alert.Description>
+    </Alert.Root>
+  {:else if started}
+    <Alert.Root>
+      <CircleCheckIcon />
+      <Alert.Description>
+        {#if started.scheduled}
+          Scheduled. Nothing goes out until then, and you can still stop it.
+        {:else}
+          On its way — the first emails go out within a minute. You can close this page.
+        {/if}
+      </Alert.Description>
+    </Alert.Root>
+  {:else if tested}
+    <Alert.Root>
+      <CircleCheckIcon />
+      <Alert.Description>Test sent to {tested.to}. Check how it looks before sending.</Alert.Description>
+    </Alert.Root>
+  {:else if saved}
+    <Alert.Root>
+      <CircleCheckIcon />
+      <Alert.Description>Saved.</Alert.Description>
+    </Alert.Root>
+  {/if}
+
+  <div class="grid gap-6 lg:grid-cols-[1fr_22rem]">
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Message</Card.Title>
+        <Card.Description>
+          {#if editable}
+            Written as plain text — blank lines become paragraphs.
+          {:else}
+            This broadcast has been sent, so its message is now a record of what went out.
+          {/if}
+        </Card.Description>
+      </Card.Header>
+      <Card.Content>
+        <form method="post" action="?/save" use:enhance={track}>
+          <Field.FieldGroup>
+            <Field.Field>
+              <Field.FieldLabel for="name">Name</Field.FieldLabel>
+              <Input id="name" name="name" bind:value={values.name} disabled={!editable} required />
+              <Field.FieldDescription>Yours, for finding it later.</Field.FieldDescription>
+            </Field.Field>
+
+            <Field.Field>
+              <Field.FieldLabel for="subject">Subject</Field.FieldLabel>
+              <Input
+                id="subject"
+                name="subject"
+                bind:value={values.subject}
+                disabled={!editable}
+                required
+              />
+            </Field.Field>
+
+            <Field.Field>
+              <Field.FieldLabel for="body">Message</Field.FieldLabel>
+              <Textarea
+                id="body"
+                name="body"
+                rows={10}
+                bind:value={values.body}
+                disabled={!editable}
+                required
+              />
+              <Field.FieldDescription>
+                Guests see their first name above this. Don't add a sign-off with an unsubscribe
+                link — one is added for you.
+              </Field.FieldDescription>
+            </Field.Field>
+
+            <Field.Field>
+              <Field.FieldLabel for="templateId">Offer</Field.FieldLabel>
+              <NativeSelect.Root
+                id="templateId"
+                name="templateId"
+                bind:value={values.templateId}
+                disabled={!editable}
+              >
+                <NativeSelect.Option value="">No offer — just a message</NativeSelect.Option>
+                {#each templates as t (t.id)}
+                  <NativeSelect.Option value={t.id}>{t.name} — {t.description}</NativeSelect.Option>
+                {/each}
+              </NativeSelect.Root>
+              <Field.FieldDescription>
+                With an offer, every guest gets their own code. Without one, this is an
+                announcement.
+              </Field.FieldDescription>
+            </Field.Field>
+
+            {#if values.templateId}
+              <Field.Field>
+                <Field.FieldLabel for="offerEndsAt">Offer ends</Field.FieldLabel>
+                <Input
+                  id="offerEndsAt"
+                  name="offerEndsAt"
+                  type="date"
+                  bind:value={values.offerEndsAt}
+                  disabled={!editable}
+                />
+                <Field.FieldDescription>
+                  Optional. A fixed date for everyone, instead of counting days from when each
+                  guest receives it.
+                </Field.FieldDescription>
+              </Field.Field>
+            {/if}
+
+            {#if editable}
+              <Button type="submit" disabled={submitting} class="w-fit">
+                {#if submitting}<Spinner />{/if}
+                Save
+              </Button>
+            {/if}
+          </Field.FieldGroup>
+        </form>
+      </Card.Content>
+    </Card.Root>
+
+    <div class="flex flex-col gap-6">
+      <Card.Root>
+        <Card.Header>
+          <Card.Title class="text-base">Send</Card.Title>
+          <Card.Description>
+            {num.format(recipients)} guest{recipients === 1 ? '' : 's'} on your list right now.
+          </Card.Description>
+        </Card.Header>
+        <Card.Content class="flex flex-col gap-4">
+          {#if editable}
+            <Field.Field>
+              <Field.FieldLabel for="scheduledFor">Send at</Field.FieldLabel>
+              <Input
+                id="scheduledFor"
+                name="scheduledFor"
+                type="datetime-local"
+                min={nowLocal}
+                bind:value={values.scheduledFor}
+                form="start-form"
+              />
+              <Field.FieldDescription>Leave blank to send now.</Field.FieldDescription>
+            </Field.Field>
+
+            <AlertDialog.Root bind:open={sendOpen}>
+              <AlertDialog.Trigger>
+                {#snippet child({ props })}
+                  <Button {...props} class="w-full" disabled={recipients === 0}>
+                    <SendIcon />
+                    {values.scheduledFor ? 'Schedule' : 'Send now'}
+                  </Button>
+                {/snippet}
+              </AlertDialog.Trigger>
+              <AlertDialog.Content>
+                <AlertDialog.Header>
+                  <AlertDialog.Title>
+                    Send to {num.format(recipients)} guest{recipients === 1 ? '' : 's'}?
+                  </AlertDialog.Title>
+                  <AlertDialog.Description>
+                    This cannot be undone once it starts. You can stop it partway, but anyone
+                    already emailed stays emailed. Send yourself a test first if you haven't.
+                  </AlertDialog.Description>
+                </AlertDialog.Header>
+                <AlertDialog.Footer>
+                  <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+                  <form id="start-form" method="post" action="?/start" use:enhance={track}>
+                    <input type="hidden" name="scheduledFor" value={values.scheduledFor} />
+                    <AlertDialog.Action type="submit" disabled={submitting}>
+                      {#if submitting}<Spinner />{/if}
+                      {values.scheduledFor ? 'Schedule it' : 'Send it'}
+                    </AlertDialog.Action>
+                  </form>
+                </AlertDialog.Footer>
+              </AlertDialog.Content>
+            </AlertDialog.Root>
+          {/if}
+
+          {#if live}
+            <AlertDialog.Root bind:open={stopOpen}>
+              <AlertDialog.Trigger>
+                {#snippet child({ props })}
+                  <Button {...props} variant="outline" class="w-full">Stop sending</Button>
+                {/snippet}
+              </AlertDialog.Trigger>
+              <AlertDialog.Content>
+                <AlertDialog.Header>
+                  <AlertDialog.Title>Stop this broadcast?</AlertDialog.Title>
+                  <AlertDialog.Description>
+                    Nobody else will be emailed. The
+                    {num.format(broadcast.progress.sent)} already sent cannot be recalled.
+                  </AlertDialog.Description>
+                </AlertDialog.Header>
+                <AlertDialog.Footer>
+                  <AlertDialog.Cancel>Keep sending</AlertDialog.Cancel>
+                  <form method="post" action="?/cancel" use:enhance={track}>
+                    <AlertDialog.Action type="submit">Stop it</AlertDialog.Action>
+                  </form>
+                </AlertDialog.Footer>
+              </AlertDialog.Content>
+            </AlertDialog.Root>
+          {/if}
+
+          {#if broadcast.status === 'sent'}
+            <p class="text-sm text-muted-foreground">
+              Sent to {num.format(broadcast.progress.sent)} guest{broadcast.progress.sent === 1
+                ? ''
+                : 's'}. To send again, make a new broadcast, so each send keeps its own
+              numbers.
+            </p>
+          {/if}
+        </Card.Content>
+      </Card.Root>
+
+      <Card.Root>
+        <Card.Header>
+          <Card.Title class="text-base">Send a test</Card.Title>
+          <Card.Description>Goes to one address, with a sample code. Not recorded.</Card.Description>
+        </Card.Header>
+        <Card.Content>
+          <form method="post" action="?/test" use:enhance={track}>
+            <Field.FieldGroup>
+              <Field.Field>
+                <Field.FieldLabel for="to">Address</Field.FieldLabel>
+                <Input id="to" name="to" type="email" placeholder="you@example.com" required />
+              </Field.Field>
+              <Button type="submit" variant="outline" size="sm" disabled={submitting} class="w-fit">
+                {#if submitting}<Spinner />{/if}
+                Send test
+              </Button>
+            </Field.FieldGroup>
+          </form>
+        </Card.Content>
+      </Card.Root>
+
+      {#if broadcast.status === 'draft'}
+        <form method="post" action="?/remove" use:enhance={track}>
+          <Button type="submit" variant="ghost" size="sm">Delete this draft</Button>
+        </form>
+      {/if}
+    </div>
+  </div>
+
+  <Card.Root>
+    <Card.Header class="flex-row items-center justify-between gap-4">
+      <div>
+        <Card.Title class="text-base">Preview</Card.Title>
+        <Card.Description>Exactly what a guest receives, from the same code that sends it.</Card.Description>
+      </div>
+      <Badge variant="secondary" class="rounded-full">{broadcast.subject || 'No subject yet'}</Badge>
+    </Card.Header>
+    <Card.Content>
+      <!-- srcdoc + sandbox="" so the composed body cannot run anything or reach
+           back into the page, exactly as /demo/messages renders its previews. -->
+      <iframe
+        title="Preview of {broadcast.subject}"
+        srcdoc={previewHtml}
+        sandbox=""
+        class="h-130 w-full rounded-xl border bg-white"
+      ></iframe>
+    </Card.Content>
+  </Card.Root>
+</div>
