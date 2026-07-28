@@ -96,8 +96,6 @@ export interface JobHealthRow {
   lastSuccessAt: Date | null;
   /** "14 minutes ago", or null when it has never run. */
   ageLabel: string | null;
-  /** True while an outage alert is open. */
-  alerting: boolean;
 }
 
 /**
@@ -232,7 +230,6 @@ export async function jobHealth(): Promise<JobHealthRow[]> {
     .select({
       job: jobRun.job,
       lastSuccessAt: jobRun.lastSuccessAt,
-      alertedAt: jobRun.alertedAt,
       ageSeconds: sql<number>`extract(epoch from (now() - ${jobRun.lastSuccessAt}))::int`
     })
     .from(jobRun);
@@ -249,8 +246,7 @@ export async function jobHealth(): Promise<JobHealthRow[]> {
         label: JOBS[job].label,
         status: 'never',
         lastSuccessAt: null,
-        ageLabel: null,
-        alerting: false
+        ageLabel: null
       };
     }
     const age = Number(row.ageSeconds);
@@ -259,8 +255,7 @@ export async function jobHealth(): Promise<JobHealthRow[]> {
       label: JOBS[job].label,
       status: age > JOBS[job].staleAfterSeconds ? 'stale' : 'ok',
       lastSuccessAt: row.lastSuccessAt,
-      ageLabel: formatAge(age),
-      alerting: row.alertedAt !== null
+      ageLabel: formatAge(age)
     };
   });
 }
