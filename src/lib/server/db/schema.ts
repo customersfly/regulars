@@ -294,7 +294,12 @@ export const offer = pgTable(
   },
   (table) => [
     index('offer_customerId_idx').on(table.customerId),
-    index('offer_restaurantId_idx').on(table.restaurantId),
+    // The admin offer list: one restaurant's offers, newest issued first. The
+    // bare `restaurant_id` index this replaces contained no ordering, so every
+    // page filtered the restaurant's whole history and then sorted it. This
+    // contains the old index as its leftmost prefix, so the existence probes
+    // and the dashboard aggregate that used it are unaffected.
+    index('offer_restaurant_issued_idx').on(table.restaurantId, table.issuedAt),
     /**
      * One unredeemed offer per customer **per send**, enforced in the database.
      * Redeemed offers drop out, freeing the slot.
@@ -338,7 +343,11 @@ export const offer = pgTable(
       columns: [table.runId, table.campaignId],
       foreignColumns: [campaignRun.id, campaignRun.campaignId],
       name: 'offer_run_campaign_fk'
-    }).onDelete('restrict')
+    }).onDelete('restrict'),
+    // The redeem page validates the amount it accepts, but it is no longer the
+    // only writer — an admin can correct one. Rather than asking each writer to
+    // remember, keep the floor here.
+    check('offer_check_amount_nonneg', sql`check_amount_cents is null or check_amount_cents >= 0`)
   ]
 );
 
@@ -459,6 +468,23 @@ export const message = pgTable(
     // lookup, which is what the demo dashboard counts.
     index('message_offer_kind_idx').on(table.offerId, table.kind),
     index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt),
+    /**
+     * The admin retry worklist, and the failure badge on the restaurant page.
+     *
+     * `status` has no index of its own, so without this both the list and its
+     * count walk the restaurant's entire send history — the largest table in
+     * the app — to return a handful of rows.
+     *
+     * Unlike `message_stale_claim_idx` below, this one is not near-empty: a
+     * failed row never leaves the predicate. It holds a healthy ledger's bounce
+     * and complaint tail, low single-digit percent, so it stays a small
+     * fraction of `message_restaurant_created_idx` rather than a second copy of
+     * it. The predicate names only `status` so the same index serves the
+     * per-restaurant page and the count beside the link to it.
+     */
+    index('message_failed_idx')
+      .on(table.restaurantId, table.createdAt)
+      .where(sql`status = 'failed'`),
     // The Resend webhook's only lookup key.
     index('message_provider_idx').on(table.providerId),
     /**
@@ -487,13 +513,17 @@ export const message = pgTable(
      * it settles, seconds later. It is therefore permanently near-empty
      * (kilobytes) however much send history accumulates.
      *
+     * `status = 'pending'` alone, with no `run_id is not null`: the sweep covers
+     * every abandoned claim, not just broadcast ones, so `pending` means "in
+     * flight right now" for the whole ledger. That is what keeps this index
+     * near-empty — the predicate is genuinely transient rather than merely
+     * narrow.
+     *
      * Without it the sweep is a sequential scan of the whole ledger — 2ms at
      * 20k rows, growing linearly and unboundedly, every minute, to return
      * nothing. Measured at 0.03ms with it.
      */
-    index('message_stale_claim_idx')
-      .on(table.createdAt)
-      .where(sql`run_id is not null and status = 'pending'`),
+    index('message_stale_claim_idx').on(table.createdAt).where(sql`status = 'pending'`),
     /**
      * A broadcast row can never cite a run belonging to a different campaign.
      * MATCH SIMPLE semantics mean this is not enforced at all while `run_id` is
