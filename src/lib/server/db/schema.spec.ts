@@ -325,8 +325,10 @@ describe('check constraints', () => {
     // A month without a day is not a date. The constraint says so with a
     // leading `(month is null) = (day is null)`, because the obvious spelling
     // — `(both null) OR (both in range)` — evaluates to NULL for a half pair,
-    // and a CHECK rejects only on an explicit FALSE. That version accepted
-    // this for several months.
+    // and a CHECK rejects only on an explicit FALSE. That version shipped from
+    // the first migration and let this through until it was found here; no row
+    // ever took the opening, since the signup validates both-or-neither before
+    // inserting.
     const rest = await makeRestaurant();
     await expect(makeCustomer(rest.id, { birthdayMonth: 6, birthdayDay: null })).rejects.toThrow();
     await expect(makeCustomer(rest.id, { birthdayMonth: null, birthdayDay: 12 })).rejects.toThrow();
