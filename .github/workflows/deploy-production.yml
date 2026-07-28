@@ -17,6 +17,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Gates the build, the migration and both worker deploys. The preview
+      # workflow has already run this on the PR, but a trivial fix pushed
+      # straight to main never sees that — and a migration is not something to
+      # run off an untested commit.
+      - name: Test
+        run: npm test
       - run: npm run build
         env:
           # Build-only placeholders: SvelteKit's post-build analysis imports server modules,

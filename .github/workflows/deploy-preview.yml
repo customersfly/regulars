@@ -19,6 +19,12 @@ jobs:
       - run: npm ci
       - name: Type-check
         run: npm run check
+      # Before the migration check, the build and the preview deploy: a red
+      # suite should stop all of them rather than produce a preview that looks
+      # deployable. Needs no secrets — the database is an in-process PGlite and
+      # every provider is mocked.
+      - name: Test
+        run: npm test
       - name: Check schema changes have a committed migration
         run: |
           npm run db:generate
