@@ -9,6 +9,7 @@ import {
   parseFilter,
   undoRedemption
 } from '$lib/server/redemptions';
+import { parseCheckAmountCents } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 // Wiring only. Authorization is the /admin guard in +layout.server.ts, which
@@ -50,14 +51,13 @@ export const actions: Actions = {
     const raw = (formData.get('amount')?.toString() ?? '').trim();
 
     // An empty box clears the amount — the way to say "staff typed a number
-    // that never happened" without undoing the redemption itself.
+    // that never happened" without undoing the redemption itself. Anything
+    // non-empty goes through the same parser the redeem page uses, so the two
+    // writers of this column cannot disagree about what a valid figure is.
     let cents: number | null = null;
     if (raw) {
-      const amount = Number.parseFloat(raw);
-      if (!Number.isFinite(amount) || amount <= 0 || amount >= 100_000) {
-        return fail(400, { message: 'Please enter a valid amount.' });
-      }
-      cents = Math.round(amount * 100);
+      cents = parseCheckAmountCents(raw);
+      if (cents === null) return fail(400, { message: 'Please enter a valid amount.' });
     }
 
     const result = await overrideCheckAmount(rest.id, id, cents);

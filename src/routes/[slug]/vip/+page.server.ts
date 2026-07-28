@@ -19,7 +19,7 @@ import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
 import { findWelcomeCampaign, offerExpiry, recordMessage } from '$lib/server/offers';
-import { canEmail, isPaused } from '$lib/server/sending';
+import { canEmail, canSms, isPaused } from '$lib/server/sending';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
@@ -118,9 +118,7 @@ async function sendWelcomeSms(args: {
     // independently, each through its own native mechanism. STOP stops texts
     // and is enforced by Twilio itself; the unsubscribe link stops emails and
     // says as much on the page.
-    if (!cust.smsConsentAt || cust.smsOptedOutAt) {
-      return { ok: false, attempted: false };
-    }
+    if (!canSms(rest, cust)) return { ok: false, attempted: false };
     const to = toE164(cust.phone);
     if (!to) return { ok: false, attempted: false };
     // Before the rate limits, not after: the SMS quota caps real spend, so an

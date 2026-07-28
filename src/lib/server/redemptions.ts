@@ -202,12 +202,19 @@ export async function extendExpiry(
   // three weeks to someone picking the default.
   if (expiresAt <= row.expiresAt) return { ok: false, reason: 'not-later' };
 
-  await db
+  // Checked, not assumed: the read above and this write are two round trips,
+  // and staff redeeming at the counter in between would leave the guard
+  // matching nothing. Reporting success for an expiry that was never written
+  // is worse than reporting the collision — the admin would walk away
+  // believing the guest has their code back.
+  const [updated] = await db
     .update(offer)
     .set({ expiresAt })
     .where(
       and(eq(offer.id, offerId), eq(offer.restaurantId, restaurantId), isNull(offer.redeemedAt))
-    );
+    )
+    .returning({ id: offer.id });
+  if (!updated) return { ok: false, reason: 'redeemed' };
   return { ok: true, expiresAt };
 }
 

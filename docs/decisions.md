@@ -1037,15 +1037,38 @@ duplicate event cannot move a timestamp. A retried row that kept the previous at
 therefore silently discard the *new* attempt's delivery and click events, permanently, and nothing
 would look wrong until a number was quietly off.
 
-**One guard closes the only genuine double-send.** `message_scheduled_send_uq` exempts
+**The claim re-asserts everything, because nothing else can.** `message_scheduled_send_uq` exempts
 `kind = 'initial'`, deliberately: a guest who re-submits the signup form really was emailed twice and
 both rows are true. That means one offer can carry two failed welcome rows, and retrying both mails
-the same code twice. A `notExists` for a sibling row on the same `(offer_id, kind, channel)` that is
-already `sent` closes it.
+the same code twice — and checking for an already-`sent` sibling *before* the claim does not close
+it, because in the window where both admins are mid-request neither sibling has sent yet. Both reads
+say "clear", both compare-and-sets succeed on their own distinct row id, and the guest is mailed
+twice.
 
-**A 429 writes nothing at all.** The row is already `failed` carrying the right error, so there is no
-state to restore — the neat consequence of never having moved it. The drain needs `releaseClaim` for
-the same case only because its row is `pending`.
+So the sibling test lives **inside** the claim's `WHERE`, and it decides a winner rather than
+looking for a loser: among failed siblings on the same `(offer_id, kind, channel)`, only the lowest
+id is claimable. The ordering is arbitrary and stable, which is all it has to be — one row is
+retryable, the rest report that a sibling holds the claim, and the outcome does not depend on who
+clicked first.
+
+The same reasoning applies to everything else the retry decided on a row it read several round trips
+earlier. A cancel, a pause or an unsubscribe landing in that gap leaves no mark on the message row,
+so a compare-and-set on `status`/`attempts` cannot see it. The claim therefore re-checks the
+restaurant's pause, the campaign and run status, and the guest's consent for that channel, as
+correlated `EXISTS` clauses evaluated by the database at the instant it takes the row. Passing
+`blockingReason` earns the button; passing the claim earns the send.
+
+**The daily retry budget is spent last.** Every refusal that can be known in advance — a dead phone
+number, a cancelled broadcast, a sibling holding the claim — happens before `consumeRateLimit`.
+Consuming it first meant a row that could never succeed ate the restaurant's whole allowance one
+click at a time, and locked out the failures that *were* fixable.
+
+**A 429 restores no state, but does correct the record.** There is no status to put back — the neat
+consequence of never having moved it, where the drain needs `releaseClaim` for the same case only
+because its row is `pending`. The error text still has to be rewritten, though: left alone it goes on
+describing the *original* failure, so an admin reading "hard bounce" would conclude the address is
+dead when the last attempt never reached the provider at all. `error` means "what happened most
+recently" everywhere else on the row, and this was the one path that quietly disagreed.
 
 **A cancelled broadcast stays cancelled.** `stillSending` stops the drain when a campaign or its run
 is `cancelled`, and the dialog somebody clicked through to get there promised nobody else would be
@@ -1086,7 +1109,14 @@ unique index can fire, and `uniqueViolationConstraint` returns `''` when the dri
 
 Extending an expiry is a **separate, explicit control**. Undoing alone cannot revive an expired
 offer, since the redeem action requires `expires_at > now()` — but moving the date an offer dies on
-is a decision, and one nobody made is not an improvement.
+is a decision, and one nobody made is not an improvement. Like its siblings it checks what its own
+`UPDATE` matched rather than assuming: the read and the write are two round trips, and staff
+redeeming at the counter in between would otherwise have the admin told the guest has their code
+back when nothing was written.
+
+**Both writers of `check_amount_cents` share one parser.** Staff record it at redemption and an admin
+corrects it afterwards; two copies of "what is a valid amount" is how the same figure comes to be
+accepted on one screen and refused on the other.
 
 ### What it costs
 

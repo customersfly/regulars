@@ -35,6 +35,22 @@ export function canEmail(
 }
 
 /**
+ * Whether an automated *text* may go to this guest.
+ *
+ * The counterpart to `canEmail`, and asymmetric with it on purpose: email is
+ * opt-out (consent is implied by signing up, `emailConsentAt` is notNull), while
+ * SMS is opt-in — a guest who never ticked the box has `smsConsentAt` null and
+ * must not be texted. Twilio's own block list is still the authority on STOP;
+ * `smsOptedOutAt` is our cache of it.
+ */
+export function canSms(
+  rest: { pausedAt: Date | null },
+  cust: { smsConsentAt: Date | null; smsOptedOutAt: Date | null }
+): boolean {
+  return !isPaused(rest) && cust.smsConsentAt !== null && cust.smsOptedOutAt === null;
+}
+
+/**
  * A review request also needs somewhere to send the guest. `googleReviewUrl`
  * is nullable and a restaurant without one simply has no review to ask for —
  * not an error, just nothing to do.
@@ -44,4 +60,33 @@ export function canRequestReview(rest: {
   googleReviewUrl: string | null;
 }): boolean {
   return !isPaused(rest) && Boolean(rest.googleReviewUrl);
+}
+
+/** Why an offer's own state disqualifies a send. Null means it doesn't. */
+export type OfferBlock = 'offer-redeemed' | 'offer-expired' | 'offer-not-redeemed';
+
+/**
+ * Whether the offer still deserves this stage.
+ *
+ * The one rule, in one place. A reminder is for an offer the guest still holds,
+ * so a redemption or an expiry kills it; a review request is the mirror image
+ * and needs the visit to have happened. The welcome send behaves like the
+ * reminder — mailing a dead code helps nobody.
+ *
+ * Both callers need this and neither can share the other's query: the cron
+ * re-reads the offer mid-batch because rows go stale between the select and the
+ * send, while the admin retry already holds a freshly joined row. Sharing the
+ * *predicate* rather than the query is what keeps them from drifting — the same
+ * reason `canEmail` above exists at all.
+ */
+export function offerBlocksSend(
+  kind: string,
+  offer: { redeemedAt: Date | null; expiresAt: Date },
+  now: Date
+): OfferBlock | null {
+  if (kind === 'review-request') {
+    return offer.redeemedAt === null ? 'offer-not-redeemed' : null;
+  }
+  if (offer.redeemedAt !== null) return 'offer-redeemed';
+  return offer.expiresAt <= now ? 'offer-expired' : null;
 }

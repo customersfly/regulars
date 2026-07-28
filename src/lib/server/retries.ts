@@ -1,4 +1,20 @@
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  notExists,
+  or,
+  sql
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { RESENDABLE_CAMPAIGN, RESENDABLE_RUN, broadcastStopped } from './broadcasts';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
 import { isEmailConfigured, sendEmail } from './email/resend';
@@ -8,7 +24,7 @@ import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
-import { canEmail, canRequestReview, isPaused } from './sending';
+import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
 import { toE164 } from './sms/phone';
 import { welcomeOfferSms } from './sms/templates/welcome-offer';
 import { isSmsConfigured, sendSms } from './sms/twilio';
@@ -52,6 +68,7 @@ export type RetryFailure =
   | 'not-failed'
   | 'already-retrying'
   | 'already-delivered'
+  | 'superseded'
   | 'cancelled'
   | 'paused'
   | 'opted-out'
@@ -105,6 +122,50 @@ export interface FailedSendRow {
  * sweep settles every one of them `failed` within fifteen minutes, which is
  * what puts abandoned claims here rather than nowhere.
  */
+/**
+ * Whether some other row has already delivered this send, or outranks this one
+ * for the right to try it.
+ *
+ * Two things at once, because they are the same question. A sibling already
+ * `sent` means this row is a duplicate — `message_scheduled_send_uq` exempts
+ * `kind = 'initial'` on purpose, so a guest who submitted the signup form twice
+ * really does have two welcome rows against one offer. And among sibling rows
+ * that are all still `failed`, exactly one — the lowest id — is retryable, so
+ * that two admins working the same offer cannot each claim a different row and
+ * both send. Ordering by id is arbitrary but stable, which is all it needs to
+ * be to make the winner deterministic rather than a race.
+ *
+ * Written with literal `"message"."..."` qualifiers rather than interpolated
+ * Drizzle columns: inside a raw `sql` subquery Drizzle renders an interpolated
+ * column unqualified, which here would silently resolve against `sib` and make
+ * this always false.
+ *
+ * `offer_id` is null for an announcement broadcast, so the comparison is never
+ * true and no row is ever superseded — correct, since those are already unique
+ * per recipient per run.
+ */
+const supersededSql = sql<boolean>`exists (
+  select 1 from "message" sib
+  where sib."offer_id" = "message"."offer_id"
+    and sib."kind" = "message"."kind"
+    and sib."channel" = "message"."channel"
+    and sib."id" <> "message"."id"
+    and (
+      sib."status" = 'sent'
+      or (sib."status" = 'failed' and sib."id" < "message"."id")
+    )
+)`;
+
+/** The delivered half of `supersededSql`, for the wording alone. */
+const siblingSentSql = sql<boolean>`exists (
+  select 1 from "message" sib
+  where sib."offer_id" = "message"."offer_id"
+    and sib."kind" = "message"."kind"
+    and sib."channel" = "message"."channel"
+    and sib."id" <> "message"."id"
+    and sib."status" = 'sent'
+)`;
+
 export async function listFailedSends(
   restaurantId: string,
   req: PageRequest,
@@ -124,9 +185,12 @@ export async function listFailedSends(
         createdAt: message.createdAt,
         sentAt: message.sentAt,
         runId: message.runId,
+        superseded: supersededSql,
+        siblingSent: siblingSentSql,
         customerId: customer.id,
         firstName: customer.firstName,
         email: customer.email,
+        phone: customer.phone,
         emailOptedOutAt: customer.emailOptedOutAt,
         smsConsentAt: customer.smsConsentAt,
         smsOptedOutAt: customer.smsOptedOutAt,
@@ -191,11 +255,13 @@ export async function countFailedSends(restaurantId: string): Promise<number> {
 }
 
 type Joined = {
+  id: string;
   channel: string;
   kind: string;
   runId: string | null;
   campaignStatus: string;
   runStatus: string | null;
+  phone: string;
   emailOptedOutAt: Date | null;
   smsConsentAt: Date | null;
   smsOptedOutAt: Date | null;
@@ -205,7 +271,24 @@ type Joined = {
   offerRedeemedAt: Date | null;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
+  /** Whether a sibling row already sent this, or outranks it — see `supersededSql`. */
+  superseded: boolean;
+  /** Of those two cases, whether it is the delivered one. Copy only. */
+  siblingSent: boolean;
 };
+
+/**
+ * Whether this send needs a live offer behind it.
+ *
+ * A reminder and a review request always do. A welcome send does; an
+ * announcement broadcast carries no offer and needs none, and the template is
+ * what tells the two apart — the same `Boolean(templateId)` test the drain uses
+ * to decide whether it is dropping offers at all.
+ */
+function needsOffer(row: Joined): boolean {
+  if (row.kind === 'reminder' || row.kind === 'review-request') return true;
+  return row.campaignTemplateId !== null || row.offerId !== null;
+}
 
 /**
  * Every precondition a retry has to satisfy, in one place so the list and the
@@ -215,15 +298,18 @@ type Joined = {
  * in the days since the send failed, and this button is the one path that would
  * otherwise mail them anyway — the drain and the cron both filter consent in
  * their own SQL, and neither of them runs here.
+ *
+ * Everything volatile that this decides on is *also* re-asserted inside the
+ * claim UPDATE, so passing here is a reason to offer the button, not a licence
+ * to send. See `claimGuards`.
  */
 function blockingReason(row: Joined, now: Date): RetryFailure | null {
   // Somebody stopped this broadcast, and the dialog they clicked through
   // promised nobody else would be emailed. The drain honours that in
   // `stillSending`; a Retry button that didn't would be the same hole through a
-  // different door. A broadcast that merely *finished* is a different matter —
-  // retrying the forty that failed out of two thousand is what this page is
-  // for — so only `cancelled` blocks, never `sent` or `done`.
-  if (row.campaignStatus === 'cancelled' || row.runStatus === 'cancelled') return 'cancelled';
+  // different door. `broadcastStopped` is an allowlist, so a status nobody has
+  // thought of yet blocks here exactly as it already stops the drain.
+  if (broadcastStopped(row.campaignStatus, row.runStatus)) return 'cancelled';
 
   const rest = { pausedAt: row.pausedAt };
   if (isPaused(rest)) return 'paused';
@@ -232,31 +318,37 @@ function blockingReason(row: Joined, now: Date): RetryFailure | null {
     if (!canEmail(rest, { emailOptedOutAt: row.emailOptedOutAt })) return 'opted-out';
     if (!isEmailConfigured()) return 'not-configured';
   } else {
-    if (!row.smsConsentAt || row.smsOptedOutAt) return 'opted-out';
+    if (!canSms(rest, row)) return 'opted-out';
     if (!isSmsConfigured()) return 'not-configured';
+    // Checked here rather than only at send time, so a number we can never text
+    // greys the button out instead of offering a retry that burns a slice of
+    // the restaurant's daily SMS budget to discover the same thing.
+    if (!toE164(row.phone)) return 'bad-number';
   }
 
-  // Whether this send still deserves to happen, which is `stillEligible` from
-  // sequence.ts generalised to cover the welcome and broadcast kinds too.
-  if (row.kind === 'reminder') {
-    if (!row.offerId) return 'offer-missing';
-    if (row.offerRedeemedAt) return 'offer-redeemed';
-    if (row.offerExpiresAt && row.offerExpiresAt <= now) return 'offer-expired';
-  } else if (row.kind === 'review-request') {
-    if (!row.offerId) return 'offer-missing';
-    if (!row.offerRedeemedAt) return 'offer-not-redeemed';
+  // Another row already delivered this, or is the one that gets to try it.
+  // Told apart only for the copy: "already sent" and "a sibling has the claim"
+  // are the same rule but read very differently to whoever is looking at the
+  // list wondering why the button is grey.
+  if (row.superseded) {
+    return row.siblingSent ? 'already-delivered' : 'superseded';
+  }
+
+  if (needsOffer(row)) {
+    if (!row.offerId || !row.offerExpiresAt) return 'offer-missing';
+    // The rule itself is shared with the cron sequence, which asks the same
+    // question of a freshly re-read offer. Mailing a dead code is what
+    // `ensureOffer` already refuses to do in the drain.
+    const blocked = offerBlocksSend(row.kind,
+      { redeemedAt: row.offerRedeemedAt, expiresAt: row.offerExpiresAt },
+      now
+    );
+    if (blocked) return blocked;
+  }
+
+  if (row.kind === 'review-request') {
     if (!canRequestReview({ pausedAt: row.pausedAt, googleReviewUrl: row.googleReviewUrl })) {
       return 'no-review-url';
-    }
-  } else {
-    // A welcome send, or a broadcast. An announcement broadcast carries no
-    // offer and needs none; anything else does, and mailing a dead code is
-    // what `ensureOffer` already refuses to do in the drain.
-    const needsOffer = row.campaignTemplateId !== null || row.offerId !== null;
-    if (needsOffer) {
-      if (!row.offerId) return 'offer-missing';
-      if (row.offerRedeemedAt) return 'offer-redeemed';
-      if (row.offerExpiresAt && row.offerExpiresAt <= now) return 'offer-expired';
     }
   }
   return null;
@@ -286,6 +378,9 @@ export async function retryMessage(
       kind: message.kind,
       runId: message.runId,
       offerId: message.offerId,
+      campaignId: message.campaignId,
+      superseded: supersededSql,
+      siblingSent: siblingSentSql,
       customerId: customer.id,
       firstName: customer.firstName,
       email: customer.email,
@@ -329,35 +424,32 @@ export async function retryMessage(
   const blocked = blockingReason(row, now);
   if (blocked) return { ok: false, reason: blocked };
 
-  // The one place a retry could genuinely double-send. `message_scheduled_send_uq`
-  // exempts `kind = 'initial'`, so a guest who submitted the signup form twice
-  // legitimately has two welcome rows against one offer — and if one of them
-  // succeeded, retrying the other mails the same code again.
-  if (row.offerId && (await alreadySent(row.offerId, row.kind, row.channel, row.id))) {
-    return { ok: false, reason: 'already-delivered' };
-  }
+  const to = row.channel === 'sms' ? toE164(row.phone) : row.email;
+  // `blockingReason` already refused an untextable number, so reaching this is
+  // a guest whose phone changed between the page load and the click.
+  if (!to) return { ok: false, reason: 'bad-number' };
 
+  // Spent only once a send is genuinely about to be attempted. Consuming it
+  // before the checks above would let a row that can never succeed — a dead
+  // number, a cancelled broadcast — eat the restaurant's whole daily budget one
+  // click at a time and lock out the failures that *are* fixable.
   const perDay = row.channel === 'sms' ? SMS_RETRIES_PER_DAY : EMAIL_RETRIES_PER_DAY;
   if (!(await consumeRateLimit(`retry:${row.channel}:${restaurantId}`, perDay, 86_400))) {
     return { ok: false, reason: 'rate-limited' };
   }
 
-  const to = row.channel === 'sms' ? toE164(row.phone) : row.email;
-  if (!to) return { ok: false, reason: 'bad-number' };
-
-  // The claim. Status stays `failed` throughout, so nothing else in the system
-  // can observe this row as available or as in flight.
+  // The claim, and the only thing standing between two clicks and two emails.
+  //
+  // Status stays `failed` throughout, so nothing else in the system observes
+  // this row as available or as in flight — which is exactly why the claim has
+  // to re-assert every volatile precondition itself rather than trusting the
+  // read above. Several round trips have passed since then, and a cancel, a
+  // pause or an unsubscribe in that window leaves no trace on this row for a
+  // compare-and-set on `status`/`attempts` to catch.
   const [claimed] = await db
     .update(message)
     .set({ attempts: sql`${message.attempts} + 1` })
-    .where(
-      and(
-        eq(message.id, row.id),
-        eq(message.restaurantId, restaurantId),
-        eq(message.status, 'failed'),
-        eq(message.attempts, row.attempts)
-      )
-    )
+    .where(and(...claimGuards(row, restaurantId)))
     .returning({ id: message.id });
   if (!claimed) return { ok: false, reason: 'already-retrying' };
 
@@ -367,10 +459,20 @@ export async function retryMessage(
       : fromEmail(await sendEmail(to, build(row, origin)));
 
   if (!sent.ok && sent.rateLimited) {
-    // Nothing left the building and the row is already `failed` carrying the
-    // right error, so there is no state to put back — the neat consequence of
-    // never having moved it. The drain needs `releaseClaim` for this case only
-    // because its row is `pending`.
+    // Nothing left the building, and the row never moved off `failed`, so there
+    // is no status to put back — the neat consequence of never having moved it.
+    // The drain needs `releaseClaim` for this case only because its row is
+    // `pending`.
+    //
+    // The error text still has to be updated, though. It otherwise keeps
+    // describing the *original* failure, so an admin reading "hard bounce"
+    // would conclude the address is dead when in fact the last attempt never
+    // reached the provider at all. `error` means "what happened most recently"
+    // everywhere else on this row; this is the one path that used to lie.
+    await db
+      .update(message)
+      .set({ error: 'Provider rate limit reached; not sent.' })
+      .where(eq(message.id, row.id));
     return { ok: false, reason: 'rate-limited' };
   }
 
@@ -438,27 +540,98 @@ function fromSms(r: Awaited<ReturnType<typeof sendSms>>): Delivered {
   };
 }
 
-/** Whether some other row already delivered this exact send. */
-async function alreadySent(
-  offerId: string,
-  kind: string,
-  channel: string,
-  exceptId: string
-): Promise<boolean> {
-  const [found] = await db
-    .select({ one: sql<number>`1` })
-    .from(message)
-    .where(
-      and(
-        eq(message.offerId, offerId),
-        eq(message.kind, kind),
-        eq(message.channel, channel),
-        eq(message.status, 'sent'),
-        sql`${message.id} <> ${exceptId}`
-      )
+/**
+ * Everything the claim UPDATE must be true of, evaluated by the database at the
+ * moment it takes the row.
+ *
+ * `blockingReason` decides whether to *offer* a retry, from a row read several
+ * round trips earlier. These are the same conditions re-asserted where they
+ * actually matter, so a cancel, a pause or an unsubscribe landing in that gap
+ * makes the claim match nothing instead of mailing somebody the system had
+ * already decided not to mail. Every value here is a JavaScript constant, so
+ * these are parameters rather than correlated columns and none of them can hit
+ * the unqualified-column trap `supersededSql` documents.
+ *
+ * The sibling check is the interesting one: folding it into the claim is what
+ * makes it atomic. Checked separately beforehand, two admins retrying two
+ * failed welcome rows for one offer would both read "nobody has sent yet",
+ * both claim their own row — the compare-and-set only serialises retries of the
+ * *same* row — and both send.
+ */
+function claimGuards(row: Joined & { campaignId: string; customerId: string; attempts: number },
+  restaurantId: string
+) {
+  const one = { one: sql<number>`1` };
+  const sib = alias(message, 'sib');
+
+  return [
+    eq(message.id, row.id),
+    eq(message.restaurantId, restaurantId),
+    eq(message.status, 'failed'),
+    eq(message.attempts, row.attempts),
+
+    notExists(
+      db
+        .select(one)
+        .from(sib)
+        .where(
+          and(
+            // A null offer id matches nothing, which is right: an announcement
+            // broadcast has no siblings to be superseded by.
+            eq(sib.offerId, row.offerId ?? ''),
+            eq(sib.kind, row.kind),
+            eq(sib.channel, row.channel),
+            ne(sib.id, row.id),
+            or(
+              eq(sib.status, 'sent'),
+              and(eq(sib.status, 'failed'), lt(sib.id, row.id))
+            )
+          )
+        )
+    ),
+
+    exists(
+      db
+        .select(one)
+        .from(restaurant)
+        .where(and(eq(restaurant.id, restaurantId), isNull(restaurant.pausedAt)))
+    ),
+
+    exists(
+      db
+        .select(one)
+        .from(campaign)
+        .where(
+          and(eq(campaign.id, row.campaignId), inArray(campaign.status, RESENDABLE_CAMPAIGN))
+        )
+    ),
+
+    // Only a broadcast row has a run to still be running.
+    row.runId
+      ? exists(
+          db
+            .select(one)
+            .from(campaignRun)
+            .where(
+              and(eq(campaignRun.id, row.runId), inArray(campaignRun.status, RESENDABLE_RUN))
+            )
+        )
+      : undefined,
+
+    exists(
+      db
+        .select(one)
+        .from(customer)
+        .where(
+          and(
+            eq(customer.id, row.customerId),
+            row.channel === 'sms'
+              ? and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt))
+              : isNull(customer.emailOptedOutAt)
+          )
+        )
     )
-    .limit(1);
-  return Boolean(found);
+  ];
 }
 
 /** The joined row `retryMessage` reads, as the builders below need it. */
