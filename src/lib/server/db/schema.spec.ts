@@ -321,25 +321,15 @@ describe('check constraints', () => {
     expect(none.birthdayDay).toBeNull();
   });
 
-  it('does NOT catch half a birthday — a known gap in the constraint', async () => {
-    // `customer_birthday_valid` reads
-    //   (month is null and day is null) or (month between 1 and 12 and day between 1 and ...)
-    // With month = 6 and day = NULL that is `false OR NULL`, which is NULL —
-    // and a CHECK rejects only on an explicit FALSE. So the constraint is
-    // weaker than its comment claims: it backstops an out-of-range date but
-    // not a half-filled one.
-    //
-    // Nothing reaches this state today. The signup action validates
-    // both-or-neither before inserting, and the re-signup path's `??` fallback
-    // carries a complete pair across from the existing row. This test records
-    // the gap rather than endorsing it — if the constraint is ever tightened
-    // (`(month is null) = (day is null)` says it properly), this is the test
-    // that should flip to `.rejects`.
+  it('refuses half a birthday, in either direction', async () => {
+    // A month without a day is not a date. The constraint says so with a
+    // leading `(month is null) = (day is null)`, because the obvious spelling
+    // — `(both null) OR (both in range)` — evaluates to NULL for a half pair,
+    // and a CHECK rejects only on an explicit FALSE. That version accepted
+    // this for several months.
     const rest = await makeRestaurant();
-    const halfA = await makeCustomer(rest.id, { birthdayMonth: 6, birthdayDay: null });
-    const halfB = await makeCustomer(rest.id, { birthdayMonth: null, birthdayDay: 12 });
-    expect(halfA.birthdayMonth).toBe(6);
-    expect(halfB.birthdayDay).toBe(12);
+    await expect(makeCustomer(rest.id, { birthdayMonth: 6, birthdayDay: null })).rejects.toThrow();
+    await expect(makeCustomer(rest.id, { birthdayMonth: null, birthdayDay: 12 })).rejects.toThrow();
   });
 
   it('constrains a broadcast to its own statuses while leaving an automation alone', async () => {
