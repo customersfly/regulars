@@ -120,9 +120,15 @@ export const customer = pgTable(
     index('customer_createdAt_idx').on(table.createdAt),
     // Birthday is month + day only (no year). Both null, or a real calendar
     // date — Feb 29 allowed since there is no year. Backstops app validation.
+    //
+    // The leading equality is what makes a half-filled pair fail. Without it,
+    // `(both null) OR (both in range)` evaluates to NULL for month-without-day
+    // — and a CHECK rejects only on explicit FALSE, so half a birthday slipped
+    // through. `false AND NULL` is FALSE, which is why the equality has to
+    // come first rather than being one more OR arm.
     check(
       'customer_birthday_valid',
-      sql`(${table.birthdayMonth} is null and ${table.birthdayDay} is null) or (${table.birthdayMonth} between 1 and 12 and ${table.birthdayDay} between 1 and case ${table.birthdayMonth} when 2 then 29 when 4 then 30 when 6 then 30 when 9 then 30 when 11 then 30 else 31 end)`
+      sql`(${table.birthdayMonth} is null) = (${table.birthdayDay} is null) and (${table.birthdayMonth} is null or (${table.birthdayMonth} between 1 and 12 and ${table.birthdayDay} between 1 and case ${table.birthdayMonth} when 2 then 29 when 4 then 30 when 6 then 30 when 9 then 30 when 11 then 30 else 31 end))`
     )
   ]
 );
