@@ -64,7 +64,7 @@ ${button(data.offer.url, 'View your offer')}`
   const html = emailShell({
     brandName: data.restaurantName,
     unsubscribeUrl: data.unsubscribeUrl,
-    address: data.postalAddress,
+    postalAddress: data.postalAddress,
     // The subject is the writer's own words and already says what this is.
     preheader: data.subject,
     contentHtml: `
