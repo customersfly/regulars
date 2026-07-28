@@ -38,9 +38,9 @@ export function emailShell(opts: {
    * it falls back to CustomersFly's own, which is what platform mail and the
    * fictional demo restaurant want.
    */
-  address?: string;
+  postalAddress?: string;
 }): string {
-  const { brandName, preheader, contentHtml, unsubscribeUrl, address } = opts;
+  const { brandName, preheader, contentHtml, unsubscribeUrl, postalAddress } = opts;
   const unsubscribe = unsubscribeUrl
     ? `<br /><a href="${escapeHtml(unsubscribeUrl)}" style="color:#a8a29e;text-decoration:underline;">Unsubscribe</a>`
     : '';
@@ -57,7 +57,7 @@ ${contentHtml}
 </td></tr>
 </table>
 <div style="max-width:520px;margin:16px auto 0;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;color:#a8a29e;text-align:center;line-height:1.6;">
-Sent by CustomersFly on behalf of ${escapeHtml(brandName)}<br />${escapeHtml(address || COMPANY_ADDRESS)}${unsubscribe}
+Sent by CustomersFly on behalf of ${escapeHtml(brandName)}<br />${escapeHtml(postalAddress || COMPANY_ADDRESS)}${unsubscribe}
 </div>
 </td></tr>
 </table>
@@ -66,9 +66,16 @@ Sent by CustomersFly on behalf of ${escapeHtml(brandName)}<br />${escapeHtml(add
 }
 
 // Plain-text footer mirroring emailShell's, appended to each email's text body.
-// `address` follows the same rule as emailShell's — see there.
-export function textFooter(brandName: string, unsubscribeUrl?: string, address?: string): string {
-  const lines = [`Sent by CustomersFly on behalf of ${brandName}`, address || COMPANY_ADDRESS];
+// `postalAddress` follows the same rule as emailShell's — see there.
+export function textFooter(
+  brandName: string,
+  unsubscribeUrl?: string,
+  postalAddress?: string
+): string {
+  const lines = [
+    `Sent by CustomersFly on behalf of ${brandName}`,
+    postalAddress || COMPANY_ADDRESS
+  ];
   if (unsubscribeUrl) lines.push(`Unsubscribe: ${unsubscribeUrl}`);
   return `\n\n---\n${lines.join('\n')}`;
 }

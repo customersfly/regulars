@@ -19,7 +19,7 @@ export function reviewRequestEmail(data: ReviewRequestData): EmailMessage {
   const html = emailShell({
     brandName: data.restaurantName,
     unsubscribeUrl: data.unsubscribeUrl,
-    address: data.postalAddress,
+    postalAddress: data.postalAddress,
     preheader: `We'd love to hear what you thought`,
     contentHtml: `
 <h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Thanks for coming back, ${escapeHtml(data.firstName)}!</h1>

@@ -24,7 +24,7 @@ export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
   const html = emailShell({
     brandName: data.restaurantName,
     unsubscribeUrl: data.unsubscribeUrl,
-    address: data.postalAddress,
+    postalAddress: data.postalAddress,
     preheader: `${data.offerDescription} — valid until ${expires}`,
     contentHtml: `
 <h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">You're officially a VIP, ${escapeHtml(data.firstName)}!</h1>
