@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNotNull, isNull, lt, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, notExists, sql } from 'drizzle-orm';
 import { BROADCAST_PER_MINUTE } from '$lib/constants';
 import {
   audienceWhere,
@@ -105,6 +105,16 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * settling. Without this they stay `pending` forever and their run can never
  * finish, because completion requires nothing in flight.
  *
+ * Deliberately **not** scoped to broadcast claims, even though it lives here. A
+ * reminder or review-request that died the same way is worse off: nothing else
+ * sweeps it, and `alreadyHandled` tests whether a row exists rather than what it
+ * says, so that guest silently never gets that email again. Settling it `failed`
+ * both frees the stage and puts the casualty in the admin retry worklist, which
+ * only lists `failed`.
+ *
+ * The upshot is that `pending` now means "in flight right now" everywhere, which
+ * is what `message_stale_claim_idx` is sized against.
+ *
  * Fifteen minutes is far longer than the deadline above, so this can never
  * catch a send that is merely still running.
  */
@@ -113,9 +123,7 @@ async function sweepStale(now: Date): Promise<number> {
   const swept = await db
     .update(message)
     .set({ status: 'failed', error: 'abandoned mid-send' })
-    .where(
-      and(isNotNull(message.runId), eq(message.status, 'pending'), lt(message.createdAt, cutoff))
-    )
+    .where(and(eq(message.status, 'pending'), lt(message.createdAt, cutoff)))
     .returning({ id: message.id });
   return swept.length;
 }
