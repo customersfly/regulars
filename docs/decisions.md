@@ -1130,3 +1130,55 @@ tries rather than sends, so a row that failed twice reads `3`.
 Retrying in bulk — a "retry all" button over hundreds of rows — cannot live in a request and would
 need the same run/claim machinery broadcasts use. At that point the row would have to move to
 `pending`, and `sweepStale` would need to distinguish a claim it may settle from one a retry owns.
+
+## 13. Tests run on real Postgres, in process
+
+**Decided:** July 2026, with the repository's first test suite.
+
+DB-backed tests run against **PGlite** — Postgres compiled to WASM, in the test process — migrated
+by the same `drizzle/` folder production migrates. `vi.mock('$lib/server/db')` is the seam. No
+Docker, no Neon branch per run, no mocked driver.
+
+### What forces this
+
+Nearly every defect this project has actually had lived in SQL semantics rather than in TypeScript:
+a partial unique index keyed on `coalesce(run_id, campaign_id)`; an `ON CONFLICT` arbiter predicate
+that has to imply its index's own; a `CHECK` that passes on NULL; MATCH SIMPLE composite foreign
+keys going inert; an `UPDATE` matching zero rows; `NULLS LAST` starving a queue. A mocked driver
+cannot fail any of those tests — it can only confirm that we called it. A suite built on one would
+have been green through every bug the review found.
+
+The alternative with the same fidelity is a Neon branch per CI run. It costs secrets in the test
+job, network latency on every assertion, shared state between concurrent runs, and a bill. PGlite
+gives the same Postgres behaviour for a WASM module and a few hundred milliseconds of startup.
+
+**Mocking the specifier, not aliasing a path**, is the other half. Most server modules import
+`./db` relatively rather than `$lib/server/db`; a Vite alias on the aliased form would miss every
+one of them. Vitest resolves both spellings to the same module id, so one `vi.mock` covers both.
+
+### What it costs
+
+**PGlite is single-connection, so genuine concurrency is unreproducible.** Every "two drains at
+once" test is written as the interleaving it would resolve into — claim A, claim B, settle A — which
+is more repeatable than firing two requests and hoping to hit the window, but it is not the same
+thing. Two paths have no in-process seam at all: `ensureOffer`'s adopt-on-23505, which only fires
+when two inserts genuinely race, and the gap between `retryMessage`'s read and its claim. Both are
+covered indirectly, by the constraint that arbitrates them, and the specs say so where they stop.
+
+**PGlite supports transactions and neon-http does not.** That is the one place the test database is
+more capable than production, so a `db.transaction` would pass here and fail in a Worker. A
+repository-wide grep in `src/tests/meta.spec.ts` keeps that gap visible rather than latent.
+
+### What we do not test, and why
+
+No component tests, and no browser runner. Routes in this codebase are deliberately thin wiring —
+the rules live in `src/lib/server`, which is what the suite covers — and the UI is shadcn
+composition with the lowest defect density in the repository and the highest test-maintenance cost.
+The preview deploy already exercises it end to end on every PR.
+
+### What would change the answer
+
+A route growing real logic, rather than resolving an id and delegating, is the signal to test routes
+directly. And if the interleavings that PGlite cannot produce ever stop being reachable by reasoning
+— a third concurrent writer, say — that is the point to add a small Neon-backed suite for those
+cases specifically, rather than moving the whole thing.
