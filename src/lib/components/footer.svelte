@@ -15,6 +15,13 @@
       ]
     },
     {
+      title: 'Legal',
+      links: [
+        { title: 'Privacy', href: '/privacy' },
+        { title: 'Terms', href: '/terms' }
+      ]
+    },
+    {
       title: 'Contact',
       links: [{ title: 'will@customersfly.com', href: 'mailto:will@customersfly.com' }]
     }
