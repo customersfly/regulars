@@ -87,22 +87,26 @@ expect while a toll-free number is still pending verification.
 We also receive no inbound replies other than the STOP handling above. A guest texting back
 a question reaches nobody.
 
-### Known live discrepancy
+### No status callback is configured
 
-A status callback URL (`https://customersfly.com/api/twilio/status`) **is** configured on the
-Messaging Service in the Twilio console, pointing at an endpoint that does not exist. A
-callback set there applies to every message through the service — it does not need the
-per-message `StatusCallback` parameter, which we don't send.
+This section previously recorded a status callback URL
+(`https://customersfly.com/api/twilio/status`) configured on the Messaging Service and
+pointing at an endpoint that does not exist. That is no longer the live state: on 2026-07-28
+the account listed **zero** Messaging Services, and the one created that day
+(`CustomersFly VIP Offers`, `MG1161fd1f…`) has `status_callback: null` and
+`use_inbound_webhook_on_number: true` with the number's own `sms_url` empty. Nothing points
+at a missing route.
 
-Expect **error 11200 (HTTP retrieval failure)** against every message in the Twilio debugger.
-This is noise, not breakage: status callbacks are fire-and-forget and a failing one has no
-effect on delivery. Note the request fails with **403, not 404** — the CSRF check above runs
-before routing, so it never reaches the missing route.
+Keep it that way. A callback set on the service applies to every message through it — it does
+not need the per-message `StatusCallback` parameter, which we don't send. Setting that URL
+before the endpoint exists reintroduces **error 11200 (HTTP retrieval failure)** against every
+message in the Twilio debugger. That is noise rather than breakage — status callbacks are
+fire-and-forget and a failing one has no effect on delivery — but it buries real errors. Note
+the request would fail with **403, not 404**: the CSRF check above runs before routing, so it
+never reaches the missing route.
 
-Left in place deliberately, so the decision can be made once toll-free verification clears
-and we know whether automated delivery tracking is actually wanted. Resolve it by either
-building the endpoint (below) or clearing the URL from the Messaging Service — and from the
-phone number configuration, if it was set in both places.
+Resolve the underlying question — whether automated delivery tracking is wanted — only by
+doing the `hooks.server.ts` work below, not by pointing a URL at a route that isn't there.
 
 ### What would change the answer
 
