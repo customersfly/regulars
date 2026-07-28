@@ -11,6 +11,7 @@ import {
   makeRestaurant,
   makeRun,
   makeWelcome,
+  makeWelcomedGuest,
   FIRST_PAGE
 } from '../../tests/support/seed';
 import { message, rateLimit } from './db/schema';
@@ -27,9 +28,7 @@ const ORIGIN = 'https://test.local';
 
 /** A restaurant with a welcome campaign, one guest, a live offer, and a failed send. */
 async function failedWelcome(over: Parameters<typeof makeMessage>[1] = {}) {
-  const rest = await makeRestaurant();
-  const { campaign: welcome, template } = await makeWelcome(rest.id);
-  const cust = await makeCustomer(rest.id);
+  const { rest, welcome, template, cust } = await makeWelcomedGuest();
   const off = await makeOffer({
     restaurantId: rest.id,
     customerId: cust.id,
