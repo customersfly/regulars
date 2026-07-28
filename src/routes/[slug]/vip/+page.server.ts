@@ -1,6 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
-import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { customer, demoLead, offer, restaurant } from '$lib/server/db/schema';
 import { generateOfferCode, generateOfferToken } from '$lib/server/codes';
@@ -12,6 +11,7 @@ import {
   purgeDemoData,
   type Restaurant
 } from '$lib/server/demo';
+import { platformNotifyRecipients } from '$lib/server/email/recipients';
 import { sendEmail } from '$lib/server/email/resend';
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
@@ -55,11 +55,7 @@ async function captureDemoLead(firstName: string, email: string): Promise<void> 
       : await db.select().from(demoLead).where(eq(demoLead.email, email)).limit(1);
     if (!row || row.notifiedAt) return; // already notified — nothing to do
 
-    // LEAD_NOTIFY_EMAIL is a comma-separated list; one send reaches them all.
-    const recipients = (env.LEAD_NOTIFY_EMAIL ?? '')
-      .split(',')
-      .map((address) => address.trim())
-      .filter(Boolean);
+    const recipients = platformNotifyRecipients();
     if (recipients.length > 0) {
       const notified = await sendEmail(
         recipients,

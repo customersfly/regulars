@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMPANY_ADDRESS } from '$lib/constants';
 import type { EmailMessage } from './resend';
 import { broadcastEmail } from './templates/broadcast';
+import { jobHealthEmail } from './templates/job-health';
 import { escapeHtml } from './templates/layout';
 import { reminderEmail } from './templates/reminder';
 import { reviewRequestEmail } from './templates/review-request';
@@ -209,6 +210,60 @@ describe('broadcast email', () => {
 
   it('uses the owner’s own subject rather than inventing one', () => {
     expect(broadcast().subject).toBe('A word from us');
+  });
+});
+
+describe('job health email', () => {
+  const down = () =>
+    jobHealthEmail({
+      kind: 'down',
+      label: 'the hourly message sequence',
+      lastSuccessAt: EXPIRES,
+      ageSeconds: 3 * 3600,
+      consequence: 'Reminders and review requests are not going out.'
+    });
+
+  it('says which job, when it last ran, and what has stopped', () => {
+    const { subject, html, text } = down();
+    expect(subject).toContain('stopped running');
+    for (const body of [html, text]) {
+      expect(body).toContain('the hourly message sequence');
+      expect(body).toContain('3 hours');
+      expect(body).toContain('Reminders and review requests are not going out.');
+    }
+  });
+
+  it('names the things worth checking, since the reader is mid-incident', () => {
+    // The alert is useless if it only says something broke. These three are
+    // the actual causes: an undeployed worker, a detached schedule, a secret
+    // that drifted between the two Workers.
+    const { html, text } = down();
+    for (const body of [html, text]) {
+      expect(body).toContain('customersfly-cron');
+      expect(body).toContain('CRON_SECRET');
+    }
+  });
+
+  it('reports a recovery as its own message, not a second alarm', () => {
+    const { subject, html, text } = jobHealthEmail({
+      kind: 'recovered',
+      label: 'the broadcast drain',
+      lastSuccessAt: EXPIRES,
+      ageSeconds: 90 * 60,
+      consequence: 'Any broadcast in progress has stalled part-way through its list.'
+    });
+    expect(subject).toContain('running again');
+    expect(subject).not.toContain('stopped');
+    for (const body of [html, text]) {
+      expect(body).toContain('1 hour');
+      // The gap is not replayed — saying so is what stops someone waiting for
+      // the missed sends to arrive.
+      expect(body.toLowerCase()).toContain('skipped');
+    }
+  });
+
+  it('keeps our own address, since no restaurant is advertising here', () => {
+    expect(down().html).toContain(COMPANY_ADDRESS);
   });
 });
 

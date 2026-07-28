@@ -23,6 +23,60 @@ export function formatOfferDate(date: Date, timeZone: string): string {
   }).format(date);
 }
 
+/**
+ * "July 29, 2026 at 14:07 UTC" — a date with its time, for operational mail.
+ *
+ * `formatOfferDate` is deliberately date-only: a guest reading an expiry does
+ * not care about the hour. Someone reading an alert about a job that stopped
+ * running cares about little else, so the zone is named rather than assumed.
+ */
+export function formatTimestamp(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZoneName: 'short',
+    timeZone: safeZone(timeZone)
+  })
+    .format(date)
+    // Only the comma before the clock time — "July 22, 2026, 21:30 UTC" has
+    // two, and taking the first turns the year into "July 22 at 2026".
+    .replace(/,\s(?=\d{1,2}:\d{2})/, ' at ');
+}
+
+/**
+ * A duration as prose — "14 minutes", "3 hours", "2 days" — with no tense of
+ * its own, so a caller can put it in either direction ("overdue by 14
+ * minutes", "14 minutes ago", "back after 14 minutes").
+ *
+ * The file's every-Intl-call-passes-a-timeZone rule does not reach this one: a
+ * duration has no wall clock, so there is no zone for it to disagree about.
+ * Rounds down, because overstating a 119-minute gap as "1 hour" would flatter
+ * exactly the outage this is used to describe.
+ */
+export function formatDuration(seconds: number): string {
+  const units: [limit: number, size: number, name: string][] = [
+    [60, 1, 'second'],
+    [3600, 60, 'minute'],
+    [86_400, 3600, 'hour'],
+    [Infinity, 86_400, 'day']
+  ];
+  for (const [limit, size, name] of units) {
+    if (seconds >= limit) continue;
+    const n = Math.floor(seconds / size);
+    return `${n} ${name}${n === 1 ? '' : 's'}`;
+  }
+  return '0 seconds'; // unreachable: the last limit is Infinity
+}
+
+/** A duration as prose, in the past — "just now", "14 minutes ago". */
+export function formatAge(seconds: number): string {
+  return seconds < 45 ? 'just now' : `${formatDuration(seconds)} ago`;
+}
+
 // Wall-clock parts of an instant as seen in a timezone.
 function partsInZone(date: Date, timeZone: string) {
   const dtf = new Intl.DateTimeFormat('en-US', {
