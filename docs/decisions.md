@@ -754,3 +754,224 @@ means an owner rotating the password mid-service signs out the tablet at the til
 
 Better Auth growing per-resource authorization, or the staff credential becoming per-person
 accounts rather than one shared login, at which point none of this shape survives anyway.
+
+---
+
+## 11. A broadcast is a run, and the run names the claim
+
+**Decided:** July 2026, building broadcast campaigns — the fan-out §6 deferred.
+
+A `campaign_run` row is one execution of a fan-out. `message.runId` points at it, and a partial
+unique index on `(run_id, customer_id, channel)` is the claim: winning that insert is what grants
+the right to mail somebody. A drain that dies at recipient 4,000 of 10,000 resumes without mailing
+the first 4,000 again.
+
+This closes the question §6 ends on, and the answer went the other way from what §6 expected.
+
+### Why the ledger keeps the claim, and not a dedicated claim table
+
+§6 called a separate claim table "airtight" and asked for the choice to be re-opened here. Re-opened,
+the ledger still wins.
+
+The airtightness is narrower than it reads. A claim table stops you **mis-writing** a claim — the
+key is NOT NULL, so it cannot be omitted. It does nothing about **skipping** the claim, which is the
+failure that actually matters: a future code path that sends without claiming at all is equally
+possible either way. That gap is already closed at compile time, because `runId: string` is required
+in `BroadcastClaim` and exactly one function writes it.
+
+Against that: a claim table costs a second write per recipient, and subrequests are the scarce
+resource in this drain (see the arithmetic below). It also creates a second answer to "did we mail
+Alice?", which is the precise divergence §6 exists to prevent, plus a new state to explain — a claim
+with no message row. And `message` is what the Resend webhook correlates against and what spec §7's
+failed-send view reads; a claim table would have to be joined into both.
+
+What the ledger *was* missing is a referential guarantee, and that comes free:
+
+```sql
+ALTER TABLE campaign_run ADD CONSTRAINT campaign_run_id_campaign_uq UNIQUE (id, campaign_id);
+ALTER TABLE message ADD CONSTRAINT message_run_campaign_fk
+  FOREIGN KEY (run_id, campaign_id) REFERENCES campaign_run (id, campaign_id);
+```
+
+MATCH SIMPLE semantics mean the constraint is not enforced at all while `run_id` is null — every
+welcome, reminder, review-request and SMS row — and fully enforced the moment a run is named. A
+broadcast row can never cite a run belonging to a different campaign. A claim table would not have
+caught that class of bug either.
+
+### Why the run is its own table
+
+Because §6's second rejected design was keying on the campaign, and the reason it failed is
+structural: a perpetual automation reuses one campaign row forever, so a birthday campaign's 2027
+run collides with its 2026 row and the guest silently stops receiving anything. Only naming the
+*execution* separates "this run already reached Alice" from "Alice has been reached before". A
+one-shot broadcast could have used a constant, but a table costs nothing extra and is what lets the
+same mechanism carry birthday and win-back later, one run per day.
+
+### The index predicate is about size, not correctness
+
+```sql
+CREATE UNIQUE INDEX message_broadcast_claim_uq
+  ON message (run_id, customer_id, channel) WHERE run_id IS NOT NULL;
+```
+
+NULLs are already distinct in a btree unique index, so dropping the predicate would behave
+identically. It earns its place by keeping the index off every non-broadcast row, which is most of
+the table. Anyone who "simplifies" it away believing it does correctness work has misread it — and
+anyone who *widens* it should re-read §6, where widening a predicate is exactly what went wrong twice.
+
+### The active-offer index keys on the send, not the campaign
+
+`offer_customer_active_uq` is `(customer_id, coalesce(run_id, campaign_id)) WHERE redeemed_at is null`
+— one unredeemed offer per customer **per send**.
+
+It was originally keyed on the campaign, which works for a one-shot broadcast and is fatal for
+anything recurring. A campaign row is permanent and reused: a birthday campaign's 2027 run would
+collide with its own unredeemed 2026 offer, and the guest would silently receive nothing. Worse, the
+drain's adopt path would hand back that year-old row and mail an expired code. Keying on the run —
+the same `campaign_run` the claim already names — gives each execution its own slot. The welcome
+offer has no run, falls back to the campaign, and keeps exactly the guarantee it always had.
+
+The predicate stays `redeemed_at is null` and says nothing about expiry, because **it cannot**. A
+partial index predicate must be IMMUTABLE and `now()` is not; `expires_at > now()` is rejected
+outright with 42P17. That is not a Postgres quirk to work around: a partial index is a physical
+structure whose membership is decided when a row is written, and a predicate that changed its answer
+over time would leave the index silently disagreeing with its own definition.
+
+### Whether a guest may hold several live codes is a policy, and lives in the audience query
+
+The index above deliberately does not answer it. It cannot see expiry, and its only available answer
+is a hard insert failure — a blunt instrument for a question that deserves nuance.
+
+So an **offer drop skips guests who already hold an unredeemed, unexpired offer** (`audienceWhere` in
+`broadcasts.ts`). Someone holding a live offer already has a reason to come in, so a second code is
+waste; once it expires unused they become reachable again. An **announcement skips the exclusion
+entirely** — it issues nothing, so there is nothing to stack and no reason to narrow who hears the
+news.
+
+The exclusion is measured against the run's start, not the clock. With `now()` there, an offer
+expiring mid-drain would quietly add its holder to a run already in progress: the audience would grow
+while it sent and `plannedRecipients` would understate it. Anchoring to the freeze keeps the whole
+audience a pure function of `run.started_at`, which is the entire point of freezing it. The planned
+count is measured by the same rule the drain sends by, in both the start path and the self-heal path
+— a denominator counted differently from the audience is just a wrong number on a progress bar.
+
+A consequence worth stating plainly: a guest **can** now hold more than one live offer, if a
+restaurant sends offers from two campaigns close together, since the exclusion is checked when a run
+starts rather than continuously. The daily send limit bounds how often that can happen. If it ever
+needs to be airtight, the answer is a written `closed_at` column rather than a cleverer index — that
+would be immutable, and could then carry the rule in the database.
+
+### The audience is frozen at the run's start
+
+The batch query bounds the audience with `customer.created_at <= run.started_at`. That gives
+snapshot semantics with no snapshot table: guests who sign up mid-drain are not swept into a
+broadcast they were never counted in, `plannedRecipients` stays a true denominator, and the run has
+a defined terminating set. They get the welcome sequence instead, which is the right message for
+someone who joined ten minutes ago.
+
+### The numbers, and where they come from
+
+The binding constraint is **Cloudflare's ~1000 subrequests per invocation**, then the one-minute
+cron interval, then Resend's rate limit. CPU is not one and nobody should tune for it: the
+per-recipient work is string concatenation, on the order of 160ms against a 30s budget.
+
+```
+fixed per tick:  sweep + promote + select runs                        =   3
+per run:         load + select batch + pause re-check + finalize      =   5
+per recipient:   offer + claim + Resend + settle                      =   4   (3 for an announcement)
+
+MAX_RUNS_PER_TICK 2, BATCH 110:  3 + 2 x (5 + 110 x 4) = 893, inside 1000 with reserve.
+```
+
+**Resend's limit is 10 requests/second per team** — fixed per team rather than per plan, and raised
+by request for trusted senders. An earlier version of this paced at 1.67/s against a figure of
+"about 2/s" carried over from a stale comment in `sequence.ts`. It was wrong, and cost a five-fold
+slowdown for nothing. Check the number before trusting it again.
+
+`GAP_MS = 125` is a ceiling of 8/s, and it is measured between send **starts**, not as a sleep
+after each send. That distinction is load-bearing in both directions. A Resend round trip is
+~265ms, so sequential awaits already pace near 4/s unaided — a post-send sleep would simply add to
+that, making batches slower without making them safer. And on a day the provider is fast, only
+start-to-start spacing actually holds a ceiling at all.
+
+Measured, not estimated: a full batch of 110 takes ~29s against a real provider, so the deadline
+has about a third in hand. Throughput is therefore set by the cron interval, which is why the
+trigger is every minute rather than every two: **6,600/hour for one campaign**, 13,200 across two.
+A 2,000-guest list finishes in about twenty minutes, a 500-guest one in five.
+
+Worth knowing about the plan, separately from the rate limit: Resend's free tier allows **100 emails
+a day**, which no amount of pacing works around — broadcasts need a paid plan to function at all,
+and the paid plans are what remove the daily cap rather than what raise the per-second rate.
+
+### Stopping is asked repeatedly, not once per batch
+
+The batch is chosen at the top of a tick, but pausing a restaurant and cancelling a broadcast are
+both things somebody does *while* mail is moving, and both expect to take effect now. An early
+version re-read only `restaurant.pausedAt`, once, before the loop — so cancelling a send did nothing
+until the batch ran out, and the confirmation dialog's promise that "nobody else will be emailed"
+was false for up to a hundred more guests.
+
+`stillSending()` now answers pause and cancel together in one query — campaign still `sending`, run
+still `running`, restaurant not paused — because from the sender's point of view they are the same
+question. It runs before the loop and every `STOP_CHECK_EVERY` recipients, which bounds how many
+more people can be reached after a stop to that many, for one query per that many sends.
+
+Per-recipient checking would be exact, and costs a query per send — that is the whole subrequest
+budget spent on asking permission. Twenty is the compromise, and it is why the UI says stopping
+prevents further sends rather than promising an instant halt.
+
+### The compare-and-set comes before the rate limit, not after
+
+`startBroadcast` flips the campaign's status first and only then consumes the day's send allowance.
+The reverse order looks more natural — reject early, write nothing — and is wrong: two submits of
+the same broadcast (a double-click, two tabs) both read the same startable status, both spend a
+token, and only one wins the flip. The loser burns one of three daily sends on a broadcast that
+never started.
+
+Ordering it this way means a rate-limited start has already written the status, so it needs a
+compensating update back to `draft`. neon-http has no interactive transactions, so a compensating
+write is the tool available — the same shape `ensureWelcomeCampaign` uses for its orphaned template.
+Paying one extra write on the rare rejection is better than silently eating an allowance on the
+common double-click.
+
+### A 429 refunds the claim
+
+`sendEmail` reports `rateLimited` separately from a generic failure, and the drain **deletes** the
+claim row rather than settling it. Nothing was sent, so the recipient must come back next tick — and
+a `failed` row would exclude them forever, because the anti-join tests existence, not status. Without
+this, blasting at Resend's ceiling while the hourly sequence overlaps drops recipients permanently
+and silently. It is the one place a claim is ever unwound.
+
+### Completion needs an empty batch *and* nothing in flight
+
+A run is finished only when the due query returns nothing **and** no `pending` rows remain, settled
+by `update ... where status = 'running' returning id` so two concurrent drains cannot both finalize.
+Checking only for an empty batch lets drain A mark the run done while drain B's claimed rows are
+still mid-send; if B then dies, the run reads `done` with guests never mailed. A sweep turns
+`pending` rows older than 15 minutes into `failed`, which is what lets a run whose Worker died
+complete at all, and puts the casualties in the admin's retry view instead of hiding them.
+
+### Why a second cron trigger rather than Queues
+
+The cron Worker already exists (§7) and the fan-out is naturally resumable from the ledger, so a
+a second trigger alongside the hourly one costs a `switch` on `controller.cron` and nothing
+else. Queues would add a binding, a consumer, and a dead-letter policy to get retry semantics the
+claim already provides. The idle cost is one indexed query a minute.
+
+The drain is its own endpoint rather than a branch of `/api/cron/messages`, so it gets a fresh
+subrequest budget and a slow broadcast can never delay the hourly sequence.
+
+### What it costs
+
+Broadcast sends are paced, so a large list is minutes rather than instant, and the UI has to say so.
+The `switch` on `controller.cron` is a place a typo runs the wrong job on the wrong schedule — hence
+explicit cases and a default that logs and does nothing.
+
+### What would change the answer
+
+A list large enough to need Resend's batch endpoint (100 per call), which would take per-recipient
+subrequests from 4 to roughly nothing and remove pacing entirely. Its blocker is worth writing down:
+**bulk offer inserts cannot retry code collisions.** `offer.code` is globally unique and one 23505 in
+a 100-row insert fails the whole statement without telling you which row, where per-recipient inserts
+retry trivially. So the batch endpoint is reachable for announcements first, and for offer drops only
+once code generation is made collision-proof.

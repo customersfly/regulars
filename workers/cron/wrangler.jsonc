@@ -4,16 +4,26 @@
   "compatibility_date": "2026-06-16",
   "observability": { "logs": { "enabled": true } },
 
-  // Hourly, offset from the top of the hour: :00 is when everyone else's crons
-  // fire too, and Cloudflare makes no promise about punctuality under load.
-  // Both sequence windows are a day wide, so the exact minute is irrelevant.
-  "triggers": { "crons": ["7 * * * *"] },
+  // Two schedules, dispatched on `controller.cron` in src/index.ts — these
+  // strings are matched there literally, so changing one means changing both.
+  //
+  // The sequence runs hourly, offset from the top of the hour: :00 is when
+  // everyone else's crons fire too, and Cloudflare makes no promise about
+  // punctuality under load. Both sequence windows are a day wide, so the exact
+  // minute is irrelevant.
+  //
+  // Broadcasts drain every minute — the shortest interval Cloudflare allows.
+  // A full batch takes about fourteen seconds, so anything longer spends most
+  // of its time idle and a send takes correspondingly longer to finish. The
+  // cost of the empty ticks is one indexed query each.
+  "triggers": { "crons": ["7 * * * *", "* * * * *"] },
 
   // Deliberately NOT in the app's own wrangler.jsonc: `triggers` is an
   // inheritable key, so a cron declared there would also attach itself to
   // every PR preview Worker.
   "vars": {
-    "CRON_TARGET_URL": "https://customersfly.com/api/cron/messages"
+    "CRON_TARGET_URL": "https://customersfly.com/api/cron/messages",
+    "CRON_BROADCAST_URL": "https://customersfly.com/api/cron/broadcasts"
   }
 
   // CRON_SECRET is deliberately absent: it is a secret, set on the Worker

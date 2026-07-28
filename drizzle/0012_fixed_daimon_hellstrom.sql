@@ -1,0 +1,1 @@
+CREATE INDEX "message_stale_claim_idx" ON "message" USING btree ("created_at") WHERE run_id is not null and status = 'pending';

@@ -52,7 +52,7 @@ In simple terms, CustomersFly helps restaurants:
 
 **Phase 2 — the core loop.** Signup, welcome offer, four-day reminder, in-restaurant redemption, next-day review request, owner dashboard, and admin dashboard for real restaurant clients. The automated follow-up sequence is email only; the welcome text stays limited to the demo until each restaurant can send under its own registered number. One location per restaurant.
 
-**Phase 3.** SMS across the whole sequence, birthday offers, win-back campaigns for inactive customers, one-off broadcasts (slow nights, new menu), automated Google-review tracking, and multi-location support. The signup form already collects phone numbers and birthdays so these phases launch with data in place.
+**Phase 3.** SMS across the whole sequence, birthday offers, win-back campaigns for inactive customers, and multi-location support. The signup form already collects phone numbers and birthdays so these phases launch with data in place.
 
 See [functional-spec.md](functional-spec.md) for the full behavior and build order.
 

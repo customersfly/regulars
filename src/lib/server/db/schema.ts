@@ -2,12 +2,14 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   pgTable,
   real,
   text,
   timestamp,
+  unique,
   uniqueIndex
 } from 'drizzle-orm/pg-core';
 
@@ -110,7 +112,11 @@ export const customer = pgTable(
   },
   (table) => [
     uniqueIndex('customer_restaurant_email_uq').on(table.restaurantId, table.email),
-    index('customer_restaurantId_idx').on(table.restaurantId),
+    // Supersedes a bare (restaurant_id) index, which it contains as its
+    // leftmost prefix. The trailing column serves a broadcast's audience scan
+    // — restaurant's guests, frozen at the run's start, in signup order — and
+    // the dashboard's "signups this week" filter.
+    index('customer_restaurant_created_idx').on(table.restaurantId, table.createdAt),
     index('customer_createdAt_idx').on(table.createdAt),
     // Birthday is month + day only (no year). Both null, or a real calendar
     // date — Feb 29 allowed since there is no year. Backstops app validation.
@@ -125,19 +131,23 @@ export const customer = pgTable(
  * Reusable offer text. A restaurant's welcome offer is one of these, reached
  * through its `welcome` campaign; later ones are attached to broadcasts.
  */
-export const offerTemplate = pgTable('offer_template', {
-  id: text('id').primaryKey().$defaultFn(uuid),
-  restaurantId: text('restaurant_id')
-    .notNull()
-    .references(() => restaurant.id, { onDelete: 'cascade' }),
-  // Admin-facing label ("Welcome offer"), not shown to guests.
-  name: text('name').notNull(),
-  // Guest-facing text, snapshotted into offer.description at issue time.
-  description: text('description').notNull(),
-  // Null falls back to restaurant.offerExpiryDays.
-  expiryDays: integer('expiry_days'),
-  createdAt: ts('created_at').defaultNow().notNull()
-});
+export const offerTemplate = pgTable(
+  'offer_template',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    restaurantId: text('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    // Admin-facing label ("Welcome offer"), not shown to guests.
+    name: text('name').notNull(),
+    // Guest-facing text, snapshotted into offer.description at issue time.
+    description: text('description').notNull(),
+    // Null falls back to restaurant.offerExpiryDays.
+    expiryDays: integer('expiry_days'),
+    createdAt: ts('created_at').defaultNow().notNull()
+  },
+  (table) => [index('offer_template_restaurant_idx').on(table.restaurantId)]
+);
 
 /**
  * Every offer comes from a campaign — including the welcome offer, whose
@@ -178,7 +188,7 @@ export const campaign = pgTable(
     // Composed broadcasts only; welcome content comes from code-built templates.
     subject: text('subject'),
     body: text('body'),
-    // 'active' for automations; 'draft'|'scheduled'|'sending'|'sent' for broadcasts.
+    // 'active' for automations; see the CHECK below for a broadcast's states.
     status: text('status').notNull().default('draft'),
     scheduledFor: ts('scheduled_for'),
     sentAt: ts('sent_at'),
@@ -190,7 +200,55 @@ export const campaign = pgTable(
     index('campaign_restaurantId_idx').on(table.restaurantId),
     // Exactly one welcome campaign per restaurant. This is what makes "one live
     // welcome offer per customer" fall out of the offer index below.
-    uniqueIndex('campaign_welcome_uq').on(table.restaurantId).where(sql`type = 'welcome'`)
+    uniqueIndex('campaign_welcome_uq').on(table.restaurantId).where(sql`type = 'welcome'`),
+    // Serves two scans the drain makes every minute: promoting a schedule
+    // whose time has come, and finding a broadcast left `sending` with no live
+    // run. Not partial, so one index does both.
+    index('campaign_due_idx').on(table.status, table.scheduledFor),
+    // Only constrains broadcasts, leaving an automation's 'active' alone.
+    check(
+      'campaign_broadcast_status_valid',
+      sql`${table.type} <> 'broadcast' or ${table.status} in ('draft','scheduled','sending','sent','cancelled')`
+    )
+  ]
+);
+
+/**
+ * One execution of a fan-out.
+ *
+ * This exists so a run can be *named*, which is the whole of the broadcast
+ * claim: `message.runId` separates "this run already reached Alice" from "Alice
+ * has been reached before". The campaign cannot serve that purpose — a
+ * perpetual automation reuses one campaign row forever, so keying on it would
+ * make a birthday campaign's second year collide with its first and go
+ * silently unsent. See decisions.md, "A broadcast is a run, and the run names
+ * the claim", which records two earlier attempts that failed exactly that way.
+ */
+export const campaignRun = pgTable(
+  'campaign_run',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    // RESTRICT: a run is the history of a send and outlives nothing.
+    campaignId: text('campaign_id')
+      .notNull()
+      .references(() => campaign.id, { onDelete: 'restrict' }),
+    // 'running' | 'done' | 'cancelled'.
+    status: text('status').notNull().default('running'),
+    // The audience size measured when the run started. Progress is counted from
+    // the ledger; this is the denominator, and it cannot drift because the
+    // audience is frozen at `startedAt` (see the drain's batch query).
+    plannedRecipients: integer('planned_recipients').notNull().default(0),
+    startedAt: ts('started_at').defaultNow().notNull(),
+    finishedAt: ts('finished_at')
+  },
+  (table) => [
+    // At most one live run per campaign, which is also what makes `ensureRun`
+    // idempotent under two concurrent cron ticks. It doubles as the index for
+    // "which runs need draining?", so that query needs no index of its own.
+    uniqueIndex('campaign_run_live_uq').on(table.campaignId).where(sql`status = 'running'`),
+    // Redundant against the primary key, and not here for uniqueness: it is the
+    // target of message's composite foreign key below.
+    unique('campaign_run_id_campaign_uq').on(table.id, table.campaignId)
   ]
 );
 
@@ -211,6 +269,15 @@ export const offer = pgTable(
     campaignId: text('campaign_id')
       .notNull()
       .references(() => campaign.id, { onDelete: 'restrict' }),
+    /**
+     * Which execution of a fan-out issued this, and null for the welcome offer,
+     * which is issued one guest at a time rather than in a run.
+     *
+     * It exists to key the active-offer index below on the *send* rather than
+     * the campaign — see that index for why that distinction decides whether a
+     * yearly automation can ever work.
+     */
+    runId: text('run_id'),
     // Globally unique: the redemption page looks up by bare code
     code: text('code').notNull().unique(),
     // Snapshot of the template's description at issue time
@@ -228,20 +295,50 @@ export const offer = pgTable(
   (table) => [
     index('offer_customerId_idx').on(table.customerId),
     index('offer_restaurantId_idx').on(table.restaurantId),
-    // One live offer per customer *per campaign*, enforced at the database
-    // level. Redeemed offers drop out of the index, so a customer can be issued
-    // a fresh one only after the previous is used. Because a restaurant has
-    // exactly one welcome campaign, this also gives "one live welcome offer per
-    // customer" without a second index, and it already covers broadcasts and
-    // any future campaign type.
-    //
-    // The NAME is load-bearing: the signup flow tells this race apart from a
-    // code/token collision with `constraint.includes('offer_customer_active')`
-    // (src/routes/[slug]/vip/+page.server.ts). Renaming it silently turns the
-    // adopt-concurrent-offer path into three wasted retries and a 500.
+    /**
+     * One unredeemed offer per customer **per send**, enforced in the database.
+     * Redeemed offers drop out, freeing the slot.
+     *
+     * Keyed on `coalesce(run_id, campaign_id)`, not on the campaign, and the
+     * difference is what decides whether a yearly automation can exist at all.
+     * A campaign row is permanent and reused: a birthday campaign's 2027 run
+     * would collide with its own 2026 offer and the guest would silently get
+     * nothing. A run names one execution, so each send gets its own slot. The
+     * welcome offer has no run and falls back to the campaign, which is the
+     * same guarantee it has always had.
+     *
+     * The predicate stays `redeemed_at is null` and deliberately says nothing
+     * about expiry, because it cannot: a partial index predicate must be
+     * IMMUTABLE and `now()` is not, so `expires_at > now()` is rejected
+     * outright (42P17). *Whether a guest holding a live offer should receive
+     * another* is therefore a question for the audience query, where it can be
+     * answered with nuance, rather than for this index, which can only ever
+     * answer it with a hard failure. See `broadcasts.ts`.
+     *
+     * The NAME is load-bearing: the signup flow tells this race apart from a
+     * code/token collision with `constraint.includes('offer_customer_active')`
+     * (src/routes/[slug]/vip/+page.server.ts). Renaming it silently turns the
+     * adopt-concurrent-offer path into three wasted retries and a 500.
+     */
     uniqueIndex('offer_customer_active_uq')
-      .on(table.customerId, table.campaignId)
-      .where(sql`redeemed_at is null`)
+      .on(table.customerId, sql`coalesce(${table.runId}, ${table.campaignId})`)
+      .where(sql`redeemed_at is null`),
+    /**
+     * The same composite key `message` uses, and for the same reason: an offer
+     * can never cite a run belonging to a different campaign.
+     *
+     * It matters more here than it does there. The index above keys on
+     * `coalesce(run_id, campaign_id)`, so a mismatched pair would not merely be
+     * untidy — it would silently move a row into the wrong uniqueness bucket,
+     * and "one live offer per send" would stop meaning anything for it. MATCH
+     * SIMPLE leaves this inert while `run_id` is null, which is every welcome
+     * offer.
+     */
+    foreignKey({
+      columns: [table.runId, table.campaignId],
+      foreignColumns: [campaignRun.id, campaignRun.campaignId],
+      name: 'offer_run_campaign_fk'
+    }).onDelete('restrict')
   ]
 );
 
@@ -296,6 +393,14 @@ export const message = pgTable(
     campaignId: text('campaign_id')
       .notNull()
       .references(() => campaign.id, { onDelete: 'restrict' }),
+    /**
+     * Which execution of a fan-out sent this, and null for everything else —
+     * the welcome send, both scheduled stages, every SMS. Writing it is the
+     * claim; see `message_broadcast_claim_uq` below. The foreign key is
+     * composite and declared in the table extras, because it also pins the run
+     * to this row's campaign.
+     */
+    runId: text('run_id'),
     // 'email' | 'sms'
     channel: text('channel').notNull(),
     /**
@@ -355,7 +460,51 @@ export const message = pgTable(
     index('message_offer_kind_idx').on(table.offerId, table.kind),
     index('message_restaurant_created_idx').on(table.restaurantId, table.createdAt),
     // The Resend webhook's only lookup key.
-    index('message_provider_idx').on(table.providerId)
+    index('message_provider_idx').on(table.providerId),
+    /**
+     * The broadcast claim: one send per recipient per run. Winning this insert
+     * is what grants the right to mail someone, so a drain that dies at
+     * recipient 4,000 of 10,000 resumes without mailing the first 4,000 again.
+     *
+     * The predicate is **not** what makes this unique — NULLs are already
+     * distinct in a btree unique index, so a full index would behave
+     * identically. It is here to keep the index off every welcome, reminder and
+     * review-request row, which is most of the table. Do not "simplify" it away
+     * on the theory that it is doing correctness work.
+     *
+     * Why the run and not the campaign: decisions.md, "A broadcast is a run,
+     * and the run names the claim".
+     */
+    uniqueIndex('message_broadcast_claim_uq')
+      .on(table.runId, table.customerId, table.channel)
+      .where(sql`run_id is not null`),
+    /**
+     * The stale-claim sweep, which runs every minute forever looking for
+     * claims a dead Worker abandoned — and normally finds none.
+     *
+     * The predicate matches that query exactly, so the index holds *only*
+     * in-flight claims: a row enters when it is claimed and leaves the moment
+     * it settles, seconds later. It is therefore permanently near-empty
+     * (kilobytes) however much send history accumulates.
+     *
+     * Without it the sweep is a sequential scan of the whole ledger — 2ms at
+     * 20k rows, growing linearly and unboundedly, every minute, to return
+     * nothing. Measured at 0.03ms with it.
+     */
+    index('message_stale_claim_idx')
+      .on(table.createdAt)
+      .where(sql`run_id is not null and status = 'pending'`),
+    /**
+     * A broadcast row can never cite a run belonging to a different campaign.
+     * MATCH SIMPLE semantics mean this is not enforced at all while `run_id` is
+     * null — which is every non-broadcast row — and fully enforced the moment a
+     * run is named.
+     */
+    foreignKey({
+      columns: [table.runId, table.campaignId],
+      foreignColumns: [campaignRun.id, campaignRun.campaignId],
+      name: 'message_run_campaign_fk'
+    }).onDelete('restrict')
   ]
 );
 

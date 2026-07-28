@@ -13,9 +13,10 @@ customersfly.com is a full-stack web app built with the tech stack as described 
 The repo ships **two** Cloudflare Workers, so the root `wrangler.jsonc` is not the whole picture:
 
 - **`customersfly`** — the app. Built by the SvelteKit adapter; config in `wrangler.jsonc`.
-- **`customersfly-cron`** — the schedule for the automated message sequence, and nothing else.
-  Config and source in `workers/cron/`. It exists because the adapter regenerates the app's Worker
-  entry on every build and cannot add a `scheduled` export (see `docs/decisions.md`,
+- **`customersfly-cron`** — the schedules, and nothing else. Two of them: the automated message
+  sequence hourly, and broadcast runs every minute, dispatched on `controller.cron` to two
+  endpoints. Config and source in `workers/cron/`. It exists because the adapter regenerates the
+  app's Worker entry on every build and cannot add a `scheduled` export (see `docs/decisions.md`,
   "The schedule is a separate Worker").
 
 Both deploy from `.github/workflows/deploy-production.yml`. Previews deploy only the app —
