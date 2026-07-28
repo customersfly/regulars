@@ -310,9 +310,10 @@ describe('retryMessage', () => {
 
   it('re-sends with the restaurant’s own postal address in the footer', async () => {
     // Every other sender hands the template a whole restaurant row; this one
-    // selects an explicit column list, so a forgotten column here doesn't fail
-    // to compile — it quietly puts CustomersFly's address on a restaurant's
-    // mail, which is the compliance answer being wrong rather than missing.
+    // selects an explicit column list. BuildRow.address being required rather
+    // than optional means the type checker already refuses a select that
+    // drops the column — this test is the belt on top of that braces,
+    // proving the value actually reaches the rendered mail.
     const address = '12 Harbour Row, Portland, ME 04101';
     const { rest, row } = await failedWelcome({}, { address });
     const { sendEmail } = await emailSpy();
