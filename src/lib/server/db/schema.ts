@@ -479,6 +479,22 @@ export const message = pgTable(
       .on(table.runId, table.customerId, table.channel)
       .where(sql`run_id is not null`),
     /**
+     * The stale-claim sweep, which runs every minute forever looking for
+     * claims a dead Worker abandoned — and normally finds none.
+     *
+     * The predicate matches that query exactly, so the index holds *only*
+     * in-flight claims: a row enters when it is claimed and leaves the moment
+     * it settles, seconds later. It is therefore permanently near-empty
+     * (kilobytes) however much send history accumulates.
+     *
+     * Without it the sweep is a sequential scan of the whole ledger — 2ms at
+     * 20k rows, growing linearly and unboundedly, every minute, to return
+     * nothing. Measured at 0.03ms with it.
+     */
+    index('message_stale_claim_idx')
+      .on(table.createdAt)
+      .where(sql`run_id is not null and status = 'pending'`),
+    /**
      * A broadcast row can never cite a run belonging to a different campaign.
      * MATCH SIMPLE semantics mean this is not enforced at all while `run_id` is
      * null — which is every non-broadcast row — and fully enforced the moment a

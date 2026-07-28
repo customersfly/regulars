@@ -85,6 +85,13 @@
       "when": 1785198066933,
       "tag": "0011_whole_squirrel_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1785200516558,
+      "tag": "0012_fixed_daimon_hellstrom",
+      "breakpoints": true
     }
   ]
 }
