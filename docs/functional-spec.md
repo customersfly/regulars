@@ -113,7 +113,7 @@ The staff page must be extremely simple and work well on a phone — large touch
 
 Do not build a custom email platform — send all email through Resend. Sequence timing is driven by the app: a separate `customersfly-cron` Worker calls a key-authenticated endpoint on the app every hour, and that endpoint sends whatever is due. It runs in production only — preview deployments have no cron pointed at them (see [decisions.md, "The schedule is a separate Worker"](decisions.md) for why the schedule lives in its own Worker).
 
-Each due send is **claimed before it is attempted**: the ledger row is written first, so a run that repeats — a retry, an overlap, a replay — mails nobody twice. The trade is deliberate: a run that dies mid-send leaves a claimed row and the guest never gets that one message, which is the better failure than mailing them twice. A failed send is recorded and **never retried automatically**; retrying is an admin decision (§7).
+Each due send is **claimed before it is attempted**: the ledger row is written first, so a run that repeats — a retry, an overlap, a replay — mails nobody twice. The trade is deliberate: a run that dies mid-send leaves a claimed row and the guest does not get that message on that pass, which is the better failure than mailing them twice. A claim left in flight is settled as failed once it is clearly abandoned, which is what surfaces it in the admin's retry list rather than leaving it stuck. A failed send is recorded and **never retried automatically**; retrying is an admin decision (§7).
 
 Both stages look one day back as well as forward, so the first run after a deploy sends at most a day's worth rather than every unredeemed offer ever issued. The cost: if the cron is down for more than a day, the sends that fall past that window are skipped rather than delayed.
 
@@ -187,7 +187,7 @@ Four rules are load-bearing:
 
 Opt-outs and pausing apply exactly as they do to the automated sequence: an unsubscribed guest is never a recipient, and a paused restaurant sends nothing at all.
 
-Broadcasts are **email only**. `campaign.channels` records intent, but SMS beyond the welcome text is Phase 3 and no broadcast consults it. A limit of three broadcasts per restaurant per day applies to owners and admins alike — the sending quota and the guest's inbox do not care who pressed the button.
+Broadcasts are **email only**. `campaign.channels` records intent, but SMS beyond the welcome text is Phase 3 and no broadcast consults it. A limit of ten broadcasts per restaurant per day applies to owners and admins alike — the sending quota and the guest's inbox do not care who pressed the button.
 
 The mechanism, the claim, and the arithmetic behind the pacing are in [decisions.md, "A broadcast is a run, and the run names the claim"](decisions.md).
 
@@ -247,10 +247,11 @@ The CustomersFly administrator can:
 - Create or change the VIP offer, and keep a library of further offers a broadcast can attach
 - Compose, schedule and send a **broadcast** to a restaurant's VIP list, and stop one partway (§4)
 - Generate the signup QR code
-- View customers by restaurant
-- View and correct redemptions (including undoing a mistaken redemption)
-- View failed sends on either channel and retry them
-- Export customer and performance data to CSV
+- View customers by restaurant, with each guest's offer history and consent state
+- View and correct redemptions. Undoing a mistaken one clears the check amount along with the redemption, so the reported revenue stops counting it and staff can record the right figure once the offer is redeemed again. An undo can be refused: if the guest has since been issued another offer from the same send, that slot is taken until one of them is redeemed or expires. Undoing does **not** revive an expired offer — the redemption page requires a live one — so extending an expiry is a separate control the admin sets explicitly
+- Overwrite the check amount staff recorded at redemption. The redemption page itself is first-write-wins, precisely so this correction is an admin action
+- View failed sends on either channel and retry them. A retry re-sends the same message on the same record rather than creating a second one, and re-checks everything the original send checked — the guest may have opted out, or the offer expired or been redeemed, since it failed. A failed recipient of a **stopped** broadcast cannot be retried, since stopping one promises nobody else is emailed from it; one from a broadcast that merely finished can. When the same message failed more than once (a guest who submitted the signup form twice), exactly one of the records is retryable and the others say so — retrying each would send the same offer twice. Sends that were deliberately skipped are not failures and are not listed. Nothing is ever retried automatically (§4)
+- Export a restaurant's customers, and its offers and redemptions, to CSV. Neither export carries the unsubscribe token or the offer token: both are live credentials for guest-facing pages. The demo restaurant is excluded, as it is from all exports (§8)
 - Pause a restaurant's campaign — suppresses **every** automated send, the welcome offer included, since a paused client generating mail is the opposite of what pausing means. The signup page stays live and still records the customer, their consent timestamps and their offer; the guest simply reaches the offer on screen rather than by email. The scheduled sequence (§4) skips paused restaurants for the same reason
 - View and export demo sales leads (see §8)
 

@@ -925,7 +925,7 @@ prevents further sends rather than promising an instant halt.
 `startBroadcast` flips the campaign's status first and only then consumes the day's send allowance.
 The reverse order looks more natural — reject early, write nothing — and is wrong: two submits of
 the same broadcast (a double-click, two tabs) both read the same startable status, both spend a
-token, and only one wins the flip. The loser burns one of three daily sends on a broadcast that
+token, and only one wins the flip. The loser burns one of the day's sends on a broadcast that
 never started.
 
 Ordering it this way means a rate-limited start has already written the status, so it needs a
@@ -975,3 +975,158 @@ subrequests from 4 to roughly nothing and remove pacing entirely. Its blocker is
 a 100-row insert fails the whole statement without telling you which row, where per-recipient inserts
 retry trivially. So the batch endpoint is reachable for announcements first, and for offer drops only
 once code generation is made collision-proof.
+
+## 12. A retry is the same row, and it never stops being failed
+
+**Decided:** July 2026, with the admin operations that spec §7 asks for.
+
+`retryMessage` in `src/lib/server/retries.ts` re-sends a failed message **synchronously, inside the
+admin's own request**, by updating the row that already exists. It does not enqueue anything, does
+not insert a second row, and — the part everything else rests on — **never changes `status` away
+from `failed`** until the provider has answered.
+
+### What forces this
+
+Three other things in the system read the ledger while a retry is in flight, and each of them would
+be wrong about a row that moved.
+
+`sweepStale` matches `status = 'pending'` and compares against `created_at`. A retry that set a row
+back to `pending` would hand a weeks-old row straight to the sweep, which would settle it `failed`
+within the minute — possibly while the send was still going. `finishIfDrained` looks for `pending`
+rows on a run, so the same move could make a completed broadcast read as unfinished, or let a run be
+marked done with mail still moving.
+
+`dueRecipients` (the drain's anti-join) and `alreadyHandled` (the sequence's) both test whether a row
+**exists**, not what it says. That is the property that makes staying `failed` safe: the row is there
+for the whole retry, so a drain tick or a cron pass running in the same minute cannot also mail the
+same guest. It is also why deleting the row and re-sending is not an option, quite apart from losing
+the recipient from the broadcast's history.
+
+So `failed` is the correct state to sit in, and the retry needs some *other* way to stop two admins
+double-clicking into two sends.
+
+### What we do instead
+
+**The `attempts` bump is the claim.** It is a compare-and-set against the value just read:
+
+```sql
+update message set attempts = attempts + 1
+where id = ? and restaurant_id = ? and status = 'failed' and attempts = ?
+```
+
+The loser gets no row back and is told the send is already being retried. Nothing else in the
+codebase had ever incremented that column — `settleMessage` says so explicitly, deferring it to
+"whatever retries a failure later" — so the counter was free to become the token. Crashing between
+the bump and the settle leaves the row `failed` with a higher count and no send: visible, retryable,
+and never a double-send.
+
+**It is an UPDATE for every kind, not just the ones that must be.** A fresh insert is legal only for
+`kind = 'initial'` with no run, since both unique indexes exempt it; an update is legal for all three
+because it touches no column either index is built on. `message.attempts`' own comment settled this
+before the code existed — *"A retry bumps this on the same row; a genuine re-send is a new row."*
+Inserting would also double-count, because the owner dashboard counts `sent` rows, so one delivered
+welcome would read as two.
+
+**`provider_id` must be overwritten.** It is the Resend webhook's only lookup key. Overwrite it and a
+late `bounced` event for the previous attempt finds no row and is harmlessly ignored; keep the old
+value and that stale bounce flips the freshly-sent row straight back to `failed`. This looks like
+carelessness and is the opposite.
+
+**`delivered_at` and `clicked_at` must be cleared.** The webhook guards both with `is null` so a
+duplicate event cannot move a timestamp. A retried row that kept the previous attempt's values would
+therefore silently discard the *new* attempt's delivery and click events, permanently, and nothing
+would look wrong until a number was quietly off.
+
+**The claim re-asserts everything, because nothing else can.** `message_scheduled_send_uq` exempts
+`kind = 'initial'`, deliberately: a guest who re-submits the signup form really was emailed twice and
+both rows are true. That means one offer can carry two failed welcome rows, and retrying both mails
+the same code twice — and checking for an already-`sent` sibling *before* the claim does not close
+it, because in the window where both admins are mid-request neither sibling has sent yet. Both reads
+say "clear", both compare-and-sets succeed on their own distinct row id, and the guest is mailed
+twice.
+
+So the sibling test lives **inside** the claim's `WHERE`, and it decides a winner rather than
+looking for a loser: among failed siblings on the same `(offer_id, kind, channel)`, only the lowest
+id is claimable. The ordering is arbitrary and stable, which is all it has to be — one row is
+retryable, the rest report that a sibling holds the claim, and the outcome does not depend on who
+clicked first.
+
+The same reasoning applies to everything else the retry decided on a row it read several round trips
+earlier. A cancel, a pause or an unsubscribe landing in that gap leaves no mark on the message row,
+so a compare-and-set on `status`/`attempts` cannot see it. The claim therefore re-checks the
+restaurant's pause, the campaign and run status, and the guest's consent for that channel, as
+correlated `EXISTS` clauses evaluated by the database at the instant it takes the row. Passing
+`blockingReason` earns the button; passing the claim earns the send.
+
+**The daily retry budget is spent last.** Every refusal that can be known in advance — a dead phone
+number, a cancelled broadcast, a sibling holding the claim — happens before `consumeRateLimit`.
+Consuming it first meant a row that could never succeed ate the restaurant's whole allowance one
+click at a time, and locked out the failures that *were* fixable.
+
+**A 429 restores no state, but does correct the record.** There is no status to put back — the neat
+consequence of never having moved it, where the drain needs `releaseClaim` for the same case only
+because its row is `pending`. The error text still has to be rewritten, though: left alone it goes on
+describing the *original* failure, so an admin reading "hard bounce" would conclude the address is
+dead when the last attempt never reached the provider at all. `error` means "what happened most
+recently" everywhere else on the row, and this was the one path that quietly disagreed.
+
+**A cancelled broadcast stays cancelled.** `stillSending` stops the drain when a campaign or its run
+is `cancelled`, and the dialog somebody clicked through to get there promised nobody else would be
+emailed. A Retry button that ignored that would be the same hole through a different door — §11's
+review found the first one. Only `cancelled` blocks: a broadcast that merely *finished* is exactly
+what this page is for, since retrying the forty that failed out of two thousand is the point.
+
+**Preconditions are computed once** and used for both the greyed-out button and the send itself, so
+the list cannot offer a retry the action refuses. Consent is re-read fresh rather than trusted from
+the failed row: the guest may have unsubscribed in the days since, and this button is the one path
+that would otherwise mail them anyway — the drain and the cron each filter consent in their own SQL,
+and neither of them runs here.
+
+### The sweep had to widen first
+
+`sweepStale` only ever rescued rows with a run id. Nothing anywhere settled an abandoned
+**non-broadcast** claim, so a reminder or review-request whose invocation died stayed `pending`
+forever — and because `alreadyHandled` tests existence rather than status, that guest silently never
+received that stage again. It was also invisible to a worklist that lists `failed`.
+
+Widening it makes `pending` mean "in flight right now" for the whole ledger, which is both the fix
+and the reason `message_stale_claim_idx` can drop `run_id is not null` from its predicate and still
+stay near-empty: the predicate is now genuinely transient rather than merely narrow.
+
+### Undoing a redemption clears the check amount too
+
+`undoRedemption` sets `redeemed_at` **and** `check_amount_cents` to null, and all three reasons point
+the same way. Both owner dashboards sum `check_amount_cents` with no `redeemed_at` filter, so leaving
+it would keep counting revenue for an offer nobody redeemed. `recordCheck` on the redeem page is
+guarded on the column being null, so clearing it is what lets staff type the right number after the
+offer is redeemed again. And an amount on an unredeemed offer is not a fact about anything.
+
+The undo can also fail with 23505, which is not defensive coding: clearing `redeemed_at` moves the
+row back *into* `offer_customer_active_uq`, so the slot is occupied if the guest has since been
+issued another offer from the same send. It is caught on the bare error rather than the constraint
+name, which is right here specifically — the statement touches only those two columns, so no other
+unique index can fire, and `uniqueViolationConstraint` returns `''` when the driver does not name it.
+
+Extending an expiry is a **separate, explicit control**. Undoing alone cannot revive an expired
+offer, since the redeem action requires `expires_at > now()` — but moving the date an offer dies on
+is a decision, and one nobody made is not an improvement. Like its siblings it checks what its own
+`UPDATE` matched rather than assuming: the read and the write are two round trips, and staff
+redeeming at the counter in between would otherwise have the admin told the guest has their code
+back when nothing was written.
+
+**Both writers of `check_amount_cents` share one parser.** Staff record it at redemption and an admin
+corrects it afterwards; two copies of "what is a valid amount" is how the same figure comes to be
+accepted on one screen and refused on the other.
+
+### What it costs
+
+A retry occupies the admin's request for the length of one provider call, and there is no automatic
+retry of anything: a failed send sits in the worklist until a human decides. Per-restaurant daily
+caps on both channels mean an admin working a long backlog will be stopped partway. `attempts` counts
+tries rather than sends, so a row that failed twice reads `3`.
+
+### What would change the answer
+
+Retrying in bulk — a "retry all" button over hundreds of rows — cannot live in a request and would
+need the same run/claim machinery broadcasts use. At that point the row would have to move to
+`pending`, and `sweepStale` would need to distinguish a claim it may settle from one a retry owns.

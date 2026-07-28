@@ -12,6 +12,28 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Lowercase words joined by single hyphens, e.g. "fioritaly", "the-oak-room". */
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/**
+ * The largest check anyone is plausibly settling with a VIP offer attached.
+ * High enough never to reject a real party, low enough that a typo'd extra
+ * digit is caught rather than quietly booked as revenue.
+ */
+export const MAX_CHECK_DOLLARS = 100_000;
+
+/**
+ * Parses a check amount as typed into a form, in dollars, to integer cents.
+ *
+ * Two routes write `offer.check_amount_cents` — staff at redemption and an
+ * admin correcting them afterwards — and they must agree on what a valid
+ * amount is, or the same figure is accepted on one screen and refused on the
+ * other. Returns null for anything unusable; the caller decides whether an
+ * empty box means "invalid" or "clear it".
+ */
+export function parseCheckAmountCents(raw: string): number | null {
+  const amount = Number.parseFloat(raw);
+  if (!Number.isFinite(amount) || amount <= 0 || amount >= MAX_CHECK_DOLLARS) return null;
+  return Math.round(amount * 100);
+}
+
 export const SLUG_MIN_LENGTH = 2;
 export const SLUG_MAX_LENGTH = 40;
 

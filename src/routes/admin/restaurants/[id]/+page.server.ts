@@ -7,6 +7,7 @@ import { ensureWelcomeCampaign, findWelcomeCampaign } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { qrSvg } from '$lib/server/qr';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
+import { countFailedSends } from '$lib/server/retries';
 import { staffEmailFor } from '$lib/server/staff';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -19,7 +20,7 @@ export const load: PageServerLoad = async (event) => {
   const row = await findRestaurant(event.params.id);
   if (!row) error(404, 'Restaurant not found');
 
-  const [members, [issued], welcome] = await Promise.all([
+  const [members, [issued], welcome, failedSends] = await Promise.all([
     db
       .select({ id: user.id, email: user.email, name: user.name, role: user.role })
       .from(user)
@@ -28,7 +29,8 @@ export const load: PageServerLoad = async (event) => {
     // The code prefix is baked into every code already issued, so changing it
     // afterwards would leave existing codes unexplainable.
     db.select({ id: offer.id }).from(offer).where(eq(offer.restaurantId, row.id)).limit(1),
-    findWelcomeCampaign(row.id)
+    findWelcomeCampaign(row.id),
+    countFailedSends(row.id)
   ]);
 
   const signupUrl = `${event.url.origin}/${row.slug}/vip`;
@@ -43,6 +45,7 @@ export const load: PageServerLoad = async (event) => {
     hasIssuedOffers: Boolean(issued),
     signupUrl,
     qrSvg: qrSvg(signupUrl),
+    failedSends,
     placesEnabled: isPlacesConfigured(),
     timezones: Intl.supportedValuesOf('timeZone'),
     logoAccept: LOGO_ACCEPT_ATTR
