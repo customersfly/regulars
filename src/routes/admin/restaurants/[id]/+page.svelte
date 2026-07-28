@@ -202,6 +202,9 @@
         <Button href="/admin/restaurants/{data.restaurant.id}/customers" variant="outline">
           Customers
         </Button>
+        <Button href="/admin/restaurants/{data.restaurant.id}/offers" variant="outline">
+          Offers and redemptions
+        </Button>
       </Card.Content>
     </Card.Root>
 
