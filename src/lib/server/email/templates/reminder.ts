@@ -16,6 +16,7 @@ export function reminderEmail(data: OfferEmailData): EmailMessage {
   const html = emailShell({
     brandName: data.restaurantName,
     unsubscribeUrl: data.unsubscribeUrl,
+    postalAddress: data.postalAddress,
     preheader: `Don't forget: ${data.offerDescription}`,
     contentHtml: `
 <h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Still saving it for you, ${escapeHtml(data.firstName)}</h1>
@@ -34,7 +35,7 @@ ${data.offerDescription}
 Your offer code: ${data.code}
 View your offer: ${data.offerUrl}
 
-Valid until ${expires} — after that it's gone.${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
+Valid until ${expires} — after that it's gone.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
   return {
     subject,
     html,

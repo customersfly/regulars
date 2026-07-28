@@ -17,6 +17,7 @@ export interface RestaurantFormValues {
   contactEmail: string;
   googleReviewUrl: string;
   googlePlaceId: string;
+  address: string;
 }
 
 export interface ParsedRestaurantForm {
@@ -35,6 +36,7 @@ export interface ParsedRestaurantForm {
     contactEmail: string | null;
     googleReviewUrl: string | null;
     googlePlaceId: string | null;
+    address: string | null;
   };
 }
 
@@ -72,7 +74,10 @@ export function parseRestaurantForm(
     timezone: str(formData, 'timezone'),
     contactEmail: str(formData, 'contactEmail').toLowerCase(),
     googleReviewUrl: str(formData, 'googleReviewUrl'),
-    googlePlaceId: str(formData, 'googlePlaceId')
+    googlePlaceId: str(formData, 'googlePlaceId'),
+    // Free text: the Places picker fills it, but an admin may need a suite
+    // number or a mailing address the listing doesn't carry.
+    address: str(formData, 'address')
   };
 
   const logo = readLogoUpload(formData.get('logo'));
@@ -127,7 +132,8 @@ export function parseRestaurantForm(
       timezone: values.timezone,
       contactEmail: values.contactEmail || null,
       googleReviewUrl: values.googleReviewUrl || null,
-      googlePlaceId: values.googlePlaceId || null
+      googlePlaceId: values.googlePlaceId || null,
+      address: values.address || null
     }
   };
 }

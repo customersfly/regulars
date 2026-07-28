@@ -27,8 +27,11 @@ vi.mock('$lib/server/sms/twilio', async () =>
 const ORIGIN = 'https://test.local';
 
 /** A restaurant with a welcome campaign, one guest, a live offer, and a failed send. */
-async function failedWelcome(over: Parameters<typeof makeMessage>[1] = {}) {
-  const { rest, welcome, template, cust } = await makeWelcomedGuest();
+async function failedWelcome(
+  over: Parameters<typeof makeMessage>[1] = {},
+  restOver: Parameters<typeof makeWelcomedGuest>[0] = {}
+) {
+  const { rest, welcome, template, cust } = await makeWelcomedGuest(restOver);
   const off = await makeOffer({
     restaurantId: rest.id,
     customerId: cust.id,
@@ -303,6 +306,24 @@ describe('retryMessage', () => {
       deliveredAt: null,
       clickedAt: null
     });
+  });
+
+  it('re-sends with the restaurant’s own postal address in the footer', async () => {
+    // Every other sender hands the template a whole restaurant row; this one
+    // selects an explicit column list. BuildRow.address being required rather
+    // than optional means the type checker already refuses a select that
+    // drops the column — this test is the belt on top of that braces,
+    // proving the value actually reaches the rendered mail.
+    const address = '12 Harbour Row, Portland, ME 04101';
+    const { rest, row } = await failedWelcome({}, { address });
+    const { sendEmail } = await emailSpy();
+    sendEmail.mockResolvedValue({ ok: true, id: 're_new' });
+
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
+
+    const [, sent] = sendEmail.mock.calls[0];
+    expect(sent.html).toContain(address);
+    expect(sent.text).toContain(address);
   });
 
   it('is claimed once, so two clicks produce one send', async () => {

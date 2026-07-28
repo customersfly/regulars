@@ -475,7 +475,8 @@ export const actions: Actions = {
               expiresAt: activeOffer.expiresAt,
               timeZone: rest.timezone,
               unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
-              contactEmail: rest.contactEmail ?? undefined
+              contactEmail: rest.contactEmail ?? undefined,
+              postalAddress: rest.address ?? undefined
             })
           )
         : Promise.resolve<Awaited<ReturnType<typeof sendEmail>>>({ ok: false }),

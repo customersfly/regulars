@@ -8,6 +8,8 @@ export interface ReviewRequestData {
   unsubscribeUrl: string;
   /** Reply-To, so a guest who replies reaches the restaurant (spec §4). */
   contactEmail?: string;
+  /** The restaurant's postal address for the compliance footer — see emailShell. */
+  postalAddress?: string;
 }
 
 // Sent the day after a confirmed redemption.
@@ -17,6 +19,7 @@ export function reviewRequestEmail(data: ReviewRequestData): EmailMessage {
   const html = emailShell({
     brandName: data.restaurantName,
     unsubscribeUrl: data.unsubscribeUrl,
+    postalAddress: data.postalAddress,
     preheader: `We'd love to hear what you thought`,
     contentHtml: `
 <h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Thanks for coming back, ${escapeHtml(data.firstName)}!</h1>
@@ -31,7 +34,7 @@ It was great to see you again at ${data.restaurantName}. If you enjoyed your vis
 
 Leave a review: ${data.reviewUrl}
 
-Thank you — it means a lot.${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
+Thank you — it means a lot.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
   return {
     subject,
     html,
