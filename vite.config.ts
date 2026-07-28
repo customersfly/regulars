@@ -1,7 +1,7 @@
+import { defineConfig } from 'vitest/config';
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [
@@ -9,8 +9,7 @@ export default defineConfig({
     sveltekit({
       compilerOptions: {
         // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-        runes: ({ filename }) =>
-          filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+        runes: ({ filename }) => filename.split(/[/\\]/).includes('node_modules') ? undefined : true
       },
 
       // adapter-auto only supports some environments, see https://svelte.dev/docs/kit/adapter-auto for a list.
@@ -24,5 +23,22 @@ export default defineConfig({
         }
       }
     })
-  ]
+  ],
+  test: {
+    expect: { requireAssertions: true },
+    projects: [
+      {
+        extends: './vite.config.ts',
+        test: {
+          name: 'server',
+          environment: 'node',
+          // Loads .env.test and swaps the database for an in-process PGlite.
+          // See src/tests/support/setup.ts.
+          setupFiles: ['./src/tests/support/setup.ts'],
+          include: ['src/**/*.{test,spec}.{js,ts}'],
+          exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
+        }
+      }
+    ]
+  }
 });

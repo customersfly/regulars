@@ -182,6 +182,23 @@ export type ExtendResult =
  * at end-of-day in the restaurant's zone like every other expiry in the system
  * and the guest's own page shows a coherent one.
  */
+/**
+ * The rows an extension may write: this offer, at this restaurant, still
+ * unredeemed.
+ *
+ * Exported so the test that covers the race can assert against the *same*
+ * predicate rather than a hand-copied likeness of it — a duplicate would go on
+ * passing after this one changed, which is the opposite of what that test is
+ * for.
+ */
+export function extendableOffer(restaurantId: string, offerId: string) {
+  return and(
+    eq(offer.id, offerId),
+    eq(offer.restaurantId, restaurantId),
+    isNull(offer.redeemedAt)
+  );
+}
+
 export async function extendExpiry(
   restaurantId: string,
   offerId: string,
@@ -210,9 +227,7 @@ export async function extendExpiry(
   const [updated] = await db
     .update(offer)
     .set({ expiresAt })
-    .where(
-      and(eq(offer.id, offerId), eq(offer.restaurantId, restaurantId), isNull(offer.redeemedAt))
-    )
+    .where(extendableOffer(restaurantId, offerId))
     .returning({ id: offer.id });
   if (!updated) return { ok: false, reason: 'redeemed' };
   return { ok: true, expiresAt };
