@@ -6,6 +6,7 @@ import {
   daysFromNow,
   makeBroadcast,
   makeCustomer,
+  makeMessage,
   makeOffer,
   makeRestaurant,
   makeRun,
@@ -126,16 +127,12 @@ describe('runDueBroadcasts', () => {
     // The anti-join. This is what makes the batch advance rather than
     // returning the same head of the queue every tick.
     const { rest, broadcast, run, customers } = await sending(2);
-    const db = await testDb();
-    await db.insert(message).values({
+    await makeMessage({
       restaurantId: rest.id,
       customerId: customers[0].id,
       campaignId: broadcast.id,
       runId: run.id,
-      channel: 'email',
-      kind: 'initial',
-      recipient: customers[0].email,
-      status: 'sent'
+      recipient: customers[0].email
     });
 
     const tick = await runDueBroadcasts(ORIGIN);
@@ -244,18 +241,18 @@ describe('runDueBroadcasts', () => {
     const { rest, broadcast, run, customers } = await sending(2);
     const db = await testDb();
     // Claim both, settle only one: exactly the state a second drain leaves.
-    await db.insert(message).values(
-      customers.map((c, i) => ({
-        restaurantId: rest.id,
-        customerId: c.id,
-        campaignId: broadcast.id,
-        runId: run.id,
-        channel: 'email',
-        kind: 'initial',
-        recipient: c.email,
-        status: i === 0 ? 'sent' : 'pending'
-      }))
-    );
+    for (const [i, c] of customers.entries()) {
+      await makeMessage(
+        {
+          restaurantId: rest.id,
+          customerId: c.id,
+          campaignId: broadcast.id,
+          runId: run.id,
+          recipient: c.email
+        },
+        { status: i === 0 ? 'sent' : 'pending' }
+      );
+    }
 
     const blocked = await runDueBroadcasts(ORIGIN);
     expect(blocked.runs[0]).toMatchObject({ due: 0, finished: false });
@@ -273,19 +270,35 @@ describe('runDueBroadcasts', () => {
     // "Stop sending" promises nobody else is emailed. The check runs every
     // STOP_CHECK_EVERY recipients, so the bound is that many more — not the
     // rest of the batch.
-    const { rest, broadcast, customers } = await sending(40);
-    const { sendEmail } = await emailSpy();
-    let calls = 0;
-    sendEmail.mockImplementation(async () => {
-      if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
-      return { ok: true, id: `re_${calls}` };
-    });
+    //
+    // The drain paces itself with a real `setTimeout` (GAP_MS between sends),
+    // and the cancel here lands on send one while the stop-check only fires
+    // after STOP_CHECK_EVERY — so ~20 paced sends happen before it notices,
+    // which is ~2.4s of genuine sleeping. Collapsing the delay to zero keeps
+    // the ordering the assertion depends on while giving that time back; the
+    // pacing itself is not what this test is about. Not fake timers: PGlite's
+    // own async work resolves on real timers and freezing the clock would
+    // deadlock it.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
-    const tick = await runDueBroadcasts(ORIGIN);
+    try {
+      const { rest, broadcast, customers } = await sending(40);
+      const { sendEmail } = await emailSpy();
+      let calls = 0;
+      sendEmail.mockImplementation(async () => {
+        if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
+        return { ok: true, id: `re_${calls}` };
+      });
 
-    expect(tick.runs[0].stopped).toBe(true);
-    expect(tick.runs[0].finished).toBe(false);
-    expect(calls).toBeLessThan(customers.length);
+      const tick = await runDueBroadcasts(ORIGIN);
+
+      expect(tick.runs[0].stopped).toBe(true);
+      expect(tick.runs[0].finished).toBe(false);
+      expect(calls).toBeLessThan(customers.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('refuses to drain a paused restaurant', async () => {
@@ -408,16 +421,16 @@ describe('the stale-claim sweep', () => {
   it('leaves a claim that is merely still in flight alone', async () => {
     const { rest, broadcast, run, customers } = await sending(1);
     const db = await testDb();
-    await db.insert(message).values({
-      restaurantId: rest.id,
-      customerId: customers[0].id,
-      campaignId: broadcast.id,
-      runId: run.id,
-      channel: 'email',
-      kind: 'initial',
-      recipient: customers[0].email,
-      status: 'pending'
-    });
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: customers[0].id,
+        campaignId: broadcast.id,
+        runId: run.id,
+        recipient: customers[0].email
+      },
+      { status: 'pending' }
+    );
 
     const tick = await runDueBroadcasts(ORIGIN);
 

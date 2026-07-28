@@ -63,19 +63,26 @@ export async function sentTo(): Promise<string[]> {
 export async function resetProviders(): Promise<void> {
   // Only whichever modules this spec file actually mocked — most mock email
   // alone, and resetting a real function would throw.
+  // `mockImplementation`, not `mockResolvedValue`: the latter evaluates the id
+  // once, so every send in a test would come back with the same provider
+  // handle — and a test asserting that two sends produced two distinct
+  // `providerId`s would pass or fail for a reason of the harness's making.
   const email = await emailSpy();
   if (vi.isMockFunction(email.sendEmail)) {
-    email.sendEmail.mockReset().mockResolvedValue({ ok: true, id: `re_${crypto.randomUUID()}` });
+    email.sendEmail.mockReset().mockImplementation(async () => ({
+      ok: true,
+      id: `re_${crypto.randomUUID()}`
+    }));
     email.isEmailConfigured.mockReset().mockReturnValue(true);
   }
 
   const sms = await smsSpy();
   if (vi.isMockFunction(sms.sendSms)) {
-    sms.sendSms.mockReset().mockResolvedValue({
+    sms.sendSms.mockReset().mockImplementation(async () => ({
       ok: true,
       sid: `SM${crypto.randomUUID().replaceAll('-', '')}`,
       status: 'queued'
-    });
+    }));
     sms.isSmsConfigured.mockReset().mockReturnValue(true);
   }
 }

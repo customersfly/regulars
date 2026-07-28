@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import {
@@ -8,11 +8,13 @@ import {
   makeOffer,
   makeRestaurant,
   makeRun,
-  makeWelcome
+  makeWelcomedGuest,
+  FIRST_PAGE
 } from '../../tests/support/seed';
 import { offer } from './db/schema';
-import { DEFAULT_PER_PAGE } from './paging';
+
 import {
+  extendableOffer,
   extendExpiry,
   listOffers,
   offerCsvRows,
@@ -21,14 +23,7 @@ import {
   undoRedemption
 } from './redemptions';
 
-const page = { page: 1, perPage: DEFAULT_PER_PAGE, offset: 0 };
-
-async function scene() {
-  const rest = await makeRestaurant();
-  const { campaign: welcome } = await makeWelcome(rest.id);
-  const cust = await makeCustomer(rest.id);
-  return { rest, welcome, cust };
-}
+const scene = makeWelcomedGuest;
 
 async function offerById(id: string) {
   const db = await testDb();
@@ -53,10 +48,10 @@ describe('listOffers', () => {
       { redeemedAt: new Date() }
     );
 
-    expect((await listOffers(rest.id, page, 'all')).total).toBe(3);
-    expect((await listOffers(rest.id, page, 'unredeemed')).total).toBe(1);
-    expect((await listOffers(rest.id, page, 'expired')).total).toBe(1);
-    expect((await listOffers(rest.id, page, 'redeemed')).total).toBe(1);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'all')).total).toBe(3);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'unredeemed')).total).toBe(1);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'expired')).total).toBe(1);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'redeemed')).total).toBe(1);
   });
 
   it('counts a redeemed offer past its date as redeemed, not expired', async () => {
@@ -68,15 +63,15 @@ describe('listOffers', () => {
       { expiresAt: daysFromNow(-5), redeemedAt: daysFromNow(-6) }
     );
 
-    expect((await listOffers(rest.id, page, 'expired')).total).toBe(0);
-    expect((await listOffers(rest.id, page, 'redeemed')).total).toBe(1);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'expired')).total).toBe(0);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'redeemed')).total).toBe(1);
   });
 
   it('shows nothing from another restaurant', async () => {
     const { rest, welcome, cust } = await scene();
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
     const other = await makeRestaurant();
-    expect((await listOffers(other.id, page, 'all')).total).toBe(0);
+    expect((await listOffers(other.id, FIRST_PAGE, 'all')).total).toBe(0);
   });
 });
 
@@ -278,10 +273,10 @@ describe('extendExpiry', () => {
     // the function checks what it matched, so a redemption in that gap yields
     // a refusal rather than a success message for an expiry never written.
     //
-    // The interleaving itself needs two connections and PGlite has one, so
-    // what is asserted here is the guard that makes the branch fire: with the
-    // offer redeemed, that exact UPDATE matches nothing. The refusal path it
-    // leads to is covered by the redeemed case above.
+    // Producing that interleaving needs two connections and PGlite has one, so
+    // what is asserted is the guard that makes the branch fire. It runs the
+    // predicate `extendExpiry` itself uses — imported, not copied, so this
+    // cannot keep passing against a shape the real UPDATE has moved on from.
     const { rest, welcome, cust } = await scene();
     const off = await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
@@ -292,7 +287,7 @@ describe('extendExpiry', () => {
     const matched = await db
       .update(offer)
       .set({ expiresAt: daysFromNow(90) })
-      .where(and(eq(offer.id, off.id), eq(offer.restaurantId, rest.id), isNull(offer.redeemedAt)))
+      .where(extendableOffer(rest.id, off.id))
       .returning({ id: offer.id });
 
     expect(matched).toHaveLength(0);

@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { customerCsvRows, listCustomers } from '$lib/server/customers';
 import { listOffers, offerCsvRows } from '$lib/server/redemptions';
-import { DEFAULT_PER_PAGE } from '$lib/server/paging';
+
 import { resetDb } from './support/db';
-import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from './support/seed';
+import { FIRST_PAGE, makeCustomer, makeOffer, makeRestaurant, makeWelcome } from './support/seed';
 
 /**
  * Guards that belong to the repository rather than to any one module.
@@ -20,14 +20,33 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/**
+ * Source with comments removed, so a guard can match code rather than prose.
+ * The `[^:]` guard on the line-comment pattern keeps `https://` intact.
+ */
+function withoutComments(source: string): string {
+  return source.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
 describe('the database driver', () => {
   it('is never asked for a transaction', () => {
     // neon-http has no interactive transactions, which is why this codebase is
     // built on compensating writes and compare-and-set. PGlite *does* support
     // them, so the test suite would happily run code that cannot work in
     // production — this is the guard that keeps that gap visible.
+    //
+    // Matches any *call* to something named `transaction`, not just
+    // `.transaction(` — destructuring (`const { transaction } = db`) reaches
+    // the same method while sliding past a dot-anchored pattern, and a guard
+    // that only catches the obvious spelling is the one nobody notices has
+    // stopped working.
+    //
+    // Comments are stripped first. Several modules explain at length why they
+    // use a compensating write *instead of* a transaction, and a guard that
+    // fired on the prose describing its own rationale would be deleted within
+    // the week.
     const offenders = sourceFiles('src')
-      .filter((file) => /\.transaction\(/.test(readFileSync(file, 'utf8')))
+      .filter((file) => /\btransaction\s*\(/.test(withoutComments(readFileSync(file, 'utf8'))))
       .map((file) => file.replaceAll('\\', '/'));
 
     expect(offenders).toEqual([]);
@@ -36,8 +55,6 @@ describe('the database driver', () => {
 
 describe('secrets never reach a payload', () => {
   beforeEach(resetDb);
-
-  const page = { page: 1, perPage: DEFAULT_PER_PAGE, offset: 0 };
 
   it('keeps the unsubscribe token and the offer token out of every admin list and export', async () => {
     // Both are live credentials: the unsubscribe token is the entire
@@ -54,9 +71,9 @@ describe('secrets never reach a payload', () => {
     });
 
     const payloads = JSON.stringify([
-      await listCustomers(rest.id, page),
+      await listCustomers(rest.id, FIRST_PAGE),
       await customerCsvRows(rest.id),
-      await listOffers(rest.id, page, 'all'),
+      await listOffers(rest.id, FIRST_PAGE, 'all'),
       await offerCsvRows(rest.id)
     ]);
 

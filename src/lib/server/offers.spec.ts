@@ -7,7 +7,8 @@ import {
   makeOffer,
   makeRestaurant,
   makeRun,
-  makeWelcome
+  makeWelcome,
+  makeWelcomedGuest
 } from '../../tests/support/seed';
 import { campaign, message, offerTemplate } from './db/schema';
 import {
@@ -23,31 +24,39 @@ import {
 } from './offers';
 
 async function scene() {
-  const rest = await makeRestaurant();
-  const { campaign: welcome } = await makeWelcome(rest.id);
-  const cust = await makeCustomer(rest.id);
+  const base = await makeWelcomedGuest();
   const off = await makeOffer({
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id
+    restaurantId: base.rest.id,
+    customerId: base.cust.id,
+    campaignId: base.welcome.id
   });
-  return { rest, welcome, cust, off };
+  return { ...base, off };
+}
+
+/**
+ * The claim for that scene's offer. Every field is derived from the scene, so
+ * spelling all seven out at each call site said nothing a reader needed — the
+ * override is where the interesting part lives.
+ */
+function claimFor(s: Awaited<ReturnType<typeof scene>>, over: Partial<MessageClaim> = {}) {
+  return {
+    channel: 'email',
+    kind: 'reminder',
+    recipient: s.cust.email,
+    restaurantId: s.rest.id,
+    customerId: s.cust.id,
+    campaignId: s.welcome.id,
+    offerId: s.off.id,
+    ...over
+  } satisfies MessageClaim;
 }
 
 describe('claimMessage', () => {
   beforeEach(resetDb);
 
   it('grants the right to send exactly once', async () => {
-    const { rest, welcome, cust, off } = await scene();
-    const claim: MessageClaim = {
-      channel: 'email',
-      kind: 'reminder',
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id
-    };
+    const s = await scene();
+    const claim = claimFor(s);
 
     const first = await claimMessage(claim);
     expect(first).toBeTypeOf('string');
@@ -57,16 +66,8 @@ describe('claimMessage', () => {
   });
 
   it('writes the row as pending, before anything is sent', async () => {
-    const { rest, welcome, cust, off } = await scene();
-    const id = await claimMessage({
-      channel: 'email',
-      kind: 'reminder',
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id
-    });
+    const s = await scene();
+    const id = await claimMessage(claimFor(s));
 
     const db = await testDb();
     const [row] = await db.select().from(message).where(eq(message.id, id!));
@@ -79,16 +80,8 @@ describe('claimMessage', () => {
     // Deliberate: a stage that failed on its merits must not be retried
     // automatically on the next pass, or a bad address is mailed hourly
     // forever. Retrying it is an admin decision.
-    const { rest, welcome, cust, off } = await scene();
-    const claim: MessageClaim = {
-      channel: 'email',
-      kind: 'reminder',
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id
-    };
+    const s = await scene();
+    const claim = claimFor(s);
     const id = await claimMessage(claim);
     await settleMessage(id!, { status: 'failed', error: 'bounced' });
 
@@ -96,19 +89,10 @@ describe('claimMessage', () => {
   });
 
   it('treats each stage and channel as its own claim', async () => {
-    const { rest, welcome, cust, off } = await scene();
-    const base = {
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id
-    };
-    expect(await claimMessage({ ...base, channel: 'email', kind: 'reminder' })).toBeTypeOf('string');
-    expect(await claimMessage({ ...base, channel: 'email', kind: 'review-request' })).toBeTypeOf(
-      'string'
-    );
-    expect(await claimMessage({ ...base, channel: 'sms', kind: 'reminder' })).toBeTypeOf('string');
+    const s = await scene();
+    expect(await claimMessage(claimFor(s))).toBeTypeOf('string');
+    expect(await claimMessage(claimFor(s, { kind: 'review-request' }))).toBeTypeOf('string');
+    expect(await claimMessage(claimFor(s, { channel: 'sms' }))).toBeTypeOf('string');
   });
 });
 
@@ -163,16 +147,8 @@ describe('settleMessage', () => {
   beforeEach(resetDb);
 
   it('records a send with its provider handle', async () => {
-    const { rest, welcome, cust, off } = await scene();
-    const id = await claimMessage({
-      channel: 'email',
-      kind: 'reminder',
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id
-    });
+    const s = await scene();
+    const id = await claimMessage(claimFor(s));
     await settleMessage(id!, { status: 'sent', providerId: 're_123' });
 
     const db = await testDb();
@@ -184,16 +160,8 @@ describe('settleMessage', () => {
   });
 
   it('leaves no sentAt on an outcome that never went out', async () => {
-    const { rest, welcome, cust, off } = await scene();
-    const id = await claimMessage({
-      channel: 'email',
-      kind: 'reminder',
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id
-    });
+    const s = await scene();
+    const id = await claimMessage(claimFor(s));
     await settleMessage(id!, { status: 'skipped', error: 'offer state changed before send' });
 
     const db = await testDb();
@@ -204,16 +172,8 @@ describe('settleMessage', () => {
   });
 
   it('leaves attempts alone, since bumping it belongs to the retry path', async () => {
-    const { rest, welcome, cust, off } = await scene();
-    const id = await claimMessage({
-      channel: 'email',
-      kind: 'reminder',
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id
-    });
+    const s = await scene();
+    const id = await claimMessage(claimFor(s));
     await settleMessage(id!, { status: 'failed', error: 'nope' });
 
     const db = await testDb();
@@ -232,15 +192,12 @@ describe('recordMessage', () => {
   beforeEach(resetDb);
 
   it('writes an outcome directly, without a claim', async () => {
-    const { rest, welcome, cust, off } = await scene();
+    const s = await scene();
+    // `kind` widens here: a claim only ever covers a scheduled stage, but the
+    // welcome send is recorded directly and is always 'initial'.
     await recordMessage({
-      channel: 'email',
+      ...claimFor(s),
       kind: 'initial',
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id,
       status: 'sent',
       providerId: 're_abc'
     });
@@ -270,16 +227,8 @@ describe('releaseClaim', () => {
   beforeEach(resetDb);
 
   it('removes the row so the recipient is owed their mail again', async () => {
-    const { rest, welcome, cust, off } = await scene();
-    const id = await claimMessage({
-      channel: 'email',
-      kind: 'reminder',
-      recipient: cust.email,
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id,
-      offerId: off.id
-    });
+    const s = await scene();
+    const id = await claimMessage(claimFor(s));
     await releaseClaim(id!);
 
     const db = await testDb();
@@ -287,15 +236,7 @@ describe('releaseClaim', () => {
     // ...and the stage can be claimed afresh, which settling `failed` would
     // have prevented forever.
     expect(
-      await claimMessage({
-        channel: 'email',
-        kind: 'reminder',
-        recipient: cust.email,
-        restaurantId: rest.id,
-        customerId: cust.id,
-        campaignId: welcome.id,
-        offerId: off.id
-      })
+      await claimMessage(claimFor(s))
     ).toBeTypeOf('string');
   });
 

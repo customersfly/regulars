@@ -1,4 +1,4 @@
-import { asc, eq, like } from 'drizzle-orm';
+import { asc, eq, like, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
@@ -10,11 +10,11 @@ import {
   makeOffer,
   makeRestaurant,
   makeRun,
-  makeWelcome
+  makeWelcome,
+  FIRST_PAGE
 } from '../../tests/support/seed';
 import { message, rateLimit } from './db/schema';
 import { listFailedSends, retryMessage, type RetryFailure } from './retries';
-import { DEFAULT_PER_PAGE } from './paging';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -24,7 +24,6 @@ vi.mock('$lib/server/sms/twilio', async () =>
 );
 
 const ORIGIN = 'https://test.local';
-const page = { page: 1, perPage: DEFAULT_PER_PAGE, offset: 0 };
 
 /** A restaurant with a welcome campaign, one guest, a live offer, and a failed send. */
 async function failedWelcome(over: Parameters<typeof makeMessage>[1] = {}) {
@@ -50,7 +49,7 @@ async function failedWelcome(over: Parameters<typeof makeMessage>[1] = {}) {
 }
 
 async function reasonFor(restaurantId: string, messageId: string): Promise<RetryFailure | null> {
-  const listed = await listFailedSends(restaurantId, page);
+  const listed = await listFailedSends(restaurantId, FIRST_PAGE);
   return listed.rows.find((r) => r.id === messageId)?.blockedReason ?? null;
 }
 
@@ -68,7 +67,7 @@ describe('listFailedSends', () => {
 
   it('lists what failed and offers a retry when nothing blocks it', async () => {
     const { rest, row } = await failedWelcome();
-    const listed = await listFailedSends(rest.id, page);
+    const listed = await listFailedSends(rest.id, FIRST_PAGE);
 
     expect(listed.total).toBe(1);
     expect(listed.rows[0]).toMatchObject({ id: row.id, blockedReason: null, attempts: 1 });
@@ -78,43 +77,41 @@ describe('listFailedSends', () => {
     // `skipped` means the system decided not to send — the guest redeemed
     // before their reminder went out. Retrying would undo that decision.
     const { rest } = await failedWelcome({ status: 'skipped' });
-    expect((await listFailedSends(rest.id, page)).total).toBe(0);
+    expect((await listFailedSends(rest.id, FIRST_PAGE)).total).toBe(0);
   });
 
   it('does not leak another restaurant’s failures', async () => {
     const { rest } = await failedWelcome();
     const other = await makeRestaurant();
-    expect((await listFailedSends(other.id, page)).total).toBe(0);
+    expect((await listFailedSends(other.id, FIRST_PAGE)).total).toBe(0);
   });
 
   it.each([
     ['paused', async () => {
       const s = await failedWelcome();
       const db = await testDb();
-      await db.execute(
-        `update "restaurant" set paused_at = now() where id = '${s.rest.id}'` as never
-      );
+      await db.execute(sql`update "restaurant" set paused_at = now() where id = ${s.rest.id}`);
       return s;
     }],
     ['opted-out', async () => {
       const s = await failedWelcome();
       const db = await testDb();
       await db.execute(
-        `update "customer" set email_opted_out_at = now() where id = '${s.cust.id}'` as never
+        sql`update "customer" set email_opted_out_at = now() where id = ${s.cust.id}`
       );
       return s;
     }],
     ['offer-redeemed', async () => {
       const s = await failedWelcome();
       const db = await testDb();
-      await db.execute(`update "offer" set redeemed_at = now() where id = '${s.off.id}'` as never);
+      await db.execute(sql`update "offer" set redeemed_at = now() where id = ${s.off.id}`);
       return s;
     }],
     ['offer-expired', async () => {
       const s = await failedWelcome();
       const db = await testDb();
       await db.execute(
-        `update "offer" set expires_at = now() - interval '1 day' where id = '${s.off.id}'` as never
+        sql`update "offer" set expires_at = now() - interval '1 day' where id = ${s.off.id}`
       );
       return s;
     }]
