@@ -1182,3 +1182,81 @@ A route growing real logic, rather than resolving an id and delegating, is the s
 directly. And if the interleavings that PGlite cannot produce ever stop being reachable by reasoning
 — a third concurrent writer, say — that is the point to add a small Neon-backed suite for those
 cases specifically, rather than moving the whole thing.
+
+## 14. A job proves it is alive by writing a row
+
+The scheduled sequence and the broadcast drain each record a heartbeat in `job_run` on every
+successful run. Staleness there is what raises the alarm — not an error, not a failed request.
+
+### What forces this
+
+Every other failure in this system is recorded *by a run that happened*: a send that fails writes a
+`failed` message row the admin can see and retry. A run that never happens writes nothing at all,
+so the guests of every restaurant simply stop hearing from them, silently and indefinitely.
+
+The cron Worker cannot report this on its own behalf. `post()` in `workers/cron/src/index.ts`
+catches every error into `console.error`, and the handler is `ctx.waitUntil(post(...))` — so the
+scheduled invocation always succeeds. Cloudflare's own cron metrics would read 100% healthy while
+every POST came back 401 from a `CRON_SECRET` that had drifted between the two Workers. Alerting on
+a failure rate cannot see this; only the absence of a success can.
+
+**An external uptime pinger was the obvious alternative and does not fit.** Both endpoints are POST
+and bearer-authenticated, so a pinger cannot exercise them without being handed the secret — and a
+green ping would only prove the app answers, not that the sequence *ran*. The thing worth watching
+is the schedule, and the schedule is exactly what a pinger cannot stand in for.
+
+**Each job checks the other, rather than a third watchdog.** A job cannot notice its own silence:
+whatever would run the check is precisely what has stopped. The admin dashboard is the third
+trigger and the only one that fires when both schedules are down together.
+
+The topology is deliberately asymmetric. The per-minute drain notices a dead sequence within a
+minute of the threshold; the hourly sequence takes up to an hour to notice a dead drain. That is the
+right way round — the cheap frequent job watches the expensive rare one — but it means the drain's
+fifteen-minute threshold governs what the *dashboard* shows, not how fast mail arrives. Tuning it
+down will not make alerts faster.
+
+**Alerts are claimed before they are sent**, like everything else here that mails: one `UPDATE`
+both tests staleness and takes the right to alert, so the dashboard loading while the drain ticks
+produces one mail rather than two. A failed send deliberately keeps the claim — the cooldown then
+doubles as the retry interval, where releasing it would turn a Resend outage into a mail attempt
+every minute from the drain.
+
+**The recovery edge is carried by a written column, not a CTE.** `recordJobSuccess` needs to report
+the *previous* alerting state from a single statement, and the obvious spelling — `WITH prev AS
+(SELECT ...)` — is wrong: under READ COMMITTED the CTE holds the statement's snapshot while
+`ON CONFLICT DO UPDATE` blocks on the row lock and then re-reads the latest committed version, so
+two concurrent successes would both see the alert still open and both would mail. The `CASE WHEN
+job_run.alerted_at IS NOT NULL` form is evaluated against the same re-read row version as the
+update itself, so it cannot disagree with it. PGlite is single-connection, so no test in this
+repository could have caught the CTE version regressing.
+
+### What it costs
+
+**A job that has never run never alerts.** On a freshly migrated database there is no row until the
+first success, and nothing distinguishes "never deployed" from "deployed a minute ago" — so the
+alarm only ever fires against a job that has succeeded at least once. The dashboard shows the
+absence as its own neutral state. The alternative alerts on every fresh deploy.
+
+**Alerts are gated on the production origin.** Previews deploy the app alone, against their own
+database and with no cron pointed at them, so their `job_run` is empty or stale by construction and
+every pull request would otherwise mail an outage.
+
+**Three residual gaps, accepted rather than closed.** Both schedules dead *and* nobody opening the
+dashboard means no alert — the cross-checks need one job still running. Every trigger lives in the
+app, so this detects a dead scheduler, not a dead app. And because both cron endpoints refuse to
+run at all when email is unconfigured, that particular failure silences the alarm about itself and
+degrades to a line in the cron Worker's log.
+
+**Four tuning numbers**, in `JOBS` in `src/lib/server/job-health.ts`. The sequence is stale after
+150 minutes — two missed ticks plus slack, since Cloudflare promises cron triggers eventually
+rather than punctually and both sequence windows are a day wide. The drain is stale after 15
+minutes, far above its ~14-second batch, because it records a heartbeat on every tick whether or not
+there was work. Cooldowns of 6 and 3 hours yield four and eight mails across a day-long outage.
+
+### What would change the answer
+
+A third scheduled job, or a schedule whose lateness actually costs a guest something, is the point
+to reconsider the thresholds. Closing the residual gaps needs a monitor that runs outside this
+system entirely — a hosted heartbeat service the cron Worker pings, or a scheduled GitHub Actions
+workflow checking a staleness endpoint. Either becomes worth its dependency once a paying restaurant
+depends on the hourly sequence.

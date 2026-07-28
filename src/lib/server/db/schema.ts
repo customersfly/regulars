@@ -579,4 +579,34 @@ export const rateLimit = pgTable('rate_limit', {
   count: integer('count').notNull()
 });
 
+/**
+ * One row per scheduled job, proving it is still alive.
+ *
+ * A run that fails leaves evidence — a `failed` message row the admin can see.
+ * A run that never happens leaves none, which is the whole reason this table
+ * exists: staleness here is the only signal that the cron Worker stopped.
+ *
+ * **A missing row means "never ran", and never alerts.** On a freshly migrated
+ * database there is no row until the first success, and nothing distinguishes
+ * "never deployed" from "deployed a minute ago" — so the alert is only ever
+ * raised against a job that has succeeded at least once. The admin dashboard
+ * shows the absence as its own neutral state rather than as an outage.
+ */
+export const jobRun = pgTable('job_run', {
+  // 'sequence' | 'broadcast-drain' — see JOBS in src/lib/server/job-health.ts.
+  job: text('job').primaryKey(),
+  lastSuccessAt: ts('last_success_at').notNull(),
+  // Non-null while an outage alert is open; the value is when the last one
+  // went out, which is what the re-alert cooldown is measured against. No
+  // separate "alerting since" column: lastSuccessAt is frozen for the length
+  // of an outage, so it already is the start.
+  alertedAt: ts('alerted_at'),
+  // Written only on the down-to-up edge, carrying the pre-outage lastSuccessAt
+  // so the recovery mail can say how long the job was gone. It exists because
+  // one statement has to report the *previous* alerting state, and the obvious
+  // way to do that — a CTE snapshot — is wrong under concurrency (see
+  // recordJobSuccess).
+  recoveredFrom: ts('recovered_from')
+});
+
 export * from './auth.schema';
