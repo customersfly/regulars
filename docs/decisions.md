@@ -903,6 +903,37 @@ Worth knowing about the plan, separately from the rate limit: Resend's free tier
 a day**, which no amount of pacing works around — broadcasts need a paid plan to function at all,
 and the paid plans are what remove the daily cap rather than what raise the per-second rate.
 
+### Stopping is asked repeatedly, not once per batch
+
+The batch is chosen at the top of a tick, but pausing a restaurant and cancelling a broadcast are
+both things somebody does *while* mail is moving, and both expect to take effect now. An early
+version re-read only `restaurant.pausedAt`, once, before the loop — so cancelling a send did nothing
+until the batch ran out, and the confirmation dialog's promise that "nobody else will be emailed"
+was false for up to a hundred more guests.
+
+`stillSending()` now answers pause and cancel together in one query — campaign still `sending`, run
+still `running`, restaurant not paused — because from the sender's point of view they are the same
+question. It runs before the loop and every `STOP_CHECK_EVERY` recipients, which bounds how many
+more people can be reached after a stop to that many, for one query per that many sends.
+
+Per-recipient checking would be exact, and costs a query per send — that is the whole subrequest
+budget spent on asking permission. Twenty is the compromise, and it is why the UI says stopping
+prevents further sends rather than promising an instant halt.
+
+### The compare-and-set comes before the rate limit, not after
+
+`startBroadcast` flips the campaign's status first and only then consumes the day's send allowance.
+The reverse order looks more natural — reject early, write nothing — and is wrong: two submits of
+the same broadcast (a double-click, two tabs) both read the same startable status, both spend a
+token, and only one wins the flip. The loser burns one of three daily sends on a broadcast that
+never started.
+
+Ordering it this way means a rate-limited start has already written the status, so it needs a
+compensating update back to `draft`. neon-http has no interactive transactions, so a compensating
+write is the tool available — the same shape `ensureWelcomeCampaign` uses for its orphaned template.
+Paying one extra write on the rare rejection is better than silently eating an allowance on the
+common double-click.
+
 ### A 429 refunds the claim
 
 `sendEmail` reports `rateLimited` separately from a generic failure, and the drain **deletes** the
@@ -923,7 +954,7 @@ complete at all, and puts the casualties in the admin's retry view instead of hi
 ### Why a second cron trigger rather than Queues
 
 The cron Worker already exists (§7) and the fan-out is naturally resumable from the ledger, so a
-`*/2 * * * *` trigger alongside the hourly one costs a `switch` on `controller.cron` and nothing
+a second trigger alongside the hourly one costs a `switch` on `controller.cron` and nothing
 else. Queues would add a binding, a consumer, and a dead-letter policy to get retry semantics the
 claim already provides. The idle cost is one indexed query a minute.
 

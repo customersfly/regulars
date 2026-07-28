@@ -4,6 +4,7 @@ import { campaign, campaignRun, customer, message, offer, offerTemplate, restaur
 import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
+import { isPaused } from './sending';
 import { consumeRateLimit } from './rate-limit';
 
 /**
@@ -76,7 +77,8 @@ export type StartFailure =
   | 'no-recipients'
   | 'not-startable'
   | 'paused'
-  | 'demo';
+  | 'demo'
+  | 'past-schedule';
 
 export type StartResult = { ok: true; scheduled: boolean } | { ok: false; reason: StartFailure };
 
@@ -410,24 +412,35 @@ export async function deleteBroadcast(restaurantId: string, campaignId: string):
  * ticks starting the same broadcast twice.
  */
 export async function ensureRun(campaignId: string, plannedRecipients: number): Promise<string> {
-  const [created] = await db
-    .insert(campaignRun)
-    .values({ campaignId, status: 'running', plannedRecipients })
-    .onConflictDoNothing({ target: [campaignRun.campaignId], where: sql`status = 'running'` })
-    .returning({ id: campaignRun.id });
-  if (created) return created.id;
+  // Two passes, because losing the insert race does not guarantee a live run is
+  // still there to find: the winner's run can finish between our failed insert
+  // and our lookup — an audience of one completes almost instantly — and a
+  // single-pass version would then dereference nothing. On the second pass the
+  // slot is free again and the insert simply wins.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const [created] = await db
+      .insert(campaignRun)
+      .values({ campaignId, status: 'running', plannedRecipients })
+      .onConflictDoNothing({ target: [campaignRun.campaignId], where: sql`status = 'running'` })
+      .returning({ id: campaignRun.id });
+    if (created) return created.id;
 
-  const [live] = await db
-    .select({ id: campaignRun.id })
-    .from(campaignRun)
-    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')))
-    .limit(1);
-  return live.id;
+    const [live] = await db
+      .select({ id: campaignRun.id })
+      .from(campaignRun)
+      .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')))
+      .limit(1);
+    if (live) return live.id;
+  }
+  // Both passes lost the insert and found nothing: something is churning runs
+  // for this campaign faster than we can observe, which is worth a real error
+  // rather than a confusing property access on undefined.
+  throw new Error(`ensureRun: no live run for campaign ${campaignId} after two attempts`);
 }
 
 /**
  * Starts a broadcast, now or at a time. Does **not** send: it flips the state
- * and lets the every-two-minutes drain pick it up.
+ * and lets the drain pick it up on its next minute.
  *
  * Draining inline would put a paced, minutes-long loop inside somebody's form
  * POST — burning that request's subrequest budget, risking a browser timeout,
@@ -454,45 +467,64 @@ export async function startBroadcast(args: {
     .from(restaurant)
     .where(eq(restaurant.id, restaurantId))
     .limit(1);
-  if (!rest || rest.pausedAt !== null) return { ok: false, reason: 'paused' };
+  if (!rest || isPaused(rest)) return { ok: false, reason: 'paused' };
   // Refused here as well as filtered in the drain, so the UI says why rather
   // than accepting a send that would then quietly never go out.
   if (rest.isDemo) return { ok: false, reason: 'demo' };
 
-  const recipients = await countRecipients(restaurantId, { isOfferDrop: Boolean(existing.templateId) });
+  // Checked here rather than only in the form parser, because this is the
+  // function that decides what a schedule means. A past time would otherwise be
+  // promoted to `sending` by the very next tick, turning "Schedule" into "Send
+  // now" without saying so.
+  if (scheduledFor && scheduledFor <= new Date()) return { ok: false, reason: 'past-schedule' };
+
+  const recipients = await countRecipients(restaurantId, {
+    isOfferDrop: Boolean(existing.templateId)
+  });
   if (recipients === 0) return { ok: false, reason: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
 
-  // Consumed before any write, because a rejected start must leave no trace.
+  // Compare-and-set *first*, so only one of two concurrent submits proceeds.
+  // The rate limit is consumed after, and only by the winner: consuming it
+  // before this would let a double-click spend two of the day's three sends on
+  // one broadcast, one of which never started.
+  const target = scheduledFor
+    ? { status: 'scheduled' as const, scheduledFor }
+    : { status: 'sending' as const, scheduledFor: null };
+
+  const started = await db
+    .update(campaign)
+    .set(target)
+    .where(
+      and(
+        eq(campaign.id, campaignId),
+        eq(campaign.restaurantId, restaurantId),
+        // Only from a state that can still be started. Re-read as part of the
+        // update rather than trusting the `existing` snapshot above, which is
+        // several queries old by now.
+        inArray(campaign.status, EDITABLE)
+      )
+    )
+    .returning({ id: campaign.id, previous: campaign.status });
+  if (started.length === 0) return { ok: false, reason: 'not-startable' };
+
   const withinLimit = await consumeRateLimit(
     `broadcast:${restaurantId}:send`,
     SENDS_PER_DAY,
     86_400
   );
-  if (!withinLimit) return { ok: false, reason: 'rate-limited' };
-
-  if (scheduledFor) {
+  if (!withinLimit) {
+    // Compensating write — neon-http has no interactive transactions, so the
+    // CAS above cannot be rolled back for free. Back to draft, which is where a
+    // never-started broadcast belongs.
     await db
       .update(campaign)
-      .set({ status: 'scheduled', scheduledFor })
+      .set({ status: 'draft', scheduledFor: null })
       .where(and(eq(campaign.id, campaignId), eq(campaign.restaurantId, restaurantId)));
-    return { ok: true, scheduled: true };
+    return { ok: false, reason: 'rate-limited' };
   }
 
-  // Compare-and-set: only a campaign still in an editable state may start, so
-  // two submits cannot both open a run.
-  const started = await db
-    .update(campaign)
-    .set({ status: 'sending', scheduledFor: null })
-    .where(
-      and(
-        eq(campaign.id, campaignId),
-        eq(campaign.restaurantId, restaurantId),
-        ne(campaign.status, 'sending')
-      )
-    )
-    .returning({ id: campaign.id });
-  if (started.length === 0) return { ok: false, reason: 'not-startable' };
+  if (scheduledFor) return { ok: true, scheduled: true };
 
   await ensureRun(campaignId, recipients);
   return { ok: true, scheduled: false };
