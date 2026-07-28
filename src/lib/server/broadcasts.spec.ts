@@ -17,6 +17,7 @@ import {
   cancelBroadcast,
   countRecipients,
   deleteBroadcast,
+  deleteTemplate,
   ensureRun,
   promoteScheduled,
   saveBroadcast,
@@ -145,6 +146,34 @@ describe('deleteBroadcast', () => {
     const theirs = await makeRestaurant();
     const draft = await makeBroadcast(theirs.id);
     expect(await deleteBroadcast(mine.id, draft.id)).toBe(false);
+  });
+});
+
+describe('the offer library', () => {
+  beforeEach(resetDb);
+
+  it('deletes a template no broadcast has used', async () => {
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    expect(await deleteTemplate(rest.id, template.id)).toBe(true);
+  });
+
+  it('refuses to delete a template a broadcast is built on', async () => {
+    // The RESTRICT foreign key is what actually enforces this; the function's
+    // job is to turn the violation into a calm `false` for the UI.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    await makeBroadcast(rest.id, { templateId: template.id });
+
+    expect(await deleteTemplate(rest.id, template.id)).toBe(false);
+  });
+
+  it('refuses another restaurant’s template', async () => {
+    const mine = await makeRestaurant();
+    const theirs = await makeRestaurant();
+    const template = await makeTemplate(theirs.id);
+
+    expect(await deleteTemplate(mine.id, template.id)).toBe(false);
   });
 });
 

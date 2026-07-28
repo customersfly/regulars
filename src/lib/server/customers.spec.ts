@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { resetDb } from '../../tests/support/db';
+import {
+  daysFromNow,
+  makeCustomer,
+  makeOffer,
+  makeRestaurant,
+  makeWelcome
+} from '../../tests/support/seed';
+import { customerCsvRows, listCustomers } from './customers';
+import { DEFAULT_PER_PAGE } from './paging';
+
+/**
+ * The admin guest list. The secret-leak half of this surface is covered by
+ * src/tests/meta.spec.ts; these are the numbers an admin reads.
+ */
+const page = (n = 1, perPage = DEFAULT_PER_PAGE) => ({
+  page: n,
+  perPage,
+  offset: (n - 1) * perPage
+});
+
+describe('listCustomers', () => {
+  beforeEach(resetDb);
+
+  it('sums each guest’s offer history correctly', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const regular = await makeCustomer(rest.id);
+    const newcomer = await makeCustomer(rest.id);
+    // The regular used one offer with a recorded check, holds another.
+    await makeOffer(
+      { restaurantId: rest.id, customerId: regular.id, campaignId: welcome.id },
+      { redeemedAt: new Date(), checkAmountCents: 4200 }
+    );
+    await makeOffer({ restaurantId: rest.id, customerId: regular.id, campaignId: welcome.id });
+
+    const { rows } = await listCustomers(rest.id, page());
+    const byId = new Map(rows.map((r) => [r.id, r]));
+
+    expect(byId.get(regular.id)).toMatchObject({
+      offersIssued: 2,
+      offersRedeemed: 1,
+      recordedCents: 4200
+    });
+    // A guest with no offers reads as zeros, not as a missing row.
+    expect(byId.get(newcomer.id)).toMatchObject({
+      offersIssued: 0,
+      offersRedeemed: 0,
+      recordedCents: 0
+    });
+  });
+
+  it('pages newest signup first, with an honest total on every page', async () => {
+    const rest = await makeRestaurant();
+    const oldest = await makeCustomer(rest.id, { createdAt: daysFromNow(-3) });
+    await makeCustomer(rest.id, { createdAt: daysFromNow(-2) });
+    const newest = await makeCustomer(rest.id, { createdAt: daysFromNow(-1) });
+
+    const first = await listCustomers(rest.id, page(1, 2));
+    expect(first.total).toBe(3);
+    expect(first.pageCount).toBe(2);
+    expect(first.rows[0].id).toBe(newest.id);
+
+    const last = await listCustomers(rest.id, page(2, 2));
+    expect(last.rows).toEqual([expect.objectContaining({ id: oldest.id })]);
+
+    // Past the end: an empty page that still knows the total, so the pager
+    // renders rather than teleporting the admin back to page one.
+    const past = await listCustomers(rest.id, page(9, 2));
+    expect(past.rows).toEqual([]);
+    expect(past.total).toBe(3);
+  });
+
+  it('keeps restaurants apart', async () => {
+    const mine = await makeRestaurant();
+    const theirs = await makeRestaurant();
+    await makeCustomer(mine.id);
+    await makeCustomer(theirs.id);
+
+    expect((await listCustomers(mine.id, page())).total).toBe(1);
+  });
+});
+
+describe('customerCsvRows', () => {
+  beforeEach(resetDb);
+
+  it('writes one row per guest under a header, with the birthday as month-day', async () => {
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 29 });
+
+    const [header, row] = await customerCsvRows(rest.id);
+    expect(header[0]).toBe('First name');
+    expect(row).toContain('02-29');
+  });
+});

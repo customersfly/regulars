@@ -27,3 +27,6 @@ vite.config.ts.timestamp-*
 
 # Miscellaneous
 .claude
+
+# Vitest coverage reports (npm run test:coverage)
+coverage/
