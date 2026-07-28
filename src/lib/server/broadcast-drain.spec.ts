@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { emailSpy, sentTo } from '../../tests/support/providers';
+import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import {
   daysFromNow,
   makeBroadcast,
@@ -46,7 +46,7 @@ async function sending(count: number, opts: { offerDrop?: boolean } = {}) {
 describe('runDueBroadcasts', () => {
   beforeEach(async () => {
     await resetDb();
-    vi.clearAllMocks();
+    await resetProviders();
   });
 
   it('mails everyone once, issues their offers, and finishes the run', async () => {
@@ -330,7 +330,7 @@ describe('runDueBroadcasts', () => {
 describe('the stale-claim sweep', () => {
   beforeEach(async () => {
     await resetDb();
-    vi.clearAllMocks();
+    await resetProviders();
   });
 
   /** Ages a claim past the sweep window; the sweep measures with SQL now(). */
