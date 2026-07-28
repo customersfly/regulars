@@ -260,8 +260,12 @@
                     email and text.
                   </Field.FieldLabel>
                   <Field.FieldDescription>
-                    Sent by {data.restaurant.name} via CustomersFly. Msg &amp; data rates may apply.
-                    Reply STOP to opt out, HELP for help. Unsubscribe anytime.
+                    Sent by {data.restaurant.name} via CustomersFly. Up to about 4 messages a month.
+                    Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.
+                    Unsubscribe anytime. See our
+                    <a class="underline underline-offset-2 hover:text-foreground" href="/privacy"
+                      >Privacy Policy</a
+                    >.
                   </Field.FieldDescription>
                   {#if consentError}
                     <Field.FieldError>
