@@ -1,17 +1,8 @@
 import { desc } from 'drizzle-orm';
+import { csvDate, csvResponse } from '$lib/server/csv';
 import { db } from '$lib/server/db';
 import { demoLead } from '$lib/server/db/schema';
 import type { RequestHandler } from './$types';
-
-/**
- * Quotes a value for CSV. Every field is quoted rather than only the ones that
- * need it — and a leading =, +, - or @ is prefixed with a quote, so a
- * spreadsheet treats a crafted name as text instead of a formula.
- */
-function csvCell(value: string): string {
-  const guarded = /^[=+\-@]/.test(value) ? `'${value}` : value;
-  return `"${guarded.replaceAll('"', '""')}"`;
-}
 
 export const GET: RequestHandler = async () => {
   const leads = await db
@@ -29,15 +20,10 @@ export const GET: RequestHandler = async () => {
     ...leads.map((lead) => [
       lead.name,
       lead.email,
-      lead.createdAt.toISOString(),
-      lead.notifiedAt?.toISOString() ?? ''
+      csvDate(lead.createdAt),
+      csvDate(lead.notifiedAt)
     ])
   ];
 
-  return new Response(rows.map((row) => row.map(csvCell).join(',')).join('\r\n'), {
-    headers: {
-      'content-type': 'text/csv; charset=utf-8',
-      'content-disposition': 'attachment; filename="customersfly-demo-leads.csv"'
-    }
-  });
+  return csvResponse('customersfly-demo-leads.csv', rows);
 };

@@ -92,6 +92,13 @@
       "when": 1785200516558,
       "tag": "0012_fixed_daimon_hellstrom",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1785232775530,
+      "tag": "0013_admin_operations",
+      "breakpoints": true
     }
   ]
 }

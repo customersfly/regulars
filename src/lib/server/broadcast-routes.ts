@@ -13,6 +13,7 @@ import {
   previewBroadcast,
   saveBroadcast,
   sendTestBroadcast,
+  SENDS_PER_DAY,
   startBroadcast,
   type StartFailure
 } from './broadcasts';
@@ -34,18 +35,6 @@ import { and, eq } from 'drizzle-orm';
  */
 
 type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string }>;
-
-/** The admin resolver — any restaurant, since the /admin guard already ran. */
-export async function restaurantFromParams(event: RequestEvent) {
-  const id = event.params.id ?? '';
-  const [row] = await db
-    .select({ id: restaurant.id, name: restaurant.name })
-    .from(restaurant)
-    .where(eq(restaurant.id, id))
-    .limit(1);
-  if (!row) error(404, 'That restaurant no longer exists.');
-  return row;
-}
 
 /**
  * The offer library, minus the welcome campaign's own template.
@@ -148,7 +137,9 @@ export async function editorPageData(restaurantId: string, campaignId: string, o
 }
 
 const START_MESSAGES: Record<StartFailure, string> = {
-  'rate-limited': "That's three broadcasts today already. You can send more tomorrow.",
+  // Interpolated rather than spelled out: the number and the copy drifted apart
+  // once already.
+  'rate-limited': `That's ${SENDS_PER_DAY} broadcasts today already. You can send more tomorrow.`,
   'too-many-recipients': 'This list is larger than a single broadcast can send to.',
   'no-recipients': 'There is nobody to send to yet — your VIP list is empty.',
   'not-startable': 'This broadcast has already been sent or cancelled.',

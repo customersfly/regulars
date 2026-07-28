@@ -193,6 +193,29 @@
 
     <Card.Root>
       <Card.Header>
+        <Card.Title>Records</Card.Title>
+        <Card.Description>
+          This restaurant's guests and the offers it has issued them.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content class="flex flex-col items-start gap-3">
+        <Button href="/admin/restaurants/{data.restaurant.id}/customers" variant="outline">
+          Customers
+        </Button>
+        <Button href="/admin/restaurants/{data.restaurant.id}/offers" variant="outline">
+          Offers and redemptions
+        </Button>
+        <Button href="/admin/restaurants/{data.restaurant.id}/sends" variant="outline">
+          Failed sends
+          {#if data.failedSends}
+            <Badge variant="destructive" class="rounded-full">{data.failedSends}</Badge>
+          {/if}
+        </Button>
+      </Card.Content>
+    </Card.Root>
+
+    <Card.Root>
+      <Card.Header>
         <Card.Title>Access</Card.Title>
       </Card.Header>
       <Card.Content class="flex flex-col gap-3 text-sm">

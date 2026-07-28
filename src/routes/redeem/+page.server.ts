@@ -7,6 +7,7 @@ import { DEMO_OFFER_COOKIE } from '$lib/server/demo';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { loginUrlFor } from '$lib/server/redirect';
 import { formatOfferDate } from '$lib/server/time';
+import { parseCheckAmountCents } from '$lib/server/validation';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 // The redeem page is login-free in demo mode, so throttle its writes per IP to
@@ -154,8 +155,8 @@ export const actions: Actions = {
     const code = normalizeCode(formData.get('code'));
     const amountRaw = (formData.get('amount')?.toString() ?? '').trim();
 
-    const amount = Number.parseFloat(amountRaw);
-    if (!Number.isFinite(amount) || amount <= 0 || amount >= 100_000) {
+    const cents = parseCheckAmountCents(amountRaw);
+    if (cents === null) {
       return fail(400, { redeemed: true as const, message: 'Please enter a valid amount.' });
     }
 
@@ -172,7 +173,7 @@ export const actions: Actions = {
     // honestly rather than falsely confirming this value was saved.
     const updated = await db
       .update(offer)
-      .set({ checkAmountCents: Math.round(amount * 100) })
+      .set({ checkAmountCents: cents })
       .where(and(eq(offer.id, row.offer.id), isNull(offer.checkAmountCents)))
       .returning({ id: offer.id });
     if (updated.length === 0) {
