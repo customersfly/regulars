@@ -5,7 +5,7 @@ import { sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { claimMessage, settleMessage } from './offers';
-import { canEmail, canRequestReview } from './sending';
+import { canEmail, canRequestReview, offerBlocksSend } from './sending';
 
 /**
  * The scheduled half of the message sequence (functional spec §4): a reminder
@@ -166,9 +166,9 @@ async function stillEligible(offerId: string, kind: 'reminder' | 'review-request
     .where(eq(offer.id, offerId))
     .limit(1);
   if (!fresh) return false;
-  return kind === 'reminder'
-    ? fresh.redeemedAt === null && fresh.expiresAt > new Date()
-    : fresh.redeemedAt !== null;
+  // The rule itself lives in sending.ts, because the admin retry path asks the
+  // same question of a row it already holds. Only the fresh re-read is local.
+  return offerBlocksSend(kind, fresh, new Date()) === null;
 }
 
 /**

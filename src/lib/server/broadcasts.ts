@@ -39,6 +39,29 @@ export const SENDS_PER_DAY = 10;
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
 
+/**
+ * Campaign statuses a *failed* send may still be re-sent from: an automation
+ * ('active'), a broadcast mid-flight, and one that finished. And run statuses,
+ * where null means the send never belonged to a run at all.
+ *
+ * Deliberately an allowlist. `stillSending` in broadcast-drain.ts asks the
+ * stricter positive question — is this campaign actively sending right now —
+ * so any status nobody thought about stops the drain automatically. A retry
+ * has to permit `sent`/`done` (retrying the forty that failed out of two
+ * thousand is the whole point of the worklist), so it cannot reuse that check;
+ * spelling the permitted set out instead of denying `cancelled` keeps the same
+ * fail-closed property, and a new terminal status blocks both paths without
+ * anyone remembering this file.
+ */
+export const RESENDABLE_CAMPAIGN: readonly string[] = ['active', 'sending', 'sent'];
+export const RESENDABLE_RUN: readonly string[] = ['running', 'done'];
+
+/** Whether this campaign/run has been stopped, so no further mail may go out. */
+export function broadcastStopped(campaignStatus: string, runStatus: string | null): boolean {
+  if (!RESENDABLE_CAMPAIGN.includes(campaignStatus)) return true;
+  return runStatus !== null && !RESENDABLE_RUN.includes(runStatus);
+}
+
 export interface BroadcastInput {
   name: string;
   subject: string;
