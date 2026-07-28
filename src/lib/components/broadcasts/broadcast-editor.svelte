@@ -43,6 +43,12 @@
 
   const num = new Intl.NumberFormat('en-US');
 
+  // Floor for the schedule picker. Convenience only — the server rejects a past
+  // time regardless, since nothing stops a crafted post.
+  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+
   let submitting = $state(false);
   let sendOpen = $state(false);
   let stopOpen = $state(false);
@@ -246,6 +252,7 @@
                 id="scheduledFor"
                 name="scheduledFor"
                 type="datetime-local"
+                min={nowLocal}
                 bind:value={values.scheduledFor}
                 form="start-form"
               />

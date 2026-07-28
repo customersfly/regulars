@@ -16,4 +16,4 @@ export const COMPANY_ADDRESS = 'CustomersFly — 123 Example St, Suite 100, City
  * a component cannot import from a module that pulls in the database. One
  * number, two readers; `BATCH` is defined from this.
  */
-export const BROADCAST_PER_MINUTE = 110;
+export const BROADCAST_PER_MINUTE = 100;

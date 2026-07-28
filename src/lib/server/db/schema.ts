@@ -201,7 +201,7 @@ export const campaign = pgTable(
     // Exactly one welcome campaign per restaurant. This is what makes "one live
     // welcome offer per customer" fall out of the offer index below.
     uniqueIndex('campaign_welcome_uq').on(table.restaurantId).where(sql`type = 'welcome'`),
-    // Serves two scans the every-two-minutes drain makes: promoting a schedule
+    // Serves two scans the drain makes every minute: promoting a schedule
     // whose time has come, and finding a broadcast left `sending` with no live
     // run. Not partial, so one index does both.
     index('campaign_due_idx').on(table.status, table.scheduledFor),
@@ -277,7 +277,7 @@ export const offer = pgTable(
      * the campaign — see that index for why that distinction decides whether a
      * yearly automation can ever work.
      */
-    runId: text('run_id').references(() => campaignRun.id, { onDelete: 'restrict' }),
+    runId: text('run_id'),
     // Globally unique: the redemption page looks up by bare code
     code: text('code').notNull().unique(),
     // Snapshot of the template's description at issue time
@@ -322,7 +322,23 @@ export const offer = pgTable(
      */
     uniqueIndex('offer_customer_active_uq')
       .on(table.customerId, sql`coalesce(${table.runId}, ${table.campaignId})`)
-      .where(sql`redeemed_at is null`)
+      .where(sql`redeemed_at is null`),
+    /**
+     * The same composite key `message` uses, and for the same reason: an offer
+     * can never cite a run belonging to a different campaign.
+     *
+     * It matters more here than it does there. The index above keys on
+     * `coalesce(run_id, campaign_id)`, so a mismatched pair would not merely be
+     * untidy — it would silently move a row into the wrong uniqueness bucket,
+     * and "one live offer per send" would stop meaning anything for it. MATCH
+     * SIMPLE leaves this inert while `run_id` is null, which is every welcome
+     * offer.
+     */
+    foreignKey({
+      columns: [table.runId, table.campaignId],
+      foreignColumns: [campaignRun.id, campaignRun.campaignId],
+      name: 'offer_run_campaign_fk'
+    }).onDelete('restrict')
   ]
 );
 

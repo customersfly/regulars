@@ -47,22 +47,32 @@ export async function restaurantFromParams(event: RequestEvent) {
   return row;
 }
 
-export async function listPageData(restaurantId: string) {
-  const [broadcasts, templates, recipients, welcomeTemplateId] = await Promise.all([
-    listBroadcasts(restaurantId),
+/**
+ * The offer library, minus the welcome campaign's own template.
+ *
+ * That one is deliberately hidden: editing it would silently rewrite the offer
+ * every new signup receives, and the RESTRICT foreign key means deleting it
+ * fails anyway. The library is for offers a broadcast can attach, not for the
+ * one the signup flow depends on.
+ */
+async function libraryTemplates(restaurantId: string) {
+  const [templates, welcomeTemplateId] = await Promise.all([
     listTemplates(restaurantId),
-    countRecipients(restaurantId),
     welcomeTemplate(restaurantId)
   ]);
-  return {
-    broadcasts,
-    // The welcome campaign's template is deliberately hidden: editing it would
-    // silently rewrite the offer every new signup receives, and the RESTRICT
-    // foreign key means deleting it fails anyway. The library is for offers a
-    // broadcast can attach, not for the one the signup flow depends on.
-    templates: templates.filter((t) => t.id !== welcomeTemplateId),
-    recipients
-  };
+  return templates.filter((t) => t.id !== welcomeTemplateId);
+}
+
+export async function listPageData(restaurantId: string) {
+  const [broadcasts, templates, recipients] = await Promise.all([
+    listBroadcasts(restaurantId),
+    libraryTemplates(restaurantId),
+    // The whole opted-in list, which is what "your VIP list" means on a page
+    // that is not about one particular broadcast. The editor counts differently
+    // — see editorPageData.
+    countRecipients(restaurantId)
+  ]);
+  return { broadcasts, templates, recipients };
 }
 
 async function welcomeTemplate(restaurantId: string): Promise<string | null> {
@@ -100,18 +110,39 @@ function emptyBroadcast(): BroadcastSummary {
   };
 }
 
+/**
+ * The composer.
+ *
+ * The recipient count here is measured **for this broadcast** rather than for
+ * the restaurant, because the number is about to appear in a confirmation
+ * dialog the sender presses a button under. An offer drop skips guests already
+ * holding a live offer, so counting the whole list would show a figure larger
+ * than what `startBroadcast` goes on to send — the owner confirms 500 and then
+ * watches the progress stop at 420, which reads as lost mail.
+ *
+ * Deliberately does not call `listPageData`: it needs the templates, not the
+ * history, and pulling the full broadcast list on every editor open would run
+ * the three-query batch and throw the result away.
+ */
 export async function editorPageData(restaurantId: string, campaignId: string, origin: string) {
   if (campaignId === NEW) {
-    const blank = emptyBroadcast();
-    const { templates, recipients } = await listPageData(restaurantId);
-    return { broadcast: blank, templates, recipients, previewHtml: '' };
+    const [templates, recipients] = await Promise.all([
+      libraryTemplates(restaurantId),
+      // A blank draft has no template yet, so it is an announcement until one
+      // is picked; the count re-measures on save.
+      countRecipients(restaurantId)
+    ]);
+    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '' };
   }
+
   const found = await getBroadcast(restaurantId, campaignId);
   // Scoped by restaurant inside getBroadcast, so somebody else's campaign id is
   // indistinguishable from one that never existed. That is the intent.
   if (!found) error(404, 'That broadcast no longer exists.');
-  const [{ templates, recipients }, previewHtml] = await Promise.all([
-    listPageData(restaurantId),
+
+  const [templates, recipients, previewHtml] = await Promise.all([
+    libraryTemplates(restaurantId),
+    countRecipients(restaurantId, { isOfferDrop: Boolean(found.templateId) }),
     previewBroadcast(restaurantId, found, origin)
   ]);
   return { broadcast: found, templates, recipients, previewHtml };
@@ -123,6 +154,7 @@ const START_MESSAGES: Record<StartFailure, string> = {
   'no-recipients': 'There is nobody to send to yet — your VIP list is empty.',
   'not-startable': 'This broadcast has already been sent or cancelled.',
   paused: 'This restaurant is paused, so no automated mail is going out.',
+  'past-schedule': 'Please choose a send time in the future.',
   demo: 'The demo restaurant never sends broadcasts — its signups are real people from the marketing site.'
 };
 

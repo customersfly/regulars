@@ -29,9 +29,11 @@ import { uniqueViolationConstraint } from './validation';
  * Recipients per run, per tick.
  *
  * Bounded by Cloudflare's ~1000 subrequests per invocation, not by time: at 4
- * calls per recipient, `3 + MAX_RUNS_PER_TICK x (5 + BATCH x 4)` has to stay
- * under it with room to spare. Raising this without cutting the per-recipient
- * call count is how a drain starts dying halfway through a batch.
+ * calls per recipient plus one stop-check per `STOP_CHECK_EVERY`,
+ * `3 + MAX_RUNS_PER_TICK x (5 + BATCH x 4 + BATCH / STOP_CHECK_EVERY)` has to
+ * stay under it with room to spare — 823 as it stands. Raising this without
+ * cutting the per-recipient call count is how a drain starts dying halfway
+ * through a batch.
  */
 export const BATCH = BROADCAST_PER_MINUTE;
 
@@ -85,6 +87,8 @@ export interface DrainSummary {
   errors: number;
   /** Resend declined on our limits; the batch stopped and will resume. */
   rateLimited: boolean;
+  /** Paused or cancelled mid-batch, so the rest of it was abandoned. */
+  stopped: boolean;
   finished: boolean;
 }
 
@@ -300,6 +304,43 @@ async function loadContext(campaignId: string) {
   return row;
 }
 
+/**
+ * How often the loop re-asks whether it should still be sending.
+ *
+ * The batch is selected once, but pausing a restaurant and cancelling a
+ * broadcast are both things somebody does *while* mail is moving and expects to
+ * take effect immediately. Re-reading per recipient would cost a query per
+ * send; this bounds how many more guests can be mailed after a stop to at most
+ * this many, for one extra query per this many sends.
+ */
+const STOP_CHECK_EVERY = 20;
+
+/**
+ * Whether this run may still send — one query answering pause *and* cancel
+ * together, because they are the same question from the sender's point of view.
+ *
+ * The campaign leaving `sending`, the run leaving `running`, or the restaurant
+ * being paused all mean stop. Checking only one of them is how "Stop sending"
+ * ends up mailing another hundred people.
+ */
+async function stillSending(campaignId: string, runId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ ok: campaign.id })
+    .from(campaign)
+    .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
+    .innerJoin(campaignRun, eq(campaignRun.id, runId))
+    .where(
+      and(
+        eq(campaign.id, campaignId),
+        eq(campaign.status, 'sending'),
+        eq(campaignRun.status, 'running'),
+        isNull(restaurant.pausedAt)
+      )
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 async function drainRun(
   work: { campaignId: string; restaurantId: string; runId: string; startedAt: Date },
   origin: string,
@@ -313,13 +354,15 @@ async function drainRun(
     failed: 0,
     errors: 0,
     rateLimited: false,
+    stopped: false,
     finished: false
   };
 
   const ctx = await loadContext(work.campaignId);
-  // Re-read rather than trusting the batch query: pausing a restaurant means
-  // stop mailing its guests now, not at the end of whatever is already moving.
-  if (!ctx || ctx.r.pausedAt !== null) return summary;
+  if (!ctx) return summary;
+  // Re-read rather than trusting the batch query, which was taken at the top of
+  // the tick: a pause or a cancel between then and now means stop.
+  if (!(await stillSending(work.campaignId, work.runId))) return summary;
 
   const isOfferDrop = Boolean(ctx.t);
   const rows = await dueRecipients(
@@ -338,9 +381,21 @@ async function drainRun(
   // safer. Measuring from the start holds the ceiling at 1000/GAP_MS per second
   // however fast or slow the provider happens to be.
   let nextSlot = Date.now();
+  let sinceStopCheck = 0;
 
   for (const row of rows) {
     if (Date.now() > deadline) break;
+
+    // Cheap enough at this interval to be worth it: without it, "Stop sending"
+    // and pausing a restaurant would only take effect at the end of a batch
+    // that can still have a hundred recipients left in it.
+    if (++sinceStopCheck > STOP_CHECK_EVERY) {
+      sinceStopCheck = 0;
+      if (!(await stillSending(work.campaignId, work.runId))) {
+        summary.stopped = true;
+        break;
+      }
+    }
 
     try {
       const issued = ctx.t
@@ -421,7 +476,7 @@ async function drainRun(
     }
   }
 
-  if (!summary.rateLimited) {
+  if (!summary.rateLimited && !summary.stopped) {
     summary.finished = await finishIfDrained(
       work.restaurantId,
       work.campaignId,
@@ -436,7 +491,7 @@ async function drainRun(
 /**
  * One tick: sweep abandoned claims, promote schedules whose time has come, then
  * drain the oldest runs. Never throws — a broadcast is not worth failing a
- * scheduled invocation over, and the next tick two minutes later retries.
+ * scheduled invocation over, and the next tick a minute later retries.
  */
 export async function runDueBroadcasts(
   origin: string,
