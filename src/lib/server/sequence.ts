@@ -265,7 +265,8 @@ export async function runSequence(
             expiresAt: r.offer.expiresAt,
             timeZone: r.restaurant.timezone,
             unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-            contactEmail: r.restaurant.contactEmail ?? undefined
+            contactEmail: r.restaurant.contactEmail ?? undefined,
+            postalAddress: r.restaurant.address ?? undefined
           }),
         reminders
       )
@@ -289,7 +290,8 @@ export async function runSequence(
             // canRequestReview already proved this is set.
             reviewUrl: r.restaurant.googleReviewUrl!,
             unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-            contactEmail: r.restaurant.contactEmail ?? undefined
+            contactEmail: r.restaurant.contactEmail ?? undefined,
+            postalAddress: r.restaurant.address ?? undefined
           }),
         reviewRequests
       )

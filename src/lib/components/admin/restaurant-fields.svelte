@@ -16,6 +16,7 @@
     contactEmail: string;
     googleReviewUrl: string;
     googlePlaceId: string;
+    address: string;
   }
 
   let {
@@ -68,6 +69,7 @@
     values.name = details.name;
     values.googlePlaceId = details.placeId;
     values.googleReviewUrl = details.reviewUrl;
+    if (details.address) values.address = details.address;
     if (details.timeZone) values.timezone = details.timeZone;
     if (!editingSlug && !slugTouched) values.slug = slugifyClient(details.name);
     if (!values.codePrefix) {
@@ -84,7 +86,7 @@
     <Field.FieldLabel for="place-search">Find on Google</Field.FieldLabel>
     <PlaceSearch onselect={applyPlace} />
     <Field.FieldDescription>
-      Fills in the name, review link and timezone. Everything stays editable below.
+      Fills in the name, address, review link and timezone. Everything stays editable below.
     </Field.FieldDescription>
   </Field.Field>
 {/if}
@@ -229,6 +231,15 @@
   <Field.FieldDescription>
     Where guest replies go. Our sending address doesn't receive mail, so without this a guest who
     replies reaches nobody.
+  </Field.FieldDescription>
+</Field.Field>
+
+<Field.Field>
+  <Field.FieldLabel for="address">Postal address</Field.FieldLabel>
+  <Input id="address" name="address" bind:value={values.address} />
+  <Field.FieldDescription>
+    Printed in the footer of every email to this restaurant's guests, which the law requires. Left
+    blank, the footer falls back to CustomersFly's own address.
   </Field.FieldDescription>
 </Field.Field>
 

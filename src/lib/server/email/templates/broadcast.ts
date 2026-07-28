@@ -24,6 +24,8 @@ export interface BroadcastEmailData {
   body: string;
   unsubscribeUrl: string;
   contactEmail?: string;
+  /** The restaurant's postal address for the compliance footer — see emailShell. */
+  postalAddress?: string;
   /** Absent for an announcement, which carries no offer. */
   offer?: BroadcastOffer;
 }
@@ -62,6 +64,7 @@ ${button(data.offer.url, 'View your offer')}`
   const html = emailShell({
     brandName: data.restaurantName,
     unsubscribeUrl: data.unsubscribeUrl,
+    address: data.postalAddress,
     // The subject is the writer's own words and already says what this is.
     preheader: data.subject,
     contentHtml: `
@@ -82,7 +85,7 @@ Valid until ${formatOfferDate(data.offer.expiresAt, data.offer.timeZone)}.`
 
   const text = `Hi ${data.firstName},
 
-${data.body.trim()}${offerText}${textFooter(data.restaurantName, data.unsubscribeUrl)}`;
+${data.body.trim()}${offerText}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
 
   return {
     subject: data.subject,
