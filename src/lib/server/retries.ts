@@ -1,6 +1,6 @@
 import { and, count, desc, eq, sql } from 'drizzle-orm';
 import { db } from './db';
-import { campaign, customer, message, offer, restaurant } from './db/schema';
+import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
 import { isEmailConfigured, sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
 import { reminderEmail } from './email/templates/reminder';
@@ -52,6 +52,7 @@ export type RetryFailure =
   | 'not-failed'
   | 'already-retrying'
   | 'already-delivered'
+  | 'cancelled'
   | 'paused'
   | 'opted-out'
   | 'not-configured'
@@ -131,6 +132,8 @@ export async function listFailedSends(
         smsOptedOutAt: customer.smsOptedOutAt,
         campaignName: campaign.name,
         campaignTemplateId: campaign.templateId,
+        campaignStatus: campaign.status,
+        runStatus: campaignRun.status,
         offerId: offer.id,
         offerCode: offer.code,
         offerExpiresAt: offer.expiresAt,
@@ -143,6 +146,8 @@ export async function listFailedSends(
       .innerJoin(campaign, eq(message.campaignId, campaign.id))
       .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
       .leftJoin(offer, eq(message.offerId, offer.id))
+      // Left, because runId is null for everything that is not a broadcast.
+      .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
       .where(where)
       .orderBy(desc(message.createdAt))
       .limit(req.perPage)
@@ -189,6 +194,8 @@ type Joined = {
   channel: string;
   kind: string;
   runId: string | null;
+  campaignStatus: string;
+  runStatus: string | null;
   emailOptedOutAt: Date | null;
   smsConsentAt: Date | null;
   smsOptedOutAt: Date | null;
@@ -210,6 +217,14 @@ type Joined = {
  * their own SQL, and neither of them runs here.
  */
 function blockingReason(row: Joined, now: Date): RetryFailure | null {
+  // Somebody stopped this broadcast, and the dialog they clicked through
+  // promised nobody else would be emailed. The drain honours that in
+  // `stillSending`; a Retry button that didn't would be the same hole through a
+  // different door. A broadcast that merely *finished* is a different matter —
+  // retrying the forty that failed out of two thousand is what this page is
+  // for — so only `cancelled` blocks, never `sent` or `done`.
+  if (row.campaignStatus === 'cancelled' || row.runStatus === 'cancelled') return 'cancelled';
+
   const rest = { pausedAt: row.pausedAt };
   if (isPaused(rest)) return 'paused';
 
@@ -282,6 +297,8 @@ export async function retryMessage(
       campaignSubject: campaign.subject,
       campaignBody: campaign.body,
       campaignTemplateId: campaign.templateId,
+      campaignStatus: campaign.status,
+      runStatus: campaignRun.status,
       offerDescription: offer.description,
       offerCode: offer.code,
       offerToken: offer.token,
@@ -298,6 +315,8 @@ export async function retryMessage(
     .innerJoin(campaign, eq(message.campaignId, campaign.id))
     .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
     .leftJoin(offer, eq(message.offerId, offer.id))
+    // Left, because runId is null for everything that is not a broadcast.
+    .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
     // Scoped in the query itself, so a message id posted from another
     // restaurant's page matches nothing rather than being looked up and then
     // checked.

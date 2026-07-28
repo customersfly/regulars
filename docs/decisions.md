@@ -1047,6 +1047,12 @@ already `sent` closes it.
 state to restore — the neat consequence of never having moved it. The drain needs `releaseClaim` for
 the same case only because its row is `pending`.
 
+**A cancelled broadcast stays cancelled.** `stillSending` stops the drain when a campaign or its run
+is `cancelled`, and the dialog somebody clicked through to get there promised nobody else would be
+emailed. A Retry button that ignored that would be the same hole through a different door — §11's
+review found the first one. Only `cancelled` blocks: a broadcast that merely *finished* is exactly
+what this page is for, since retrying the forty that failed out of two thousand is the point.
+
 **Preconditions are computed once** and used for both the greyed-out button and the send itself, so
 the list cannot offer a retry the action refuses. Consent is re-read fresh rather than trusted from
 the failed row: the guest may have unsubscribed in the days since, and this button is the one path

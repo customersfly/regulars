@@ -16,6 +16,7 @@ const RETRY_MESSAGES: Record<RetryFailure, string> = {
   'not-failed': 'That send is no longer failed — someone may have retried it already.',
   'already-retrying': 'That send is being retried right now.',
   'already-delivered': 'This offer already went out on a separate send, so this one is a duplicate.',
+  cancelled: 'That broadcast was stopped, so nobody else is being emailed from it.',
   paused: 'This restaurant is paused, so nothing is going out.',
   'opted-out': 'This guest has opted out of this channel since the send failed.',
   'not-configured': 'Sending is not configured on this deployment.',

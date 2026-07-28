@@ -41,6 +41,7 @@
     'not-failed': 'No longer failed',
     'already-retrying': 'Retrying now',
     'already-delivered': 'Already delivered',
+    cancelled: 'Broadcast was stopped',
     paused: 'Restaurant is paused',
     'opted-out': 'Guest opted out',
     'not-configured': 'Sending not configured',
