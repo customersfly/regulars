@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatOfferDate, offerExpiresAt } from './time';
+import { formatAge, formatOfferDate, formatTimestamp, offerExpiresAt } from './time';
 
 const NY = 'America/New_York';
 
@@ -85,5 +85,41 @@ describe('formatOfferDate', () => {
 
   it('does not throw on an unusable zone', () => {
     expect(formatOfferDate(new Date('2026-07-22T13:00:00Z'), 'nonsense')).toBe('July 22, 2026');
+  });
+});
+
+describe('formatTimestamp', () => {
+  it('carries the time and names the zone, which an ops alert needs', () => {
+    const instant = new Date('2026-07-23T01:30:00Z');
+    expect(formatTimestamp(instant, 'UTC')).toBe('July 23, 2026 at 01:30 UTC');
+  });
+
+  it('renders in the zone it was given', () => {
+    // Same instant, the previous evening in New York — and the zone is named,
+    // so the two readings can't be mistaken for each other.
+    const shown = formatTimestamp(new Date('2026-07-23T01:30:00Z'), NY);
+    expect(shown).toContain('July 22, 2026');
+    expect(shown).toContain('21:30');
+  });
+});
+
+describe('formatAge', () => {
+  it('rounds down, so an outage is never flattered', () => {
+    // 119 minutes reported as "1 hour" understates the gap; that matters when
+    // the number is how long the sends have been stopped.
+    expect(formatAge(119 * 60)).toBe('1 hour ago');
+    expect(formatAge(120 * 60)).toBe('2 hours ago');
+  });
+
+  it('crosses each unit at the right point', () => {
+    expect(formatAge(0)).toBe('just now');
+    expect(formatAge(44)).toBe('just now');
+    expect(formatAge(45)).toBe('45 seconds ago');
+    expect(formatAge(60)).toBe('1 minute ago');
+    expect(formatAge(3599)).toBe('59 minutes ago');
+    expect(formatAge(3600)).toBe('1 hour ago');
+    expect(formatAge(86_399)).toBe('23 hours ago');
+    expect(formatAge(86_400)).toBe('1 day ago');
+    expect(formatAge(10 * 86_400)).toBe('10 days ago');
   });
 });

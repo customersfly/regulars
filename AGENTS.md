@@ -23,6 +23,11 @@ Both deploy from `.github/workflows/deploy-production.yml`. Previews deploy only
 deliberately, so no live schedule ever points at a preview database. Note `triggers` is an
 inheritable wrangler key: keep the cron in the cron Worker's own config, never the root one.
 
+Each schedule records a heartbeat in `job_run` and checks the *other* one for staleness, since a
+job cannot notice its own silence; the admin dashboard is the third trigger. Alerts are gated on
+the production origin, so previews never mail. See `docs/decisions.md`, "A job proves it is alive
+by writing a row" before changing the thresholds or adding a schedule.
+
 ## Project Docs
 
 Product documentation lives in `docs/`:

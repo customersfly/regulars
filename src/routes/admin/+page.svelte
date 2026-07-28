@@ -26,6 +26,8 @@
   let credentialOpen = $state(false);
   let target = $state<Restaurant | null>(null);
 
+  let anyStale = $derived(data.jobs.some((job) => job.status === 'stale'));
+
   let message = $derived(form && 'message' in form ? form.message : null);
   let invited = $derived(form && 'invited' in form ? form : null);
   let credential = $derived(form && 'credential' in form ? form : null);
@@ -105,6 +107,52 @@
     </Card.Content>
   </Card.Root>
 {/if}
+
+<Card.Root class="mb-6 {anyStale ? 'border-destructive/40' : ''}">
+  <Card.Header>
+    <Card.Title>Scheduled jobs</Card.Title>
+    <Card.Description>
+      The <span class="font-mono">customersfly-cron</span> worker drives both. Each records itself
+      here on every successful run, so silence is the only sign either has stopped — nothing else
+      would show it.
+    </Card.Description>
+  </Card.Header>
+  <Card.Content>
+    <div class="overflow-x-auto">
+      <Table.Root>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head>Job</Table.Head>
+            <Table.Head>Last success</Table.Head>
+            <Table.Head>Status</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
+          {#each data.jobs as job (job.job)}
+            <Table.Row>
+              <Table.Cell class="font-medium">{job.label}</Table.Cell>
+              <Table.Cell class="text-muted-foreground">
+                {job.ageLabel ?? 'No run recorded yet'}
+              </Table.Cell>
+              <Table.Cell>
+                {#if job.status === 'stale'}
+                  <Badge variant="destructive" class="rounded-full">Overdue</Badge>
+                {:else if job.status === 'never'}
+                  <!-- Deliberately not red: on a fresh database this is simply
+                       the state before the first run, and nothing distinguishes
+                       it from a job that was never deployed. -->
+                  <Badge variant="outline" class="rounded-full">Never run</Badge>
+                {:else}
+                  <Badge variant="secondary" class="rounded-full">Running</Badge>
+                {/if}
+              </Table.Cell>
+            </Table.Row>
+          {/each}
+        </Table.Body>
+      </Table.Root>
+    </div>
+  </Card.Content>
+</Card.Root>
 
 <Card.Root>
   <Card.Header class="flex-row items-start justify-between gap-4">

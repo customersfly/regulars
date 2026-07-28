@@ -5,12 +5,13 @@ import { db } from '$lib/server/db';
 import { restaurant, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
+import { checkJobHealth, jobHealth } from '$lib/server/job-health';
 import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async () => {
-  const [restaurants, members] = await Promise.all([
+export const load: PageServerLoad = async ({ url }) => {
+  const [restaurants, members, jobs] = await Promise.all([
     db
       .select({
         id: restaurant.id,
@@ -32,10 +33,20 @@ export const load: PageServerLoad = async () => {
       })
       .from(user)
       .where(isNotNull(user.restaurantId))
-      .orderBy(asc(user.email))
+      .orderBy(asc(user.email)),
+    jobHealth()
+  ]);
+
+  // The third trigger, and the only one that fires when *both* schedules have
+  // stopped — the cross-checks in the two cron endpoints need one of them
+  // still running. Non-throwing, so a broken check can never 500 this page.
+  await Promise.all([
+    checkJobHealth('sequence', url.origin),
+    checkJobHealth('broadcast-drain', url.origin)
   ]);
 
   return {
+    jobs,
     restaurants: restaurants.map((r) => ({
       ...r,
       owners: members.filter((m) => m.restaurantId === r.id && m.role === 'owner'),
