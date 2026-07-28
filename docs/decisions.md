@@ -925,7 +925,7 @@ prevents further sends rather than promising an instant halt.
 `startBroadcast` flips the campaign's status first and only then consumes the day's send allowance.
 The reverse order looks more natural — reject early, write nothing — and is wrong: two submits of
 the same broadcast (a double-click, two tabs) both read the same startable status, both spend a
-token, and only one wins the flip. The loser burns one of three daily sends on a broadcast that
+token, and only one wins the flip. The loser burns one of the day's sends on a broadcast that
 never started.
 
 Ordering it this way means a rate-limited start has already written the status, so it needs a

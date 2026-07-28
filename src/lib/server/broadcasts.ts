@@ -35,7 +35,7 @@ export const MAX_RECIPIENTS_PER_RUN = 20_000;
  * Resend quota and the guest's inbox do not care who clicked the button, and
  * one rule is easier to reason about than two.
  */
-const SENDS_PER_DAY = 3;
+export const SENDS_PER_DAY = 10;
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
 

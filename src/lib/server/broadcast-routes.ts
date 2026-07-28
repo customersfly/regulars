@@ -13,6 +13,7 @@ import {
   previewBroadcast,
   saveBroadcast,
   sendTestBroadcast,
+  SENDS_PER_DAY,
   startBroadcast,
   type StartFailure
 } from './broadcasts';
@@ -136,7 +137,9 @@ export async function editorPageData(restaurantId: string, campaignId: string, o
 }
 
 const START_MESSAGES: Record<StartFailure, string> = {
-  'rate-limited': "That's three broadcasts today already. You can send more tomorrow.",
+  // Interpolated rather than spelled out: the number and the copy drifted apart
+  // once already.
+  'rate-limited': `That's ${SENDS_PER_DAY} broadcasts today already. You can send more tomorrow.`,
   'too-many-recipients': 'This list is larger than a single broadcast can send to.',
   'no-recipients': 'There is nobody to send to yet — your VIP list is empty.',
   'not-startable': 'This broadcast has already been sent or cancelled.',

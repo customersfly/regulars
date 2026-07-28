@@ -187,7 +187,7 @@ Four rules are load-bearing:
 
 Opt-outs and pausing apply exactly as they do to the automated sequence: an unsubscribed guest is never a recipient, and a paused restaurant sends nothing at all.
 
-Broadcasts are **email only**. `campaign.channels` records intent, but SMS beyond the welcome text is Phase 3 and no broadcast consults it. A limit of three broadcasts per restaurant per day applies to owners and admins alike — the sending quota and the guest's inbox do not care who pressed the button.
+Broadcasts are **email only**. `campaign.channels` records intent, but SMS beyond the welcome text is Phase 3 and no broadcast consults it. A limit of ten broadcasts per restaurant per day applies to owners and admins alike — the sending quota and the guest's inbox do not care who pressed the button.
 
 The mechanism, the claim, and the arithmetic behind the pacing are in [decisions.md, "A broadcast is a run, and the run names the claim"](decisions.md).
 
