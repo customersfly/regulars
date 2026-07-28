@@ -51,3 +51,31 @@ export async function sentTo(): Promise<string[]> {
   const { sendEmail } = await emailSpy();
   return sendEmail.mock.calls.map((call) => String(call[0]));
 }
+
+/**
+ * Clears recorded calls *and* restores the default success behaviour.
+ *
+ * `vi.clearAllMocks()` only does the first half — an implementation set with
+ * `mockResolvedValue` in one test survives into the next, so a test that made
+ * one send fail silently makes every later send fail too. Call this in
+ * `beforeEach` instead.
+ */
+export async function resetProviders(): Promise<void> {
+  // Only whichever modules this spec file actually mocked — most mock email
+  // alone, and resetting a real function would throw.
+  const email = await emailSpy();
+  if (vi.isMockFunction(email.sendEmail)) {
+    email.sendEmail.mockReset().mockResolvedValue({ ok: true, id: `re_${crypto.randomUUID()}` });
+    email.isEmailConfigured.mockReset().mockReturnValue(true);
+  }
+
+  const sms = await smsSpy();
+  if (vi.isMockFunction(sms.sendSms)) {
+    sms.sendSms.mockReset().mockResolvedValue({
+      ok: true,
+      sid: `SM${crypto.randomUUID().replaceAll('-', '')}`,
+      status: 'queued'
+    });
+    sms.isSmsConfigured.mockReset().mockReturnValue(true);
+  }
+}

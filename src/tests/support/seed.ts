@@ -59,7 +59,11 @@ export async function makeCustomer(restaurantId: string, over: Insert<typeof cus
       restaurantId,
       firstName: `Guest${i}`,
       email: `guest${i}@example.test`,
-      phone: `+1555${String(i).padStart(7, '0')}`,
+      // A real NANP number, not just eleven digits: the area code and the
+      // exchange must both start 2–9, and 555-01xx is the range reserved for
+      // fiction. `toE164` enforces exactly this, so a lazier fake would make
+      // every SMS test fail for a reason that has nothing to do with SMS.
+      phone: `+1212555${String(1000 + (i % 9000)).padStart(4, '0')}`,
       emailConsentAt: new Date(),
       unsubscribeToken: `unsub-${i}-${generateOfferToken()}`,
       ...over
