@@ -1,6 +1,6 @@
 import { SITE_URL } from '$lib/constants';
 import type { EmailMessage } from '../resend';
-import { formatAge, formatTimestamp } from '../../time';
+import { formatAge, formatDuration, formatTimestamp } from '../../time';
 import { button, emailShell, escapeHtml } from './layout';
 
 export interface JobHealthData {
@@ -27,7 +27,7 @@ export interface JobHealthData {
  */
 export function jobHealthEmail(data: JobHealthData): EmailMessage {
   const down = data.kind === 'down';
-  const age = formatAge(data.ageSeconds);
+  const duration = formatDuration(data.ageSeconds);
   const last = formatTimestamp(data.lastSuccessAt, 'UTC');
 
   const subject = down
@@ -41,12 +41,12 @@ export function jobHealthEmail(data: JobHealthData): EmailMessage {
   const rows = [
     ['Job', escapeHtml(data.label)],
     ['Last success', escapeHtml(last)],
-    [down ? 'Silent for' : 'Was silent for', escapeHtml(age.replace(/ ago$/, ''))]
+    [down ? 'Silent for' : 'Was silent for', escapeHtml(duration)]
   ];
 
   const html = emailShell({
     brandName: 'CustomersFly',
-    preheader: down ? `Last success ${age}` : `Recovered after ${age.replace(/ ago$/, '')}`,
+    preheader: down ? `Last success ${formatAge(data.ageSeconds)}` : `Recovered after ${duration}`,
     contentHtml: `
 <h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">${down ? 'A scheduled job has stopped' : 'A scheduled job recovered'}</h1>
 <p style="font-size:15px;line-height:1.6;margin:0 0 16px;">${lead}</p>
@@ -61,7 +61,7 @@ ${button(`${SITE_URL}/admin`, 'Open the dashboard')}`
 
 Job: ${data.label}
 Last success: ${last}
-${down ? 'Silent for' : 'Was silent for'}: ${age.replace(/ ago$/, '')}
+${down ? 'Silent for' : 'Was silent for'}: ${duration}
 
 ${down ? `${data.consequence}\n\nCheck that the customersfly-cron Worker is deployed, that its schedules are still attached, and that its CRON_SECRET still matches the app's.` : 'Anything that fell due during the gap was skipped rather than queued.'}
 

@@ -30,14 +30,16 @@ import { uniqueViolationConstraint } from './validation';
  *
  * Bounded by Cloudflare's ~1000 subrequests per invocation, not by time: at 4
  * calls per recipient plus one stop-check per `STOP_CHECK_EVERY`,
- * `6 + MAX_RUNS_PER_TICK x (5 + BATCH x 4 + BATCH / STOP_CHECK_EVERY)` has to
- * stay under it with room to spare — 826 as it stands. Raising this without
+ * `7 + MAX_RUNS_PER_TICK x (5 + BATCH x 4 + BATCH / STOP_CHECK_EVERY)` has to
+ * stay under it with room to spare — 827 as it stands. Raising this without
  * cutting the per-recipient call count is how a drain starts dying halfway
  * through a batch.
  *
- * The leading 6 is the endpoint's own overhead: three for the drain itself,
- * plus the job-health heartbeat, the cross-check of the hourly sequence, and
- * the one alert mail that check sends on the tick it finds the sequence dead.
+ * The leading 7 is the endpoint's own overhead: three for the drain itself,
+ * plus the job-health heartbeat and the cross-check of the hourly sequence
+ * (one write each), plus the two alert mails those can independently send in
+ * the same tick — a recovery mail off the heartbeat, a down mail off the
+ * cross-check — which is why it's two, not one.
  */
 export const BATCH = BROADCAST_PER_MINUTE;
 

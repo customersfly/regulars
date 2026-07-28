@@ -48,27 +48,33 @@ export function formatTimestamp(date: Date, timeZone: string): string {
 }
 
 /**
- * A duration as prose — "just now", "14 minutes ago", "2 days ago".
+ * A duration as prose — "14 minutes", "3 hours", "2 days" — with no tense of
+ * its own, so a caller can put it in either direction ("overdue by 14
+ * minutes", "14 minutes ago", "back after 14 minutes").
  *
  * The file's every-Intl-call-passes-a-timeZone rule does not reach this one: a
  * duration has no wall clock, so there is no zone for it to disagree about.
- * Rounds down, because "1 hour ago" overstating a 119-minute gap would flatter
+ * Rounds down, because overstating a 119-minute gap as "1 hour" would flatter
  * exactly the outage this is used to describe.
  */
-export function formatAge(seconds: number): string {
+export function formatDuration(seconds: number): string {
   const units: [limit: number, size: number, name: string][] = [
     [60, 1, 'second'],
     [3600, 60, 'minute'],
     [86_400, 3600, 'hour'],
     [Infinity, 86_400, 'day']
   ];
-  if (seconds < 45) return 'just now';
   for (const [limit, size, name] of units) {
     if (seconds >= limit) continue;
     const n = Math.floor(seconds / size);
-    return `${n} ${name}${n === 1 ? '' : 's'} ago`;
+    return `${n} ${name}${n === 1 ? '' : 's'}`;
   }
-  return 'just now'; // unreachable: the last limit is Infinity
+  return '0 seconds'; // unreachable: the last limit is Infinity
+}
+
+/** A duration as prose, in the past — "just now", "14 minutes ago". */
+export function formatAge(seconds: number): string {
+  return seconds < 45 ? 'just now' : `${formatDuration(seconds)} ago`;
 }
 
 // Wall-clock parts of an instant as seen in a timezone.

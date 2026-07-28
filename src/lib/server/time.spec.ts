@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAge, formatOfferDate, formatTimestamp, offerExpiresAt } from './time';
+import { formatAge, formatDuration, formatOfferDate, formatTimestamp, offerExpiresAt } from './time';
 
 const NY = 'America/New_York';
 
@@ -100,6 +100,17 @@ describe('formatTimestamp', () => {
     const shown = formatTimestamp(new Date('2026-07-23T01:30:00Z'), NY);
     expect(shown).toContain('July 22, 2026');
     expect(shown).toContain('21:30');
+  });
+});
+
+describe('formatDuration', () => {
+  it('carries no tense, so a caller can put it in either direction', () => {
+    expect(formatDuration(119 * 60)).toBe('1 hour');
+    expect(formatDuration(120 * 60)).toBe('2 hours');
+  });
+
+  it('is what formatAge appends "ago" to, not a separate implementation', () => {
+    expect(formatAge(600)).toBe(`${formatDuration(600)} ago`);
   });
 });
 
