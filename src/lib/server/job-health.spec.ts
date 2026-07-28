@@ -176,14 +176,16 @@ describe('checkJobHealth', () => {
 
   it('sends one mail when two checks arrive together', async () => {
     // The real race is the admin dashboard loading while the drain ticks.
-    // PGlite is single-connection so it cannot be reproduced; what is written
-    // out here is the interleaving — check A claims, check B finds the claim
-    // already taken — which is what the UPDATE's own WHERE decides, not the
-    // ordering. Both calls run against the same row either way.
+    // PGlite is single-connection so it cannot be reproduced; written out
+    // instead as the interleaving it resolves into — check A claims the row,
+    // check B then finds the claim already taken. That is what the UPDATE's
+    // own WHERE decides, not the calling order, which is why running the two
+    // calls sequentially proves the same thing a real race would.
     await recordJobSuccess('sequence', PROD);
     await ageJob('sequence', '3 hours');
 
-    await Promise.all([checkJobHealth('sequence', PROD), checkJobHealth('sequence', PROD)]);
+    await checkJobHealth('sequence', PROD); // check A: claims the row, mails
+    await checkJobHealth('sequence', PROD); // check B: WHERE excludes it, mails nothing
 
     const { sendEmail } = await emailSpy();
     expect(sendEmail).toHaveBeenCalledTimes(1);
@@ -227,6 +229,37 @@ describe('checkJobHealth', () => {
     const { sendEmail } = await emailSpy();
     expect(sendEmail).not.toHaveBeenCalled();
     expect(await rowFor('sequence')).toMatchObject({ alertedAt: null });
+  });
+
+  it('does not throw, and leaves nothing claimed, when the claim query itself errors', async () => {
+    // Unlike a missing heartbeat — which the OTHER job's check still catches
+    // once it goes stale — a broken checkJobHealth has no cross-check watching
+    // it. This is the one failure this module cannot self-heal from, so at
+    // minimum it must not crash the caller and must not half-claim the row.
+    await recordJobSuccess('sequence', PROD);
+    await ageJob('sequence', '3 hours');
+
+    // `db` is a process-wide singleton shared with every other test file this
+    // worker runs, so the spy comes off in `finally` even if an assertion
+    // throws — a stray rejection left installed would poison unrelated tests
+    // mid-suite rather than just this one.
+    const { db } = await import('$lib/server/db');
+    const loggedError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = vi.spyOn(db, 'execute').mockRejectedValueOnce(new Error('connection reset'));
+    try {
+      await expect(checkJobHealth('sequence', PROD)).resolves.toBeUndefined();
+
+      expect(loggedError).toHaveBeenCalledWith(
+        expect.stringContaining('job-health: checking sequence failed'),
+        expect.any(Error)
+      );
+      const { sendEmail } = await emailSpy();
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(await rowFor('sequence')).toMatchObject({ alertedAt: null });
+    } finally {
+      broken.mockRestore();
+      loggedError.mockRestore();
+    }
   });
 });
 

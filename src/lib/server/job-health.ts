@@ -101,15 +101,22 @@ export interface JobHealthRow {
 }
 
 /**
- * Whether alerts may be sent from this deployment at all.
+ * Who to mail, or `null` if nobody should be mailed from this deployment at
+ * all — the single gate both send paths call, rather than each checking a
+ * piece of it.
  *
  * Previews deploy the app alone, against their own database and with no cron
  * pointed at them — so their `job_run` is empty or stale by construction, and
- * without this every pull request would mail an outage. Checked here rather
- * than at the call sites: two call sites are two chances to forget.
+ * without the origin check every pull request would mail an outage. A blank
+ * `LEAD_NOTIFY_EMAIL` is a valid, silent configuration, not a misconfiguration
+ * to warn about. Returning the recipients themselves, instead of a bare
+ * boolean, means a caller can't check this and then separately re-derive the
+ * list — there would again be two places to keep in sync.
  */
-function alertsAllowed(origin: string): boolean {
-  return origin === SITE_URL && isEmailConfigured();
+function alertRecipients(origin: string): string[] | null {
+  if (origin !== SITE_URL || !isEmailConfigured()) return null;
+  const recipients = platformNotifyRecipients();
+  return recipients.length > 0 ? recipients : null;
 }
 
 /**
@@ -142,8 +149,8 @@ export async function recordJobSuccess(job: JobName, origin: string): Promise<vo
     const recoveredFrom = result.rows[0]?.recovered_from;
     if (!recoveredFrom) return; // healthy already, or the very first run
 
-    const recipients = platformNotifyRecipients();
-    if (!alertsAllowed(origin) || recipients.length === 0) return;
+    const recipients = alertRecipients(origin);
+    if (!recipients) return;
 
     const since = new Date(recoveredFrom);
     const sent = await sendEmail(
@@ -179,10 +186,10 @@ export async function recordJobSuccess(job: JobName, origin: string): Promise<vo
  */
 export async function checkJobHealth(job: JobName, origin: string): Promise<void> {
   try {
-    const recipients = platformNotifyRecipients();
     // Gate before the claim, so a preview never marks a job as alerted and
     // then leaves production's cooldown suppressing the real alarm.
-    if (!alertsAllowed(origin) || recipients.length === 0) return;
+    const recipients = alertRecipients(origin);
+    if (!recipients) return;
 
     const { staleAfterSeconds, cooldownSeconds, label, consequence } = JOBS[job];
     const claimed = await db.execute<{ last_success_at: string }>(sql`

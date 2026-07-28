@@ -136,7 +136,12 @@
               </Table.Cell>
               <Table.Cell>
                 {#if job.status === 'stale'}
-                  <Badge variant="destructive" class="rounded-full">Overdue</Badge>
+                  <div class="flex items-center gap-2">
+                    <Badge variant="destructive" class="rounded-full">Overdue</Badge>
+                    {#if job.alerting}
+                      <span class="text-xs text-muted-foreground">Notified</span>
+                    {/if}
+                  </div>
                 {:else if job.status === 'never'}
                   <!-- Deliberately not red: on a fresh database this is simply
                        the state before the first run, and nothing distinguishes
