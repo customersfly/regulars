@@ -46,9 +46,23 @@ else needs setting up for the core loop to run.
 
 From the restaurant list → **Invite owner**.
 
-**The owner's email must not already have a CustomersFly account.** One account belongs to one
-restaurant, so an admin's own address cannot double as an owner's — the form refuses it with
-*"That email already has a CustomersFly account."* Use a genuinely separate address.
+**The owner's email must not already have a CustomersFly account.** The form refuses it with
+*"That email already has a CustomersFly account."* The rule behind that message is narrower than
+it sounds — `user.email` is globally unique, and an account carries exactly one `restaurant_id`:
+
+| | |
+|---|---|
+| Different emails, different restaurants | Fine. The normal case. |
+| Different emails, **same** restaurant | Fine — a restaurant can have several owners, and the invite button stays available after the first. |
+| **Same** email, two restaurants | Refused. There is no way to attach one account to two restaurants. |
+
+Two consequences worth knowing before you promise anything:
+
+- An admin's own address cannot double as an owner's. Onboarding a test restaurant under your own
+  email is the first thing that hits this.
+- **An owner with two locations needs two email addresses**, one per restaurant, and will sign in
+  separately to each. Each restaurant account is exactly one location; multi-location brands under
+  a single login are Phase 3.
 
 The owner gets an email with a sign-in link. There is no password: they get a code by email each
 time they sign in.
