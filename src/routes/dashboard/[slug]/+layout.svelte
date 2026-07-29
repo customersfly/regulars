@@ -9,7 +9,7 @@
   let base = $derived(`/dashboard/${data.restaurant.slug}`);
   let links = $derived([
     { href: base, label: 'Results' },
-    { href: `${base}/broadcasts`, label: 'Broadcasts' }
+    { href: `${base}/campaigns`, label: 'Campaigns' }
   ]);
 
   function isCurrent(href: string): boolean {
@@ -19,7 +19,7 @@
 
   /**
    * The same *section* under a different restaurant — Results stays Results,
-   * Broadcasts stays Broadcasts.
+   * Campaigns stays Campaigns.
    *
    * Deliberately not a straight swap on the whole path. Anything deeper than
    * the section names a specific record: a broadcast belongs to one restaurant,

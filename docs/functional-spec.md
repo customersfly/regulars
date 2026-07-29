@@ -164,9 +164,13 @@ Message construction: one GSM-7 segment (160 characters), assembled against a se
 
 Failure on either channel is non-fatal — the on-screen flow completes regardless, and email is the reliable one.
 
-### Broadcasts
+### Campaigns
 
-Beyond the automated sequence above, a restaurant can send a **one-off broadcast** to its VIP list — a slow-night promotion, a new menu, a seasonal note. Both the owner (from their dashboard, §6) and a CustomersFly admin (§7) can compose and send one.
+Everything a restaurant sends its VIP list lives on one **Campaigns** page, in two kinds. Both the owner (from their dashboard, §6) and a CustomersFly admin (§7) reach the same page for a restaurant.
+
+**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. Today that is the welcome offer (§2), whose text the owner may edit; changing it changes what *new* guests receive, while offers already issued keep the wording they were sent with. Birthday and win-back offers join this section in Phase 3.
+
+**Broadcasts** — a one-off message to the VIP list: a slow-night promotion, a new menu, a seasonal note.
 
 A broadcast is one of two shapes, decided by whether an offer is attached:
 
@@ -231,7 +235,7 @@ Expired-but-unredeemed offers stay in the redemption-rate denominator. Removing 
 
 Google review totals refresh **automatically**, once a day, on the scheduled run (§4) — read from the Places API through the place ID provisioning already stored. Nobody types them in. The first reading is that restaurant's baseline, so net-new only appears from the second day onward; until then the dashboard says it is tracking rather than showing a misleading zero. Figures are as of the last refresh, not live.
 
-The dashboard also carries the **staff login** — the assigned sign-in name, and a button to set a new password when staff turn over (§3) — and the owner's **broadcasts** (§4), where they compose and send a one-off message to their VIP list. Those two are what the owner can change from here; everything else on the page reports.
+The dashboard also carries the **staff login** — the assigned sign-in name, and a button to set a new password when staff turn over (§3) — and the owner's **campaigns** (§4), where they edit the welcome offer and compose one-off messages to their VIP list. Those two are what the owner can change from here; everything else on the page reports.
 
 In addition to the dashboard, CustomersFly sends the owner a **monthly email summary** of the same numbers — prepared manually by CustomersFly at first, automated in Phase 3.
 
@@ -244,7 +248,7 @@ The CustomersFly administrator can:
 - Logos are PNG, JPEG or WebP up to 2 MB. SVG is rejected: it is a scriptable document, and these are served from our own origin to guests
 - Invite the restaurant owner by email — creates their account and emails them the sign-in link (no token to accept; see [User Roles](#user-roles))
 - Create and rotate the restaurant's shared staff credential — the generated password is displayed once, and rotating revokes every session signed in with the old one
-- Create or change the VIP offer, and keep a library of further offers a broadcast can attach
+- Create or change the VIP offer — as can the owner, from their own Campaigns page (§4) — and keep a library of further offers a broadcast can attach
 - Compose, schedule and send a **broadcast** to a restaurant's VIP list, and stop one partway (§4)
 - Generate the signup QR code
 - View customers by restaurant, with each guest's offer history and consent state
@@ -290,7 +294,7 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 | --- | --- | --- | --- |
 | **Guest** | None | — | Signs up, receives and shows an offer. |
 | **Restaurant staff** | One shared login per restaurant | Assigned address + generated password | Validates and confirms redemptions only, for their own restaurant. |
-| **Restaurant owner** | Individual, created by admin; may hold several restaurants | Six-digit code emailed on request | Views the dashboard of any restaurant they hold, switching between them; rotates its staff password; sends broadcasts to its VIP list. Cannot redeem. |
+| **Restaurant owner** | Individual, created by admin; may hold several restaurants | Six-digit code emailed on request | Views the dashboard of any restaurant they hold, switching between them; rotates its staff password; edits its welcome offer and sends broadcasts to its VIP list. Cannot redeem. |
 | **CustomersFly administrator** | Individual | Six-digit code emailed on request | Manages every restaurant and account. |
 
 Restaurant owners and staff must only see data belonging to a restaurant they hold. Which restaurants an account holds is a `restaurant_member` row per pair, so one owner login can cover several locations; a staff login always holds exactly one, since its sign-in name is that restaurant's slug.
