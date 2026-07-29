@@ -56,11 +56,12 @@ export function offerExpiry(
 /**
  * Creates or updates a restaurant's welcome campaign and its template.
  *
- * Shared by the admin form and the demo self-heal so there is one definition of
- * "this restaurant can issue welcome offers". Written to survive concurrency
- * without a transaction (neon-http has none): the insert defers to whichever
- * request created the campaign first, and both then converge on updating the
- * same template.
+ * Shared by the admin form, the owner's own `saveWelcome` action on the
+ * campaigns page, and the demo self-heal, so there is one definition of "this
+ * restaurant can issue welcome offers". Written to survive concurrency without
+ * a transaction (neon-http has none): the insert defers to whichever request
+ * created the campaign first, and both then converge on updating the same
+ * template.
  */
 export async function ensureWelcomeCampaign(
   restaurantId: string,
