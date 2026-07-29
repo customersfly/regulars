@@ -26,7 +26,7 @@ import { and, eq } from 'drizzle-orm';
 /**
  * The load functions and actions behind both broadcast surfaces.
  *
- * `/admin/restaurants/[id]/broadcasts` and `/dashboard/broadcasts` differ in
+ * `/admin/restaurants/[id]/campaigns` and `/dashboard/[slug]/campaigns` differ in
  * exactly one thing: where the restaurant id comes from. Everything else — what
  * the page shows, what each action validates, what it returns — is here, so the
  * two cannot drift into disagreeing about who may send what.
@@ -93,7 +93,7 @@ async function welcomeTemplate(restaurantId: string): Promise<string | null> {
 
 /**
  * The URL segment used for a broadcast that does not exist yet. Composing
- * happens at `/broadcasts/new` and the first save redirects to the real id, so
+ * happens at `/campaigns/new` and the first save redirects to the real id, so
  * the editor is one component rather than a create form and an edit form.
  */
 export const NEW = 'new';

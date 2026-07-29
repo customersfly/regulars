@@ -6,12 +6,10 @@
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
 
-  interface Welcome {
-    description: string;
-    expiryDays: number | null;
-  }
-
-  let { welcome }: { welcome: Welcome | undefined } = $props();
+  // Only what this card renders. The welcome template carries an expiry too,
+  // but it is not shown here — the offer library displays expiries because a
+  // broadcast picks between templates; there is only ever one welcome offer.
+  let { welcome }: { welcome: { description: string } | undefined } = $props();
 
   // Not `reset: true`, unlike the offer library's forms: this is an edit of
   // something that already exists, and resetting would blank the box the owner
