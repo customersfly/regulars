@@ -163,8 +163,13 @@
       <Card.Title>Restaurants</Card.Title>
       <Card.Description>
         {#if needAttention > 0}
-          {needAttention} of {data.restaurants.length} still {needAttention === 1 ? 'needs' : 'need'}
-          something before {needAttention === 1 ? 'it is' : "they're"} fully set up.
+          <!-- Counted, not a ratio: the demo can never be in the numerator, so
+               any denominator drawn from the full list understates how many
+               restaurants were even eligible. -->
+          {needAttention}
+          {needAttention === 1 ? 'restaurant' : 'restaurants'} still {needAttention === 1
+            ? 'needs'
+            : 'need'} something before {needAttention === 1 ? 'it is' : "they're"} fully set up.
         {:else}
           Every restaurant account, what it still needs, and whether guests are actually using it.
         {/if}
@@ -188,8 +193,12 @@
         </Table.Header>
         <Table.Body>
           {#each data.restaurants as r (r.id)}
+            <!-- `align-top` has to go on every cell, not on the row:
+                 Table.Cell hard-codes `align-middle`, which beats anything
+                 inherited. Without it a restaurant with three gaps centres its
+                 name and buttons against the tall Setup cell. -->
             <Table.Row>
-              <Table.Cell>
+              <Table.Cell class="align-top">
                 <div class="flex items-center gap-2">
                   {#if r.logoKey}
                     <img
@@ -240,7 +249,7 @@
                   {/if}
                 {/if}
               </Table.Cell>
-              <Table.Cell class="text-right whitespace-nowrap">
+              <Table.Cell class="align-top text-right whitespace-nowrap">
                 <Button variant="outline" size="sm" onclick={() => openDialog(r, 'invite')}>
                   <MailPlusIcon />
                   Invite owner
