@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
   import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
+  import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -135,6 +136,27 @@
   </Card.Root>
 
   <div class="flex flex-col gap-6">
+    {#if data.setup.kind !== 'ready'}
+      <!-- Only when there is something to say. A permanent green "all good"
+           card is scenery; this one appears exactly when it has a point. -->
+      <Card.Root>
+        <Card.Header>
+          <Card.Title>Setup</Card.Title>
+          <Card.Description>
+            {#if data.setup.kind === 'demo'}
+              The demo restaurant is exempt: its redemption page is deliberately login-free, and
+              CustomersFly really is the advertiser behind its emails.
+            {:else}
+              Each of these still works without the missing piece — it just quietly does less.
+            {/if}
+          </Card.Description>
+        </Card.Header>
+        <Card.Content>
+          <SetupGaps state={data.setup} variant="full" />
+        </Card.Content>
+      </Card.Root>
+    {/if}
+
     <Card.Root>
       <Card.Header>
         <Card.Title>Signup QR code</Card.Title>

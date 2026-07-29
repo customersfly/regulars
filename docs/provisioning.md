@@ -119,9 +119,19 @@ issued, and a **review request** the day after a redemption.
 
 ## Verifying an onboarding worked
 
-The owner's dashboard is the fastest check — it should show the signup, the welcome offer, and
-after a redemption the repeat visit and redemption rate. The Google review count is baselined at
-provisioning, so net-new reviews only start appearing the following day.
+**Start at `/admin`.** The restaurant's row carries a **Setup** column that names anything still
+missing — no owner, no staff login, no postal address, no review link, no contact email — and
+reads *Ready* when there is nothing left. The three configuration gaps are worth finishing even
+though the restaurant works without them: each disables something quietly, with no error anywhere
+(see the table under step 1). The **Activity** column beside it shows signups, redemptions and how
+long ago the last guest joined, so a restaurant whose QR code never made it onto the tables is
+visible without opening it.
+
+Opening the restaurant expands the same verdict into what each gap actually costs.
+
+The owner's dashboard is the confirmation the *restaurant* sees — the signup, the welcome offer,
+and after a redemption the repeat visit and redemption rate. The Google review count is baselined
+at provisioning, so net-new reviews only start appearing the following day.
 
 `/admin` also carries the **Scheduled jobs** card. If either job reads *Overdue*, the sequence
 isn't running and no reminder or review request will go out for anyone — see
