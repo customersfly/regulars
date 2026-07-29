@@ -19,7 +19,7 @@ import {
 } from './broadcasts';
 import { db } from './db';
 import { campaign, restaurant } from './db/schema';
-import { ensureWelcomeCampaign, findWelcomeCampaign } from './offers';
+import { ensureWelcomeCampaign } from './offers';
 import { EMAIL_RE } from './validation';
 import { and, eq } from 'drizzle-orm';
 
@@ -54,29 +54,31 @@ async function libraryTemplates(restaurantId: string) {
 }
 
 export async function listPageData(restaurantId: string) {
-  const [broadcasts, allTemplates, recipients, welcome] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, welcomeTemplateId] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
     // The whole opted-in list, which is what "your VIP list" means on a page
     // that is not about one particular broadcast. The editor counts differently
     // — see editorPageData.
     countRecipients(restaurantId),
-    // The always-on automation, fetched *alongside* the broadcasts rather than
-    // being let into `listBroadcasts`. It is a different kind of thing: no
-    // subject or body, a status of 'active' that the broadcast badge cannot
-    // render, and an id that `getBroadcast` deliberately 404s. Widening that
-    // query to include it would produce a row the rest of the page cannot use.
-    findWelcomeCampaign(restaurantId)
+    // Which template belongs to the always-on automation. The same lookup
+    // `libraryTemplates` makes, and deliberately that one rather than
+    // `findWelcomeCampaign`: this page needs the welcome *template*, which
+    // `listTemplates` has already returned above, so joining to fetch its text
+    // a second time would ask the database for columns we are holding.
+    welcomeTemplate(restaurantId)
   ]);
   return {
     broadcasts,
-    // The same exclusion `libraryTemplates` makes, done against the welcome
-    // campaign already fetched above rather than by looking it up a second
-    // time. The library is for offers a broadcast can attach; the welcome
-    // template is edited as the automation it belongs to, in its own card.
-    templates: allTemplates.filter((t) => t.id !== welcome?.templateId),
+    // Split, not filtered-and-refetched. The welcome template is hidden from
+    // the library — that card is for offers a broadcast can attach — and shown
+    // in its own card instead, because it belongs to an automation rather than
+    // to any one send. The welcome campaign itself never enters `listBroadcasts`:
+    // it has no subject or body, a status of 'active' the broadcast badge
+    // cannot render, and an id `getBroadcast` deliberately 404s.
+    templates: allTemplates.filter((t) => t.id !== welcomeTemplateId),
     recipients,
-    welcome
+    welcome: allTemplates.find((t) => t.id === welcomeTemplateId)
   };
 }
 

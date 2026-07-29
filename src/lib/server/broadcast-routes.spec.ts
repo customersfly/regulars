@@ -103,7 +103,8 @@ describe('what the campaigns page is given', () => {
 
     const data = await listPageData(rest.id);
 
-    expect(data.welcome?.templateId).toBe(template.id);
+    expect(data.welcome?.id).toBe(template.id);
+    expect(data.welcome?.description).toBe(template.description);
     expect(data.broadcasts).toEqual([]);
     expect(data.templates.map((t) => t.id)).not.toContain(template.id);
   });
