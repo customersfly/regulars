@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -27,6 +28,8 @@
   let target = $state<Restaurant | null>(null);
 
   let anyStale = $derived(data.jobs.some((job) => job.status === 'stale'));
+
+  let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);
 
   let message = $derived(form && 'message' in form ? form.message : null);
   let invited = $derived(form && 'invited' in form ? form : null);
@@ -159,7 +162,17 @@
     <div>
       <Card.Title>Restaurants</Card.Title>
       <Card.Description>
-        Every restaurant account, its owners, and its shared staff login.
+        {#if needAttention > 0}
+          <!-- Counted, not a ratio: the demo can never be in the numerator, so
+               any denominator drawn from the full list understates how many
+               restaurants were even eligible. -->
+          {needAttention}
+          {needAttention === 1 ? 'restaurant' : 'restaurants'} still {needAttention === 1
+            ? 'needs'
+            : 'need'} something before {needAttention === 1 ? 'it is' : "they're"} fully set up.
+        {:else}
+          Every restaurant account, what it still needs, and whether guests are actually using it.
+        {/if}
       </Card.Description>
     </div>
     <Button href="/admin/restaurants/new" size="sm">
@@ -173,15 +186,19 @@
         <Table.Header>
           <Table.Row>
             <Table.Head>Restaurant</Table.Head>
-            <Table.Head>Owners</Table.Head>
-            <Table.Head>Staff login</Table.Head>
+            <Table.Head>Setup</Table.Head>
+            <Table.Head>Activity</Table.Head>
             <Table.Head class="text-right">Actions</Table.Head>
           </Table.Row>
         </Table.Header>
         <Table.Body>
           {#each data.restaurants as r (r.id)}
+            <!-- `align-top` has to go on every cell, not on the row:
+                 Table.Cell hard-codes `align-middle`, which beats anything
+                 inherited. Without it a restaurant with three gaps centres its
+                 name and buttons against the tall Setup cell. -->
             <Table.Row>
-              <Table.Cell>
+              <Table.Cell class="align-top">
                 <div class="flex items-center gap-2">
                   {#if r.logoKey}
                     <img
@@ -211,25 +228,28 @@
                   </div>
                 </div>
               </Table.Cell>
-              <Table.Cell>
-                {#if r.owners.length}
-                  <ul class="flex flex-col gap-0.5 text-sm">
-                    {#each r.owners as owner (owner.id)}
-                      <li>{owner.email}</li>
-                    {/each}
-                  </ul>
+              <Table.Cell class="align-top">
+                <SetupGaps state={r.setup} />
+              </Table.Cell>
+              <Table.Cell class="align-top">
+                {#if r.activity.vips === 0}
+                  <span class="text-sm text-muted-foreground">No signups yet</span>
                 {:else}
-                  <span class="text-sm text-muted-foreground">None yet</span>
+                  <div class="text-sm">
+                    {r.activity.vips}
+                    {r.activity.vips === 1 ? 'VIP' : 'VIPs'} · {r.activity.redemptions} redeemed
+                  </div>
+                  {#if r.activity.lastSignup}
+                    <!-- Recency, not just volume: a restaurant with 400 VIPs and
+                         nothing for two months is the row worth opening, and a
+                         count alone never says so. -->
+                    <div class="text-xs text-muted-foreground">
+                      last signup {r.activity.lastSignup}
+                    </div>
+                  {/if}
                 {/if}
               </Table.Cell>
-              <Table.Cell>
-                {#if r.hasStaffCredential}
-                  <span class="font-mono text-xs">{r.staffEmail}</span>
-                {:else}
-                  <span class="text-sm text-muted-foreground">Not set up</span>
-                {/if}
-              </Table.Cell>
-              <Table.Cell class="text-right whitespace-nowrap">
+              <Table.Cell class="align-top text-right whitespace-nowrap">
                 <Button variant="outline" size="sm" onclick={() => openDialog(r, 'invite')}>
                   <MailPlusIcon />
                   Invite owner
@@ -262,6 +282,16 @@
       <Dialog.Description>
         We'll create their account and email them a link to sign in. There's no password — they get
         a code by email each time.
+        {#if target?.owners.length}
+          <!-- Shown here rather than as a column: one email belongs to one
+               account, so inviting an address that already owns somewhere is
+               refused outright. This is the moment that matters, and the list
+               is the only place an owner can be invited from. -->
+          <span class="mt-2 block">
+            Already {target.owners.length === 1 ? 'an owner' : 'owners'} here:
+            <span class="font-medium">{target.owners.map((o) => o.email).join(', ')}</span>
+          </span>
+        {/if}
       </Dialog.Description>
     </Dialog.Header>
     <form method="post" action="?/inviteOwner" use:enhance={track}>

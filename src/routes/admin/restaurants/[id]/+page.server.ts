@@ -8,6 +8,7 @@ import { isPlacesConfigured } from '$lib/server/places';
 import { qrSvg } from '$lib/server/qr';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { countFailedSends } from '$lib/server/retries';
+import { setupGaps } from '$lib/server/setup-state';
 import { staffEmailFor } from '$lib/server/staff';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -34,14 +35,19 @@ export const load: PageServerLoad = async (event) => {
   ]);
 
   const signupUrl = `${event.url.origin}/${row.slug}/vip`;
+  const owners = members.filter((m) => m.role === 'owner');
+  const hasStaffCredential = members.some((m) => m.role === 'staff');
 
   return {
     // The form edits the welcome text as though it were a restaurant field;
     // it lives on the welcome campaign's template.
     restaurant: { ...row, offerDescription: welcome?.description ?? '' },
-    owners: members.filter((m) => m.role === 'owner'),
+    owners,
     staffEmail: staffEmailFor(row.slug),
-    hasStaffCredential: members.some((m) => m.role === 'staff'),
+    hasStaffCredential,
+    // The same call the list makes, so the two pages can never reach different
+    // verdicts about whether this restaurant is ready.
+    setup: setupGaps({ ...row, hasOwner: owners.length > 0, hasStaffCredential }),
     hasIssuedOffers: Boolean(issued),
     signupUrl,
     qrSvg: qrSvg(signupUrl),
