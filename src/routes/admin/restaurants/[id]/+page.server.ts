@@ -8,6 +8,7 @@ import { isPlacesConfigured } from '$lib/server/places';
 import { qrSvg } from '$lib/server/qr';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { countFailedSends } from '$lib/server/retries';
+import { setupGaps } from '$lib/server/setup-state';
 import { staffEmailFor } from '$lib/server/staff';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -42,6 +43,13 @@ export const load: PageServerLoad = async (event) => {
     owners: members.filter((m) => m.role === 'owner'),
     staffEmail: staffEmailFor(row.slug),
     hasStaffCredential: members.some((m) => m.role === 'staff'),
+    // The same call the list makes, so the two pages can never reach different
+    // verdicts about whether this restaurant is ready.
+    setup: setupGaps({
+      ...row,
+      hasOwner: members.some((m) => m.role === 'owner'),
+      hasStaffCredential: members.some((m) => m.role === 'staff')
+    }),
     hasIssuedOffers: Boolean(issued),
     signupUrl,
     qrSvg: qrSvg(signupUrl),
