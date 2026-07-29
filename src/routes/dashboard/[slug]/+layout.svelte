@@ -5,8 +5,8 @@
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
   // Hand-rolled underline nav, matching the admin layout's. Every href carries
-  // the restaurant, so switching is just the same path under a different id.
-  let base = $derived(`/dashboard/${data.restaurant.id}`);
+  // the restaurant, so switching is just the same path under a different slug.
+  let base = $derived(`/dashboard/${data.restaurant.slug}`);
   let links = $derived([
     { href: base, label: 'Results' },
     { href: `${base}/broadcasts`, label: 'Broadcasts' }
@@ -21,7 +21,7 @@
    * The same *section* under a different restaurant — Results stays Results,
    * Broadcasts stays Broadcasts.
    *
-   * Deliberately not a straight id swap on the whole path. Anything deeper than
+   * Deliberately not a straight swap on the whole path. Anything deeper than
    * the section names a specific record: a broadcast belongs to one restaurant,
    * so carrying its id across produces a URL whose campaign the new restaurant
    * does not own, and `getBroadcast` is scoped, so the switch would land on
@@ -29,10 +29,10 @@
    * someone who just clicked their own restaurant's name. Dropping to the
    * section is the honest equivalent.
    */
-  function switchTo(id: string): string {
+  function switchTo(slug: string): string {
     const rest = page.url.pathname.slice(base.length).split('/').filter(Boolean);
     const section = rest[0] ? `/${rest[0]}` : '';
-    return `/dashboard/${id}${section}`;
+    return `/dashboard/${slug}${section}`;
   }
 </script>
 
@@ -41,7 +41,7 @@
     <nav class="flex flex-wrap items-center gap-2 pb-4" aria-label="Your restaurants">
       {#each data.restaurants as rest (rest.id)}
         <a
-          href={switchTo(rest.id)}
+          href={switchTo(rest.slug)}
           class="rounded-full px-3 py-1 text-xs font-medium transition-colors {rest.id ===
           data.restaurant.id
             ? 'bg-primary-ink text-background'

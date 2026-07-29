@@ -295,7 +295,7 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 
 Restaurant owners and staff must only see data belonging to a restaurant they hold. Which restaurants an account holds is a `restaurant_member` row per pair, so one owner login can cover several locations; a staff login always holds exactly one, since its sign-in name is that restaurant's slug.
 
-The owner dashboard therefore names its restaurant in the URL (`/dashboard/{restaurantId}`), and **every** load and form action re-checks that membership — the id is untrusted input. See [decisions.md, "Which restaurants an account reaches is a table"](decisions.md).
+The owner dashboard therefore names its restaurant in the URL (`/dashboard/{slug}`, the same slug the guest-facing `/{slug}/vip` uses), and **every** load and form action re-checks that membership — the slug is untrusted input, and a public one at that. See [decisions.md, "Which restaurants an account reaches is a table"](decisions.md).
 
 **Nobody can sign themselves up.** There is no registration form: CustomersFly creates every account, matching the managed-service model. Owners and staff are created by an administrator in the admin dashboard. Administrators are created by hand, directly in the database — deliberately not from an environment variable or a first-run screen, so that **the database is the only place that decides who is an administrator**. See [decisions.md, "Administrators are granted in the database"](decisions.md).
 

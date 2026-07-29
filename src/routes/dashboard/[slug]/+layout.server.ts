@@ -22,7 +22,7 @@ export const load: LayoutServerLoad = async (event) => {
   // redirect them to the login page. The empty id matches nothing, and the
   // redirect still wins the race it is now allowed to enter.
   const [restaurant, restaurants] = await Promise.all([
-    requireMembership(event, event.params.restaurantId),
+    requireMembership(event, event.params.slug),
     membershipsFor(event.locals.user?.id ?? '')
   ]);
 

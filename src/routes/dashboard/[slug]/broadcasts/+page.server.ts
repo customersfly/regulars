@@ -9,12 +9,12 @@ import type { Actions, PageServerLoad } from './$types';
 // parent load, so this is the only thing standing in front of them.
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.restaurantId);
+  const rest = await requireMembership(event, event.params.slug);
   return { restaurantName: rest.name, ...(await listPageData(rest.id)) };
 };
 
 export const actions: Actions = broadcastActions({
-  resolve: (event) => requireMembership(event, event.params.restaurantId ?? ''),
-  basePath: (event) => `/dashboard/${event.params.restaurantId ?? ''}/broadcasts`,
+  resolve: (event) => requireMembership(event, event.params.slug ?? ''),
+  basePath: (event) => `/dashboard/${event.params.slug ?? ''}/broadcasts`,
   campaignId: () => ''
 });
