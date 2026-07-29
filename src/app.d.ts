@@ -7,8 +7,9 @@ declare global {
   namespace App {
     interface Locals {
       // Inferred from our own auth instance rather than better-auth's base
-      // types, so `role` (admin plugin) and `restaurantId` (additionalFields)
-      // are visible to every load function and action.
+      // types, so `role` (admin plugin) is visible to every load function and
+      // action. Which restaurants the account reaches is deliberately not here:
+      // it is a `restaurant_member` lookup, not a field on the session.
       user?: SessionUser;
       session?: Session;
     }

@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { offer, restaurant, user } from '$lib/server/db/schema';
+import { offer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
 import { ensureWelcomeCampaign, findWelcomeCampaign } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
@@ -24,8 +24,9 @@ export const load: PageServerLoad = async (event) => {
   const [members, [issued], welcome, failedSends] = await Promise.all([
     db
       .select({ id: user.id, email: user.email, name: user.name, role: user.role })
-      .from(user)
-      .where(eq(user.restaurantId, row.id))
+      .from(restaurantMember)
+      .innerJoin(user, eq(user.id, restaurantMember.userId))
+      .where(eq(restaurantMember.restaurantId, row.id))
       .orderBy(asc(user.email)),
     // The code prefix is baked into every code already issued, so changing it
     // afterwards would leave existing codes unexplainable.

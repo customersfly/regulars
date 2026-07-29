@@ -15,8 +15,7 @@ export const user = pgTable('user', {
   role: text('role'),
   banned: boolean('banned').default(false),
   banReason: text('ban_reason'),
-  banExpires: timestamp('ban_expires'),
-  restaurantId: text('restaurant_id')
+  banExpires: timestamp('ban_expires')
 });
 
 export const session = pgTable(
