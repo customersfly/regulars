@@ -28,9 +28,9 @@ export interface StaffCredential {
  *
  * **Authorization is the caller's job — this function proves nothing about who
  * is asking.** `/admin` establishes it with the admin guard (hook plus layout);
- * `/dashboard` establishes it by taking the restaurant from the signed-in
- * owner's own session and never from the request. Do not call this from a
- * handler that has done neither.
+ * `/dashboard` establishes it with `requireMembership`, which checks the
+ * restaurant named in the URL against the signed-in owner's memberships. Do not
+ * call this from a handler that has done neither.
  *
  * It deliberately does not go through `auth.api.setUserPassword` /
  * `revokeUserSessions`, and the two obvious ways to make those work for an
@@ -63,8 +63,29 @@ export async function issueStaffCredential(rest: {
   const ctx = await auth.$context;
   const hashed = await ctx.password.hash(password);
 
+  /**
+   * Link the login to its restaurant, from whichever branch got here.
+   *
+   * Idempotent, and attempted on both paths on purpose. There are three writes
+   * here and no transaction to hold them together, so a create that fails
+   * part-way leaves a user row a later call finds and treats as existing —
+   * which is exactly how the credential-account repair below already works.
+   * Without the same treatment for the membership, nothing would ever write
+   * the missing row: rotation only touches the password, so the login would
+   * sign in happily and then refuse every offer as belonging to a different
+   * restaurant. Wrong, and unfixable from the admin UI.
+   */
+  const link = (userId: string) =>
+    db
+      .insert(restaurantMember)
+      .values({ userId, restaurantId: rest.id })
+      .onConflictDoNothing({
+        target: [restaurantMember.userId, restaurantMember.restaurantId]
+      });
+
   const existing = await ctx.internalAdapter.findUserByEmail(email, { includeAccounts: true });
   if (existing) {
+    await link(existing.user.id);
     const credential = existing.accounts.find((a) => a.providerId === 'credential');
     if (credential) await ctx.internalAdapter.updatePassword(existing.user.id, hashed);
     else
@@ -94,11 +115,11 @@ export async function issueStaffCredential(rest: {
     name: `${rest.name} staff`,
     role: 'staff'
   });
-  // Which restaurant this login is for. Separate write because there are no
-  // interactive transactions here; the order is deliberate — an account with
-  // no membership can reach nothing, whereas a membership with no account is
-  // impossible, since the foreign key would refuse it.
-  await db.insert(restaurantMember).values({ userId: created.id, restaurantId: rest.id });
+  // Before the password, so an account that can be signed into can always
+  // reach its restaurant. The reverse order would leave a working login that
+  // redeems nothing; this one leaves a login nobody can sign into yet, which
+  // the next call repairs.
+  await link(created.id);
   await ctx.internalAdapter.createAccount({
     userId: created.id,
     providerId: 'credential',
