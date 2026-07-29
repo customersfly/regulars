@@ -66,7 +66,7 @@ export const load: PageServerLoad = async ({ url }) => {
       const hasStaffCredential = members.some(
         (m) => m.restaurantId === r.id && m.role === 'staff'
       );
-      const { lastSignupAgeSeconds, ...counts } = activity.get(r.id) ?? EMPTY_ACTIVITY;
+      const seen = activity.get(r.id) ?? EMPTY_ACTIVITY;
       return {
         ...r,
         owners,
@@ -75,12 +75,18 @@ export const load: PageServerLoad = async ({ url }) => {
         // Derived here rather than in the template so the list and the detail
         // page cannot reach different verdicts from the same row.
         setup: setupGaps({ ...r, hasOwner: owners.length > 0, hasStaffCredential }),
+        // Each field named rather than spread: the age is the one that needs
+        // formatting, and a rest-spread would carry a future fourth field
+        // through raw without anyone noticing it had been missed.
+        //
         // Formatted here because `formatAge` is server-only, and shipping the
         // instant would have the browser re-derive it against a different
         // clock — the same reason `jobHealth` hands over a finished string.
         activity: {
-          ...counts,
-          lastSignup: lastSignupAgeSeconds === null ? null : formatAge(lastSignupAgeSeconds)
+          vips: seen.vips,
+          redemptions: seen.redemptions,
+          lastSignup:
+            seen.lastSignupAgeSeconds === null ? null : formatAge(seen.lastSignupAgeSeconds)
         }
       };
     })
