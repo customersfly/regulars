@@ -60,9 +60,16 @@ Two consequences worth knowing before you promise anything:
 
 - An admin's own address cannot double as an owner's. Onboarding a test restaurant under your own
   email is the first thing that hits this.
-- **An owner with two locations needs two email addresses**, one per restaurant, and will sign in
-  separately to each. Each restaurant account is exactly one location; multi-location brands under
-  a single login are Phase 3.
+- **An owner with two locations needs two email addresses.** The refusal is clean — nothing is
+  created and the existing account stays attached to its original restaurant — but there is no
+  override, and no notion of one account seeing two restaurants. They sign in separately to each,
+  and because a sign-in replaces the current session, switching between their own restaurants
+  means signing out and back in.
+
+  In practice a plus-address (`ana+second@theirplace.com`) is the least painful route where their
+  mail provider supports it — Google Workspace and Microsoft 365 both do. Both sign-in codes then
+  arrive in one inbox even though the accounts stay separate. Multi-location under a single login
+  is Phase 3.
 
 The owner gets an email with a sign-in link. There is no password: they get a code by email each
 time they sign in.
