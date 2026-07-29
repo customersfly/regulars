@@ -3,13 +3,13 @@ import { broadcastActions, editorPageData, NEW } from '$lib/server/broadcast-rou
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.restaurantId);
+  const rest = await requireMembership(event, event.params.slug);
   return editorPageData(rest.id, event.params.campaignId, event.url.origin);
 };
 
 export const actions: Actions = broadcastActions({
-  resolve: (event) => requireMembership(event, event.params.restaurantId ?? ''),
-  basePath: (event) => `/dashboard/${event.params.restaurantId ?? ''}/broadcasts`,
+  resolve: (event) => requireMembership(event, event.params.slug ?? ''),
+  basePath: (event) => `/dashboard/${event.params.slug ?? ''}/broadcasts`,
   // '' for an unsaved draft, so `save` creates rather than tries to update.
   campaignId: (event) => (event.params.campaignId === NEW ? '' : (event.params.campaignId ?? ''))
 });

@@ -46,11 +46,16 @@ export async function isMember(userId: string, restaurantId: string): Promise<bo
 /**
  * The restaurant an owner-facing route is looking at, verified.
  *
- * `restaurantId` comes from the route parameter, so it is attacker-controlled;
- * the membership lookup below is the whole authorization. Returns the full row
- * so callers read exactly as they did when this was the session's own id.
+ * `slug` comes from the route parameter, so it is attacker-controlled; the
+ * membership lookup below is the whole authorization. Returns the full row so
+ * callers read exactly as they did when this was the session's own id.
+ *
+ * Keyed on the slug rather than the id because the owner surface is addressed
+ * by slug (`/dashboard/trattoria-sole`), matching the public `/{slug}/vip`.
+ * That is safe to build on: the slug is unique, and nothing can change it once
+ * the restaurant exists — the printed QR codes depend on it.
  */
-export async function requireMembership(event: RequestEvent, restaurantId: string) {
+export async function requireMembership(event: RequestEvent, slug: string) {
   const { user: signedIn } = event.locals;
   // `pathname`, not the whole URL: inside a form action `event.url` carries the
   // action in its query string, which is not somewhere to send anyone back to.
@@ -63,14 +68,14 @@ export async function requireMembership(event: RequestEvent, restaurantId: strin
     .select({ rest: restaurant })
     .from(restaurantMember)
     .innerJoin(restaurant, eq(restaurant.id, restaurantMember.restaurantId))
-    .where(
-      and(eq(restaurantMember.userId, signedIn.id), eq(restaurantMember.restaurantId, restaurantId))
-    )
+    .where(and(eq(restaurantMember.userId, signedIn.id), eq(restaurant.slug, slug)))
     .limit(1);
 
   // Deliberately the same 404 whether the restaurant does not exist or simply
-  // is not theirs. A distinguishable message would let one owner probe which
-  // restaurant ids are real.
+  // is not theirs — not to conceal which restaurants exist, which slugs cannot
+  // do anyway (they are printed on the QR codes and served at /{slug}/vip), but
+  // because to somebody holding no membership the two are the same answer and
+  // there is nothing to gain by telling them apart.
   if (!row) error(404, 'That restaurant was not found.');
   return row.rest;
 }

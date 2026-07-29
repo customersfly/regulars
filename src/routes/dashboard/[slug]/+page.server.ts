@@ -8,7 +8,7 @@ import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.restaurantId);
+  const rest = await requireMembership(event, event.params.slug);
 
   // Only the two campaign-scoped queries wait on this; the rest start now.
   // Awaiting it up front would have put a whole round trip in front of five
@@ -156,7 +156,7 @@ export const actions: Actions = {
    * not cover this: a POST to a form action runs no parent load.
    */
   rotateStaff: async (event) => {
-    const rest = await requireMembership(event, event.params.restaurantId);
+    const rest = await requireMembership(event, event.params.slug);
     try {
       const credential = await issueStaffCredential(rest);
       return { credential: true, ...credential };

@@ -14,7 +14,7 @@
     templates={data.templates}
     recipients={data.recipients}
     previewHtml={data.previewHtml}
-    basePath="/dashboard/{data.restaurant.id}/broadcasts"
+    basePath="/dashboard/{data.restaurant.slug}/broadcasts"
     {form}
   />
 </div>

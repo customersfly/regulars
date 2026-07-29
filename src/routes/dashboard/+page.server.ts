@@ -20,7 +20,7 @@ export const load: PageServerLoad = async (event) => {
 
   const restaurants = await membershipsFor(user.id);
   if (restaurants.length === 0) error(403, "This account isn't linked to a restaurant yet.");
-  if (restaurants.length === 1) redirect(302, `/dashboard/${restaurants[0].id}`);
+  if (restaurants.length === 1) redirect(302, `/dashboard/${restaurants[0].slug}`);
 
   return { restaurants };
 };

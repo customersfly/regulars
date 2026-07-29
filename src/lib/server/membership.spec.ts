@@ -5,9 +5,9 @@ import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
 import { isMember, membershipsFor, requireMembership } from './membership';
 
 /**
- * The owner surface used to be safe because the restaurant id came from the
- * session and never from the request. It now arrives in the URL, so these
- * assertions are the replacement for that argument rather than a nicety.
+ * The owner surface used to be safe because the restaurant came from the
+ * session and never from the request. It now arrives in the URL as a slug, so
+ * these assertions are the replacement for that argument rather than a nicety.
  */
 
 /** A request as the guard sees it: a signed-in user and a path to return to. */
@@ -36,51 +36,64 @@ describe('requireMembership', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const got = await requireMembership(eventFor(owner), rest.id);
+    const got = await requireMembership(eventFor(owner), rest.slug);
 
     expect(got.id).toBe(rest.id);
     expect(got.slug).toBe(rest.slug);
   });
 
   it('refuses a restaurant the owner does not belong to', async () => {
-    // The load-bearing one. The id is a route parameter, so this is exactly
-    // what an owner typing another restaurant's id into the URL gets, and the
-    // only thing standing between them and someone else's guest list.
+    // The load-bearing one. The slug is a route parameter — and a *public* one,
+    // printed on every QR code — so this is exactly what an owner typing another
+    // restaurant's name into the URL gets, and the only thing standing between
+    // them and someone else's guest list.
     const mine = await makeRestaurant();
     const theirs = await makeRestaurant();
     const owner = await makeUser();
     await makeMember(owner.id, mine.id);
 
-    const thrown = await thrownBy(() => requireMembership(eventFor(owner), theirs.id));
+    const thrown = await thrownBy(() => requireMembership(eventFor(owner), theirs.slug));
 
     expect(thrown?.status).toBe(404);
   });
 
   it('says the same thing for a restaurant that does not exist', async () => {
-    // Same status, same message, deliberately: a distinguishable answer would
-    // let one owner probe which restaurant ids are real.
+    // Same status, same message, deliberately. Not to conceal which restaurants
+    // exist — slugs are public — but because to somebody holding no membership
+    // "not yours" and "no such thing" are the same answer.
     const owner = await makeUser();
-    const missing = await thrownBy(() => requireMembership(eventFor(owner), 'no-such-id'));
+    const missing = await thrownBy(() => requireMembership(eventFor(owner), 'no-such-slug'));
 
     const rest = await makeRestaurant();
-    const notMine = await thrownBy(() => requireMembership(eventFor(owner), rest.id));
+    const notMine = await thrownBy(() => requireMembership(eventFor(owner), rest.slug));
 
     expect(missing?.status).toBe(404);
     expect(notMine?.status).toBe(missing?.status);
+  });
+
+  it('refuses the restaurant id, which is no longer what addresses the surface', async () => {
+    // The URL shape moved from the id to the slug. Pinning it here because a
+    // rename is exactly the change that can quietly leave both working, and an
+    // id in the slug position should be as much a miss as any other stranger.
+    const rest = await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+
+    expect((await thrownBy(() => requireMembership(eventFor(owner), rest.id)))?.status).toBe(404);
   });
 
   it('refuses an owner with no memberships at all', async () => {
     const rest = await makeRestaurant();
     const stranger = await makeUser();
 
-    expect((await thrownBy(() => requireMembership(eventFor(stranger), rest.id)))?.status).toBe(404);
+    expect((await thrownBy(() => requireMembership(eventFor(stranger), rest.slug)))?.status).toBe(404);
   });
 
   it('sends an admin to their own area rather than answering', async () => {
     const rest = await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
-    const thrown = await thrownBy(() => requireMembership(eventFor(admin), rest.id));
+    const thrown = await thrownBy(() => requireMembership(eventFor(admin), rest.slug));
 
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toBe('/admin');
@@ -93,13 +106,13 @@ describe('requireMembership', () => {
     const staff = await makeUser({ role: 'staff' });
     await makeMember(staff.id, rest.id);
 
-    expect((await thrownBy(() => requireMembership(eventFor(staff), rest.id)))?.status).toBe(403);
+    expect((await thrownBy(() => requireMembership(eventFor(staff), rest.slug)))?.status).toBe(403);
   });
 
   it('sends a signed-out visitor to log in, with somewhere to come back to', async () => {
     const rest = await makeRestaurant();
 
-    const thrown = await thrownBy(() => requireMembership(eventFor(undefined), rest.id));
+    const thrown = await thrownBy(() => requireMembership(eventFor(undefined), rest.slug));
 
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toContain('/login');

@@ -24,7 +24,7 @@
           <Card.Description class="text-xs">/{rest.slug}/vip</Card.Description>
         </Card.Header>
         <Card.Content>
-          <Button href="/dashboard/{rest.id}" size="sm">See results</Button>
+          <Button href="/dashboard/{rest.slug}" size="sm">See results</Button>
         </Card.Content>
       </Card.Root>
     {/each}

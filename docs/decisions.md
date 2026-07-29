@@ -1274,7 +1274,7 @@ depends on the hourly sequence.
 ## 15. Which restaurants an account reaches is a table, not a column
 
 `user.restaurant_id` held exactly one restaurant. A `restaurant_member` row per pair replaces it,
-and the owner surface moved to `/dashboard/[restaurantId]`.
+and the owner surface moved to `/dashboard/[slug]`.
 
 ### What forces this
 
@@ -1294,13 +1294,21 @@ hand-written in `schema.ts`, so both its foreign keys live in a file no generato
 ### What it costs
 
 **The security argument on the owner surface had to be replaced, not adjusted.** It rested on the
-restaurant id being unreachable from the request. It now arrives in the URL, so
-`requireMembership` re-checks the pair on every loader and every action. A layout load does not
-protect a POST to a child action — that is the sharp edge, and the reason each action calls the
-guard itself rather than trusting the page around it.
+restaurant being unreachable from the request. It now arrives in the URL, so `requireMembership`
+re-checks the pair on every loader and every action. A layout load does not protect a POST to a
+child action — that is the sharp edge, and the reason each action calls the guard itself rather
+than trusting the page around it.
 
-`requireMembership` answers 404 identically for "no such restaurant" and "not yours". A
-distinguishable answer would let one owner probe which restaurant ids exist.
+The URL names the restaurant by **slug**, not id: `/dashboard/trattoria-sole`, matching the
+guest-facing `/{slug}/vip`. The usual reason to prefer an id — slugs change and break links — does
+not apply, because this one cannot change once the restaurant exists; the printed QR codes depend
+on it, and the admin edit form parses with `includeSlug: false` for that reason. Nothing about the
+guard rests on the parameter being hard to guess, which is what makes a public identifier fine
+here.
+
+`requireMembership` answers 404 identically for "no such restaurant" and "not yours" — not to
+conceal which restaurants exist, which a slug printed on a QR code cannot do, but because to
+somebody holding no membership the two are the same answer.
 
 Role stays on `user` and says what kind of account this is; membership says which restaurants.
 There is deliberately no role on the membership row: a staff login's identity *is* a restaurant
