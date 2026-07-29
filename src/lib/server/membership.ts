@@ -14,11 +14,13 @@ import { loginUrlFor } from './redirect';
  * for a crafted post to point at somebody else's restaurant.
  *
  * That is no longer true and cannot be — an owner with three restaurants has to
- * say which one, so the id now arrives in the URL, where anyone can type
- * anything. **The id is untrusted input.** What keeps the surface safe is that
- * `requireMembership` re-checks the row on every load and every action, not
- * that the id was unreachable. Every owner-facing entry point must go through
- * it; a layout guard does not protect a POST to a child action.
+ * say which one, so the restaurant now arrives in the URL as a slug, where
+ * anyone can type anything. **That slug is untrusted input**, and a public one:
+ * it is printed on every QR code. What keeps the surface safe is that
+ * `requireMembership` re-checks the row on every load and every action, never
+ * that the parameter was hard to reach or hard to guess. Every owner-facing
+ * entry point must go through it; a layout guard does not protect a POST to a
+ * child action.
  */
 
 /** The restaurants an account can reach, for the picker and the switcher. */

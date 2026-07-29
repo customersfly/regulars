@@ -695,8 +695,9 @@ enough to pay per view. Neither is close.
 calling `auth.$context.internalAdapter` directly — `updatePassword`, `createAccount`,
 `deleteUserSessions` — rather than `auth.api.setUserPassword` and `auth.api.revokeUserSessions`.
 **Authorization becomes the caller's responsibility**, and both call sites establish it before
-calling: `/admin` through the admin guard, `/dashboard` by taking the restaurant from the
-signed-in owner's session and never from the request body.
+calling: `/admin` through the admin guard, `/dashboard` through `requireMembership` on the slug in
+its own URL. The owner's action calls that guard itself rather than trusting the page around it —
+a POST to a form action runs no parent layout load. See §15.
 
 ### What forces this
 
