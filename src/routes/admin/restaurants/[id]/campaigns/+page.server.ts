@@ -5,7 +5,7 @@ import type { Actions, PageServerLoad } from './$types';
 // Wiring only. Authorization is the /admin guard in +layout.server.ts, which
 // every route under the prefix inherits; the rules themselves are shared with
 // the owner surface in broadcast-routes.ts.
-const base = (id: string) => `/admin/restaurants/${id}/broadcasts`;
+const base = (id: string) => `/admin/restaurants/${id}/campaigns`;
 
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);

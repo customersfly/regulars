@@ -19,6 +19,7 @@ import {
 } from './broadcasts';
 import { db } from './db';
 import { campaign, restaurant } from './db/schema';
+import { ensureWelcomeCampaign, findWelcomeCampaign } from './offers';
 import { EMAIL_RE } from './validation';
 import { and, eq } from 'drizzle-orm';
 
@@ -53,15 +54,30 @@ async function libraryTemplates(restaurantId: string) {
 }
 
 export async function listPageData(restaurantId: string) {
-  const [broadcasts, templates, recipients] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, welcome] = await Promise.all([
     listBroadcasts(restaurantId),
-    libraryTemplates(restaurantId),
+    listTemplates(restaurantId),
     // The whole opted-in list, which is what "your VIP list" means on a page
     // that is not about one particular broadcast. The editor counts differently
     // — see editorPageData.
-    countRecipients(restaurantId)
+    countRecipients(restaurantId),
+    // The always-on automation, fetched *alongside* the broadcasts rather than
+    // being let into `listBroadcasts`. It is a different kind of thing: no
+    // subject or body, a status of 'active' that the broadcast badge cannot
+    // render, and an id that `getBroadcast` deliberately 404s. Widening that
+    // query to include it would produce a row the rest of the page cannot use.
+    findWelcomeCampaign(restaurantId)
   ]);
-  return { broadcasts, templates, recipients };
+  return {
+    broadcasts,
+    // The same exclusion `libraryTemplates` makes, done against the welcome
+    // campaign already fetched above rather than by looking it up a second
+    // time. The library is for offers a broadcast can attach; the welcome
+    // template is edited as the automation it belongs to, in its own card.
+    templates: allTemplates.filter((t) => t.id !== welcome?.templateId),
+    recipients,
+    welcome
+  };
 }
 
 async function welcomeTemplate(restaurantId: string): Promise<string | null> {
@@ -255,6 +271,30 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
       await createTemplate(rest.id, { name, description, expiryDays });
       return { templateAdded: true as const };
+    },
+
+    /**
+     * The welcome offer's text, edited in place on the campaigns page.
+     *
+     * Goes through `ensureWelcomeCampaign` rather than updating the template
+     * directly: it is the one writer of these two rows, it is idempotent, and
+     * it survives a concurrent create without a transaction (neon-http has
+     * none). The admin's restaurant form calls exactly the same helper.
+     *
+     * Only `description` is passed. `ensureWelcomeCampaign` treats an absent
+     * `expiryDays` as "leave it alone" — spelling it out here as `null` would
+     * silently reset how long every future welcome offer lasts.
+     */
+    saveWelcome: async (event) => {
+      const rest = await resolve(event);
+      const description = ((await event.request.formData()).get('description')?.toString() ?? '')
+        .trim();
+      // The admin form's wording, deliberately, so the two ways of editing the
+      // same text cannot start disagreeing about what is wrong with it.
+      if (!description) return fail(400, { message: 'Please describe the welcome offer.' });
+
+      await ensureWelcomeCampaign(rest.id, { description });
+      return { welcomeSaved: true as const };
     },
 
     removeTemplate: async (event) => {

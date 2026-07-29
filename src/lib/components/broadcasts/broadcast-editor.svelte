@@ -104,7 +104,7 @@
         class="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeftIcon class="size-4" />
-        All broadcasts
+        All campaigns
       </a>
       <h1 class="font-display text-2xl font-semibold tracking-tight">
         {broadcast.name || 'New broadcast'}

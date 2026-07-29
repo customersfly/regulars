@@ -8,11 +8,13 @@
 
 <Seo title={data.broadcast.name || 'New broadcast'} description="Compose a broadcast." noindex />
 
-<BroadcastEditor
-  broadcast={data.broadcast}
-  templates={data.templates}
-  recipients={data.recipients}
-  previewHtml={data.previewHtml}
-  basePath="/admin/restaurants/{data.restaurantId}/broadcasts"
-  {form}
-/>
+<div class="px-4 py-10 sm:py-14">
+  <BroadcastEditor
+    broadcast={data.broadcast}
+    templates={data.templates}
+    recipients={data.recipients}
+    previewHtml={data.previewHtml}
+    basePath="/dashboard/{data.restaurant.slug}/campaigns"
+    {form}
+  />
+</div>
