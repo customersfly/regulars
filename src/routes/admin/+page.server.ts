@@ -6,7 +6,9 @@ import { restaurant, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { checkJobHealth, jobHealth } from '$lib/server/job-health';
+import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
 import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
+import { formatAge } from '$lib/server/time';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -20,7 +22,10 @@ export const load: PageServerLoad = async ({ url }) => {
   // only `alerted_at`, and `jobHealth()` reads only `last_success_at`, so
   // there is nothing for the two to disagree about and no reason to pay a
   // second round trip for the ordering.
-  const [restaurants, members, jobs] = await Promise.all([
+  //
+  // New queries go before those two, never after: the trailing entries are the
+  // ones nobody destructures, and that has to stay visible at a glance.
+  const [restaurants, members, activity, jobs] = await Promise.all([
     db
       .select({
         id: restaurant.id,
@@ -28,7 +33,12 @@ export const load: PageServerLoad = async ({ url }) => {
         slug: restaurant.slug,
         logoKey: restaurant.logoKey,
         pausedAt: restaurant.pausedAt,
-        isDemo: restaurant.isDemo
+        isDemo: restaurant.isDemo,
+        // Read for the setup state rather than for display — a restaurant
+        // missing any of the three still works, just quietly less well.
+        address: restaurant.address,
+        googleReviewUrl: restaurant.googleReviewUrl,
+        contactEmail: restaurant.contactEmail
       })
       .from(restaurant)
       .orderBy(asc(restaurant.name)),
@@ -43,6 +53,7 @@ export const load: PageServerLoad = async ({ url }) => {
       .from(user)
       .where(isNotNull(user.restaurantId))
       .orderBy(asc(user.email)),
+    restaurantActivity(),
     jobHealth(),
     checkJobHealth('sequence', url.origin),
     checkJobHealth('broadcast-drain', url.origin)
@@ -50,12 +61,29 @@ export const load: PageServerLoad = async ({ url }) => {
 
   return {
     jobs,
-    restaurants: restaurants.map((r) => ({
-      ...r,
-      owners: members.filter((m) => m.restaurantId === r.id && m.role === 'owner'),
-      hasStaffCredential: members.some((m) => m.restaurantId === r.id && m.role === 'staff'),
-      staffEmail: staffEmailFor(r.slug)
-    }))
+    restaurants: restaurants.map((r) => {
+      const owners = members.filter((m) => m.restaurantId === r.id && m.role === 'owner');
+      const hasStaffCredential = members.some(
+        (m) => m.restaurantId === r.id && m.role === 'staff'
+      );
+      const { lastSignupAgeSeconds, ...counts } = activity.get(r.id) ?? EMPTY_ACTIVITY;
+      return {
+        ...r,
+        owners,
+        hasStaffCredential,
+        staffEmail: staffEmailFor(r.slug),
+        // Derived here rather than in the template so the list and the detail
+        // page cannot reach different verdicts from the same row.
+        setup: setupGaps({ ...r, hasOwner: owners.length > 0, hasStaffCredential }),
+        // Formatted here because `formatAge` is server-only, and shipping the
+        // instant would have the browser re-derive it against a different
+        // clock — the same reason `jobHealth` hands over a finished string.
+        activity: {
+          ...counts,
+          lastSignup: lastSignupAgeSeconds === null ? null : formatAge(lastSignupAgeSeconds)
+        }
+      };
+    })
   };
 };
 
