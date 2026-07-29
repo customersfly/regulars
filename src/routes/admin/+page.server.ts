@@ -126,11 +126,18 @@ export const actions: Actions = {
       .limit(1);
 
     if (existing && existing.role !== 'owner') {
+      // Named rather than assumed: `role` is nullable, and admins are inserted
+      // by hand, so "not an owner" is not the same as "staff". Saying staff for
+      // a row with no role at all would send someone looking for an account
+      // that does not exist.
+      const REFUSALS: Record<string, string> = {
+        admin: 'That email is a CustomersFly admin account, which already reaches every restaurant.',
+        staff: 'That email is a staff login, which belongs to one restaurant and cannot own another.'
+      };
       return fail(400, {
         message:
-          existing.role === 'admin'
-            ? 'That email is a CustomersFly admin account, which already reaches every restaurant.'
-            : 'That email is a staff login, which belongs to one restaurant and cannot own another.'
+          REFUSALS[existing.role ?? ''] ??
+          'That email already has a CustomersFly account that is not an owner.'
       });
     }
 
@@ -148,6 +155,17 @@ export const actions: Actions = {
         });
         userId = created.user.id;
       } catch (e) {
+        // The lookup above handles the ordinary duplicate. This one is the
+        // race: two admins inviting the same new address at once, or one
+        // double-submitting. Both miss the lookup, both create, and the loser
+        // lands here — where the account now genuinely exists, so saying so
+        // and asking for a retry is both true and actionable, unlike the
+        // generic failure below.
+        if (apiErrorCode(e) === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
+          return fail(409, {
+            message: 'That account was just created by someone else. Invite again to add this restaurant.'
+          });
+        }
         console.error(
           `admin: creating owner failed: ${apiErrorCode(e) ?? (e instanceof Error ? e.message : e)}`
         );

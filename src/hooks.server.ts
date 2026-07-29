@@ -35,8 +35,14 @@ const handleGuards: Handle = async ({ event, resolve }) => {
 
   // Prefix-matched like /admin, so a route added under /dashboard later
   // inherits the role check instead of depending on its author to repeat it.
-  // *Which* restaurant an owner may look at is still decided in the page load,
-  // from their session — that part cannot be answered from the path alone.
+  //
+  // **This checks the role and nothing else.** *Which* restaurant an owner may
+  // look at is named in the path, where anyone can type anything, and is
+  // verified per request by `requireMembership` — not here, because a prefix
+  // guard cannot know which of a route's parameters is a restaurant. So a new
+  // route or action under /dashboard inherits no restaurant scoping from this
+  // block and must call `requireMembership` itself. A form action especially:
+  // a POST runs no parent layout load, so nothing above it will have checked.
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
     if (!user) redirect(302, loginUrlFor(event.url));
     // Admins have their own area and no restaurant of their own. A 403 would be

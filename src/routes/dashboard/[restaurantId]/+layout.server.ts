@@ -10,8 +10,21 @@ import type { LayoutServerLoad } from './$types';
  * `requireMembership` itself for exactly that reason.
  */
 export const load: LayoutServerLoad = async (event) => {
-  const restaurant = await requireMembership(event, event.params.restaurantId);
-  const restaurants = await membershipsFor(event.locals.user!.id);
+  // Together rather than in sequence: `membershipsFor` returns only the
+  // signed-in account's own restaurants, so it depends on nothing the check
+  // produces and reveals nothing if the check is about to fail. Sequencing
+  // them would put a second Neon round trip in front of every navigation
+  // inside the dashboard.
+  //
+  // `?? ''` rather than a non-null assertion: `Promise.all` evaluates both
+  // arguments before either runs, so a bare `user!.id` would throw a
+  // TypeError for a signed-out visitor *before* `requireMembership` could
+  // redirect them to the login page. The empty id matches nothing, and the
+  // redirect still wins the race it is now allowed to enter.
+  const [restaurant, restaurants] = await Promise.all([
+    requireMembership(event, event.params.restaurantId),
+    membershipsFor(event.locals.user?.id ?? '')
+  ]);
 
   return {
     restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug },

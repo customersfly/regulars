@@ -17,9 +17,22 @@
     return href === base ? path === base : path.startsWith(href);
   }
 
-  /** Same page, different restaurant — not back to the top of the dashboard. */
+  /**
+   * The same *section* under a different restaurant — Results stays Results,
+   * Broadcasts stays Broadcasts.
+   *
+   * Deliberately not a straight id swap on the whole path. Anything deeper than
+   * the section names a specific record: a broadcast belongs to one restaurant,
+   * so carrying its id across produces a URL whose campaign the new restaurant
+   * does not own, and `getBroadcast` is scoped, so the switch would land on
+   * "that broadcast no longer exists" — true, but a baffling thing to say to
+   * someone who just clicked their own restaurant's name. Dropping to the
+   * section is the honest equivalent.
+   */
   function switchTo(id: string): string {
-    return page.url.pathname.replace(data.restaurant.id, id);
+    const rest = page.url.pathname.slice(base.length).split('/').filter(Boolean);
+    const section = rest[0] ? `/${rest[0]}` : '';
+    return `/dashboard/${id}${section}`;
   }
 </script>
 
