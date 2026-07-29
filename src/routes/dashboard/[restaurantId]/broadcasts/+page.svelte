@@ -23,7 +23,7 @@
   <BroadcastList
     broadcasts={data.broadcasts}
     recipients={data.recipients}
-    basePath="/dashboard/broadcasts"
+    basePath="/dashboard/{data.restaurant.id}/broadcasts"
   />
   <OfferLibrary templates={data.templates} />
 </div>

@@ -1,5 +1,7 @@
 import { auth } from './auth';
 import { generateStaffPassword } from './codes';
+import { db } from './db';
+import { restaurantMember } from './db/schema';
 
 /**
  * The login name for a restaurant's shared staff credential.
@@ -90,9 +92,13 @@ export async function issueStaffCredential(rest: {
   const created = await ctx.internalAdapter.createUser({
     email,
     name: `${rest.name} staff`,
-    role: 'staff',
-    restaurantId: rest.id
+    role: 'staff'
   });
+  // Which restaurant this login is for. Separate write because there are no
+  // interactive transactions here; the order is deliberate — an account with
+  // no membership can reach nothing, whereas a membership with no account is
+  // impossible, since the foreign key would refuse it.
+  await db.insert(restaurantMember).values({ userId: created.id, restaurantId: rest.id });
   await ctx.internalAdapter.createAccount({
     userId: created.id,
     providerId: 'credential',

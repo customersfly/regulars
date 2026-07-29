@@ -11,8 +11,8 @@ what the code appears to do.
 
 **Admin accounts are created by hand, directly in the database.** Deliberately: an admin can see
 and act on every restaurant, it is done a handful of times ever, and a self-serve path would be a
-permanent hole for a one-off convenience. Insert the row into `user` with `role = 'admin'` and
-`restaurant_id = null`.
+permanent hole for a one-off convenience. Insert the row into `user` with `role = 'admin'` and no
+`restaurant_member` row — an admin reaches every restaurant through `/admin` and belongs to none.
 
 Admins sign in with an emailed code, so the address must be a real inbox.
 
@@ -46,30 +46,23 @@ else needs setting up for the core loop to run.
 
 From the restaurant list → **Invite owner**.
 
-**The owner's email must not already have a CustomersFly account.** The form refuses it with
-*"That email already has a CustomersFly account."* The rule behind that message is narrower than
-it sounds — `user.email` is globally unique, and an account carries exactly one `restaurant_id`:
+**An email that already owns a restaurant can be given another one.** Inviting an existing owner
+adds the new restaurant to their account rather than refusing — they sign in once and switch
+between their restaurants from the dashboard.
 
 | | |
 |---|---|
 | Different emails, different restaurants | Fine. The normal case. |
-| Different emails, **same** restaurant | Fine — a restaurant can have several owners, and the invite button stays available after the first. |
-| **Same** email, two restaurants | Refused. There is no way to attach one account to two restaurants. |
+| Different emails, **same** restaurant | Fine — a restaurant can have several owners. |
+| **Same** email, several restaurants | Fine. That is what the invite now does. |
+| An **admin's** address | Refused — an admin already reaches every restaurant. |
+| A **staff** login | Refused — a staff login's name is one restaurant's slug. |
 
-Two consequences worth knowing before you promise anything:
+So an admin's own address still cannot double as an owner's, which is the first thing you hit
+onboarding a test restaurant under your own email. Use a separate address for that.
 
-- An admin's own address cannot double as an owner's. Onboarding a test restaurant under your own
-  email is the first thing that hits this.
-- **An owner with two locations needs two email addresses.** The refusal is clean — nothing is
-  created and the existing account stays attached to its original restaurant — but there is no
-  override, and no notion of one account seeing two restaurants. They sign in separately to each,
-  and because a sign-in replaces the current session, switching between their own restaurants
-  means signing out and back in.
-
-  In practice a plus-address (`ana+second@theirplace.com`) is the least painful route where their
-  mail provider supports it — Google Workspace and Microsoft 365 both do. Both sign-in codes then
-  arrive in one inbox even though the accounts stay separate. Multi-location under a single login
-  is Phase 3.
+Inviting the same owner to the same restaurant twice is harmless — it is the admin confirming
+something already true, and nothing changes.
 
 The owner gets an email with a sign-in link. There is no password: they get a code by email each
 time they sign in.

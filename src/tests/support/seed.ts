@@ -5,7 +5,9 @@ import {
   message,
   offer,
   offerTemplate,
-  restaurant
+  restaurant,
+  restaurantMember,
+  user
 } from '$lib/server/db/schema';
 import { generateOfferCode, generateOfferToken } from '$lib/server/codes';
 import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/paging';
@@ -48,6 +50,36 @@ export async function makeRestaurant(over: Insert<typeof restaurant> = {}) {
       ...over
     })
     .returning();
+  return row;
+}
+
+/**
+ * An account. Unlike every other builder this one supplies its own `id` —
+ * `user.id` has no `$defaultFn` because Better Auth normally generates it.
+ *
+ * Takes no restaurant: which restaurants an account reaches is `makeMember`'s
+ * job, and an admin legitimately reaches none.
+ */
+export async function makeUser(over: Insert<typeof user> = {}) {
+  const db = await testDb();
+  const i = uniq();
+  const [row] = await db
+    .insert(user)
+    .values({
+      id: `user-${i}-${generateOfferToken()}`,
+      name: `Owner ${i}`,
+      email: `owner${i}@test.local`,
+      role: 'owner',
+      ...over
+    })
+    .returning();
+  return row;
+}
+
+/** Grants an account access to a restaurant. */
+export async function makeMember(userId: string, restaurantId: string) {
+  const db = await testDb();
+  const [row] = await db.insert(restaurantMember).values({ userId, restaurantId }).returning();
   return row;
 }
 

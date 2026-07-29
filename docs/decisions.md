@@ -738,10 +738,16 @@ The same internal calls the plugin's own handler makes once its permission check
 our own authorization in front. Ours is in one respect stricter than the plugin's: it is scoped to
 a specific restaurant, which the plugin has no concept of.
 
-The restaurant id on the owner path comes from `locals.user.restaurantId` and never from the
-form — there is nothing in the request for a crafted post to point at another restaurant. That is
-the whole security argument on that route, so it is a single function, `requireOwnerRestaurant`,
-used by both the loader and the action.
+The restaurant id on the owner path used to come from `locals.user.restaurantId` and never from
+the request, and that absence *was* the security argument: there was nothing in a form for a
+crafted post to point at another restaurant.
+
+That argument is gone. An owner may now hold several restaurants, so they have to say which one,
+and the id arrives in the URL where anyone can type anything. It is replaced by an explicit check:
+`requireMembership` looks the pair up in `restaurant_member` on **every** loader and **every**
+action — the id is untrusted input, and the lookup is what makes it safe rather than its
+unreachability. A layout load does not cover a POST to a child action, so each action calls it
+directly. See §15.
 
 ### What it costs
 
@@ -1264,3 +1270,48 @@ to reconsider the thresholds. Closing the residual gaps needs a monitor that run
 system entirely — a hosted heartbeat service the cron Worker pings, or a scheduled GitHub Actions
 workflow checking a staleness endpoint. Either becomes worth its dependency once a paying restaurant
 depends on the hourly sequence.
+
+## 15. Which restaurants an account reaches is a table, not a column
+
+`user.restaurant_id` held exactly one restaurant. A `restaurant_member` row per pair replaces it,
+and the owner surface moved to `/dashboard/[restaurantId]`.
+
+### What forces this
+
+An owner with two locations needed two email addresses. Not a hypothetical: the admin's invite
+refused a duplicate address outright, and the runbook documented plus-addressing as the workaround
+— two logins, two inboxes, and signing out to move between your own restaurants.
+
+The column also carried **no foreign key**. Better Auth generates `auth.schema.ts` and has no
+foreign-key concept, so anything declared there is dropped by the next `npm run auth:schema`.
+Deleting a restaurant therefore left its accounts pointing at an id that no longer existed — still
+able to sign in, reaching nothing. Cleaning three test restaurants out of the dev database meant
+deleting their accounts by hand, which is what prompted this.
+
+A join table fixes both at once, and fixes the second one *properly*: `restaurant_member` is
+hand-written in `schema.ts`, so both its foreign keys live in a file no generator rewrites.
+
+### What it costs
+
+**The security argument on the owner surface had to be replaced, not adjusted.** It rested on the
+restaurant id being unreachable from the request. It now arrives in the URL, so
+`requireMembership` re-checks the pair on every loader and every action. A layout load does not
+protect a POST to a child action — that is the sharp edge, and the reason each action calls the
+guard itself rather than trusting the page around it.
+
+`requireMembership` answers 404 identically for "no such restaurant" and "not yours". A
+distinguishable answer would let one owner probe which restaurant ids exist.
+
+Role stays on `user` and says what kind of account this is; membership says which restaurants.
+There is deliberately no role on the membership row: a staff login's identity *is* a restaurant
+(`slug@staff.customersfly.com`), so owner-here-staff-there cannot arise, and putting a role there
+would invite someone to build it.
+
+Staff went through the same table rather than keeping the column. One mechanism to reason about,
+at the cost of a slightly larger change; a staff account simply always holds exactly one row.
+
+### What would change the answer
+
+Per-person staff accounts instead of one shared counter login, which would want a role on the
+membership after all. Or Better Auth growing per-resource authorization, at which point the guard
+could lean on the library rather than on our own lookup.
