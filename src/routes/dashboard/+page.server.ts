@@ -1,167 +1,26 @@
-import { fail } from '@sveltejs/kit';
-import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { customer, message, offer, reviewCountEntry, user } from '$lib/server/db/schema';
-import { findWelcomeCampaign } from '$lib/server/offers';
-import { requireOwnerRestaurant } from '$lib/server/owner';
-import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
-import type { Actions, PageServerLoad } from './$types';
+import { error, redirect } from '@sveltejs/kit';
+import { isAdmin } from '$lib/server/auth';
+import { membershipsFor } from '$lib/server/membership';
+import { loginUrlFor } from '$lib/server/redirect';
+import type { PageServerLoad } from './$types';
 
+/**
+ * Which restaurant, when an account may have several.
+ *
+ * Not a page so much as a fork. One restaurant is overwhelmingly the common
+ * case and should never see a chooser — it redirects straight through, so the
+ * owner of a single restaurant experiences exactly what they did before this
+ * route existed. Only somebody who genuinely has a choice is asked to make one.
+ */
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireOwnerRestaurant(event);
+  const { user } = event.locals;
+  if (!user) redirect(302, loginUrlFor(event.url.pathname));
+  if (isAdmin(user)) redirect(302, '/admin');
+  if (user.role !== 'owner') error(403, 'This area is for restaurant owners.');
 
-  // Only the two campaign-scoped queries wait on this; the rest start now.
-  // Awaiting it up front would have put a whole round trip in front of five
-  // queries that never look at the result.
-  const welcomeCampaign = findWelcomeCampaign(rest.id);
+  const restaurants = await membershipsFor(user.id);
+  if (restaurants.length === 0) error(403, "This account isn't linked to a restaurant yet.");
+  if (restaurants.length === 1) redirect(302, `/dashboard/${restaurants[0].slug}`);
 
-  const [
-    [signups],
-    [offers],
-    [welcomeSent],
-    [reviewRequests],
-    [firstReading],
-    [latestReading],
-    [staffUser]
-  ] = await Promise.all([
-      // Both signup figures in one pass; customer_createdAt_idx serves the filter.
-      db
-        .select({
-          total: count(),
-          thisWeek: sql<number>`count(*) filter (where ${customer.createdAt} >= now() - interval '7 days')`
-        })
-        .from(customer)
-        .where(eq(customer.restaurantId, rest.id)),
-
-      // Scoped to the welcome campaign, like the demo dashboard, so these stay
-      // a welcome-funnel story once broadcasts can issue offers too.
-      welcomeCampaign.then((welcome) =>
-        db
-          .select({
-            issued: count(),
-            redeemed: count(offer.redeemedAt),
-            recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)`,
-            redeemedNoCheck: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null and ${offer.checkAmountCents} is null)`
-          })
-          .from(offer)
-          .where(
-            welcome
-              ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
-              : eq(offer.restaurantId, rest.id)
-          )
-      ),
-
-      // The welcome send is the 'initial' message, counted from the ledger
-      // rather than correlated against each offer. Campaign-scoped like the
-      // aggregate above, so this stays a welcome-funnel figure once broadcasts
-      // can issue offers of their own.
-      welcomeCampaign.then((welcome) =>
-        db
-          .select({ sent: count() })
-          .from(message)
-          .where(
-            and(
-              eq(message.restaurantId, rest.id),
-              eq(message.kind, 'initial'),
-              eq(message.channel, 'email'),
-              eq(message.status, 'sent'),
-              ...(welcome ? [eq(message.campaignId, welcome.campaignId)] : [])
-            )
-          )
-      ),
-
-      db
-        .select({ sent: count() })
-        .from(message)
-        .where(
-          and(
-            eq(message.restaurantId, rest.id),
-            eq(message.kind, 'review-request'),
-            eq(message.channel, 'email'),
-            // A claimed-but-unsent row is not a request the guest received.
-            eq(message.status, 'sent')
-          )
-        ),
-
-      // Readings are append-only, so the oldest is the baseline and the newest
-      // is where the restaurant stands now.
-      db
-        .select({ count: reviewCountEntry.count, createdAt: reviewCountEntry.createdAt })
-        .from(reviewCountEntry)
-        .where(eq(reviewCountEntry.restaurantId, rest.id))
-        .orderBy(asc(reviewCountEntry.createdAt))
-        .limit(1),
-      db
-        .select({
-          count: reviewCountEntry.count,
-          rating: reviewCountEntry.rating,
-          createdAt: reviewCountEntry.createdAt
-        })
-        .from(reviewCountEntry)
-        .where(eq(reviewCountEntry.restaurantId, rest.id))
-        .orderBy(desc(reviewCountEntry.createdAt))
-        .limit(1),
-
-      db
-        .select({ id: user.id })
-        .from(user)
-        .where(eq(user.email, staffEmailFor(rest.slug)))
-        .limit(1)
-    ]);
-
-  const issued = Number(offers.issued);
-  const redeemed = Number(offers.redeemed);
-  const recordedCents = Number(offers.recordedCents);
-
-  return {
-    restaurantName: rest.name,
-    slug: rest.slug,
-    paused: rest.pausedAt !== null,
-    timezone: rest.timezone,
-    hasPlaceId: Boolean(rest.googlePlaceId),
-    metrics: {
-      signups: Number(signups.total),
-      signupsThisWeek: Number(signups.thisWeek),
-      welcomeSent: Number(welcomeSent.sent),
-      redeemed,
-      // Null rather than 0/0. A restaurant that has issued nothing has no rate,
-      // and NaN renders as "NaN%".
-      redemptionRate: issued > 0 ? redeemed / issued : null,
-      recordedCents,
-      estimatedCents: recordedCents + Number(offers.redeemedNoCheck) * rest.avgCheckCents,
-      avgCheckCents: rest.avgCheckCents,
-      reviewRequestsSent: Number(reviewRequests.sent)
-    },
-    reviews: latestReading
-      ? {
-          start: firstReading?.count ?? latestReading.count,
-          current: latestReading.count,
-          rating: latestReading.rating,
-          // One reading is a baseline, not a trend — the page says so.
-          readings: firstReading && firstReading.createdAt < latestReading.createdAt ? 2 : 1,
-          since: firstReading?.createdAt ?? latestReading.createdAt,
-          updatedAt: latestReading.createdAt
-        }
-      : null,
-    staff: { email: staffEmailFor(rest.slug), exists: Boolean(staffUser) }
-  };
-};
-
-export const actions: Actions = {
-  /**
-   * Rotate the shared staff password (functional spec §3). The admin action of
-   * the same name calls the identical helper; the only difference is how each
-   * route establishes the right to do it — `/admin` by the admin guard, here by
-   * the owner's own session naming the restaurant.
-   */
-  rotateStaff: async (event) => {
-    const rest = await requireOwnerRestaurant(event);
-    try {
-      const credential = await issueStaffCredential(rest);
-      return { credential: true, ...credential };
-    } catch (e) {
-      console.error('dashboard: staff credential failed:', e);
-      return fail(500, { message: "We couldn't set a new staff password just now." });
-    }
-  }
+  return { restaurants };
 };

@@ -1,8 +1,8 @@
 import { fail } from '@sveltejs/kit';
-import { asc, eq, isNotNull } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
-import { restaurant, user } from '$lib/server/db/schema';
+import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { checkJobHealth, jobHealth } from '$lib/server/job-health';
@@ -42,16 +42,20 @@ export const load: PageServerLoad = async ({ url }) => {
       })
       .from(restaurant)
       .orderBy(asc(restaurant.name)),
+    // One query for every restaurant's people, folded in memory below — the
+    // same shape as before, now reached through the membership table. An
+    // account with several restaurants appears once per restaurant, which is
+    // exactly what a per-restaurant list wants.
     db
       .select({
         id: user.id,
         email: user.email,
         name: user.name,
         role: user.role,
-        restaurantId: user.restaurantId
+        restaurantId: restaurantMember.restaurantId
       })
-      .from(user)
-      .where(isNotNull(user.restaurantId))
+      .from(restaurantMember)
+      .innerJoin(user, eq(user.id, restaurantMember.userId))
       .orderBy(asc(user.email)),
     restaurantActivity(),
     jobHealth(),
@@ -111,36 +115,77 @@ export const actions: Actions = {
     const row = await findRestaurant(restaurantId);
     if (!row) return fail(404, { message: 'That restaurant no longer exists.' });
 
-    try {
-      // Passing the admin's own headers is what authorizes this call. Without
-      // them Better Auth treats it as a trusted machine call and skips the
-      // permission check entirely — never omit them in a request handler.
-      await auth.api.createUser({
-        body: {
-          email,
-          name,
-          role: 'owner',
+    // An address that already owns somewhere gains a restaurant rather than
+    // being refused — the whole point of membership. Only an owner qualifies:
+    // an admin already reaches every restaurant, and a staff login's identity
+    // is one restaurant's slug, so neither can meaningfully be handed another.
+    const [existing] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.email, email))
+      .limit(1);
+
+    if (existing && existing.role !== 'owner') {
+      // Named rather than assumed: `role` is nullable, and admins are inserted
+      // by hand, so "not an owner" is not the same as "staff". Saying staff for
+      // a row with no role at all would send someone looking for an account
+      // that does not exist.
+      const REFUSALS: Record<string, string> = {
+        admin: 'That email is a CustomersFly admin account, which already reaches every restaurant.',
+        staff: 'That email is a staff login, which belongs to one restaurant and cannot own another.'
+      };
+      return fail(400, {
+        message:
+          REFUSALS[existing.role ?? ''] ??
+          'That email already has a CustomersFly account that is not an owner.'
+      });
+    }
+
+    let userId = existing?.id;
+    if (!userId) {
+      try {
+        // Passing the admin's own headers is what authorizes this call. Without
+        // them Better Auth treats it as a trusted machine call and skips the
+        // permission check entirely — never omit them in a request handler.
+        const created = await auth.api.createUser({
           // No password: owners sign in with an emailed code, and an account
           // with no credential record simply cannot be password-guessed.
-          data: { restaurantId }
-        },
-        headers: event.request.headers
-      });
-    } catch (e) {
-      // Only the duplicate-email code means what the friendly message says.
-      // createUser throws the same APIError class for permission failures and
-      // for a role missing from the ROLES map, and reporting those as
-      // "already has an account" would hide a real misconfiguration.
-      if (apiErrorCode(e) === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
-        return fail(400, {
-          message:
-            'That email already has a CustomersFly account. One account belongs to one restaurant.'
+          body: { email, name, role: 'owner' },
+          headers: event.request.headers
         });
+        userId = created.user.id;
+      } catch (e) {
+        // The lookup above handles the ordinary duplicate. This one is the
+        // race: two admins inviting the same new address at once, or one
+        // double-submitting. Both miss the lookup, both create, and the loser
+        // lands here — where the account now genuinely exists, so saying so
+        // and asking for a retry is both true and actionable, unlike the
+        // generic failure below.
+        if (apiErrorCode(e) === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
+          return fail(409, {
+            message: 'That account was just created by someone else. Invite again to add this restaurant.'
+          });
+        }
+        console.error(
+          `admin: creating owner failed: ${apiErrorCode(e) ?? (e instanceof Error ? e.message : e)}`
+        );
+        return fail(500, { message: "Couldn't create that owner account. Please try again." });
       }
-      console.error(
-        `admin: creating owner failed: ${apiErrorCode(e) ?? (e instanceof Error ? e.message : e)}`
-      );
-      return fail(500, { message: "Couldn't create that owner account. Please try again." });
+    }
+
+    try {
+      // Idempotent on purpose: inviting the same owner twice is not an error,
+      // it is the admin confirming something already true. The unique index is
+      // what makes that safe to say.
+      await db
+        .insert(restaurantMember)
+        .values({ userId, restaurantId })
+        .onConflictDoNothing({
+          target: [restaurantMember.userId, restaurantMember.restaurantId]
+        });
+    } catch (e) {
+      console.error(`admin: linking owner failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { message: "Couldn't link that owner to the restaurant." });
     }
 
     const sent = await sendEmail(

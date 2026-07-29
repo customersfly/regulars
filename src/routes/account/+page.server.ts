@@ -1,24 +1,18 @@
 import { redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { auth } from '$lib/server/auth';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
+import { membershipsFor } from '$lib/server/membership';
 import { loginUrlFor } from '$lib/server/redirect';
 
 export const load: PageServerLoad = async (event) => {
   const { user } = event.locals;
   if (!user) redirect(302, loginUrlFor(event.url));
 
-  const [home] = user.restaurantId
-    ? await db
-        .select({ name: restaurant.name, slug: restaurant.slug })
-        .from(restaurant)
-        .where(eq(restaurant.id, user.restaurantId))
-        .limit(1)
-    : [];
+  // An account can reach several restaurants now, so this is a list. The page
+  // still shows one line when there is one, which is the ordinary case.
+  const restaurants = await membershipsFor(user.id);
 
-  return { user, restaurant: home ?? null };
+  return { user, restaurants };
 };
 
 export const actions: Actions = {

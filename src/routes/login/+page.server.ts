@@ -16,13 +16,13 @@ const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
 
 /**
  * Where to send someone who has just signed in. Reading the role from our own
- * table rather than the sign-in call's return value: that value is typed
- * without our custom fields, and re-reading the session from this request's
- * headers can't work either — the new cookie only exists on the response.
+ * table rather than the sign-in call's return value: re-reading the session
+ * from this request's headers can't work — the new cookie only exists on the
+ * response.
  */
 async function landingPathFor(email: string): Promise<string> {
   const [row] = await db
-    .select({ role: user.role, restaurantId: user.restaurantId })
+    .select({ role: user.role })
     .from(user)
     .where(eq(user.email, email))
     .limit(1);

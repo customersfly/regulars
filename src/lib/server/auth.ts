@@ -78,14 +78,10 @@ export const auth = betterAuth({
   // an admin creates. Nobody signs themselves up: every account is provisioned
   // by CustomersFly (functional spec §7).
   emailAndPassword: { enabled: true, disableSignUp: true },
-  user: {
-    additionalFields: {
-      // The restaurant an owner or staff credential belongs to. Null for
-      // CustomersFly admins, who are not scoped to one. `input: false` keeps it
-      // out of user-supplied payloads — it is only ever set by admin APIs.
-      restaurantId: { type: 'string', input: false, required: false }
-    }
-  },
+  // No `additionalFields` for the restaurant: which restaurants an account can
+  // reach lives in `restaurant_member`, because an owner may have several. Role
+  // stays on the user (the admin plugin owns it) and says what kind of account
+  // this is; membership says which restaurants. See requireMembership.
   plugins: [
     // defaultRole is a backstop only — every account is created by an admin who
     // states the role explicitly.
