@@ -38,6 +38,9 @@ Product documentation lives in `docs/`:
   non-obvious reason. **Read this before "fixing" something that looks wrong**, and add an
   entry when you make a call a future reader would otherwise undo. Notably: adding a Twilio
   webhook is not a small change (§1).
+- `docs/provisioning.md` — the operational runbook for putting a real restaurant on the system:
+  what an admin creates by hand, what the Places picker fills in, what is fixed at creation, and
+  what the restaurant is handed. Update it when a provisioning step changes.
 
 Read these before working on product features. Like this file, keep them up to date: if a change you make alters a flow, requirement, or behavior described there, update the relevant doc in the same commit.
 
