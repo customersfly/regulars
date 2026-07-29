@@ -25,8 +25,10 @@
       <Badge variant="secondary" class="w-fit rounded-full">{roleLabel}</Badge>
       <Card.Title class="font-display text-3xl">Hi, {data.user.name}</Card.Title>
       <Card.Description class="text-base">
-        {#if data.restaurant}
-          You're signed in for {data.restaurant.name}.
+        {#if data.restaurants.length === 1}
+          You're signed in for {data.restaurants[0].name}.
+        {:else if data.restaurants.length > 1}
+          You're signed in for {data.restaurants.length} restaurants.
         {:else}
           You're signed in as {data.user.email}.
         {/if}
@@ -43,19 +45,23 @@
           Redeem an offer
           <ArrowRightIcon />
         </Button>
-        <!-- The same condition landingPath uses to send someone to /dashboard.
-             Offering the button under any looser one links into a 403. -->
-      {:else if data.user.role === 'owner' && data.restaurant}
+        <!-- Only offered when there is something behind it: /dashboard 403s an
+             owner with no memberships, so a looser condition links into an
+             error. With several, /dashboard shows the chooser. -->
+      {:else if data.user.role === 'owner' && data.restaurants.length}
         <Button href="/dashboard" size="lg" class="rounded-full">
           See your results
           <ArrowRightIcon />
         </Button>
-        <p class="text-sm text-muted-foreground">
-          Your VIP signup page is live at
-          <a href="/{data.restaurant.slug}/vip" class="font-medium underline underline-offset-2">
-            /{data.restaurant.slug}/vip
-          </a>.
-        </p>
+        {#each data.restaurants as rest (rest.id)}
+          <p class="text-sm text-muted-foreground">
+            {#if data.restaurants.length > 1}<span class="font-medium">{rest.name}</span> —{/if}
+            VIP signup page live at
+            <a href="/{rest.slug}/vip" class="font-medium underline underline-offset-2">
+              /{rest.slug}/vip
+            </a>.
+          </p>
+        {/each}
       {:else}
         <!-- An owner whose restaurant isn't linked yet. /dashboard would 403,
              so say what's happening instead of offering a button into it. -->

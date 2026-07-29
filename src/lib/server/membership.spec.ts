@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { RequestEvent } from '@sveltejs/kit';
+import { resetDb } from '../../tests/support/db';
+import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
+import { isMember, membershipsFor, requireMembership } from './membership';
+
+/**
+ * The owner surface used to be safe because the restaurant id came from the
+ * session and never from the request. It now arrives in the URL, so these
+ * assertions are the replacement for that argument rather than a nicety.
+ */
+
+/** A request as the guard sees it: a signed-in user and a path to return to. */
+function eventFor(user: unknown): RequestEvent {
+  return {
+    locals: { user },
+    url: new URL('https://test.local/dashboard/whatever')
+  } as unknown as RequestEvent;
+}
+
+/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
+async function thrownBy(fn: () => Promise<unknown>) {
+  try {
+    await fn();
+    return null;
+  } catch (e) {
+    return e as { status?: number; location?: string };
+  }
+}
+
+describe('requireMembership', () => {
+  beforeEach(resetDb);
+
+  it('returns the restaurant to an owner who belongs to it', async () => {
+    const rest = await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+
+    const got = await requireMembership(eventFor(owner), rest.id);
+
+    expect(got.id).toBe(rest.id);
+    expect(got.slug).toBe(rest.slug);
+  });
+
+  it('refuses a restaurant the owner does not belong to', async () => {
+    // The load-bearing one. The id is a route parameter, so this is exactly
+    // what an owner typing another restaurant's id into the URL gets, and the
+    // only thing standing between them and someone else's guest list.
+    const mine = await makeRestaurant();
+    const theirs = await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, mine.id);
+
+    const thrown = await thrownBy(() => requireMembership(eventFor(owner), theirs.id));
+
+    expect(thrown?.status).toBe(404);
+  });
+
+  it('says the same thing for a restaurant that does not exist', async () => {
+    // Same status, same message, deliberately: a distinguishable answer would
+    // let one owner probe which restaurant ids are real.
+    const owner = await makeUser();
+    const missing = await thrownBy(() => requireMembership(eventFor(owner), 'no-such-id'));
+
+    const rest = await makeRestaurant();
+    const notMine = await thrownBy(() => requireMembership(eventFor(owner), rest.id));
+
+    expect(missing?.status).toBe(404);
+    expect(notMine?.status).toBe(missing?.status);
+  });
+
+  it('refuses an owner with no memberships at all', async () => {
+    const rest = await makeRestaurant();
+    const stranger = await makeUser();
+
+    expect((await thrownBy(() => requireMembership(eventFor(stranger), rest.id)))?.status).toBe(404);
+  });
+
+  it('sends an admin to their own area rather than answering', async () => {
+    const rest = await makeRestaurant();
+    const admin = await makeUser({ role: 'admin' });
+
+    const thrown = await thrownBy(() => requireMembership(eventFor(admin), rest.id));
+
+    expect(thrown?.status).toBe(302);
+    expect(thrown?.location).toBe('/admin');
+  });
+
+  it('refuses a staff account, which has no business on the owner surface', async () => {
+    // Staff hold a membership too — it is what lets them redeem — so the role
+    // check has to stand on its own rather than leaning on the lookup.
+    const rest = await makeRestaurant();
+    const staff = await makeUser({ role: 'staff' });
+    await makeMember(staff.id, rest.id);
+
+    expect((await thrownBy(() => requireMembership(eventFor(staff), rest.id)))?.status).toBe(403);
+  });
+
+  it('sends a signed-out visitor to log in, with somewhere to come back to', async () => {
+    const rest = await makeRestaurant();
+
+    const thrown = await thrownBy(() => requireMembership(eventFor(undefined), rest.id));
+
+    expect(thrown?.status).toBe(302);
+    expect(thrown?.location).toContain('/login');
+  });
+});
+
+describe('membershipsFor', () => {
+  beforeEach(resetDb);
+
+  it('lists every restaurant an account reaches, by name', async () => {
+    const owner = await makeUser();
+    const zulu = await makeRestaurant({ name: 'Zulu' });
+    const alpha = await makeRestaurant({ name: 'Alpha' });
+    await makeMember(owner.id, zulu.id);
+    await makeMember(owner.id, alpha.id);
+
+    expect((await membershipsFor(owner.id)).map((r) => r.name)).toEqual(['Alpha', 'Zulu']);
+  });
+
+  it('gives an account with none an empty list rather than failing', async () => {
+    const owner = await makeUser();
+    expect(await membershipsFor(owner.id)).toEqual([]);
+  });
+
+  it('does not leak another account’s restaurants', async () => {
+    const mine = await makeRestaurant();
+    const theirs = await makeRestaurant();
+    const me = await makeUser();
+    const them = await makeUser();
+    await makeMember(me.id, mine.id);
+    await makeMember(them.id, theirs.id);
+
+    expect((await membershipsFor(me.id)).map((r) => r.id)).toEqual([mine.id]);
+  });
+});
+
+describe('isMember', () => {
+  beforeEach(resetDb);
+
+  it('answers true only for a pair that exists', async () => {
+    const rest = await makeRestaurant();
+    const other = await makeRestaurant();
+    const staff = await makeUser({ role: 'staff' });
+    await makeMember(staff.id, rest.id);
+
+    expect(await isMember(staff.id, rest.id)).toBe(true);
+    expect(await isMember(staff.id, other.id)).toBe(false);
+  });
+});

@@ -7,7 +7,7 @@ The required customer flow and system functionality, and the order to build it i
 The system is built in three phases:
 
 - **Phase 1 — public demo.** The homepage and the self-guided demo (§8): branded signup form, real welcome email via Resend, real welcome SMS via Twilio (opt-in, demo restaurant only), hosted offer page with QR, a login-free demo redemption page, and a seeded demo dashboard. This ships **before any real restaurant is onboarded** — it is the sales tool used to land the first clients, and it forces the core guest-facing pages to exist. Phase 1 needs no auth, no admin dashboard, and no scheduled email sequences (the demo previews those on-screen); it does need demo rate limiting and the data-purge job.
-- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the scheduled reminder and review-request sequence, one-off broadcasts to a restaurant's VIP list, the owner dashboard, and the admin dashboard. The **scheduled** sequence (reminder, review request) is email only (Resend). The welcome SMS (§4) stays gated to the demo restaurant until per-restaurant senders exist, so real restaurants collect phone numbers without texting on them. Each restaurant account represents exactly **one location** — multi-location brands would be modeled as separate restaurant accounts for now.
+- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the scheduled reminder and review-request sequence, one-off broadcasts to a restaurant's VIP list, the owner dashboard, and the admin dashboard. The **scheduled** sequence (reminder, review request) is email only (Resend). The welcome SMS (§4) stays gated to the demo restaurant until per-restaurant senders exist, so real restaurants collect phone numbers without texting on them. Each restaurant account represents exactly **one location**; a multi-location brand is several restaurant accounts. One owner login can hold several of them and switch between them (§7).
 - **Phase 3 — later features.** Listed in [Phase 3](#phase-3-later).
 
 ## End-to-End Flow
@@ -290,10 +290,12 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 | --- | --- | --- | --- |
 | **Guest** | None | — | Signs up, receives and shows an offer. |
 | **Restaurant staff** | One shared login per restaurant | Assigned address + generated password | Validates and confirms redemptions only, for their own restaurant. |
-| **Restaurant owner** | Individual, created by admin | Six-digit code emailed on request | Views that restaurant's dashboard; rotates its staff password; sends broadcasts to its VIP list. Cannot redeem. |
+| **Restaurant owner** | Individual, created by admin; may hold several restaurants | Six-digit code emailed on request | Views the dashboard of any restaurant they hold, switching between them; rotates its staff password; sends broadcasts to its VIP list. Cannot redeem. |
 | **CustomersFly administrator** | Individual | Six-digit code emailed on request | Manages every restaurant and account. |
 
-Restaurant owners and staff must only see data belonging to their own restaurant.
+Restaurant owners and staff must only see data belonging to a restaurant they hold. Which restaurants an account holds is a `restaurant_member` row per pair, so one owner login can cover several locations; a staff login always holds exactly one, since its sign-in name is that restaurant's slug.
+
+The owner dashboard therefore names its restaurant in the URL (`/dashboard/{restaurantId}`), and **every** load and form action re-checks that membership — the id is untrusted input. See [decisions.md, "Which restaurants an account reaches is a table"](decisions.md).
 
 **Nobody can sign themselves up.** There is no registration form: CustomersFly creates every account, matching the managed-service model. Owners and staff are created by an administrator in the admin dashboard. Administrators are created by hand, directly in the database — deliberately not from an environment variable or a first-run screen, so that **the database is the only place that decides who is an administrator**. See [decisions.md, "Administrators are granted in the database"](decisions.md).
 
@@ -319,4 +321,4 @@ Documented so earlier phases don't paint us into a corner:
 - **Birthday offers** — birthday month/day is already collected
 - **Win-back campaigns** for inactive customers
 - **Automated monthly owner summary email** (replacing the manual send)
-- **Multi-location restaurants** under one brand
+- **Multi-location restaurants** under one brand — one *restaurant account* spanning locations, with combined reporting. An owner already reaches several restaurants from one login (§7); this is the deeper version, where the locations are one thing rather than several

@@ -4,6 +4,7 @@ import { isAdmin } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { customer, offer, restaurant } from '$lib/server/db/schema';
 import { DEMO_OFFER_COOKIE } from '$lib/server/demo';
+import { isMember } from '$lib/server/membership';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { loginUrlFor } from '$lib/server/redirect';
 import { formatOfferDate } from '$lib/server/time';
@@ -48,7 +49,7 @@ function offerStatus(row: NonNullable<Awaited<ReturnType<typeof lookupByCode>>>)
  * read-only, and redemption is the one write that moves the revenue numbers
  * their dashboard reports.
  */
-function assertCanRedeem(
+async function assertCanRedeem(
   row: NonNullable<Awaited<ReturnType<typeof lookupByCode>>>,
   event: RequestEvent
 ) {
@@ -63,7 +64,10 @@ function assertCanRedeem(
   if (isAdmin(user)) return;
 
   if (user.role === 'staff') {
-    if (user.restaurantId === row.restaurant.id) return;
+    // A staff login holds exactly one membership — its identity *is* a
+    // restaurant — so this asks the same question the old scalar comparison
+    // did, through the one mechanism that now answers it.
+    if (await isMember(user.id, row.restaurant.id)) return;
     error(403, 'This offer belongs to a different restaurant.');
   }
 
@@ -84,7 +88,7 @@ export const load: PageServerLoad = async (event) => {
 
   const row = await lookupByCode(code);
   if (!row) return { code, isDemo: isDemoVisitor, lookup: { status: 'not-found' as const } };
-  assertCanRedeem(row, event);
+  await assertCanRedeem(row, event);
 
   const tz = row.restaurant.timezone;
   return {
@@ -114,7 +118,7 @@ export const actions: Actions = {
 
     const row = await lookupByCode(code);
     if (!row) return fail(404, { message: 'That code was not found.' });
-    assertCanRedeem(row, event);
+    await assertCanRedeem(row, event);
 
     // One-time redemption enforced at the database level: a conditional
     // UPDATE that only lands if the offer is still unredeemed and unexpired
@@ -162,7 +166,7 @@ export const actions: Actions = {
 
     const row = await lookupByCode(code);
     if (!row) return fail(404, { message: 'That code was not found.' });
-    assertCanRedeem(row, event);
+    await assertCanRedeem(row, event);
     if (!row.offer.redeemedAt) {
       return fail(409, { message: 'Confirm the redemption before recording a check amount.' });
     }

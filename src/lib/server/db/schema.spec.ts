@@ -5,12 +5,14 @@ import {
   makeCustomer,
   makeMessage,
   makeOffer,
+  makeMember,
   makeRestaurant,
   makeRun,
+  makeUser,
   makeWelcome
 } from '../../../tests/support/seed';
 import { uniqueViolationConstraint } from '../validation';
-import { campaign, campaignRun, customer, message, offer } from './schema';
+import { campaign, campaignRun, customer, message, offer, restaurant, restaurantMember, user } from './schema';
 
 /**
  * The constraints, exercised directly.
@@ -407,6 +409,50 @@ describe('per-restaurant uniqueness', () => {
 
 describe('cascades and restrictions', () => {
   beforeEach(resetDb);
+
+  it('takes a restaurant’s memberships with it', async () => {
+    // What the old `user.restaurant_id` could not do: it carried no foreign
+    // key at all, so deleting a restaurant left its accounts pointing at an id
+    // that no longer existed — still able to sign in, reaching nothing.
+    const rest = await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+
+    const db = await testDb();
+    await db.delete(restaurant);
+
+    expect(await db.select().from(restaurantMember)).toHaveLength(0);
+    // The account itself survives — it may hold other memberships, and one
+    // restaurant closing is not a reason to delete a person's login.
+    expect(await db.select().from(user)).toHaveLength(1);
+  });
+
+  it('takes an account’s memberships with it', async () => {
+    const rest = await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+
+    const db = await testDb();
+    await db.delete(user);
+
+    expect(await db.select().from(restaurantMember)).toHaveLength(0);
+    expect(await db.select().from(restaurant)).toHaveLength(1);
+  });
+
+  it('refuses the same account the same restaurant twice', async () => {
+    // Granting access twice is the same access, and a duplicate would show the
+    // owner twice everywhere the admin lists them.
+    const rest = await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+
+    await expect(makeMember(owner.id, rest.id)).rejects.toThrow();
+  });
+
+  it('refuses a membership pointing at nothing', async () => {
+    const owner = await makeUser();
+    await expect(makeMember(owner.id, 'no-such-restaurant')).rejects.toThrow();
+  });
 
   it('takes a customer’s offers and messages with them', async () => {
     const rest = await makeRestaurant();
