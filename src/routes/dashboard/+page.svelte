@@ -12,7 +12,8 @@
 <div class="mx-auto w-full max-w-5xl px-4 py-8">
   <h1 class="font-display text-2xl font-semibold">Your restaurants</h1>
   <p class="mt-1 text-sm text-muted-foreground">
-    Pick the one you want to look at. You can switch at any time from the header.
+    Pick the one you want to look at. You can switch between them at any time from the top of
+    your dashboard.
   </p>
 
   <div class="mt-6 grid gap-3 sm:grid-cols-2">
