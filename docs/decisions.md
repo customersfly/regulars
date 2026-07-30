@@ -1475,6 +1475,22 @@ It also has to sweep a previous day's run left `running` before inserting, or th
 `campaign_run_live_uq` — a *different* index, which the `onConflictDoNothing` on the key would not
 swallow — and wedges the campaign permanently.
 
+### The run is resumed, not refused
+
+`claimDailyRun` returns null only for a day that is **finished**. A run still `running` under
+today's key comes back, so the tick continues it.
+
+That distinction is the point. A Worker cut off mid-send — edge timeout, deploy, a provider rate
+limit — leaves the run open with guests unreached. Refusing any existing run would strand every one
+of them until their next birthday, silently, which is the same class of failure §11 was written to
+prevent and would have been reintroduced by the fix for it. Resuming is safe because the per-guest
+claim on `(run_id, customer_id, channel)` is what actually prevents a duplicate; the run only
+decides which *day* is in progress.
+
+The job therefore closes its run **only** when it ran out of guests, never when it ran out of
+budget, and hands a rate-limited claim back with `releaseClaim` rather than settling it `failed` —
+a failed row satisfies the claim index for good, and that guest would never be retried.
+
 ### What would change the answer
 
 Interactive transactions, which neon-http does not have. With one, a read-then-write guard would

@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { resetProviders, sentTo } from '../../tests/support/providers';
+import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
-import { campaign, campaignRun, offer, offerTemplate } from './db/schema';
-import { runBirthdays } from './birthdays';
+import { campaign, campaignRun, message, offer, offerTemplate } from './db/schema';
+import { BIRTHDAY_BATCH, runBirthdays } from './birthdays';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -168,6 +168,88 @@ describe('who gets a birthday offer', () => {
     expect(run.runKey).toBe('2026-07-30');
     // Closed before the tick returned, so tomorrow's run is not blocked by it.
     expect(run.status).toBe('done');
+  });
+
+  it('finishes a day a dead tick left half-done', async () => {
+    // A Worker cut off mid-send leaves the run `running` under today's key. If
+    // that were treated as "today is taken", every later tick would skip the
+    // restaurant and the guests it never reached would wait a year.
+    const db = await testDb();
+    const { rest, campaign: camp } = await birthdayRestaurant();
+    const reached = await guestBornToday(rest.id);
+    const stranded = await guestBornToday(rest.id);
+
+    // Stand in for the interrupted tick: today's run is open, and one guest
+    // already has their claim, exactly as the dead invocation would have left it.
+    const [run] = await db
+      .insert(campaignRun)
+      .values({ campaignId: camp.id, status: 'running', plannedRecipients: 2, runKey: '2026-07-30' })
+      .returning();
+    await db.insert(message).values({
+      restaurantId: rest.id,
+      customerId: reached.id,
+      campaignId: camp.id,
+      runId: run.id,
+      channel: 'email',
+      kind: 'initial',
+      recipient: reached.email,
+      status: 'sent'
+    });
+
+    const summary = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
+
+    // Only the guest the dead tick missed, and the claim index is what keeps
+    // the other one from being mailed twice.
+    expect(summary).toMatchObject({ sent: 1 });
+    expect(await sentTo()).toEqual([stranded.email]);
+
+    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    expect(after.status).toBe('done');
+  });
+
+  it('gives the claim back when the provider rate-limits, and mails them next tick', async () => {
+    // Settling a rate-limited send as `failed` would satisfy the claim index
+    // for good, and this guest would never be retried for their own birthday.
+    const db = await testDb();
+    const { sendEmail } = await emailSpy();
+    const { rest } = await birthdayRestaurant();
+    const guest = await guestBornToday(rest.id);
+
+    sendEmail.mockResolvedValueOnce({ ok: false, error: 'Too many requests', rateLimited: true });
+    const first = await runBirthdays(ORIGIN, NOW);
+
+    expect(first).toMatchObject({ sent: 0, failed: 0, stopped: true });
+    // Nothing settled: the claim was handed back rather than burned.
+    expect(await db.select().from(message)).toHaveLength(0);
+
+    const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
+
+    expect(second).toMatchObject({ sent: 1 });
+    expect(await sentTo()).toEqual([guest.email, guest.email]);
+  });
+
+  it('stops at the batch ceiling and carries on next tick', async () => {
+    // The job paces with a real `setTimeout`, so a full batch is ~8s of genuine
+    // sleeping. Collapsed to zero: the pacing is not what this test is about,
+    // and the ordering it asserts is unaffected. Not fake timers — PGlite's own
+    // async work resolves on real timers and freezing the clock deadlocks it.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest } = await birthdayRestaurant();
+      for (let i = 0; i < BIRTHDAY_BATCH + 3; i++) await guestBornToday(rest.id);
+
+      const first = await runBirthdays(ORIGIN, NOW);
+      expect(first).toMatchObject({ sent: BIRTHDAY_BATCH, stopped: true });
+
+      const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
+      expect(second).toMatchObject({ sent: 3, stopped: false });
+      // Everyone exactly once, across the two ticks.
+      expect(new Set(await sentTo()).size).toBe(BIRTHDAY_BATCH + 3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('reaches Feb 29 birthdays, which have no year to be invalid in', async () => {

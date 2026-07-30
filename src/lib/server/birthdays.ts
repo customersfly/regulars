@@ -5,7 +5,7 @@ import { db } from './db';
 import { campaign, customer, offerTemplate, restaurant } from './db/schema';
 import { birthdayEmail } from './email/templates/birthday';
 import { sendEmail } from './email/resend';
-import { claimBroadcastMessage, offerExpiry, settleMessage } from './offers';
+import { claimBroadcastMessage, offerExpiry, releaseClaim, settleMessage } from './offers';
 import { todayInZone } from './time';
 
 /**
@@ -35,8 +35,34 @@ import { todayInZone } from './time';
  */
 export const BIRTHDAY_SEND_HOUR = 9;
 
-/** Guests are mailed one at a time, with a gap, to stay under provider limits. */
-const GAP_MS = 500;
+/**
+ * Minimum spacing between send starts — a ceiling of 8/s, under Resend's
+ * documented 10 requests/second per team. The same figure the broadcast drain
+ * paces at, and for the same reason; anything larger buys no safety and costs
+ * wall clock this job does not have to spend.
+ */
+const GAP_MS = 125;
+
+/**
+ * Guests mailed per tick, across every restaurant.
+ *
+ * Four subrequests each — offer, claim, send, settle — so this is the number
+ * that keeps the invocation inside Cloudflare's subrequest cap, shared with
+ * `runSequence` and the review refresh in the same request.
+ */
+export const BIRTHDAY_BATCH = 60;
+
+/**
+ * Wall-clock stop. Smaller than the drain's 45s because this job does not own
+ * its request: the hourly endpoint runs the reminder sequence before it and the
+ * review refresh after, all inside Cloudflare's ~100s edge timeout on the cron
+ * Worker's fetch.
+ *
+ * Stopping early is cheap now that a run resumes — the remaining guests go out
+ * on the next tick, an hour later on the same day, rather than being cut off
+ * mid-send with claims left dangling.
+ */
+export const BIRTHDAY_DEADLINE_MS = 30_000;
 
 export interface BirthdaySummary {
   /** Restaurants whose local clock made them due this tick. */
@@ -44,6 +70,8 @@ export interface BirthdaySummary {
   sent: number;
   failed: number;
   errors: number;
+  /** True when the budget or a rate limit ended the tick with work left. */
+  stopped: boolean;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -75,7 +103,21 @@ async function activeBirthdayCampaigns() {
     );
 }
 
-/** This restaurant's guests whose birthday is today, and who may be emailed. */
+/**
+ * This restaurant's guests whose birthday is today, and who may be emailed.
+ *
+ * Deliberately **does not** skip a guest already holding a live offer, which is
+ * where this parts company with an offer-drop broadcast. `audienceWhere`'s
+ * anti-join exists because a second promotional code is waste — somebody with
+ * an unredeemed offer already has a reason to come in. A birthday is not a
+ * promotion: the date is the point, it comes once a year, and skipping it
+ * because the guest happens to be holding a welcome offer would mean a guest
+ * who signed up last week gets nothing on their birthday.
+ *
+ * Nothing in the schema objects: `offer_customer_active_uq` keys on
+ * `coalesce(run_id, campaign_id)`, and a birthday offer carries today's run
+ * while a welcome offer carries none, so the two coexist by construction.
+ */
 async function birthdayGuests(restaurantId: string, month: number, day: number) {
   return db
     .select({
@@ -101,7 +143,9 @@ async function birthdayGuests(restaurantId: string, month: number, day: number) 
  * reminder.
  */
 export async function runBirthdays(origin: string, now = new Date()): Promise<BirthdaySummary> {
-  const summary: BirthdaySummary = { due: 0, sent: 0, failed: 0, errors: 0 };
+  const summary: BirthdaySummary = { due: 0, sent: 0, failed: 0, errors: 0, stopped: false };
+  const deadline = Date.now() + BIRTHDAY_DEADLINE_MS;
+  let budget = BIRTHDAY_BATCH;
 
   let live: Awaited<ReturnType<typeof activeBirthdayCampaigns>>;
   try {
@@ -113,6 +157,7 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
   }
 
   for (const work of live) {
+    if (summary.stopped) break;
     try {
       const today = todayInZone(now, work.restaurant.timezone);
       if (today.hour < BIRTHDAY_SEND_HOUR) continue;
@@ -124,11 +169,19 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       // so a later tick the same day does no work rather than re-running the
       // query every hour until midnight.
       const runId = await claimDailyRun(work.campaignId, today.date, guests.length);
-      // Somebody else has today. Not an error — the guard doing its job.
+      // This restaurant's day is already finished. Null means *done*, not
+      // merely taken — an unfinished run comes back so this tick continues it.
       if (!runId) continue;
       summary.due++;
 
       for (const guest of guests) {
+        // Checked before the work, not after: crossing either limit means stop
+        // and leave the run open, so the next tick picks these guests up. The
+        // per-guest claim is what makes that safe to repeat.
+        if (budget <= 0 || Date.now() >= deadline) {
+          summary.stopped = true;
+          break;
+        }
         try {
           // Offer first, then the claim: a crash between them leaves an offer
           // the next tick adopts, rather than a stuck `pending` and a guest who
@@ -174,6 +227,18 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
             })
           );
 
+          if (!sent.ok && sent.rateLimited) {
+            // Nothing went out, so give the claim back rather than settling it
+            // `failed` — a failed row satisfies the claim index for good, and
+            // this guest would then never be retried for their own birthday.
+            // The whole batch is behind the same limit, so stop here; the run
+            // stays open and the next tick resumes it.
+            await releaseClaim(claimId);
+            summary.stopped = true;
+            break;
+          }
+
+          budget--;
           if (sent.ok) summary.sent++;
           else summary.failed++;
           await settleMessage(claimId, {
@@ -190,7 +255,10 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
         }
       }
 
-      await finishRun(runId);
+      // Only when the loop ran out of guests rather than out of budget. A run
+      // closed early would be treated as a finished day, and everyone it had
+      // not reached would wait a year.
+      if (!summary.stopped) await finishRun(runId);
     } catch (e) {
       summary.errors++;
       console.error(
