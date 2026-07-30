@@ -1,24 +1,19 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
-  import { Badge } from '$lib/components/ui/badge';
-  import { Button } from '$lib/components/ui/button';
-  import { Textarea } from '$lib/components/ui/textarea';
+  import AutomationRow from './automation-row.svelte';
   import * as Card from '$lib/components/ui/card';
-  import * as Field from '$lib/components/ui/field';
 
-  // Only what this card renders. The welcome template carries an expiry too,
-  // but it is not shown here — the offer library displays expiries because a
-  // broadcast picks between templates; there is only ever one welcome offer.
-  let { welcome }: { welcome: { description: string } | undefined } = $props();
-
-  // Not `reset: true`, unlike the offer library's forms: this is an edit of
-  // something that already exists, and resetting would blank the box the owner
-  // is looking at rather than leave their saved text in it.
-  function keep() {
-    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
-      await update({ reset: false });
-    };
+  interface Automation {
+    description: string;
+    status: string;
   }
+
+  // Both optional: a restaurant provisioned before an automation existed has
+  // no row for it until the admin form's self-heal runs. Rendering nothing is
+  // the honest answer — better than an empty box that saves into the void.
+  let {
+    welcome,
+    birthday
+  }: { welcome: Automation | undefined; birthday: Automation | undefined } = $props();
 </script>
 
 <Card.Root>
@@ -29,36 +24,29 @@
       not when you do.
     </Card.Description>
   </Card.Header>
-  <Card.Content>
-    <div class="rounded-lg border p-3">
-      <div class="flex items-center justify-between gap-3">
-        <p class="text-sm font-medium">Welcome offer</p>
-        <Badge variant="secondary" class="rounded-full">Active</Badge>
-      </div>
-      <p class="mt-1 text-sm text-muted-foreground">
-        Sent the moment a guest joins your VIP list.
-      </p>
+  <Card.Content class="flex flex-col gap-3">
+    {#if welcome}
+      <AutomationRow
+        id="welcomeDescription"
+        title="Welcome offer"
+        subtitle="Sent the moment a guest joins your VIP list."
+        description={welcome.description}
+        placeholder="A free tiramisù on your next visit"
+        saveAction="?/saveWelcome"
+      />
+    {/if}
 
-      <form method="post" action="?/saveWelcome" use:enhance={keep} class="mt-3">
-        <Field.FieldGroup>
-          <Field.Field>
-            <Field.FieldLabel for="welcomeDescription">The offer</Field.FieldLabel>
-            <Textarea
-              id="welcomeDescription"
-              name="description"
-              rows={2}
-              value={welcome?.description ?? ''}
-              placeholder="A free tiramisù on your next visit"
-              required
-            />
-            <Field.FieldDescription>
-              Shown to guests exactly as written. Changing it changes what <em>new</em> guests
-              receive — offers already sent keep the wording they were sent with.
-            </Field.FieldDescription>
-          </Field.Field>
-          <Button type="submit" variant="outline" size="sm" class="w-fit">Save offer</Button>
-        </Field.FieldGroup>
-      </form>
-    </div>
+    {#if birthday}
+      <AutomationRow
+        id="birthdayDescription"
+        title="Birthday offer"
+        subtitle="Sent on a guest's birthday, in the morning."
+        description={birthday.description}
+        placeholder="A free dessert to celebrate your birthday"
+        saveAction="?/saveBirthday"
+        toggleAction="?/toggleBirthday"
+        active={birthday.status === 'active'}
+      />
+    {/if}
   </Card.Content>
 </Card.Root>

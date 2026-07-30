@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import {
@@ -14,7 +14,9 @@ import { campaign, message, offerTemplate } from './db/schema';
 import {
   claimBroadcastMessage,
   claimMessage,
+  ensureBirthdayCampaign,
   ensureWelcomeCampaign,
+  findBirthdayCampaign,
   findWelcomeCampaign,
   recordMessage,
   releaseClaim,
@@ -313,5 +315,50 @@ describe('ensureWelcomeCampaign', () => {
       .where(eq(offerTemplate.restaurantId, rest.id));
     expect(templates).toHaveLength(1);
     expect((await findWelcomeCampaign(rest.id))?.description).toBe('Applied anyway');
+  });
+});
+
+describe('ensureBirthdayCampaign', () => {
+  beforeEach(resetDb);
+
+  it('creates it switched off, so provisioning cannot start sending', async () => {
+    // The whole premise of putting it on the owner's page at creation: they
+    // find it waiting, not already mailing their guests.
+    const rest = await makeRestaurant();
+    await ensureBirthdayCampaign(rest.id, { description: 'A free dessert' });
+
+    expect(await findBirthdayCampaign(rest.id)).toMatchObject({
+      description: 'A free dessert',
+      status: 'draft'
+    });
+  });
+
+  it('leaves an activated campaign active when its text is edited', async () => {
+    // The load-bearing one for the owner's switch. `saveBirthday` goes through
+    // here, so if this rewrote status an owner fixing a typo would silently
+    // turn their own automation off.
+    const db = await testDb();
+    const rest = await makeRestaurant();
+    await ensureBirthdayCampaign(rest.id, { description: 'First' });
+    await db
+      .update(campaign)
+      .set({ status: 'active' })
+      .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, 'birthday')));
+
+    await ensureBirthdayCampaign(rest.id, { description: 'Second' });
+
+    expect(await findBirthdayCampaign(rest.id)).toMatchObject({
+      description: 'Second',
+      status: 'active'
+    });
+  });
+
+  it('sits alongside the welcome campaign rather than replacing it', async () => {
+    const rest = await makeRestaurant();
+    await ensureWelcomeCampaign(rest.id, { description: 'A free starter' });
+    await ensureBirthdayCampaign(rest.id, { description: 'A free dessert' });
+
+    expect((await findWelcomeCampaign(rest.id))?.description).toBe('A free starter');
+    expect((await findBirthdayCampaign(rest.id))?.description).toBe('A free dessert');
   });
 });

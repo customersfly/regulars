@@ -3,7 +3,11 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
-import { ensureWelcomeCampaign } from '$lib/server/offers';
+import {
+  BIRTHDAY_OFFER_DEFAULT,
+  ensureBirthdayCampaign,
+  ensureWelcomeCampaign
+} from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { uniqueViolationConstraint } from '$lib/server/validation';
@@ -74,6 +78,20 @@ export const actions: Actions = {
       await db.delete(restaurant).where(eq(restaurant.id, created.id));
       if (newLogo && bucket) await deleteLogo(bucket, newLogo.key);
       return fail(500, { values: form.values, message: "Couldn't create that restaurant." });
+    }
+
+    try {
+      // Deliberately its own try, and deliberately not fatal. The birthday
+      // campaign is created as a draft the owner turns on later, so a
+      // restaurant without one is merely missing a feature — unlike the welcome
+      // campaign above, whose absence 500s the signup page. Undoing a perfectly
+      // good restaurant over it would be the wrong trade, and the edit form's
+      // self-heal picks it up on the next save.
+      await ensureBirthdayCampaign(created.id, { description: BIRTHDAY_OFFER_DEFAULT });
+    } catch (e) {
+      console.error(
+        `admin: creating birthday campaign failed: ${e instanceof Error ? e.message : e}`
+      );
     }
 
     redirect(303, `/admin/restaurants/${created.id}?created=1`);

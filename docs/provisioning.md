@@ -42,6 +42,11 @@ Two things are fixed at creation and worth pausing on:
 Creating the restaurant automatically creates its welcome campaign and offer template. Nothing
 else needs setting up for the core loop to run.
 
+It also creates a **birthday campaign as a draft**, with a suggested offer, so the owner finds it
+waiting on their Campaigns page rather than having to ask for it. Nothing is sent until they turn
+it on, and there is no admin step here — leave it alone. A restaurant provisioned before this
+existed gains its draft the next time anyone saves the restaurant's settings.
+
 ### 2. Invite the owner
 
 From the restaurant list → **Invite owner**.

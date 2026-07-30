@@ -3,7 +3,13 @@ import { asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
-import { ensureWelcomeCampaign, findWelcomeCampaign } from '$lib/server/offers';
+import {
+  BIRTHDAY_OFFER_DEFAULT,
+  ensureBirthdayCampaign,
+  ensureWelcomeCampaign,
+  findBirthdayCampaign,
+  findWelcomeCampaign
+} from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { qrSvg } from '$lib/server/qr';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
@@ -133,6 +139,25 @@ export const actions: Actions = {
         message:
           "The restaurant details were saved, but the welcome offer text wasn't. Please save again."
       });
+    }
+
+    try {
+      // The birthday draft, for restaurants provisioned before it existed.
+      //
+      // Guarded by a lookup rather than left to the upsert: `ensureCampaign`
+      // writes the description it is given, so calling it unconditionally here
+      // would overwrite an owner's own birthday wording with the default every
+      // time an admin saved anything else on this page. This form has no
+      // birthday field, so it has no business writing that text at all — it is
+      // only here to create what is missing.
+      //
+      // Non-fatal for the same reason as at creation: a missing draft breaks
+      // nothing a guest can see.
+      if (!(await findBirthdayCampaign(row.id))) {
+        await ensureBirthdayCampaign(row.id, { description: BIRTHDAY_OFFER_DEFAULT });
+      }
+    } catch (e) {
+      console.error(`admin: birthday draft self-heal failed: ${e instanceof Error ? e.message : e}`);
     }
 
     // Only once the row points at the new object, so a failure above can never
