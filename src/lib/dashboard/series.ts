@@ -112,9 +112,14 @@ export function weekStart(day: string): string {
 }
 
 /**
- * The windows' worth of days the server must supply: the selected range plus an
- * equal-length one behind it for the comparison. Exported so the query and the
- * chart cannot drift apart on how much history is enough.
+ * How far back the series reach: the longest range plus an equal-length one
+ * behind it for the comparison. Exported so the query and the chart cannot drift
+ * apart on how much history is enough.
+ *
+ * **A provider must supply `HISTORY_DAYS + 1` days**, `today - HISTORY_DAYS`
+ * through `today` inclusive. `levelDelta` looks the previous window's opening
+ * level up *on* day `today - HISTORY_DAYS`, so a series that starts the day
+ * after has nothing to read there and quietly reports no percentage.
  */
 export const HISTORY_DAYS = Math.max(...RANGES.map((r) => r.days)) * 2;
 
@@ -233,17 +238,27 @@ export function flowDelta(points: readonly DayPoint[], today: string, range: Ran
  * The last reading at or before `day`, falling back to `baseline`.
  *
  * Walks backwards rather than indexing, because readings are taken roughly daily
- * and any given day may have none. `floor` stops the walk so a lookup near the
- * start of the data does not scan the whole calendar.
+ * and any given day may have none.
+ *
+ * The walk stops at the oldest day the series actually covers, rather than at a
+ * floor the caller works out. That is not a tidy-up: the caller's floor used to
+ * be `today - HISTORY_DAYS`, which is *exactly* the day the previous window's
+ * opening level is looked up on, so that one lookup had no room to walk at all.
+ * A single missing reading on that day — one failed Places run — silently turned
+ * the 90-day tile's percentage off. Bounding by the data cannot be got wrong,
+ * and cannot loop: the series is at most a few hundred days long.
  */
 export function levelAt(
   points: readonly DayPoint[] | Map<string, number>,
   day: string,
-  floor: string,
   baseline: number | null = null
 ): number | null {
   const days = points instanceof Map ? points : toDayMap(points);
-  for (let d = day; d >= floor; d = addDays(d, -1)) {
+  let oldest: string | undefined;
+  for (const key of days.keys()) if (oldest === undefined || key < oldest) oldest = key;
+  if (oldest === undefined) return baseline;
+
+  for (let d = day; d >= oldest; d = addDays(d, -1)) {
     const reading = days.get(d);
     if (reading !== undefined) return reading;
   }
@@ -278,17 +293,15 @@ export function levelDelta(
   baseline: number | null = null
 ): Delta | null {
   const days = toDayMap(points);
-  // A lookup may walk back over everything the server sent, not merely over the
-  // window being measured. Flooring at the window's own length instead would
-  // discard a perfectly good reading from a month ago and report "we don't know
-  // where you stood last week" about a restaurant we do know.
-  const floor = addDays(today, -HISTORY_DAYS);
 
-  const current = levelAt(days, today, floor, baseline);
-  const start = levelAt(days, windowOpenedOn(today, range), floor, baseline);
+  const current = levelAt(days, today, baseline);
+  const start = levelAt(days, windowOpenedOn(today, range), baseline);
   if (current === null || start === null) return null;
 
-  const previous = levelAt(days, addDays(today, -(range.days * 2)), floor, baseline);
+  // The previous window opened a further `range.days` back — the oldest day any
+  // of this reaches, and the reason a provider must supply `HISTORY_DAYS + 1`
+  // days rather than `HISTORY_DAYS`.
+  const previous = levelAt(days, addDays(today, -(range.days * 2)), baseline);
   const before = previous === null ? null : start - previous;
   return {
     value: current - start,

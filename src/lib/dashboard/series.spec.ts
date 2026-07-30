@@ -257,16 +257,28 @@ describe('levelAt and windowOpenedOn', () => {
   ];
 
   it('finds the reading on the day itself', () => {
-    expect(levelAt(points, '2026-07-26', '2026-07-01')).toBe(103);
+    expect(levelAt(points, '2026-07-26')).toBe(103);
   });
 
   it('walks back to the most recent earlier reading', () => {
-    expect(levelAt(points, '2026-07-25', '2026-07-01')).toBe(100);
+    expect(levelAt(points, '2026-07-25')).toBe(100);
   });
 
   it('falls back to the baseline before the first reading', () => {
-    expect(levelAt(points, '2026-07-10', '2026-07-01', 87)).toBe(87);
-    expect(levelAt(points, '2026-07-10', '2026-07-01')).toBeNull();
+    expect(levelAt(points, '2026-07-10', 87)).toBe(87);
+    expect(levelAt(points, '2026-07-10')).toBeNull();
+  });
+
+  it('walks back as far as the series goes, however old the reading', () => {
+    // The walk is bounded by the data, not by a floor the caller works out. A
+    // caller-supplied floor is what once left the previous-window lookup unable
+    // to step back even one day.
+    expect(levelAt([{ day: '2026-01-02', value: 12 }], TODAY)).toBe(12);
+  });
+
+  it('terminates on an empty series instead of walking the calendar', () => {
+    expect(levelAt([], TODAY, 5)).toBe(5);
+    expect(levelAt([], TODAY)).toBeNull();
   });
 
   it('opens a window from the day before its first day', () => {
@@ -283,10 +295,37 @@ describe('levelAt and windowOpenedOn', () => {
       { day: TODAY, value: 108 }
     ];
     const delta = levelDelta(readings, TODAY, day, null)!;
-    const floor = addDays(TODAY, -(day.days * 2));
-    const opening = levelAt(readings, windowOpenedOn(TODAY, day), floor, null)!;
-    const current = levelAt(readings, TODAY, floor, null)!;
+    const opening = levelAt(readings, windowOpenedOn(TODAY, day))!;
+    const current = levelAt(readings, TODAY)!;
     expect(delta.value).toBe(current - opening);
+  });
+
+  it('still reports a ratio when the previous window opened on a gap', () => {
+    // The regression this pair of fixes is about. The previous window opens on
+    // `today - 2*days`; with the old caller-supplied floor set to exactly that
+    // day, one missing reading there meant no walk-back and a silently absent
+    // percentage on the 90-day tile.
+    const readings = [
+      { day: addDays(TODAY, -16), value: 80 },
+      // Nothing on today-14, the day the previous 7-day window opens.
+      { day: addDays(TODAY, -7), value: 90 },
+      { day: TODAY, value: 105 }
+    ];
+    expect(levelDelta(readings, TODAY, day, null)!.ratio).toBeCloseTo(0.5);
+  });
+
+  it('needs one more day than HISTORY_DAYS to compare the longest range', () => {
+    // Why a provider must supply HISTORY_DAYS + 1 days. A series starting the
+    // day after has nothing to read on the day the previous window opens.
+    const quarter = rangeFor('90d');
+    const short = Array.from({ length: HISTORY_DAYS }, (_, i) => ({
+      day: addDays(TODAY, -(HISTORY_DAYS - 1 - i)),
+      value: 50 + i
+    }));
+    expect(levelDelta(short, TODAY, quarter, null)!.ratio).toBeNull();
+
+    const full = [{ day: addDays(TODAY, -HISTORY_DAYS), value: 49 }, ...short];
+    expect(levelDelta(full, TODAY, quarter, null)!.ratio).not.toBeNull();
   });
 });
 

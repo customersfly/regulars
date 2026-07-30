@@ -98,6 +98,7 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
     // The restaurant's day, not the server's and not the viewer's — every bucket
     // boundary on the page is measured from it.
     today: localToday(rest.timezone),
+    timezone: rest.timezone,
     signups: Number(signups.total),
     signupsThisWeek: Number(signups.thisWeek),
     issued,

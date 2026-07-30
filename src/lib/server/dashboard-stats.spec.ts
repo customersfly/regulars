@@ -37,9 +37,21 @@ describe('a restaurant with nothing yet', () => {
     expect(stats.history.signups).toEqual([]);
   });
 
-  it('dates itself in the restaurant’s timezone', async () => {
+  it('dates itself in the restaurant’s timezone, and says which one', async () => {
     const rest = await makeRestaurant({ timezone: 'Asia/Tokyo' });
-    expect((await ownerStats(rest)).today).toBe(localToday('Asia/Tokyo'));
+    const stats = await ownerStats(rest);
+    expect(stats.today).toBe(localToday('Asia/Tokyo'));
+    // Carried so "as of" and "counting since" — instants, not calendar days —
+    // render in the restaurant's zone rather than drifting to the reader's.
+    expect(stats.timezone).toBe('Asia/Tokyo');
+  });
+
+  it('reports zero redemptions, which is what the revenue chart’s empty state reads', async () => {
+    // The revenue series always *has* buckets — a quiet month is thirty real
+    // zeroes — so the card decides between "nothing yet" and "nothing lately"
+    // from this figure rather than from the array being empty.
+    const rest = await makeRestaurant();
+    expect((await ownerStats(rest)).redeemed).toBe(0);
   });
 });
 

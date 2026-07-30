@@ -138,9 +138,12 @@ export const DEMO_BASELINE = {
  * when it turns over.
  */
 export function demoHistory(today: string, avgCheckCents: number): DashboardHistory {
-  const days = Array.from({ length: HISTORY_DAYS }, (_, i) =>
-    addDays(today, -(HISTORY_DAYS - 1 - i))
-  );
+  // `HISTORY_DAYS + 1`, not `HISTORY_DAYS`: the series must cover
+  // `today - HISTORY_DAYS` *inclusive*, because that is the day the 90-day
+  // range's previous window opens on. One day short and the demo's review tile
+  // loses its percentage on that range while the other three keep theirs.
+  const span = HISTORY_DAYS + 1;
+  const days = Array.from({ length: span }, (_, i) => addDays(today, -(span - 1 - i)));
   const last = days.length - 1;
 
   const signups: DayPoint[] = [];

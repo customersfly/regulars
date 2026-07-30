@@ -72,6 +72,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
   const stats: DashboardStats = {
     today,
+    timezone: rest.timezone,
     signups,
     signupsThisWeek: b.signupsThisWeek + liveSignups,
     issued: offersIssued,
@@ -90,7 +91,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
       start: b.googleReviewsStart,
       current: b.googleReviewsCurrent,
       rating: 4.6,
-      since: parseDay(addDays(today, -(HISTORY_DAYS - 1))).toISOString(),
+      // The first day `demoHistory` generates, which is `HISTORY_DAYS` back.
+      since: parseDay(addDays(today, -HISTORY_DAYS)).toISOString(),
       updatedAt: new Date().toISOString()
     },
     history: {

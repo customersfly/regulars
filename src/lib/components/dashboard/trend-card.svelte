@@ -43,6 +43,17 @@
     /** Floor for the y-axis maximum, so a small series gets whole-number ticks. */
     minMax = 4,
     footer,
+    /**
+     * Whether to show the empty state instead of the plot.
+     *
+     * An explicit flag, because "no buckets" and "nothing to show" are not the
+     * same question for a flow. A revenue series always *has* buckets — a
+     * quiet month is thirty real zeroes — so left to infer it from the array
+     * this never fired and a restaurant with no redemptions at all got an empty
+     * $0 axis where the explanation should have been. Only the caller knows
+     * whether the zeroes mean "nothing yet" or "nothing this month".
+     */
+    empty = buckets.length === 0,
     /** Shown instead of the plot when there is nothing yet worth drawing. */
     emptyTitle,
     emptyDescription
@@ -58,12 +69,12 @@
     axisFormat?: (value: number) => string;
     minMax?: number;
     footer?: Snippet;
+    empty?: boolean;
     emptyTitle?: string;
     emptyDescription?: string;
   } = $props();
 
   let labels = $derived(keyFormat(grain));
-  let empty = $derived(buckets.length === 0);
 
   // The band scale needs a string key; the time scale needs the Date. Both are
   // already on the bucket, so each chart takes the one it can use.
