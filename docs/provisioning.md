@@ -30,7 +30,7 @@ Then fill in by hand — the picker cannot know these:
 
 | Field | Notes |
 |---|---|
-| Welcome offer | Required. Shown to guests verbatim: "A free mezze plate on your next visit". |
+| Welcome offer | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on. |
 | Average check | Used to estimate revenue on the owner's dashboard. |
 | Contact email | Where guest replies go. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. |
 

@@ -19,13 +19,14 @@ import {
 } from './broadcasts';
 import { db } from './db';
 import { campaign, restaurant } from './db/schema';
+import { ensureWelcomeCampaign } from './offers';
 import { EMAIL_RE } from './validation';
 import { and, eq } from 'drizzle-orm';
 
 /**
  * The load functions and actions behind both broadcast surfaces.
  *
- * `/admin/restaurants/[id]/broadcasts` and `/dashboard/broadcasts` differ in
+ * `/admin/restaurants/[id]/campaigns` and `/dashboard/[slug]/campaigns` differ in
  * exactly one thing: where the restaurant id comes from. Everything else — what
  * the page shows, what each action validates, what it returns — is here, so the
  * two cannot drift into disagreeing about who may send what.
@@ -53,15 +54,32 @@ async function libraryTemplates(restaurantId: string) {
 }
 
 export async function listPageData(restaurantId: string) {
-  const [broadcasts, templates, recipients] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, welcomeTemplateId] = await Promise.all([
     listBroadcasts(restaurantId),
-    libraryTemplates(restaurantId),
+    listTemplates(restaurantId),
     // The whole opted-in list, which is what "your VIP list" means on a page
     // that is not about one particular broadcast. The editor counts differently
     // — see editorPageData.
-    countRecipients(restaurantId)
+    countRecipients(restaurantId),
+    // Which template belongs to the always-on automation. The same lookup
+    // `libraryTemplates` makes, and deliberately that one rather than
+    // `findWelcomeCampaign`: this page needs the welcome *template*, which
+    // `listTemplates` has already returned above, so joining to fetch its text
+    // a second time would ask the database for columns we are holding.
+    welcomeTemplate(restaurantId)
   ]);
-  return { broadcasts, templates, recipients };
+  return {
+    broadcasts,
+    // Split, not filtered-and-refetched. The welcome template is hidden from
+    // the library — that card is for offers a broadcast can attach — and shown
+    // in its own card instead, because it belongs to an automation rather than
+    // to any one send. The welcome campaign itself never enters `listBroadcasts`:
+    // it has no subject or body, a status of 'active' the broadcast badge
+    // cannot render, and an id `getBroadcast` deliberately 404s.
+    templates: allTemplates.filter((t) => t.id !== welcomeTemplateId),
+    recipients,
+    welcome: allTemplates.find((t) => t.id === welcomeTemplateId)
+  };
 }
 
 async function welcomeTemplate(restaurantId: string): Promise<string | null> {
@@ -75,7 +93,7 @@ async function welcomeTemplate(restaurantId: string): Promise<string | null> {
 
 /**
  * The URL segment used for a broadcast that does not exist yet. Composing
- * happens at `/broadcasts/new` and the first save redirects to the real id, so
+ * happens at `/campaigns/new` and the first save redirects to the real id, so
  * the editor is one component rather than a create form and an edit form.
  */
 export const NEW = 'new';
@@ -255,6 +273,30 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
       await createTemplate(rest.id, { name, description, expiryDays });
       return { templateAdded: true as const };
+    },
+
+    /**
+     * The welcome offer's text, edited in place on the campaigns page.
+     *
+     * Goes through `ensureWelcomeCampaign` rather than updating the template
+     * directly: it is the one writer of these two rows, it is idempotent, and
+     * it survives a concurrent create without a transaction (neon-http has
+     * none). The admin's restaurant form calls exactly the same helper.
+     *
+     * Only `description` is passed. `ensureWelcomeCampaign` treats an absent
+     * `expiryDays` as "leave it alone" — spelling it out here as `null` would
+     * silently reset how long every future welcome offer lasts.
+     */
+    saveWelcome: async (event) => {
+      const rest = await resolve(event);
+      const description = ((await event.request.formData()).get('description')?.toString() ?? '')
+        .trim();
+      // The admin form's wording, deliberately, so the two ways of editing the
+      // same text cannot start disagreeing about what is wrong with it.
+      if (!description) return fail(400, { message: 'Please describe the welcome offer.' });
+
+      await ensureWelcomeCampaign(rest.id, { description });
+      return { welcomeSaved: true as const };
     },
 
     removeTemplate: async (event) => {

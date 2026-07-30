@@ -1,6 +1,6 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
-  import BackLink from '$lib/components/admin/back-link.svelte';
+  import AlwaysOn from '$lib/components/broadcasts/always-on.svelte';
   import BroadcastList from '$lib/components/broadcasts/broadcast-list.svelte';
   import OfferLibrary from '$lib/components/broadcasts/offer-library.svelte';
   import * as Alert from '$lib/components/ui/alert';
@@ -9,14 +9,15 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
   let message = $derived(form && 'message' in form ? form.message : null);
-  let basePath = $derived(`/admin/restaurants/${data.restaurantId}/broadcasts`);
 </script>
 
-<Seo title="Broadcasts" description="Broadcasts for this restaurant." noindex />
+<Seo
+  title="Campaigns"
+  description="What goes out automatically, and what you send yourself."
+  noindex
+/>
 
-<div class="flex flex-col gap-6">
-  <BackLink href="/admin/restaurants/{data.restaurantId}" label={data.restaurantName} />
-
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:py-14">
   {#if message}
     <Alert.Root variant="destructive">
       <CircleAlertIcon />
@@ -24,6 +25,11 @@
     </Alert.Root>
   {/if}
 
-  <BroadcastList broadcasts={data.broadcasts} recipients={data.recipients} {basePath} />
+  <AlwaysOn welcome={data.welcome} />
+  <BroadcastList
+    broadcasts={data.broadcasts}
+    recipients={data.recipients}
+    basePath="/dashboard/{data.restaurant.slug}/campaigns"
+  />
   <OfferLibrary templates={data.templates} />
 </div>

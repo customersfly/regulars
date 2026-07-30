@@ -362,9 +362,9 @@ that runs on every signup, rather than by a feature that ships later and is test
 
 A restaurant is only usable once its welcome campaign exists, so creation is a two-step write
 with no transaction available (neon-http has no interactive transactions). `ensureWelcomeCampaign`
-is therefore an idempotent upsert used by both the admin form and the demo self-heal, and the
-admin create action compensates — deleting the restaurant row and its uploaded logo — if the
-campaign write fails. A restaurant that cannot issue its welcome offer would 500 every guest
+is therefore an idempotent upsert, used by the admin form, the owner's own edit on the campaigns
+page, and the demo self-heal; the admin create action compensates — deleting the restaurant row
+and its uploaded logo — if the campaign write fails. A restaurant that cannot issue its welcome offer would 500 every guest
 who reached its signup page, which is worse than no restaurant.
 
 The ledger also holds guest PII (the recipient address). `message.customerId` is therefore
