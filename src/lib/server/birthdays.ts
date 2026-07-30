@@ -1,4 +1,4 @@
-import { and, eq, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, notExists, sql } from 'drizzle-orm';
 import { claimDailyRun, finishRun } from './broadcasts';
 import { ensureOffer } from './broadcast-drain';
 import { db } from './db';
@@ -104,7 +104,9 @@ async function activeBirthdayCampaigns() {
 }
 
 /**
- * This restaurant's guests whose birthday is today, and who may be emailed.
+ * Who is in scope today: this restaurant's guests whose birthday is today and
+ * who may be emailed. Shared by the count, the batch and the completeness
+ * check, so all three agree on who the day is about.
  *
  * Deliberately **does not** skip a guest already holding a live offer, which is
  * where this parts company with an offer-drop broadcast. `audienceWhere`'s
@@ -118,7 +120,49 @@ async function activeBirthdayCampaigns() {
  * `coalesce(run_id, campaign_id)`, and a birthday offer carries today's run
  * while a welcome offer carries none, so the two coexist by construction.
  */
-async function birthdayGuests(restaurantId: string, month: number, day: number) {
+function birthdayWhere(restaurantId: string, month: number, day: number) {
+  return and(
+    eq(customer.restaurantId, restaurantId),
+    eq(customer.birthdayMonth, month),
+    eq(customer.birthdayDay, day),
+    isNull(customer.emailOptedOutAt)
+  );
+}
+
+/** The audience size, for the run's denominator. */
+async function countBirthdayGuests(restaurantId: string, month: number, day: number) {
+  const [row] = await db
+    .select({ n: count() })
+    .from(customer)
+    .where(birthdayWhere(restaurantId, month, day));
+  return Number(row?.n ?? 0);
+}
+
+/**
+ * The guests this run has **not** reached yet, oldest signup first.
+ *
+ * The anti-join is what makes a resumed run advance instead of starting over.
+ * Without it every later tick walks the whole list again, and each already-
+ * handled guest costs a failed offer insert, an adopt lookup and a refused
+ * claim — work that grows with what is already done, until a long day walks
+ * into Cloudflare's subrequest cap.
+ *
+ * It is also a correctness fix, not only a cost one. `offer_customer_active_uq`
+ * is partial on `redeemed_at is null`, so a guest who redeems their birthday
+ * offer between ticks drops out of the index — `ensureOffer`'s insert then
+ * succeeds instead of conflicting and issues them a **second** live code they
+ * were never told about. Not selecting them again is what prevents it.
+ *
+ * Keyed on the message rather than the offer, because the message is the record
+ * of having reached someone; the offer is only what they were reached with.
+ */
+async function dueBirthdayGuests(
+  runId: string,
+  restaurantId: string,
+  month: number,
+  day: number,
+  limit: number
+) {
   return db
     .select({
       id: customer.id,
@@ -129,12 +173,23 @@ async function birthdayGuests(restaurantId: string, month: number, day: number) 
     .from(customer)
     .where(
       and(
-        eq(customer.restaurantId, restaurantId),
-        eq(customer.birthdayMonth, month),
-        eq(customer.birthdayDay, day),
-        isNull(customer.emailOptedOutAt)
+        birthdayWhere(restaurantId, month, day),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(message)
+            .where(
+              and(
+                eq(message.runId, runId),
+                eq(message.customerId, customer.id),
+                eq(message.channel, 'email')
+              )
+            )
+        )
       )
-    );
+    )
+    .orderBy(asc(customer.createdAt))
+    .limit(limit);
 }
 
 /**
@@ -161,31 +216,11 @@ async function runComplete(
   month: number,
   day: number
 ): Promise<boolean> {
-  const [unreached] = await db
-    .select({ one: sql`1` })
-    .from(customer)
-    .where(
-      and(
-        eq(customer.restaurantId, restaurantId),
-        eq(customer.birthdayMonth, month),
-        eq(customer.birthdayDay, day),
-        isNull(customer.emailOptedOutAt),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(message)
-            .where(
-              and(
-                eq(message.runId, runId),
-                eq(message.customerId, customer.id),
-                eq(message.channel, 'email')
-              )
-            )
-        )
-      )
-    )
-    .limit(1);
-  if (unreached) return false;
+  // The same question `dueBirthdayGuests` answers, asked for one row: is there
+  // anybody left? Sharing it means "unreached" cannot come to mean two
+  // different things in the two places that ask.
+  const unreached = await dueBirthdayGuests(runId, restaurantId, month, day, 1);
+  if (unreached.length > 0) return false;
 
   const [inFlight] = await db
     .select({ id: message.id })
@@ -220,17 +255,36 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       const today = todayInZone(now, work.restaurant.timezone);
       if (today.hour < BIRTHDAY_SEND_HOUR) continue;
 
-      const guests = await birthdayGuests(work.restaurant.id, today.month, today.day);
+      // No budget left to do anything with, so stop before claiming a run this
+      // tick would only leave open.
+      if (budget <= 0 || Date.now() >= deadline) {
+        summary.stopped = true;
+        break;
+      }
 
       // Claimed even when nobody has a birthday today, and deliberately so: the
       // run row is what records that this restaurant's day has been dealt with,
       // so a later tick the same day does no work rather than re-running the
       // query every hour until midnight.
-      const runId = await claimDailyRun(work.campaignId, today.date, guests.length);
+      const runId = await claimDailyRun(
+        work.campaignId,
+        today.date,
+        await countBirthdayGuests(work.restaurant.id, today.month, today.day)
+      );
       // This restaurant's day is already finished. Null means *done*, not
       // merely taken — an unfinished run comes back so this tick continues it.
       if (!runId) continue;
       summary.due++;
+
+      // Only who is left, and only as many as this tick can pay for. The run
+      // has to exist first, since being reached is recorded against it.
+      const guests = await dueBirthdayGuests(
+        runId,
+        work.restaurant.id,
+        today.month,
+        today.day,
+        budget
+      );
 
       for (const guest of guests) {
         // Checked before the work, not after: crossing either limit means stop
@@ -313,12 +367,20 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
         }
       }
 
-      // Two conditions, not one. `stopped` covers this tick giving up on
-      // budget; `runComplete` covers another tick still working the same run.
+      // The ledger decides, not this loop. It already covers every way work can
+      // be left behind — budget, deadline, a rate limit, a guest that errored,
+      // or another tick still sending — so there is nothing to add to it here.
       // A run closed early is treated as a finished day, and everyone it had
       // not reached waits a year.
-      if (!summary.stopped && (await runComplete(runId, work.restaurant.id, today.month, today.day)))
+      if (await runComplete(runId, work.restaurant.id, today.month, today.day)) {
         await finishRun(runId);
+      }
+
+      // Out of budget: this tick has done what it can, whoever else is due.
+      // Deliberately not tied to the run being incomplete — one restaurant
+      // whose guest keeps erroring would then starve every restaurant after it
+      // of a tick it had the budget to serve.
+      if (budget <= 0) summary.stopped = true;
     } catch (e) {
       summary.errors++;
       console.error(

@@ -288,6 +288,33 @@ describe('who gets a birthday offer', () => {
     expect(await sentTo()).toHaveLength(4);
   });
 
+  it('does not re-touch a guest it already reached when the run resumes', async () => {
+    // A resumed run used to walk the whole day again, which was wasteful and
+    // then wrong: `offer_customer_active_uq` is partial on `redeemed_at is
+    // null`, so a guest who redeemed between ticks fell out of the index,
+    // `ensureOffer`'s insert stopped conflicting, and they were issued a second
+    // live code nobody told them about.
+    const db = await testDb();
+    const { rest, campaign: camp } = await birthdayRestaurant();
+    const guest = await guestBornToday(rest.id);
+
+    await runBirthdays(ORIGIN, NOW);
+    // They walk in and redeem it the same afternoon.
+    await db.update(offer).set({ redeemedAt: new Date() }).where(eq(offer.customerId, guest.id));
+    // Reopen the run, as a tick cut off mid-send would have left it.
+    await db
+      .update(campaignRun)
+      .set({ status: 'running' })
+      .where(eq(campaignRun.campaignId, camp.id));
+
+    const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
+
+    expect(second).toMatchObject({ sent: 0, errors: 0 });
+    // One offer, and one email, for one birthday.
+    expect(await db.select().from(offer).where(eq(offer.customerId, guest.id))).toHaveLength(1);
+    expect(await sentTo()).toHaveLength(1);
+  });
+
   it('reaches Feb 29 birthdays, which have no year to be invalid in', async () => {
     const { rest } = await birthdayRestaurant();
     const guest = await makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 29 });
