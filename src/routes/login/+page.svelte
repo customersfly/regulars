@@ -40,7 +40,7 @@
 <div class="flex flex-1 flex-col items-center justify-center px-4 py-10 sm:py-14">
   <div class="w-full max-w-md">
     <div class="mb-6 flex flex-col items-center gap-3 text-center">
-      <Logo class="h-10 w-auto" />
+      <Logo class="size-10" />
       <h1 class="font-display text-3xl font-semibold">Sign in</h1>
     </div>
 
