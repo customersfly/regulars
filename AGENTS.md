@@ -83,11 +83,15 @@ code, never seeded, because the demo purge would eat backdated rows).
   exactly how it shipped once (decisions.md §16).
 - Charts are **shadcn-svelte `chart`** over **`layerchart`**. `d3-scale` is deliberately not imported
   — `BarChart` builds its own band scale — and it is only a transitive dependency, with no types.
-- **Read `docs/decisions.md` §16 before touching chart colours.** Light-mode `--chart-1` was
-  darkened to clear WCAG contrast on the card; `--chart-5` is still 1.76:1 and needs the same
-  treatment before anything uses it. The palette is all analogous warm hues, so it will not carry
-  two series in one chart without new colours — validate any pairing rather than assuming two named
-  slots are distinct.
+- **Read `docs/decisions.md` §16 before touching chart colours.** `--chart-1`..`--chart-5` are
+  shadcn-svelte's `amber` theme (the Tailwind amber ramp), but **deliberately not the values the
+  registry ships**: it publishes one set for both modes, and three of those ten slots fail WCAG on
+  our surfaces. Light runs amber-600→950, dark runs amber-300→700, so every slot clears 3:1 against
+  both `--card` and `--background` in its own mode. Do not "fix" the split by copying the registry
+  back in, and re-check the numbers after any CLI `init`/theme update — light `--chart-1` has only a
+  1% margin. Contrast is *computed*, never eyeballed. The ramp is one hue, so it will not carry a
+  second categorical series without a colour from outside amber — validate any pairing rather than
+  assuming two named slots are distinct.
 
 ## Agent Tooling
 
