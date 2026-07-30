@@ -1324,3 +1324,59 @@ at the cost of a slightly larger change; a staff account simply always holds exa
 Per-person staff accounts instead of one shared counter login, which would want a role on the
 membership after all. Or Better Auth growing per-resource authorization, at which point the guard
 could lean on the library rather than on our own lookup.
+
+## 16. The dashboard charts avoid `--chart-1`, and plot the gain rather than the total
+
+The two owner-dashboard charts draw in `--primary-ink` and `--chart-3`, skipping slots 1 and 5 of
+the theme's own chart palette. The review chart plots reviews *gained* over the period, not the
+running total.
+
+### What forces this
+
+**Slot 1 fails contrast in light mode.** `--chart-1` is the brand amber, `oklch(0.8 0.152 78)` —
+measured against the light card (`#fffdf9`) that is **1.87:1**, well under the 3:1 WCAG floor for a
+graphical object. `--chart-5` is 1.76:1. Both are fine in dark mode (9.97:1 and 9.85:1), which is
+exactly what makes this easy to miss: the obvious first choice looks right in whichever mode you
+happen to have open. The passing slots are `--chart-2` (3.53:1), `--chart-3` (4.52:1) and
+`--chart-4` (7.04:1).
+
+`--primary-ink` is used for the revenue chart instead of slot 1. It is the design system's already
+declared *legible* form of the brand amber — 4.65:1 light, 9.97:1 dark — and is what the dashboard's
+tile icons already wear, so the money chart stays on-brand without a new token.
+
+The palette also fails as a *categorical* set: every slot is an analogous warm hue, so adjacent-pair
+CVD separation bottoms out at ΔE 4.8 against a target of 8. That does not matter here, because each
+chart carries a single series — but it does mean **a chart on this theme cannot grow a second series
+without new colours**, and that is the constraint to know about before adding one.
+
+**Plotting the total would need a lying axis.** A review count climbing 87 → 114 is a near-flat line
+on a zero-based axis: the growth, which is the entire point of the chart, is invisible. The usual fix
+is to truncate the y-axis, which is defensible for a bare line and not defensible under a filled
+area, where the area *is* the magnitude. Plotting the gain since the period opened gives a series
+that genuinely starts at zero, so the axis can stay honest and the climb is still legible. The
+lifetime total keeps its place on the tile above.
+
+The chart's peak and that tile's delta are therefore the same number, and both are measured from the
+level on the day *before* the window — not the first day inside it. Computed separately they were off
+by one review, with the chart peaking below the badge sitting directly above it; `windowOpenedOn` and
+`levelAt` in `src/lib/dashboard/series.ts` exist so there is one answer.
+
+### What it costs
+
+The two charts are not the same colour, so nothing on the page reads as "series 1". That is a real
+loss of visual unity, accepted because the alternative is a mark a sighted user cannot reliably see
+against the card.
+
+Revenue is plotted **estimated**, not recorded — recorded alone would be a chart of how diligently
+staff type in check amounts. It is labelled as the estimate everywhere it appears, and the recorded
+figure sits under the chart, because §6 requires the measured and the modelled to be told apart.
+
+A restaurant with few redemptions gets a sparse 7- or 30-day chart, since most days genuinely have
+no redemption. That is the trade for daily granularity, and the 90-day view groups by week for
+exactly this reason.
+
+### What would change the answer
+
+Re-theming, which should start by running the palette through the data-viz validator against both
+surfaces rather than by eye. Or a chart needing two series, which needs two hues that separate under
+CVD — at which point the categorical failure above stops being academic.

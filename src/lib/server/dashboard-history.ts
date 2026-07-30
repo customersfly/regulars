@@ -1,0 +1,149 @@
+import { and, asc, desc, eq, gte, isNotNull, lt, sql, type AnyColumn } from 'drizzle-orm';
+import { db } from './db';
+import { customer, offer, reviewCountEntry } from './db/schema';
+import { HISTORY_DAYS, type DayPoint } from '$lib/dashboard/series';
+import type { DashboardHistory } from '$lib/dashboard/stats';
+
+/**
+ * The daily history behind the dashboard's charts and deltas.
+ *
+ * One point per local day per measure, which is the coarsest shape the charts
+ * can be built from and the finest the owner ever asked about. The grouping into
+ * weeks, and the comparison against the previous window, happen in
+ * `$lib/dashboard/series` — on data already in the browser, so changing the range
+ * costs nothing.
+ *
+ * ## "A day" means a day where the restaurant is
+ *
+ * Every timestamp is a `timestamptz`, so a redemption rung up at 11pm on Friday
+ * in New York is stored as Saturday 04:00 UTC. Grouped by UTC date it would land
+ * on the owner's Saturday takings, and Friday night — the busiest shift of the
+ * week — would be split down the middle. So the day is derived through
+ * `at time zone <restaurant.timezone>`, and the caller's `today` must come from
+ * the same zone.
+ */
+
+/** A margin over the two windows `series` compares, so neither end is clipped. */
+const FETCH_DAYS = HISTORY_DAYS + 2;
+
+export interface HistoryScope {
+  restaurantId: string;
+  /** IANA zone from `restaurant.timezone`. */
+  timezone: string;
+  avgCheckCents: number;
+  /**
+   * The welcome campaign, when the restaurant has one. Present so the charts are
+   * scoped exactly as the headline figures are — a chart that counted broadcast
+   * redemptions the total above it excluded would read as a bug in one of them.
+   */
+  campaignId?: string;
+}
+
+/** Today in the restaurant's zone, as the `'YYYY-MM-DD'` the series work in. */
+export function localToday(timezone: string, now = new Date()): string {
+  // en-CA is ISO-ordered, which is the whole reason for the locale choice.
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
+}
+
+/** The window every query below is bounded by. */
+const window = () => sql`now() - make_interval(days => ${FETCH_DAYS})`;
+
+/** `<column> at time zone <tz>`, rendered as the day it fell on locally. */
+const localDay = (column: AnyColumn, timezone: string) =>
+  sql<string>`to_char(${column} at time zone ${timezone}, 'YYYY-MM-DD')`;
+
+/**
+ * `group by`/`order by` the first selected column, by position.
+ *
+ * Not by repeating the `localDay` expression, which is the obvious way and does
+ * not work: Drizzle renders a column unqualified in the select list but
+ * table-qualified inside `group by`, so Postgres sees two different expressions
+ * and rejects the query with "column must appear in the GROUP BY clause". The
+ * ordinal names the select item itself, so there is nothing to mismatch.
+ */
+const BY_DAY = sql`1`;
+
+export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHistory> {
+  const { restaurantId, timezone, avgCheckCents, campaignId } = scope;
+
+  const signupDay = localDay(customer.createdAt, timezone);
+  const redeemDay = localDay(offer.redeemedAt, timezone);
+  const readingDay = localDay(reviewCountEntry.createdAt, timezone);
+
+  const [signups, redemptions, readings, [baseline]] = await Promise.all([
+    db
+      .select({ day: signupDay, value: sql<number>`count(*)::int` })
+      .from(customer)
+      .where(and(eq(customer.restaurantId, restaurantId), gte(customer.createdAt, window())))
+      .groupBy(BY_DAY)
+      .orderBy(BY_DAY),
+
+    // One pass over the redemptions serves both the redeemed count and the two
+    // revenue series — they are the same rows asked three questions.
+    db
+      .select({
+        day: redeemDay,
+        redemptions: sql<number>`count(*)::int`,
+        recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)::int`,
+        noCheck: sql<number>`count(*) filter (where ${offer.checkAmountCents} is null)::int`
+      })
+      .from(offer)
+      .where(
+        and(
+          eq(offer.restaurantId, restaurantId),
+          isNotNull(offer.redeemedAt),
+          gte(offer.redeemedAt, window()),
+          ...(campaignId ? [eq(offer.campaignId, campaignId)] : [])
+        )
+      )
+      .groupBy(BY_DAY)
+      .orderBy(BY_DAY),
+
+    // Ordered oldest-first and reduced to one reading per day below, rather than
+    // taken as `max(count)` per day: a Google total can genuinely fall when a
+    // review is deleted, and a max would quietly refuse to show the drop.
+    db
+      .select({ day: readingDay, value: reviewCountEntry.count })
+      .from(reviewCountEntry)
+      .where(
+        and(
+          eq(reviewCountEntry.restaurantId, restaurantId),
+          gte(reviewCountEntry.createdAt, window())
+        )
+      )
+      .orderBy(asc(reviewCountEntry.createdAt)),
+
+    db
+      .select({ value: reviewCountEntry.count })
+      .from(reviewCountEntry)
+      .where(
+        and(eq(reviewCountEntry.restaurantId, restaurantId), lt(reviewCountEntry.createdAt, window()))
+      )
+      .orderBy(desc(reviewCountEntry.createdAt))
+      .limit(1)
+  ]);
+
+  return {
+    signups,
+    redemptions: redemptions.map((r) => ({ day: r.day, value: r.redemptions })),
+    recordedCents: redemptions.map((r) => ({ day: r.day, value: r.recordedCents })),
+    estimatedCents: redemptions.map((r) => ({
+      day: r.day,
+      value: r.recordedCents + r.noCheck * avgCheckCents
+    })),
+    reviews: lastPerDay(readings),
+    reviewBaseline: baseline ? baseline.value : null
+  };
+}
+
+/**
+ * Collapses same-day readings to the last one taken, keeping day order.
+ *
+ * Done here rather than left to the consumer so the returned series holds one
+ * point per day, like every other series in this object.
+ */
+function lastPerDay(readings: readonly DayPoint[]): DayPoint[] {
+  const byDay = new Map<string, number>();
+  for (const reading of readings) byDay.set(reading.day, reading.value);
+  return [...byDay].map(([day, value]) => ({ day, value }));
+}
