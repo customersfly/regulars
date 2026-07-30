@@ -253,20 +253,27 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
             description: work.description,
             expiresAt: offerExpiry(work.expiryDays, work.restaurant)
           }),
-          email: (guest, issued) =>
-            birthdayEmail({
+          email: (guest, issued) => {
+            // Unreachable — `offer` above always returns one, so the engine
+            // always issues. Thrown rather than asserted away with `!`: if the
+            // invariant ever broke, `!` would put the string "undefined" in a
+            // real guest's offer code and send them to `/offer/undefined`,
+            // whereas this costs that one guest their mail, logs, and leaves
+            // the run open for the next tick.
+            if (!issued) throw new Error('birthday offer was not issued');
+            return birthdayEmail({
               restaurantName: work.restaurant.name,
               firstName: guest.firstName,
               offerDescription: work.description,
-              // `issued` is non-null because `offer` above always returns one.
-              offerCode: issued!.code,
-              offerUrl: `${origin}/offer/${issued!.token}`,
-              expiresAt: issued!.expiresAt,
+              offerCode: issued.code,
+              offerUrl: `${origin}/offer/${issued.token}`,
+              expiresAt: issued.expiresAt,
               timeZone: work.restaurant.timezone,
               unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
               contactEmail: work.restaurant.contactEmail ?? undefined,
               postalAddress: work.restaurant.address ?? undefined
-            })
+            });
+          }
           // No `stillRunning`: a birthday batch is a handful of guests, and
           // there is nothing to revoke mid-flight — turning the automation off
           // takes effect from the next tick, and pausing the restaurant is
