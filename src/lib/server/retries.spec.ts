@@ -10,11 +10,12 @@ import {
   makeOffer,
   makeRestaurant,
   makeRun,
+  makeTemplate,
   makeWelcome,
   makeWelcomedGuest,
   FIRST_PAGE
 } from '../../tests/support/seed';
-import { message, rateLimit } from './db/schema';
+import { campaign, message, rateLimit } from './db/schema';
 import { listFailedSends, retryMessage, type RetryFailure } from './retries';
 
 vi.mock('$lib/server/email/resend', async () =>
@@ -448,6 +449,54 @@ describe('retryMessage', () => {
     const [, payload] = sendEmail.mock.calls[0];
     expect(payload.subject).toBe('Half-price Tuesday');
     expect(payload.html).toContain('Come in before eight.');
+  });
+
+  it('rebuilds a birthday retry as a birthday, not an empty broadcast', async () => {
+    // A birthday message carries a run and `kind: 'initial'`, exactly like a
+    // broadcast's — so dispatching on `runId` sent it through `broadcastEmail`,
+    // whose subject and body come off the campaign. An automation's copy lives
+    // in code, so both columns are null and the guest received an email with no
+    // subject line and no body at all.
+    const db = await testDb();
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id, { description: 'A free dessert on your birthday' });
+    const [birthday] = await db
+      .insert(campaign)
+      .values({
+        restaurantId: rest.id,
+        type: 'birthday',
+        name: 'Birthday offer',
+        templateId: template.id,
+        status: 'active'
+      })
+      .returning();
+    const run = await makeRun(birthday.id, { status: 'done', runKey: '2026-07-30' });
+    const cust = await makeCustomer(rest.id);
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: birthday.id,
+      runId: run.id
+    });
+    const row = await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: cust.id,
+        campaignId: birthday.id,
+        runId: run.id,
+        offerId: off.id
+      },
+      { status: 'failed' }
+    );
+
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
+
+    const { sendEmail } = await emailSpy();
+    const [, payload] = sendEmail.mock.calls[0];
+    expect(payload.subject).toContain('Happy birthday');
+    expect(payload.subject).not.toBe('');
+    expect(payload.html).toContain('Happy birthday');
+    expect(payload.html).toContain(off.code);
   });
 
   it('texts through Twilio and records the message sid', async () => {
