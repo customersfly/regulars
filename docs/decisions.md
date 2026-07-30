@@ -1325,47 +1325,51 @@ Per-person staff accounts instead of one shared counter login, which would want 
 membership after all. Or Better Auth growing per-resource authorization, at which point the guard
 could lean on the library rather than on our own lookup.
 
-## 16. The dashboard charts avoid `--chart-1`, and plot the gain rather than the total
+## 16. `--chart-1` was darkened, and the review chart plots the gain
 
-The two owner-dashboard charts draw in `--primary-ink` and `--chart-3`, skipping slots 1 and 5 of
-the theme's own chart palette. The review chart plots reviews *gained* over the period, not the
-running total.
+The theme's `--chart-1` was the brand amber at `oklch(0.8 0.152 78)` — the same value as
+`--primary`. It is now `oklch(0.6 0.12 78)` in light mode; dark mode is unchanged. The review chart
+plots reviews *gained* over the period rather than the running total.
 
 ### What forces this
 
-**Slot 1 fails contrast in light mode.** `--chart-1` is the brand amber, `oklch(0.8 0.152 78)` —
-measured against the light card (`#fffdf9`) that is **1.87:1**, well under the 3:1 WCAG floor for a
-graphical object. `--chart-5` is 1.76:1. Both are fine in dark mode (9.97:1 and 9.85:1), which is
-exactly what makes this easy to miss: the obvious first choice looks right in whichever mode you
-happen to have open. The passing slots are `--chart-2` (3.53:1), `--chart-3` (4.52:1) and
-`--chart-4` (7.04:1).
+**The old value was invisible as a mark.** Measured against the light card (`#fffdf9`) it is
+**1.87:1**, against the 3:1 WCAG floor for a graphical object. In dark mode the same token is
+9.97:1, which is what makes this easy to ship without noticing: whichever mode you happen to have
+open, the chart looks fine.
 
-`--primary-ink` is used for the revenue chart instead of slot 1. It is the design system's already
-declared *legible* form of the brand amber — 4.65:1 light, 9.97:1 dark — and is what the dashboard's
-tile icons already wear, so the money chart stays on-brand without a new token.
+`--primary` is fine at that lightness because it is a *background* with `--primary-foreground` on
+top; contrast is a property of the pair, not of the colour. `--chart-1` sits directly on the card,
+so it needs its own ratio and cannot inherit one. That two tokens held the same value was the trap:
+it read as "the brand colour", and only one of the two uses was safe.
+
+The fix is the token, not the chart. Same hue (78), so it is still recognisably the brand amber, at
+the maximum in-gamut chroma for the new lightness so it stays saturated rather than muddy —
+**3.94:1**. Anything reaching for `--chart-1` from now on is safe by default, which is the point of
+fixing the palette rather than routing one chart around it.
+
+`--chart-5` is still **1.76:1** and unfixed, because nothing uses it. Fix it the same way before
+you do.
 
 The palette also fails as a *categorical* set: every slot is an analogous warm hue, so adjacent-pair
-CVD separation bottoms out at ΔE 4.8 against a target of 8. That does not matter here, because each
-chart carries a single series — but it does mean **a chart on this theme cannot grow a second series
-without new colours**, and that is the constraint to know about before adding one.
+CVD separation bottoms out around ΔE 4.8 against a target of 8. That does not bite today — each
+chart carries a single series — but it means **a chart on this theme cannot grow a second series
+without new colours**, and the new `--chart-1` and `--chart-3` are 1.15:1 against *each other*.
+Validate any pairing before shipping it, rather than trusting that two named slots must be distinct.
 
-**Plotting the total would need a lying axis.** A review count climbing 87 → 114 is a near-flat line
-on a zero-based axis: the growth, which is the entire point of the chart, is invisible. The usual fix
-is to truncate the y-axis, which is defensible for a bare line and not defensible under a filled
-area, where the area *is* the magnitude. Plotting the gain since the period opened gives a series
-that genuinely starts at zero, so the axis can stay honest and the climb is still legible. The
+**Plotting the review total would need a lying axis.** A count climbing 87 → 114 is a near-flat
+line on a zero-based axis: the growth, which is the entire point of the chart, is invisible. The
+usual fix is to truncate the y-axis, which is defensible for a bare line and not defensible under a
+filled area, where the area *is* the magnitude. Plotting the gain since the period opened gives a
+series that genuinely starts at zero, so the axis stays honest and the climb is still legible. The
 lifetime total keeps its place on the tile above.
 
 The chart's peak and that tile's delta are therefore the same number, and both are measured from the
-level on the day *before* the window — not the first day inside it. Computed separately they were off
-by one review, with the chart peaking below the badge sitting directly above it; `windowOpenedOn` and
-`levelAt` in `src/lib/dashboard/series.ts` exist so there is one answer.
+level on the day *before* the window — not the first day inside it. Computed separately they were
+off by one review, with the chart peaking below the badge sitting directly above it;
+`windowOpenedOn` and `levelAt` in `src/lib/dashboard/series.ts` exist so there is one answer.
 
 ### What it costs
-
-The two charts are not the same colour, so nothing on the page reads as "series 1". That is a real
-loss of visual unity, accepted because the alternative is a mark a sighted user cannot reliably see
-against the card.
 
 Revenue is plotted **estimated**, not recorded — recorded alone would be a chart of how diligently
 staff type in check amounts. It is labelled as the estimate everywhere it appears, and the recorded
@@ -1377,6 +1381,5 @@ exactly this reason.
 
 ### What would change the answer
 
-Re-theming, which should start by running the palette through the data-viz validator against both
-surfaces rather than by eye. Or a chart needing two series, which needs two hues that separate under
-CVD — at which point the categorical failure above stops being academic.
+Re-theming. Run every slot through a contrast check against **both** surfaces first — the failure
+here was not a bad eye, it was nobody computing the number.

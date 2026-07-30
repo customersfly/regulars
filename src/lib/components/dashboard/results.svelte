@@ -217,7 +217,7 @@
       form="bar"
       buckets={revenueBuckets}
       grain={range.grain}
-      color="var(--primary-ink)"
+      color="var(--chart-1)"
       seriesLabel="Revenue"
       format={(v) => money.format(v)}
       axisFormat={(v) => compactMoney.format(v)}
