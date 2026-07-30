@@ -456,18 +456,24 @@ export async function ensureRun(campaignId: string, plannedRecipients: number): 
 }
 
 /**
- * Claims a *named* run for a campaign — today's, for an automation on a daily
- * cadence — or returns null because it is already taken.
+ * Today's run for an automation on a daily cadence — creating it, or picking
+ * up one this day already started and did not finish.
  *
- * Deliberately not an option on `ensureRun`, whose contract is the opposite.
- * That one is get-or-create: losing the race still hands you the live run, so
- * both callers proceed. Here, losing the race must mean **do nothing**, because
- * the winner is already mailing this restaurant's guests. An optional argument
- * that silently inverted the meaning of the return value is exactly how a
- * second caller ends up sending everyone a duplicate.
+ * Returns null only when the day is **done**. That distinction is the whole
+ * function. Returning null for any existing run would mean a tick cut off
+ * mid-send (edge timeout, deploy, a provider rate limit) abandoned every guest
+ * it had not reached yet: the run row would sit `running` under today's key,
+ * every later tick would be refused, and those guests would get nothing until
+ * their next birthday. Resuming is safe because the per-guest claim on
+ * `(run_id, customer_id, channel)` is what actually prevents a duplicate — the
+ * run only decides *which day* is in progress.
  *
- * `campaign_run_key_uq` is the arbiter, so "already ran today" is decided by
- * the database rather than by a read the next tick could interleave with.
+ * Still not an option on `ensureRun`. That one is get-or-create for a live run
+ * and knows nothing about days; this one refuses a day that is already
+ * complete, which `ensureRun` would happily restart.
+ *
+ * `campaign_run_key_uq` is the arbiter, so two concurrent ticks cannot both
+ * create today — and if they both *resume* it, the message claim settles it.
  *
  * The stale-run sweep matters: a previous day's run left `running` would
  * otherwise collide with `campaign_run_live_uq` — a different index, which
@@ -497,7 +503,16 @@ export async function claimDailyRun(
       where: sql`run_key is not null`
     })
     .returning({ id: campaignRun.id });
-  return created?.id ?? null;
+  if (created) return created.id;
+
+  // Today already exists. Hand it back if it is unfinished, so this tick
+  // continues it; otherwise the day is closed and there is nothing to do.
+  const [existing] = await db
+    .select({ id: campaignRun.id, status: campaignRun.status })
+    .from(campaignRun)
+    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.runKey, runKey)))
+    .limit(1);
+  return existing?.status === 'running' ? existing.id : null;
 }
 
 /** Marks a run finished. Unconditional: the caller owns the run it claimed. */
