@@ -1496,3 +1496,53 @@ a failed row satisfies the claim index for good, and that guest would never be r
 Interactive transactions, which neon-http does not have. With one, a read-then-write guard would
 be sound and the column unnecessary. Also: an automation that legitimately runs more than once a
 day would need a finer key than the date — the mechanism holds, the value changes.
+
+## 18. Fanning out is one loop, with the callers supplying only what differs
+
+**Decided:** July 2026, after building the birthday automation beside the broadcast drain instead
+of on top of it.
+
+`src/lib/server/fan-out.ts` owns the send loop: issue the offer, claim the recipient, pace, send,
+settle, and close the run when it is genuinely drained. `broadcast-drain.ts` and `birthdays.ts`
+each supply four things — which recipients are still due, what offer to issue, what email to build,
+and whether the run may still send — and nothing else.
+
+### What forces this
+
+The birthday job was written next to the drain rather than on it, and reproduced, in order, every
+failure the drain had already solved:
+
+1. a run that could not resume, so a tick cut off mid-send stranded the rest of that day's guests
+   until the following year;
+2. a rate-limited send settled `failed`, which satisfies the claim index permanently and so
+   retired that guest from the run for good;
+3. an unbounded batch, with no deadline and no ceiling, inside a shared ~100s request;
+4. a run closed by an overlapping tick while the first was still sending it;
+5. a resumed run that started from the top, re-touching everyone already reached — which is also
+   how a guest who redeemed in between was issued a second live offer, since
+   `offer_customer_active_uq` is partial on `redeemed_at is null`.
+
+Five bugs, all in the run lifecycle, none of them novel. The drain had the answer to every one of
+them in code, tested, at the time each was written. What was reused were its *pieces* — `ensureOffer`,
+`claimBroadcastMessage` — while its *control flow* was rebuilt from nothing. The pieces were never
+where the difficulty was.
+
+### What it costs
+
+Four seams to hold in mind instead of a straight-line loop, and one indirection between a caller
+and the thing that mails its guests.
+
+Against that: one drill on the engine now turns tests red in **both** suites, so the loop is
+covered twice over by tests written independently, and a third automation — win-back is next —
+inherits all five answers instead of rediscovering them. The birthday job also silently gained the
+drain's better pacing, which measures from the send's *start* so the provider's own latency counts
+toward the interval, rather than sleeping a flat gap afterwards.
+
+Run *selection* deliberately stays outside. A broadcast is a campaign somebody set to `sending`; a
+birthday is a date in a restaurant's own timezone reached at 9am local. Those are genuinely
+different questions, and folding them in would have produced a parameter that means two things.
+
+### What would change the answer
+
+A fan-out that is not per-recipient email — SMS at scale, or a provider with a batch endpoint.
+The seams here assume one message per recipient with a claim in front of it.

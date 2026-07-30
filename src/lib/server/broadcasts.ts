@@ -515,14 +515,6 @@ export async function claimDailyRun(
   return existing?.status === 'running' ? existing.id : null;
 }
 
-/** Marks a run finished. Unconditional: the caller owns the run it claimed. */
-export async function finishRun(runId: string): Promise<void> {
-  await db
-    .update(campaignRun)
-    .set({ status: 'done', finishedAt: new Date() })
-    .where(eq(campaignRun.id, runId));
-}
-
 /**
  * Starts a broadcast, now or at a time. Does **not** send: it flips the state
  * and lets the drain pick it up on its next minute.
