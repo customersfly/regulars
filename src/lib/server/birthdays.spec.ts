@@ -252,6 +252,42 @@ describe('who gets a birthday offer', () => {
     }
   });
 
+  it('does not let an overlapping tick close a run still being sent', async () => {
+    // Two ticks can overlap — Cloudflare's cron is at-least-once, and a manual
+    // curl is a second source. The later one resumes the same run, finds every
+    // guest already claimed, sends nothing, and used to mark the day done while
+    // the first was still mid-list. If the first then died, its unreached
+    // guests were stranded for a year: the very failure resuming exists to
+    // prevent, arriving by another road.
+    const db = await testDb();
+    const { rest, campaign: camp } = await birthdayRestaurant();
+    for (let i = 0; i < 4; i++) await guestBornToday(rest.id);
+
+    const { sendEmail } = await emailSpy();
+    let statusDuring: string | undefined;
+    let calls = 0;
+    sendEmail.mockImplementation(async () => {
+      if (++calls === 1) {
+        await runBirthdays(ORIGIN, NOW);
+        const [run] = await db
+          .select()
+          .from(campaignRun)
+          .where(eq(campaignRun.campaignId, camp.id));
+        statusDuring = run.status;
+      }
+      return { ok: true, id: `re_${calls}` };
+    });
+
+    await runBirthdays(ORIGIN, NOW);
+
+    // Still open while the first tick had three guests to go.
+    expect(statusDuring).toBe('running');
+    // And closed once it genuinely finished them.
+    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.campaignId, camp.id));
+    expect(after.status).toBe('done');
+    expect(await sentTo()).toHaveLength(4);
+  });
+
   it('reaches Feb 29 birthdays, which have no year to be invalid in', async () => {
     const { rest } = await birthdayRestaurant();
     const guest = await makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 29 });

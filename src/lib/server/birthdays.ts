@@ -1,8 +1,8 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, notExists, sql } from 'drizzle-orm';
 import { claimDailyRun, finishRun } from './broadcasts';
 import { ensureOffer } from './broadcast-drain';
 import { db } from './db';
-import { campaign, customer, offerTemplate, restaurant } from './db/schema';
+import { campaign, customer, message, offerTemplate, restaurant } from './db/schema';
 import { birthdayEmail } from './email/templates/birthday';
 import { sendEmail } from './email/resend';
 import { claimBroadcastMessage, offerExpiry, releaseClaim, settleMessage } from './offers';
@@ -138,6 +138,64 @@ async function birthdayGuests(restaurantId: string, month: number, day: number) 
 }
 
 /**
+ * Whether this run has genuinely reached everyone, so it is safe to close.
+ *
+ * Asking the ledger rather than trusting the loop that just ran, because two
+ * ticks can overlap: the second resumes the same run, finds every guest already
+ * claimed, sends nothing, and would otherwise mark the day **done while the
+ * first is still sending**. If that first tick then died, the guests it had not
+ * reached would be stranded for a year — the exact failure resuming was added
+ * to prevent, arriving by a different road.
+ *
+ * Two questions, and both are needed. A guest with no message row for this run
+ * was never reached — including one whose claim was handed back after a rate
+ * limit, since `releaseClaim` deletes the row. A `pending` row is a send in
+ * flight right now. A `failed` row counts as reached: that is a settled
+ * outcome, retried from the admin worklist rather than by this job.
+ *
+ * The same shape as the drain's `finishIfDrained`, for the same reason.
+ */
+async function runComplete(
+  runId: string,
+  restaurantId: string,
+  month: number,
+  day: number
+): Promise<boolean> {
+  const [unreached] = await db
+    .select({ one: sql`1` })
+    .from(customer)
+    .where(
+      and(
+        eq(customer.restaurantId, restaurantId),
+        eq(customer.birthdayMonth, month),
+        eq(customer.birthdayDay, day),
+        isNull(customer.emailOptedOutAt),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(message)
+            .where(
+              and(
+                eq(message.runId, runId),
+                eq(message.customerId, customer.id),
+                eq(message.channel, 'email')
+              )
+            )
+        )
+      )
+    )
+    .limit(1);
+  if (unreached) return false;
+
+  const [inFlight] = await db
+    .select({ id: message.id })
+    .from(message)
+    .where(and(eq(message.runId, runId), eq(message.status, 'pending')))
+    .limit(1);
+  return !inFlight;
+}
+
+/**
  * One tick. Never throws: it rides the same endpoint as the reminder and
  * review-request sequence, and a birthday failure must not cost a guest their
  * reminder.
@@ -255,10 +313,12 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
         }
       }
 
-      // Only when the loop ran out of guests rather than out of budget. A run
-      // closed early would be treated as a finished day, and everyone it had
-      // not reached would wait a year.
-      if (!summary.stopped) await finishRun(runId);
+      // Two conditions, not one. `stopped` covers this tick giving up on
+      // budget; `runComplete` covers another tick still working the same run.
+      // A run closed early is treated as a finished day, and everyone it had
+      // not reached waits a year.
+      if (!summary.stopped && (await runComplete(runId, work.restaurant.id, today.month, today.day)))
+        await finishRun(runId);
     } catch (e) {
       summary.errors++;
       console.error(
