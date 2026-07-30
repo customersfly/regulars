@@ -110,6 +110,15 @@ export interface FanOutOptions {
 
 export interface FanOutResult {
   due: number;
+  /**
+   * Recipients this pass actually worked, whatever came of them — the cost.
+   *
+   * Not the same as `sent + failed`. A send that throws, or a claim another
+   * sender took first, still spends an offer insert, a claim insert and a
+   * provider call. A caller budgeting by outcome rather than by work would let
+   * a batch of failures run without ever touching its ceiling.
+   */
+  attempted: number;
   sent: number;
   failed: number;
   errors: number;
@@ -244,6 +253,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
 ): Promise<FanOutResult> {
   const result: FanOutResult = {
     due: 0,
+    attempted: 0,
     sent: 0,
     failed: 0,
     errors: 0,
@@ -280,6 +290,10 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
         break;
       }
     }
+
+    // Past the guards, so this recipient is going to cost work whatever
+    // happens to them.
+    result.attempted++;
 
     try {
       const issued = spec.offer

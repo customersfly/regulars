@@ -315,6 +315,37 @@ describe('who gets a birthday offer', () => {
     expect(await sentTo()).toHaveLength(1);
   });
 
+  it('holds the batch ceiling when nothing actually sends', async () => {
+    // The ceiling is there to bound subrequests, and a recipient costs the same
+    // three round trips whether the send succeeds or throws. Budgeting by
+    // `sent + failed` charged nothing for a batch that failed, so the next
+    // restaurant started again with the whole ceiling: three of them ran 180
+    // recipients against a limit of 60, and the tick reported itself complete.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      for (let r = 0; r < 3; r++) {
+        const { rest } = await birthdayRestaurant();
+        for (let i = 0; i < BIRTHDAY_BATCH; i++) await guestBornToday(rest.id);
+      }
+
+      const { sendEmail } = await emailSpy();
+      // The provider throws rather than returning `{ok: false}` — a socket
+      // reset, a DNS blip. Neither `sent` nor `failed` counts it.
+      sendEmail.mockRejectedValue(new Error('socket hang up'));
+
+      const summary = await runBirthdays(ORIGIN, NOW);
+
+      expect(sendEmail.mock.calls.length).toBeLessThanOrEqual(BIRTHDAY_BATCH);
+      // And it says so, rather than reporting a clean tick over a ceiling it
+      // quietly blew through.
+      expect(summary.stopped).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reaches Feb 29 birthdays, which have no year to be invalid in', async () => {
     const { rest } = await birthdayRestaurant();
     const guest = await makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 29 });

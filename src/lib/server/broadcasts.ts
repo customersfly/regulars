@@ -482,8 +482,26 @@ export async function ensureRun(campaignId: string, plannedRecipients: number): 
 export async function claimDailyRun(
   campaignId: string,
   runKey: string,
-  plannedRecipients: number
+  plannedRecipients: () => Promise<number>
 ): Promise<string | null> {
+  const today = () =>
+    db
+      .select({ id: campaignRun.id, status: campaignRun.status })
+      .from(campaignRun)
+      .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.runKey, runKey)))
+      .limit(1);
+
+  // Looked up before anything else because it is the common case by a wide
+  // margin: a restaurant's day is created once and then found already there on
+  // every remaining tick until midnight. Answering from one indexed read keeps
+  // those ticks cheap, and `plannedRecipients` — a count over the audience —
+  // is never paid for a run this call is only going to decline.
+  const [already] = await today();
+  if (already) return already.status === 'running' ? already.id : null;
+
+  // A previous day left running would collide on `campaign_run_live_uq`, a
+  // different index from the one the insert below infers, so it would throw
+  // rather than defer and wedge this campaign permanently.
   await db
     .update(campaignRun)
     .set({ status: 'done', finishedAt: new Date() })
@@ -497,7 +515,7 @@ export async function claimDailyRun(
 
   const [created] = await db
     .insert(campaignRun)
-    .values({ campaignId, status: 'running', plannedRecipients, runKey })
+    .values({ campaignId, status: 'running', plannedRecipients: await plannedRecipients(), runKey })
     .onConflictDoNothing({
       target: [campaignRun.campaignId, campaignRun.runKey],
       where: sql`run_key is not null`
@@ -505,14 +523,10 @@ export async function claimDailyRun(
     .returning({ id: campaignRun.id });
   if (created) return created.id;
 
-  // Today already exists. Hand it back if it is unfinished, so this tick
-  // continues it; otherwise the day is closed and there is nothing to do.
-  const [existing] = await db
-    .select({ id: campaignRun.id, status: campaignRun.status })
-    .from(campaignRun)
-    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.runKey, runKey)))
-    .limit(1);
-  return existing?.status === 'running' ? existing.id : null;
+  // Another tick created today between the lookup and the insert. Same answer
+  // as above: continue it if it is unfinished, otherwise the day is closed.
+  const [winner] = await today();
+  return winner?.status === 'running' ? winner.id : null;
 }
 
 /**

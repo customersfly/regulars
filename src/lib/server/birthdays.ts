@@ -229,10 +229,8 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       // run row is what records that this restaurant's day has been dealt with,
       // so a later tick the same day does no work rather than re-running the
       // query every hour until midnight.
-      const runId = await claimDailyRun(
-        work.campaignId,
-        today.date,
-        await countBirthdayGuests(work.restaurant.id, today.month, today.day)
+      const runId = await claimDailyRun(work.campaignId, today.date, () =>
+        countBirthdayGuests(work.restaurant.id, today.month, today.day)
       );
       // This restaurant's day is already finished. Null means *done*, not
       // merely taken — an unfinished run comes back so this tick continues it.
@@ -279,16 +277,19 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       summary.sent += result.sent;
       summary.failed += result.failed;
       summary.errors += result.errors;
-      budget -= result.sent + result.failed;
-      // A rate limit is the provider telling the whole tick to stop, not just
-      // this restaurant.
-      if (result.rateLimited) summary.stopped = true;
+      // Charged for work, not for outcomes. Budgeting by `sent + failed` let a
+      // restaurant whose sends all threw cost a full batch and pay nothing, so
+      // the next restaurant started again with the whole ceiling — three of
+      // them ran 180 recipients against a limit of 60, and the tick reported
+      // itself complete.
+      budget -= result.attempted;
 
-      // Out of budget: this tick has done what it can, whoever else is due.
-      // Deliberately not tied to the run being unfinished — one restaurant
+      // The engine stopped for a reason that applies to the whole tick, not
+      // just this restaurant: a provider rate limit, or the deadline.
+      // Deliberately not tied to the run being *unfinished* — one restaurant
       // whose guest keeps erroring would then starve every restaurant after it
       // of a tick it had the budget to serve.
-      if (budget <= 0) summary.stopped = true;
+      if (result.stopped || budget <= 0) summary.stopped = true;
     } catch (e) {
       summary.errors++;
       console.error(
