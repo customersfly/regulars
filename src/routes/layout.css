@@ -26,16 +26,18 @@
   --border: oklch(0.9024 0.0164 76);
   --input: oklch(0.9024 0.0164 76);
   --ring: oklch(0.8 0.152 78);
-  /* Brand amber, darkened to be legible as a chart mark. It was `--primary`
-     exactly — L 0.8 — which measures 1.87:1 against the card, far under the 3:1
-     WCAG floor for a graphical object. Same hue (78), max in-gamut chroma at
-     this lightness, 3.94:1. Dark mode keeps its light amber, which was already
-     9.97:1. See docs/decisions.md §16. */
-  --chart-1: oklch(0.6 0.12 78);
-  --chart-2: oklch(0.6271 0.0936 79);
-  --chart-3: oklch(0.5557 0.0739 132);
-  --chart-4: oklch(0.4636 0.0517 46);
-  --chart-5: oklch(0.8158 0.0678 58);
+  /* shadcn-svelte's `amber` theme — the Tailwind amber ramp — but anchored at
+     the dark end, because the registry ships one set of values for both modes
+     and its light steps are unreadable on this card. amber-300 is 1.42:1 here.
+     Light mode therefore runs 600→950, dark runs 300→700; every step clears the
+     3:1 WCAG floor for a graphical object in the mode it appears in. Keep the
+     two ramps mirrored, and re-measure if you reorder them.
+     See docs/decisions.md §16. */
+  --chart-1: oklch(0.666 0.179 58.318); /* amber-600, 3.14:1 on the card */
+  --chart-2: oklch(0.555 0.163 48.998); /* amber-700, 4.97:1 */
+  --chart-3: oklch(0.473 0.137 46.201); /* amber-800, 7.02:1 */
+  --chart-4: oklch(0.414 0.112 45.904); /* amber-900, 8.95:1 */
+  --chart-5: oklch(0.279 0.077 45.635); /* amber-950, 14.77:1 */
   --radius: 0.625rem;
   --sidebar: oklch(0.9649 0.011 78);
   --sidebar-foreground: oklch(0.2422 0.0181 44);
@@ -67,11 +69,14 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.8203 0.1397 82);
-  --chart-1: oklch(0.8203 0.1397 82);
-  --chart-2: oklch(0.7488 0.0921 80);
-  --chart-3: oklch(0.6559 0.0754 130);
-  --chart-4: oklch(0.5723 0.0567 48);
-  --chart-5: oklch(0.8158 0.0678 58);
+  /* Same amber ramp, anchored at the light end for the dark card. amber-800 and
+     darker fail here (2.48:1 and below), which is why the registry's single
+     shared set cannot be used verbatim. See docs/decisions.md §16. */
+  --chart-1: oklch(0.879 0.169 91.605); /* amber-300, 12.20:1 on the card */
+  --chart-2: oklch(0.828 0.189 84.429); /* amber-400, 10.28:1 */
+  --chart-3: oklch(0.769 0.188 70.08); /* amber-500, 8.23:1 */
+  --chart-4: oklch(0.666 0.179 58.318); /* amber-600, 5.53:1 */
+  --chart-5: oklch(0.555 0.163 48.998); /* amber-700, 3.49:1 */
   --sidebar: oklch(0.2129 0.0143 48);
   --sidebar-foreground: oklch(0.9505 0.0122 78);
   --sidebar-primary: oklch(0.8203 0.1397 82);
