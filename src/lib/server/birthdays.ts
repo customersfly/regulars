@@ -45,9 +45,10 @@ const GAP_MS = 125;
 /**
  * Guests mailed per tick, across every restaurant.
  *
- * Four subrequests each — offer, claim, send, settle — so this is the number
- * that keeps the invocation inside Cloudflare's subrequest cap, shared with
- * `runSequence` and the review refresh in the same request.
+ * Four subrequests each — offer, claim, send, settle — and this job shares its
+ * invocation with `runSequence` and the review refresh. The sum for all four is
+ * written out in `api/cron/messages/+server.ts`; raise this without redoing it
+ * there and the ceiling stops meaning anything.
  */
 export const BIRTHDAY_BATCH = 60;
 
