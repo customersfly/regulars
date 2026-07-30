@@ -1,11 +1,10 @@
 import { and, asc, count, eq, isNull, notExists, sql } from 'drizzle-orm';
-import { claimDailyRun, finishRun } from './broadcasts';
-import { ensureOffer } from './broadcast-drain';
+import { claimDailyRun } from './broadcasts';
+import { fanOutRun } from './fan-out';
 import { db } from './db';
 import { campaign, customer, message, offerTemplate, restaurant } from './db/schema';
 import { birthdayEmail } from './email/templates/birthday';
-import { sendEmail } from './email/resend';
-import { claimBroadcastMessage, offerExpiry, releaseClaim, settleMessage } from './offers';
+import { offerExpiry } from './offers';
 import { todayInZone } from './time';
 
 /**
@@ -73,8 +72,6 @@ export interface BirthdaySummary {
   /** True when the budget or a rate limit ended the tick with work left. */
   stopped: boolean;
 }
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Every restaurant with a live birthday automation, and the text it sends. */
 async function activeBirthdayCampaigns() {
@@ -193,47 +190,13 @@ async function dueBirthdayGuests(
 }
 
 /**
- * Whether this run has genuinely reached everyone, so it is safe to close.
- *
- * Asking the ledger rather than trusting the loop that just ran, because two
- * ticks can overlap: the second resumes the same run, finds every guest already
- * claimed, sends nothing, and would otherwise mark the day **done while the
- * first is still sending**. If that first tick then died, the guests it had not
- * reached would be stranded for a year — the exact failure resuming was added
- * to prevent, arriving by a different road.
- *
- * Two questions, and both are needed. A guest with no message row for this run
- * was never reached — including one whose claim was handed back after a rate
- * limit, since `releaseClaim` deletes the row. A `pending` row is a send in
- * flight right now. A `failed` row counts as reached: that is a settled
- * outcome, retried from the admin worklist rather than by this job.
- *
- * The same shape as the drain's `finishIfDrained`, for the same reason.
- */
-async function runComplete(
-  runId: string,
-  restaurantId: string,
-  month: number,
-  day: number
-): Promise<boolean> {
-  // The same question `dueBirthdayGuests` answers, asked for one row: is there
-  // anybody left? Sharing it means "unreached" cannot come to mean two
-  // different things in the two places that ask.
-  const unreached = await dueBirthdayGuests(runId, restaurantId, month, day, 1);
-  if (unreached.length > 0) return false;
-
-  const [inFlight] = await db
-    .select({ id: message.id })
-    .from(message)
-    .where(and(eq(message.runId, runId), eq(message.status, 'pending')))
-    .limit(1);
-  return !inFlight;
-}
-
-/**
  * One tick. Never throws: it rides the same endpoint as the reminder and
  * review-request sequence, and a birthday failure must not cost a guest their
  * reminder.
+ *
+ * The sending itself is `fanOutRun`'s, shared with the broadcast drain. What
+ * belongs here is only what is genuinely different: which restaurants are due,
+ * in their own timezone, and which run represents today.
  */
 export async function runBirthdays(origin: string, now = new Date()): Promise<BirthdaySummary> {
   const summary: BirthdaySummary = { due: 0, sent: 0, failed: 0, errors: 0, stopped: false };
@@ -255,8 +218,8 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       const today = todayInZone(now, work.restaurant.timezone);
       if (today.hour < BIRTHDAY_SEND_HOUR) continue;
 
-      // No budget left to do anything with, so stop before claiming a run this
-      // tick would only leave open.
+      // No budget left to spend, so stop before claiming a run this tick would
+      // only leave open.
       if (budget <= 0 || Date.now() >= deadline) {
         summary.stopped = true;
         break;
@@ -276,108 +239,52 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       if (!runId) continue;
       summary.due++;
 
-      // Only who is left, and only as many as this tick can pay for. The run
-      // has to exist first, since being reached is recorded against it.
-      const guests = await dueBirthdayGuests(
-        runId,
-        work.restaurant.id,
-        today.month,
-        today.day,
-        budget
-      );
-
-      for (const guest of guests) {
-        // Checked before the work, not after: crossing either limit means stop
-        // and leave the run open, so the next tick picks these guests up. The
-        // per-guest claim is what makes that safe to repeat.
-        if (budget <= 0 || Date.now() >= deadline) {
-          summary.stopped = true;
-          break;
-        }
-        try {
-          // Offer first, then the claim: a crash between them leaves an offer
-          // the next tick adopts, rather than a stuck `pending` and a guest who
-          // never gets their mail. Same order as the broadcast drain, and for
-          // the same reason.
-          const issued = await ensureOffer({
-            restaurantId: work.restaurant.id,
-            customerId: guest.id,
-            campaignId: work.campaignId,
-            runId,
+      const result = await fanOutRun(
+        {
+          runId,
+          campaignId: work.campaignId,
+          restaurantId: work.restaurant.id,
+          codePrefix: work.restaurant.codePrefix,
+          label: 'birthdays',
+          due: (limit) =>
+            dueBirthdayGuests(runId, work.restaurant.id, today.month, today.day, limit),
+          // Always an offer: the offer is the birthday present.
+          offer: () => ({
             description: work.description,
-            expiresAt: offerExpiry(work.expiryDays, work.restaurant),
-            codePrefix: work.restaurant.codePrefix
-          });
-
-          const claimId = await claimBroadcastMessage({
-            channel: 'email',
-            kind: 'initial',
-            recipient: guest.email,
-            restaurantId: work.restaurant.id,
-            customerId: guest.id,
-            campaignId: work.campaignId,
-            runId,
-            offerId: issued.id
-          });
-          // Already reached in this run — the unique index on
-          // (run_id, customer_id, channel) refusing a duplicate.
-          if (!claimId) continue;
-
-          const sent = await sendEmail(
-            guest.email,
+            expiresAt: offerExpiry(work.expiryDays, work.restaurant)
+          }),
+          email: (guest, issued) =>
             birthdayEmail({
               restaurantName: work.restaurant.name,
               firstName: guest.firstName,
               offerDescription: work.description,
-              offerCode: issued.code,
-              offerUrl: `${origin}/offer/${issued.token}`,
-              expiresAt: issued.expiresAt,
+              // `issued` is non-null because `offer` above always returns one.
+              offerCode: issued!.code,
+              offerUrl: `${origin}/offer/${issued!.token}`,
+              expiresAt: issued!.expiresAt,
               timeZone: work.restaurant.timezone,
               unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
               contactEmail: work.restaurant.contactEmail ?? undefined,
               postalAddress: work.restaurant.address ?? undefined
             })
-          );
+          // No `stillRunning`: a birthday batch is a handful of guests, and
+          // there is nothing to revoke mid-flight — turning the automation off
+          // takes effect from the next tick, and pausing the restaurant is
+          // caught by `activeBirthdayCampaigns` at the top of it.
+        },
+        { limit: budget, deadline, gapMs: GAP_MS }
+      );
 
-          if (!sent.ok && sent.rateLimited) {
-            // Nothing went out, so give the claim back rather than settling it
-            // `failed` — a failed row satisfies the claim index for good, and
-            // this guest would then never be retried for their own birthday.
-            // The whole batch is behind the same limit, so stop here; the run
-            // stays open and the next tick resumes it.
-            await releaseClaim(claimId);
-            summary.stopped = true;
-            break;
-          }
-
-          budget--;
-          if (sent.ok) summary.sent++;
-          else summary.failed++;
-          await settleMessage(claimId, {
-            status: sent.ok ? 'sent' : 'failed',
-            providerId: sent.ok ? sent.id : null,
-            error: sent.ok ? null : sent.error
-          });
-          await sleep(GAP_MS);
-        } catch (e) {
-          // One guest's failure is not the restaurant's. The claim, if it was
-          // taken, is swept by the drain's stale-pending sweep.
-          summary.errors++;
-          console.error(`birthdays: guest ${guest.id} failed: ${e instanceof Error ? e.message : e}`);
-        }
-      }
-
-      // The ledger decides, not this loop. It already covers every way work can
-      // be left behind — budget, deadline, a rate limit, a guest that errored,
-      // or another tick still sending — so there is nothing to add to it here.
-      // A run closed early is treated as a finished day, and everyone it had
-      // not reached waits a year.
-      if (await runComplete(runId, work.restaurant.id, today.month, today.day)) {
-        await finishRun(runId);
-      }
+      summary.sent += result.sent;
+      summary.failed += result.failed;
+      summary.errors += result.errors;
+      budget -= result.sent + result.failed;
+      // A rate limit is the provider telling the whole tick to stop, not just
+      // this restaurant.
+      if (result.rateLimited) summary.stopped = true;
 
       // Out of budget: this tick has done what it can, whoever else is due.
-      // Deliberately not tied to the run being incomplete — one restaurant
+      // Deliberately not tied to the run being unfinished — one restaurant
       // whose guest keeps erroring would then starve every restaurant after it
       // of a tick it had the budget to serve.
       if (budget <= 0) summary.stopped = true;
