@@ -1369,6 +1369,28 @@ level on the day *before* the window — not the first day inside it. Computed s
 off by one review, with the chart peaking below the badge sitting directly above it;
 `windowOpenedOn` and `levelAt` in `src/lib/dashboard/series.ts` exist so there is one answer.
 
+**A range whose opening level was never read is refused, not truncated** — and this is the bit that
+will look like a bug to whoever reads it next. Showing the readings we *do* have seems strictly more
+generous, and it is what the code did first. It is wrong twice over: the gain would be measured from
+the first reading inside the window while the axis still says the window began earlier, and that is
+precisely the case where `levelDelta` returns null — so the card drew a climb underneath a badge
+showing nothing at all. A restaurant two days into tracking got a two-point line under a control
+reading "30 days". Refusing buys an invariant worth more than the extra pixels: **the chart renders
+exactly when the tile has a delta, always spans the full range, and always peaks at that delta.**
+The shorter ranges still draw as soon as their own opening is known, which is what the empty state
+points the reader at.
+
+Two smaller traps in the same arithmetic, both of which shipped once:
+
+- `levelAt` walks back over the *data*, never a floor the caller computes. The floor used to be
+  `today - HISTORY_DAYS`, which is exactly the day the previous window's opening level is read on,
+  so that one lookup could not step back a single day and a solitary missed Places run turned the
+  90-day tile's percentage off with no other symptom.
+- A provider must supply **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` *inclusive*, because
+  that is the day the longest range's comparison opens on. `demoHistory` generated exactly
+  `HISTORY_DAYS`, so the public demo lost that percentage on every single load while its other
+  three tiles kept theirs.
+
 ### What it costs
 
 Revenue is plotted **estimated**, not recorded — recorded alone would be a chart of how diligently

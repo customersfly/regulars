@@ -263,6 +263,11 @@ period before the first reading of all is *unknown* and not `0`, and a count tha
 guest deleted their review — is shown falling. Every period is measured in the restaurant's own
 timezone, so a Friday dinner service is not split across two columns by UTC.
 
+A range whose *opening* level was never read is **not charted at all** — the reader is told there is
+not enough history yet and pointed at a shorter range, which for the same restaurant will often
+still draw. Plotting from the first reading inside the window instead would measure the gain from
+somewhere other than where the chart's own axis says the window began.
+
 The dashboard also carries the **staff login** — the assigned sign-in name, and a button to set a new password when staff turn over (§3) — and the owner's **campaigns** (§4), where they edit the welcome offer and compose one-off messages to their VIP list. Those two are what the owner can change from here; everything else on the page reports.
 
 In addition to the dashboard, CustomersFly sends the owner a **monthly email summary** of the same numbers — prepared manually by CustomersFly at first, automated in Phase 3.
