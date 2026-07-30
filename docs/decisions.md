@@ -1325,37 +1325,58 @@ Per-person staff accounts instead of one shared counter login, which would want 
 membership after all. Or Better Auth growing per-resource authorization, at which point the guard
 could lean on the library rather than on our own lookup.
 
-## 16. `--chart-1` was darkened, and the review chart plots the gain
+## 16. The chart palette is shadcn's `amber`, re-anchored per mode, and the review chart plots the gain
 
-The theme's `--chart-1` was the brand amber at `oklch(0.8 0.152 78)` — the same value as
-`--primary`. It is now `oklch(0.6 0.12 78)` in light mode; dark mode is unchanged. The review chart
-plots reviews *gained* over the period rather than the running total.
+`--chart-1` through `--chart-5` are the Tailwind amber ramp shipped by shadcn-svelte's `amber`
+theme — but **light mode runs amber-600→950 and dark mode runs amber-300→700**, rather than the
+single shared set the registry actually publishes. The review chart plots reviews *gained* over the
+period rather than the running total.
 
 ### What forces this
 
-**The old value was invisible as a mark.** Measured against the light card (`#fffdf9`) it is
-**1.87:1**, against the 3:1 WCAG floor for a graphical object. In dark mode the same token is
-9.97:1, which is what makes this easy to ship without noticing: whichever mode you happen to have
-open, the chart looks fine.
+**The bespoke palette had two slots that were invisible as marks.** `--chart-1` was the brand amber
+at `oklch(0.8 0.152 78)` — the same value as `--primary` — which measures **1.87:1** against the
+light card (`#fffdf9`), against the 3:1 WCAG floor for a graphical object. `--chart-5` was 1.76:1.
+In dark mode both were near 10:1, which is what made this easy to ship without noticing: whichever
+mode you happen to have open, the chart looks fine.
 
 `--primary` is fine at that lightness because it is a *background* with `--primary-foreground` on
-top; contrast is a property of the pair, not of the colour. `--chart-1` sits directly on the card,
+top; contrast is a property of the pair, not of the colour. A chart mark sits directly on the card,
 so it needs its own ratio and cannot inherit one. That two tokens held the same value was the trap:
 it read as "the brand colour", and only one of the two uses was safe.
 
-The fix is the token, not the chart. Same hue (78), so it is still recognisably the brand amber, at
-the maximum in-gamut chroma for the new lightness so it stays saturated rather than muddy —
-**3.94:1**. Anything reaching for `--chart-1` from now on is safe by default, which is the point of
-fixing the palette rather than routing one chart around it.
+**Adopting shadcn's `amber` verbatim would have reintroduced exactly that bug.** The registry
+publishes one set of five values used in *both* modes — amber-300/500/600/700/800. On this theme's
+surfaces that is 1.42:1 for `--chart-1` in light mode, worse than the 1.87:1 originally being fixed,
+plus 2.11:1 for `--chart-2` light and 2.48:1 for `--chart-5` dark. Three of ten slots fail.
 
-`--chart-5` is still **1.76:1** and unfixed, because nothing uses it. Fix it the same way before
-you do.
+This is not a shadcn bug, and it is the thing to understand before "correcting" the split below.
+Their chart palettes are single-hue **sequential ramps** built for stacked or multi-series charts,
+where the job is separating series *from each other*; they are not validated for contrast against
+the surface, and amber-300 measures ~1.4:1 on shadcn's own white too. A ramp that spans light to
+dark cannot clear a floor against both a near-white and a near-black card at once — the light steps
+die on the light card and the dark steps die on the dark one. Splitting the ramp per mode is what
+makes it usable, and it costs nothing: each mode still gets five ordered steps of one hue.
 
-The palette also fails as a *categorical* set: every slot is an analogous warm hue, so adjacent-pair
-CVD separation bottoms out around ΔE 4.8 against a target of 8. That does not bite today — each
-chart carries a single series — but it means **a chart on this theme cannot grow a second series
-without new colours**, and the new `--chart-1` and `--chart-3` are 1.15:1 against *each other*.
-Validate any pairing before shipping it, rather than trusting that two named slots must be distinct.
+Anchored that way every slot clears the floor in the mode it appears in — light 3.14 / 4.97 / 7.02 /
+8.95 / 14.77, dark 12.20 / 10.28 / 8.23 / 5.53 / 3.49, all against the card, and each also clears
+against `--background`. The tightest is `--chart-1` light at **3.03:1** on the page background;
+that passes, but it is a 1% margin, so it is the first thing to re-measure if the background is ever
+lightened or the ramp reordered.
+
+The palette still fails as a *categorical* set, and moving to a single-hue ramp is a deliberate
+trade rather than a fix. Every slot is now literally the same hue family, separated only by
+lightness: worst adjacent separation is 1.27:1 in light and 1.19:1 in dark, and the two slots
+actually in use — `--chart-1` for revenue, `--chart-3` for reviews — are 2.23:1 apart in light and
+1.48:1 in dark. That is better than the bespoke palette managed at its worst (`--chart-1` against
+`--chart-5` was 1.03:1, all but identical luminance) and it is at least *ordered*, which a ramp
+gives you and a set of analogous hues did not. It still means **a chart on this theme cannot grow a
+second categorical series without new colours** — a hue outside amber, not another slot. Validate
+any pairing before shipping it, rather than trusting that two named slots must be distinct.
+
+What was given up: `--chart-3` used to be a green (hue 132), the one genuinely non-warm slot. It
+was the closest thing to a second categorical colour, and it is gone in exchange for the whole
+palette being derivable from shadcn-svelte's `amber` theme plus the per-mode split.
 
 **Plotting the review total would need a lying axis.** A count climbing 87 → 114 is a near-flat
 line on a zero-based axis: the growth, which is the entire point of the chart, is invisible. The
@@ -1403,5 +1424,12 @@ exactly this reason.
 
 ### What would change the answer
 
-Re-theming. Run every slot through a contrast check against **both** surfaces first — the failure
-here was not a bad eye, it was nobody computing the number.
+Re-theming, or pulling the palette fresh from the registry. Run every slot through a contrast check
+against **both** surfaces in **both** modes first — the failure here was not a bad eye, it was
+nobody computing the number, and a registry theme will not compute it for you. A CLI `init` or a
+theme update will happily overwrite the per-mode split with the registry's shared set; that is a
+regression, not an upgrade, and the numbers above are what catches it.
+
+A chart needing a second categorical series. No slot in a single-hue ramp can supply one — that
+needs a hue outside amber, chosen against the same floor and checked for CVD separation against
+whichever amber step it sits beside.
