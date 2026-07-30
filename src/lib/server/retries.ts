@@ -211,7 +211,10 @@ export async function listFailedSends(
       .innerJoin(campaign, eq(message.campaignId, campaign.id))
       .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
       .leftJoin(offer, eq(message.offerId, offer.id))
-      // Left, because runId is null for everything that is not a broadcast.
+      // Left, because plenty of sends carry no run at all — a welcome offer, a
+      // reminder, a review request. It does NOT mean "not a broadcast": a
+      // birthday carries a run too, which is why `build` dispatches on the
+      // campaign's type rather than on the presence of this one.
       .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
       .where(where)
       .orderBy(desc(message.createdAt))
@@ -413,7 +416,10 @@ export async function retryMessage(
     .innerJoin(campaign, eq(message.campaignId, campaign.id))
     .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
     .leftJoin(offer, eq(message.offerId, offer.id))
-    // Left, because runId is null for everything that is not a broadcast.
+    // Left, because plenty of sends carry no run at all — a welcome offer, a
+    // reminder, a review request. It does NOT mean "not a broadcast": a
+    // birthday carries a run too, which is why `build` dispatches on the
+    // campaign's type rather than on the presence of this one.
     .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
     // Scoped in the query itself, so a message id posted from another
     // restaurant's page matches nothing rather than being looked up and then
