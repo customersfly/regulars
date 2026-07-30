@@ -262,7 +262,7 @@ async function drainRun(
         dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, isOfferDrop),
       // An announcement issues nothing; the presence of a template IS the
       // distinction between the two shapes of broadcast.
-      offer: () => (ctx.t && expiresAt ? { description: ctx.t.description, expiresAt } : null),
+      offer: ctx.t && expiresAt ? { description: ctx.t.description, expiresAt } : null,
       email: (row, issued) =>
         broadcastEmail({
           restaurantName: ctx.r.name,
