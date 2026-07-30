@@ -2,7 +2,7 @@ import { and, asc, count, eq, isNull, notExists, sql } from 'drizzle-orm';
 import { claimDailyRun } from './broadcasts';
 import { fanOutRun } from './fan-out';
 import { db } from './db';
-import { campaign, customer, message, offerTemplate, restaurant } from './db/schema';
+import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { birthdayEmail } from './email/templates/birthday';
 import { offerExpiry } from './offers';
 import { todayInZone } from './time';
@@ -135,31 +135,41 @@ async function countBirthdayGuests(restaurantId: string, month: number, day: num
   return Number(row?.n ?? 0);
 }
 
+/** Which birthday send a guest is being considered for. */
+interface BirthdayScope {
+  campaignId: string;
+  restaurantId: string;
+  /** Local date as `YYYY-MM-DD`; its first four characters are the year. */
+  date: string;
+  month: number;
+  day: number;
+}
+
 /**
- * The guests this run has **not** reached yet, oldest signup first.
+ * The guests this campaign has **not** reached this year, oldest signup first.
  *
- * The anti-join is what makes a resumed run advance instead of starting over.
- * Without it every later tick walks the whole list again, and each already-
- * handled guest costs a failed offer insert, an adopt lookup and a refused
- * claim — work that grows with what is already done, until a long day walks
- * into Cloudflare's subrequest cap.
+ * Anti-joined on the **year**, not on today's run, and the difference is a real
+ * hole rather than a nicety. Birthday month and day are editable by the public
+ * repeat-signup flow (`birthdayMonth ?? existing.birthdayMonth`, and functional
+ * spec §1 accepts that an unverified submission can change them). Keyed on the
+ * run, a guest mailed on the 30th could move their birthday to the 31st and be
+ * mailed again the next day — verified, two emails and two live offers — for as
+ * many days as they cared to resubmit the form. The spec promises one birthday
+ * offer a year; this is what makes that true rather than merely intended.
  *
- * It is also a correctness fix, not only a cost one. `offer_customer_active_uq`
- * is partial on `redeemed_at is null`, so a guest who redeems their birthday
- * offer between ticks drops out of the index — `ensureOffer`'s insert then
- * succeeds instead of conflicting and issues them a **second** live code they
- * were never told about. Not selecting them again is what prevents it.
+ * It still does everything the per-run check did, because today's run is in
+ * this year: a resumed run advances instead of starting over, so a long day
+ * cannot walk into Cloudflare's subrequest cap, and a guest who redeemed
+ * between ticks is not re-selected — which matters because
+ * `offer_customer_active_uq` is partial on `redeemed_at is null`, so they drop
+ * out of that index and `ensureOffer` would issue them a second live code.
  *
  * Keyed on the message rather than the offer, because the message is the record
  * of having reached someone; the offer is only what they were reached with.
+ * `run_key` is an ISO date, so its first four characters sort and compare as
+ * the year without a date function in the predicate.
  */
-async function dueBirthdayGuests(
-  runId: string,
-  restaurantId: string,
-  month: number,
-  day: number,
-  limit: number
-) {
+async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
   return db
     .select({
       id: customer.id,
@@ -170,16 +180,18 @@ async function dueBirthdayGuests(
     .from(customer)
     .where(
       and(
-        birthdayWhere(restaurantId, month, day),
+        birthdayWhere(scope.restaurantId, scope.month, scope.day),
         notExists(
           db
             .select({ one: sql`1` })
             .from(message)
+            .innerJoin(campaignRun, eq(campaignRun.id, message.runId))
             .where(
               and(
-                eq(message.runId, runId),
                 eq(message.customerId, customer.id),
-                eq(message.channel, 'email')
+                eq(message.channel, 'email'),
+                eq(campaignRun.campaignId, scope.campaignId),
+                sql`left(${campaignRun.runKey}, 4) = ${scope.date.slice(0, 4)}`
               )
             )
         )
@@ -237,6 +249,14 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       if (!runId) continue;
       summary.due++;
 
+      const scope: BirthdayScope = {
+        campaignId: work.campaignId,
+        restaurantId: work.restaurant.id,
+        date: today.date,
+        month: today.month,
+        day: today.day
+      };
+
       const result = await fanOutRun(
         {
           runId,
@@ -244,8 +264,7 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
           restaurantId: work.restaurant.id,
           codePrefix: work.restaurant.codePrefix,
           label: 'birthdays',
-          due: (limit) =>
-            dueBirthdayGuests(runId, work.restaurant.id, today.month, today.day, limit),
+          due: (limit) => dueBirthdayGuests(scope, limit),
           // Always an offer: the offer is the birthday present. A value, not a
           // callback, so `email` below receives a real `IssuedOffer` rather
           // than one it has to null-check and could never see null.
