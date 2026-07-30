@@ -77,7 +77,10 @@ code, never seeded, because the demo purge would eat backdated rows).
   import from `$lib/server`; the server module depends on `stats.ts` and not the reverse.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
-  against; the bucketing is client-side, so changing the range costs no query.
+  against; the bucketing is client-side, so changing the range costs no query. Anything filling a
+  `DashboardHistory` owes **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` *inclusive*, the day
+  the longest comparison opens on. One day short and a tile silently loses its percentage, which is
+  exactly how it shipped once (decisions.md §16).
 - Charts are **shadcn-svelte `chart`** over **`layerchart`**. `d3-scale` is deliberately not imported
   — `BarChart` builds its own band scale — and it is only a transitive dependency, with no types.
 - **Read `docs/decisions.md` §16 before touching chart colours.** Light-mode `--chart-1` was
