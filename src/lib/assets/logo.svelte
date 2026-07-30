@@ -6,18 +6,9 @@
   let { class: className }: Props = $props();
 </script>
 
-<!-- Square viewBox, so callers can size this with a plain `size-*` and get no distortion.
-     The artwork itself is 1.47:1, so the box is its width plus an even 16-unit margin, and
-     the ink is centred in it — 16 units of air left and right, ~125 above and below. The
-     exporter's own canvas had the mark off-centre, which is why these are not round numbers.
-
-     Colour is `--primary`, so the mark tracks the theme and shifts with the mode the way
-     every other primary-coloured surface does. The favicon cannot do this — it is a
-     separate document and never sees these variables — so it carries the hex instead. -->
 <svg class={className} viewBox="99 13.4 713 713" role="img" xmlns="http://www.w3.org/2000/svg">
   <title>CustomersFly logo</title>
-  <desc>A paper plane in the brand amber, with motion lines trailing behind it.</desc>
-  <g transform="translate(0,648) scale(0.1,-0.1)" fill="var(--primary)">
+  <g transform="translate(0,648) scale(0.1,-0.1)" fill="#F3B033">
     <path
       d="M7693 5085 c-35 -8 -67 -17 -73 -20 -6 -4 -61 -19 -123 -35 -61 -16
 -152 -42 -202 -59 -104 -34 -287 -84 -395 -107 -41 -9 -107 -29 -146 -45 -40
@@ -46,7 +37,7 @@
 6 95 26 151 45 56 19 112 35 125 35 13 0 69 16 124 35 103 35 159 43 170 24z"
     />
   </g>
-  <g stroke="var(--primary)" stroke-linecap="round">
+  <g stroke="#F3B033" stroke-linecap="round">
     <line x1="357.1" y1="286.3" x2="127.6" y2="414.6" stroke-width="24.9" />
     <line x1="580.1" y1="435.1" x2="368.8" y2="589.5" stroke-width="23.9" />
     <line x1="294.5" y1="457.2" x2="133.3" y2="546.0" stroke-width="26.3" />
