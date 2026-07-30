@@ -80,8 +80,11 @@ code, never seeded, because the demo purge would eat backdated rows).
   against; the bucketing is client-side, so changing the range costs no query.
 - Charts are **shadcn-svelte `chart`** over **`layerchart`**. `d3-scale` is deliberately not imported
   — `BarChart` builds its own band scale — and it is only a transitive dependency, with no types.
-- **Read `docs/decisions.md` §16 before touching chart colours.** `--chart-1` and `--chart-5` fail
-  WCAG contrast in light mode (1.87:1 and 1.76:1) and the palette will not carry two series.
+- **Read `docs/decisions.md` §16 before touching chart colours.** Light-mode `--chart-1` was
+  darkened to clear WCAG contrast on the card; `--chart-5` is still 1.76:1 and needs the same
+  treatment before anything uses it. The palette is all analogous warm hues, so it will not carry
+  two series in one chart without new colours — validate any pairing rather than assuming two named
+  slots are distinct.
 
 ## Agent Tooling
 
