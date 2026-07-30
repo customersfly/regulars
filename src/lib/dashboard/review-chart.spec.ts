@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reviewChartState } from './review-chart';
-import { addDays, levelDelta, rangeFor, windowOpenedOn, type DayPoint } from './series';
+import { addDays, buildBuckets, levelDelta, rangeFor, windowOpenedOn, type DayPoint } from './series';
 
 const TODAY = '2026-07-29';
 const week = rangeFor('7d');
@@ -23,6 +23,30 @@ describe('states that are not a chart', () => {
     // starting count and nothing to compare it with, so claiming a trend — or
     // showing a zero that reads as "nobody reviewed us" — would be a lie.
     expect(state([{ day: TODAY, value: 114 }])).toEqual({ kind: 'baseline-only' });
+  });
+
+  it('refuses the range when nothing is known at the window’s opening day', () => {
+    // Two readings, both inside the window, nothing before it. Plotting from the
+    // first one would measure the gain from somewhere other than where the axis
+    // says the window starts — and `levelDelta` returns null in exactly this
+    // case, so the card drew a climb under a badge showing nothing.
+    const twoDaysIn = [
+      { day: addDays(TODAY, -1), value: 40 },
+      { day: TODAY, value: 42 }
+    ];
+    expect(state(twoDaysIn, null, true, month)).toEqual({ kind: 'baseline-only' });
+    expect(levelDelta(twoDaysIn, TODAY, month, null)).toBeNull();
+  });
+
+  it('draws the shorter range that the same restaurant can answer', () => {
+    // The point of refusing rather than truncating: 7 days opens on a day this
+    // restaurant does have a reading for, so that range still charts.
+    const tracked = Array.from({ length: 10 }, (_, i) => ({
+      day: addDays(TODAY, -(9 - i)),
+      value: 40 + i
+    }));
+    expect(state(tracked, null, true, month).kind).toBe('baseline-only');
+    expect(state(tracked, null, true, week).kind).toBe('chart');
   });
 
   it('reports a flat window as no change, not as an empty chart', () => {
@@ -90,17 +114,26 @@ describe('the chart', () => {
     expect(result.buckets.at(-1)!.value).toBe(8);
   });
 
-  it('opens at its first reading when nothing precedes the window', () => {
-    // No baseline and no earlier reading, so the first known bucket is the only
-    // honest floor. The gain is measured from there rather than from a zero we
-    // cannot justify.
-    const result = state([
-      { day: addDays(TODAY, -4), value: 40 },
-      { day: TODAY, value: 46 }
-    ]);
-    if (result.kind !== 'chart') throw new Error('expected a chart');
-    expect(result.buckets[0].value).toBe(0);
-    expect(result.buckets.at(-1)!.value).toBe(6);
+  it('always spans the whole range, and only draws when the tile has a delta', () => {
+    // The invariant that replaced the old "open at the first reading" fallback.
+    // Whenever a chart is returned it covers every bucket of the range and its
+    // peak is exactly what the badge above it shows — the two can no longer
+    // disagree, and the chart can no longer be narrower than its own control.
+    const readings = [
+      { day: addDays(TODAY, -40), value: 90 },
+      { day: addDays(TODAY, -20), value: 96 },
+      { day: TODAY, value: 104 }
+    ];
+    for (const range of [week, month]) {
+      const result = state(readings, null, true, range);
+      if (result.kind !== 'chart') throw new Error(`expected a chart for ${range.key}`);
+      expect(result.buckets).toHaveLength(buildBuckets(TODAY, range).length);
+      expect(result.buckets[0].value).toBe(0);
+
+      const delta = levelDelta(readings, TODAY, range, null);
+      expect(delta).not.toBeNull();
+      expect(result.buckets.at(-1)!.value).toBe(delta!.value);
+    }
   });
 
   it('shows a decline rather than clamping it away', () => {

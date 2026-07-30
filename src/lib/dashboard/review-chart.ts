@@ -1,8 +1,6 @@
 import {
-  addDays,
   bucketLast,
   buildBuckets,
-  HISTORY_DAYS,
   levelAt,
   windowOpenedOn,
   type Bucket,
@@ -29,7 +27,10 @@ export type ReviewChartState =
     }
   /** No readings at all — nothing has been counted yet. */
   | { kind: 'no-readings' }
-  /** A single reading: a baseline, not a trend. */
+  /**
+   * Readings exist, but none at or before this window's opening day, so there is
+   * no level to measure a gain from. A shorter range may well have one.
+   */
   | { kind: 'baseline-only' }
   /** Readings, but no movement across this window. Honest, and not a chart. */
   | { kind: 'no-change' };
@@ -68,21 +69,28 @@ export function reviewChartState(input: {
    * reading before this window fell somewhere in between opened on `null`, those
    * buckets were dropped as unknown, and a 30-day chart quietly began on day 12.
    */
-  const opening = levelAt(
-    points,
-    windowOpenedOn(today, range),
-    addDays(today, -HISTORY_DAYS),
-    baseline
-  );
+  const opening = levelAt(points, windowOpenedOn(today, range), baseline);
+
+  /**
+   * Not knowing the opening level is `baseline-only`, not a shorter chart.
+   *
+   * Falling back to the first reading *inside* the window looked generous and
+   * was two lies at once: the chart plotted a gain measured from somewhere other
+   * than where its own axis claimed the window started, and it did so in the one
+   * case where `levelDelta` returns null — so the card drew a climb while the
+   * badge directly above it showed nothing at all. A restaurant two days into
+   * tracking got a two-point line under a control reading "30 days".
+   *
+   * Returning early instead makes the invariant hold: the chart renders exactly
+   * when the tile has a delta, always spans the full range, and always peaks at
+   * that delta. A shorter range still draws as soon as its own opening is known.
+   */
+  if (opening === null) return { kind: 'baseline-only' };
 
   const buckets = buildBuckets(today, range);
-  const known = bucketLast(points, buckets, opening).filter((b) => b.value !== null);
-  if (known.length < 2) return { kind: 'baseline-only' };
-
-  // `?? known[0]` covers the restaurant whose first reading ever is inside this
-  // window: there is no earlier level to grow from, so the first bucket is it.
-  const base = opening ?? (known[0].value as number);
-  const netNew = known.map((b) => ({ ...b, value: (b.value as number) - base }));
+  // Every bucket is known now, since `opening` seeds the carry-forward.
+  const levels = bucketLast(points, buckets, opening);
+  const netNew = levels.map((b) => ({ ...b, value: (b.value as number) - opening }));
   if (netNew.every((b) => b.value === 0)) return { kind: 'no-change' };
   return { kind: 'chart', buckets: netNew };
 }

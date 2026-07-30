@@ -57,7 +57,23 @@
     maximumFractionDigits: 1
   });
   const num = new Intl.NumberFormat('en-US');
-  const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  /**
+   * Pinned to the restaurant's zone, like every other date on this page.
+   *
+   * These two labels — "as of" and "counting since" — are instants rather than
+   * calendar days, so left unpinned they render in whatever zone the *reader*
+   * happens to be in. An Auckland reading taken on the 30th is 21:00Z on the
+   * 29th, and its owner checking in from London was told "as of Jul 29" about
+   * their own Jul 30.
+   */
+  let day = $derived(
+    new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: stats.timezone
+    })
+  );
 
   let history = $derived(stats.history);
 
@@ -94,11 +110,14 @@
       case 'chart':
         return { buckets: reviewState.buckets, emptyTitle: '', emptyDescription: '' };
       case 'baseline-only':
+        // Covers both "we started counting yesterday" and "we have a fortnight
+        // but you asked for 90 days" — in either case we cannot say where this
+        // window opened, and a shorter one may well be answerable.
         return {
           buckets: [],
-          emptyTitle: 'Tracking has just started',
+          emptyTitle: `Not enough history for ${range.days} days yet`,
           emptyDescription: stats.reviews
-            ? `Counting since ${day.format(new Date(stats.reviews.since))} — your net new reviews appear here from tomorrow.`
+            ? `Counting since ${day.format(new Date(stats.reviews.since))}. Try a shorter range, or check back as the record builds up.`
             : ''
         };
       case 'no-change':
@@ -222,6 +241,7 @@
       format={(v) => money.format(v)}
       axisFormat={(v) => compactMoney.format(v)}
       minMax={20}
+      empty={stats.redeemed === 0}
       emptyTitle="No redemptions yet"
       emptyDescription="Revenue appears here as soon as your first VIP redeems an offer."
     >

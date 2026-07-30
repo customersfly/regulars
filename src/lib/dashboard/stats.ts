@@ -55,6 +55,12 @@ export interface DashboardStats {
    * in Denver checking a New York restaurant sees New York's days.
    */
   today: string;
+  /**
+   * The restaurant's IANA zone. Carried so the few labels built from an *instant*
+   * rather than a calendar day — "as of", "counting since" — can be rendered in
+   * it too, instead of drifting to whichever zone the reader is in.
+   */
+  timezone: string;
 
   /** Lifetime totals, which is what the four tiles report. */
   signups: number;
