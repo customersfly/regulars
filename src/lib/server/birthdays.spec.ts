@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
-import { campaign, campaignRun, message, offer, offerTemplate } from './db/schema';
+import { campaign, campaignRun, customer, message, offer, offerTemplate } from './db/schema';
 import { BIRTHDAY_BATCH, runBirthdays } from './birthdays';
 
 vi.mock('$lib/server/email/resend', async () =>
@@ -344,6 +344,39 @@ describe('who gets a birthday offer', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('gives one offer a year even if the guest moves their birthday', async () => {
+    // Birthday month and day are editable by the public repeat-signup flow —
+    // functional spec §1 accepts that an unverified submission can change them.
+    // Deduplicating on today's run alone, a guest mailed on the 30th could set
+    // their birthday to the 31st and collect another offer the next day, and
+    // again the day after, for as long as they kept resubmitting the form.
+    const db = await testDb();
+    const { rest } = await birthdayRestaurant();
+    const guest = await guestBornToday(rest.id);
+
+    await runBirthdays(ORIGIN, NOW);
+    await db.update(customer).set({ birthdayDay: 31 }).where(eq(customer.id, guest.id));
+    const second = await runBirthdays(ORIGIN, new Date('2026-07-31T14:00:00Z'));
+
+    expect(second).toMatchObject({ sent: 0 });
+    expect(await sentTo()).toHaveLength(1);
+    expect(await db.select().from(offer).where(eq(offer.customerId, guest.id))).toHaveLength(1);
+  });
+
+  it('comes back the following year', async () => {
+    // The other half of the same rule, and the one a year-wide anti-join could
+    // plausibly break: 2027 must not be excluded by 2026's send. This is the
+    // silent-collision failure decisions.md §11 was written about.
+    const { rest } = await birthdayRestaurant();
+    const guest = await guestBornToday(rest.id);
+
+    await runBirthdays(ORIGIN, NOW);
+    const nextYear = await runBirthdays(ORIGIN, new Date('2027-07-30T14:00:00Z'));
+
+    expect(nextYear).toMatchObject({ sent: 1 });
+    expect(await sentTo()).toEqual([guest.email, guest.email]);
   });
 
   it('reaches Feb 29 birthdays, which have no year to be invalid in', async () => {
