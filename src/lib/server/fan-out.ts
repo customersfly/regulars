@@ -44,7 +44,23 @@ export interface PlannedOffer {
   expiresAt: Date;
 }
 
-export interface FanOutSpec {
+/**
+ * A run's send, described.
+ *
+ * `Offer` is the parameter that makes the impossible case unrepresentable. A
+ * run either carries an offer or it does not — that is decided once, from the
+ * campaign, not per recipient — so `offer` is a **value**, and `email` is handed
+ * exactly what that value implies: a real `IssuedOffer` when one was planned,
+ * `null` when none was.
+ *
+ * It was a callback returning `PlannedOffer | null` first, which forced every
+ * caller's `email` to accept `IssuedOffer | null` and branch on a null half of
+ * them could never see. The birthday spec papered over that with `!`, which
+ * would have put the string "undefined" in a guest's offer code had the
+ * invariant ever slipped. Neither caller used the `recipient` argument, which
+ * was the clue that the decision was at the wrong level all along.
+ */
+export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | null> {
   runId: string;
   campaignId: string;
   restaurantId: string;
@@ -59,10 +75,19 @@ export interface FanOutSpec {
    * between.
    */
   due(limit: number): Promise<FanOutRecipient[]>;
-  /** The offer to issue, or null for a send that carries none. */
-  offer(recipient: FanOutRecipient): PlannedOffer | null;
-  /** The message, given whatever offer was issued for this recipient. */
-  email(recipient: FanOutRecipient, issued: IssuedOffer | null): EmailMessage;
+  /**
+   * What this run issues each recipient, or null for a send carrying none.
+   *
+   * Computed once, so every offer in a run shares an expiry. A batch that
+   * spans local midnight would otherwise hand two guests different dates for
+   * the same send.
+   */
+  offer: Offer;
+  /** The message, given the offer this run issued to this recipient. */
+  email(
+    recipient: FanOutRecipient,
+    issued: Offer extends null ? null : IssuedOffer
+  ): EmailMessage;
   /**
    * Asked every `stopCheckEvery` recipients: may this run still send? Returning
    * false stops the batch. Omit when nothing can revoke it mid-flight.
@@ -187,7 +212,7 @@ export async function ensureOffer(args: {
  * The CAS on `status = 'running'` makes exactly one caller the winner, so a
  * caller acting on `finished` acts once.
  */
-async function finishIfDrained(spec: FanOutSpec): Promise<boolean> {
+async function finishIfDrained(spec: FanOutSpec<PlannedOffer | null>): Promise<boolean> {
   const remaining = await spec.due(1);
   if (remaining.length > 0) return false;
 
@@ -213,8 +238,8 @@ async function finishIfDrained(spec: FanOutSpec): Promise<boolean> {
  * Never throws for a single recipient. One address that blows up must not cost
  * the rest of the batch theirs.
  */
-export async function fanOutRun(
-  spec: FanOutSpec,
+export async function fanOutRun<Offer extends PlannedOffer | null>(
+  spec: FanOutSpec<Offer>,
   opts: FanOutOptions
 ): Promise<FanOutResult> {
   const result: FanOutResult = {
@@ -257,15 +282,14 @@ export async function fanOutRun(
     }
 
     try {
-      const planned = spec.offer(row);
-      const issued = planned
+      const issued = spec.offer
         ? await ensureOffer({
             restaurantId: spec.restaurantId,
             customerId: row.id,
             campaignId: spec.campaignId,
             runId: spec.runId,
-            description: planned.description,
-            expiresAt: planned.expiresAt,
+            description: spec.offer.description,
+            expiresAt: spec.offer.expiresAt,
             codePrefix: spec.codePrefix
           })
         : null;
@@ -287,7 +311,12 @@ export async function fanOutRun(
       if (wait > 0) await sleep(wait);
       nextSlot = Date.now() + opts.gapMs;
 
-      const sent = await sendEmail(row.email, spec.email(row, issued));
+      // The one cast in the file, and it is the engine's to carry: `issued`
+      // is non-null exactly when `spec.offer` is, which the caller's own type
+      // states precisely — but inside this generic that correlation is not
+      // something TypeScript can re-derive.
+      const message = spec.email(row, issued as Parameters<typeof spec.email>[1]);
+      const sent = await sendEmail(row.email, message);
 
       if (!sent.ok && sent.rateLimited) {
         // Nothing went out, so give the claim back and stop: the whole batch is
@@ -317,6 +346,6 @@ export async function fanOutRun(
   // Asked even when the batch stopped early: `finishIfDrained` reads the ledger
   // rather than trusting this loop, so it answers no on its own whenever work
   // is left. Skipping it here would only add a second, weaker guard.
-  result.finished = await finishIfDrained(spec);
+  result.finished = await finishIfDrained(spec as FanOutSpec<PlannedOffer | null>);
   return result;
 }

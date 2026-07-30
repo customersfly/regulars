@@ -1542,7 +1542,31 @@ Run *selection* deliberately stays outside. A broadcast is a campaign somebody s
 birthday is a date in a restaurant's own timezone reached at 9am local. Those are genuinely
 different questions, and folding them in would have produced a parameter that means two things.
 
+### The offer is a value, not a callback
+
+`FanOutSpec.offer` is `PlannedOffer | null` as a **field**, and the interface is generic over which
+it is, so `email` receives a real `IssuedOffer` when the run carries an offer and `null` when it
+does not.
+
+It was a callback first, taking the recipient and returning `PlannedOffer | null`. Two things were
+wrong with that. Neither caller ever read the recipient — the decision comes from the campaign, so
+it is per *run* — and because a callback's result cannot be correlated with another member's
+parameter, every `email` had to accept `IssuedOffer | null` and branch on a null half of them could
+never see. The birthday spec papered over that with `!`, which would have put the string
+"undefined" into a real guest's offer code and linked them to `/offer/undefined` had the invariant
+ever slipped.
+
+Setting `offer: null` on the birthday spec now fails to compile at all three uses. That is the
+check worth keeping: the impossible case is unrepresentable rather than commented about.
+
+It also fixed something quieter. As a value the expiry is computed once per run, so every offer in
+a batch shares it; the birthday job previously recomputed per guest, and a batch spanning local
+midnight would have handed two guests different expiry dates for the same send.
+
 ### What would change the answer
 
 A fan-out that is not per-recipient email — SMS at scale, or a provider with a batch endpoint.
 The seams here assume one message per recipient with a claim in front of it.
+
+An offer that genuinely varies per recipient — a tiered reward, say. That is a real reason to make
+`offer` a callback again, and at that point `email`'s parameter has to widen with it.
