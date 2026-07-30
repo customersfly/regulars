@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
 import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
-import { DEMO_OFFER_DAYS, DEMO_SLUG, purgeDemoData } from './demo';
+import { DEMO_BASELINE, DEMO_OFFER_DAYS, DEMO_SLUG, demoHistory, purgeDemoData } from './demo';
+import { HISTORY_DAYS, addDays, flowDelta, levelDelta, rangeFor } from '$lib/dashboard/series';
 
 /** A demo restaurant with a welcome campaign, as the walkthrough leaves it. */
 async function demoRestaurant() {
@@ -163,5 +164,40 @@ describe('ensureDemoRestaurant', () => {
     await resetDb();
     const rebuilt = await (await freshEnsure())();
     expect(rebuilt.slug).toBe(DEMO_SLUG);
+  });
+});
+
+describe('demoHistory', () => {
+  const TODAY = '2026-07-29';
+
+  it('covers every day the deltas reach back to', () => {
+    // HISTORY_DAYS + 1, inclusive of `today - HISTORY_DAYS`. One day short and
+    // the 90-day range's previous window opens on a day with no reading.
+    const h = demoHistory(TODAY, 6200);
+    expect(h.signups).toHaveLength(HISTORY_DAYS + 1);
+    expect(h.signups[0].day).toBe(addDays(TODAY, -HISTORY_DAYS));
+    expect(h.signups.at(-1)!.day).toBe(TODAY);
+  });
+
+  it('gives every range a comparison, so no tile silently loses its percentage', () => {
+    // The demo is a sales surface: three tiles showing "+44%" beside a fourth
+    // showing nothing reads as a broken page.
+    const h = demoHistory(TODAY, 6200);
+    for (const key of ['7d', '30d', '90d'] as const) {
+      const range = rangeFor(key);
+      expect(flowDelta(h.signups, TODAY, range).ratio, `signups ${key}`).not.toBeNull();
+      expect(levelDelta(h.reviews, TODAY, range, h.reviewBaseline)?.ratio, `reviews ${key}`)
+        .not.toBeNull();
+    }
+  });
+
+  it('is stable for a given day, so the chart does not reshuffle between loads', () => {
+    expect(demoHistory(TODAY, 6200)).toEqual(demoHistory(TODAY, 6200));
+  });
+
+  it('climbs from the baseline’s starting review count to its current one', () => {
+    const h = demoHistory(TODAY, 6200);
+    expect(h.reviews[0].value).toBe(DEMO_BASELINE.googleReviewsStart);
+    expect(h.reviews.at(-1)!.value).toBe(DEMO_BASELINE.googleReviewsCurrent);
   });
 });

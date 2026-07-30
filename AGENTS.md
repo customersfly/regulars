@@ -64,6 +64,31 @@ Read these before working on product features. Like this file, keep them up to d
 - PGlite is single-connection, so a genuine race cannot be reproduced. Write the interleaving out
   instead — claim A, claim B, settle A — and say so in the test.
 
+## Dashboards and Charts
+
+The owner dashboard (`/dashboard/[slug]`) and the public demo dashboard (`/demo/dashboard`) render the
+**same** component — `src/lib/components/dashboard/results.svelte` — from the same `DashboardStats`
+shape. Change one and you change both; that is the point. The owner's comes from its restaurant's
+rows, the demo's from `DEMO_BASELINE` plus `demoHistory()` in `src/lib/server/demo.ts` (generated in
+code, never seeded, because the demo purge would eat backdated rows).
+
+- `src/lib/dashboard/` is **shared and framework-free** — `series.ts` (calendar buckets, ranges,
+  deltas, axis helpers), `review-chart.ts`, `stats.ts` (the contract both loads fill). It must not
+  import from `$lib/server`; the server module depends on `stats.ts` and not the reverse.
+- `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
+  timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
+  against; the bucketing is client-side, so changing the range costs no query. Anything filling a
+  `DashboardHistory` owes **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` *inclusive*, the day
+  the longest comparison opens on. One day short and a tile silently loses its percentage, which is
+  exactly how it shipped once (decisions.md §16).
+- Charts are **shadcn-svelte `chart`** over **`layerchart`**. `d3-scale` is deliberately not imported
+  — `BarChart` builds its own band scale — and it is only a transitive dependency, with no types.
+- **Read `docs/decisions.md` §16 before touching chart colours.** Light-mode `--chart-1` was
+  darkened to clear WCAG contrast on the card; `--chart-5` is still 1.76:1 and needs the same
+  treatment before anything uses it. The palette is all analogous warm hues, so it will not carry
+  two series in one chart without new colours — validate any pairing rather than assuming two named
+  slots are distinct.
+
 ## Agent Tooling
 
 - You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.
