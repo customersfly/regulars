@@ -196,14 +196,16 @@ function dueRecipients(
  * dead code is worse than failing this recipient and moving on, so it throws
  * and the per-row handler counts it.
  */
-interface IssuedOffer {
+export interface IssuedOffer {
   id: string;
   code: string;
   token: string;
   expiresAt: Date;
 }
 
-async function ensureOffer(args: {
+// Exported for the birthday automation, which issues offers against a run the
+// same way and must not grow its own copy of the create-or-adopt dance.
+export async function ensureOffer(args: {
   restaurantId: string;
   customerId: string;
   campaignId: string;

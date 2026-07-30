@@ -456,6 +456,59 @@ export async function ensureRun(campaignId: string, plannedRecipients: number): 
 }
 
 /**
+ * Claims a *named* run for a campaign — today's, for an automation on a daily
+ * cadence — or returns null because it is already taken.
+ *
+ * Deliberately not an option on `ensureRun`, whose contract is the opposite.
+ * That one is get-or-create: losing the race still hands you the live run, so
+ * both callers proceed. Here, losing the race must mean **do nothing**, because
+ * the winner is already mailing this restaurant's guests. An optional argument
+ * that silently inverted the meaning of the return value is exactly how a
+ * second caller ends up sending everyone a duplicate.
+ *
+ * `campaign_run_key_uq` is the arbiter, so "already ran today" is decided by
+ * the database rather than by a read the next tick could interleave with.
+ *
+ * The stale-run sweep matters: a previous day's run left `running` would
+ * otherwise collide with `campaign_run_live_uq` — a different index, which
+ * `onConflictDoNothing` would not swallow — and wedge this campaign forever.
+ */
+export async function claimDailyRun(
+  campaignId: string,
+  runKey: string,
+  plannedRecipients: number
+): Promise<string | null> {
+  await db
+    .update(campaignRun)
+    .set({ status: 'done', finishedAt: new Date() })
+    .where(
+      and(
+        eq(campaignRun.campaignId, campaignId),
+        eq(campaignRun.status, 'running'),
+        ne(campaignRun.runKey, runKey)
+      )
+    );
+
+  const [created] = await db
+    .insert(campaignRun)
+    .values({ campaignId, status: 'running', plannedRecipients, runKey })
+    .onConflictDoNothing({
+      target: [campaignRun.campaignId, campaignRun.runKey],
+      where: sql`run_key is not null`
+    })
+    .returning({ id: campaignRun.id });
+  return created?.id ?? null;
+}
+
+/** Marks a run finished. Unconditional: the caller owns the run it claimed. */
+export async function finishRun(runId: string): Promise<void> {
+  await db
+    .update(campaignRun)
+    .set({ status: 'done', finishedAt: new Date() })
+    .where(eq(campaignRun.id, runId));
+}
+
+/**
  * Starts a broadcast, now or at a time. Does **not** send: it flips the state
  * and lets the drain pick it up on its next minute.
  *

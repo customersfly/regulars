@@ -19,9 +19,14 @@ import {
 } from './broadcasts';
 import { db } from './db';
 import { campaign, restaurant } from './db/schema';
-import { ensureWelcomeCampaign } from './offers';
+import {
+  AUTOMATION_TYPES,
+  ensureBirthdayCampaign,
+  ensureWelcomeCampaign,
+  type AutomationType
+} from './offers';
 import { EMAIL_RE } from './validation';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 /**
  * The load functions and actions behind both broadcast surfaces.
@@ -38,57 +43,72 @@ import { and, eq } from 'drizzle-orm';
 type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string }>;
 
 /**
- * The offer library, minus the welcome campaign's own template.
+ * The restaurant's always-on campaigns — which template each owns, and whether
+ * it is switched on.
  *
- * That one is deliberately hidden: editing it would silently rewrite the offer
- * every new signup receives, and the RESTRICT foreign key means deleting it
- * fails anyway. The library is for offers a broadcast can attach, not for the
- * one the signup flow depends on.
+ * One query for both, because every caller wants the same thing: the offer
+ * library must hide *all* automation templates, and the campaigns page shows
+ * them as their own cards. Splitting this per type would put the list one
+ * round trip further behind for each automation added.
+ */
+async function automationCampaigns(restaurantId: string) {
+  return db
+    .select({ type: campaign.type, status: campaign.status, templateId: campaign.templateId })
+    .from(campaign)
+    .where(
+      and(eq(campaign.restaurantId, restaurantId), inArray(campaign.type, [...AUTOMATION_TYPES]))
+    );
+}
+
+/**
+ * The offer library, minus the automations' own templates.
+ *
+ * Those are deliberately hidden: editing one through the library would silently
+ * rewrite what an automation sends, and the RESTRICT foreign key means deleting
+ * it fails anyway. The library is for offers a broadcast can attach, not for
+ * the ones the signup flow and the birthday job depend on.
  */
 async function libraryTemplates(restaurantId: string) {
-  const [templates, welcomeTemplateId] = await Promise.all([
+  const [templates, automations] = await Promise.all([
     listTemplates(restaurantId),
-    welcomeTemplate(restaurantId)
+    automationCampaigns(restaurantId)
   ]);
-  return templates.filter((t) => t.id !== welcomeTemplateId);
+  const owned = new Set(automations.map((a) => a.templateId));
+  return templates.filter((t) => !owned.has(t.id));
 }
 
 export async function listPageData(restaurantId: string) {
-  const [broadcasts, allTemplates, recipients, welcomeTemplateId] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
     // The whole opted-in list, which is what "your VIP list" means on a page
     // that is not about one particular broadcast. The editor counts differently
     // — see editorPageData.
     countRecipients(restaurantId),
-    // Which template belongs to the always-on automation. The same lookup
-    // `libraryTemplates` makes, and deliberately that one rather than
-    // `findWelcomeCampaign`: this page needs the welcome *template*, which
-    // `listTemplates` has already returned above, so joining to fetch its text
-    // a second time would ask the database for columns we are holding.
-    welcomeTemplate(restaurantId)
+    automationCampaigns(restaurantId)
   ]);
+
+  // Split, not filtered-and-refetched: `listTemplates` above already returned
+  // every template's text, so pairing it with the campaign row here costs
+  // nothing, where a join per automation would cost a round trip each.
+  //
+  // Neither automation ever enters `listBroadcasts` — no subject or body, a
+  // status the broadcast badge cannot render, and an id `getBroadcast`
+  // deliberately 404s — which is why they arrive as their own fields.
+  const owned = new Set(automations.map((a) => a.templateId));
+  const automation = (type: AutomationType) => {
+    const row = automations.find((a) => a.type === type);
+    const template = allTemplates.find((t) => t.id === row?.templateId);
+    return template ? { ...template, status: row!.status } : undefined;
+  };
+
   return {
     broadcasts,
-    // Split, not filtered-and-refetched. The welcome template is hidden from
-    // the library — that card is for offers a broadcast can attach — and shown
-    // in its own card instead, because it belongs to an automation rather than
-    // to any one send. The welcome campaign itself never enters `listBroadcasts`:
-    // it has no subject or body, a status of 'active' the broadcast badge
-    // cannot render, and an id `getBroadcast` deliberately 404s.
-    templates: allTemplates.filter((t) => t.id !== welcomeTemplateId),
+    templates: allTemplates.filter((t) => !owned.has(t.id)),
     recipients,
-    welcome: allTemplates.find((t) => t.id === welcomeTemplateId)
+    welcome: automation('welcome'),
+    birthday: automation('birthday')
   };
-}
-
-async function welcomeTemplate(restaurantId: string): Promise<string | null> {
-  const [row] = await db
-    .select({ templateId: campaign.templateId })
-    .from(campaign)
-    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'welcome')))
-    .limit(1);
-  return row?.templateId ?? null;
 }
 
 /**
@@ -297,6 +317,45 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
       await ensureWelcomeCampaign(rest.id, { description });
       return { welcomeSaved: true as const };
+    },
+
+    /**
+     * The birthday offer's text. Never touches `status` — `ensureCampaign`
+     * leaves it alone on an existing row — so editing the wording of a draft
+     * cannot switch the automation on by accident.
+     */
+    saveBirthday: async (event) => {
+      const rest = await resolve(event);
+      const description = ((await event.request.formData()).get('description')?.toString() ?? '')
+        .trim();
+      if (!description) return fail(400, { message: 'Please describe the birthday offer.' });
+
+      await ensureBirthdayCampaign(rest.id, { description });
+      return { birthdaySaved: true as const };
+    },
+
+    /**
+     * Turns the birthday automation on or off, following `togglePause`'s shape:
+     * the new state is derived from the stored row, never posted, so a stale
+     * page cannot flip it the wrong way.
+     */
+    toggleBirthday: async (event) => {
+      const rest = await resolve(event);
+      const [row] = await db
+        .select({ id: campaign.id, status: campaign.status })
+        .from(campaign)
+        .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, 'birthday')))
+        .limit(1);
+      // Nothing to toggle. Provisioning creates this, and the admin form heals
+      // it, so the honest answer is to say so rather than silently create one
+      // here and switch it on in the same breath.
+      if (!row) {
+        return fail(404, { message: "This restaurant has no birthday offer set up yet." });
+      }
+
+      const status = row.status === 'active' ? 'draft' : 'active';
+      await db.update(campaign).set({ status }).where(eq(campaign.id, row.id));
+      return { birthdayActive: status === 'active' };
     },
 
     removeTemplate: async (event) => {

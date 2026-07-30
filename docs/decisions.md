@@ -1433,3 +1433,50 @@ regression, not an upgrade, and the numbers above are what catches it.
 A chart needing a second categorical series. No slot in a single-hue ramp can supply one — that
 needs a hue outside amber, chosen against the same floor and checked for CVD separation against
 whichever amber step it sits beside.
+
+## 17. A daily automation's run is named by its date
+
+**Decided:** July 2026, building birthday offers.
+
+`campaign_run.run_key` holds the restaurant's **local date** for an automation that runs on a
+cadence — `2026-07-30` — with a partial unique index on `(campaign_id, run_key) where run_key is
+not null`. Broadcasts leave it null and are untouched.
+
+### What forces this
+
+§11 established that the *run* names the claim: `message_broadcast_claim_uq` is
+`(run_id, customer_id, channel)`, and `offer_customer_active_uq` keys on
+`coalesce(run_id, campaign_id)`. Both were built so a perpetual campaign's second year cannot
+collide with its first.
+
+That solves next year. It does not solve **this afternoon**. `campaign_run_live_uq` allows one
+*live* run per campaign, which is what makes `ensureRun` idempotent under two concurrent ticks —
+but the birthday job finishes its run inside the tick, and the moment it does the slot is free.
+The next hourly tick would create a second run for the same day, and because every dedup key is
+`run_id`, that second run collides with nothing: new run, new id, no message claim, no active
+offer. Every guest with a birthday gets a second email and a second code.
+
+The alternative was to read the last run's `startedAt`, convert it to the restaurant's zone, and
+compare dates. That is a read-then-write across two ticks with no transaction to hold them apart —
+precisely the shape this codebase avoids everywhere else. Naming the run and letting a unique
+index arbitrate makes "already ran today" a fact rather than an observation.
+
+### What it costs
+
+A nullable column on a table where most rows will never use it, and one more partial index.
+
+`claimDailyRun` is deliberately **not** an option on `ensureRun`. Their return values mean opposite
+things: `ensureRun` is get-or-create, so losing the race still hands you the live run and you
+proceed; `claimDailyRun` returns null when it loses, and the caller must do nothing. An optional
+argument that inverted the meaning of a return value is how the double-send gets reintroduced by
+someone being helpful.
+
+It also has to sweep a previous day's run left `running` before inserting, or that row collides on
+`campaign_run_live_uq` — a *different* index, which the `onConflictDoNothing` on the key would not
+swallow — and wedges the campaign permanently.
+
+### What would change the answer
+
+Interactive transactions, which neon-http does not have. With one, a read-then-write guard would
+be sound and the column unnecessary. Also: an automation that legitimately runs more than once a
+day would need a finer key than the date — the mechanism holds, the value changes.
