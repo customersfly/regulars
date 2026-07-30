@@ -202,14 +202,15 @@
 
     <Card.Root>
       <Card.Header>
-        <Card.Title>Broadcasts</Card.Title>
+        <Card.Title>Campaigns</Card.Title>
         <Card.Description>
-          One-off messages to this restaurant's VIP list, with an offer or without.
+          The welcome offer that sends itself, and one-off messages to this restaurant's VIP
+          list.
         </Card.Description>
       </Card.Header>
       <Card.Content>
-        <Button href="/admin/restaurants/{data.restaurant.id}/broadcasts" variant="outline">
-          Manage broadcasts
+        <Button href="/admin/restaurants/{data.restaurant.id}/campaigns" variant="outline">
+          Manage campaigns
         </Button>
       </Card.Content>
     </Card.Root>

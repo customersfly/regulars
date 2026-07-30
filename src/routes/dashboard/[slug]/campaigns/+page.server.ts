@@ -15,6 +15,6 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = broadcastActions({
   resolve: (event) => requireMembership(event, event.params.slug ?? ''),
-  basePath: (event) => `/dashboard/${event.params.slug ?? ''}/broadcasts`,
+  basePath: (event) => `/dashboard/${event.params.slug ?? ''}/campaigns`,
   campaignId: () => ''
 });

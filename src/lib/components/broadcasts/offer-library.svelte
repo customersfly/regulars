@@ -28,8 +28,8 @@
   <Card.Header>
     <Card.Title class="text-base">Offer library</Card.Title>
     <Card.Description>
-      Offers a broadcast can attach. Your welcome offer isn't here — it's edited with the
-      restaurant's settings, since changing it changes what every new guest receives.
+      Offers a broadcast can attach. Your welcome offer isn't here — it's edited above, under
+      Always on, since it belongs to an automation rather than to any one send.
     </Card.Description>
   </Card.Header>
   <Card.Content class="flex flex-col gap-4">
