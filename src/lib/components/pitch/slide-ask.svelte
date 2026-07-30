@@ -49,7 +49,7 @@
 
   <div use:reveal={260} class="mt-6 flex flex-col items-center gap-2 text-sm text-muted-foreground">
     <a class="flex items-center gap-2 font-semibold text-foreground" href="/">
-      <Logo class="h-6 w-auto" />
+      <Logo class="size-6" />
       CustomersFly
     </a>
     <p>{TAGLINE} &middot; customersfly.com</p>

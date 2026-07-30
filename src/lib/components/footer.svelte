@@ -39,7 +39,7 @@
     <div class="flex flex-col gap-12 lg:flex-row lg:justify-between">
       <div class="flex max-w-sm flex-col items-start gap-5">
         <a class="flex items-center gap-2.5 text-xl font-semibold tracking-tight" href="/">
-          <Logo class="h-8 w-auto" />
+          <Logo class="size-8" />
           CustomersFly
         </a>
         <p class="text-muted-foreground">

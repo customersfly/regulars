@@ -6,15 +6,15 @@
   let { class: className }: Props = $props();
 </script>
 
-<!-- The viewBox is the artwork's own bounding box plus an even 16-unit margin, so the
-     mark fills whatever box it is given instead of floating in the exporter's canvas.
-     No width/height attributes: the mark is 1.43:1, so callers set a height and let the
-     intrinsic ratio pick the width.
+<!-- Square viewBox, so callers can size this with a plain `size-*` and get no distortion.
+     The artwork itself is 1.47:1, so the box is its width plus an even 16-unit margin, and
+     the ink is centred in it — 16 units of air left and right, ~125 above and below. The
+     exporter's own canvas had the mark off-centre, which is why these are not round numbers.
 
      Colour is `--primary`, so the mark tracks the theme and shifts with the mode the way
      every other primary-coloured surface does. The favicon cannot do this — it is a
      separate document and never sees these variables — so it carries the hex instead. -->
-<svg class={className} viewBox="99 122 713 496" role="img" xmlns="http://www.w3.org/2000/svg">
+<svg class={className} viewBox="99 13.4 713 713" role="img" xmlns="http://www.w3.org/2000/svg">
   <title>CustomersFly logo</title>
   <desc>A paper plane in the brand amber, with motion lines trailing behind it.</desc>
   <g transform="translate(0,648) scale(0.1,-0.1)" fill="var(--primary)">
