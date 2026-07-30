@@ -25,7 +25,7 @@
     class="flex items-center gap-2.5 text-xl font-semibold tracking-tight"
     href="/"
   >
-    <Logo class="size-9" />
+    <Logo class="h-9 w-auto" />
     CustomersFly
   </a>
 
