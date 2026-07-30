@@ -2,6 +2,8 @@ import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, rateLimit, restaurant } from './db/schema';
 import { ensureWelcomeCampaign } from './offers';
+import { addDays, HISTORY_DAYS, parseDay, type DayPoint } from '$lib/dashboard/series';
+import type { DashboardHistory } from '$lib/dashboard/stats';
 
 export const DEMO_SLUG = 'trattoria-sole';
 
@@ -105,15 +107,111 @@ export async function purgeDemoData(): Promise<void> {
 // (not DB rows) so the purge can't eat them; the dashboard layers live demo
 // activity on top. Values are self-consistent: 118 of 214 signups redeemed
 // (55%), 56 of those with a recorded check.
+//
+// Welcome-emails-sent, review-requests-sent and review-link-clicks used to live
+// here too, and are gone with the tiles that showed them — see functional spec
+// §6 for what the dashboard reports now.
 export const DEMO_BASELINE = {
   totalSignups: 214,
   signupsThisWeek: 9,
-  welcomeEmailsSent: 209,
   offersRedeemed: 118,
   checksRecorded: 56,
   recordedRevenueCents: 348_700,
-  reviewRequestsSent: 112,
-  reviewLinkClicks: 41,
   googleReviewsStart: 87,
   googleReviewsCurrent: 114
 };
+
+/**
+ * The demo dashboard's history, so its charts are drawn by the same components
+ * from the same shape as a real restaurant's.
+ *
+ * Generated rather than seeded as rows, for the reason the baseline above is:
+ * the purge deletes demo customers older than a week, so any backdated history
+ * in the database would be swept away — and exempting it would put a permanent
+ * hole in the one job that keeps demo visitors' data from accumulating.
+ *
+ * **Every value is derived from its own date**, never from `Math.random()`. A
+ * random series would be redrawn on each request, so a prospect watching the
+ * page would see the chart reshuffle under them, and two people on a call would
+ * be looking at different restaurants. Hashing the day means the series is
+ * stable for as long as the day is, and slides forward by exactly one bucket
+ * when it turns over.
+ */
+export function demoHistory(today: string, avgCheckCents: number): DashboardHistory {
+  const days = Array.from({ length: HISTORY_DAYS }, (_, i) =>
+    addDays(today, -(HISTORY_DAYS - 1 - i))
+  );
+  const last = days.length - 1;
+
+  const signups: DayPoint[] = [];
+  const redemptions: DayPoint[] = [];
+  const recordedCents: DayPoint[] = [];
+  const estimatedCents: DayPoint[] = [];
+  const reviews: DayPoint[] = [];
+
+  const reviewsGained = DEMO_BASELINE.googleReviewsCurrent - DEMO_BASELINE.googleReviewsStart;
+
+  days.forEach((day, i) => {
+    const progress = i / last;
+    // A club that has been growing all window: roughly two-thirds the traffic at
+    // the start that it has now. This is the line the charts are meant to show.
+    const growth = 0.65 + 0.7 * progress;
+    // Friday and Saturday carry a restaurant's week, and a dashboard that
+    // flattened them would look nothing like the trade it reports on.
+    const weekday = parseDay(day).getUTCDay();
+    const busy = weekday === 5 || weekday === 6 ? 1.5 : weekday === 0 ? 1.1 : 0.8;
+
+    const joined = Math.round(growth * busy * (0.6 + 1.4 * hashDay(day, 1)));
+    signups.push({ day, value: joined });
+
+    const redeemed = Math.round(growth * busy * (0.4 + 1.2 * hashDay(day, 2)));
+    redemptions.push({ day, value: redeemed });
+
+    // Roughly half of redemptions get a check amount typed in — the same split
+    // the baseline totals describe, and the reason estimated revenue exists.
+    let recorded = 0;
+    let noCheck = 0;
+    for (let n = 0; n < redeemed; n++) {
+      if (hashDay(`${day}:${n}`, 3) < 0.47) {
+        // A plausible spread around the demo restaurant's average check.
+        recorded += Math.round(avgCheckCents * (0.6 + 0.9 * hashDay(`${day}:${n}`, 4)));
+      } else {
+        noCheck++;
+      }
+    }
+    recordedCents.push({ day, value: recorded });
+    estimatedCents.push({ day, value: recorded + noCheck * avgCheckCents });
+
+    // One reading a day, climbing from the baseline's starting count to its
+    // current one. Monotonic by construction: `round` of a rising line.
+    reviews.push({
+      day,
+      value: DEMO_BASELINE.googleReviewsStart + Math.round(reviewsGained * progress)
+    });
+  });
+
+  // Null on purpose: the window's own first day is the opening level, so the
+  // review chart has a floor without inventing a reading from before it.
+  return { signups, redemptions, recordedCents, estimatedCents, reviews, reviewBaseline: null };
+}
+
+/**
+ * A stable number in [0, 1) for a day and a purpose.
+ *
+ * FNV-1a over the string, finished with mulberry32's avalanche so neighbouring
+ * days do not produce neighbouring values — without it consecutive dates give a
+ * visibly rising sawtooth rather than something that reads as trade.
+ */
+function hashDay(key: string, salt: number): number {
+  let h = 2166136261 ^ salt;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  h ^= h >>> 15;
+  h = Math.imul(h, 2246822507);
+  h ^= h >>> 13;
+  h = Math.imul(h, 3266489909);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}

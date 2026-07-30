@@ -209,15 +209,37 @@ Do not mark a review as completed unless there is reliable confirmation — Goog
 
 ## 6. Restaurant Dashboard
 
-The owner logs in and lands on a live dashboard at `/dashboard`, showing:
+The owner logs in and lands on a live dashboard at `/dashboard`. It is built to be worth opening
+again tomorrow, so it is deliberately short: **four headline numbers, then two charts of how they
+have been moving.**
 
-- Total VIP signups, and new signups this week
-- Welcome offers sent
-- Offers redeemed and redemption rate
-- Confirmed repeat visits
-- Revenue: **recorded** and **estimated** (see below)
-- Review requests sent
-- Starting, current, and net new Google review counts
+The four tiles, each a lifetime total with the change across the selected period beneath it:
+
+- Total VIP signups (and new signups in the last 7 days)
+- Offers redeemed, and the redemption rate
+- Revenue from returning VIPs — the **estimated** figure, with **recorded** named alongside it
+- Google reviews now, with the starting count and net new
+
+Then one time-range control — **7 / 30 / 90 days** — scoping two charts:
+
+- **Revenue from returning VIPs**, per period. Estimated revenue, since that is the whole takings;
+  the recorded figure sits under the chart so the measured half is never lost.
+- **New Google reviews**, accumulated across the period. Plotted as the *gain* rather than the
+  running total: a total climbing 87 → 114 on a zero-based axis is a flat line, and the alternative
+  — truncating the axis under a filled area — is how a chart flatters itself. The tile above carries
+  the true total.
+
+Seven and thirty days are grouped by day; ninety is grouped by week, because ninety bars in a
+half-width card is a texture rather than a chart. Every chart carries a **View as table** twin, so
+no figure is reachable only by hovering.
+
+**Welcome offers sent**, **confirmed repeat visits** and **review requests sent** were on this page
+and are not any more. Repeat visits were the redemption count under a second name — one number in
+two tiles reads as a bug. The other two are things the *system* did rather than results the
+restaurant got, and a dashboard meant to be checked daily earns its space by reporting outcomes.
+Both are still recorded, per send, in the message ledger (§4); note that no surface currently
+totals them — the admin's sends page lists failures, not volumes — so reinstating either figure
+means a new query, not just a tile.
 
 The main calculations:
 
@@ -234,6 +256,12 @@ The **average check** is configured per restaurant by the admin. Recorded and es
 Expired-but-unredeemed offers stay in the redemption-rate denominator. Removing them would make the rate *rise* the more guests ignored their offer, which is the opposite of what the number is for.
 
 Google review totals refresh **automatically**, once a day, on the scheduled run (§4) — read from the Places API through the place ID provisioning already stored. Nobody types them in. The first reading is that restaurant's baseline, so net-new only appears from the second day onward; until then the dashboard says it is tracking rather than showing a misleading zero. Figures are as of the last refresh, not live.
+
+Because the readings are snapshots of a running total rather than events, the review chart states its
+own gaps rather than filling them with zeroes: a day with no reading holds the previous level, a
+period before the first reading of all is *unknown* and not `0`, and a count that **falls** — a
+guest deleted their review — is shown falling. Every period is measured in the restaurant's own
+timezone, so a Friday dinner service is not split across two columns by UTC.
 
 The dashboard also carries the **staff login** — the assigned sign-in name, and a button to set a new password when staff turn over (§3) — and the owner's **campaigns** (§4), where they edit the welcome offer and compose one-off messages to their VIP list. Those two are what the owner can change from here; everything else on the page reports.
 
