@@ -878,9 +878,10 @@ minted itself. Left in, the rule eats its own tail: a recipient whose claim was 
 refund, a crash between the mint and the claim — is dropped from the audience by the very offer that
 was cut for them, so the orphan is never adopted, the run closes a recipient short, and that guest is
 blocked from offer drops until it expires. The refund is only half a refund without this; see "A 429
-refunds the claim". The exemption is deliberately narrow — one run id, checked as `run_id is null or
-run_id <> :run`, since `run_id` is null on every welcome and VIP offer and a bare `<>` would answer
-NULL and quietly let a guest holding a live welcome code be mailed a second one.
+refunds the claim". The exemption is deliberately narrow — one run id, checked as `run_id is
+distinct from :run` rather than `<>`, since `run_id` is null on every welcome and VIP offer and a
+bare `<>` would answer NULL and quietly let a guest holding a live welcome code be mailed a second
+one.
 
 ### The audience is frozen at the run's start
 

@@ -146,6 +146,11 @@ function emptyBroadcast(): BroadcastSummary {
  * than what `startBroadcast` goes on to send — the owner confirms 500 and then
  * watches the progress stop at 420, which reads as lost mail.
  *
+ * For the same reason the count exempts this broadcast's own run once one
+ * exists: the drain sends by that rule, and without the exemption the number
+ * shrinks as the run mints its own offers — the owner watches their list
+ * apparently empty itself while the send is going well.
+ *
  * Deliberately does not call `listPageData`: it needs the templates, not the
  * history, and pulling the full broadcast list on every editor open would run
  * the three-query batch and throw the result away.
@@ -168,7 +173,10 @@ export async function editorPageData(restaurantId: string, campaignId: string, o
 
   const [templates, recipients, previewHtml] = await Promise.all([
     libraryTemplates(restaurantId),
-    countRecipients(restaurantId, { isOfferDrop: Boolean(found.templateId) }),
+    countRecipients(restaurantId, {
+      isOfferDrop: Boolean(found.templateId),
+      exemptRunId: found.run?.id
+    }),
     previewBroadcast(restaurantId, found, origin)
   ]);
   return { broadcast: found, templates, recipients, previewHtml };

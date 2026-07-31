@@ -142,9 +142,9 @@ describe('runDueBroadcasts', () => {
   });
 
   it('never mints a second offer for a guest already holding a live one', async () => {
-    // Held from the welcome sequence, so `run_id` is null — which is the arm of
-    // the exemption most easily broken. `ne(run_id, thisRun)` alone answers
-    // NULL here, SQL reads that as "no match", and the guest would be mailed a
+    // Held from the welcome sequence, so `run_id` is null — the case that
+    // forces the exemption onto `is distinct from`. A bare `<>` answers NULL
+    // here, SQL reads that as "no match", and the guest would be mailed a
     // second live code. An offer from *this* run is a different case entirely:
     // see the rate-limit test below, where it must not exclude them.
     const { rest, customers } = await sending(1, { offerDrop: true });
