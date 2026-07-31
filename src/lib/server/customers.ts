@@ -13,9 +13,11 @@ import { paged, type PageRequest, type Paged } from './paging';
  *
  * The column lists below are explicit and must stay that way.
  * `customer.unsubscribeToken` is a live credential: it is the whole
- * authentication for the public /unsubscribe page, so `select().from(customer)`
- * would put a working opt-out link for every guest into a page payload and a
- * downloadable spreadsheet.
+ * authentication for the public /unsubscribe page *and* for /resubscribe, so
+ * `select().from(customer)` would put a working opt-out link for every guest
+ * into a page payload and a downloadable spreadsheet. The re-subscribe half is
+ * the worse leak of the two: it puts mail back on an address whose owner
+ * stopped it, which is the exact thing decisions.md §19 exists to prevent.
  */
 
 /** Everything the list and the export agree on, minus the aggregate. */
