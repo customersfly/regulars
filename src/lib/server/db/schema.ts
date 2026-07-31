@@ -86,10 +86,21 @@ export const customer = pgTable(
     // "unsubscribed" because it has to cover both an unsubscribe click and a
     // STOP reply, and neither channel's word fits the other.
     //
-    // Both consent columns hold the *most recent* opt-in, refreshed whenever a
-    // re-submitted signup form re-subscribes the customer. The original moment
-    // isn't lost: consent is required to join and one tick covers both
-    // channels, so createdAt below IS the first consent, for both of them.
+    // Both hold the *most recent* opt-in, but what moves them is no longer one
+    // rule, and the split is the point:
+    //
+    // - A *subscribed* guest re-submitting the signup form moves both, since
+    //   one tick covers both channels.
+    // - An *opted-out* guest re-submitting moves neither. That form cannot
+    //   re-subscribe anyone (decisions.md §19), and recording consent we would
+    //   then refuse to act on would put a lie in the column that has to answer
+    //   for it.
+    // - Confirming through /resubscribe moves emailConsentAt alone: that click
+    //   speaks for the channel it arrived on, and nothing about texts.
+    //
+    // The first moment is not lost in any of those: consent is required to join
+    // and one tick covers both channels, so createdAt below IS the first
+    // consent, for both of them.
     emailConsentAt: ts('email_consent_at').notNull(),
     // Email opt-out. Every automated email must skip them; texts are governed
     // by smsOptedOutAt instead, since each channel opts out through its own
@@ -106,9 +117,11 @@ export const customer = pgTable(
     // way to stop texts would make this a thing to reason about rather than a
     // cache that can be safely wrong.
     smsOptedOutAt: ts('sms_opted_out_at'),
-    // Stable per-customer token for the unsubscribe link. Named for the email
-    // convention and the public /unsubscribe route it points at, though the
-    // page it opens now manages both channels.
+    // Stable per-customer token, named for the email convention and the
+    // /unsubscribe link it was minted for. It authenticates /resubscribe too —
+    // the same secret for the inverse operation, because arriving at either
+    // address proves the one thing that matters: whoever clicked reads this
+    // inbox. Both pages cover email alone; texts are governed by STOP.
     unsubscribeToken: text('unsubscribe_token').notNull().unique(),
     // Signup moment, and therefore the first consent on both channels — the row
     // only exists because someone ticked the required box. The consent columns
