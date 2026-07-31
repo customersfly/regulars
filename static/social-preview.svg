@@ -1,127 +1,72 @@
 <svg width="1200" height="630" viewBox="0 0 1200 630" role="img" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
   <title>CustomersFly - Turn first-time guests into regulars</title>
-  <desc>Social share image: the CustomersFly flying-pizza logo beside the headline "Turn first-time guests into regulars", with floating product cards on a warm cream background.</desc>
+  <desc>Social share image: the CustomersFly paper-plane logo and the headline "Turn first-time guests into regulars" on a warm cream background.</desc>
+  <!-- social-preview.png is this file rasterized with @resvg/resvg-js, fed the Google TTFs
+       for Fraunces 600 (+italic) and Inter 500 (from @expo-google-fonts/*) with system fonts
+       off — otherwise the PNG silently falls back to Georgia/Segoe, as the previous one did. -->
 
   <defs>
-    <!-- flying pizza logo mark (680x680 artwork space) -->
+    <!-- paper-plane logo mark; ink spans x 115..796, y 138..601 in this space -->
     <g id="mark">
-      <circle cx="430" cy="270" r="230" fill="#D97757"/>
-      <circle cx="430" cy="270" r="186" fill="#F5D0BC"/>
-      <circle cx="360" cy="190" r="30" fill="#D97757"/>
-      <circle cx="520" cy="220" r="30" fill="#D97757"/>
-      <circle cx="450" cy="350" r="30" fill="#D97757"/>
-      <circle cx="330" cy="320" r="30" fill="#D97757"/>
-      <circle cx="470" cy="130" r="30" fill="#D97757"/>
-      <line x1="60" y1="640" x2="210" y2="490" stroke="#D97757" stroke-width="26" stroke-linecap="round"/>
-      <line x1="170" y1="655" x2="300" y2="525" stroke="#D97757" stroke-width="26" stroke-linecap="round"/>
-      <line x1="40" y1="500" x2="150" y2="390" stroke="#D97757" stroke-width="26" stroke-linecap="round"/>
+      <g transform="translate(0,648) scale(0.1,-0.1)" fill="#F3B033">
+        <path
+          d="M 7693 5085 c -35 -8 -67 -17 -73 -20 -6 -4 -61 -19 -123 -35 -61 -16 -152 -42 -202 -59
+             -104 -34 -287 -84 -395 -107 -41 -9 -107 -29 -146 -45 -40 -15 -112 -35 -160 -44
+             -49 -10 -105 -24 -124 -32 -19 -8 -80 -25 -135 -38 -55 -13 -125 -33 -154 -45
+             -69 -27 -233 -74 -387 -110 -66 -16 -144 -38 -174 -50 -29 -11 -105 -32 -169 -45
+             -64 -13 -147 -33 -186 -44 -38 -12 -108 -31 -155 -45 -47 -13 -112 -33 -145 -44
+             -108 -37 -259 -80 -340 -97 -44 -10 -108 -28 -141 -40 -34 -13 -106 -32 -160 -43
+             -202 -41 -284 -107 -284 -228 0 -98 32 -127 310 -282 276 -153 301 -167 397 -227
+             104 -64 132 -102 133 -175 0 -19 9 -80 20 -135 11 -55 29 -189 39 -297
+             46 -462 154 -511 556 -250 197 129 220 134 326 79 147 -77 469 -261 520 -298
+             50 -35 191 -98 236 -105 116 -17 226 90 303 296 18 50 172 385 236 515 29 61 67 151 82 200
+             16 50 51 135 77 190 26 55 62 132 81 172 19 39 34 74 34 77 0 3 13 27 29 53
+             16 27 39 72 51 102 12 30 46 104 77 165 54 109 101 217 150 346 13 35 28 69 33 75
+             33 40 212 422 222 472 32 171 -61 241 -259 198
+             z
+             m -443 -696 c 10 -17 -2 -47 -76 -197 -48 -97 -123 -251 -167 -342
+             -44 -91 -109 -223 -144 -295 -63 -130 -98 -212 -135 -315 -48 -138 -187 -420 -226 -462
+             -45 -48 -135 -23 -317 89 -22 14 -83 50 -135 80 -52 31 -108 67 -125 81
+             -130 109 -251 102 -395 -24 -178 -155 -220 -134 -220 112 0 181 10 200 150 269
+             41 21 106 57 145 80 38 23 97 56 130 73 33 16 98 54 145 82 47 29 112 67 145 85
+             33 17 92 51 130 75 39 23 95 57 125 75 30 18 114 69 185 115 206 131 286 180 349 212
+             32 16 95 53 140 82 73 47 158 97 226 133 36 18 58 16 70 -8
+             z
+             m -1005 -150 c 12 -19 -38 -59 -132 -105 -52 -26 -126 -67 -166 -93 -40 -25 -106 -66 -147 -90
+             -41 -24 -97 -57 -125 -74 -27 -17 -109 -63 -182 -102 -72 -40 -144 -81 -160 -93
+             -91 -65 -179 -63 -281 7 -31 21 -79 50 -107 64 -108 54 -109 91 -4 118 35 9 145 43 244 76
+             276 92 435 142 490 153 28 6 95 26 151 45 56 19 112 35 125 35 13 0 69 16 124 35
+             103 35 159 43 170 24
+             z"
+        />
+      </g>
+      <g stroke="#F3B033" stroke-linecap="round">
+        <line x1="357.1" y1="286.3" x2="127.6" y2="414.6" stroke-width="24.9" />
+        <line x1="580.1" y1="435.1" x2="368.8" y2="589.5" stroke-width="23.9" />
+        <line x1="294.5" y1="457.2" x2="133.3" y2="546.0" stroke-width="26.3" />
+      </g>
     </g>
 
-    <!-- four-point sparkle, replaces the ✦ glyph; centered on its x/y -->
-    <path id="spark" d="M 0 -5.5 C 0.8 -1.9 1.9 -0.8 5.5 0 C 1.9 0.8 0.8 1.9 0 5.5 C -0.8 1.9 -1.9 0.8 -5.5 0 C -1.9 -0.8 -0.8 -1.9 0 -5.5 Z"/>
-
-    <!-- warm ambient blobs -->
-    <radialGradient id="blob-primary" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#f3b033" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#f3b033" stop-opacity="0"/>
+    <radialGradient id="blob" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f3b033" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#f3b033" stop-opacity="0" />
     </radialGradient>
-    <radialGradient id="blob-accent" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#f5ead3" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#f5ead3" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- dot grid, faded out toward the edges like the hero -->
-    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
-      <circle cx="1.5" cy="1.5" r="1.5" fill="#e5ded3"/>
-    </pattern>
-    <radialGradient id="dot-fade" cx="45%" cy="38%" r="62%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="70%" stop-color="#ffffff" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-    <mask id="dot-mask">
-      <rect width="1200" height="630" fill="url(#dot-fade)"/>
-    </mask>
   </defs>
 
-  <!-- background -->
-  <rect width="1200" height="630" fill="#fcf8f3"/>
-  <circle cx="1120" cy="30" r="360" fill="url(#blob-primary)"/>
-  <circle cx="40" cy="330" r="320" fill="url(#blob-accent)"/>
-  <rect width="1200" height="630" fill="url(#dots)" mask="url(#dot-mask)"/>
-
-  <!-- dashed flight path behind the vignette -->
-  <path d="M 620 540 C 760 520 690 380 800 300 C 870 250 920 250 985 268"
-        fill="none" stroke="#d9d0c3" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>
+  <rect width="1200" height="630" fill="#fcf8f3" />
+  <circle cx="990" cy="185" r="300" fill="url(#blob)" />
 
   <!-- wordmark -->
-  <use xlink:href="#mark" transform="translate(78, 42) scale(0.0735)"/>
-  <text x="140" y="80" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="31" fill="#271d19">CustomersFly</text>
+  <use xlink:href="#mark" transform="translate(66.07, 25.67) scale(0.10363)" />
+  <text x="168" y="77" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="36" fill="#271d19">CustomersFly</text>
 
-  <!-- badge pill -->
-  <g transform="translate(80, 140)">
-    <rect width="508" height="42" rx="21" fill="#f0e8dc"/>
-    <circle cx="26" cy="21" r="8" fill="#a4650f" opacity="0.35"/>
-    <circle cx="26" cy="21" r="4.5" fill="#a4650f"/>
-    <text x="44" y="27" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="18" font-weight="500" fill="#42362e">Done-for-you retention for independent restaurants</text>
-  </g>
+  <!-- the plane -->
+  <use xlink:href="#mark" transform="translate(779.25, 23.06) scale(0.44074)" />
 
   <!-- headline -->
-  <text x="78" y="288" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="64" letter-spacing="-1.5" fill="#271d19">Turn first-time guests</text>
-  <text x="78" y="366" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="64" letter-spacing="-1.5" fill="#271d19">into <tspan font-style="italic" fill="#a4650f">regulars</tspan>.</text>
+  <text x="78" y="400" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="100" letter-spacing="-2" fill="#271d19">Turn first-time guests</text>
+  <text x="78" y="515" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="100" letter-spacing="-2" fill="#271d19">into <tspan font-style="italic" fill="#a4650f">regulars</tspan>.</text>
 
-  <!-- supporting copy -->
-  <text x="80" y="424" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="23" fill="#726158">Capture guests at the table, bring them back with offers,</text>
-  <text x="80" y="458" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="23" fill="#726158">and see exactly what it earned. No apps, no ads.</text>
-
-  <!-- CTA + domain -->
-  <g transform="translate(80, 492)">
-    <rect width="252" height="52" rx="26" fill="#f3b033"/>
-    <text x="30" y="33" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="20" font-weight="600" fill="#241c11">Try the live demo</text>
-    <path d="M 204 26 h 18 m -7 -7 l 7 7 l -7 7" fill="none" stroke="#241c11" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="276" y="33" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="20" fill="#726158">customersfly.com</text>
-  </g>
-
-  <!-- flying pizza -->
-  <use xlink:href="#mark" transform="translate(790, 44) scale(0.48)"/>
-
-  <!-- redemption toast card -->
-  <g transform="rotate(-2 600 470) translate(600, 442)">
-    <rect width="278" height="58" rx="29" fill="#fffdf9" stroke="#e5ded3"/>
-    <circle cx="30" cy="29" r="11" fill="none" stroke="#a4650f" stroke-width="2.4"/>
-    <path d="M 25 29 l 3.5 3.5 l 6.5 -7" fill="none" stroke="#a4650f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="52" y="26" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#271d19">Offer redeemed</text>
-    <text x="52" y="45" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="13" fill="#726158">Table 12 &#183; $86 check recorded</text>
-  </g>
-
-  <!-- dashboard stat chip -->
-  <g transform="rotate(2 920 460) translate(908, 420)">
-    <rect width="262" height="88" rx="20" fill="#fffdf9" stroke="#e5ded3"/>
-    <circle cx="44" cy="44" r="21" fill="#f3b033" opacity="0.18"/>
-    <path d="M 34 50 l 7 -7 l 5 5 l 9 -9 m -6 0 h 6 v 6" fill="none" stroke="#a4650f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="80" y="41" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="27" font-weight="600" fill="#271d19">+128</text>
-    <text x="80" y="63" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="14" fill="#726158">new VIPs this month</text>
-  </g>
-
-  <!-- marquee band -->
-  <rect y="566" width="1200" height="64" fill="#faf5ec"/>
-  <line x1="0" y1="566" x2="1200" y2="566" stroke="#e5ded3"/>
-  <!-- marquee items laid out individually: the U+2726 sparkle is missing from common
-       system fonts, which forces whole-text font fallback in some rasterizers,
-       so the sparkles are drawn as paths instead -->
-  <g font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-size="18" font-weight="500" letter-spacing="0.4" fill="#726158">
-    <text x="106.2" y="604">VIP signups</text>
-    <text x="246.8" y="604">Welcome offers</text>
-    <text x="421.2" y="604">QR redemptions</text>
-    <text x="601" y="604">Review requests</text>
-    <text x="779.3" y="604">Birthday clubs</text>
-    <text x="942.3" y="604">Owner dashboard</text>
-  </g>
-  <g fill="#a4650f" opacity="0.55">
-    <use xlink:href="#spark" x="226.3" y="597.5"/>
-    <use xlink:href="#spark" x="400.7" y="597.5"/>
-    <use xlink:href="#spark" x="580.5" y="597.5"/>
-    <use xlink:href="#spark" x="758.8" y="597.5"/>
-    <use xlink:href="#spark" x="921.8" y="597.5"/>
-  </g>
+  <!-- domain -->
+  <text x="80" y="580" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-weight="500" font-size="26" fill="#726158">customersfly.com</text>
 </svg>
