@@ -127,15 +127,23 @@ describe('ensureDemoRestaurant', () => {
   });
 
   it('is called on every demo request and must not multiply anything', async () => {
+    const db = await testDb();
+    const { offerTemplate } = await import('./db/schema');
+
     const ensure = await freshEnsure();
     await ensure();
+    const afterFirst = await db.select().from(offerTemplate);
+
     await ensure();
 
-    const db = await testDb();
-    const restaurants = await db.select().from(restaurant);
-    expect(restaurants).toHaveLength(1);
-    const { offerTemplate } = await import('./db/schema');
-    expect(await db.select().from(offerTemplate)).toHaveLength(1);
+    // Asserted as "the second pass added nothing", not against a fixed count:
+    // the demo seeds one template per automation, so a hardcoded number goes
+    // stale every time an automation is added — which is exactly what it did
+    // when the birthday offer arrived, breaking a test about idempotence for a
+    // reason that had nothing to do with idempotence.
+    expect(await db.select().from(restaurant)).toHaveLength(1);
+    expect(await db.select().from(offerTemplate)).toHaveLength(afterFirst.length);
+    expect(afterFirst.length).toBeGreaterThan(0);
   });
 
   it('reasserts the configured values over a drifted row', async () => {

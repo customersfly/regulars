@@ -456,6 +456,80 @@ export async function ensureRun(campaignId: string, plannedRecipients: number): 
 }
 
 /**
+ * Today's run for an automation on a daily cadence — creating it, or picking
+ * up one this day already started and did not finish.
+ *
+ * Returns null only when the day is **done**. That distinction is the whole
+ * function. Returning null for any existing run would mean a tick cut off
+ * mid-send (edge timeout, deploy, a provider rate limit) abandoned every guest
+ * it had not reached yet: the run row would sit `running` under today's key,
+ * every later tick would be refused, and those guests would get nothing until
+ * their next birthday. Resuming is safe because the per-guest claim on
+ * `(run_id, customer_id, channel)` is what actually prevents a duplicate — the
+ * run only decides *which day* is in progress.
+ *
+ * Still not an option on `ensureRun`. That one is get-or-create for a live run
+ * and knows nothing about days; this one refuses a day that is already
+ * complete, which `ensureRun` would happily restart.
+ *
+ * `campaign_run_key_uq` is the arbiter, so two concurrent ticks cannot both
+ * create today — and if they both *resume* it, the message claim settles it.
+ *
+ * The stale-run sweep matters: a previous day's run left `running` would
+ * otherwise collide with `campaign_run_live_uq` — a different index, which
+ * `onConflictDoNothing` would not swallow — and wedge this campaign forever.
+ */
+export async function claimDailyRun(
+  campaignId: string,
+  runKey: string,
+  plannedRecipients: () => Promise<number>
+): Promise<string | null> {
+  const today = () =>
+    db
+      .select({ id: campaignRun.id, status: campaignRun.status })
+      .from(campaignRun)
+      .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.runKey, runKey)))
+      .limit(1);
+
+  // Looked up before anything else because it is the common case by a wide
+  // margin: a restaurant's day is created once and then found already there on
+  // every remaining tick until midnight. Answering from one indexed read keeps
+  // those ticks cheap, and `plannedRecipients` — a count over the audience —
+  // is never paid for a run this call is only going to decline.
+  const [already] = await today();
+  if (already) return already.status === 'running' ? already.id : null;
+
+  // A previous day left running would collide on `campaign_run_live_uq`, a
+  // different index from the one the insert below infers, so it would throw
+  // rather than defer and wedge this campaign permanently.
+  await db
+    .update(campaignRun)
+    .set({ status: 'done', finishedAt: new Date() })
+    .where(
+      and(
+        eq(campaignRun.campaignId, campaignId),
+        eq(campaignRun.status, 'running'),
+        ne(campaignRun.runKey, runKey)
+      )
+    );
+
+  const [created] = await db
+    .insert(campaignRun)
+    .values({ campaignId, status: 'running', plannedRecipients: await plannedRecipients(), runKey })
+    .onConflictDoNothing({
+      target: [campaignRun.campaignId, campaignRun.runKey],
+      where: sql`run_key is not null`
+    })
+    .returning({ id: campaignRun.id });
+  if (created) return created.id;
+
+  // Another tick created today between the lookup and the insert. Same answer
+  // as above: continue it if it is unfinished, otherwise the day is closed.
+  const [winner] = await today();
+  return winner?.status === 'running' ? winner.id : null;
+}
+
+/**
  * Starts a broadcast, now or at a time. Does **not** send: it flips the state
  * and lets the drain pick it up on its next minute.
  *

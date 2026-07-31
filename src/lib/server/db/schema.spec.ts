@@ -8,6 +8,7 @@ import {
   makeMember,
   makeRestaurant,
   makeRun,
+  makeTemplate,
   makeUser,
   makeWelcome
 } from '../../../tests/support/seed';
@@ -248,6 +249,88 @@ describe('campaign_run_live_uq', () => {
     await makeRun(broadcast.id, { status: 'cancelled' });
     const live = await makeRun(broadcast.id);
     expect(live.status).toBe('running');
+  });
+});
+
+describe('campaign_run_key_uq', () => {
+  beforeEach(resetDb);
+
+  it('allows one run per campaign per key, even after it finishes', async () => {
+    // Precisely what `campaign_run_live_uq` above cannot do. That one frees the
+    // slot the moment a run completes; a daily automation needs the day itself
+    // to stay taken, or the next tick starts a second run and mails everyone
+    // twice — both dedup indexes key on `run_id`, so a new run looks like new
+    // work to all of them.
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
+    await makeRun(broadcast.id, { status: 'done', runKey: '2026-07-30' });
+
+    expect(await violation(() => makeRun(broadcast.id, { runKey: '2026-07-30' }))).toContain(
+      'campaign_run_key'
+    );
+  });
+
+  it('lets the next day through', async () => {
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
+    await makeRun(broadcast.id, { status: 'done', runKey: '2026-07-30' });
+
+    const tomorrow = await makeRun(broadcast.id, { runKey: '2026-07-31' });
+    expect(tomorrow.runKey).toBe('2026-07-31');
+  });
+
+  it('leaves keyless runs alone', async () => {
+    // Broadcasts set no key. Nulls are distinct in a btree anyway; the partial
+    // predicate is there to keep them out of the index entirely.
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
+    await makeRun(broadcast.id, { status: 'done' });
+    await makeRun(broadcast.id, { status: 'done' });
+
+    const third = await makeRun(broadcast.id);
+    expect(third.runKey).toBeNull();
+  });
+});
+
+describe('campaign_birthday_uq', () => {
+  beforeEach(resetDb);
+
+  it('allows only one birthday campaign per restaurant', async () => {
+    // The arbiter `ensureCampaign`'s ON CONFLICT infers. Without it a duplicate
+    // birthday campaign could exist, and one guest could then hold two live
+    // birthday offers — `offer_customer_active_uq` keys on the campaign.
+    const db = await testDb();
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const birthday = {
+      restaurantId: rest.id,
+      type: 'birthday',
+      name: 'Birthday offer',
+      templateId: template.id,
+      status: 'draft'
+    };
+    await db.insert(campaign).values(birthday);
+
+    expect(await violation(() => db.insert(campaign).values(birthday))).toContain(
+      'campaign_birthday'
+    );
+  });
+
+  it('does not stop a restaurant having a welcome campaign too', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+
+    const db = await testDb();
+    const template = await makeTemplate(rest.id);
+    await db.insert(campaign).values({
+      restaurantId: rest.id,
+      type: 'birthday',
+      name: 'Birthday offer',
+      templateId: template.id,
+      status: 'draft'
+    });
+
+    expect(await db.select().from(campaign)).toHaveLength(2);
   });
 });
 

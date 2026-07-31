@@ -1433,3 +1433,140 @@ regression, not an upgrade, and the numbers above are what catches it.
 A chart needing a second categorical series. No slot in a single-hue ramp can supply one — that
 needs a hue outside amber, chosen against the same floor and checked for CVD separation against
 whichever amber step it sits beside.
+
+## 17. A daily automation's run is named by its date
+
+**Decided:** July 2026, building birthday offers.
+
+`campaign_run.run_key` holds the restaurant's **local date** for an automation that runs on a
+cadence — `2026-07-30` — with a partial unique index on `(campaign_id, run_key) where run_key is
+not null`. Broadcasts leave it null and are untouched.
+
+### What forces this
+
+§11 established that the *run* names the claim: `message_broadcast_claim_uq` is
+`(run_id, customer_id, channel)`, and `offer_customer_active_uq` keys on
+`coalesce(run_id, campaign_id)`. Both were built so a perpetual campaign's second year cannot
+collide with its first.
+
+That solves next year. It does not solve **this afternoon**. `campaign_run_live_uq` allows one
+*live* run per campaign, which is what makes `ensureRun` idempotent under two concurrent ticks —
+but the birthday job finishes its run inside the tick, and the moment it does the slot is free.
+The next hourly tick would create a second run for the same day, and because every dedup key is
+`run_id`, that second run collides with nothing: new run, new id, no message claim, no active
+offer. Every guest with a birthday gets a second email and a second code.
+
+The alternative was to read the last run's `startedAt`, convert it to the restaurant's zone, and
+compare dates. That is a read-then-write across two ticks with no transaction to hold them apart —
+precisely the shape this codebase avoids everywhere else. Naming the run and letting a unique
+index arbitrate makes "already ran today" a fact rather than an observation.
+
+### What it costs
+
+A nullable column on a table where most rows will never use it, and one more partial index.
+
+`claimDailyRun` is deliberately **not** an option on `ensureRun`. Their return values mean opposite
+things: `ensureRun` is get-or-create, so losing the race still hands you the live run and you
+proceed; `claimDailyRun` returns null when it loses, and the caller must do nothing. An optional
+argument that inverted the meaning of a return value is how the double-send gets reintroduced by
+someone being helpful.
+
+It also has to sweep a previous day's run left `running` before inserting, or that row collides on
+`campaign_run_live_uq` — a *different* index, which the `onConflictDoNothing` on the key would not
+swallow — and wedges the campaign permanently.
+
+### The run is resumed, not refused
+
+`claimDailyRun` returns null only for a day that is **finished**. A run still `running` under
+today's key comes back, so the tick continues it.
+
+That distinction is the point. A Worker cut off mid-send — edge timeout, deploy, a provider rate
+limit — leaves the run open with guests unreached. Refusing any existing run would strand every one
+of them until their next birthday, silently, which is the same class of failure §11 was written to
+prevent and would have been reintroduced by the fix for it. Resuming is safe because the per-guest
+claim on `(run_id, customer_id, channel)` is what actually prevents a duplicate; the run only
+decides which *day* is in progress.
+
+The job therefore closes its run **only** when it ran out of guests, never when it ran out of
+budget, and hands a rate-limited claim back with `releaseClaim` rather than settling it `failed` —
+a failed row satisfies the claim index for good, and that guest would never be retried.
+
+### What would change the answer
+
+Interactive transactions, which neon-http does not have. With one, a read-then-write guard would
+be sound and the column unnecessary. Also: an automation that legitimately runs more than once a
+day would need a finer key than the date — the mechanism holds, the value changes.
+
+## 18. Fanning out is one loop, with the callers supplying only what differs
+
+**Decided:** July 2026, after building the birthday automation beside the broadcast drain instead
+of on top of it.
+
+`src/lib/server/fan-out.ts` owns the send loop: issue the offer, claim the recipient, pace, send,
+settle, and close the run when it is genuinely drained. `broadcast-drain.ts` and `birthdays.ts`
+each supply four things — which recipients are still due, what offer to issue, what email to build,
+and whether the run may still send — and nothing else.
+
+### What forces this
+
+The birthday job was written next to the drain rather than on it, and reproduced, in order, every
+failure the drain had already solved:
+
+1. a run that could not resume, so a tick cut off mid-send stranded the rest of that day's guests
+   until the following year;
+2. a rate-limited send settled `failed`, which satisfies the claim index permanently and so
+   retired that guest from the run for good;
+3. an unbounded batch, with no deadline and no ceiling, inside a shared ~100s request;
+4. a run closed by an overlapping tick while the first was still sending it;
+5. a resumed run that started from the top, re-touching everyone already reached — which is also
+   how a guest who redeemed in between was issued a second live offer, since
+   `offer_customer_active_uq` is partial on `redeemed_at is null`.
+
+Five bugs, all in the run lifecycle, none of them novel. The drain had the answer to every one of
+them in code, tested, at the time each was written. What was reused were its *pieces* — `ensureOffer`,
+`claimBroadcastMessage` — while its *control flow* was rebuilt from nothing. The pieces were never
+where the difficulty was.
+
+### What it costs
+
+Four seams to hold in mind instead of a straight-line loop, and one indirection between a caller
+and the thing that mails its guests.
+
+Against that: one drill on the engine now turns tests red in **both** suites, so the loop is
+covered twice over by tests written independently, and a third automation — win-back is next —
+inherits all five answers instead of rediscovering them. The birthday job also silently gained the
+drain's better pacing, which measures from the send's *start* so the provider's own latency counts
+toward the interval, rather than sleeping a flat gap afterwards.
+
+Run *selection* deliberately stays outside. A broadcast is a campaign somebody set to `sending`; a
+birthday is a date in a restaurant's own timezone reached at 9am local. Those are genuinely
+different questions, and folding them in would have produced a parameter that means two things.
+
+### The offer is a value, not a callback
+
+`FanOutSpec.offer` is `PlannedOffer | null` as a **field**, and the interface is generic over which
+it is, so `email` receives a real `IssuedOffer` when the run carries an offer and `null` when it
+does not.
+
+It was a callback first, taking the recipient and returning `PlannedOffer | null`. Two things were
+wrong with that. Neither caller ever read the recipient — the decision comes from the campaign, so
+it is per *run* — and because a callback's result cannot be correlated with another member's
+parameter, every `email` had to accept `IssuedOffer | null` and branch on a null half of them could
+never see. The birthday spec papered over that with `!`, which would have put the string
+"undefined" into a real guest's offer code and linked them to `/offer/undefined` had the invariant
+ever slipped.
+
+Setting `offer: null` on the birthday spec now fails to compile at all three uses. That is the
+check worth keeping: the impossible case is unrepresentable rather than commented about.
+
+It also fixed something quieter. As a value the expiry is computed once per run, so every offer in
+a batch shares it; the birthday job previously recomputed per guest, and a batch spanning local
+midnight would have handed two guests different expiry dates for the same send.
+
+### What would change the answer
+
+A fan-out that is not per-recipient email — SMS at scale, or a provider with a batch endpoint.
+The seams here assume one message per recipient with a claim in front of it.
+
+An offer that genuinely varies per recipient — a tiered reward, say. That is a real reason to make
+`offer` a callback again, and at that point `email`'s parameter has to widen with it.

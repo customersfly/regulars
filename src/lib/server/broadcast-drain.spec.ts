@@ -301,6 +301,43 @@ describe('runDueBroadcasts', () => {
     }
   });
 
+  it('does not call a paused broadcast sent when recipients are left', async () => {
+    // Pausing mid-batch is the one place the shared fan-out differs from the
+    // loop it replaced: the old code skipped the completion check whenever it
+    // stopped early, the engine always asks. Asking is safe *because*
+    // `finishIfDrained` re-reads the ledger rather than trusting the loop — but
+    // unlike a cancel, a pause leaves the run `running`, so the CAS could fire.
+    // If it ever did with people unreached, the campaign would read `sent` and
+    // the run would close, and those guests would never be mailed.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest, broadcast, run } = await sending(40);
+      const db = await testDb();
+      const { sendEmail } = await emailSpy();
+      let calls = 0;
+      sendEmail.mockImplementation(async () => {
+        if (++calls === 1) {
+          await db.execute(sql`update "restaurant" set paused_at = now() where id = ${rest.id}`);
+        }
+        return { ok: true, id: `re_${calls}` };
+      });
+
+      const tick = await runDueBroadcasts(ORIGIN);
+
+      expect(tick.runs[0].stopped).toBe(true);
+      expect(tick.runs[0].finished).toBe(false);
+
+      const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+      expect(c.status).toBe('sending');
+      const [r] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+      expect(r.status).toBe('running');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('refuses to drain a paused restaurant', async () => {
     const { rest } = await sending(2);
     const db = await testDb();

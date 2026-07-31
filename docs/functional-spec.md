@@ -168,7 +168,12 @@ Failure on either channel is non-fatal — the on-screen flow completes regardle
 
 Everything a restaurant sends its VIP list lives on one **Campaigns** page, in two kinds. Both the owner (from their dashboard, §6) and a CustomersFly admin (§7) reach the same page for a restaurant.
 
-**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. Today that is the welcome offer (§2), whose text the owner may edit; changing it changes what *new* guests receive, while offers already issued keep the wording they were sent with. Birthday and win-back offers join this section in Phase 3.
+**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. The owner may edit any of their offer texts; changing one changes what *new* guests receive, while offers already issued keep the wording they were sent with. Win-back offers join this section in Phase 3.
+
+- **The welcome offer** (§2), sent the moment a guest joins. Always on: a restaurant that took signups and sent nothing back would be broken, so this one has no off switch.
+- **The birthday offer**, sent on a guest's birthday. Created as a **draft** when the restaurant is provisioned, so the owner finds it waiting on their Campaigns page with a suggested offer to edit, and **sends nothing until they turn it on**. It goes out at **9am in the restaurant's own timezone** — the scheduled job runs hourly and each restaurant becomes due when its local clock reaches that hour, so a guest is never wished a happy birthday at one minute past midnight. A guest receives at most one birthday offer per year, and that is enforced rather than assumed: each day's send is its own campaign run named by the local date, and a guest is only selected if this campaign has not already reached them in a run from the same year. The year check is what closes the gap left by birthdays being editable (§1) — without it, moving a birthday to tomorrow would earn another offer tomorrow, and again the day after. Birthday is collected as month and day with no year, so nothing in the message refers to age. Email only — birthday **texts** remain Phase 3, behind per-restaurant senders.
+
+  Unlike an offer-drop broadcast, the birthday send **does not skip a guest who already holds a live offer**. A broadcast skips them because a second promotional code is waste — someone with an unredeemed offer already has a reason to visit. A birthday is not a promotion: it comes once a year on a fixed date, and withholding it because the guest signed up recently would mean the guests most newly won hear nothing on the one day the restaurant has an excuse to. So a guest can hold a welcome offer and a birthday offer at once, and both stay redeemable.
 
 **Broadcasts** — a one-off message to the VIP list: a slow-night promotion, a new menu, a seasonal note.
 
@@ -355,7 +360,6 @@ Owners and admins have **no password at all** — no credential record exists fo
 Documented so earlier phases don't paint us into a corner:
 
 - **SMS beyond the welcome offer** — reminders, birthday and win-back texts, and broadcasts. Also what the demo-only gate is waiting on: per-restaurant senders (each restaurant registered as its own brand, rather than every restaurant sending from one number), a proper preference centre (replacing today's two independent opt-outs with something a guest can see and manage in one place), and delivery-status ingestion (see §4 on why there is no webhook today)
-- **Birthday offers** — birthday month/day is already collected
 - **Win-back campaigns** for inactive customers
 - **Automated monthly owner summary email** (replacing the manual send)
 - **Multi-location restaurants** under one brand — one *restaurant account* spanning locations, with combined reporting. An owner already reaches several restaurants from one login (§7); this is the deeper version, where the locations are one thing rather than several

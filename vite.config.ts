@@ -35,6 +35,14 @@ export default defineConfig({
           // Loads .env.test and swaps the database for an in-process PGlite.
           // See src/tests/support/setup.ts.
           setupFiles: ['./src/tests/support/setup.ts'],
+          // The database mock is lazy on purpose, so a pure unit test never
+          // starts Postgres — which means the one-time cost of migrating the
+          // whole `drizzle/` folder is paid inside whichever `beforeEach`
+          // happens to touch the database first. That is not per-test work and
+          // should not be measured against a per-test budget: the default 10s
+          // was already close, and adding a migration tipped it into failing
+          // the first spec in a worker at random. Raise this, not the test.
+          hookTimeout: 30_000,
           include: ['src/**/*.{test,spec}.{js,ts}'],
           exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
         }
