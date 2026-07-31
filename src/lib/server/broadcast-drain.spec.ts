@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
@@ -164,14 +164,15 @@ describe('runDueBroadcasts', () => {
     expect(await db.select().from(offer)).toHaveLength(1);
   });
 
-  it('keeps the batch going when one guest holds an expired, unredeemed offer', async () => {
+  it('settles a guest whose offer died before the send, and still finishes', async () => {
     // A nastier corner: the expired offer no longer excludes them from the
     // audience, but `offer_customer_active_uq` knows nothing about expiry, so
-    // minting the replacement violates it — and the adopt path finds nothing
-    // live to adopt. That one recipient is an error; the rest of the run must
-    // still go out.
+    // minting the replacement violates it — and adopting a dead code is off
+    // the table. The outcome must be a `failed` row, not an error: an error
+    // writes nothing, so the guest would stay due on every tick and hold the
+    // run in `sending` forever.
     const { rest, broadcast, run, customers } = await sending(2, { offerDrop: true });
-    await makeOffer(
+    const dead = await makeOffer(
       {
         restaurantId: rest.id,
         customerId: customers[0].id,
@@ -183,9 +184,19 @@ describe('runDueBroadcasts', () => {
 
     const tick = await runDueBroadcasts(ORIGIN);
 
-    expect(tick.runs[0].errors).toBe(1);
-    expect(tick.runs[0].sent).toBe(1);
+    expect(tick.runs[0]).toMatchObject({ sent: 1, failed: 1, errors: 0, finished: true });
     expect(await sentTo()).toEqual([customers[1].email]);
+
+    // The failed row cites the code that died, so the retry worklist can show
+    // why the button is grey instead of resending it.
+    const db = await testDb();
+    const [settled] = await db
+      .select()
+      .from(message)
+      .where(and(eq(message.runId, run.id), eq(message.customerId, customers[0].id)));
+    expect(settled.status).toBe('failed');
+    expect(settled.error).toBe('offer window closed before send');
+    expect(settled.offerId).toBe(dead.id);
   });
 
   it('gives the claim back when the provider declines on its own limits', async () => {
@@ -265,6 +276,67 @@ describe('runDueBroadcasts', () => {
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
     const [mailed] = settled.filter((r) => r.recipient === refused);
     expect(mailed.offerId).toBe(orphan!.id);
+  });
+
+  it('fails a refused guest whose window closes before the retry, instead of wedging', async () => {
+    // The worst composition of the two tests above: a 429 leaves an orphan,
+    // and the offer window closes before the limit does. The orphan can be
+    // neither adopted (dead) nor replaced (`offer_customer_active_uq` ignores
+    // expiry), so without a terminal path the guest is due on every tick and
+    // the run never leaves `sending`.
+    const { run, customers } = await sending(2, { offerDrop: true });
+    const { sendEmail } = await emailSpy();
+    sendEmail
+      .mockResolvedValueOnce({ ok: true, id: 're_1' })
+      .mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
+
+    const first = await runDueBroadcasts(ORIGIN);
+    expect(first.runs[0]).toMatchObject({ rateLimited: true, finished: false });
+
+    const refused = sendEmail.mock.calls[1][0];
+    const refusedId = customers.find((c) => c.email === refused)!.id;
+
+    // The window closes between ticks.
+    const db = await testDb();
+    await db
+      .update(offer)
+      .set({ expiresAt: daysFromNow(-1) })
+      .where(eq(offer.customerId, refusedId));
+
+    sendEmail.mockResolvedValue({ ok: true, id: 're_2' });
+    const second = await runDueBroadcasts(ORIGIN);
+    expect(second.runs[0]).toMatchObject({ sent: 0, failed: 1, errors: 0, finished: true });
+
+    // No third code was minted, and the failed row cites the one that died.
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
+    const [failedRow] = await db
+      .select()
+      .from(message)
+      .where(and(eq(message.runId, run.id), eq(message.customerId, refusedId)));
+    expect(failedRow.status).toBe('failed');
+    expect(failedRow.error).toBe('offer window closed before send');
+  });
+
+  it('fails the recipients a passed offerEndsAt leaves unreached, and finishes', async () => {
+    // A fixed window can close mid-run with guests still unreached. They were
+    // never minted a code, and minting one now would mail something dead on
+    // arrival — the honest outcome is a failed row and a run that completes.
+    const { broadcast, run } = await sending(1, { offerDrop: true });
+    const db = await testDb();
+    await db
+      .update(campaign)
+      .set({ offerEndsAt: daysFromNow(-1) })
+      .where(eq(campaign.id, broadcast.id));
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.runs[0]).toMatchObject({ sent: 0, failed: 1, errors: 0, finished: true });
+    expect(await sentTo()).toEqual([]);
+    // Nothing was minted; there is no dead code for the row to cite.
+    expect(await db.select().from(offer)).toHaveLength(0);
+    const [row] = await db.select().from(message).where(eq(message.runId, run.id));
+    expect(row.status).toBe('failed');
+    expect(row.offerId).toBeNull();
   });
 
   it('records a send that failed on its merits, and still finishes', async () => {
