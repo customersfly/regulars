@@ -89,7 +89,7 @@
     <div class="flex items-center gap-6">
       <a class="group flex items-center gap-2.5 text-lg font-semibold tracking-tight" href="/">
         <Logo
-          class="size-7 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:rotate-6"
+          class="size-8 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:rotate-6"
         />
         CustomersFly
       </a>
