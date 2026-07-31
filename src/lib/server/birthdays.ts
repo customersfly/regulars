@@ -1,0 +1,322 @@
+import { and, asc, count, eq, isNull, notExists, sql } from 'drizzle-orm';
+import { claimDailyRun } from './broadcasts';
+import { fanOutRun } from './fan-out';
+import { db } from './db';
+import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
+import { birthdayEmail } from './email/templates/birthday';
+import { offerExpiry } from './offers';
+import { todayInZone } from './time';
+
+/**
+ * The birthday automation (functional spec §4).
+ *
+ * Its own module rather than a branch of `runSequence`, because the two are
+ * anchored differently. The sequence's windows are UTC on purpose — its own
+ * comment explains that converting them to each restaurant's zone "would bunch
+ * every restaurant's sends into one local moment" — and every row it selects
+ * hangs off an existing offer. A birthday hangs off a date in a place, with no
+ * prior offer to key on, so it needs the opposite treatment: evaluated per
+ * restaurant, in that restaurant's own zone.
+ *
+ * Runs on the hourly tick. Hourly rather than daily is what makes one job serve
+ * every timezone: each restaurant becomes due when *its* local clock passes the
+ * send hour, and the tick that notices is whichever one happens to be next.
+ */
+
+/**
+ * Local hour at which a restaurant's birthdays go out.
+ *
+ * Not midnight, which is when the local date actually turns over: a birthday
+ * greeting delivered at 00:05 reads as an automated system that does not know
+ * what time it is, which is precisely the impression this feature exists to
+ * avoid. Nine is late enough to be civil and early enough to reach someone
+ * before they make dinner plans.
+ */
+export const BIRTHDAY_SEND_HOUR = 9;
+
+/**
+ * Minimum spacing between send starts — a ceiling of 8/s, under Resend's
+ * documented 10 requests/second per team. The same figure the broadcast drain
+ * paces at, and for the same reason; anything larger buys no safety and costs
+ * wall clock this job does not have to spend.
+ */
+const GAP_MS = 125;
+
+/**
+ * Guests mailed per tick, across every restaurant.
+ *
+ * Four subrequests each — offer, claim, send, settle — and this job shares its
+ * invocation with `runSequence` and the review refresh. The sum for all four is
+ * written out in `api/cron/messages/+server.ts`; raise this without redoing it
+ * there and the ceiling stops meaning anything.
+ */
+export const BIRTHDAY_BATCH = 60;
+
+/**
+ * Wall-clock stop. Smaller than the drain's 45s because this job does not own
+ * its request: the hourly endpoint runs the reminder sequence before it and the
+ * review refresh after, all inside Cloudflare's ~100s edge timeout on the cron
+ * Worker's fetch.
+ *
+ * Stopping early is cheap now that a run resumes — the remaining guests go out
+ * on the next tick, an hour later on the same day, rather than being cut off
+ * mid-send with claims left dangling.
+ */
+export const BIRTHDAY_DEADLINE_MS = 30_000;
+
+export interface BirthdaySummary {
+  /** Restaurants whose local clock made them due this tick. */
+  due: number;
+  sent: number;
+  failed: number;
+  errors: number;
+  /** True when the budget or a rate limit ended the tick with work left. */
+  stopped: boolean;
+}
+
+/** Every restaurant with a live birthday automation, and the text it sends. */
+async function activeBirthdayCampaigns() {
+  return db
+    .select({
+      restaurant,
+      campaignId: campaign.id,
+      description: offerTemplate.description,
+      expiryDays: offerTemplate.expiryDays
+    })
+    .from(campaign)
+    .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
+    .innerJoin(offerTemplate, eq(offerTemplate.id, campaign.templateId))
+    .where(
+      and(
+        eq(campaign.type, 'birthday'),
+        // A draft is the state every birthday campaign starts in, and it means
+        // the owner has not turned it on. This is the whole of that switch.
+        eq(campaign.status, 'active'),
+        // The same two exclusions the reminder sequence makes: a demo
+        // restaurant's guests are real people from the marketing site, and a
+        // paused restaurant has been deliberately silenced.
+        eq(restaurant.isDemo, false),
+        isNull(restaurant.pausedAt)
+      )
+    );
+}
+
+/**
+ * Who is in scope today: this restaurant's guests whose birthday is today and
+ * who may be emailed. Shared by the count, the batch and the completeness
+ * check, so all three agree on who the day is about.
+ *
+ * Deliberately **does not** skip a guest already holding a live offer, which is
+ * where this parts company with an offer-drop broadcast. `audienceWhere`'s
+ * anti-join exists because a second promotional code is waste — somebody with
+ * an unredeemed offer already has a reason to come in. A birthday is not a
+ * promotion: the date is the point, it comes once a year, and skipping it
+ * because the guest happens to be holding a welcome offer would mean a guest
+ * who signed up last week gets nothing on their birthday.
+ *
+ * Nothing in the schema objects: `offer_customer_active_uq` keys on
+ * `coalesce(run_id, campaign_id)`, and a birthday offer carries today's run
+ * while a welcome offer carries none, so the two coexist by construction.
+ */
+function birthdayWhere(restaurantId: string, month: number, day: number) {
+  return and(
+    eq(customer.restaurantId, restaurantId),
+    eq(customer.birthdayMonth, month),
+    eq(customer.birthdayDay, day),
+    isNull(customer.emailOptedOutAt)
+  );
+}
+
+/** The audience size, for the run's denominator. */
+async function countBirthdayGuests(restaurantId: string, month: number, day: number) {
+  const [row] = await db
+    .select({ n: count() })
+    .from(customer)
+    .where(birthdayWhere(restaurantId, month, day));
+  return Number(row?.n ?? 0);
+}
+
+/** Which birthday send a guest is being considered for. */
+interface BirthdayScope {
+  campaignId: string;
+  restaurantId: string;
+  /** Local date as `YYYY-MM-DD`; its first four characters are the year. */
+  date: string;
+  month: number;
+  day: number;
+}
+
+/**
+ * The guests this campaign has **not** reached this year, oldest signup first.
+ *
+ * Anti-joined on the **year**, not on today's run, and the difference is a real
+ * hole rather than a nicety. Birthday month and day are editable by the public
+ * repeat-signup flow (`birthdayMonth ?? existing.birthdayMonth`, and functional
+ * spec §1 accepts that an unverified submission can change them). Keyed on the
+ * run, a guest mailed on the 30th could move their birthday to the 31st and be
+ * mailed again the next day — verified, two emails and two live offers — for as
+ * many days as they cared to resubmit the form. The spec promises one birthday
+ * offer a year; this is what makes that true rather than merely intended.
+ *
+ * It still does everything the per-run check did, because today's run is in
+ * this year: a resumed run advances instead of starting over, so a long day
+ * cannot walk into Cloudflare's subrequest cap, and a guest who redeemed
+ * between ticks is not re-selected — which matters because
+ * `offer_customer_active_uq` is partial on `redeemed_at is null`, so they drop
+ * out of that index and `ensureOffer` would issue them a second live code.
+ *
+ * Keyed on the message rather than the offer, because the message is the record
+ * of having reached someone; the offer is only what they were reached with.
+ * `run_key` is an ISO date, so its first four characters sort and compare as
+ * the year without a date function in the predicate.
+ */
+async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
+  return db
+    .select({
+      id: customer.id,
+      firstName: customer.firstName,
+      email: customer.email,
+      unsubscribeToken: customer.unsubscribeToken
+    })
+    .from(customer)
+    .where(
+      and(
+        birthdayWhere(scope.restaurantId, scope.month, scope.day),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(message)
+            .innerJoin(campaignRun, eq(campaignRun.id, message.runId))
+            .where(
+              and(
+                eq(message.customerId, customer.id),
+                eq(message.channel, 'email'),
+                eq(campaignRun.campaignId, scope.campaignId),
+                sql`left(${campaignRun.runKey}, 4) = ${scope.date.slice(0, 4)}`
+              )
+            )
+        )
+      )
+    )
+    .orderBy(asc(customer.createdAt))
+    .limit(limit);
+}
+
+/**
+ * One tick. Never throws: it rides the same endpoint as the reminder and
+ * review-request sequence, and a birthday failure must not cost a guest their
+ * reminder.
+ *
+ * The sending itself is `fanOutRun`'s, shared with the broadcast drain. What
+ * belongs here is only what is genuinely different: which restaurants are due,
+ * in their own timezone, and which run represents today.
+ */
+export async function runBirthdays(origin: string, now = new Date()): Promise<BirthdaySummary> {
+  const summary: BirthdaySummary = { due: 0, sent: 0, failed: 0, errors: 0, stopped: false };
+  const deadline = Date.now() + BIRTHDAY_DEADLINE_MS;
+  let budget = BIRTHDAY_BATCH;
+
+  let live: Awaited<ReturnType<typeof activeBirthdayCampaigns>>;
+  try {
+    live = await activeBirthdayCampaigns();
+  } catch (e) {
+    console.error(`birthdays: could not list campaigns: ${e instanceof Error ? e.message : e}`);
+    summary.errors++;
+    return summary;
+  }
+
+  for (const work of live) {
+    if (summary.stopped) break;
+    try {
+      const today = todayInZone(now, work.restaurant.timezone);
+      if (today.hour < BIRTHDAY_SEND_HOUR) continue;
+
+      // No budget left to spend, so stop before claiming a run this tick would
+      // only leave open.
+      if (budget <= 0 || Date.now() >= deadline) {
+        summary.stopped = true;
+        break;
+      }
+
+      // Claimed even when nobody has a birthday today, and deliberately so: the
+      // run row is what records that this restaurant's day has been dealt with,
+      // so a later tick the same day does no work rather than re-running the
+      // query every hour until midnight.
+      const runId = await claimDailyRun(work.campaignId, today.date, () =>
+        countBirthdayGuests(work.restaurant.id, today.month, today.day)
+      );
+      // This restaurant's day is already finished. Null means *done*, not
+      // merely taken — an unfinished run comes back so this tick continues it.
+      if (!runId) continue;
+      summary.due++;
+
+      const scope: BirthdayScope = {
+        campaignId: work.campaignId,
+        restaurantId: work.restaurant.id,
+        date: today.date,
+        month: today.month,
+        day: today.day
+      };
+
+      const result = await fanOutRun(
+        {
+          runId,
+          campaignId: work.campaignId,
+          restaurantId: work.restaurant.id,
+          codePrefix: work.restaurant.codePrefix,
+          label: 'birthdays',
+          due: (limit) => dueBirthdayGuests(scope, limit),
+          // Always an offer: the offer is the birthday present. A value, not a
+          // callback, so `email` below receives a real `IssuedOffer` rather
+          // than one it has to null-check and could never see null.
+          offer: {
+            description: work.description,
+            expiresAt: offerExpiry(work.expiryDays, work.restaurant)
+          },
+          email: (guest, issued) =>
+            birthdayEmail({
+              restaurantName: work.restaurant.name,
+              firstName: guest.firstName,
+              offerDescription: work.description,
+              offerCode: issued.code,
+              offerUrl: `${origin}/offer/${issued.token}`,
+              expiresAt: issued.expiresAt,
+              timeZone: work.restaurant.timezone,
+              unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
+              contactEmail: work.restaurant.contactEmail ?? undefined,
+              postalAddress: work.restaurant.address ?? undefined
+            })
+          // No `stillRunning`: a birthday batch is a handful of guests, and
+          // there is nothing to revoke mid-flight — turning the automation off
+          // takes effect from the next tick, and pausing the restaurant is
+          // caught by `activeBirthdayCampaigns` at the top of it.
+        },
+        { limit: budget, deadline, gapMs: GAP_MS }
+      );
+
+      summary.sent += result.sent;
+      summary.failed += result.failed;
+      summary.errors += result.errors;
+      // Charged for work, not for outcomes. Budgeting by `sent + failed` let a
+      // restaurant whose sends all threw cost a full batch and pay nothing, so
+      // the next restaurant started again with the whole ceiling — three of
+      // them ran 180 recipients against a limit of 60, and the tick reported
+      // itself complete.
+      budget -= result.attempted;
+
+      // The engine stopped for a reason that applies to the whole tick, not
+      // just this restaurant: a provider rate limit, or the deadline.
+      // Deliberately not tied to the run being *unfinished* — one restaurant
+      // whose guest keeps erroring would then starve every restaurant after it
+      // of a tick it had the budget to serve.
+      if (result.stopped || budget <= 0) summary.stopped = true;
+    } catch (e) {
+      summary.errors++;
+      console.error(
+        `birthdays: restaurant ${work.restaurant.id} failed: ${e instanceof Error ? e.message : e}`
+      );
+    }
+  }
+
+  return summary;
+}

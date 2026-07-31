@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMPANY_ADDRESS } from '$lib/constants';
 import type { EmailMessage } from './resend';
+import { birthdayEmail } from './templates/birthday';
 import { broadcastEmail } from './templates/broadcast';
 import { jobHealthEmail } from './templates/job-health';
 import { escapeHtml } from './templates/layout';
@@ -63,11 +64,25 @@ const broadcast = (offer?: Parameters<typeof broadcastEmail>[0]['offer'], postal
     offer
   });
 
+const birthday = (postalAddress?: string) =>
+  birthdayEmail({
+    restaurantName: 'Testaurant',
+    firstName: HOSTILE,
+    offerDescription: HOSTILE,
+    offerCode: 'T-ABC234',
+    offerUrl: 'https://test.local/offer/tok',
+    expiresAt: EXPIRES,
+    timeZone: NY,
+    unsubscribeUrl: UNSUBSCRIBE,
+    postalAddress
+  });
+
 /** Every template a guest can receive, each built with an optional address. */
 const GUEST_TEMPLATES: [string, (postalAddress?: string) => EmailMessage][] = [
   ['welcome offer', welcome],
   ['reminder', reminder],
   ['review request', review],
+  ['birthday', birthday],
   ['broadcast', (postalAddress) => broadcast(undefined, postalAddress)]
 ];
 
@@ -156,7 +171,7 @@ describe('the compliance footer', () => {
 
 describe('offer-bearing emails', () => {
   it('show the code and the expiry as seen in the restaurant', () => {
-    for (const build of [welcome, reminder]) {
+    for (const build of [welcome, reminder, birthday]) {
       const { html, text } = build();
       expect(html).toContain('T-ABC234');
       expect(text).toContain('T-ABC234');

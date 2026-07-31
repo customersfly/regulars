@@ -6,38 +6,66 @@ import { offerExpiresAt } from './time';
 /**
  * Campaigns and the message ledger.
  *
- * Every offer comes from a campaign. A restaurant's welcome offer is issued by
- * a permanent `welcome` campaign that points at a library template — so the
- * signup flow, the demo seed and the admin form all read and write the welcome
- * text through the same two rows instead of a column.
+ * Every offer comes from a campaign. A restaurant's automations are permanent
+ * campaign rows pointing at a library template — so the signup flow, the demo
+ * seed, the admin form and the owner's own edits all read and write the text
+ * through the same two rows instead of a column.
  */
 
-export interface WelcomeCampaign {
+/**
+ * The automations a restaurant permanently owns, one row each.
+ *
+ * Each needs its own partial unique index on `campaign (restaurant_id) where
+ * type = '…'`: that index is the arbiter `ensureCampaign`'s ON CONFLICT infers,
+ * and it is what makes "one live offer per customer per automation" fall out of
+ * `offer_customer_active_uq`. Adding a value here without adding the index
+ * makes the upsert throw 42P10 rather than fail quietly, which is the right way
+ * round.
+ */
+export const AUTOMATION_TYPES = ['welcome', 'birthday'] as const;
+
+export type AutomationType = (typeof AUTOMATION_TYPES)[number];
+
+export interface AutomationCampaign {
   campaignId: string;
   templateId: string;
   description: string;
   /** Null means "use the restaurant's default validity". */
   expiryDays: number | null;
   channels: string;
+  /** 'active' once it is sending; the birthday draft starts 'draft'. */
+  status: string;
 }
 
-/** The restaurant's welcome campaign and the text it sends, or undefined. */
-export async function findWelcomeCampaign(
-  restaurantId: string
-): Promise<WelcomeCampaign | undefined> {
+/** A restaurant's campaign of one automation type, and the text it sends. */
+export async function findCampaign(
+  restaurantId: string,
+  type: AutomationType
+): Promise<AutomationCampaign | undefined> {
   const [row] = await db
     .select({
       campaignId: campaign.id,
       templateId: offerTemplate.id,
       description: offerTemplate.description,
       expiryDays: offerTemplate.expiryDays,
-      channels: campaign.channels
+      channels: campaign.channels,
+      status: campaign.status
     })
     .from(campaign)
     .innerJoin(offerTemplate, eq(offerTemplate.id, campaign.templateId))
-    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'welcome')))
+    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
     .limit(1);
   return row;
+}
+
+/** The restaurant's welcome campaign and the text it sends, or undefined. */
+export function findWelcomeCampaign(restaurantId: string) {
+  return findCampaign(restaurantId, 'welcome');
+}
+
+/** The restaurant's birthday campaign, which may still be an untouched draft. */
+export function findBirthdayCampaign(restaurantId: string) {
+  return findCampaign(restaurantId, 'birthday');
 }
 
 /**
@@ -54,21 +82,48 @@ export function offerExpiry(
 }
 
 /**
- * Creates or updates a restaurant's welcome campaign and its template.
+ * The birthday offer a restaurant starts with, before anyone edits it.
  *
- * Shared by the admin form, the owner's own `saveWelcome` action on the
- * campaigns page, and the demo self-heal, so there is one definition of "this
- * restaurant can issue welcome offers". Written to survive concurrency without
- * a transaction (neon-http has none): the insert defers to whichever request
- * created the campaign first, and both then converge on updating the same
- * template.
+ * A real, usable sentence rather than a placeholder to fill in: the campaign is
+ * a draft, so nothing is sent until the owner turns it on, and they are far
+ * more likely to tweak a suggestion than to face an empty box. Shared so the
+ * provisioning path, the self-heal and the demo cannot seed three different
+ * ones.
  */
-export async function ensureWelcomeCampaign(
+export const BIRTHDAY_OFFER_DEFAULT = 'A free dessert to celebrate your birthday';
+
+/** What each automation is called and how it starts life, when nothing exists yet. */
+const AUTOMATION_DEFAULTS: Record<AutomationType, { name: string; status: string }> = {
+  // Active from creation: a restaurant that cannot issue its welcome offer is
+  // broken, not merely switched off.
+  welcome: { name: 'Welcome offer', status: 'active' },
+  // A draft on purpose. It appears on the owner's campaigns page as something
+  // waiting for them, and sends nothing until they turn it on.
+  birthday: { name: 'Birthday offer', status: 'draft' }
+};
+
+/**
+ * Creates or updates one of a restaurant's automation campaigns and its template.
+ *
+ * Shared by the admin form, the owner's own edits on the campaigns page, the
+ * provisioning path and the demo self-heal, so there is one definition of "this
+ * restaurant can issue offers of this kind". Written to survive concurrency
+ * without a transaction (neon-http has none): the insert defers to whichever
+ * request created the campaign first, and both then converge on updating the
+ * same template.
+ *
+ * **It never writes `status` on an existing row.** That is what lets an owner
+ * edit their birthday offer's wording without turning the automation on, and
+ * what stops a routine admin save reactivating something deliberately paused.
+ */
+export async function ensureCampaign(
   restaurantId: string,
+  type: AutomationType,
   values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
 ): Promise<void> {
-  const name = values.name ?? 'Welcome offer';
-  const existing = await findWelcomeCampaign(restaurantId);
+  const defaults = AUTOMATION_DEFAULTS[type];
+  const name = values.name ?? defaults.name;
+  const existing = await findCampaign(restaurantId, type);
 
   // Only what the caller actually asked to change. `expiryDays ?? null` would
   // clear a template's override on every save that doesn't mention it — and
@@ -110,20 +165,22 @@ export async function ensureWelcomeCampaign(
       .insert(campaign)
       .values({
         restaurantId,
-        type: 'welcome',
+        type,
         name,
         templateId: template.id,
         channels: values.channels ?? 'email',
-        status: 'active'
+        status: defaults.status
       })
-      // A concurrent request may have created the welcome campaign between the
-      // lookup above and here; the partial unique index arbitrates and we defer.
+      // A concurrent request may have created this campaign between the lookup
+      // above and here; the partial unique index arbitrates and we defer.
       // `where` here is the arbiter predicate — it has to match the index's own
-      // (`on conflict (restaurant_id) where type = 'welcome' do nothing`), or
-      // Postgres can't tell which index to infer.
+      // (`on conflict (restaurant_id) where type = '…' do nothing`), or
+      // Postgres can't tell which index to infer. Built from `type` for that
+      // reason: a hardcoded predicate would silently stop matching for the
+      // second automation.
       .onConflictDoNothing({
         target: [campaign.restaurantId],
-        where: sql`type = 'welcome'`
+        where: sql`type = ${type}`
       })
       .returning({ id: campaign.id });
   } catch (e) {
@@ -134,7 +191,7 @@ export async function ensureWelcomeCampaign(
     try {
       await db.delete(offerTemplate).where(eq(offerTemplate.id, template.id));
     } catch (cleanup) {
-      console.error('offers: could not remove an orphaned welcome template', cleanup);
+      console.error(`offers: could not remove an orphaned ${type} template`, cleanup);
     }
     throw e;
   }
@@ -142,7 +199,7 @@ export async function ensureWelcomeCampaign(
   if (created.length === 0) {
     // They won. Point the surviving campaign's template at this text so the
     // caller's intent still lands, and drop the template we no longer need.
-    const winner = await findWelcomeCampaign(restaurantId);
+    const winner = await findCampaign(restaurantId, type);
     if (winner) {
       await db
         .update(offerTemplate)
@@ -151,6 +208,26 @@ export async function ensureWelcomeCampaign(
     }
     await db.delete(offerTemplate).where(eq(offerTemplate.id, template.id));
   }
+}
+
+/** The welcome campaign, which every restaurant must have to take signups. */
+export function ensureWelcomeCampaign(
+  restaurantId: string,
+  values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
+): Promise<void> {
+  return ensureCampaign(restaurantId, 'welcome', values);
+}
+
+/**
+ * The birthday campaign. Created as a draft at provisioning so the owner finds
+ * it waiting rather than having to ask for it; it sends nothing until they
+ * turn it on.
+ */
+export function ensureBirthdayCampaign(
+  restaurantId: string,
+  values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
+): Promise<void> {
+  return ensureCampaign(restaurantId, 'birthday', values);
 }
 
 export interface MessageRecord {

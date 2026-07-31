@@ -18,6 +18,7 @@ import { RESENDABLE_CAMPAIGN, RESENDABLE_RUN, broadcastStopped } from './broadca
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
 import { isEmailConfigured, sendEmail } from './email/resend';
+import { birthdayEmail } from './email/templates/birthday';
 import { broadcastEmail } from './email/templates/broadcast';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
@@ -210,7 +211,10 @@ export async function listFailedSends(
       .innerJoin(campaign, eq(message.campaignId, campaign.id))
       .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
       .leftJoin(offer, eq(message.offerId, offer.id))
-      // Left, because runId is null for everything that is not a broadcast.
+      // Left, because plenty of sends carry no run at all — a welcome offer, a
+      // reminder, a review request. It does NOT mean "not a broadcast": a
+      // birthday carries a run too, which is why `build` dispatches on the
+      // campaign's type rather than on the presence of this one.
       .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
       .where(where)
       .orderBy(desc(message.createdAt))
@@ -389,6 +393,7 @@ export async function retryMessage(
       emailOptedOutAt: customer.emailOptedOutAt,
       smsConsentAt: customer.smsConsentAt,
       smsOptedOutAt: customer.smsOptedOutAt,
+      campaignType: campaign.type,
       campaignSubject: campaign.subject,
       campaignBody: campaign.body,
       campaignTemplateId: campaign.templateId,
@@ -411,7 +416,10 @@ export async function retryMessage(
     .innerJoin(campaign, eq(message.campaignId, campaign.id))
     .innerJoin(restaurant, eq(message.restaurantId, restaurant.id))
     .leftJoin(offer, eq(message.offerId, offer.id))
-    // Left, because runId is null for everything that is not a broadcast.
+    // Left, because plenty of sends carry no run at all — a welcome offer, a
+    // reminder, a review request. It does NOT mean "not a broadcast": a
+    // birthday carries a run too, which is why `build` dispatches on the
+    // campaign's type rather than on the presence of this one.
     .leftJoin(campaignRun, eq(message.runId, campaignRun.id))
     // Scoped in the query itself, so a message id posted from another
     // restaurant's page matches nothing rather than being looked up and then
@@ -642,6 +650,8 @@ interface BuildRow {
   offerId: string | null;
   firstName: string;
   unsubscribeToken: string;
+  /** 'welcome' | 'birthday' | 'broadcast' — what to re-render, see `build`. */
+  campaignType: string;
   campaignSubject: string | null;
   campaignBody: string | null;
   offerDescription: string | null;
@@ -701,7 +711,29 @@ function build(row: BuildRow, origin: string) {
     });
   }
 
-  if (row.runId) {
+  // Dispatched on what the campaign *is*, not on whether the row has a run.
+  // Automations that fan out carry a run exactly like a broadcast does — the
+  // birthday job claims one per day — so `runId` does not identify a broadcast
+  // and never did; it only looked that way while broadcasts were the sole
+  // thing with runs. Re-rendering a birthday through `broadcastEmail` would
+  // mail an empty subject and an empty body, because an automation's copy lives
+  // in code and `campaign.subject`/`body` are null for it.
+  if (row.campaignType === 'birthday') {
+    return birthdayEmail({
+      restaurantName: row.restaurantName,
+      firstName: row.firstName,
+      offerDescription: row.offerDescription!,
+      offerCode: row.offerCode!,
+      offerUrl: `${origin}/offer/${row.offerToken}`,
+      expiresAt: row.offerExpiresAt!,
+      timeZone: row.timezone,
+      unsubscribeUrl,
+      contactEmail,
+      postalAddress
+    });
+  }
+
+  if (row.campaignType === 'broadcast') {
     return broadcastEmail({
       restaurantName: row.restaurantName,
       firstName: row.firstName,

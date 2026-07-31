@@ -103,6 +103,32 @@ function partsInZone(date: Date, timeZone: string) {
   };
 }
 
+/**
+ * What day it is, and what hour, where the restaurant is.
+ *
+ * The birthday automation needs both: `month`/`day` to match a guest's
+ * birthday, `date` as the key that makes "we already ran today" a unique index
+ * rather than a guess, and `hour` so nobody is wished a happy birthday at one
+ * minute past midnight.
+ *
+ * `date` is ISO `YYYY-MM-DD` so it sorts and compares as a string — it is
+ * stored, not arithmetic. An invalid zone falls back to UTC rather than
+ * throwing, like everything else here.
+ */
+export function todayInZone(
+  now: Date,
+  timeZone: string
+): { date: string; month: number; day: number; hour: number } {
+  const p = partsInZone(now, safeZone(timeZone));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    date: `${p.year}-${pad(p.month)}-${pad(p.day)}`,
+    month: p.month,
+    day: p.day,
+    hour: p.hour
+  };
+}
+
 // UTC instant of a wall-clock time in a timezone. One offset-correction pass:
 // exact except across a DST transition, which end-of-day never lands in.
 function zonedTimeToUtc(

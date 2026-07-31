@@ -127,6 +127,13 @@ export const customer = pgTable(
     // the dashboard's "signups this week" filter.
     index('customer_restaurant_created_idx').on(table.restaurantId, table.createdAt),
     index('customer_createdAt_idx').on(table.createdAt),
+    // The birthday automation's daily lookup: this restaurant's guests whose
+    // month and day are today. Partial because a birthday is optional and most
+    // rows have none — there is no reason to index the nulls the query will
+    // never ask for.
+    index('customer_birthday_idx')
+      .on(table.restaurantId, table.birthdayMonth, table.birthdayDay)
+      .where(sql`birthday_month is not null`),
     // Birthday is month + day only (no year). Both null, or a real calendar
     // date — Feb 29 allowed since there is no year. Backstops app validation.
     //
@@ -216,6 +223,11 @@ export const campaign = pgTable(
     // Exactly one welcome campaign per restaurant. This is what makes "one live
     // welcome offer per customer" fall out of the offer index below.
     uniqueIndex('campaign_welcome_uq').on(table.restaurantId).where(sql`type = 'welcome'`),
+    // The same for birthdays, and required rather than tidy: it is the arbiter
+    // `ensureCampaign`'s ON CONFLICT infers, and without it two birthday
+    // campaigns could exist for one restaurant — which would let one guest hold
+    // two live birthday offers, since the offer index keys on the campaign.
+    uniqueIndex('campaign_birthday_uq').on(table.restaurantId).where(sql`type = 'birthday'`),
     // Serves two scans the drain makes every minute: promoting a schedule
     // whose time has come, and finding a broadcast left `sending` with no live
     // run. Not partial, so one index does both.
@@ -253,6 +265,15 @@ export const campaignRun = pgTable(
     // the ledger; this is the denominator, and it cannot drift because the
     // audience is frozen at `startedAt` (see the drain's batch query).
     plannedRecipients: integer('planned_recipients').notNull().default(0),
+    // What this execution *is*, for an automation that runs on a cadence: the
+    // birthday job sets the restaurant's local date, `2026-07-30`. Null for a
+    // broadcast, which is a one-off and needs no name beyond its id.
+    //
+    // `campaign_run_live_uq` below is not enough on its own. It stops two runs
+    // being live at once, but once a run is `done` nothing stops a second for
+    // the same day — and both dedup mechanisms key on `run_id`, so a second run
+    // is a different id, conflicts with nothing, and mails every guest twice.
+    runKey: text('run_key'),
     startedAt: ts('started_at').defaultNow().notNull(),
     finishedAt: ts('finished_at')
   },
@@ -261,6 +282,12 @@ export const campaignRun = pgTable(
     // idempotent under two concurrent cron ticks. It doubles as the index for
     // "which runs need draining?", so that query needs no index of its own.
     uniqueIndex('campaign_run_live_uq').on(table.campaignId).where(sql`status = 'running'`),
+    // One run per campaign per key, live or finished. Partial for size, the
+    // same reasoning as `message_broadcast_claim_uq`: nulls are already
+    // distinct in a btree, so this only keeps every broadcast run out of it.
+    uniqueIndex('campaign_run_key_uq')
+      .on(table.campaignId, table.runKey)
+      .where(sql`run_key is not null`),
     // Redundant against the primary key, and not here for uniqueness: it is the
     // target of message's composite foreign key below.
     unique('campaign_run_id_campaign_uq').on(table.id, table.campaignId)

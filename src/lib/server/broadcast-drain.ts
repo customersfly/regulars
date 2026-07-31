@@ -8,12 +8,10 @@ import {
   promoteScheduled
 } from './broadcasts';
 import { db } from './db';
+import { fanOutRun } from './fan-out';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
-import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
-import { generateOfferCode, generateOfferToken } from './codes';
-import { claimBroadcastMessage, offerExpiry, releaseClaim, settleMessage } from './offers';
-import { uniqueViolationConstraint } from './validation';
+import { offerExpiry } from './offers';
 
 /**
  * Draining broadcast runs, a batch a minute.
@@ -104,8 +102,6 @@ export interface BroadcastTickSummary {
   runs: DrainSummary[];
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
  * Settles claims left behind by an invocation that died between claiming and
  * settling. Without this they stay `pending` forever and their run can never
@@ -180,132 +176,6 @@ function dueRecipients(
     .limit(limit);
 }
 
-/**
- * This recipient's offer for this run, creating it if it isn't there.
- *
- * Runs *before* the claim on purpose. A crash between the two leaves an offer
- * nobody was told about, which the next tick adopts because the recipient still
- * has no message row — whereas claiming first would leave a stuck `pending` and
- * a guest who never gets their mail. The adopt path also covers two drains
- * racing on the same recipient.
- *
- * The adopt is scoped to this run and **refuses an expired offer**. Since
- * `offer_customer_active_uq` keys on the run, the only row that can collide is
- * one this run itself created moments ago, so an expired match means something
- * is wrong — a clock, a hand-edited row, an offer window of zero. Mailing a
- * dead code is worse than failing this recipient and moving on, so it throws
- * and the per-row handler counts it.
- */
-interface IssuedOffer {
-  id: string;
-  code: string;
-  token: string;
-  expiresAt: Date;
-}
-
-async function ensureOffer(args: {
-  restaurantId: string;
-  customerId: string;
-  campaignId: string;
-  runId: string;
-  description: string;
-  expiresAt: Date;
-  codePrefix: string;
-}): Promise<IssuedOffer> {
-  // Returns everything the email needs, so the per-recipient path stays at one
-  // query here. Re-reading the row for its code or token would put the drain
-  // over the subrequest budget the batch size is derived from.
-  const columns = {
-    id: offer.id,
-    code: offer.code,
-    token: offer.token,
-    expiresAt: offer.expiresAt
-  };
-
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const [created] = await db
-        .insert(offer)
-        .values({
-          token: generateOfferToken(),
-          restaurantId: args.restaurantId,
-          customerId: args.customerId,
-          campaignId: args.campaignId,
-          runId: args.runId,
-          code: generateOfferCode(args.codePrefix),
-          description: args.description,
-          expiresAt: args.expiresAt
-        })
-        .returning(columns);
-      return created;
-    } catch (e) {
-      const constraint = uniqueViolationConstraint(e);
-      if (constraint === null) throw e;
-      if (constraint.includes('offer_customer_active')) {
-        const [existing] = await db
-          .select(columns)
-          .from(offer)
-          .where(
-            and(
-              eq(offer.customerId, args.customerId),
-              eq(offer.runId, args.runId),
-              isNull(offer.redeemedAt),
-              // Never adopt something already dead: mailing an expired code is
-              // worse than skipping this recipient. See the note above.
-              gt(offer.expiresAt, new Date())
-            )
-          )
-          .limit(1);
-        if (existing) return existing;
-        throw e;
-      }
-      // A code or token collision — vanishingly rare, retry with fresh values.
-      if (attempt >= 3) throw e;
-    }
-  }
-}
-
-/**
- * Finishes a run, but only once there is nothing due **and** nothing in flight.
- *
- * The in-flight half is not optional: with only an empty batch to go on, one
- * drain can mark a run done while another's claimed rows are still mid-send,
- * and if that one then dies the run reads `done` with guests never mailed.
- *
- * The update is a compare-and-set on `status = 'running'`, so two drains racing
- * to finish produce exactly one winner and one campaign flip.
- */
-async function finishIfDrained(
-  restaurantId: string,
-  campaignId: string,
-  runId: string,
-  startedAt: Date,
-  isOfferDrop: boolean
-): Promise<boolean> {
-  const remaining = await dueRecipients(restaurantId, runId, startedAt, 1, isOfferDrop);
-  if (remaining.length > 0) return false;
-
-  const [inFlight] = await db
-    .select({ id: message.id })
-    .from(message)
-    .where(and(eq(message.runId, runId), eq(message.status, 'pending')))
-    .limit(1);
-  if (inFlight) return false;
-
-  const won = await db
-    .update(campaignRun)
-    .set({ status: 'done', finishedAt: new Date() })
-    .where(and(eq(campaignRun.id, runId), eq(campaignRun.status, 'running')))
-    .returning({ id: campaignRun.id });
-  if (won.length === 0) return false;
-
-  await db
-    .update(campaign)
-    .set({ status: 'sent', sentAt: new Date() })
-    .where(and(eq(campaign.id, campaignId), eq(campaign.status, 'sending')));
-  return true;
-}
-
 /** Everything one run's batch needs, read once rather than per recipient. */
 async function loadContext(campaignId: string) {
   const [row] = await db
@@ -360,7 +230,7 @@ async function drainRun(
   origin: string,
   deadline: number
 ): Promise<DrainSummary> {
-  const summary: DrainSummary = {
+  const empty: DrainSummary = {
     campaignId: work.campaignId,
     runId: work.runId,
     due: 0,
@@ -373,87 +243,27 @@ async function drainRun(
   };
 
   const ctx = await loadContext(work.campaignId);
-  if (!ctx) return summary;
+  if (!ctx) return empty;
   // Re-read rather than trusting the batch query, which was taken at the top of
   // the tick: a pause or a cancel between then and now means stop.
-  if (!(await stillSending(work.campaignId, work.runId))) return summary;
+  if (!(await stillSending(work.campaignId, work.runId))) return empty;
 
   const isOfferDrop = Boolean(ctx.t);
-  const rows = await dueRecipients(
-    work.restaurantId,
-    work.runId,
-    work.startedAt,
-    BATCH,
-    isOfferDrop
-  );
-  summary.due = rows.length;
+  const expiresAt = ctx.t ? (ctx.c.offerEndsAt ?? offerExpiry(ctx.t.expiryDays, ctx.r)) : null;
 
-  // Earliest the next send may *start*, so the provider's own latency counts
-  // toward the interval. A flat sleep after each send would add to it instead:
-  // a Resend round trip is ~265ms on its own, so sequential awaits already pace
-  // near 4/s and the sleep would only make a batch slower without making it
-  // safer. Measuring from the start holds the ceiling at 1000/GAP_MS per second
-  // however fast or slow the provider happens to be.
-  let nextSlot = Date.now();
-  let sinceStopCheck = 0;
-
-  for (const row of rows) {
-    if (Date.now() > deadline) break;
-
-    // Cheap enough at this interval to be worth it: without it, "Stop sending"
-    // and pausing a restaurant would only take effect at the end of a batch
-    // that can still have a hundred recipients left in it.
-    if (++sinceStopCheck > STOP_CHECK_EVERY) {
-      sinceStopCheck = 0;
-      if (!(await stillSending(work.campaignId, work.runId))) {
-        summary.stopped = true;
-        break;
-      }
-    }
-
-    try {
-      const issued = ctx.t
-        ? await ensureOffer({
-            restaurantId: work.restaurantId,
-            customerId: row.id,
-            campaignId: work.campaignId,
-            runId: work.runId,
-            description: ctx.t.description,
-            expiresAt: ctx.c.offerEndsAt ?? offerExpiry(ctx.t.expiryDays, ctx.r),
-            codePrefix: ctx.r.codePrefix
-          })
-        : null;
-
-      const claimId = await claimBroadcastMessage({
-        channel: 'email',
-        kind: 'initial',
-        recipient: row.email,
-        restaurantId: work.restaurantId,
-        customerId: row.id,
-        campaignId: work.campaignId,
-        runId: work.runId,
-        offerId: issued?.id ?? null
-      });
-      // Another drain reached them first. Not an error, and not paced either.
-      if (!claimId) continue;
-
-      const offerFields =
-        issued && ctx.t
-          ? {
-              description: ctx.t.description,
-              code: issued.code,
-              url: `${origin}/offer/${issued.token}`,
-              expiresAt: issued.expiresAt,
-              timeZone: ctx.r.timezone
-            }
-          : undefined;
-
-      const wait = nextSlot - Date.now();
-      if (wait > 0) await sleep(wait);
-      nextSlot = Date.now() + GAP_MS;
-
-      const sent = await sendEmail(
-        row.email,
+  const result = await fanOutRun(
+    {
+      runId: work.runId,
+      campaignId: work.campaignId,
+      restaurantId: work.restaurantId,
+      codePrefix: ctx.r.codePrefix,
+      label: 'broadcast',
+      due: (limit) =>
+        dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, isOfferDrop),
+      // An announcement issues nothing; the presence of a template IS the
+      // distinction between the two shapes of broadcast.
+      offer: ctx.t && expiresAt ? { description: ctx.t.description, expiresAt } : null,
+      email: (row, issued) =>
         broadcastEmail({
           restaurantName: ctx.r.name,
           firstName: row.firstName,
@@ -462,45 +272,32 @@ async function drainRun(
           unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
           contactEmail: ctx.r.contactEmail ?? undefined,
           postalAddress: ctx.r.address ?? undefined,
-          offer: offerFields
-        })
-      );
+          offer:
+            issued && ctx.t
+              ? {
+                  description: ctx.t.description,
+                  code: issued.code,
+                  url: `${origin}/offer/${issued.token}`,
+                  expiresAt: issued.expiresAt,
+                  timeZone: ctx.r.timezone
+                }
+              : undefined
+        }),
+      stillRunning: () => stillSending(work.campaignId, work.runId)
+    },
+    { limit: BATCH, deadline, gapMs: GAP_MS, stopCheckEvery: STOP_CHECK_EVERY }
+  );
 
-      if (!sent.ok && sent.rateLimited) {
-        // Nothing went out, so give the claim back and stop: the whole batch is
-        // behind the same limit, and settling these `failed` would drop them
-        // from the run for good.
-        await releaseClaim(claimId);
-        summary.rateLimited = true;
-        break;
-      }
-
-      await settleMessage(claimId, {
-        status: sent.ok ? 'sent' : 'failed',
-        providerId: sent.ok ? (sent.id ?? null) : null,
-        error: sent.ok ? null : (sent.error ?? null)
-      });
-      if (sent.ok) summary.sent++;
-      else summary.failed++;
-    } catch (e) {
-      // One recipient's failure must not cost the rest of the batch theirs.
-      summary.errors++;
-      console.error(
-        `broadcast: ${work.runId}/${row.id} failed: ${e instanceof Error ? e.message : e}`
-      );
-    }
+  // A finished run means a finished broadcast. `fanOutRun` won the CAS on the
+  // run, so this flips the campaign exactly once however many drains raced.
+  if (result.finished) {
+    await db
+      .update(campaign)
+      .set({ status: 'sent', sentAt: new Date() })
+      .where(and(eq(campaign.id, work.campaignId), eq(campaign.status, 'sending')));
   }
 
-  if (!summary.rateLimited && !summary.stopped) {
-    summary.finished = await finishIfDrained(
-      work.restaurantId,
-      work.campaignId,
-      work.runId,
-      work.startedAt,
-      isOfferDrop
-    );
-  }
-  return summary;
+  return { campaignId: work.campaignId, runId: work.runId, ...result };
 }
 
 /**

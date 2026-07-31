@@ -1,0 +1,365 @@
+import { and, eq, gt, isNull } from 'drizzle-orm';
+import { db } from './db';
+import { campaignRun, message, offer } from './db/schema';
+import { sendEmail, type EmailMessage } from './email/resend';
+import { claimBroadcastMessage, releaseClaim, settleMessage } from './offers';
+import { generateOfferCode, generateOfferToken } from './codes';
+import { uniqueViolationConstraint } from './validation';
+
+/**
+ * Sending one run's worth of mail, for any campaign that fans out.
+ *
+ * This exists because it was written twice. The broadcast drain had it first;
+ * the birthday automation grew its own copy beside it and reproduced, in order,
+ * every failure the drain had already solved — a run that could not resume, a
+ * rate-limited claim settled `failed`, an unbounded batch, a run closed while
+ * another tick was still sending it, and a resumed run that started over. The
+ * shape below is the drain's, and the second caller now inherits it rather than
+ * rediscovering it.
+ *
+ * What stays outside: **which** run to work on. That is genuinely different —
+ * a broadcast is a campaign somebody set to `sending`, a birthday is a date in
+ * a restaurant's own timezone — so each caller selects and claims its own run
+ * and hands the id in.
+ */
+
+export interface IssuedOffer {
+  id: string;
+  code: string;
+  token: string;
+  expiresAt: Date;
+}
+
+/** Everyone a fan-out needs to know about a recipient. */
+export interface FanOutRecipient {
+  id: string;
+  email: string;
+  firstName: string;
+  unsubscribeToken: string;
+}
+
+/** What to issue this recipient, when the send carries an offer. */
+export interface PlannedOffer {
+  description: string;
+  expiresAt: Date;
+}
+
+/**
+ * A run's send, described.
+ *
+ * `Offer` is the parameter that makes the impossible case unrepresentable. A
+ * run either carries an offer or it does not — that is decided once, from the
+ * campaign, not per recipient — so `offer` is a **value**, and `email` is handed
+ * exactly what that value implies: a real `IssuedOffer` when one was planned,
+ * `null` when none was.
+ *
+ * It was a callback returning `PlannedOffer | null` first, which forced every
+ * caller's `email` to accept `IssuedOffer | null` and branch on a null half of
+ * them could never see. The birthday spec papered over that with `!`, which
+ * would have put the string "undefined" in a guest's offer code had the
+ * invariant ever slipped. Neither caller used the `recipient` argument, which
+ * was the clue that the decision was at the wrong level all along.
+ */
+export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | null> {
+  runId: string;
+  campaignId: string;
+  restaurantId: string;
+  codePrefix: string;
+  /**
+   * Recipients this run has **not** reached, oldest first, at most `limit`.
+   *
+   * Must exclude anyone already holding a message row for this run, or the run
+   * restarts from the top every tick — wasted work that grows with what is
+   * already done, and, because `offer_customer_active_uq` is partial on
+   * `redeemed_at is null`, a second live offer for anyone who redeemed in
+   * between.
+   */
+  due(limit: number): Promise<FanOutRecipient[]>;
+  /**
+   * What this run issues each recipient, or null for a send carrying none.
+   *
+   * Computed once, so every offer in a run shares an expiry. A batch that
+   * spans local midnight would otherwise hand two guests different dates for
+   * the same send.
+   */
+  offer: Offer;
+  /** The message, given the offer this run issued to this recipient. */
+  email(
+    recipient: FanOutRecipient,
+    issued: Offer extends null ? null : IssuedOffer
+  ): EmailMessage;
+  /**
+   * Asked every `stopCheckEvery` recipients: may this run still send? Returning
+   * false stops the batch. Omit when nothing can revoke it mid-flight.
+   */
+  stillRunning?(): Promise<boolean>;
+  /** Prefix for the per-recipient error log, e.g. 'broadcast' or 'birthdays'. */
+  label: string;
+}
+
+export interface FanOutOptions {
+  /** Most recipients to mail in this pass. */
+  limit: number;
+  /** Wall-clock stop, as an absolute `Date.now()` value. */
+  deadline: number;
+  /** Minimum spacing between send *starts*. */
+  gapMs: number;
+  /** How often to ask `stillRunning`. */
+  stopCheckEvery?: number;
+}
+
+export interface FanOutResult {
+  due: number;
+  /**
+   * Recipients this pass actually worked, whatever came of them — the cost.
+   *
+   * Not the same as `sent + failed`. A send that throws, or a claim another
+   * sender took first, still spends an offer insert, a claim insert and a
+   * provider call. A caller budgeting by outcome rather than by work would let
+   * a batch of failures run without ever touching its ceiling.
+   */
+  attempted: number;
+  sent: number;
+  failed: number;
+  errors: number;
+  rateLimited: boolean;
+  /** The batch ended early — deadline, rate limit, or `stillRunning` said no. */
+  stopped: boolean;
+  /** This call closed the run: nothing left, nothing in flight, CAS won. */
+  finished: boolean;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * This recipient's offer for this run, creating it if it isn't there.
+ *
+ * Runs *before* the claim on purpose. A crash between the two leaves an offer
+ * nobody was told about, which the next tick adopts because the recipient still
+ * has no message row — whereas claiming first would leave a stuck `pending` and
+ * a guest who never gets their mail. The adopt path also covers two senders
+ * racing on the same recipient.
+ *
+ * The adopt is scoped to this run and **refuses an expired offer**. Since
+ * `offer_customer_active_uq` keys on the run, the only row that can collide is
+ * one this run itself created moments ago, so an expired match means something
+ * is wrong — a clock, a hand-edited row, an offer window of zero. Mailing a
+ * dead code is worse than failing this recipient and moving on, so it throws
+ * and the per-row handler counts it.
+ */
+export async function ensureOffer(args: {
+  restaurantId: string;
+  customerId: string;
+  campaignId: string;
+  runId: string;
+  description: string;
+  expiresAt: Date;
+  codePrefix: string;
+}): Promise<IssuedOffer> {
+  // Returns everything the email needs, so the per-recipient path stays at one
+  // query here. Re-reading the row for its code or token would put a batch over
+  // the subrequest budget its size is derived from.
+  const columns = {
+    id: offer.id,
+    code: offer.code,
+    token: offer.token,
+    expiresAt: offer.expiresAt
+  };
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const [created] = await db
+        .insert(offer)
+        .values({
+          token: generateOfferToken(),
+          restaurantId: args.restaurantId,
+          customerId: args.customerId,
+          campaignId: args.campaignId,
+          runId: args.runId,
+          code: generateOfferCode(args.codePrefix),
+          description: args.description,
+          expiresAt: args.expiresAt
+        })
+        .returning(columns);
+      return created;
+    } catch (e) {
+      const constraint = uniqueViolationConstraint(e);
+      if (constraint === null) throw e;
+      if (constraint.includes('offer_customer_active')) {
+        const [existing] = await db
+          .select(columns)
+          .from(offer)
+          .where(
+            and(
+              eq(offer.customerId, args.customerId),
+              eq(offer.runId, args.runId),
+              isNull(offer.redeemedAt),
+              // Never adopt something already dead: mailing an expired code is
+              // worse than skipping this recipient. See the note above.
+              gt(offer.expiresAt, new Date())
+            )
+          )
+          .limit(1);
+        if (existing) return existing;
+        throw e;
+      }
+      // A code or token collision — vanishingly rare, retry with fresh values.
+      if (attempt >= 3) throw e;
+    }
+  }
+}
+
+/**
+ * Closes the run, but only once there is nothing due **and** nothing in flight.
+ *
+ * Both halves are load-bearing. Two senders can work the same run — a cron that
+ * fires twice, a manual trigger — and the one that finds every recipient
+ * already claimed must not declare the run finished while the other is still
+ * mid-list; if that one then died, its unreached recipients would never be
+ * picked up, because a closed run is never resumed.
+ *
+ * The CAS on `status = 'running'` makes exactly one caller the winner, so a
+ * caller acting on `finished` acts once.
+ */
+async function finishIfDrained(spec: FanOutSpec<PlannedOffer | null>): Promise<boolean> {
+  const remaining = await spec.due(1);
+  if (remaining.length > 0) return false;
+
+  const [inFlight] = await db
+    .select({ id: message.id })
+    .from(message)
+    .where(and(eq(message.runId, spec.runId), eq(message.status, 'pending')))
+    .limit(1);
+  if (inFlight) return false;
+
+  const won = await db
+    .update(campaignRun)
+    .set({ status: 'done', finishedAt: new Date() })
+    .where(and(eq(campaignRun.id, spec.runId), eq(campaignRun.status, 'running')))
+    .returning({ id: campaignRun.id });
+  return won.length > 0;
+}
+
+/**
+ * One pass over a run: issue, claim, pace, send, settle — then close the run if
+ * it is genuinely done.
+ *
+ * Never throws for a single recipient. One address that blows up must not cost
+ * the rest of the batch theirs.
+ */
+export async function fanOutRun<Offer extends PlannedOffer | null>(
+  spec: FanOutSpec<Offer>,
+  opts: FanOutOptions
+): Promise<FanOutResult> {
+  const result: FanOutResult = {
+    due: 0,
+    attempted: 0,
+    sent: 0,
+    failed: 0,
+    errors: 0,
+    rateLimited: false,
+    stopped: false,
+    finished: false
+  };
+
+  const rows = await spec.due(opts.limit);
+  result.due = rows.length;
+
+  // Earliest the next send may *start*, so the provider's own latency counts
+  // toward the interval. A flat sleep after each send would add to it instead:
+  // a Resend round trip is ~265ms on its own, so sequential awaits already pace
+  // near 4/s and the sleep would only make a batch slower without making it
+  // safer. Measuring from the start holds the ceiling at 1000/gapMs per second
+  // however fast or slow the provider happens to be.
+  let nextSlot = Date.now();
+  let sinceStopCheck = 0;
+
+  for (const row of rows) {
+    if (Date.now() > opts.deadline) {
+      result.stopped = true;
+      break;
+    }
+
+    // Cheap enough at this interval to be worth it: without it, "Stop sending"
+    // and pausing a restaurant would only take effect at the end of a batch
+    // that can still have a hundred recipients left in it.
+    if (spec.stillRunning && ++sinceStopCheck > (opts.stopCheckEvery ?? 20)) {
+      sinceStopCheck = 0;
+      if (!(await spec.stillRunning())) {
+        result.stopped = true;
+        break;
+      }
+    }
+
+    // Past the guards, so this recipient is going to cost work whatever
+    // happens to them.
+    result.attempted++;
+
+    try {
+      const issued = spec.offer
+        ? await ensureOffer({
+            restaurantId: spec.restaurantId,
+            customerId: row.id,
+            campaignId: spec.campaignId,
+            runId: spec.runId,
+            description: spec.offer.description,
+            expiresAt: spec.offer.expiresAt,
+            codePrefix: spec.codePrefix
+          })
+        : null;
+
+      const claimId = await claimBroadcastMessage({
+        channel: 'email',
+        kind: 'initial',
+        recipient: row.email,
+        restaurantId: spec.restaurantId,
+        customerId: row.id,
+        campaignId: spec.campaignId,
+        runId: spec.runId,
+        offerId: issued?.id ?? null
+      });
+      // Another sender reached them first. Not an error, and not paced either.
+      if (!claimId) continue;
+
+      const wait = nextSlot - Date.now();
+      if (wait > 0) await sleep(wait);
+      nextSlot = Date.now() + opts.gapMs;
+
+      // The one cast in the file, and it is the engine's to carry: `issued`
+      // is non-null exactly when `spec.offer` is, which the caller's own type
+      // states precisely — but inside this generic that correlation is not
+      // something TypeScript can re-derive.
+      const message = spec.email(row, issued as Parameters<typeof spec.email>[1]);
+      const sent = await sendEmail(row.email, message);
+
+      if (!sent.ok && sent.rateLimited) {
+        // Nothing went out, so give the claim back and stop: the whole batch is
+        // behind the same limit, and settling these `failed` would drop them
+        // from the run for good.
+        await releaseClaim(claimId);
+        result.rateLimited = true;
+        result.stopped = true;
+        break;
+      }
+
+      await settleMessage(claimId, {
+        status: sent.ok ? 'sent' : 'failed',
+        providerId: sent.ok ? (sent.id ?? null) : null,
+        error: sent.ok ? null : (sent.error ?? null)
+      });
+      if (sent.ok) result.sent++;
+      else result.failed++;
+    } catch (e) {
+      result.errors++;
+      console.error(
+        `${spec.label}: ${spec.runId}/${row.id} failed: ${e instanceof Error ? e.message : e}`
+      );
+    }
+  }
+
+  // Asked even when the batch stopped early: `finishIfDrained` reads the ledger
+  // rather than trusting this loop, so it answers no on its own whenever work
+  // is left. Skipping it here would only add a second, weaker guard.
+  result.finished = await finishIfDrained(spec as FanOutSpec<PlannedOffer | null>);
+  return result;
+}

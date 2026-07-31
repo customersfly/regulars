@@ -14,7 +14,8 @@ The repo ships **two** Cloudflare Workers, so the root `wrangler.jsonc` is not t
 
 - **`customersfly`** — the app. Built by the SvelteKit adapter; config in `wrangler.jsonc`.
 - **`customersfly-cron`** — the schedules, and nothing else. Two of them: the automated message
-  sequence hourly, and broadcast runs every minute, dispatched on `controller.cron` to two
+  sequence hourly (which also carries the birthday automation — hourly is what lets one job serve
+  every timezone), and broadcast runs every minute, dispatched on `controller.cron` to two
   endpoints. Config and source in `workers/cron/`. It exists because the adapter regenerates the
   app's Worker entry on every build and cannot add a `scheduled` export (see `docs/decisions.md`,
   "The schedule is a separate Worker").
@@ -92,6 +93,18 @@ code, never seeded, because the demo purge would eat backdated rows).
   1% margin. Contrast is *computed*, never eyeballed. The ramp is one hue, so it will not carry a
   second categorical series without a colour from outside amber — validate any pairing rather than
   assuming two named slots are distinct.
+
+## Sending
+
+Anything that fans a campaign out to a list goes through `src/lib/server/fan-out.ts`, not beside
+it. The engine owns the run lifecycle — resume, claim, pace, rate-limit refund, and closing a run
+only once the ledger says it is drained — and callers supply four things: who is still due, what
+offer to issue, what email to build, and whether the run may still send.
+
+`broadcast-drain.ts` and `birthdays.ts` are the two callers. **Do not write a third fan-out by
+hand.** The birthday job was written that way first and reproduced five bugs the drain had already
+solved, every one of them in the run lifecycle; `docs/decisions.md` §18 lists them. Run *selection*
+is the part that legitimately differs and stays with each caller.
 
 ## Agent Tooling
 
