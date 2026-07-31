@@ -1671,10 +1671,20 @@ left to be re-proposed:
 ### What it costs
 
 A guest who really did unsubscribe and really does want back in now needs two actions instead of
-one, and the VIP page can only tell them to check their email. The on-screen copy deliberately
-does not say "you previously unsubscribed": the reason belongs in the inbox, which is the one
-place only the address's owner can read. The status still reveals that the address is in *some*
-non-new state, exactly as `resent` and `already` already do — what it withholds is which one.
+one, and the VIP page can only tell them to check their email.
+
+It also leaks one bit, and this file should say so rather than imply otherwise: **`confirm` is a
+status that appears for opted-out addresses and nothing else**, with its own wording on screen, so
+anyone able to post the form can test an address for it. The copy never says "you previously
+unsubscribed" — that reason belongs in the inbox, the one place only the owner reads — but a
+distinct screen is inference enough, and the wording alone is not privacy.
+
+It is also not fixable while the flow still works. A returning guest has to be told to go and look
+in their inbox, and a subscribed guest is told something else; the two cases are therefore
+distinguishable by construction, and collapsing them would mean either misleading the guest who
+needs the instruction or withholding it. What the screen still withholds is everything else — the
+name, the birthday, the offer history, and any power to change any of them — and the one bit costs
+someone who already knows both the address and the restaurant it belongs to.
 
 Re-using `unsubscribeToken` rather than minting a resubscribe token keeps this migration-free and
 keeps one credential per guest. It is the same secret, used for the inverse operation, at the same
