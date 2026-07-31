@@ -1570,3 +1570,76 @@ The seams here assume one message per recipient with a claim in front of it.
 
 An offer that genuinely varies per recipient — a tiered reward, say. That is a real reason to make
 `offer` a callback again, and at that point `email`'s parameter has to widen with it.
+
+---
+
+## 19. Re-subscribing needs proof of inbox ownership; the signup form is not proof
+
+**Decided:** July 2026, after a review of the public VIP signup action.
+
+An address with `emailOptedOutAt` set cannot be put back on the list by the signup form. A
+re-submission for one writes nothing at all — no profile fields, no consent stamps, no offer —
+and sends a single confirmation whose tokenised `/resubscribe` link is the only thing that can
+clear the opt-out. Birthdays are fill-once: a submission may set one that is absent, never
+re-date one already on record.
+
+### What forces this
+
+The form is public, unauthenticated, and keyed on an email address, which is not a secret. Every
+existing-customer path therefore runs on a submission from *someone*, not necessarily the guest.
+
+The previous code cleared `emailOptedOutAt` on any re-submission with the consent box ticked, and
+the comment defending it argued that the tick was "the same strength of signal as an email
+unsubscribe click". It is not, and the difference is the whole entry: the unsubscribe link carries
+`unsubscribeToken`, a secret that only ever travels to that inbox, so clicking it *proves* the
+clicker reads the mail. Ticking a box next to a typed-in address proves nothing.
+
+That asymmetry matters more for email than the equivalent for SMS, and this is the part worth
+reading before "simplifying" the two back together (see §2, which is the other half of it):
+
+- `smsOptedOutAt` **caches** Twilio's block list. A guest who really replied STOP stays blocked by
+  Twilio whatever we store — the next send comes back 21610, a 400 with no message and no charge,
+  and re-caches it. The column can be wrong in either direction without consequence, so clearing
+  it on a re-submission is safe and it still is.
+- `emailOptedOutAt` **is** the state. `canEmail`, the hourly sequence, the birthday job and the
+  broadcast drain all filter on it and nothing else. There is no provider-side list underneath to
+  catch a mistake, so one anonymous POST re-enrolled an address in every future automated send —
+  a CAN-SPAM problem, not a bookkeeping one.
+
+Birthdays are the same shape of hole with a different payload: a movable birthday is a repeatable
+birthday offer, claimable by anyone who knows the address. Fill-once closes it while still letting
+a guest who skipped the field at signup add it. Both columns key off the month alone, because the
+DB CHECK holds them null together and pairing a stored month with a submitted day would produce a
+date neither party entered.
+
+### The confirmation email is deliberately not gated on `canEmail`
+
+It is the one message an opted-out address may receive, and the exception is narrow on purpose: a
+single transactional confirmation, carrying no marketing and no offer, sent in direct response to
+the recipient's own signup attempt. That is the standard double opt-in — refusing to send it would
+leave a guest who genuinely wants back in with no way in at all. `isPaused` still applies, and the
+send consumes the same rate-limit keys as any other, so it cannot become a mail cannon.
+
+It also carries **no unsubscribe link**, which is why it is the single template excluded from the
+"every guest email carries one" check in `templates.spec.ts`. The reader is already unsubscribed;
+offering to unsubscribe them again is circular. The exclusion is asserted in that spec rather than
+left to look like an oversight.
+
+### What it costs
+
+A guest who really did unsubscribe and really does want back in now needs two actions instead of
+one, and the VIP page can only tell them to check their email. The on-screen copy deliberately
+does not say "you previously unsubscribed": the reason belongs in the inbox, which is the one
+place only the address's owner can read. The status still reveals that the address is in *some*
+non-new state, exactly as `resent` and `already` already do — what it withholds is which one.
+
+Re-using `unsubscribeToken` rather than minting a resubscribe token keeps this migration-free and
+keeps one credential per guest. It is the same secret, used for the inverse operation, at the same
+strength.
+
+### What would change the answer
+
+The Phase 2 preference centre. Once a guest can authenticate, profile edits and channel
+preferences stop being guesses about who submitted a form, and the confirmation round-trip can
+collapse into it. Phone would move at the same time — it is still never updated from an
+unverified submission, for the same reason as everything above.
