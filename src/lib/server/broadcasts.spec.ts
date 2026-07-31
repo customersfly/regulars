@@ -86,6 +86,45 @@ describe('countRecipients', () => {
 
     expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(2);
   });
+
+  it('lets a run past the offers it minted itself, and no others', async () => {
+    // The drain mints before it claims, so a run meets its own offers on every
+    // tick after the first. If they excluded their holders, a rate-limit refund
+    // or a crash between mint and claim would strand that recipient for good.
+    // Every other live offer must still block — including one with no run at
+    // all, where a `<>` test alone answers NULL and quietly lets them through.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const drop = await makeBroadcast(rest.id, { templateId: (await makeTemplate(rest.id)).id });
+    const mine = await makeRun(drop.id);
+    // Its own campaign: `campaign_run_live_uq` allows a campaign only one live
+    // run, and two drops overlapping is exactly the case that matters here.
+    const earlier = await makeBroadcast(rest.id, { templateId: (await makeTemplate(rest.id)).id });
+    const other = await makeRun(earlier.id);
+
+    const held = await makeCustomer(rest.id);
+    const welcomed = await makeCustomer(rest.id);
+    const elsewhere = await makeCustomer(rest.id);
+    await makeCustomer(rest.id); // empty-handed
+    await makeOffer({
+      restaurantId: rest.id,
+      customerId: held.id,
+      campaignId: drop.id,
+      runId: mine.id
+    });
+    await makeOffer({ restaurantId: rest.id, customerId: welcomed.id, campaignId: welcome.id });
+    await makeOffer({
+      restaurantId: rest.id,
+      customerId: elsewhere.id,
+      campaignId: earlier.id,
+      runId: other.id
+    });
+
+    // Without the exemption all three are excluded; with it, only this run's
+    // own holder comes back.
+    expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(1);
+    expect(await countRecipients(rest.id, { isOfferDrop: true, exemptRunId: mine.id })).toBe(2);
+  });
 });
 
 describe('saveBroadcast', () => {

@@ -142,17 +142,18 @@ describe('runDueBroadcasts', () => {
   });
 
   it('never mints a second offer for a guest already holding a live one', async () => {
-    // The audience query excludes them outright, which is why `ensureOffer`'s
-    // adopt-on-23505 path is not reachable from here: it exists for two drains
-    // genuinely racing to insert the same offer, and PGlite runs one statement
-    // at a time. That path stays covered by the constraint test in
-    // db/schema.spec.ts and by the claim test in offers.spec.ts.
-    const { rest, broadcast, run, customers } = await sending(1, { offerDrop: true });
+    // Held from the welcome sequence, so `run_id` is null — which is the arm of
+    // the exemption most easily broken. `ne(run_id, thisRun)` alone answers
+    // NULL here, SQL reads that as "no match", and the guest would be mailed a
+    // second live code. An offer from *this* run is a different case entirely:
+    // see the rate-limit test below, where it must not exclude them.
+    const { rest, customers } = await sending(1, { offerDrop: true });
+    const { campaign: welcome } = await makeWelcome(rest.id);
     await makeOffer({
       restaurantId: rest.id,
       customerId: customers[0].id,
-      campaignId: broadcast.id,
-      runId: run.id
+      campaignId: welcome.id,
+      runId: null
     });
 
     const tick = await runDueBroadcasts(ORIGIN);
@@ -216,6 +217,54 @@ describe('runDueBroadcasts', () => {
     expect(settled).toHaveLength(2);
     expect(settled.every((r) => r.status === 'sent')).toBe(true);
     expect(settled.map((r) => r.recipient).sort()).toEqual(customers.map((c) => c.email).sort());
+  });
+
+  it('adopts the offer it already minted for a guest the limit refused', async () => {
+    // The offer drop's version of the test above, and the harder one: the drop
+    // mints before it claims, so the refund gives back the claim but leaves a
+    // live offer behind. Without the run's own offers exempted from the
+    // audience, that orphan excludes its own holder — the run would close a
+    // recipient short *on this very tick*, the guest would never hear about the
+    // code they hold, and it would block them from offer drops until it
+    // expired.
+    const { run, customers } = await sending(2, { offerDrop: true });
+    const { sendEmail } = await emailSpy();
+    sendEmail
+      .mockResolvedValueOnce({ ok: true, id: 're_1' })
+      .mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
+
+    const first = await runDueBroadcasts(ORIGIN);
+    expect(first.runs[0].rateLimited).toBe(true);
+    expect(first.runs[0].finished).toBe(false);
+
+    // Whom the limit refused, from the call rather than from row order.
+    const refused = sendEmail.mock.calls[1][0];
+    expect(customers.map((c) => c.email)).toContain(refused);
+
+    const db = await testDb();
+    expect(await db.select().from(message).where(eq(message.runId, run.id))).toHaveLength(1);
+    // Both offers minted; the refused guest's is the orphan.
+    const minted = await db.select().from(offer).where(eq(offer.runId, run.id));
+    expect(minted).toHaveLength(2);
+    const orphan = minted.find(
+      (o) => o.customerId === customers.find((c) => c.email === refused)!.id
+    );
+    expect(orphan).toBeDefined();
+
+    sendEmail.mockResolvedValue({ ok: true, id: 're_2' });
+    const second = await runDueBroadcasts(ORIGIN);
+    expect(second.runs[0].finished).toBe(true);
+
+    const settled = await db.select().from(message).where(eq(message.runId, run.id));
+    expect(settled).toHaveLength(2);
+    expect(settled.every((r) => r.status === 'sent')).toBe(true);
+    expect(settled.map((r) => r.recipient).sort()).toEqual(customers.map((c) => c.email).sort());
+
+    // Adopted, not re-minted: still two offers, and the refused guest's mail
+    // carries the very code that was cut for them on the first tick.
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
+    const [mailed] = settled.filter((r) => r.recipient === refused);
+    expect(mailed.offerId).toBe(orphan!.id);
   });
 
   it('records a send that failed on its merits, and still finishes', async () => {

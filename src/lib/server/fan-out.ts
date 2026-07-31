@@ -140,6 +140,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * a guest who never gets their mail. The adopt path also covers two senders
  * racing on the same recipient.
  *
+ * That recovery is only as good as the caller's `due` query: it depends on a
+ * recipient holding one of *this run's* offers still being selectable. The
+ * birthday job excludes no offer holders at all; the broadcast drain, which
+ * does exclude them, exempts its own run (`audienceWhere`'s `exemptRunId`).
+ * A caller that skips both strands its rate-limited recipients silently.
+ *
  * The adopt is scoped to this run and **refuses an expired offer**. Since
  * `offer_customer_active_uq` keys on the run, the only row that can collide is
  * one this run itself created moments ago, so an expired match means something

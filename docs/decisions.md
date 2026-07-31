@@ -872,6 +872,16 @@ starts rather than continuously. The daily send limit bounds how often that can 
 needs to be airtight, the answer is a written `closed_at` column rather than a cleverer index — that
 would be immutable, and could then carry the rule in the database.
 
+**A run's own offers never exclude their holder from that run** (`exemptRunId`). The drain mints an
+offer *before* it claims the send, so from the second tick onward a run keeps meeting offers it
+minted itself. Left in, the rule eats its own tail: a recipient whose claim was given back — a 429
+refund, a crash between the mint and the claim — is dropped from the audience by the very offer that
+was cut for them, so the orphan is never adopted, the run closes a recipient short, and that guest is
+blocked from offer drops until it expires. The refund is only half a refund without this; see "A 429
+refunds the claim". The exemption is deliberately narrow — one run id, checked as `run_id is null or
+run_id <> :run`, since `run_id` is null on every welcome and VIP offer and a bare `<>` would answer
+NULL and quietly let a guest holding a live welcome code be mailed a second one.
+
 ### The audience is frozen at the run's start
 
 The batch query bounds the audience with `customer.created_at <= run.started_at`. That gives
@@ -952,6 +962,16 @@ claim row rather than settling it. Nothing was sent, so the recipient must come 
 a `failed` row would exclude them forever, because the anti-join tests existence, not status. Without
 this, blasting at Resend's ceiling while the hourly sequence overlaps drops recipients permanently
 and silently. It is the one place a claim is ever unwound.
+
+The claim is unwound; **the offer is not**, and that is deliberate. An offer drop mints before it
+claims, so a refused recipient is left holding a live code nobody told them about — which the next
+tick adopts rather than re-mints (`ensureOffer`), keeping one code per guest per run however many
+times the limit refuses them. That adoption only works because the audience exempts the run's own
+offers; without the exemption the refund gives back the claim while the orphan quietly does the
+excluding instead, and the run can close on the very tick it was rate-limited, reporting
+`rateLimited` and `finished` together. See "Whether a guest may hold several live codes is a
+policy". A caller that writes its own fan-out owes one of the two: exempt the run, or do not exclude
+offer holders at all (the birthday job takes the second route).
 
 ### Completion needs an empty batch *and* nothing in flight
 
