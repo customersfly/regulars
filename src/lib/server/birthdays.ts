@@ -150,13 +150,15 @@ interface BirthdayScope {
  * The guests this campaign has **not** reached this year, oldest signup first.
  *
  * Anti-joined on the **year**, not on today's run, and the difference is a real
- * hole rather than a nicety. Birthday month and day are editable by the public
- * repeat-signup flow (`birthdayMonth ?? existing.birthdayMonth`, and functional
- * spec §1 accepts that an unverified submission can change them). Keyed on the
- * run, a guest mailed on the 30th could move their birthday to the 31st and be
- * mailed again the next day — verified, two emails and two live offers — for as
- * many days as they cared to resubmit the form. The spec promises one birthday
- * offer a year; this is what makes that true rather than merely intended.
+ * hole rather than a nicety. Keyed on the run, a guest whose birthday moved from
+ * the 30th to the 31st would be mailed again the next day — verified, two emails
+ * and two live offers — and again for as many days as it kept moving.
+ *
+ * The public signup form is no longer how that happens: a birthday is fill-once
+ * there, so a stranger who knows an address cannot re-date it (decisions.md
+ * §19). What remains is an admin editing the field, and the Phase 2 preference
+ * centre handing it back to the guest — fewer hands, but the same arithmetic,
+ * and the spec promises one birthday offer a year either way.
  *
  * It still does everything the per-run check did, because today's run is in
  * this year: a resumed run advances instead of starting over, so a long day

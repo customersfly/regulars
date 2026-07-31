@@ -3,6 +3,7 @@ import { COMPANY_ADDRESS } from '$lib/constants';
 import type { EmailMessage } from './resend';
 import { birthdayEmail } from './templates/birthday';
 import { broadcastEmail } from './templates/broadcast';
+import { confirmResubscribeEmail } from './templates/confirm-resubscribe';
 import { jobHealthEmail } from './templates/job-health';
 import { escapeHtml } from './templates/layout';
 import { reminderEmail } from './templates/reminder';
@@ -279,6 +280,55 @@ describe('job health email', () => {
 
   it('keeps our own address, since no restaurant is advertising here', () => {
     expect(down().html).toContain(COMPANY_ADDRESS);
+  });
+});
+
+describe('confirm resubscribe email', () => {
+  const RESUBSCRIBE = 'https://test.local/resubscribe?token=abc';
+  const confirm = (postalAddress?: string) =>
+    confirmResubscribeEmail({
+      restaurantName: 'Testaurant',
+      resubscribeUrl: RESUBSCRIBE,
+      postalAddress
+    });
+
+  it('carries the confirmation link in both bodies', () => {
+    // The link is the entire message — nothing else can clear the opt-out.
+    const { html, text } = confirm();
+    expect(html).toContain(RESUBSCRIBE);
+    expect(text).toContain(RESUBSCRIBE);
+  });
+
+  it('is the one guest email with no unsubscribe link, deliberately', () => {
+    // It is excluded from GUEST_TEMPLATES above for this reason: the reader is
+    // already unsubscribed, so offering to unsubscribe them is circular. This
+    // asserts the exclusion rather than leaving it to look like an oversight.
+    const { html, text, listUnsubscribeUrl } = confirm();
+    expect(html).not.toContain('/unsubscribe');
+    expect(text).not.toContain('/unsubscribe');
+    expect(listUnsubscribeUrl).toBeUndefined();
+  });
+
+  it('still carries the advertiser’s postal address', () => {
+    expect(confirm('12 Harbour Row, Portland, ME 04101').html).toContain('12 Harbour Row');
+    expect(confirm().html).toContain(COMPANY_ADDRESS);
+  });
+
+  it('tells a recipient who did not ask that ignoring it changes nothing', () => {
+    // Someone else can type your address into the form. The copy has to work
+    // for that reader too, or the email reads as a subscription they must act
+    // to stop.
+    const { html, text } = confirm();
+    for (const body of [html, text]) {
+      expect(body.toLowerCase()).toContain('ignore this email');
+      expect(body.toLowerCase()).toContain('stay unsubscribed');
+    }
+  });
+
+  it('carries no offer, since an opted-out address gets no marketing', () => {
+    const { html } = confirm();
+    expect(html).not.toContain('View your offer');
+    expect(html).not.toContain('Your offer code');
   });
 });
 

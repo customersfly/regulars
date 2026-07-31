@@ -89,6 +89,15 @@
                 ? `Check ${inbox} for your complimentary gift.`
                 : 'Your welcome gift is ready below.'}
             </Card.Description>
+          {:else if succeeded.status === 'confirm'}
+            <!-- This address had unsubscribed, so nothing has been changed yet
+                 and only the confirmation link can change it. The reason is
+                 left to the email: it reaches the address's owner, and this
+                 screen reaches whoever filled the form in. -->
+            <Card.Title class="text-2xl">Almost there — check your email</Card.Title>
+            <Card.Description class="text-base">
+              We've just sent you a message with a confirmation link. Click it to finish joining.
+            </Card.Description>
           {:else if succeeded.status === 'resent'}
             <Card.Title class="text-2xl">You're already a VIP</Card.Title>
             <Card.Description class="text-base">
