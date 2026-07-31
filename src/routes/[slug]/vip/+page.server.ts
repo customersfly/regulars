@@ -13,6 +13,7 @@ import {
 } from '$lib/server/demo';
 import { platformNotifyRecipients } from '$lib/server/email/recipients';
 import { sendEmail } from '$lib/server/email/resend';
+import { confirmResubscribeEmail } from '$lib/server/email/templates/confirm-resubscribe';
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
 import { toE164 } from '$lib/server/sms/phone';
@@ -169,6 +170,59 @@ async function sendWelcomeSms(args: {
 }
 
 /**
+ * What a re-submitted signup form is allowed to change about a guest who
+ * already exists.
+ *
+ * The form is public, unauthenticated, and keyed on an email address anyone
+ * might know, so the answer is "as little as possible". Both existing-customer
+ * branches share this, because a rule that lives in two `.set()` calls is a
+ * rule that will eventually only be true in one of them.
+ *
+ * Not here, deliberately:
+ *
+ * - **`phone`.** It is a messaging destination, so accepting a new one would
+ *   let anyone who knows an existing customer's email point their texts at a
+ *   number they control. Changing a number needs Phase 2 verification.
+ * - **`emailOptedOutAt`.** Restoring it needs proof the submitter owns the
+ *   address; that is what /resubscribe is for, and this action diverts an
+ *   opted-out address there instead of reaching this function at all.
+ * - **A birthday that is already set.** See below.
+ *
+ * `smsOptedOutAt` *is* cleared, and that asymmetry is the point of
+ * decisions.md §2: it caches Twilio's block list rather than owning the state.
+ * A guest who really replied STOP stays blocked by Twilio whatever we store —
+ * the next send comes back 21610 (a 400, no message, no charge) and re-caches
+ * it — so the column can be wrong in either direction without consequence.
+ * `emailOptedOutAt` has no such authority behind it: it *is* the state every
+ * send filters on.
+ */
+function resubmittedFields(
+  existing: typeof customer.$inferSelect,
+  firstName: string,
+  birthdayMonth: number | null,
+  birthdayDay: number | null
+) {
+  return {
+    firstName,
+    // Fill-once: a guest who skipped their birthday at signup can add it, but
+    // no submission may re-date one that is already on record. A movable
+    // birthday is a repeatable birthday offer, claimable by anyone who knows
+    // the address. Both columns key off the month alone — the DB CHECK holds
+    // them null together, and pairing a stored month with a submitted day
+    // would be a date neither party entered.
+    birthdayMonth: existing.birthdayMonth ?? birthdayMonth,
+    birthdayDay: existing.birthdayMonth === null ? birthdayDay : existing.birthdayDay,
+    // The required consent tick is a fresh opt-in, and the original is still on
+    // record as customer.createdAt — that row only exists because the box was
+    // ticked in the first place. Recording SMS consent while leaving a stale
+    // smsOptedOutAt would store consent we then refuse to act on.
+    emailConsentAt: new Date(),
+    smsConsentAt: new Date(),
+    smsOptedOutAt: null
+  };
+}
+
+/**
  * The welcome campaign and its text. Every restaurant has one — the migration
  * backfilled existing restaurants, provisioning creates it, and the demo
  * self-heals — so its absence means the data is broken, not that this is a
@@ -262,11 +316,86 @@ export const actions: Actions = {
 
     const welcome = await requireWelcome(rest.id, rest.slug);
 
+    // Every path from here that puts mail in an inbox passes through these, so
+    // they are declared once and consumed at each such path (functional spec
+    // §8). This must apply to every restaurant, not just the demo, or a real
+    // restaurant's public signup POST becomes an uncapped mail cannon; the demo
+    // just runs tighter.
+    const [emailMax, ipMax, globalMax] = rest.isDemo ? [3, 10, 300] : [5, 30, 5000];
+    const scope = rest.isDemo ? 'demo' : rest.id;
+    const sendAllowed = async () =>
+      (await consumeRateLimit(`send:${scope}:email:${email}`, emailMax, 3600)) &&
+      (await consumeRateLimit(`send:${scope}:ip:${event.getClientAddress()}`, ipMax, 3600)) &&
+      (await consumeRateLimit(`send:${scope}:global`, globalMax, 86_400));
+    const tooManyRequests = () =>
+      fail(429, {
+        values,
+        message: rest.isDemo
+          ? "You've reached the demo's email limit — please try again in an hour."
+          : "You've made too many requests — please try again in an hour."
+      });
+
     const [existing] = await db
       .select()
       .from(customer)
       .where(and(eq(customer.restaurantId, rest.id), eq(customer.email, email)))
       .limit(1);
+
+    // An address that unsubscribed cannot be put back on the list by this form.
+    // The form is public and proves nothing about who submitted it, while the
+    // opt-out was recorded from a link carrying `unsubscribeToken` — a secret
+    // that only ever reached the guest's own inbox. Restoring on the weaker
+    // signal would let anyone who knows an address re-enrol it in every
+    // automated send, which is the CAN-SPAM problem in one sentence.
+    //
+    // So nothing is written here at all — no profile fields, no consent stamps,
+    // no offer. The guest is sent one confirmation whose link is the only thing
+    // that can clear the opt-out (see /resubscribe).
+    if (existing?.emailOptedOutAt) {
+      if (!(await sendAllowed())) return tooManyRequests();
+      // Deliberately not gated on `canEmail`: that is exactly the opt-out this
+      // message exists to ask about. A single transactional confirmation sent
+      // in direct response to the recipient's own signup attempt is the
+      // standard double opt-in, and it carries no marketing and no offer.
+      // `isPaused` still applies — a paused restaurant sends nothing at all.
+      if (!isPaused(rest)) {
+        const confirmation = await sendEmail(
+          email,
+          confirmResubscribeEmail({
+            restaurantName: rest.name,
+            resubscribeUrl: `${event.url.origin}/resubscribe?token=${existing.unsubscribeToken}`,
+            contactEmail: rest.contactEmail ?? undefined,
+            postalAddress: rest.address ?? undefined
+          })
+        );
+        // Deliberately not written to the `message` ledger: that table is
+        // campaign mail, kept so by `campaign_id NOT NULL`, and this send
+        // belongs to no campaign (decisions.md §19). This line is therefore the
+        // only trace a failed confirmation leaves, and the guest's recovery is
+        // to submit the form again — which is why it is logged, not fatal. The
+        // customer id rather than the address: the logs need no PII to be
+        // useful, and this one is an address whose owner asked us to stop.
+        if (!confirmation.ok) {
+          console.error(
+            `vip: resubscribe confirmation failed for customer ${existing.id}`,
+            confirmation.error
+          );
+        }
+      }
+      // Still captured here. "I run a restaurant — tell me about CustomersFly"
+      // is a request to be contacted about *our* product, which is a different
+      // relationship from the restaurant's marketing list the guest left, and
+      // the resulting mail goes to our own staff rather than to them. Demo
+      // customers survive the purge window, so this path is genuinely
+      // reachable and dropping the tick would lose a real sales lead.
+      if (rest.isDemo && lead) await captureDemoLead(firstName, email);
+      // The on-screen copy says "check your email", never "you unsubscribed" —
+      // the reason belongs in the inbox, which is the one place only the owner
+      // of the address can read. (This status still tells a submitter that the
+      // address is in *some* non-new state, exactly as `resent` and `already`
+      // do; what it withholds is which one, and any profile data.)
+      return { status: 'confirm' as const };
+    }
 
     let latestOffer;
     if (existing) {
@@ -288,30 +417,7 @@ export const actions: Actions = {
     if (existing && latestOffer && !existingActive) {
       await db
         .update(customer)
-        .set({
-          firstName,
-          // `phone` is deliberately NOT updated. It is a messaging destination
-          // now, and this submission is unverified — anyone who knows an
-          // existing customer's email could otherwise point their texts at a
-          // number they control. Changing a number needs Phase 2 verification.
-          birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
-          birthdayDay: birthdayDay ?? existing.birthdayDay,
-          // The required consent tick is a fresh opt-in on both channels, so it
-          // re-subscribes both and both consent stamps move together. The
-          // original opt-in is still on record as customer.createdAt, which
-          // only exists because the box was ticked in the first place.
-          // Recording consent while leaving a stale smsOptedOutAt would store
-          // consent we then refuse to act on.
-          // Safe because our column only caches: a guest who actually replied
-          // STOP is blocked by Twilio's own list regardless, so the next send
-          // comes back 21610 (a 400 — no message, no charge) and re-caches it.
-          // Clearing this can only undo the softer opt-out from /unsubscribe,
-          // which is the same strength of signal as an email unsubscribe click.
-          emailOptedOutAt: null,
-          emailConsentAt: new Date(),
-          smsConsentAt: new Date(),
-          smsOptedOutAt: null
-        })
+        .set(resubmittedFields(existing, firstName, birthdayMonth, birthdayDay))
         .where(eq(customer.id, existing.id));
       // A returning prospect ticking the box on this path is the canonical
       // demo lead — capture it here too, not only on the new-signup path.
@@ -320,23 +426,8 @@ export const actions: Actions = {
     }
 
     // Every remaining path sends an email, so rate-limit before doing any work
-    // to protect the Resend quota (functional spec §8). This must apply to
-    // every restaurant, not just the demo, or a real restaurant's public
-    // signup POST becomes an uncapped mail cannon; the demo just runs tighter.
-    const [emailMax, ipMax, globalMax] = rest.isDemo ? [3, 10, 300] : [5, 30, 5000];
-    const scope = rest.isDemo ? 'demo' : rest.id;
-    const allowed =
-      (await consumeRateLimit(`send:${scope}:email:${email}`, emailMax, 3600)) &&
-      (await consumeRateLimit(`send:${scope}:ip:${event.getClientAddress()}`, ipMax, 3600)) &&
-      (await consumeRateLimit(`send:${scope}:global`, globalMax, 86_400));
-    if (!allowed) {
-      return fail(429, {
-        values,
-        message: rest.isDemo
-          ? "You've reached the demo's email limit — please try again in an hour."
-          : "You've made too many requests — please try again in an hour."
-      });
-    }
+    // to protect the Resend quota (functional spec §8).
+    if (!(await sendAllowed())) return tooManyRequests();
 
     // Whether this request is the one that first creates this email's row.
     // Only a genuinely new signup may see its offer token on-screen; for an
@@ -346,20 +437,11 @@ export const actions: Actions = {
 
     let cust = existing;
     if (existing) {
-      // Re-fetch via .returning() so the send guard below sees the cleared
-      // emailOptedOutAt (the required consent tick re-subscribes them).
+      // Re-fetch via .returning() so the send guards below read the row as it
+      // now stands rather than as it was selected.
       [cust] = await db
         .update(customer)
-        .set({
-          firstName,
-          // Not `phone` — see the note on the other update branch above.
-          birthdayMonth: birthdayMonth ?? existing.birthdayMonth,
-          birthdayDay: birthdayDay ?? existing.birthdayDay,
-          emailOptedOutAt: null,
-          emailConsentAt: new Date(),
-          smsConsentAt: new Date(),
-          smsOptedOutAt: null
-        })
+        .set(resubmittedFields(existing, firstName, birthdayMonth, birthdayDay))
         .where(eq(customer.id, existing.id))
         .returning();
     } else {

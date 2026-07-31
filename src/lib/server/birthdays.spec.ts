@@ -346,12 +346,12 @@ describe('who gets a birthday offer', () => {
     }
   });
 
-  it('gives one offer a year even if the guest moves their birthday', async () => {
-    // Birthday month and day are editable by the public repeat-signup flow —
-    // functional spec §1 accepts that an unverified submission can change them.
-    // Deduplicating on today's run alone, a guest mailed on the 30th could set
-    // their birthday to the 31st and collect another offer the next day, and
-    // again the day after, for as long as they kept resubmitting the form.
+  it('gives one offer a year even if the birthday moves', async () => {
+    // Written directly, because the public signup form can no longer do this —
+    // a birthday is fill-once there (decisions.md §19). This is an admin edit,
+    // or the Phase 2 preference centre. Deduplicating on today's run alone, a
+    // guest mailed on the 30th whose birthday then moved to the 31st would
+    // collect another offer the next day, and again the day after.
     const db = await testDb();
     const { rest } = await birthdayRestaurant();
     const guest = await guestBornToday(rest.id);
