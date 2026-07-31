@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from './db';
 import { campaignRun, message, offer } from './db/schema';
 import { sendEmail, type EmailMessage } from './email/resend';
@@ -132,6 +132,24 @@ export interface FanOutResult {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * This recipient's offer window closed before the send — minting would stamp a
+ * code dead on arrival, and the only adoptable row is already dead.
+ *
+ * Terminal by design. The engine settles the recipient `failed` rather than
+ * counting an error, because an error writes no ledger row, a recipient with
+ * no row stays due, and a run with a permanently-due recipient never closes —
+ * it would sit in `sending` erroring once a minute until someone noticed.
+ */
+export class OfferWindowClosed extends Error {
+  constructor(
+    /** The dead orphan, when one exists — the failed row cites it. */
+    readonly offerId: string | null = null
+  ) {
+    super('offer window closed before send');
+  }
+}
+
+/**
  * This recipient's offer for this run, creating it if it isn't there.
  *
  * Runs *before* the claim on purpose. A crash between the two leaves an offer
@@ -146,12 +164,13 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * does exclude them, exempts its own run (`audienceWhere`'s `exemptRunId`).
  * A caller that skips both strands its rate-limited recipients silently.
  *
- * The adopt is scoped to this run and **refuses an expired offer**. Since
- * `offer_customer_active_uq` keys on the run, the only row that can collide is
- * one this run itself created moments ago, so an expired match means something
- * is wrong — a clock, a hand-edited row, an offer window of zero. Mailing a
- * dead code is worse than failing this recipient and moving on, so it throws
- * and the per-row handler counts it.
+ * The adopt is scoped to this run and **never hands out a dead code**, minted
+ * or adopted. A window can genuinely close mid-run — a fixed `offerEndsAt`
+ * passes while a rate limit or a pause holds the batch — and a recipient on
+ * the wrong side of it has no good outcome left: the dead orphan blocks every
+ * re-mint, because `offer_customer_active_uq` cannot see expiry, and a fresh
+ * mint would be stamped just as dead. That is `OfferWindowClosed`, and it is
+ * the one failure here the engine settles rather than counts.
  */
 export async function ensureOffer(args: {
   restaurantId: string;
@@ -171,6 +190,10 @@ export async function ensureOffer(args: {
     token: offer.token,
     expiresAt: offer.expiresAt
   };
+
+  // A window that has already closed fails the recipient outright rather than
+  // minting a code that is dead on arrival.
+  if (args.expiresAt <= new Date()) throw new OfferWindowClosed();
 
   for (let attempt = 1; ; attempt++) {
     try {
@@ -199,14 +222,18 @@ export async function ensureOffer(args: {
             and(
               eq(offer.customerId, args.customerId),
               eq(offer.runId, args.runId),
-              isNull(offer.redeemedAt),
-              // Never adopt something already dead: mailing an expired code is
-              // worse than skipping this recipient. See the note above.
-              gt(offer.expiresAt, new Date())
+              isNull(offer.redeemedAt)
             )
           )
           .limit(1);
-        if (existing) return existing;
+        if (existing) {
+          if (existing.expiresAt > new Date()) return existing;
+          // Died between the mint and this retry, and nothing can replace it:
+          // the constraint holds the seat without knowing the code is dead.
+          throw new OfferWindowClosed(existing.id);
+        }
+        // Redeemed in the gap between the insert and this read — the seat is
+        // free again, so the next attempt's insert goes through cleanly.
         throw e;
       }
       // A code or token collision — vanishingly rare, retry with fresh values.
@@ -302,8 +329,10 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     result.attempted++;
 
     try {
-      const issued = spec.offer
-        ? await ensureOffer({
+      let issued: IssuedOffer | null = null;
+      if (spec.offer) {
+        try {
+          issued = await ensureOffer({
             restaurantId: spec.restaurantId,
             customerId: row.id,
             campaignId: spec.campaignId,
@@ -311,8 +340,31 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
             description: spec.offer.description,
             expiresAt: spec.offer.expiresAt,
             codePrefix: spec.codePrefix
-          })
-        : null;
+          });
+        } catch (e) {
+          if (!(e instanceof OfferWindowClosed)) throw e;
+          // Settled `failed`, not counted as an error: the failed row is what
+          // lets the run drain and what puts this guest on the admin retry
+          // worklist, where the dead offer greys the button. An error writes
+          // nothing, and a recipient with no row is due again next tick,
+          // forever.
+          const claimId = await claimBroadcastMessage({
+            channel: 'email',
+            kind: 'initial',
+            recipient: row.email,
+            restaurantId: spec.restaurantId,
+            customerId: row.id,
+            campaignId: spec.campaignId,
+            runId: spec.runId,
+            offerId: e.offerId
+          });
+          if (claimId) {
+            await settleMessage(claimId, { status: 'failed', providerId: null, error: e.message });
+            result.failed++;
+          }
+          continue;
+        }
+      }
 
       const claimId = await claimBroadcastMessage({
         channel: 'email',

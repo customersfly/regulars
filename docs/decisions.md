@@ -974,6 +974,17 @@ excluding instead, and the run can close on the very tick it was rate-limited, r
 policy". A caller that writes its own fan-out owes one of the two: exempt the run, or do not exclude
 offer holders at all (the birthday job takes the second route).
 
+An orphan can also **die waiting**: a fixed `offer_ends_at` passes while the limit — or a pause —
+holds the batch. At that point nobody can win. The dead orphan blocks a replacement, because
+`offer_customer_active_uq` cannot see expiry, and a fresh mint would be stamped just as dead. So
+`ensureOffer` throws `OfferWindowClosed` and the engine settles that recipient `failed` instead of
+counting an error. The distinction is load-bearing: an error writes no row, a recipient with no row
+is due again next tick, and a run with a permanently-due recipient never closes — it would sit in
+`sending` and error once a minute until someone noticed. `failed` is terminal: it drains the run,
+and it surfaces the casualty on the admin retry worklist, where the cited dead offer greys the
+button rather than resending a dead code. The same throw covers a guest the window closed on before
+their first mint — mailing a code that is expired on arrival is not a send, it is a complaint.
+
 ### Completion needs an empty batch *and* nothing in flight
 
 A run is finished only when the due query returns nothing **and** no `pending` rows remain, settled
