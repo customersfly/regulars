@@ -423,6 +423,10 @@ export const demoLead = pgTable(
  * table every guest-facing query would then have to filter. That is what lets
  * restaurant, customer and campaign all be NOT NULL here.
  *
+ * The re-subscribe confirmation sits with them, and `campaign_id` is why: it
+ * belongs to no campaign, so there is no honest value for that column. See
+ * decisions.md, "Re-subscribing needs proof of inbox ownership".
+ *
  * Guest PII (the recipient address) rides on customerId's CASCADE, so the demo
  * purge erases a guest's messages along with the guest — with no operational
  * rows in the table, that covers every row without exception.

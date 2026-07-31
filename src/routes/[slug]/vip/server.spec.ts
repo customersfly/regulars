@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../tests/support/providers';
-import { makeCustomer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
+import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
 import { customer, offer } from '$lib/server/db/schema';
 import { actions } from './+page.server';
 
@@ -31,8 +31,8 @@ const BIRTHDAY = { birthdayMonth: 3, birthdayDay: 14 };
 /** A real (non-demo) restaurant with its welcome campaign. */
 async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
   const rest = await makeRestaurant(over);
-  await makeWelcome(rest.id);
-  return rest;
+  const { campaign: welcome } = await makeWelcome(rest.id);
+  return { rest, welcome };
 }
 
 /**
@@ -79,7 +79,7 @@ describe('a re-submission for an address that unsubscribed', () => {
 
   /** An opted-out guest of a restaurant, ready to be re-submitted. */
   async function optedOutGuest(over: Parameters<typeof makeRestaurant>[0] = {}) {
-    const rest = await restaurantWith(over);
+    const { rest } = await restaurantWith(over);
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
       firstName: 'Nadia',
@@ -158,7 +158,7 @@ describe('a re-submission for a subscribed address', () => {
   it('never re-dates a birthday that is already on record', async () => {
     // A movable birthday is a repeatable birthday offer, claimable by anyone
     // who knows the address.
-    const rest = await restaurantWith();
+    const { rest } = await restaurantWith();
     const cust = await makeCustomer(rest.id, { email: 'guest@example.test', ...BIRTHDAY });
 
     await signUp(rest.slug, { birthdayMonth: '12', birthdayDay: '25' });
@@ -169,7 +169,7 @@ describe('a re-submission for a subscribed address', () => {
   });
 
   it('does fill a birthday the guest never gave, which is theirs to add', async () => {
-    const rest = await restaurantWith();
+    const { rest } = await restaurantWith();
     const cust = await makeCustomer(rest.id, { email: 'guest@example.test' });
 
     await signUp(rest.slug, { birthdayMonth: '12', birthdayDay: '25' });
@@ -183,7 +183,7 @@ describe('a re-submission for a subscribed address', () => {
     // The behaviour this change is *not* meant to alter. smsOptedOutAt is a
     // cache of Twilio's block list (decisions.md §2), so clearing it is safe;
     // emailOptedOutAt is not, which is why only one of them moves here.
-    const rest = await restaurantWith();
+    const { rest } = await restaurantWith();
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
       firstName: 'Nadia',
@@ -200,10 +200,45 @@ describe('a re-submission for a subscribed address', () => {
     expect(await sentTo()).toEqual(['guest@example.test']);
   });
 
+  it('applies the same rules on the branch where the offer is already spent', async () => {
+    // The other call site of resubmittedFields(). Its own docstring says a rule
+    // living in two .set() calls ends up true in only one of them — which is
+    // just as easy to reintroduce by testing one call site and not the other.
+    // This is the redeemed-or-expired branch: it updates, and issues nothing.
+    const { rest, welcome } = await restaurantWith();
+    const cust = await makeCustomer(rest.id, {
+      email: 'guest@example.test',
+      firstName: 'Nadia',
+      smsOptedOutAt: new Date('2026-06-01T00:00:00Z'),
+      ...BIRTHDAY
+    });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { redeemedAt: new Date('2026-07-02T00:00:00Z') }
+    );
+
+    const result = await signUp(rest.slug, {
+      firstName: 'Nadia Renamed',
+      birthdayMonth: '12',
+      birthdayDay: '25'
+    });
+
+    expect(result).toEqual({ status: 'already' });
+    const after = await row(cust.id);
+    expect(after.firstName).toBe('Nadia Renamed');
+    expect(after.smsOptedOutAt).toBeNull();
+    // Fill-once holds here too — the half of the rule a stranger could abuse.
+    expect(after.birthdayMonth).toBe(BIRTHDAY.birthdayMonth);
+    expect(after.birthdayDay).toBe(BIRTHDAY.birthdayDay);
+    // A spent offer buys no second one, and no mail goes out (spec §1).
+    expect(await offerCount(cust.id)).toBe(1);
+    expect(await sentTo()).toEqual([]);
+  });
+
   it('never accepts a new phone number, which is a messaging destination', async () => {
     // Unchanged by this work, asserted here because it is the same rule: an
     // unverified submission cannot repoint where a guest's messages go.
-    const rest = await restaurantWith();
+    const { rest } = await restaurantWith();
     const cust = await makeCustomer(rest.id, { email: 'guest@example.test' });
 
     await signUp(rest.slug, { phone: '+13105559999' });
