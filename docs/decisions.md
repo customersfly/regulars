@@ -1625,6 +1625,28 @@ It also carries **no unsubscribe link**, which is why it is the single template 
 offering to unsubscribe them again is circular. The exclusion is asserted in that spec rather than
 left to look like an oversight.
 
+### Three tighter options, weighed and declined
+
+Each of these is the obvious next turn of the screw, so they are recorded as decisions rather than
+left to be re-proposed:
+
+- **A dedicated, tighter rate limit for the confirmation.** It shares the ordinary `send:` keys, so
+  a real restaurant will send at most 5 an hour to one address and the demo 3 — repeat submissions
+  by a stranger can therefore put more than one confirmation in an unsubscribed inbox. A separate
+  `confirm:` namespace at one a day would cap that at one. Declined for now: it is a second limit
+  to reason about and a second thing to tune, guarding a message that is already short, offerless
+  and self-explaining about being ignorable. Revisit if this is ever seen used to nag someone.
+- **An expiring resubscribe token.** The link reuses the stable `unsubscribeToken`, so it does not
+  expire — an old forwarded email keeps working. Deliberately the same property the unsubscribe
+  link has always had, and the worst a stale link does is put an address back on a list it can
+  leave again in one click. An expiring token costs a migration, a second credential per guest,
+  and an expired-link state that needs its own way to request a fresh one.
+- **Locking `firstName` the way birthdays are locked.** Declined because the column is `notNull`
+  from signup, so fill-once would freeze it permanently: a guest who typed their name wrong would
+  need an owner or an admin to fix it. The harm it leaves open is bounded to how that guest is
+  addressed in their own mail, which is a different order of thing from a re-datable birthday
+  (a repeatable offer) or a re-pointable phone number (someone else's inbox).
+
 ### What it costs
 
 A guest who really did unsubscribe and really does want back in now needs two actions instead of
