@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -173,12 +173,11 @@ export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) 
                 // to `before` keeps the whole audience a pure function of the
                 // run's start, which is the property the freeze exists for.
                 gt(offer.expiresAt, before ?? sql`now()`),
-                // `isNull` is load-bearing, not defensive: `run_id` is null on
-                // every welcome and VIP-signup offer, and `ne` alone answers
-                // NULL for those rows — which SQL reads as "no match", quietly
-                // letting a run mail a guest who is holding a live welcome
-                // code. The null arm keeps them blocking.
-                exemptRunId ? or(isNull(offer.runId), ne(offer.runId, exemptRunId)) : undefined
+                // `is distinct from`, never `<>`: `run_id` is null on every
+                // welcome and VIP-signup offer, and `<>` answers NULL for
+                // those rows — which SQL reads as "no match", quietly letting
+                // a run mail a guest who is holding a live welcome code.
+                exemptRunId ? sql`${offer.runId} is distinct from ${exemptRunId}` : undefined
               )
             )
         )

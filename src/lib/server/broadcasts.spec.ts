@@ -92,7 +92,8 @@ describe('countRecipients', () => {
     // tick after the first. If they excluded their holders, a rate-limit refund
     // or a crash between mint and claim would strand that recipient for good.
     // Every other live offer must still block — including one with no run at
-    // all, where a `<>` test alone answers NULL and quietly lets them through.
+    // all, where a `<>` test would answer NULL and quietly let them through,
+    // which is why the exemption is `is distinct from`.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const drop = await makeBroadcast(rest.id, { templateId: (await makeTemplate(rest.id)).id });
