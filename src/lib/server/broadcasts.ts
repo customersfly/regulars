@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -119,8 +119,8 @@ function isEditable(status: string): boolean {
  * signs up mid-drain gets the welcome sequence instead, which is the right
  * message for someone who joined ten minutes ago.
  *
- * `skipHoldingLiveOffer` is the answer to "may a guest hold several codes at
- * once?", and it lives here rather than in a database constraint on purpose.
+ * `isOfferDrop` is the answer to "may a guest hold several codes at once?", and
+ * it lives here rather than in a database constraint on purpose.
  * `offer_customer_active_uq` cannot express it — a partial index predicate must
  * be IMMUTABLE, so it can never know what "expired" means — and even if it
  * could, its only available answer is a hard failure. Here the question can be
@@ -131,6 +131,14 @@ function isEditable(status: string): boolean {
  * It applies to offer drops only. An announcement issues nothing, so there is
  * nothing to stack and no reason to narrow who hears the news.
  *
+ * `exemptRunId` carves out the one case where that rule eats its own tail: an
+ * offer a run minted must not exclude its holder from the run that minted it.
+ * The drain mints before it claims, so a 429 refund or a crash in between
+ * leaves a live offer nobody was told about — and without the exemption the
+ * holder drops out of the very audience that would have adopted it, the run
+ * closes a recipient short, and the orphan blocks them from offer drops until
+ * it expires. See decisions.md, "A 429 refunds the claim".
+ *
  * Served by `customer_restaurant_created_idx`, with the anti-join on
  * `offer_customerId_idx`.
  */
@@ -139,10 +147,12 @@ export interface AudienceOptions {
   before?: Date;
   /** Offer drops only: skip anyone already holding a live offer. */
   isOfferDrop?: boolean;
+  /** Offers this run minted do not exclude their holder from this run. */
+  exemptRunId?: string;
 }
 
 export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
-  const { before, isOfferDrop = false } = opts;
+  const { before, isOfferDrop = false, exemptRunId } = opts;
   return and(
     eq(customer.restaurantId, restaurantId),
     isNull(customer.emailOptedOutAt),
@@ -162,7 +172,13 @@ export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) 
                 // sent and `plannedRecipients` would understate it. Anchoring
                 // to `before` keeps the whole audience a pure function of the
                 // run's start, which is the property the freeze exists for.
-                gt(offer.expiresAt, before ?? sql`now()`)
+                gt(offer.expiresAt, before ?? sql`now()`),
+                // `isNull` is load-bearing, not defensive: `run_id` is null on
+                // every welcome and VIP-signup offer, and `ne` alone answers
+                // NULL for those rows — which SQL reads as "no match", quietly
+                // letting a run mail a guest who is holding a live welcome
+                // code. The null arm keeps them blocking.
+                exemptRunId ? or(isNull(offer.runId), ne(offer.runId, exemptRunId)) : undefined
               )
             )
         )
