@@ -149,6 +149,8 @@ For **email**, that history goes further than "we handed it to Resend": a webhoo
 
 Operational mail — owner invites, sign-in codes, lead alerts — is deliberately **not** in that ledger: it is one-off, its outcome is shown to whoever triggered it at the time, and Resend's own log covers it afterwards. See [decisions.md, "Every offer belongs to a campaign"](decisions.md).
 
+The re-subscribe confirmation (§1) sits with them, because it belongs to no campaign and `message.campaign_id` is `NOT NULL` to keep that table campaign mail. It is the one such message whose outcome is *not* shown to whoever triggered it — the page says "check your email" either way, deliberately, so the screen never reveals that the address had unsubscribed — so a failed send is logged by the worker instead, and the guest's recovery is to submit the form again. See [decisions.md, "Re-subscribing needs proof of inbox ownership"](decisions.md).
+
 ### SMS (welcome offer only)
 
 Send SMS through Twilio, addressing a **Messaging Service** rather than a bare number so the verified sender and Twilio's own STOP/HELP handling come with it. Only the welcome offer is texted, and only for the demo restaurant — it carries the same offer, code and link as the welcome email, so a guest who gets both sees one offer delivered twice.

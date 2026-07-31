@@ -1625,6 +1625,27 @@ It also carries **no unsubscribe link**, which is why it is the single template 
 offering to unsubscribe them again is circular. The exclusion is asserted in that spec rather than
 left to look like an oversight.
 
+### It is also not in the `message` ledger
+
+Every other guest send in `[slug]/vip/+page.server.ts` is followed by a `recordMessage`, so this
+one's absence looks like an oversight until you try to write it. `message.campaign_id` is
+`NOT NULL`, deliberately — the ledger holds campaign mail, and that column is what keeps it that
+way — and this confirmation belongs to no campaign. Filing it under the welcome campaign would
+attribute an offerless transactional send to a campaign that never sent it, and would put a row in
+the admin's retry list that `needsOffer` in `retries.ts` can only ever grey out, since a
+welcome-campaign row carrying no offer is `offer-missing` by definition. Worse, the retry
+builder falls through to `welcomeOfferEmail` for anything on a welcome campaign, so a row that did
+somehow become retryable would mail an opted-out guest a welcome offer with a null code.
+
+So it sits with the sign-in codes and owner invites (functional spec §4). The cost is real and
+worth naming: a failed confirmation is visible only in the worker log, not on the admin's failed-
+sends page. It is bounded by the flow being idempotent — the guest simply submits the form again,
+and nothing has been written that a second attempt would conflict with.
+
+What would change this: a ledger that can hold transactional guest mail, which means making
+`campaign_id` nullable and teaching `retries.ts` a kind it must never re-render. That is a real
+change to the sending core for one message, and it should wait until there is a second one.
+
 ### Three tighter options, weighed and declined
 
 Each of these is the obvious next turn of the screw, so they are recorded as decisions rather than

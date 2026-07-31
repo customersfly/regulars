@@ -359,7 +359,7 @@ export const actions: Actions = {
       // standard double opt-in, and it carries no marketing and no offer.
       // `isPaused` still applies — a paused restaurant sends nothing at all.
       if (!isPaused(rest)) {
-        await sendEmail(
+        const confirmation = await sendEmail(
           email,
           confirmResubscribeEmail({
             restaurantName: rest.name,
@@ -368,6 +368,19 @@ export const actions: Actions = {
             postalAddress: rest.address ?? undefined
           })
         );
+        // Deliberately not written to the `message` ledger: that table is
+        // campaign mail, kept so by `campaign_id NOT NULL`, and this send
+        // belongs to no campaign (decisions.md §19). This line is therefore the
+        // only trace a failed confirmation leaves, and the guest's recovery is
+        // to submit the form again — which is why it is logged, not fatal. The
+        // customer id rather than the address: the logs need no PII to be
+        // useful, and this one is an address whose owner asked us to stop.
+        if (!confirmation.ok) {
+          console.error(
+            `vip: resubscribe confirmation failed for customer ${existing.id}`,
+            confirmation.error
+          );
+        }
       }
       // Still captured here. "I run a restaurant — tell me about CustomersFly"
       // is a request to be contacted about *our* product, which is a different
