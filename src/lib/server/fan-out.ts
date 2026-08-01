@@ -233,7 +233,8 @@ export async function ensureOffer(args: {
           throw new OfferWindowClosed(existing.id);
         }
         // Redeemed in the gap between the insert and this read — the seat is
-        // free again, so the next attempt's insert goes through cleanly.
+        // free again. This throw costs one counted error; the next tick's
+        // insert goes through cleanly.
         throw e;
       }
       // A code or token collision — vanishingly rare, retry with fresh values.
