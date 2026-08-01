@@ -467,12 +467,115 @@ describe('cancelBroadcast', () => {
       runId: run.id
     });
 
+    // A bystander: another broadcast's un-mailed offer, identical in every way
+    // except the run it belongs to. The sweep is scoped to the cancelled run,
+    // and this is the row that proves it — without the scoping, cancelling one
+    // broadcast would eat every in-flight offer in the database.
+    const otherBroadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      templateId: (await makeTemplate(rest.id)).id
+    });
+    const otherRun = await makeRun(otherBroadcast.id);
+    const bystander = await makeOffer({
+      restaurantId: rest.id,
+      customerId: refunded.id,
+      campaignId: otherBroadcast.id,
+      runId: otherRun.id
+    });
+
     expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
 
     const db = await testDb();
     expect(await db.select().from(offer).where(eq(offer.id, orphan.id))).toHaveLength(0);
     expect(await db.select().from(offer).where(eq(offer.id, mailedOffer.id))).toHaveLength(1);
     expect(await db.select().from(message).where(eq(message.id, ledgerRow.id))).toHaveLength(1);
+    const [spared] = await db.select().from(offer).where(eq(offer.id, bystander.id));
+    expect(spared).toBeDefined();
+    expect(spared.expiresAt.getTime()).toBe(bystander.expiresAt.getTime());
+  });
+
+  it('expires a failed send’s offer, so the guest is not locked out of future drops', async () => {
+    // A bounced address settles `failed`, and cancelling closes the retry door
+    // for good — RESENDABLE_CAMPAIGN excludes 'cancelled'. Deleting would
+    // cascade away the failed row, which is the record; expiring keeps the
+    // books and frees the guest, who otherwise waits out a code they never
+    // received before any offer drop can reach them again.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      templateId: template.id
+    });
+    const run = await makeRun(broadcast.id);
+    const bounced = await makeCustomer(rest.id);
+
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: bounced.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: bounced.id,
+        campaignId: broadcast.id,
+        offerId: off.id,
+        runId: run.id,
+        recipient: bounced.email
+      },
+      { status: 'failed', error: 'invalid recipient' }
+    );
+
+    expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(0);
+    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
+
+    const db = await testDb();
+    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
+    expect(after).toBeDefined();
+    expect(after.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+    // The record of the failure still cites a real offer.
+    expect(await db.select().from(message).where(eq(message.offerId, off.id))).toHaveLength(1);
+    // And the guest is reachable by the next offer drop.
+    expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(1);
+  });
+
+  it('leaves a pending send’s offer alone — the mail may still land', async () => {
+    // A `pending` row is a send possibly in flight this second. Its offer must
+    // survive the cancel untouched, and at full length: the guest may be
+    // holding that code in their inbox moments from now.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      templateId: template.id
+    });
+    const run = await makeRun(broadcast.id);
+    const inFlight = await makeCustomer(rest.id);
+
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: inFlight.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: inFlight.id,
+        campaignId: broadcast.id,
+        offerId: off.id,
+        runId: run.id,
+        recipient: inFlight.email
+      },
+      { status: 'pending' }
+    );
+
+    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
+
+    const db = await testDb();
+    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
+    expect(after.expiresAt.getTime()).toBe(off.expiresAt.getTime());
   });
 
   it('leaves a redeemed offer alone even without a message row', async () => {

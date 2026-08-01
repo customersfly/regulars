@@ -1761,13 +1761,19 @@ preferences stop being guesses about who submitted a form, and the confirmation 
 collapse into it. Phone would move at the same time — it is still never updated from an
 unverified submission, for the same reason as everything above.
 
-## 20. Cancelling a run deletes its never-mailed offers
+## 20. Cancelling a run retires its undelivered offers
 
 **Decided:** August 2026, reviewing the cancel path after the run-exemption fix.
 
-`cancelBroadcast` deletes any offer that belongs to the run it just stopped, is unredeemed, and is
-cited by **no** message row. Everything else about cancelling is unchanged: mailed recipients stay
-mailed, and the run and campaign flip to `cancelled` exactly as before.
+`cancelBroadcast` retires the stopped run's offers that never reached their guest, with the ledger
+deciding which those are and which remedy each gets:
+
+- unredeemed, cited by **no** message row → **deleted**;
+- unredeemed, cited by **`failed` rows only** → **expired** (`expires_at = now()`);
+- anything else — a `sent` row, or a `pending` send possibly landing this second — untouched.
+
+Everything else about cancelling is unchanged: mailed recipients stay mailed, and the run and
+campaign flip to `cancelled` exactly as before.
 
 ### Why cancel is the path that needs it
 
@@ -1780,28 +1786,45 @@ holders (§11's policy) until they expire. Weeks of reachability lost to a code 
 building, from a broadcast the restaurant explicitly stopped — so the cancel cleans up after
 itself.
 
+The failed-send case is the same harm through a different door, and it is **deterministic**, not a
+race. A bounced address settles `failed`, and on a live campaign that row is a retry candidate on
+the admin worklist — the offer must stay intact for it. Cancelling closes that door for good:
+`RESENDABLE_CAMPAIGN` excludes `cancelled`, so the code can never be resent, yet the guest would
+have kept holding it — blocked from every future drop by a coupon that bounced. Once the cancel
+lands, "will be retried" has collapsed into "was never delivered", and the offer is retired with
+the rest.
+
 A run that ends any other way needs no sweep: a `done` run drained its list, adopting its orphans
-on the way, and an orphan that dies waiting fails its recipient with the dead offer cited in the
-ledger (see "A 429 refunds the claim" under §11 — the `OfferWindowClosed` paragraph).
+on the way, failed rows stay retryable because their campaign stays `sent`, and an orphan that
+dies waiting fails its recipient with the dead offer cited in the ledger (see "A 429 refunds the
+claim" under §11 — the `OfferWindowClosed` paragraph).
 
 ### The ledger is the arbiter, and the cascade makes the guard load-bearing
 
-"Never mailed" is decided by the anti-join on `message`, per §11's rule that the ledger is the one
-answer to "did we mail Alice". Any citing row protects the offer, whatever its status: `sent` and
-`failed` are history, and a `pending` row is a send possibly in flight this second — its offer must
-outlive the cancel or the guest could receive a code that no longer exists.
+Delivery is decided by the anti-join on `message`, per §11's rule that the ledger is the one
+answer to "did we mail Alice". A `pending` row is a send possibly in flight this second — its
+offer must outlive the cancel, at full length, or the guest could open a code that is already
+dead. A `sent` row is history and its offer is untouchable.
 
 The guard is not politeness. `message.offer_id` is `ON DELETE CASCADE`, so deleting a mailed offer
 would silently take its ledger row with it — the exact divergence §6 and §11 exist to prevent. The
 `NOT EXISTS` is what stands between this sweep and the send history.
 
-### Delete, not expire
+### Why two remedies rather than one
 
-The code was never communicated, so the row is not history — it is a leftover artifact of a run
-that did not finish. Expiring it would keep the guest reachable eventually but leave a phantom in
-every count of offers issued. Deleting is honest: after a cancel, the offers that exist are the
-offers somebody was actually sent. `redeemed_at is null` is checked anyway — a redemption is a
-fact about the till, and facts stay — though an unmailed code being redeemed should be impossible.
+**Delete** the uncited, because the code was never communicated and the row is not history — it is
+a leftover artifact of a run that did not finish. Expiring it would keep the guest reachable
+eventually but leave a phantom in every count of offers issued. `redeemed_at is null` is checked
+anyway — a redemption is a fact about the till, and facts stay — though an unmailed code being
+redeemed should be impossible.
+
+**Expire** the failed-only, because deleting is not available: the cascade would take the `failed`
+row with it, and that row is the record of the attempt — the same reason a failed row "never stops
+being failed" (§12). Expiry frees the guest just the same, since the §11 exclusion tests
+`expires_at`, without rewriting what happened. The expiry update runs after the delete, which is
+what lets its guard be a plain "no citing row with status ≠ `failed`" — by then every unredeemed
+offer left on the run is cited. The `expires_at > now()` condition keeps it from re-dating an
+offer that had already lapsed on its own; when a code died is a fact too.
 
 ### The windows left open, on purpose
 
