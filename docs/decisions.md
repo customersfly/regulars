@@ -1838,17 +1838,35 @@ offer link), or an `email.complained` error — a complaint presupposes receipt 
 delivered event was lost — all protect the offer. A bounce leaves `deliveredAt` null, which is
 exactly the guest the expiry exists to free.
 
-### The windows left open, on purpose
+### The cancel is a snapshot, so the drain re-runs it
 
-- A crash between the run update and the sweep leaves the orphans in place — neon-http has no
-  interactive transactions, and a cancelled campaign cannot be re-cancelled into a second sweep.
-- A drain mid-batch notices the cancel only at its next stop-check (every ~20 recipients). An offer
-  it mints after the sweep ran and then crashes on is a fresh orphan; and one it minted just
-  *before* the sweep can be deleted out from under the claim insert, which then fails that one
-  recipient's FK and is counted by the per-row handler — correct, since the broadcast is cancelled,
-  but it is log noise this sweep introduces.
+The rows the sweep rightly spares keep moving after it runs, and three transitions recreate the
+exact state it exists to clear:
 
-Both windows have the same backstop the system always had: the orphan expires and its holder
-becomes reachable again. The sweep turns weeks of silent exclusion into an edge case measured in
-one batch; closing the remainder would need the sweep inside a transaction with the run flip,
-which the driver does not offer.
+- a spared `pending` claim settles `failed` — its own drain seconds later, or the stale-claim
+  sweep within `STALE_PENDING_MINUTES`;
+- a spared `sent` row is flipped to `failed` by a late bounce webhook, minutes after the mail went
+  out — or hours, if Svix had to retry;
+- a 429 refund deletes its claim after the snapshot, leaving the offer uncited again with no run
+  left to adopt it.
+
+A cancelled run never drains again, so nothing would ever look at those offers a second time.
+Rather than teach `settleMessage`, `releaseClaim`, the stale sweep and the webhook each to notice
+a cancelled run — four call sites carrying one policy — the retirement is **idempotent**
+(`retireUndeliveredOffers`) and the broadcast tick re-runs it on runs cancelled within
+`RETIRE_CANCELLED_HOURS`, the same way the tick already repairs stale claims and crashed flips.
+It runs after the stale sweep on purpose, so a claim failed by the sweep is retired in the same
+invocation. The count lands in the tick summary as `retired`, for the same reason `repaired` is
+counted: a non-zero is the evidence the late transitions actually happen.
+
+The same pass absorbs what used to be this section's accepted losses: a crash between the run
+flip and the sweep, and an offer minted by a mid-batch drain after the sweep ran, are both picked
+up within a minute. What remains open, on purpose:
+
+- An offer minted just *before* the sweep can still be deleted out from under the claim insert,
+  which then fails that one recipient's FK and is counted by the per-row handler — correct, since
+  the broadcast is cancelled, but it is log noise this sweep introduces.
+- Past `RETIRE_CANCELLED_HOURS`, whatever somehow slipped every pass keeps the backstop the
+  system always had: the offer lapses on its own schedule. The window is sized against the
+  slowest late transition with a day's margin, and an unbounded pass would mean every tick
+  forever re-scanning every cancelled run in history.
