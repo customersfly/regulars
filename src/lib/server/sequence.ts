@@ -159,7 +159,7 @@ type Row = Awaited<ReturnType<typeof dueReminders>>[number];
  * waiting. The row-level re-check above only covers the guest's own consent
  * and the restaurant's pause; this covers the offer itself.
  */
-async function stillEligible(offerId: string, kind: 'reminder' | 'review-request') {
+async function stillEligible(offerId: string, kind: 'reminder' | 'review-request', now: Date) {
   const [fresh] = await db
     .select({ redeemedAt: offer.redeemedAt, expiresAt: offer.expiresAt })
     .from(offer)
@@ -168,7 +168,11 @@ async function stillEligible(offerId: string, kind: 'reminder' | 'review-request
   if (!fresh) return false;
   // The rule itself lives in sending.ts, because the admin retry path asks the
   // same question of a row it already holds. Only the fresh re-read is local.
-  return offerBlocksSend(kind, fresh, new Date()) === null;
+  // `now` is the run's clock, not `new Date()`: the due queries already
+  // answered as of that instant, and a second clock here re-decides expiry
+  // mid-batch — invisible in production, where the two are milliseconds
+  // apart, but it makes the run's outcome a function of two times, not one.
+  return offerBlocksSend(kind, fresh, now) === null;
 }
 
 /**
@@ -180,7 +184,8 @@ async function deliver(
   row: Row,
   kind: 'reminder' | 'review-request',
   build: (row: Row) => ReturnType<typeof reminderEmail>,
-  summary: RunSummary
+  summary: RunSummary,
+  now: Date
 ): Promise<boolean> {
   const id = await claimMessage({
     channel: 'email',
@@ -194,7 +199,7 @@ async function deliver(
   if (!id) return false;
   summary.claimed++;
 
-  if (!(await stillEligible(row.offer.id, kind))) {
+  if (!(await stillEligible(row.offer.id, kind, now))) {
     // Settled rather than deleted: the row is the record that this stage was
     // considered and consciously not sent, and leaving it in place stops a
     // later run reconsidering an offer whose moment has passed.
@@ -268,7 +273,8 @@ export async function runSequence(
             contactEmail: r.restaurant.contactEmail ?? undefined,
             postalAddress: r.restaurant.address ?? undefined
           }),
-        reminders
+        reminders,
+        now
       )
     );
     if (attempted) await sleep(GAP_MS);
@@ -293,7 +299,8 @@ export async function runSequence(
             contactEmail: r.restaurant.contactEmail ?? undefined,
             postalAddress: r.restaurant.address ?? undefined
           }),
-        reviewRequests
+        reviewRequests,
+        now
       )
     );
     if (attempted) await sleep(GAP_MS);
