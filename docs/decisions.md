@@ -1769,8 +1769,10 @@ unverified submission, for the same reason as everything above.
 deciding which those are and which remedy each gets:
 
 - unredeemed, cited by **no** message row → **deleted**;
-- unredeemed, cited by **`failed` rows only** → **expired** (`expires_at = now()`);
-- anything else — a `sent` row, or a `pending` send possibly landing this second — untouched.
+- unredeemed, cited only by **`failed` rows that never reached the inbox** → **expired**
+  (`expires_at = now()`);
+- anything else — a `sent` row, a `pending` send possibly landing this second, or a failed row
+  bearing evidence of delivery — untouched.
 
 Everything else about cancelling is unchanged: mailed recipients stay mailed, and the run and
 campaign flip to `cancelled` exactly as before.
@@ -1818,13 +1820,23 @@ eventually but leave a phantom in every count of offers issued. `redeemed_at is 
 anyway — a redemption is a fact about the till, and facts stay — though an unmailed code being
 redeemed should be impossible.
 
-**Expire** the failed-only, because deleting is not available: the cascade would take the `failed`
-row with it, and that row is the record of the attempt — the same reason a failed row "never stops
-being failed" (§12). Expiry frees the guest just the same, since the §11 exclusion tests
-`expires_at`, without rewriting what happened. The expiry update runs after the delete, which is
-what lets its guard be a plain "no citing row with status ≠ `failed`" — by then every unredeemed
-offer left on the run is cited. The `expires_at > now()` condition keeps it from re-dating an
-offer that had already lapsed on its own; when a code died is a fact too.
+**Expire** the undelivered-failed, because deleting is not available: the cascade would take the
+`failed` row with it, and that row is the record of the attempt — the same reason a failed row
+"never stops being failed" (§12). Expiry frees the guest just the same, since the §11 exclusion
+tests `expires_at`, without rewriting what happened. The expiry update runs after the delete,
+which is what lets its guard start from a plain "no citing row with status ≠ `failed`" — by then
+every unredeemed offer left on the run is cited. The `expires_at > now()` condition keeps it from
+re-dating an offer that had already lapsed on its own; when a code died is a fact too.
+
+**`failed` is not proof the guest never got the mail**, and the guard does not treat it as one.
+The Resend webhook (§8) flips a send to `failed` on a bounce, a complaint, or a post-accept
+failure, deliberately keeping `sentAt` and `deliveredAt` — the mailbox's verdict is the later,
+truer fact. A delivered-then-complained send is therefore a `failed` row for a code **sitting in
+the guest's inbox**, and expiring it would kill a promise they can see. So the expiry also demands
+no evidence of receipt on any citing row: `deliveredAt` set, `clickedAt` set (they opened the
+offer link), or an `email.complained` error — a complaint presupposes receipt even if the
+delivered event was lost — all protect the offer. A bounce leaves `deliveredAt` null, which is
+exactly the guest the expiry exists to free.
 
 ### The windows left open, on purpose
 

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -651,10 +651,13 @@ export async function startBroadcast(args: {
  *   tick adopt): the offer is **deleted**. Never communicated, so it is not
  *   history. This is also why the guard is load-bearing — `message.offer_id`
  *   cascades, so deleting a cited offer would take its ledger row with it.
- * - **Cited only by `failed` rows** (the address bounced, and the cancel
- *   closed the retry door for good): the offer is **expired**, not deleted.
- *   The failed row is the record and must keep citing a real offer; expiry
- *   frees the guest just the same.
+ * - **Cited only by `failed` rows that never reached the inbox** (the address
+ *   bounced, and the cancel closed the retry door for good): the offer is
+ *   **expired**, not deleted. The failed row is the record and must keep
+ *   citing a real offer; expiry frees the guest just the same. "Never
+ *   reached" is checked, not assumed: the Resend webhook flips a delivered
+ *   send to `failed` on a complaint, so delivery, a click, or a complaint on
+ *   the row all mean the guest has the code and the offer stays.
  *
  * Anything else — a `sent` row, or a `pending` send possibly landing this
  * second — leaves the offer untouched. See decisions.md, "Cancelling a run
@@ -695,10 +698,18 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
         )
       );
 
-    // After the delete, every unredeemed offer left on the run is cited; the
-    // anti-join on status therefore means "cited by failed rows only". The
-    // `gt` guard keeps this from re-dating an offer that had already expired
-    // on its own — when it lapsed is a fact worth not rewriting.
+    // After the delete, every unredeemed offer left on the run is cited, so
+    // the anti-join reads: no citing row is anything but `failed`, and none
+    // shows evidence the mail reached the inbox. `failed` alone is not that
+    // evidence — the Resend webhook flips a delivered-then-complained send to
+    // `failed` while keeping `deliveredAt`, because the mailbox's verdict is
+    // the later, truer fact — and expiring a code that is sitting in the
+    // guest's inbox would break a promise they can see. Delivery, a click on
+    // the offer link, or a complaint (which presupposes receipt, should the
+    // delivered event have been lost) all protect the offer; a bounce leaves
+    // `deliveredAt` null and frees the guest, which is the point. The `gt`
+    // guard keeps this from re-dating an offer that had already expired on
+    // its own — when it lapsed is a fact worth not rewriting.
     const now = new Date();
     await db
       .update(offer)
@@ -712,7 +723,17 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
             db
               .select({ one: sql`1` })
               .from(message)
-              .where(and(eq(message.offerId, offer.id), ne(message.status, 'failed')))
+              .where(
+                and(
+                  eq(message.offerId, offer.id),
+                  or(
+                    ne(message.status, 'failed'),
+                    isNotNull(message.deliveredAt),
+                    isNotNull(message.clickedAt),
+                    like(message.error, 'email.complained%')
+                  )
+                )
+              )
           )
         )
       );

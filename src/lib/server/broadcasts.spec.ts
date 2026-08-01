@@ -540,6 +540,74 @@ describe('cancelBroadcast', () => {
     expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(1);
   });
 
+  it('keeps a delivered offer at full length even when the webhook failed it', async () => {
+    // `failed` does not mean unreceived. The Resend webhook flips a delivered
+    // send to `failed` on a complaint — deliberately, keeping deliveredAt,
+    // because the mailbox's verdict is the later, truer fact. That guest has
+    // the code in their inbox; expiring it on cancel would kill a promise they
+    // can see. A bounce is the opposite case: Resend accepted the message
+    // (sentAt set) but the mailbox refused it, deliveredAt stays null, and the
+    // guest holds nothing — so that offer must still be expired.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      templateId: template.id
+    });
+    const run = await makeRun(broadcast.id);
+    const complained = await makeCustomer(rest.id);
+    const bounced = await makeCustomer(rest.id);
+
+    const delivered = await makeOffer({
+      restaurantId: rest.id,
+      customerId: complained.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: complained.id,
+        campaignId: broadcast.id,
+        offerId: delivered.id,
+        runId: run.id,
+        recipient: complained.email
+      },
+      {
+        status: 'failed',
+        error: 'email.complained',
+        sentAt: new Date(),
+        deliveredAt: new Date()
+      }
+    );
+
+    const undelivered = await makeOffer({
+      restaurantId: rest.id,
+      customerId: bounced.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: bounced.id,
+        campaignId: broadcast.id,
+        offerId: undelivered.id,
+        runId: run.id,
+        recipient: bounced.email
+      },
+      { status: 'failed', error: 'email.bounced: Permanent/General', sentAt: new Date() }
+    );
+
+    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
+
+    const db = await testDb();
+    const [kept] = await db.select().from(offer).where(eq(offer.id, delivered.id));
+    expect(kept.expiresAt.getTime()).toBe(delivered.expiresAt.getTime());
+    const [freed] = await db.select().from(offer).where(eq(offer.id, undelivered.id));
+    expect(freed.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   it('leaves a pending send’s offer alone — the mail may still land', async () => {
     // A `pending` row is a send possibly in flight this second. Its offer must
     // survive the cancel untouched, and at full length: the guest may be
