@@ -639,6 +639,15 @@ export async function startBroadcast(args: {
 /**
  * Stops a broadcast. Recipients already mailed stay mailed — this only prevents
  * further sends, which is the most anyone can offer once mail is moving.
+ *
+ * It also deletes the stopped run's never-mailed offers. `exemptRunId` keeps an
+ * orphaned offer adoptable by its own run's next tick — but a cancelled run has
+ * no next tick, so its orphans would sit live and unredeemed, excluding their
+ * holders from every future offer drop until they expired. The ledger is the
+ * arbiter of "never mailed": an offer cited by any message row stays, whatever
+ * that row's status. That guard is load-bearing — `message.offer_id` cascades,
+ * so deleting a mailed offer would take its ledger row with it. See
+ * decisions.md, "Cancelling a run deletes its never-mailed offers".
  */
 export async function cancelBroadcast(restaurantId: string, campaignId: string): Promise<boolean> {
   const updated = await db
@@ -655,10 +664,26 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
     .returning({ id: campaign.id });
   if (updated.length === 0) return false;
 
-  await db
+  const stopped = await db
     .update(campaignRun)
     .set({ status: 'cancelled', finishedAt: new Date() })
-    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')));
+    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')))
+    .returning({ id: campaignRun.id });
+
+  // At most one, by `campaign_run_live_uq`.
+  for (const run of stopped) {
+    await db
+      .delete(offer)
+      .where(
+        and(
+          eq(offer.runId, run.id),
+          isNull(offer.redeemedAt),
+          notExists(
+            db.select({ one: sql`1` }).from(message).where(eq(message.offerId, offer.id))
+          )
+        )
+      );
+  }
   return true;
 }
 

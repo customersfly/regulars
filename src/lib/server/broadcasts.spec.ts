@@ -5,6 +5,7 @@ import {
   daysFromNow,
   makeBroadcast,
   makeCustomer,
+  makeMessage,
   makeOffer,
   makeRestaurant,
   makeRun,
@@ -24,7 +25,7 @@ import {
   SENDS_PER_DAY,
   startBroadcast
 } from './broadcasts';
-import { campaign, campaignRun } from './db/schema';
+import { campaign, campaignRun, message, offer } from './db/schema';
 import { consumeRateLimit } from './rate-limit';
 
 async function statusOf(campaignId: string) {
@@ -426,6 +427,75 @@ describe('cancelBroadcast', () => {
     const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
     expect(after.status).toBe('cancelled');
     expect(after.finishedAt).toBeInstanceOf(Date);
+  });
+
+  it('deletes the never-mailed offers of a cancelled run, and only those', async () => {
+    // A crash between mint and claim, or a 429 refund the run never got to
+    // retry, leaves an offer with no message row. A live run's next tick
+    // adopts it (`exemptRunId`) — a cancelled run has no next tick, so the
+    // orphan would sit live, excluding its holder from every future offer drop
+    // until it expired. The mailed offer must survive untouched: its message
+    // row cascades from offer_id, so deleting it would eat the ledger.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      templateId: template.id
+    });
+    const run = await makeRun(broadcast.id);
+    const mailed = await makeCustomer(rest.id);
+    const refunded = await makeCustomer(rest.id);
+
+    const mailedOffer = await makeOffer({
+      restaurantId: rest.id,
+      customerId: mailed.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+    const ledgerRow = await makeMessage({
+      restaurantId: rest.id,
+      customerId: mailed.id,
+      campaignId: broadcast.id,
+      offerId: mailedOffer.id,
+      runId: run.id,
+      recipient: mailed.email
+    });
+    const orphan = await makeOffer({
+      restaurantId: rest.id,
+      customerId: refunded.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+
+    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
+
+    const db = await testDb();
+    expect(await db.select().from(offer).where(eq(offer.id, orphan.id))).toHaveLength(0);
+    expect(await db.select().from(offer).where(eq(offer.id, mailedOffer.id))).toHaveLength(1);
+    expect(await db.select().from(message).where(eq(message.id, ledgerRow.id))).toHaveLength(1);
+  });
+
+  it('leaves a redeemed offer alone even without a message row', async () => {
+    // Should never happen — a code that was never sent cannot be typed at the
+    // till — but a redemption is a fact about the till, not the outbox, and
+    // facts do not get deleted on a hunch.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      templateId: template.id
+    });
+    const run = await makeRun(broadcast.id);
+    const cust = await makeCustomer(rest.id);
+    const redeemed = await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: broadcast.id, runId: run.id },
+      { redeemedAt: new Date() }
+    );
+
+    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
+
+    const db = await testDb();
+    expect(await db.select().from(offer).where(eq(offer.id, redeemed.id))).toHaveLength(1);
   });
 
   it('refuses to cancel one that has already finished', async () => {
