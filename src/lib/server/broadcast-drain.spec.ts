@@ -480,6 +480,8 @@ describe('runDueBroadcasts', () => {
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.runs[0].sent).toBe(1);
+    // This crash gets a run, not a repair — the other branch of the same check.
+    expect(tick.repaired).toBe(0);
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
     expect(run.campaignId).toBe(broadcast.id);
@@ -519,6 +521,9 @@ describe('runDueBroadcasts', () => {
     // Nobody re-mailed, no second run — the tick only finished the bookkeeping.
     expect(tick.runs).toHaveLength(0);
     expect(await sentTo()).toEqual([]);
+    // A repaired campaign drains nothing, so `repaired` is the only trace it
+    // leaves in the summary the cron endpoint logs and returns.
+    expect(tick.repaired).toBe(1);
     expect(await db.select().from(campaignRun)).toHaveLength(1);
     const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
     expect(c.status).toBe('sent');

@@ -99,6 +99,15 @@ export interface DrainSummary {
 export interface BroadcastTickSummary {
   promoted: number;
   swept: number;
+  /**
+   * Campaigns whose finished run never got its flip to `sent`, completed here.
+   *
+   * Counted rather than left silent because it is the only evidence the close
+   * is two writes: a repair that logged nothing would make a Worker dying in
+   * that window indistinguishable from an idle tick, however often it happened.
+   * A repaired campaign drains nothing, so it has no `runs` entry to appear in.
+   */
+  repaired: number;
   runs: DrainSummary[];
 }
 
@@ -315,7 +324,7 @@ export async function runDueBroadcasts(
   origin: string,
   now = new Date()
 ): Promise<BroadcastTickSummary> {
-  const summary: BroadcastTickSummary = { promoted: 0, swept: 0, runs: [] };
+  const summary: BroadcastTickSummary = { promoted: 0, swept: 0, repaired: 0, runs: [] };
   const deadline = Date.now() + DRAIN_DEADLINE_MS;
 
   try {
@@ -347,6 +356,12 @@ export async function runDueBroadcasts(
               .update(campaign)
               .set({ status: 'sent', sentAt: finished.finishedAt ?? new Date() })
               .where(and(eq(campaign.id, item.campaignId), eq(campaign.status, 'sending')));
+            summary.repaired++;
+            // Named individually as well as counted: the count says the crash
+            // window is being hit, this says which send it caught. A warning
+            // rather than an error — the repair worked, and nobody is paged for
+            // a broadcast that finished correctly a minute late.
+            console.warn(`broadcast: completed a crashed flip for ${item.campaignId}`);
             continue;
           }
           // Otherwise the campaign was promoted a moment ago, or its Worker
