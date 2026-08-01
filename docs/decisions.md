@@ -1760,3 +1760,60 @@ The Phase 2 preference centre. Once a guest can authenticate, profile edits and 
 preferences stop being guesses about who submitted a form, and the confirmation round-trip can
 collapse into it. Phone would move at the same time — it is still never updated from an
 unverified submission, for the same reason as everything above.
+
+## 20. Cancelling a run deletes its never-mailed offers
+
+**Decided:** August 2026, reviewing the cancel path after the run-exemption fix.
+
+`cancelBroadcast` deletes any offer that belongs to the run it just stopped, is unredeemed, and is
+cited by **no** message row. Everything else about cancelling is unchanged: mailed recipients stay
+mailed, and the run and campaign flip to `cancelled` exactly as before.
+
+### Why cancel is the path that needs it
+
+An offer with no message row — minted, then the claim crashed or was refunded before the send —
+is not normally a problem anymore. §11's `exemptRunId` keeps its holder selectable by their own
+run, so the next tick adopts the orphan and mails it. **Cancel is the one way a run ends with no
+next tick.** Its orphans will never be adopted, and the exemption does nothing for them once the
+run is dead: every *future* offer drop sees them as ordinary live offers and excludes their
+holders (§11's policy) until they expire. Weeks of reachability lost to a code that never left the
+building, from a broadcast the restaurant explicitly stopped — so the cancel cleans up after
+itself.
+
+A run that ends any other way needs no sweep: a `done` run drained its list, adopting its orphans
+on the way, and an orphan that dies waiting fails its recipient with the dead offer cited in the
+ledger (see "A 429 refunds the claim" under §11 — the `OfferWindowClosed` paragraph).
+
+### The ledger is the arbiter, and the cascade makes the guard load-bearing
+
+"Never mailed" is decided by the anti-join on `message`, per §11's rule that the ledger is the one
+answer to "did we mail Alice". Any citing row protects the offer, whatever its status: `sent` and
+`failed` are history, and a `pending` row is a send possibly in flight this second — its offer must
+outlive the cancel or the guest could receive a code that no longer exists.
+
+The guard is not politeness. `message.offer_id` is `ON DELETE CASCADE`, so deleting a mailed offer
+would silently take its ledger row with it — the exact divergence §6 and §11 exist to prevent. The
+`NOT EXISTS` is what stands between this sweep and the send history.
+
+### Delete, not expire
+
+The code was never communicated, so the row is not history — it is a leftover artifact of a run
+that did not finish. Expiring it would keep the guest reachable eventually but leave a phantom in
+every count of offers issued. Deleting is honest: after a cancel, the offers that exist are the
+offers somebody was actually sent. `redeemed_at is null` is checked anyway — a redemption is a
+fact about the till, and facts stay — though an unmailed code being redeemed should be impossible.
+
+### The windows left open, on purpose
+
+- A crash between the run update and the sweep leaves the orphans in place — neon-http has no
+  interactive transactions, and a cancelled campaign cannot be re-cancelled into a second sweep.
+- A drain mid-batch notices the cancel only at its next stop-check (every ~20 recipients). An offer
+  it mints after the sweep ran and then crashes on is a fresh orphan; and one it minted just
+  *before* the sweep can be deleted out from under the claim insert, which then fails that one
+  recipient's FK and is counted by the per-row handler — correct, since the broadcast is cancelled,
+  but it is log noise this sweep introduces.
+
+Both windows have the same backstop the system always had: the orphan expires and its holder
+becomes reachable again. The sweep turns weeks of silent exclusion into an edge case measured in
+one batch; closing the remainder would need the sweep inside a transaction with the run flip,
+which the driver does not offer.
