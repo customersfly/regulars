@@ -480,10 +480,55 @@ describe('runDueBroadcasts', () => {
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.runs[0].sent).toBe(1);
+    // This crash gets a run, not a repair — the other branch of the same check.
+    expect(tick.repaired).toBe(0);
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
     expect(run.campaignId).toBe(broadcast.id);
     expect(run.plannedRecipients).toBe(1);
+  });
+
+  it('completes a crashed campaign flip instead of starting a second run', async () => {
+    // The two-step close is not atomic: `fanOutRun` CASes the run to `done`,
+    // then `drainRun` flips the campaign to `sent`. A Worker dying between the
+    // two leaves the campaign `sending` with no live run — the exact state a
+    // promotion crash leaves, except a `done` run exists. The repair must
+    // finish the flip, not create run 2: an announcement has no offer
+    // anti-join, so a second run would re-mail the entire list.
+    const { broadcast, run, customers, rest } = await sending(2);
+    const db = await testDb();
+    const finishedAt = new Date('2026-07-30T12:00:00Z');
+    await db
+      .update(campaignRun)
+      .set({ status: 'done', finishedAt })
+      .where(eq(campaignRun.id, run.id));
+    // Everyone was already mailed by run 1; only the campaign flip is missing.
+    for (const c of customers) {
+      await makeMessage(
+        {
+          restaurantId: rest.id,
+          customerId: c.id,
+          campaignId: broadcast.id,
+          runId: run.id,
+          recipient: c.email
+        },
+        { status: 'sent' }
+      );
+    }
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    // Nobody re-mailed, no second run — the tick only finished the bookkeeping.
+    expect(tick.runs).toHaveLength(0);
+    expect(await sentTo()).toEqual([]);
+    // A repaired campaign drains nothing, so `repaired` is the only trace it
+    // leaves in the summary the cron endpoint logs and returns.
+    expect(tick.repaired).toBe(1);
+    expect(await db.select().from(campaignRun)).toHaveLength(1);
+    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+    expect(c.status).toBe('sent');
+    // Stamped with when the send actually completed, not when the repair ran.
+    expect(c.sentAt).toEqual(finishedAt);
   });
 
   it('promotes a scheduled broadcast and drains it in the same tick', async () => {

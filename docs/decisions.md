@@ -994,6 +994,38 @@ still mid-send; if B then dies, the run reads `done` with guests never mailed. A
 `pending` rows older than 15 minutes into `failed`, which is what lets a run whose Worker died
 complete at all, and puts the casualties in the admin's retry view instead of hiding them.
 
+### The repair path completes a crashed flip rather than re-running
+
+Closing a broadcast is two writes that cannot share a transaction (neon-http): the CAS that marks
+the run `done`, then the campaign's flip to `sent`. A Worker dying between them leaves a campaign
+`sending` with no live run — which is **also** what a crash between promotion and `ensureRun`
+leaves, and the drain's self-heal used to treat the two identically: create a run and drain it.
+
+For the flip crash that repair is the bug. The second run re-sends the broadcast — and for an
+announcement it re-sends it *in full*, because an announcement issues nothing and so excludes
+nobody; the first run's claims are keyed to the first run's id and exclude nothing from the second.
+An offer drop is mostly shielded by the live-offer exclusion, but "mostly" is doing real work there
+(redeemed and expired offers stop excluding), and a full duplicate announcement to a restaurant's
+whole list is the worst mail we can send short of a wrong one.
+
+So the self-heal asks one question first: does this campaign already have a `done` run? If yes, the
+send finished and only the bookkeeping crashed — complete the flip (stamping `sentAt` from the
+run's `finishedAt`, when the send actually completed) and touch nothing else. Only when no run has
+ever finished does it create one. A `done` run is a safe discriminator **because broadcasts are
+one-shot**: `startBroadcast` only proceeds from draft/scheduled, so a second legitimate run cannot
+exist; a `cancelled` run cannot coexist with a `sending` campaign because `cancelBroadcast` flips
+the campaign first; and daily-keyed automation runs never reach this path, which selects
+`type = 'broadcast'` only. If broadcasts ever stop being one-shot, this check is the first thing
+that breaks — revisit it before anything else.
+
+The repair is **counted and logged**, which is not decoration. A repaired campaign drains nothing,
+so it has no `runs` entry to show up in, and a silent version would be indistinguishable from an
+idle tick — leaving no way to tell whether the crash window is hit once a year or forty times a
+day, which is the number that decides whether this stays a repair or becomes a reason to make the
+close atomic. `repaired` rides the tick summary the cron endpoint already logs and returns, and a
+`console.warn` names the individual campaign. A warning, not an error: the send completed and the
+repair worked, so nobody should be paged for a broadcast that was marked `sent` a minute late.
+
 ### Why a second cron trigger rather than Queues
 
 The cron Worker already exists (§7) and the fan-out is naturally resumable from the ledger, so a

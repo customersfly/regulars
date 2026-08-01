@@ -99,6 +99,15 @@ export interface DrainSummary {
 export interface BroadcastTickSummary {
   promoted: number;
   swept: number;
+  /**
+   * Campaigns whose finished run never got its flip to `sent`, completed here.
+   *
+   * Counted rather than left silent because it is the only evidence the close
+   * is two writes: a repair that logged nothing would make a Worker dying in
+   * that window indistinguishable from an idle tick, however often it happened.
+   * A repaired campaign drains nothing, so it has no `runs` entry to appear in.
+   */
+  repaired: number;
   runs: DrainSummary[];
 }
 
@@ -315,7 +324,7 @@ export async function runDueBroadcasts(
   origin: string,
   now = new Date()
 ): Promise<BroadcastTickSummary> {
-  const summary: BroadcastTickSummary = { promoted: 0, swept: 0, runs: [] };
+  const summary: BroadcastTickSummary = { promoted: 0, swept: 0, repaired: 0, runs: [] };
   const deadline = Date.now() + DRAIN_DEADLINE_MS;
 
   try {
@@ -326,16 +335,44 @@ export async function runDueBroadcasts(
     for (const item of work) {
       if (Date.now() > deadline) break;
       try {
-        // A campaign promoted a moment ago, or one whose Worker died between
-        // promotion and ensureRun, has no live run yet. Same repair either way.
-        const runId =
-          item.runId ??
-          (await ensureRun(
+        let runId = item.runId;
+        if (!runId) {
+          // No live run can mean two very different crashes, and they need
+          // opposite repairs. A `done` run means the broadcast already finished
+          // and the Worker died between closing the run and flipping the
+          // campaign — so complete the flip and move on. Creating a run here
+          // instead would re-send: for an announcement there is no offer
+          // anti-join, so the whole list would be mailed twice. A broadcast is
+          // one-shot, which is what makes any `done` run proof of completion.
+          const [finished] = await db
+            .select({ finishedAt: campaignRun.finishedAt })
+            .from(campaignRun)
+            .where(
+              and(eq(campaignRun.campaignId, item.campaignId), eq(campaignRun.status, 'done'))
+            )
+            .limit(1);
+          if (finished) {
+            await db
+              .update(campaign)
+              .set({ status: 'sent', sentAt: finished.finishedAt ?? new Date() })
+              .where(and(eq(campaign.id, item.campaignId), eq(campaign.status, 'sending')));
+            summary.repaired++;
+            // Named individually as well as counted: the count says the crash
+            // window is being hit, this says which send it caught. A warning
+            // rather than an error — the repair worked, and nobody is paged for
+            // a broadcast that finished correctly a minute late.
+            console.warn(`broadcast: completed a crashed flip for ${item.campaignId}`);
+            continue;
+          }
+          // Otherwise the campaign was promoted a moment ago, or its Worker
+          // died between promotion and ensureRun — same repair either way.
+          runId = await ensureRun(
             item.campaignId,
             // Counted by the same rule the drain sends by, so the progress
             // denominator matches the audience rather than the whole list.
             await countRecipients(item.restaurantId, { isOfferDrop: Boolean(item.templateId) })
-          ));
+          );
+        }
         const startedAt =
           item.startedAt ??
           (
