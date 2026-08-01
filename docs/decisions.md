@@ -1853,15 +1853,31 @@ exact state it exists to clear:
 A cancelled run never drains again, so nothing would ever look at those offers a second time.
 Rather than teach `settleMessage`, `releaseClaim`, the stale sweep and the webhook each to notice
 a cancelled run — four call sites carrying one policy — the retirement is **idempotent**
-(`retireUndeliveredOffers`) and the broadcast tick re-runs it on runs cancelled within
-`RETIRE_CANCELLED_HOURS`, the same way the tick already repairs stale claims and crashed flips.
-It runs after the stale sweep on purpose, so a claim failed by the sweep is retired in the same
-invocation. The count lands in the tick summary as `retired`, for the same reason `repaired` is
-counted: a non-zero is the evidence the late transitions actually happen.
+(`retireUndeliveredOffers`) and the broadcast tick re-runs it (`retireCancelledRuns`) within
+`RETIRE_CANCELLED_HOURS` of a cancel, the same way the tick already repairs stale claims and
+crashed flips. It runs after the stale sweep on purpose, so a claim failed by the sweep is
+retired in the same invocation. The count lands in the tick summary as `retired`, for the same
+reason `repaired` is counted: a non-zero is the evidence the late transitions actually happen.
 
-The same pass absorbs what used to be this section's accepted losses: a crash between the run
-flip and the sweep, and an offer minted by a mid-batch drain after the sweep ran, are both picked
-up within a minute. What remains open, on purpose:
+### Which runs to sweep is decided by the campaign, never by who won a status update
+
+`cancelBroadcast` flips the campaign, then the `running` run — two statements, and a concurrent
+drain can win `finishIfDrained`'s close (`running` → `done`) between them. Both sides lose their
+follow-up on purpose: the drain's flip to `sent` is rejected because the campaign is already
+`cancelled`, and the cancel's run update finds nothing `running`. The statuses end up right — a
+cancelled campaign over a `done` run — but a sweep keyed on either statement's `returning()`
+would run for nobody, and the failed recipients on that run would stay stranded.
+
+So both sweeps select their runs independently of the updates: `cancelBroadcast` retires every
+run its campaign has (one, in practice — broadcasts are one-shot), and the tick's pass joins on
+**`campaign.status = 'cancelled'`** with no condition on the run's own status. That join is also
+what lets the pass complete a cancel that crashed between its two statements — a `running` run
+under a cancelled campaign, which no drain will ever select again (`campaignsNeedingDrain` wants
+`sending`). The pass flips it and then retires, mirroring the crashed-flip repair; and since a
+stuck run has no `finishedAt`, the freshness window deliberately does not apply to it — broken
+has no age. Repairing it stamps one, which starts its ordinary window.
+
+What remains open, on purpose:
 
 - An offer minted just *before* the sweep can still be deleted out from under the claim insert,
   which then fails that one recipient's FK and is counted by the per-row handler — correct, since

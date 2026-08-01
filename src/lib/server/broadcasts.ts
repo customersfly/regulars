@@ -682,14 +682,24 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
     .returning({ id: campaign.id });
   if (updated.length === 0) return false;
 
-  const stopped = await db
+  await db
     .update(campaignRun)
     .set({ status: 'cancelled', finishedAt: new Date() })
-    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')))
-    .returning({ id: campaignRun.id });
+    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')));
 
-  // At most one, by `campaign_run_live_uq`.
-  for (const run of stopped) await retireUndeliveredOffers(run.id);
+  // Every run this campaign has, selected fresh — deliberately NOT the rows
+  // the update above won. A concurrent drain can close the run `done` between
+  // the campaign flip and that update: its own flip to `sent` then loses to
+  // our `cancelled`, so the campaign IS cancelled, but the update here matched
+  // nothing — and keying the sweep on its returning() would skip exactly the
+  // failed recipients this exists to free. The campaign's status is the
+  // policy; which statement won the run is an implementation detail. A
+  // broadcast is one-shot, so this is one run in practice.
+  const runs = await db
+    .select({ id: campaignRun.id })
+    .from(campaignRun)
+    .where(eq(campaignRun.campaignId, campaignId));
+  for (const run of runs) await retireUndeliveredOffers(run.id);
   return true;
 }
 
@@ -780,19 +790,61 @@ export async function retireUndeliveredOffers(
  */
 export const RETIRE_CANCELLED_HOURS = 24;
 
-/** Runs cancelled recently enough that the drain should re-retire their offers. */
-export async function runsNeedingRetire(now: Date, limit: number) {
+/**
+ * The drain's reconcile pass: re-retires the runs of recently cancelled
+ * broadcasts, and returns how many offers it retired.
+ *
+ * Keyed on the **campaign** being cancelled, never on the run's own status,
+ * because the run's status is whichever statement happened to win. Two shapes
+ * only the campaign can reveal:
+ *
+ * - a **`done` run under a cancelled campaign** — a drain won its close
+ *   between `cancelBroadcast`'s two updates, and the campaign flip to `sent`
+ *   then correctly lost to `cancelled`;
+ * - a **`running` run under a cancelled campaign** — the cancel crashed
+ *   between its two updates. No drain will ever touch it again
+ *   (`campaignsNeedingDrain` wants `sending`), so this pass completes the
+ *   crashed cancel first and then retires, mirroring the crashed-flip repair.
+ *
+ * The freshness window is on `finishedAt`, so a stuck `running` run — which
+ * has none — is selected regardless of age: it is broken until repaired, and
+ * repairing it gives it a `finishedAt` that starts its window.
+ */
+export async function retireCancelledRuns(now: Date, limit: number): Promise<number> {
   const cutoff = new Date(now.getTime() - RETIRE_CANCELLED_HOURS * 3_600_000);
-  return db
-    .select({ id: campaignRun.id })
+  const runs = await db
+    .select({ id: campaignRun.id, status: campaignRun.status })
     .from(campaignRun)
-    .where(and(eq(campaignRun.status, 'cancelled'), gt(campaignRun.finishedAt, cutoff)))
-    // Newest first: every cancelled run starts at the top and gets its densest
-    // coverage in the minutes after the cancel, which is when the late
-    // transitions actually happen. An older run pushed past `limit` by a
-    // fresher cancel has already had hundreds of passes.
+    .innerJoin(campaign, eq(campaign.id, campaignRun.campaignId))
+    .where(
+      and(
+        eq(campaign.type, 'broadcast'),
+        eq(campaign.status, 'cancelled'),
+        or(gt(campaignRun.finishedAt, cutoff), eq(campaignRun.status, 'running'))
+      )
+    )
+    // Newest first, and DESC puts the NULL `finishedAt` of a stuck running
+    // run ahead of everything — the most broken state gets the first slot.
+    // A cancelled run starts at the top and gets its densest coverage in the
+    // minutes after the cancel, which is when the late transitions actually
+    // happen; one pushed past `limit` by a fresher cancel has already had
+    // hundreds of passes.
     .orderBy(desc(campaignRun.finishedAt))
     .limit(limit);
+
+  let retired = 0;
+  for (const run of runs) {
+    if (run.status === 'running') {
+      await db
+        .update(campaignRun)
+        .set({ status: 'cancelled', finishedAt: new Date() })
+        .where(and(eq(campaignRun.id, run.id), eq(campaignRun.status, 'running')));
+      console.warn(`broadcast: completed a crashed cancel for run ${run.id}`);
+    }
+    const counts = await retireUndeliveredOffers(run.id);
+    retired += counts.deleted + counts.expired;
+  }
+  return retired;
 }
 
 /**

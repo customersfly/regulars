@@ -6,8 +6,7 @@ import {
   countRecipients,
   ensureRun,
   promoteScheduled,
-  retireUndeliveredOffers,
-  runsNeedingRetire
+  retireCancelledRuns
 } from './broadcasts';
 import { db } from './db';
 import { fanOutRun } from './fan-out';
@@ -30,18 +29,19 @@ import { offerExpiry } from './offers';
  *
  * Bounded by Cloudflare's ~1000 subrequests per invocation, not by time: at 4
  * calls per recipient plus one stop-check per `STOP_CHECK_EVERY`,
- * `14 + MAX_RUNS_PER_TICK x (5 + BATCH x 4 + BATCH / STOP_CHECK_EVERY)` has to
- * stay under it with room to spare — 834 as it stands. Raising this without
+ * `17 + MAX_RUNS_PER_TICK x (5 + BATCH x 4 + BATCH / STOP_CHECK_EVERY)` has to
+ * stay under it with room to spare — 837 as it stands. Raising this without
  * cutting the per-recipient call count is how a drain starts dying halfway
  * through a batch.
  *
- * The leading 14 is the endpoint's own overhead: four for the drain itself
+ * The leading 17 is the endpoint's own overhead: four for the drain itself
  * (stale sweep, promote, the cancelled-run retire select, and the run select),
- * up to `MAX_RETIRES_PER_TICK` x 2 retire statements, plus the job-health
- * heartbeat and the cross-check of the hourly sequence (one write each), plus
- * the two alert mails those can independently send in the same tick — a
- * recovery mail off the heartbeat, a down mail off the cross-check — which is
- * why it's two, not one.
+ * up to `MAX_RETIRES_PER_TICK` x 3 retire statements (a crashed-cancel repair
+ * plus the two retire writes), plus the job-health heartbeat and the
+ * cross-check of the hourly sequence (one write each), plus the two alert
+ * mails those can independently send in the same tick — a recovery mail off
+ * the heartbeat, a down mail off the cross-check — which is why it's two, not
+ * one.
  */
 export const BATCH = BROADCAST_PER_MINUTE;
 
@@ -353,10 +353,7 @@ export async function runDueBroadcasts(
     // After the stale sweep on purpose: a pending claim abandoned on a
     // cancelled run has just been settled `failed` above, so this same tick
     // can already retire its offer instead of waiting for the next one.
-    for (const run of await runsNeedingRetire(now, MAX_RETIRES_PER_TICK)) {
-      const retired = await retireUndeliveredOffers(run.id);
-      summary.retired += retired.deleted + retired.expired;
-    }
+    summary.retired = await retireCancelledRuns(now, MAX_RETIRES_PER_TICK);
 
     const work = await campaignsNeedingDrain(MAX_RUNS_PER_TICK);
     for (const item of work) {

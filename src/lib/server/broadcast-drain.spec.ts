@@ -756,6 +756,78 @@ describe('retiring cancelled runs', () => {
     expect(after.expiresAt.getTime()).toBe(off.expiresAt.getTime());
   });
 
+  it('retires a run a drain closed done just as its campaign was cancelled', async () => {
+    // The losing side of the close race, written as its interleaving: the
+    // cancel flips the campaign, a drain wins finishIfDrained (running→done)
+    // before the cancel's run update lands, and the drain's own flip to `sent`
+    // is then correctly rejected. Result: cancelled campaign, done run — a
+    // state neither statement's winner ever swept. The pass keys on the
+    // campaign, so the bounced guest is still freed.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'cancelled',
+      templateId: template.id
+    });
+    const run = await makeRun(broadcast.id, { status: 'done', finishedAt: new Date() });
+    const cust = await makeCustomer(rest.id);
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: cust.id,
+        campaignId: broadcast.id,
+        offerId: off.id,
+        runId: run.id,
+        recipient: cust.email
+      },
+      { status: 'failed', error: 'email.bounced: Permanent/General', sentAt: new Date() }
+    );
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.retired).toBe(1);
+    const db = await testDb();
+    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
+    expect(after.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('completes a cancel that crashed between its two updates, then retires', async () => {
+    // Campaign cancelled, run still running, finishedAt null: the cancel died
+    // between its statements. No drain ever selects this run again — the drain
+    // wants a `sending` campaign — so without this repair it would sit
+    // `running` forever and its orphans with it. The missing `finishedAt` is
+    // also why the freshness window cannot apply: broken has no age.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'cancelled',
+      templateId: template.id
+    });
+    const run = await makeRun(broadcast.id, { status: 'running' });
+    const cust = await makeCustomer(rest.id);
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.retired).toBe(1);
+    const db = await testDb();
+    const [runAfter] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    expect(runAfter.status).toBe('cancelled');
+    expect(runAfter.finishedAt).toBeInstanceOf(Date);
+    expect(await db.select().from(offer).where(eq(offer.id, off.id))).toHaveLength(0);
+  });
+
   it('leaves runs cancelled beyond the window to natural expiry', async () => {
     // The pass is bounded on purpose: past RETIRE_CANCELLED_HOURS every late
     // transition has long since settled, and whatever slips through keeps the
