@@ -640,14 +640,25 @@ export async function startBroadcast(args: {
  * Stops a broadcast. Recipients already mailed stay mailed — this only prevents
  * further sends, which is the most anyone can offer once mail is moving.
  *
- * It also deletes the stopped run's never-mailed offers. `exemptRunId` keeps an
- * orphaned offer adoptable by its own run's next tick — but a cancelled run has
- * no next tick, so its orphans would sit live and unredeemed, excluding their
- * holders from every future offer drop until they expired. The ledger is the
- * arbiter of "never mailed": an offer cited by any message row stays, whatever
- * that row's status. That guard is load-bearing — `message.offer_id` cascades,
- * so deleting a mailed offer would take its ledger row with it. See
- * decisions.md, "Cancelling a run deletes its never-mailed offers".
+ * It also retires the stopped run's undelivered offers, because a cancelled
+ * run has no next tick to recover them and a cancelled campaign is not
+ * retryable — a code that has not reached its guest by now never will, and a
+ * live offer excludes its holder from every future offer drop until it
+ * expires. Two remedies, decided by the ledger:
+ *
+ * - **No message row at all** (a crash between mint and claim, a 429 refund
+ *   the run never retried — the state `exemptRunId` would have let the next
+ *   tick adopt): the offer is **deleted**. Never communicated, so it is not
+ *   history. This is also why the guard is load-bearing — `message.offer_id`
+ *   cascades, so deleting a cited offer would take its ledger row with it.
+ * - **Cited only by `failed` rows** (the address bounced, and the cancel
+ *   closed the retry door for good): the offer is **expired**, not deleted.
+ *   The failed row is the record and must keep citing a real offer; expiry
+ *   frees the guest just the same.
+ *
+ * Anything else — a `sent` row, or a `pending` send possibly landing this
+ * second — leaves the offer untouched. See decisions.md, "Cancelling a run
+ * retires its undelivered offers".
  */
 export async function cancelBroadcast(restaurantId: string, campaignId: string): Promise<boolean> {
   const updated = await db
@@ -680,6 +691,28 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
           isNull(offer.redeemedAt),
           notExists(
             db.select({ one: sql`1` }).from(message).where(eq(message.offerId, offer.id))
+          )
+        )
+      );
+
+    // After the delete, every unredeemed offer left on the run is cited; the
+    // anti-join on status therefore means "cited by failed rows only". The
+    // `gt` guard keeps this from re-dating an offer that had already expired
+    // on its own — when it lapsed is a fact worth not rewriting.
+    const now = new Date();
+    await db
+      .update(offer)
+      .set({ expiresAt: now })
+      .where(
+        and(
+          eq(offer.runId, run.id),
+          isNull(offer.redeemedAt),
+          gt(offer.expiresAt, now),
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(message)
+              .where(and(eq(message.offerId, offer.id), ne(message.status, 'failed')))
           )
         )
       );
