@@ -139,6 +139,12 @@ async function sweepStale(now: Date): Promise<number> {
  * is what makes the batch advance — a reached recipient drops out, so the query
  * cannot keep returning the same head of the queue the way a purely
  * age-ordered batch would.
+ *
+ * `exemptRunId` is what makes the anti-join the *only* thing that drops a
+ * recipient. An offer drop mints before it claims, so this run's own offers
+ * would otherwise exclude the guests it just minted them for — and a recipient
+ * whose claim came back (a 429 refund, a crash) would never be re-selected to
+ * adopt it. See `ensureOffer`.
  */
 function dueRecipients(
   restaurantId: string,
@@ -157,7 +163,7 @@ function dueRecipients(
     .from(customer)
     .where(
       and(
-        audienceWhere(restaurantId, { before: startedAt, isOfferDrop }),
+        audienceWhere(restaurantId, { before: startedAt, isOfferDrop, exemptRunId: runId }),
         notExists(
           db
             .select({ one: sql`1` })
