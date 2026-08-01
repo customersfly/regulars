@@ -326,16 +326,38 @@ export async function runDueBroadcasts(
     for (const item of work) {
       if (Date.now() > deadline) break;
       try {
-        // A campaign promoted a moment ago, or one whose Worker died between
-        // promotion and ensureRun, has no live run yet. Same repair either way.
-        const runId =
-          item.runId ??
-          (await ensureRun(
+        let runId = item.runId;
+        if (!runId) {
+          // No live run can mean two very different crashes, and they need
+          // opposite repairs. A `done` run means the broadcast already finished
+          // and the Worker died between closing the run and flipping the
+          // campaign — so complete the flip and move on. Creating a run here
+          // instead would re-send: for an announcement there is no offer
+          // anti-join, so the whole list would be mailed twice. A broadcast is
+          // one-shot, which is what makes any `done` run proof of completion.
+          const [finished] = await db
+            .select({ finishedAt: campaignRun.finishedAt })
+            .from(campaignRun)
+            .where(
+              and(eq(campaignRun.campaignId, item.campaignId), eq(campaignRun.status, 'done'))
+            )
+            .limit(1);
+          if (finished) {
+            await db
+              .update(campaign)
+              .set({ status: 'sent', sentAt: finished.finishedAt ?? new Date() })
+              .where(and(eq(campaign.id, item.campaignId), eq(campaign.status, 'sending')));
+            continue;
+          }
+          // Otherwise the campaign was promoted a moment ago, or its Worker
+          // died between promotion and ensureRun — same repair either way.
+          runId = await ensureRun(
             item.campaignId,
             // Counted by the same rule the drain sends by, so the progress
             // denominator matches the audience rather than the whole list.
             await countRecipients(item.restaurantId, { isOfferDrop: Boolean(item.templateId) })
-          ));
+          );
+        }
         const startedAt =
           item.startedAt ??
           (
