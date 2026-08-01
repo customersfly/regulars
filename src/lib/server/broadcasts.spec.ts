@@ -608,6 +608,45 @@ describe('cancelBroadcast', () => {
     expect(freed.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
   });
 
+  it('sweeps a run that closed done before the cancel’s own update landed', async () => {
+    // The close race, at the function level: a drain wins finishIfDrained
+    // between the campaign flip and the run flip, so the run is `done` by the
+    // time cancelBroadcast's update looks for `running` and wins nothing. The
+    // sweep keys on the campaign's runs, not on that update's winners — so the
+    // guest whose send failed is still freed.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      templateId: template.id
+    });
+    const run = await makeRun(broadcast.id, { status: 'done', finishedAt: new Date() });
+    const cust = await makeCustomer(rest.id);
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: cust.id,
+        campaignId: broadcast.id,
+        offerId: off.id,
+        runId: run.id,
+        recipient: cust.email
+      },
+      { status: 'failed', error: 'email.bounced: Permanent/General', sentAt: new Date() }
+    );
+
+    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
+
+    const db = await testDb();
+    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
+    expect(after.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   it('leaves a pending send’s offer alone — the mail may still land', async () => {
     // A `pending` row is a send possibly in flight this second. Its offer must
     // survive the cancel untouched, and at full length: the guest may be
