@@ -1018,6 +1018,14 @@ the campaign first; and daily-keyed automation runs never reach this path, which
 `type = 'broadcast'` only. If broadcasts ever stop being one-shot, this check is the first thing
 that breaks — revisit it before anything else.
 
+The repair is **counted and logged**, which is not decoration. A repaired campaign drains nothing,
+so it has no `runs` entry to show up in, and a silent version would be indistinguishable from an
+idle tick — leaving no way to tell whether the crash window is hit once a year or forty times a
+day, which is the number that decides whether this stays a repair or becomes a reason to make the
+close atomic. `repaired` rides the tick summary the cron endpoint already logs and returns, and a
+`console.warn` names the individual campaign. A warning, not an error: the send completed and the
+repair worked, so nobody should be paged for a broadcast that was marked `sent` a minute late.
+
 ### Why a second cron trigger rather than Queues
 
 The cron Worker already exists (§7) and the fan-out is naturally resumable from the ledger, so a
