@@ -1928,12 +1928,16 @@ exists is exact; a spring-forward gap time keeps the pre-transition offset, shif
 by the width of the gap (02:30 in New York's gap sends when 03:30 does — never skipped, the same
 rule Java and Temporal chose); a fall-back time that occurs twice takes its **first** occurrence.
 
-Two accepted edges, noted so nobody rediscovers them as bugs: a zone that falls back at midnight
-(Chile) replays 23:00–24:00, so "end of day" — the *first* 23:59:59.999 — undershoots the
-day's true end by the replayed hour, for counted and fixed expiries alike; and an instant from
-the *second* pass of a doubled hour re-renders as a wall clock the parser resolves to the first,
-so re-confirming it through the editor would move it an hour — the composer itself can never
-store such an instant, so neither is worth code.
+"End of day" is deliberately **not** the wall clock 23:59:59.999 but *the first instant of the
+next local day, minus a millisecond* (`endOfDayInstant`). DST can deform a day's final hour:
+Greenland springs forward straight over midnight, so 23:59:59 never happens on that date and
+naming it would push the expiry an hour into the next day — the email then promises the wrong
+date; Chile falls back at midnight, so 23:59:59 happens twice and naming it would end the offer
+an hour before the day's clocks run out. "Just before tomorrow starts" is right in every case,
+and it costs nothing on ordinary days. One accepted edge remains, noted so nobody rediscovers it
+as a bug: an instant from the *second* pass of a doubled hour re-renders as a wall clock the
+parser resolves to the first, so re-confirming it through the editor would move it an hour — the
+composer itself can never store such an instant, so it is not worth code.
 
 ### One Intl boundary, in shared code
 

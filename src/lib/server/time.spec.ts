@@ -199,6 +199,26 @@ describe('endOfDayInZone', () => {
     expect(formatOfferDate(endOfDayInZone('2026-07-30', NY)!, NY)).toBe('July 30, 2026');
   });
 
+  it('ends the day where the day actually ends when DST swallows its last hour', () => {
+    // Greenland springs forward straight over midnight: on 2026-03-28 the
+    // Nuuk clock jumps 23:00 → 00:00, so 23:59:59 never happens. Naming that
+    // wall clock would land an hour into March 29 — the email would promise
+    // the wrong date. The next-day-minus-1ms definition ends the offer at
+    // 22:59:59.999, the day's real last instant.
+    const end = endOfDayInZone('2026-03-28', 'America/Nuuk')!;
+    expect(end.toISOString()).toBe('2026-03-29T00:59:59.999Z');
+    expect(formatOfferDate(end, 'America/Nuuk')).toBe('March 28, 2026');
+  });
+
+  it('keeps the replayed hour when DST doubles the end of the day', () => {
+    // Chile falls back at midnight: 2026-04-04 reaches 24:00, then replays
+    // 23:00–24:00. The offer stays redeemable through the *second* 23:59:59 —
+    // every clock in the restaurant still shows April 4.
+    const end = endOfDayInZone('2026-04-04', 'America/Santiago')!;
+    expect(end.toISOString()).toBe('2026-04-05T03:59:59.999Z');
+    expect(wallClock(end, 'America/Santiago')).toBe('2026-04-04, 23:59:59');
+  });
+
   it('rejects blank, malformed and non-calendar values', () => {
     expect(endOfDayInZone('', NY)).toBeNull();
     expect(endOfDayInZone('07/30/2026', NY)).toBeNull();
