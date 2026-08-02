@@ -133,22 +133,29 @@ function zonedTimeToUtc(
 // definition of "end of day" that a counted expiry (`offerExpiresAt`) and a
 // picked one (`endOfDayInZone`) both mean. If these ever diverged, redemption
 // would honour one rule while the email states the other.
+//
+// Defined as the first instant of the NEXT local day minus a millisecond, not
+// as 23:59:59.999, because DST can deform a day's final hour: Greenland
+// springs forward straight over midnight (23:59:59 never happens — naming it
+// would land an hour into the next date), and Chile falls back at midnight
+// (23:59:59 happens twice — naming it would drop the replayed hour). "Just
+// before tomorrow starts" is right in every case where a wall clock is not.
+// `day` may be overflowed (e.g. `day + 7`); the UTC calendar normalizes it.
 function endOfDayInstant(year: number, month: number, day: number, timeZone: string): number {
-  return zonedTimeToUtc(year, month, day, 23, 59, 59, timeZone) + 999;
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  return (
+    zonedTimeToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, 0, timeZone) - 1
+  );
 }
 
 /**
- * UTC instant of 23:59:59.999 on the local date `days` after `from`'s local
- * date in `timeZone`. So a 7-day offer issued any time on Jul 22 (local) is
- * valid through the end of Jul 29 (local).
+ * UTC instant of the last moment of the local date `days` after `from`'s
+ * local date in `timeZone`. So a 7-day offer issued any time on Jul 22
+ * (local) is valid through the end of Jul 29 (local).
  */
 export function offerExpiresAt(from: Date, days: number, timeZone: string): Date {
   const p = partsInZone(from, timeZone);
-  // Normalize the date arithmetic (month/year overflow) via a UTC calendar.
-  const target = new Date(Date.UTC(p.year, p.month - 1, p.day + days));
-  return new Date(
-    endOfDayInstant(target.getUTCFullYear(), target.getUTCMonth() + 1, target.getUTCDate(), timeZone)
-  );
+  return new Date(endOfDayInstant(p.year, p.month, p.day + days, timeZone));
 }
 
 // A calendar date that actually exists — rejects 2026-02-31 instead of letting
@@ -176,8 +183,8 @@ export function parseDateTimeLocalInZone(value: string, timeZone: string): Date 
 }
 
 /**
- * A `date` value ("YYYY-MM-DD") as 23:59:59.999 of that day in `timeZone` —
- * `endOfDayInstant`, the rule `offerExpiresAt` shares, so a fixed broadcast
+ * A `date` value ("YYYY-MM-DD") as the last moment of that day in `timeZone`
+ * — `endOfDayInstant`, the rule `offerExpiresAt` shares, so a fixed broadcast
  * end date and a counted one expire by the same definition. Null for blank,
  * malformed, or non-calendar values.
  */
