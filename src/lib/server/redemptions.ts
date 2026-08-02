@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
-import { csvDate } from './csv';
+import { csvLocalDate, csvLocalDateTime } from './csv';
 import { db } from './db';
 import { campaign, customer, offer } from './db/schema';
 import { paged, type PageRequest, type Paged } from './paging';
@@ -233,8 +233,19 @@ export async function extendExpiry(
   return { ok: true, expiresAt };
 }
 
-/** Every offer this restaurant has issued, for the CSV. Never the token. */
-export async function offerCsvRows(restaurantId: string): Promise<string[][]> {
+/**
+ * Every offer this restaurant has issued, for the CSV. Never the token.
+ *
+ * Dates are rendered in the restaurant's zone, like every other offer date an
+ * admin or guest sees. `Expires` is date-only because that is what it is — the
+ * stored instant is the last millisecond of a local day, and its UTC rendering
+ * would show the day *after* the one the owner picked, making an offer
+ * redeemed on its last evening look honored after expiry. `Issued` and
+ * `Redeemed` are real instants but print as local wall-clock time so they
+ * compare coherently against that date; a UTC timestamp in the next column
+ * would reintroduce the same off-by-a-day.
+ */
+export async function offerCsvRows(restaurantId: string, timezone: string): Promise<string[][]> {
   const rows = await db
     .select({
       code: offer.code,
@@ -271,9 +282,9 @@ export async function offerCsvRows(restaurantId: string): Promise<string[][]> {
       r.campaignName,
       r.firstName,
       r.email,
-      csvDate(r.issuedAt),
-      csvDate(r.expiresAt),
-      csvDate(r.redeemedAt),
+      csvLocalDateTime(r.issuedAt, timezone),
+      csvLocalDate(r.expiresAt, timezone),
+      csvLocalDateTime(r.redeemedAt, timezone),
       // Dollars with two decimals, unquoted of currency so a spreadsheet can
       // sum the column.
       r.checkAmountCents === null ? '' : (r.checkAmountCents / 100).toFixed(2)
