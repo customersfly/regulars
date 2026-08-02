@@ -187,7 +187,7 @@ A broadcast is one of two shapes, decided by whether an offer is attached:
 
 The composer takes a subject and a body as **plain text**; blank lines become paragraphs. It never accepts HTML. A preview renders the message through the same code that sends it, and a **test send** to any single address is available before committing — that test is not recorded as guest delivery.
 
-A broadcast can be sent immediately or scheduled. The send time and the offer end date are entered and shown in the **restaurant's timezone**, whoever is composing — an admin scheduling "6:00 PM" from another timezone means the restaurant's 6 PM. Starting is refused when the offer's fixed end date has passed — or would have passed by the scheduled send time — since every guest would otherwise receive a code already expired on arrival.
+A broadcast can be sent immediately or scheduled. The send time and the offer end date are entered and shown in the **restaurant's timezone**, whoever is composing — an admin scheduling "6:00 PM" from another timezone means the restaurant's 6 PM. Starting is refused when the offer's fixed end date has passed — or would have passed by the scheduled send time — since every guest would otherwise receive a code already expired on arrival; for the same reason, a scheduled broadcast cannot be edited to an end date earlier than its send time.
 
 Sending is paced, so a broadcast completes over minutes rather than instantly: roughly a hundred guests a minute, with the first emails going out within a minute of pressing send. The UI reports progress and the count of anything that could not be delivered.
 

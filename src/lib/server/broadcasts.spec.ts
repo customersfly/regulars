@@ -142,12 +142,13 @@ describe('saveBroadcast', () => {
 
   it('creates a draft and then edits it in place', async () => {
     const rest = await makeRestaurant();
-    const id = await saveBroadcast(rest.id, input);
-    expect(id).toBeTypeOf('string');
+    const created = await saveBroadcast(rest.id, input);
+    expect(created.ok).toBe(true);
+    const id = created.ok ? created.id : '';
 
-    const again = await saveBroadcast(rest.id, { ...input, subject: 'Changed' }, id!);
-    expect(again).toBe(id);
-    expect((await statusOf(id!)).subject).toBe('Changed');
+    const again = await saveBroadcast(rest.id, { ...input, subject: 'Changed' }, id);
+    expect(again).toEqual({ ok: true, id });
+    expect((await statusOf(id)).subject).toBe('Changed');
   });
 
   it('refuses to edit a broadcast that is already going out', async () => {
@@ -155,10 +156,11 @@ describe('saveBroadcast', () => {
     // would make the record disagree with what guests received.
     const rest = await makeRestaurant();
     const sending = await makeBroadcast(rest.id, { status: 'sending' });
-    expect(await saveBroadcast(rest.id, input, sending.id)).toBeNull();
+    const refused = { ok: false, reason: 'not-editable' };
+    expect(await saveBroadcast(rest.id, input, sending.id)).toEqual(refused);
 
     const sent = await makeBroadcast(rest.id, { status: 'sent' });
-    expect(await saveBroadcast(rest.id, input, sent.id)).toBeNull();
+    expect(await saveBroadcast(rest.id, input, sent.id)).toEqual(refused);
   });
 
   it('refuses a template belonging to another restaurant', async () => {
@@ -166,7 +168,56 @@ describe('saveBroadcast', () => {
     const theirs = await makeRestaurant();
     const stolen = await makeTemplate(theirs.id);
 
-    await expect(saveBroadcast(mine.id, { ...input, templateId: stolen.id })).resolves.toBeNull();
+    await expect(saveBroadcast(mine.id, { ...input, templateId: stolen.id })).resolves.toEqual({
+      ok: false,
+      reason: 'not-editable'
+    });
+  });
+
+  it("refuses to move a scheduled offer's end date before the send time", async () => {
+    // The schedule guard in startBroadcast only runs when the schedule is set;
+    // a scheduled campaign stays editable, so without this a later save could
+    // quietly arrange for every guest to receive an already-expired offer.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const ends = daysFromNow(10);
+    const scheduled = await makeBroadcast(rest.id, {
+      status: 'scheduled',
+      scheduledFor: daysFromNow(7),
+      templateId: template.id,
+      offerEndsAt: ends
+    });
+
+    const result = await saveBroadcast(
+      rest.id,
+      { ...input, templateId: template.id, offerEndsAt: daysFromNow(3) },
+      scheduled.id
+    );
+
+    expect(result).toEqual({ ok: false, reason: 'offer-ends-before-send' });
+    // A refusal, not a partial write.
+    expect((await statusOf(scheduled.id)).offerEndsAt).toEqual(ends);
+  });
+
+  it('accepts an end date that still outlives the scheduled send', async () => {
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const scheduled = await makeBroadcast(rest.id, {
+      status: 'scheduled',
+      scheduledFor: daysFromNow(7),
+      templateId: template.id,
+      offerEndsAt: daysFromNow(10)
+    });
+
+    const later = daysFromNow(14);
+    const result = await saveBroadcast(
+      rest.id,
+      { ...input, templateId: template.id, offerEndsAt: later },
+      scheduled.id
+    );
+
+    expect(result).toEqual({ ok: true, id: scheduled.id });
+    expect((await statusOf(scheduled.id)).offerEndsAt).toEqual(later);
   });
 });
 
