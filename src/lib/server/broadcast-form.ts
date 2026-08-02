@@ -1,4 +1,5 @@
 import type { BroadcastInput } from './broadcasts';
+import { endOfDayInZone, parseDateTimeLocalInZone } from './time';
 
 /**
  * Parsing and validation for the broadcast composer, shared by the admin and
@@ -35,14 +36,18 @@ function str(formData: FormData, key: string): string {
   return (formData.get(key)?.toString() ?? '').trim();
 }
 
-/** A local datetime-local / date value, or null when blank or unparseable. */
-function date(value: string): Date | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-export function parseBroadcastForm(formData: FormData, now = new Date()): ParsedBroadcastForm {
+/**
+ * Both pickers are wall clocks in the restaurant's zone — `timeZone` is what
+ * anchors them, never the server's zone (UTC on workerd) or the browser's.
+ * The end date becomes end-of-day there, the same instant a counted expiry
+ * (`offerExpiresAt`) would produce, which is also what lets "today" pass the
+ * has-already-passed check below.
+ */
+export function parseBroadcastForm(
+  formData: FormData,
+  timeZone: string,
+  now = new Date()
+): ParsedBroadcastForm {
   const values: BroadcastFormValues = {
     name: str(formData, 'name'),
     subject: str(formData, 'subject'),
@@ -52,8 +57,8 @@ export function parseBroadcastForm(formData: FormData, now = new Date()): Parsed
     offerEndsAt: str(formData, 'offerEndsAt')
   };
 
-  const scheduledFor = date(values.scheduledFor);
-  const offerEndsAt = date(values.offerEndsAt);
+  const scheduledFor = parseDateTimeLocalInZone(values.scheduledFor, timeZone);
+  const offerEndsAt = endOfDayInZone(values.offerEndsAt, timeZone);
 
   let message: string | null = null;
   if (!values.name) message = 'Please name this broadcast, so you can find it later.';

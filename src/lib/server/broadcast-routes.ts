@@ -1,5 +1,7 @@
+import { safeZone } from '$lib/wall-clock';
 import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { parseBroadcastForm } from './broadcast-form';
+import { parseDateTimeLocalInZone } from './time';
 import type { BroadcastSummary } from './broadcasts';
 import {
   cancelBroadcast,
@@ -40,7 +42,10 @@ import { and, eq, inArray } from 'drizzle-orm';
  * session for owners. Nothing downstream ever reads it from the request body.
  */
 
-type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string }>;
+// Both resolvers return full restaurant rows; `timezone` is here because the
+// wall clocks in the composer belong to the restaurant, and the actions are
+// where they get converted.
+type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string; timezone: string }>;
 
 /**
  * The restaurant's always-on campaigns — which template each owns, and whether
@@ -77,7 +82,8 @@ async function libraryTemplates(restaurantId: string) {
   return templates.filter((t) => !owned.has(t.id));
 }
 
-export async function listPageData(restaurantId: string) {
+export async function listPageData(rest: { id: string; timezone: string }) {
+  const restaurantId = rest.id;
   const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
@@ -107,7 +113,9 @@ export async function listPageData(restaurantId: string) {
     templates: allTemplates.filter((t) => !owned.has(t.id)),
     recipients,
     welcome: automation('welcome'),
-    birthday: automation('birthday')
+    birthday: automation('birthday'),
+    // Sanitized here, once, so every consumer can hand it straight to Intl.
+    timezone: safeZone(rest.timezone)
   };
 }
 
@@ -155,7 +163,13 @@ function emptyBroadcast(): BroadcastSummary {
  * history, and pulling the full broadcast list on every editor open would run
  * the three-query batch and throw the result away.
  */
-export async function editorPageData(restaurantId: string, campaignId: string, origin: string) {
+export async function editorPageData(
+  rest: { id: string; timezone: string },
+  campaignId: string,
+  origin: string
+) {
+  const restaurantId = rest.id;
+  const timezone = safeZone(rest.timezone);
   if (campaignId === NEW) {
     const [templates, recipients] = await Promise.all([
       libraryTemplates(restaurantId),
@@ -163,7 +177,7 @@ export async function editorPageData(restaurantId: string, campaignId: string, o
       // is picked; the count re-measures on save.
       countRecipients(restaurantId)
     ]);
-    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '' };
+    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '', timezone };
   }
 
   const found = await getBroadcast(restaurantId, campaignId);
@@ -179,7 +193,7 @@ export async function editorPageData(restaurantId: string, campaignId: string, o
     }),
     previewBroadcast(restaurantId, found, origin)
   ]);
-  return { broadcast: found, templates, recipients, previewHtml };
+  return { broadcast: found, templates, recipients, previewHtml, timezone };
 }
 
 const START_MESSAGES: Record<StartFailure, string> = {
@@ -212,7 +226,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
   const actions: Actions = {
     save: async (event) => {
       const rest = await resolve(event);
-      const form = parseBroadcastForm(await event.request.formData());
+      const form = parseBroadcastForm(await event.request.formData(), rest.timezone);
       if (form.message) return fail(400, { values: form.values, message: form.message });
 
       const existing = campaignId(event);
@@ -232,8 +246,10 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const rest = await resolve(event);
       const formData = await event.request.formData();
       const when = (formData.get('scheduledFor')?.toString() ?? '').trim();
-      const scheduledFor = when ? new Date(when) : null;
-      if (when && Number.isNaN(scheduledFor?.getTime())) {
+      // A wall clock in the restaurant's zone, like everything the composer
+      // posts — see parseBroadcastForm, which validates the same field on save.
+      const scheduledFor = parseDateTimeLocalInZone(when, rest.timezone);
+      if (when && !scheduledFor) {
         return fail(400, { message: 'Please enter a valid send time.' });
       }
 

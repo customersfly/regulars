@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatAge, formatDuration, formatOfferDate, formatTimestamp, offerExpiresAt } from './time';
+import { dateTimeLocalInZone } from '../wall-clock';
+import {
+  endOfDayInZone,
+  formatAge,
+  formatDuration,
+  formatOfferDate,
+  formatTimestamp,
+  offerExpiresAt,
+  parseDateTimeLocalInZone
+} from './time';
 
 const NY = 'America/New_York';
 
@@ -71,6 +80,114 @@ describe('offerExpiresAt', () => {
     const tokyo = offerExpiresAt(at, 7, 'Asia/Tokyo');
     // Same instant, same day count, different local midnights.
     expect(ny.getTime()).not.toBe(tokyo.getTime());
+  });
+});
+
+describe('parseDateTimeLocalInZone', () => {
+  it('reads the wall clock in the given zone, not the machine zone', () => {
+    // The broadcast composer's headline bug: on workerd (zone UTC) a bare
+    // `new Date('2026-08-15T18:00')` was 18:00Z, four hours early for New York.
+    expect(parseDateTimeLocalInZone('2026-08-15T18:00', NY)!.toISOString()).toBe(
+      '2026-08-15T22:00:00.000Z'
+    );
+  });
+
+  it('gives the same string a different instant in a different zone', () => {
+    const ny = parseDateTimeLocalInZone('2026-08-15T18:00', NY)!;
+    const tokyo = parseDateTimeLocalInZone('2026-08-15T18:00', 'Asia/Tokyo')!;
+    expect(ny.getTime()).not.toBe(tokyo.getTime());
+  });
+
+  it('accepts an optional seconds part', () => {
+    expect(parseDateTimeLocalInZone('2026-08-15T18:00:30', 'UTC')!.toISOString()).toBe(
+      '2026-08-15T18:00:30.000Z'
+    );
+  });
+
+  it('rejects blank, malformed, non-calendar and out-of-range values', () => {
+    expect(parseDateTimeLocalInZone('', NY)).toBeNull();
+    expect(parseDateTimeLocalInZone('tomorrow at noon', NY)).toBeNull();
+    // Never rolled into March — a typo becomes a message, not a silent date.
+    expect(parseDateTimeLocalInZone('2026-02-31T10:00', NY)).toBeNull();
+    expect(parseDateTimeLocalInZone('2026-08-15T25:00', NY)).toBeNull();
+  });
+
+  it('treats an unusable zone as UTC rather than throwing', () => {
+    expect(parseDateTimeLocalInZone('2026-08-15T18:00', 'Mars/Olympus_Mons')!.toISOString()).toBe(
+      '2026-08-15T18:00:00.000Z'
+    );
+  });
+
+  it('resolves a spring-forward gap time just before the jump, never skipping it', () => {
+    // 02:30 on 2026-03-08 does not exist in New York — the clock jumps
+    // 02:00 → 03:00. The policy is the same distance before the transition
+    // (01:30 EST), so a scheduled send is early by an hour, not lost.
+    expect(parseDateTimeLocalInZone('2026-03-08T02:30', NY)!.toISOString()).toBe(
+      '2026-03-08T06:30:00.000Z'
+    );
+  });
+
+  it('resolves a fall-back time that happens twice to its first occurrence', () => {
+    // 01:30 on 2026-11-01 exists at 05:30Z (EDT) and again at 06:30Z (EST).
+    expect(parseDateTimeLocalInZone('2026-11-01T01:30', NY)!.toISOString()).toBe(
+      '2026-11-01T05:30:00.000Z'
+    );
+  });
+
+  it('is exact for real times either side of a DST transition', () => {
+    // A single offset-correction pass gets these wrong by an hour, which is
+    // why zonedTimeToUtc runs two.
+    expect(parseDateTimeLocalInZone('2026-03-08T03:00', NY)!.toISOString()).toBe(
+      '2026-03-08T07:00:00.000Z'
+    );
+    expect(parseDateTimeLocalInZone('2026-03-08T01:59', NY)!.toISOString()).toBe(
+      '2026-03-08T06:59:00.000Z'
+    );
+  });
+
+  it("round-trips through the editor's inverse formatter", () => {
+    // What keeps a saved schedule from drifting on every open-and-save.
+    const picks = [
+      '2026-08-15T18:00',
+      '2026-03-08T01:59',
+      '2026-03-08T03:00',
+      '2026-11-01T00:30',
+      '2026-12-31T23:59'
+    ];
+    for (const pick of picks) {
+      expect(dateTimeLocalInZone(parseDateTimeLocalInZone(pick, NY)!, NY)).toBe(pick);
+    }
+  });
+});
+
+describe('endOfDayInZone', () => {
+  it('is the last moment of the picked day where the restaurant is', () => {
+    const end = endOfDayInZone('2026-07-30', NY)!;
+    expect(end.toISOString()).toBe('2026-07-31T03:59:59.999Z');
+    expect(wallClock(end, NY)).toBe('2026-07-30, 23:59:59');
+    expect(end.getMilliseconds()).toBe(999);
+  });
+
+  it('agrees with offerExpiresAt about what "end of day" means', () => {
+    // A fixed broadcast end date and a counted expiry are the same promise;
+    // if these two ever disagree, redemption honours one and the email states
+    // the other.
+    const noonThatDay = parseDateTimeLocalInZone('2026-07-30T12:00', NY)!;
+    expect(endOfDayInZone('2026-07-30', NY)!.getTime()).toBe(
+      offerExpiresAt(noonThatDay, 0, NY).getTime()
+    );
+  });
+
+  it('renders in the email as the date the owner picked', () => {
+    // The regression: parsed as UTC midnight, a "July 30" end date mailed as
+    // "Valid until July 29" and refused redemption all day on the 30th.
+    expect(formatOfferDate(endOfDayInZone('2026-07-30', NY)!, NY)).toBe('July 30, 2026');
+  });
+
+  it('rejects blank, malformed and non-calendar values', () => {
+    expect(endOfDayInZone('', NY)).toBeNull();
+    expect(endOfDayInZone('07/30/2026', NY)).toBeNull();
+    expect(endOfDayInZone('2026-02-30', NY)).toBeNull();
   });
 });
 

@@ -9,15 +9,27 @@
   let {
     broadcasts,
     basePath,
-    recipients
-  }: { broadcasts: BroadcastSummary[]; basePath: string; recipients: number } = $props();
+    recipients,
+    timezone
+  }: {
+    broadcasts: BroadcastSummary[];
+    basePath: string;
+    recipients: number;
+    /** The restaurant's IANA zone — send times render in it, not the viewer's. */
+    timezone: string;
+  } = $props();
 
-  const day = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit'
-  });
+  // Pinned to the restaurant's zone so SSR and the viewer's browser agree —
+  // the same rule as the dashboard's results.svelte.
+  let day = $derived(
+    new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone
+    })
+  );
   const num = new Intl.NumberFormat('en-US');
 </script>
 

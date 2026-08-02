@@ -8,7 +8,7 @@ export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
   return {
     restaurantId: rest.id,
-    ...(await editorPageData(rest.id, event.params.campaignId, event.url.origin))
+    ...(await editorPageData(rest, event.params.campaignId, event.url.origin))
   };
 };
 
