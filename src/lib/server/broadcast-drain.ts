@@ -5,7 +5,8 @@ import {
   campaignsNeedingDrain,
   countRecipients,
   ensureRun,
-  promoteScheduled
+  promoteScheduled,
+  retireCancelledRuns
 } from './broadcasts';
 import { db } from './db';
 import { fanOutRun } from './fan-out';
@@ -28,16 +29,19 @@ import { offerExpiry } from './offers';
  *
  * Bounded by Cloudflare's ~1000 subrequests per invocation, not by time: at 4
  * calls per recipient plus one stop-check per `STOP_CHECK_EVERY`,
- * `7 + MAX_RUNS_PER_TICK x (5 + BATCH x 4 + BATCH / STOP_CHECK_EVERY)` has to
- * stay under it with room to spare — 827 as it stands. Raising this without
+ * `17 + MAX_RUNS_PER_TICK x (5 + BATCH x 4 + BATCH / STOP_CHECK_EVERY)` has to
+ * stay under it with room to spare — 837 as it stands. Raising this without
  * cutting the per-recipient call count is how a drain starts dying halfway
  * through a batch.
  *
- * The leading 7 is the endpoint's own overhead: three for the drain itself,
- * plus the job-health heartbeat and the cross-check of the hourly sequence
- * (one write each), plus the two alert mails those can independently send in
- * the same tick — a recovery mail off the heartbeat, a down mail off the
- * cross-check — which is why it's two, not one.
+ * The leading 17 is the endpoint's own overhead: four for the drain itself
+ * (stale sweep, promote, the cancelled-run retire select, and the run select),
+ * up to `MAX_RETIRES_PER_TICK` x 3 retire statements (a crashed-cancel repair
+ * plus the two retire writes), plus the job-health heartbeat and the
+ * cross-check of the hourly sequence (one write each), plus the two alert
+ * mails those can independently send in the same tick — a recovery mail off
+ * the heartbeat, a down mail off the cross-check — which is why it's two, not
+ * one.
  */
 export const BATCH = BROADCAST_PER_MINUTE;
 
@@ -108,8 +112,23 @@ export interface BroadcastTickSummary {
    * A repaired campaign drains nothing, so it has no `runs` entry to appear in.
    */
   repaired: number;
+  /**
+   * Offers retired from recently cancelled runs — deleted orphans plus expired
+   * failed sends. The cancel's own sweep is a snapshot; rows it spares keep
+   * settling afterwards, and this pass is what reconciles them. Counted for
+   * the same reason `repaired` is: a non-zero here is the evidence those late
+   * transitions actually happen.
+   */
+  retired: number;
   runs: DrainSummary[];
 }
+
+/**
+ * Cancelled runs the tick re-retires per pass. Rarely more than one run is in
+ * the window at all — cancels are owner actions against a 10-a-day send limit
+ * — so the cap only bounds the tick's subrequest cost, not its coverage.
+ */
+const MAX_RETIRES_PER_TICK = 3;
 
 /**
  * Settles claims left behind by an invocation that died between claiming and
@@ -324,12 +343,17 @@ export async function runDueBroadcasts(
   origin: string,
   now = new Date()
 ): Promise<BroadcastTickSummary> {
-  const summary: BroadcastTickSummary = { promoted: 0, swept: 0, repaired: 0, runs: [] };
+  const summary: BroadcastTickSummary = { promoted: 0, swept: 0, repaired: 0, retired: 0, runs: [] };
   const deadline = Date.now() + DRAIN_DEADLINE_MS;
 
   try {
     summary.swept = await sweepStale(now);
     summary.promoted = await promoteScheduled(now);
+
+    // After the stale sweep on purpose: a pending claim abandoned on a
+    // cancelled run has just been settled `failed` above, so this same tick
+    // can already retire its offer instead of waiting for the next one.
+    summary.retired = await retireCancelledRuns(now, MAX_RETIRES_PER_TICK);
 
     const work = await campaignsNeedingDrain(MAX_RUNS_PER_TICK);
     for (const item of work) {

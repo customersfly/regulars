@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -639,6 +639,33 @@ export async function startBroadcast(args: {
 /**
  * Stops a broadcast. Recipients already mailed stay mailed — this only prevents
  * further sends, which is the most anyone can offer once mail is moving.
+ *
+ * It also retires the stopped run's undelivered offers, because a cancelled
+ * run has no next tick to recover them and a cancelled campaign is not
+ * retryable — a code that has not reached its guest by now never will, and a
+ * live offer excludes its holder from every future offer drop until it
+ * expires. Two remedies, decided by the ledger:
+ *
+ * - **No message row at all** (a crash between mint and claim, a 429 refund
+ *   the run never retried — the state `exemptRunId` would have let the next
+ *   tick adopt): the offer is **deleted**. Never communicated, so it is not
+ *   history. This is also why the guard is load-bearing — `message.offer_id`
+ *   cascades, so deleting a cited offer would take its ledger row with it.
+ * - **Cited only by `failed` rows that never reached the inbox** (the address
+ *   bounced, and the cancel closed the retry door for good): the offer is
+ *   **expired**, not deleted. The failed row is the record and must keep
+ *   citing a real offer; expiry frees the guest just the same. "Never
+ *   reached" is checked, not assumed: the Resend webhook flips a delivered
+ *   send to `failed` on a complaint, so delivery, a click, or a complaint on
+ *   the row all mean the guest has the code and the offer stays.
+ *
+ * Anything else — a `sent` row, or a `pending` send possibly landing this
+ * second — leaves the offer untouched. And because those spared rows can keep
+ * moving after this snapshot — a `pending` settling `failed`, a `sent` row
+ * flipped by a late bounce webhook — the drain re-runs the same retirement on
+ * recently cancelled runs (`retireUndeliveredOffers` is idempotent, and the
+ * tick is the reconciler). See decisions.md, "Cancelling a run retires its
+ * undelivered offers".
  */
 export async function cancelBroadcast(restaurantId: string, campaignId: string): Promise<boolean> {
   const updated = await db
@@ -659,7 +686,165 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
     .update(campaignRun)
     .set({ status: 'cancelled', finishedAt: new Date() })
     .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')));
+
+  // Every run this campaign has, selected fresh — deliberately NOT the rows
+  // the update above won. A concurrent drain can close the run `done` between
+  // the campaign flip and that update: its own flip to `sent` then loses to
+  // our `cancelled`, so the campaign IS cancelled, but the update here matched
+  // nothing — and keying the sweep on its returning() would skip exactly the
+  // failed recipients this exists to free. The campaign's status is the
+  // policy; which statement won the run is an implementation detail. A
+  // broadcast is one-shot, so this is one run in practice.
+  const runs = await db
+    .select({ id: campaignRun.id })
+    .from(campaignRun)
+    .where(eq(campaignRun.campaignId, campaignId));
+  for (const run of runs) await retireUndeliveredOffers(run.id);
   return true;
+}
+
+/**
+ * Retires a cancelled run's undelivered offers: deletes the uncited, expires
+ * the cited-but-never-received. The rules and their reasons are on
+ * `cancelBroadcast`, which owns the policy; this is the mechanism, separated
+ * so the drain can run it again.
+ *
+ * Idempotent on purpose. The cancel's own call is a snapshot, and the rows it
+ * spares keep moving: a `pending` send it left alone settles `failed` seconds
+ * or minutes later (its own drain, or the stale-claim sweep), a 429 refund
+ * deletes a claim after the snapshot ran, and a bounce webhook can flip a
+ * `sent` row hours after the mail went out. Each of those recreates exactly
+ * the stranded state this exists to clear, so the drain re-runs it on runs
+ * cancelled within `RETIRE_CANCELLED_HOURS`.
+ */
+export async function retireUndeliveredOffers(
+  runId: string
+): Promise<{ deleted: number; expired: number }> {
+  const deleted = await db
+    .delete(offer)
+    .where(
+      and(
+        eq(offer.runId, runId),
+        isNull(offer.redeemedAt),
+        notExists(db.select({ one: sql`1` }).from(message).where(eq(message.offerId, offer.id)))
+      )
+    )
+    .returning({ id: offer.id });
+
+  // After the delete, every unredeemed offer left on the run is cited, so
+  // the anti-join reads: no citing row is anything but `failed`, and none
+  // shows evidence the mail reached the inbox. `failed` alone is not that
+  // evidence — the Resend webhook flips a delivered-then-complained send to
+  // `failed` while keeping `deliveredAt`, because the mailbox's verdict is
+  // the later, truer fact — and expiring a code that is sitting in the
+  // guest's inbox would break a promise they can see. Delivery, a click on
+  // the offer link, or a complaint (which presupposes receipt, should the
+  // delivered event have been lost) all protect the offer; a bounce leaves
+  // `deliveredAt` null and frees the guest, which is the point. The `gt`
+  // guard keeps this from re-dating an offer that had already expired on
+  // its own — when it lapsed is a fact worth not rewriting, and it is also
+  // what makes the re-run cheap: an offer expired by an earlier pass no
+  // longer matches.
+  const now = new Date();
+  const expired = await db
+    .update(offer)
+    .set({ expiresAt: now })
+    .where(
+      and(
+        eq(offer.runId, runId),
+        isNull(offer.redeemedAt),
+        gt(offer.expiresAt, now),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(message)
+            .where(
+              and(
+                eq(message.offerId, offer.id),
+                or(
+                  ne(message.status, 'failed'),
+                  isNotNull(message.deliveredAt),
+                  isNotNull(message.clickedAt),
+                  like(message.error, 'email.complained%')
+                )
+              )
+            )
+        )
+      )
+    )
+    .returning({ id: offer.id });
+
+  return { deleted: deleted.length, expired: expired.length };
+}
+
+/**
+ * How long after a cancel the drain keeps re-retiring the run's offers.
+ *
+ * Sized against the slowest late transition: an in-flight `pending` settles
+ * within seconds, the stale-claim sweep fails an abandoned one inside
+ * `STALE_PENDING_MINUTES`, and a bounce webhook lands within minutes — with
+ * Svix retrying delivery for hours if the endpoint is down. A day covers all
+ * of them with a wide margin at the cost of a couple of no-op statements per
+ * tick, and whatever slips past the window still has the original backstop:
+ * the offer expires on its own schedule.
+ */
+export const RETIRE_CANCELLED_HOURS = 24;
+
+/**
+ * The drain's reconcile pass: re-retires the runs of recently cancelled
+ * broadcasts, and returns how many offers it retired.
+ *
+ * Keyed on the **campaign** being cancelled, never on the run's own status,
+ * because the run's status is whichever statement happened to win. Two shapes
+ * only the campaign can reveal:
+ *
+ * - a **`done` run under a cancelled campaign** — a drain won its close
+ *   between `cancelBroadcast`'s two updates, and the campaign flip to `sent`
+ *   then correctly lost to `cancelled`;
+ * - a **`running` run under a cancelled campaign** — the cancel crashed
+ *   between its two updates. No drain will ever touch it again
+ *   (`campaignsNeedingDrain` wants `sending`), so this pass completes the
+ *   crashed cancel first and then retires, mirroring the crashed-flip repair.
+ *
+ * The freshness window is on `finishedAt`, so a stuck `running` run — which
+ * has none — is selected regardless of age: it is broken until repaired, and
+ * repairing it gives it a `finishedAt` that starts its window.
+ */
+export async function retireCancelledRuns(now: Date, limit: number): Promise<number> {
+  const cutoff = new Date(now.getTime() - RETIRE_CANCELLED_HOURS * 3_600_000);
+  const runs = await db
+    .select({ id: campaignRun.id, status: campaignRun.status })
+    .from(campaignRun)
+    .innerJoin(campaign, eq(campaign.id, campaignRun.campaignId))
+    .where(
+      and(
+        eq(campaign.type, 'broadcast'),
+        eq(campaign.status, 'cancelled'),
+        or(gt(campaignRun.finishedAt, cutoff), eq(campaignRun.status, 'running'))
+      )
+    )
+    // Newest first, and DESC puts the NULL `finishedAt` of a stuck running
+    // run ahead of everything — the most broken state gets the first slot.
+    // A cancelled run starts at the top and gets its densest coverage in the
+    // minutes after the cancel, which is when the late transitions actually
+    // happen; one pushed past `limit` by a fresher cancel has already had
+    // hundreds of passes.
+    .orderBy(desc(campaignRun.finishedAt))
+    .limit(limit);
+
+  let retired = 0;
+  for (const run of runs) {
+    if (run.status === 'running') {
+      await db
+        .update(campaignRun)
+        .set({ status: 'cancelled', finishedAt: new Date() })
+        .where(and(eq(campaignRun.id, run.id), eq(campaignRun.status, 'running')));
+      console.warn(`broadcast: completed a crashed cancel for run ${run.id}`);
+    }
+    const counts = await retireUndeliveredOffers(run.id);
+    retired += counts.deleted + counts.expired;
+  }
+  return retired;
 }
 
 /**
