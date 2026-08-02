@@ -13,6 +13,7 @@
   templates={data.templates}
   recipients={data.recipients}
   previewHtml={data.previewHtml}
+  timezone={data.timezone}
   basePath="/admin/restaurants/{data.restaurantId}/campaigns"
   {form}
 />

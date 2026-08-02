@@ -3,15 +3,7 @@
 // (whose default zone is UTC) — the email and offer/redeem pages then all show
 // the same date instead of diverging by the viewer's or server's zone.
 
-// Falls back to UTC for an invalid IANA name so a bad value never throws.
-function safeZone(timeZone: string): string {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return timeZone;
-  } catch {
-    return 'UTC';
-  }
-}
+import { partsInZone, safeZone } from '$lib/wall-clock';
 
 /** "July 29, 2026", rendered in the given timezone. */
 export function formatOfferDate(date: Date, timeZone: string): string {
@@ -77,32 +69,6 @@ export function formatAge(seconds: number): string {
   return seconds < 45 ? 'just now' : `${formatDuration(seconds)} ago`;
 }
 
-// Wall-clock parts of an instant as seen in a timezone.
-function partsInZone(date: Date, timeZone: string) {
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  });
-  const p: Record<string, number> = {};
-  for (const part of dtf.formatToParts(date)) {
-    if (part.type !== 'literal') p[part.type] = Number(part.value);
-  }
-  return p as {
-    year: number;
-    month: number;
-    day: number;
-    hour: number;
-    minute: number;
-    second: number;
-  };
-}
-
 /**
  * What day it is, and what hour, where the restaurant is.
  *
@@ -129,8 +95,20 @@ export function todayInZone(
   };
 }
 
-// UTC instant of a wall-clock time in a timezone. One offset-correction pass:
-// exact except across a DST transition, which end-of-day never lands in.
+// Milliseconds the zone's wall clock is ahead of UTC at `instant`.
+function offsetAt(instant: number, timeZone: string): number {
+  const p = partsInZone(new Date(instant), timeZone);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - instant;
+}
+
+// UTC instant of a wall-clock time in a timezone. Two offset-correction
+// passes: the first samples the offset at the wrong instant, the second
+// re-samples at the candidate, which pins down every wall clock that exists —
+// including times within an offset's reach of a DST transition, where a single
+// pass lands on the old offset. For the times DST makes strange, the policy
+// is: a spring-forward gap time resolves to the same distance before the
+// transition (02:30 in New York's gap becomes 01:30 EST — never skipped), and
+// a fall-back time that occurs twice resolves to its first occurrence.
 function zonedTimeToUtc(
   year: number,
   month: number,
@@ -140,11 +118,9 @@ function zonedTimeToUtc(
   second: number,
   timeZone: string
 ): number {
-  const guess = Date.UTC(year, month - 1, day, hour, minute, second);
-  const p = partsInZone(new Date(guess), timeZone);
-  const asIfUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  const offset = asIfUtc - guess; // ms the zone is ahead of UTC at `guess`
-  return guess - offset;
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second);
+  const candidate = wall - offsetAt(wall, timeZone);
+  return wall - offsetAt(candidate, timeZone);
 }
 
 /**
@@ -167,4 +143,41 @@ export function offerExpiresAt(from: Date, days: number, timeZone: string): Date
     tz
   );
   return new Date(inst + 999);
+}
+
+// A calendar date that actually exists — rejects 2026-02-31 instead of letting
+// Date.UTC roll it into March.
+function realDate(year: number, month: number, day: number): boolean {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+/**
+ * A `datetime-local` value ("YYYY-MM-DDTHH:mm", optionally ":ss") read as a
+ * wall-clock time in `timeZone`, returned as the UTC instant. Null for blank,
+ * malformed, or non-calendar values — never a rolled-over date. The zone is
+ * the restaurant's, deliberately not the browser's: an admin composing from
+ * another timezone still means the restaurant's 6 PM. DST oddities follow
+ * `zonedTimeToUtc`'s policy.
+ */
+export function parseDateTimeLocalInZone(value: string, timeZone: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  if (!m) return null;
+  const [year, month, day, hour, minute, second] = m.slice(1).map((n) => Number(n ?? 0));
+  if (!realDate(year, month, day) || hour > 23 || minute > 59 || second > 59) return null;
+  return new Date(zonedTimeToUtc(year, month, day, hour, minute, second, safeZone(timeZone)));
+}
+
+/**
+ * A `date` value ("YYYY-MM-DD") as 23:59:59.999 of that day in `timeZone` —
+ * the same end-of-day instant `offerExpiresAt` produces, so a fixed broadcast
+ * end date and a counted one expire by the same rule. Null for blank,
+ * malformed, or non-calendar values.
+ */
+export function endOfDayInZone(value: string, timeZone: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  const [year, month, day] = m.slice(1).map(Number);
+  if (!realDate(year, month, day)) return null;
+  return new Date(zonedTimeToUtc(year, month, day, 23, 59, 59, safeZone(timeZone)) + 999);
 }
