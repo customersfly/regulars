@@ -98,18 +98,14 @@ describe('parseDateTimeLocalInZone', () => {
     expect(ny.getTime()).not.toBe(tokyo.getTime());
   });
 
-  it('accepts an optional seconds part', () => {
-    expect(parseDateTimeLocalInZone('2026-08-15T18:00:30', 'UTC')!.toISOString()).toBe(
-      '2026-08-15T18:00:30.000Z'
-    );
-  });
-
   it('rejects blank, malformed, non-calendar and out-of-range values', () => {
     expect(parseDateTimeLocalInZone('', NY)).toBeNull();
     expect(parseDateTimeLocalInZone('tomorrow at noon', NY)).toBeNull();
     // Never rolled into March — a typo becomes a message, not a silent date.
     expect(parseDateTimeLocalInZone('2026-02-31T10:00', NY)).toBeNull();
     expect(parseDateTimeLocalInZone('2026-08-15T25:00', NY)).toBeNull();
+    // The grammar is exactly what the input emits — no seconds.
+    expect(parseDateTimeLocalInZone('2026-08-15T18:00:30', NY)).toBeNull();
   });
 
   it('treats an unusable zone as UTC rather than throwing', () => {
@@ -118,12 +114,12 @@ describe('parseDateTimeLocalInZone', () => {
     );
   });
 
-  it('resolves a spring-forward gap time just before the jump, never skipping it', () => {
+  it('shifts a spring-forward gap time forward by the gap, never skipping it', () => {
     // 02:30 on 2026-03-08 does not exist in New York — the clock jumps
-    // 02:00 → 03:00. The policy is the same distance before the transition
-    // (01:30 EST), so a scheduled send is early by an hour, not lost.
+    // 02:00 → 03:00. The policy keeps the pre-transition offset, so the gap
+    // time lands where 03:30 EDT does: an hour later on the wall, never lost.
     expect(parseDateTimeLocalInZone('2026-03-08T02:30', NY)!.toISOString()).toBe(
-      '2026-03-08T06:30:00.000Z'
+      '2026-03-08T07:30:00.000Z'
     );
   });
 
@@ -134,14 +130,33 @@ describe('parseDateTimeLocalInZone', () => {
     );
   });
 
+  it('applies the same DST policy east of UTC, where the naive math inverts', () => {
+    // Paris jumps 02:00 → 03:00 on 2026-03-29 and falls back 03:00 → 02:00 on
+    // 2026-10-25. Sampling the offset at the wall time (instead of around it)
+    // resolves these in the opposite direction east of UTC — the regression
+    // this test exists for.
+    expect(parseDateTimeLocalInZone('2026-03-29T02:30', 'Europe/Paris')!.toISOString()).toBe(
+      '2026-03-29T01:30:00.000Z' // 03:30 CEST — forward by the gap
+    );
+    expect(parseDateTimeLocalInZone('2026-10-25T02:30', 'Europe/Paris')!.toISOString()).toBe(
+      '2026-10-25T00:30:00.000Z' // first occurrence, still CEST
+    );
+  });
+
   it('is exact for real times either side of a DST transition', () => {
-    // A single offset-correction pass gets these wrong by an hour, which is
-    // why zonedTimeToUtc runs two.
+    // Sampling the offset at a single instant gets these wrong by an hour,
+    // which is why zonedTimeToUtc brackets the transition instead.
     expect(parseDateTimeLocalInZone('2026-03-08T03:00', NY)!.toISOString()).toBe(
       '2026-03-08T07:00:00.000Z'
     );
     expect(parseDateTimeLocalInZone('2026-03-08T01:59', NY)!.toISOString()).toBe(
       '2026-03-08T06:59:00.000Z'
+    );
+    expect(parseDateTimeLocalInZone('2026-03-29T03:30', 'Europe/Paris')!.toISOString()).toBe(
+      '2026-03-29T01:30:00.000Z'
+    );
+    expect(parseDateTimeLocalInZone('2026-03-29T01:59', 'Europe/Paris')!.toISOString()).toBe(
+      '2026-03-29T00:59:00.000Z'
     );
   });
 

@@ -37,6 +37,23 @@ function str(formData: FormData, key: string): string {
 }
 
 /**
+ * The schedule field on its own — the start action posts it without the rest
+ * of the form. Same parse, same zone rule, same message as `save`, so the two
+ * buttons can never drift on what counts as a valid send time. Blank is not
+ * an error: it means "send now".
+ */
+export function parseScheduledFor(
+  value: string,
+  timeZone: string
+): { scheduledFor: Date | null; message: string | null } {
+  const scheduledFor = parseDateTimeLocalInZone(value, timeZone);
+  return {
+    scheduledFor,
+    message: value && !scheduledFor ? 'Please enter a valid send time.' : null
+  };
+}
+
+/**
  * Both pickers are wall clocks in the restaurant's zone — `timeZone` is what
  * anchors them, never the server's zone (UTC on workerd) or the browser's.
  * The end date becomes end-of-day there, the same instant a counted expiry
@@ -57,7 +74,8 @@ export function parseBroadcastForm(
     offerEndsAt: str(formData, 'offerEndsAt')
   };
 
-  const scheduledFor = parseDateTimeLocalInZone(values.scheduledFor, timeZone);
+  const schedule = parseScheduledFor(values.scheduledFor, timeZone);
+  const scheduledFor = schedule.scheduledFor;
   const offerEndsAt = endOfDayInZone(values.offerEndsAt, timeZone);
 
   let message: string | null = null;
@@ -68,8 +86,8 @@ export function parseBroadcastForm(
   } else if (!values.body) message = 'Please write the message.';
   else if (values.body.length > MAX_BODY) {
     message = `The message must be ${MAX_BODY} characters or fewer.`;
-  } else if (values.scheduledFor && !scheduledFor) {
-    message = 'Please enter a valid send time.';
+  } else if (schedule.message) {
+    message = schedule.message;
   } else if (scheduledFor && scheduledFor <= now) {
     message = 'Please choose a send time in the future.';
   } else if (values.offerEndsAt && !offerEndsAt) {

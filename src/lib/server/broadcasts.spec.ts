@@ -304,6 +304,51 @@ describe('startBroadcast', () => {
     expect((await statusOf(broadcast.id)).status).toBe('draft');
   });
 
+  it('refuses to send an offer whose fixed end date has already passed', async () => {
+    // The end date was validated when the draft was *saved*, which may be
+    // weeks before someone presses Send — without this, every guest would
+    // receive a code that is expired on arrival.
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id);
+    const template = await makeTemplate(rest.id);
+    const stale = await makeBroadcast(rest.id, {
+      templateId: template.id,
+      offerEndsAt: daysFromNow(-1)
+    });
+
+    expect(await startBroadcast({ restaurantId: rest.id, campaignId: stale.id })).toEqual({
+      ok: false,
+      reason: 'offer-ended'
+    });
+    expect((await statusOf(stale.id)).status).toBe('draft');
+  });
+
+  it('refuses a schedule that lands after the offer has ended', async () => {
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id);
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      templateId: template.id,
+      offerEndsAt: daysFromNow(2)
+    });
+
+    expect(
+      await startBroadcast({
+        restaurantId: rest.id,
+        campaignId: broadcast.id,
+        scheduledFor: daysFromNow(3)
+      })
+    ).toEqual({ ok: false, reason: 'offer-ended' });
+    // The same schedule inside the offer's lifetime is fine.
+    expect(
+      await startBroadcast({
+        restaurantId: rest.id,
+        campaignId: broadcast.id,
+        scheduledFor: daysFromNow(1)
+      })
+    ).toEqual({ ok: true, scheduled: true });
+  });
+
   it('lets only one of two submissions start the same broadcast', async () => {
     // The compare-and-set. Sequential here because PGlite serialises, which is
     // the same ordering two concurrent requests would resolve into.

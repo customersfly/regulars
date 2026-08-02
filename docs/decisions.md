@@ -1918,20 +1918,35 @@ End-of-day is also what lets an owner pick *today* as the end date; under midnig
 
 ### DST policy
 
-`zonedTimeToUtc` runs **two** offset-correction passes, not one. The single pass was fine for its
-one caller (end-of-day never lands in a transition) but is wrong by an hour for any wall clock
-within an offset's reach of one — including perfectly real times like 03:00 on the spring-forward
-day, which a schedule can name. With two passes every existing time is exact, and the times DST
-makes strange resolve deterministically: a gap time (02:30 in New York's spring-forward) lands
-the same distance before the jump (01:30 EST) — early by an hour, never skipped; a fall-back
-time that occurs twice takes its **first** occurrence.
+A zone's offset cannot be read off a wall time directly — it depends on the instant — so
+`zonedTimeToUtc` samples it a day either side of the wall time and lets the zone confirm a
+candidate. The obvious shortcut, sampling at the wall time itself and correcting once or twice,
+is wrong by an hour for real times near a transition and — subtler — resolves the strange times
+in **opposite directions either side of UTC**, which is exactly how it was first written and why
+the tests pin both New York and Paris. The policy, uniform in every zone: every wall clock that
+exists is exact; a spring-forward gap time keeps the pre-transition offset, shifting it forward
+by the width of the gap (02:30 in New York's gap sends when 03:30 does — never skipped, the same
+rule Java and Temporal chose); a fall-back time that occurs twice takes its **first** occurrence.
 
-### The inverse lives in shared code, deliberately
+Two accepted edges, noted so nobody rediscovers them as bugs: a zone that falls back at midnight
+(Chile) replays 23:00–24:00, so "end of day" — the *first* 23:59:59.999 — undershoots the
+day's true end by the replayed hour, for counted and fixed expiries alike; and an instant from
+the *second* pass of a doubled hour re-renders as a wall clock the parser resolves to the first,
+so re-confirming it through the editor would move it an hour — the composer itself can never
+store such an instant, so neither is worth code.
 
-`$lib/wall-clock.ts` holds `safeZone`, `partsInZone` and `dateTimeLocalInZone` — the instant →
-input-string inverse — because the editor needs the same conversion in the browser, seeding both
-inputs and flooring the picker's `min` on the restaurant's clock. If the editor
-rendered `toISOString()` while the server parsed in-zone, every open-and-save would shift the
-schedule by the offset; the round-trip property (`parse` then `format` returns the picked
-string, DST days included) is pinned in `time.spec.ts`. The parsers themselves stay in
-`$lib/server/time.ts` — only the server ever turns a wall clock back into an instant.
+### One Intl boundary, in shared code
+
+`$lib/wall-clock.ts` holds `safeZone`, `partsInZone`, `dateTimeLocalInZone` — the instant →
+input-string inverse — and `zonedDateFormat`, which every page uses to render an instant in a
+restaurant's zone. It is deliberately the **one** layer that hands a zone to Intl: everything in
+it sanitizes an unusable stored zone to UTC and caches the formatters (zone validity never
+changes in a process, and the fan-out formats an expiry per recipient), so callers pass
+`restaurant.timezone` raw and a bad row degrades instead of crashing a render. The editor needs
+the inverse in the browser — seeding both inputs and flooring the picker's `min` on the
+restaurant's clock — because if it rendered `toISOString()` while the server parsed in-zone,
+every open-and-save would shift the schedule by the offset; the round-trip property (`parse`
+then `format` returns the picked string, DST days included) is pinned in `time.spec.ts`. The
+parsers themselves stay in `$lib/server/time.ts` — only the server ever turns a wall clock back
+into an instant, and the `start` action shares `save`'s field parser (`parseScheduledFor`) so
+the two buttons cannot drift on what counts as a valid send time.

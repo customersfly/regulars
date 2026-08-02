@@ -23,18 +23,14 @@ import { findWelcomeCampaign } from './offers';
 
 const REST = { id: '', name: 'Testaurant', timezone: 'America/New_York' };
 
-function actionsFor(resolve: () => Promise<typeof REST>) {
+// `resolve` stays a closure rather than a plain rest object because one test
+// needs it to throw, the way requireMembership does for a non-member.
+function actionsFor(resolve: () => Promise<typeof REST>, campaignId = '') {
   return broadcastActions({
     resolve,
     basePath: () => '/dashboard/testaurant/campaigns',
-    campaignId: () => ''
+    campaignId: () => campaignId
   });
-}
-
-function eventWith(description: string) {
-  const form = new FormData();
-  form.set('description', description);
-  return { request: { formData: async () => form } } as unknown as RequestEvent;
 }
 
 function eventPosting(fields: Record<string, string>) {
@@ -45,7 +41,7 @@ function eventPosting(fields: Record<string, string>) {
 
 function saveWelcome(restaurantId: string, description: string) {
   const actions = actionsFor(async () => ({ ...REST, id: restaurantId }));
-  return actions.saveWelcome(eventWith(description));
+  return actions.saveWelcome(eventPosting({ description }));
 }
 
 describe('editing the welcome offer', () => {
@@ -99,7 +95,9 @@ describe('editing the welcome offer', () => {
       throw new Error('not yours');
     });
 
-    await expect(actions.saveWelcome(eventWith('Sneaky rewrite'))).rejects.toThrow('not yours');
+    await expect(
+      actions.saveWelcome(eventPosting({ description: 'Sneaky rewrite' }))
+    ).rejects.toThrow('not yours');
     expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
   });
 });
@@ -132,14 +130,6 @@ describe('the wall clocks the composer posts', () => {
   // redemption gate compare instants, and an instant misread as UTC sends four
   // hours early in New York.
 
-  function actionsOn(rest: { id: string; name: string; timezone: string }, campaignId: string) {
-    return broadcastActions({
-      resolve: async () => rest,
-      basePath: () => '/dashboard/testaurant/campaigns',
-      campaignId: () => campaignId
-    });
-  }
-
   async function rowFor(id: string) {
     const db = await testDb();
     const [row] = await db.select().from(campaign).where(eq(campaign.id, id));
@@ -151,7 +141,7 @@ describe('the wall clocks the composer posts', () => {
     await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id);
 
-    const result = await actionsOn(rest, broadcast.id).start(
+    const result = await actionsFor(async () => rest, broadcast.id).start(
       eventPosting({ scheduledFor: '2030-08-15T18:00' })
     );
 
@@ -167,7 +157,7 @@ describe('the wall clocks the composer posts', () => {
     const template = await makeTemplate(rest.id);
     const broadcast = await makeBroadcast(rest.id);
 
-    const result = await actionsOn(rest, broadcast.id).save(
+    const result = await actionsFor(async () => rest, broadcast.id).save(
       eventPosting({
         name: 'Summer special',
         subject: 'A treat for you',

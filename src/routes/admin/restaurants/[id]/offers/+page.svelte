@@ -3,6 +3,7 @@
   import BackLink from '$lib/components/admin/back-link.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import Seo from '$lib/components/seo.svelte';
+  import { zonedDateFormat } from '$lib/wall-clock';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -28,12 +29,7 @@
   // Dates belong to the restaurant, not to whoever is looking at them, so every
   // one here is rendered in its zone — the same rule the guest-facing pages use.
   let dateFormat = $derived(
-    new Intl.DateTimeFormat('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: data.restaurant.timezone
-    })
+    zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
   const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 

@@ -3,6 +3,7 @@
   import BackLink from '$lib/components/admin/back-link.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import Seo from '$lib/components/seo.svelte';
+  import { zonedDateFormat } from '$lib/wall-clock';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -21,12 +22,11 @@
   let retried = $derived(form && 'retried' in form);
 
   let dateFormat = $derived(
-    new Intl.DateTimeFormat('en-US', {
+    zonedDateFormat(data.restaurant.timezone, {
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
-      minute: '2-digit',
-      timeZone: data.restaurant.timezone
+      minute: '2-digit'
     })
   );
 

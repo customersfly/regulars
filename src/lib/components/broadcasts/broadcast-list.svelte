@@ -4,6 +4,7 @@
   import * as Table from '$lib/components/ui/table';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import BroadcastStatus from './broadcast-status.svelte';
+  import { zonedDateFormat } from '$lib/wall-clock';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   let {
@@ -22,13 +23,7 @@
   // Pinned to the restaurant's zone so SSR and the viewer's browser agree —
   // the same rule as the dashboard's results.svelte.
   let day = $derived(
-    new Intl.DateTimeFormat('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: timezone
-    })
+    zonedDateFormat(timezone, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
   );
   const num = new Intl.NumberFormat('en-US');
 </script>
