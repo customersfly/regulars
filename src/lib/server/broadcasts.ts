@@ -100,7 +100,8 @@ export type StartFailure =
   | 'not-startable'
   | 'paused'
   | 'demo'
-  | 'past-schedule';
+  | 'past-schedule'
+  | 'offer-ended';
 
 export type StartResult = { ok: true; scheduled: boolean } | { ok: false; reason: StartFailure };
 
@@ -583,6 +584,15 @@ export async function startBroadcast(args: {
   // promoted to `sending` by the very next tick, turning "Schedule" into "Send
   // now" without saying so.
   if (scheduledFor && scheduledFor <= new Date()) return { ok: false, reason: 'past-schedule' };
+
+  // A fixed end date was validated as future when the draft was *saved*, which
+  // may be weeks ago — and nothing else compares it to the send time. Without
+  // this, a stale draft (or a schedule beyond the end date) mails every guest
+  // an offer that is expired on arrival.
+  const sendsAt = scheduledFor ?? new Date();
+  if (existing.templateId && existing.offerEndsAt && existing.offerEndsAt <= sendsAt) {
+    return { ok: false, reason: 'offer-ended' };
+  }
 
   const recipients = await countRecipients(restaurantId, {
     isOfferDrop: Boolean(existing.templateId)

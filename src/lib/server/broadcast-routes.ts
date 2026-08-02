@@ -1,7 +1,5 @@
-import { safeZone } from '$lib/wall-clock';
 import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
-import { parseBroadcastForm } from './broadcast-form';
-import { parseDateTimeLocalInZone } from './time';
+import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
 import type { BroadcastSummary } from './broadcasts';
 import {
   cancelBroadcast,
@@ -114,8 +112,9 @@ export async function listPageData(rest: { id: string; timezone: string }) {
     recipients,
     welcome: automation('welcome'),
     birthday: automation('birthday'),
-    // Sanitized here, once, so every consumer can hand it straight to Intl.
-    timezone: safeZone(rest.timezone)
+    // Raw — everything that hands a zone to Intl goes through $lib/wall-clock,
+    // which is where an unusable stored value falls back to UTC.
+    timezone: rest.timezone
   };
 }
 
@@ -169,7 +168,7 @@ export async function editorPageData(
   origin: string
 ) {
   const restaurantId = rest.id;
-  const timezone = safeZone(rest.timezone);
+  const timezone = rest.timezone;
   if (campaignId === NEW) {
     const [templates, recipients] = await Promise.all([
       libraryTemplates(restaurantId),
@@ -205,6 +204,7 @@ const START_MESSAGES: Record<StartFailure, string> = {
   'not-startable': 'This broadcast has already been sent or cancelled.',
   paused: 'This restaurant is paused, so no automated mail is going out.',
   'past-schedule': 'Please choose a send time in the future.',
+  'offer-ended': "The offer's end date will have passed by then. Pick a new end date, then send.",
   demo: 'The demo restaurant never sends broadcasts — its signups are real people from the marketing site.'
 };
 
@@ -246,12 +246,8 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const rest = await resolve(event);
       const formData = await event.request.formData();
       const when = (formData.get('scheduledFor')?.toString() ?? '').trim();
-      // A wall clock in the restaurant's zone, like everything the composer
-      // posts — see parseBroadcastForm, which validates the same field on save.
-      const scheduledFor = parseDateTimeLocalInZone(when, rest.timezone);
-      if (when && !scheduledFor) {
-        return fail(400, { message: 'Please enter a valid send time.' });
-      }
+      const { scheduledFor, message } = parseScheduledFor(when, rest.timezone);
+      if (message) return fail(400, { message });
 
       const result = await startBroadcast({
         restaurantId: rest.id,
