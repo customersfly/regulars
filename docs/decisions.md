@@ -1760,3 +1760,129 @@ The Phase 2 preference centre. Once a guest can authenticate, profile edits and 
 preferences stop being guesses about who submitted a form, and the confirmation round-trip can
 collapse into it. Phone would move at the same time — it is still never updated from an
 unverified submission, for the same reason as everything above.
+
+## 20. Cancelling a run retires its undelivered offers
+
+**Decided:** August 2026, reviewing the cancel path after the run-exemption fix.
+
+`cancelBroadcast` retires the stopped run's offers that never reached their guest, with the ledger
+deciding which those are and which remedy each gets:
+
+- unredeemed, cited by **no** message row → **deleted**;
+- unredeemed, cited only by **`failed` rows that never reached the inbox** → **expired**
+  (`expires_at = now()`);
+- anything else — a `sent` row, a `pending` send possibly landing this second, or a failed row
+  bearing evidence of delivery — untouched.
+
+Everything else about cancelling is unchanged: mailed recipients stay mailed, and the run and
+campaign flip to `cancelled` exactly as before.
+
+### Why cancel is the path that needs it
+
+An offer with no message row — minted, then the claim crashed or was refunded before the send —
+is not normally a problem anymore. §11's `exemptRunId` keeps its holder selectable by their own
+run, so the next tick adopts the orphan and mails it. **Cancel is the one way a run ends with no
+next tick.** Its orphans will never be adopted, and the exemption does nothing for them once the
+run is dead: every *future* offer drop sees them as ordinary live offers and excludes their
+holders (§11's policy) until they expire. Weeks of reachability lost to a code that never left the
+building, from a broadcast the restaurant explicitly stopped — so the cancel cleans up after
+itself.
+
+The failed-send case is the same harm through a different door, and it is **deterministic**, not a
+race. A bounced address settles `failed`, and on a live campaign that row is a retry candidate on
+the admin worklist — the offer must stay intact for it. Cancelling closes that door for good:
+`RESENDABLE_CAMPAIGN` excludes `cancelled`, so the code can never be resent, yet the guest would
+have kept holding it — blocked from every future drop by a coupon that bounced. Once the cancel
+lands, "will be retried" has collapsed into "was never delivered", and the offer is retired with
+the rest.
+
+A run that ends any other way needs no sweep: a `done` run drained its list, adopting its orphans
+on the way, failed rows stay retryable because their campaign stays `sent`, and an orphan that
+dies waiting fails its recipient with the dead offer cited in the ledger (see "A 429 refunds the
+claim" under §11 — the `OfferWindowClosed` paragraph).
+
+### The ledger is the arbiter, and the cascade makes the guard load-bearing
+
+Delivery is decided by the anti-join on `message`, per §11's rule that the ledger is the one
+answer to "did we mail Alice". A `pending` row is a send possibly in flight this second — its
+offer must outlive the cancel, at full length, or the guest could open a code that is already
+dead. A `sent` row is history and its offer is untouchable.
+
+The guard is not politeness. `message.offer_id` is `ON DELETE CASCADE`, so deleting a mailed offer
+would silently take its ledger row with it — the exact divergence §6 and §11 exist to prevent. The
+`NOT EXISTS` is what stands between this sweep and the send history.
+
+### Why two remedies rather than one
+
+**Delete** the uncited, because the code was never communicated and the row is not history — it is
+a leftover artifact of a run that did not finish. Expiring it would keep the guest reachable
+eventually but leave a phantom in every count of offers issued. `redeemed_at is null` is checked
+anyway — a redemption is a fact about the till, and facts stay — though an unmailed code being
+redeemed should be impossible.
+
+**Expire** the undelivered-failed, because deleting is not available: the cascade would take the
+`failed` row with it, and that row is the record of the attempt — the same reason a failed row
+"never stops being failed" (§12). Expiry frees the guest just the same, since the §11 exclusion
+tests `expires_at`, without rewriting what happened. The expiry update runs after the delete,
+which is what lets its guard start from a plain "no citing row with status ≠ `failed`" — by then
+every unredeemed offer left on the run is cited. The `expires_at > now()` condition keeps it from
+re-dating an offer that had already lapsed on its own; when a code died is a fact too.
+
+**`failed` is not proof the guest never got the mail**, and the guard does not treat it as one.
+The Resend webhook (§8) flips a send to `failed` on a bounce, a complaint, or a post-accept
+failure, deliberately keeping `sentAt` and `deliveredAt` — the mailbox's verdict is the later,
+truer fact. A delivered-then-complained send is therefore a `failed` row for a code **sitting in
+the guest's inbox**, and expiring it would kill a promise they can see. So the expiry also demands
+no evidence of receipt on any citing row: `deliveredAt` set, `clickedAt` set (they opened the
+offer link), or an `email.complained` error — a complaint presupposes receipt even if the
+delivered event was lost — all protect the offer. A bounce leaves `deliveredAt` null, which is
+exactly the guest the expiry exists to free.
+
+### The cancel is a snapshot, so the drain re-runs it
+
+The rows the sweep rightly spares keep moving after it runs, and three transitions recreate the
+exact state it exists to clear:
+
+- a spared `pending` claim settles `failed` — its own drain seconds later, or the stale-claim
+  sweep within `STALE_PENDING_MINUTES`;
+- a spared `sent` row is flipped to `failed` by a late bounce webhook, minutes after the mail went
+  out — or hours, if Svix had to retry;
+- a 429 refund deletes its claim after the snapshot, leaving the offer uncited again with no run
+  left to adopt it.
+
+A cancelled run never drains again, so nothing would ever look at those offers a second time.
+Rather than teach `settleMessage`, `releaseClaim`, the stale sweep and the webhook each to notice
+a cancelled run — four call sites carrying one policy — the retirement is **idempotent**
+(`retireUndeliveredOffers`) and the broadcast tick re-runs it (`retireCancelledRuns`) within
+`RETIRE_CANCELLED_HOURS` of a cancel, the same way the tick already repairs stale claims and
+crashed flips. It runs after the stale sweep on purpose, so a claim failed by the sweep is
+retired in the same invocation. The count lands in the tick summary as `retired`, for the same
+reason `repaired` is counted: a non-zero is the evidence the late transitions actually happen.
+
+### Which runs to sweep is decided by the campaign, never by who won a status update
+
+`cancelBroadcast` flips the campaign, then the `running` run — two statements, and a concurrent
+drain can win `finishIfDrained`'s close (`running` → `done`) between them. Both sides lose their
+follow-up on purpose: the drain's flip to `sent` is rejected because the campaign is already
+`cancelled`, and the cancel's run update finds nothing `running`. The statuses end up right — a
+cancelled campaign over a `done` run — but a sweep keyed on either statement's `returning()`
+would run for nobody, and the failed recipients on that run would stay stranded.
+
+So both sweeps select their runs independently of the updates: `cancelBroadcast` retires every
+run its campaign has (one, in practice — broadcasts are one-shot), and the tick's pass joins on
+**`campaign.status = 'cancelled'`** with no condition on the run's own status. That join is also
+what lets the pass complete a cancel that crashed between its two statements — a `running` run
+under a cancelled campaign, which no drain will ever select again (`campaignsNeedingDrain` wants
+`sending`). The pass flips it and then retires, mirroring the crashed-flip repair; and since a
+stuck run has no `finishedAt`, the freshness window deliberately does not apply to it — broken
+has no age. Repairing it stamps one, which starts its ordinary window.
+
+What remains open, on purpose:
+
+- An offer minted just *before* the sweep can still be deleted out from under the claim insert,
+  which then fails that one recipient's FK and is counted by the per-row handler — correct, since
+  the broadcast is cancelled, but it is log noise this sweep introduces.
+- Past `RETIRE_CANCELLED_HOURS`, whatever somehow slipped every pass keeps the backstop the
+  system always had: the offer lapses on its own schedule. The window is sized against the
+  slowest late transition with a day's margin, and an unbounded pass would mean every tick
+  forever re-scanning every cancelled run in history.

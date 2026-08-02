@@ -195,7 +195,7 @@ Four rules are load-bearing:
 - **The audience is fixed when the broadcast starts.** A guest who signs up while it is still sending is not swept into it; they get the welcome sequence, which is the right message for someone who just joined.
 - **A sent broadcast is finished.** Re-sending to non-openers is a new broadcast rather than a second run of the same one, so each send keeps its own numbers.
 - **An offer drop skips guests who already hold a live offer.** Somebody with an unredeemed, unexpired offer already has a reason to come in, so a second code is waste; once it expires unused they are reachable again. Announcements skip nobody — they issue nothing to stack.
-- **Stopping is not unsending.** Cancelling prevents further sends; anyone already emailed stays emailed. A send already in flight stops within a few seconds rather than instantly — the drain re-checks periodically rather than before every single email.
+- **Stopping is not unsending.** Cancelling prevents further sends; anyone already emailed stays emailed. A send already in flight stops within a few seconds rather than instantly — the drain re-checks periodically rather than before every single email. Guests the cancelled send never reached have their unused codes retired, so a stopped broadcast does not keep them out of future offer drops.
 
 Opt-outs and pausing apply exactly as they do to the automated sequence: an unsubscribed guest is never a recipient, and a paused restaurant sends nothing at all.
 
