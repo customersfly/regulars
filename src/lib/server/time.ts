@@ -103,6 +103,31 @@ function partsInZone(date: Date, timeZone: string) {
   };
 }
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * The calendar date an instant falls on in a timezone, as ISO `YYYY-MM-DD`.
+ *
+ * This is the rendering for columns that *mean* a date — an offer expiry is
+ * stored as the last millisecond of a local day, so printing the UTC instant
+ * would show the day after the one the owner picked.
+ */
+export function dateInZone(date: Date, timeZone: string): string {
+  const p = partsInZone(date, safeZone(timeZone));
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+}
+
+/**
+ * An instant as local wall-clock `YYYY-MM-DD HH:MM:SS` in a timezone — no
+ * zone suffix, so a spreadsheet parses it and it sorts as a string. Use it
+ * where the reader will compare against a `dateInZone` date; a UTC timestamp
+ * next to a local date reintroduces the off-by-a-day the local date fixed.
+ */
+export function dateTimeInZone(date: Date, timeZone: string): string {
+  const p = partsInZone(date, safeZone(timeZone));
+  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
+}
+
 /**
  * What day it is, and what hour, where the restaurant is.
  *
@@ -120,7 +145,6 @@ export function todayInZone(
   timeZone: string
 ): { date: string; month: number; day: number; hour: number } {
   const p = partsInZone(now, safeZone(timeZone));
-  const pad = (n: number) => String(n).padStart(2, '0');
   return {
     date: `${p.year}-${pad(p.month)}-${pad(p.day)}`,
     month: p.month,

@@ -74,7 +74,7 @@ describe('secrets never reach a payload', () => {
       await listCustomers(rest.id, FIRST_PAGE),
       await customerCsvRows(rest.id),
       await listOffers(rest.id, FIRST_PAGE, 'all'),
-      await offerCsvRows(rest.id)
+      await offerCsvRows(rest.id, 'UTC')
     ]);
 
     expect(cust.unsubscribeToken).toBeTruthy();
