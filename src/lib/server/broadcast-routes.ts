@@ -15,6 +15,7 @@ import {
   sendTestBroadcast,
   SENDS_PER_DAY,
   startBroadcast,
+  type SaveFailure,
   type StartFailure
 } from './broadcasts';
 import { db } from './db';
@@ -195,6 +196,12 @@ export async function editorPageData(
   return { broadcast: found, templates, recipients, previewHtml, timezone };
 }
 
+const SAVE_MESSAGES: Record<SaveFailure, string> = {
+  'not-editable': 'That broadcast can no longer be edited.',
+  'offer-ends-before-send':
+    'The offer would end before this broadcast is scheduled to send. Pick a later end date, or bring the send time forward.'
+};
+
 const START_MESSAGES: Record<StartFailure, string> = {
   // Interpolated rather than spelled out: the number and the copy drifted apart
   // once already.
@@ -231,14 +238,11 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
       const existing = campaignId(event);
       const saved = await saveBroadcast(rest.id, form.parsed, existing || undefined);
-      if (!saved) {
-        return fail(400, {
-          values: form.values,
-          message: 'That broadcast can no longer be edited.'
-        });
+      if (!saved.ok) {
+        return fail(400, { values: form.values, message: SAVE_MESSAGES[saved.reason] });
       }
       // A new one gets its own URL so the editor has something to save against.
-      if (!existing) redirect(303, `${basePath(event)}/${saved}`);
+      if (!existing) redirect(303, `${basePath(event)}/${saved.id}`);
       return { saved: true as const };
     },
 
