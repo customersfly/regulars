@@ -24,6 +24,20 @@ toll-free number, inside one Twilio Messaging Service, and the welcome campaign 
 its first signup, with no extra step. What that costs in shared sender identity and a shared STOP
 list is in [decisions.md §23](decisions.md).
 
+Everything else starts on email, and the owner turns it on from their **Campaigns** page (an admin
+reaches the same switches at `/admin/restaurants/<id>/campaigns`):
+
+| Switch | Turns on |
+| --- | --- |
+| Welcome text | already on for every restaurant |
+| Reminder & review texts | the two scheduled stages, four days and one day after |
+| Birthday text | the birthday offer, at 9am local |
+| the composer's channel picker | one broadcast at a time |
+
+Worth saying to a new client at handover: texts reach only the guests who ticked the box, they cost
+money per message, and a guest who replies STOP stops hearing from every restaurant on the shared
+number — not only theirs.
+
 Once per environment, on the **app** Worker (not the cron one):
 
 ```

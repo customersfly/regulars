@@ -45,21 +45,34 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // own the same way; this one had nothing until the birthday automation
   // roughly doubled the bill.
   //
+  // Both terms below assume the worst case a restaurant can put us in: every
+  // automation on both channels. A text costs its stage roughly double — the
+  // claim, send and settle again, plus two rate-limit upserts for the spend
+  // caps — and both stages run both legs for the same guest.
+  //
   // **Subrequests**, against Cloudflare's ~1000 per invocation:
   //   sequence     2 due queries + 30 recipients x 4 (claim, re-check, send,
-  //                settle)                                            ~122
-  //   demo purge                                                         2
-  //   birthdays    1 list + BIRTHDAY_BATCH x 4 + ~8 per restaurant it
-  //                actually works, ~1 per restaurant already done      ~250
-  //   reviews      reviews.ts BATCH(25) x (1 Places call + writes)      ~75
-  //   heartbeat    2, plus up to 2 alert mails they can each send         4
-  //                                                                   ≈ 460
+  //                settle), doubled to ~10 when the stage also texts    ~302
+  //   demo purge                                                          2
+  //   birthdays    1 list + BIRTHDAY_BATCH(60) budget units x ~4.5, where a
+  //                recipient on both channels costs two units + ~8 per
+  //                restaurant it actually works, ~1 per one already done ~280
+  //   reviews      reviews.ts BATCH(25) x (1 Places call + writes)        ~75
+  //   heartbeat    2, plus up to 2 alert mails they can each send           4
+  //                                                                     ≈ 660
   //
   // **Wall clock**, against the ~100s edge timeout on the cron Worker's fetch:
-  //   sequence     30 x GAP_MS(500)                                      15s
+  //   sequence     60 sends x GAP_MS(500) when both stages text          30s
   //   birthdays    BIRTHDAY_DEADLINE_MS, its own stop                    30s
   //   reviews      ~25 sequential API calls, unpaced and undeadlined   5-10s
-  //                                                                  ≈ 50-55s
+  //                                                                  ≈ 65-70s
+  //
+  // The birthday term holds at a fixed ceiling because its budget is charged in
+  // *cost* rather than recipients — a texting restaurant spends two units a
+  // guest — so turning texts on shortens its batch instead of doubling its
+  // bill. The sequence has no such lever: its `BATCH` is per kind, so both
+  // stages texting really is double, which is where the ≈200 of new headroom
+  // went. Adding a fifth job means moving one out rather than redoing the sums.
   //
   // So about half of each, and the recipient terms are the capped ones. Raising
   // any of the three batch sizes, or adding a fifth job, means redoing this —

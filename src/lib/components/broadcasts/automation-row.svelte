@@ -22,6 +22,12 @@
      */
     toggleAction?: string;
     active?: boolean;
+    /**
+     * The text switches for this automation — one per message it can send.
+     * Separate from `toggleAction`, which turns the automation off entirely:
+     * these only decide whether it also texts the guests who consented.
+     */
+    textToggles?: { action: string; label: string; on: boolean }[];
   }
 
   let {
@@ -32,7 +38,8 @@
     placeholder,
     saveAction,
     toggleAction,
-    active = true
+    active = true,
+    textToggles = []
   }: Props = $props();
 
   // `reset: false`, unlike the offer library's add form: this edits something
@@ -67,6 +74,21 @@
       <span class="text-foreground">Nothing is sent until you turn it on.</span>
     {/if}
   </p>
+
+  {#if textToggles.length > 0}
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      {#each textToggles as toggle (toggle.action)}
+        <form method="post" action={toggle.action} use:enhance={keep}>
+          <Button type="submit" variant={toggle.on ? 'secondary' : 'outline'} size="sm">
+            {toggle.label}: {toggle.on ? 'on' : 'off'}
+          </Button>
+        </form>
+      {/each}
+    </div>
+    <p class="mt-1 text-xs text-muted-foreground">
+      Texts reach only the guests who ticked the box for them, and cost money to send.
+    </p>
+  {/if}
 
   <form method="post" action={saveAction} use:enhance={keep} class="mt-3">
     <Field.FieldGroup>

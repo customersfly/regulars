@@ -112,6 +112,12 @@ it. The engine owns the run lifecycle — resume, claim, pace, rate-limit refund
 only once the ledger says it is drained — and callers supply four things: who is still due, what
 offer to issue, what email to build, and whether the run may still send.
 
+The engine fans out on **both channels**: a caller supplies a builder per channel (`email`, `sms`)
+and the presence of a builder is that channel being on, derived from the campaign's `channels`.
+Everything the run lifecycle owns is unchanged and now spans two channels — see `docs/decisions.md`
+§18 for the three rules SMS needed that email did not (budget charged before the claim, 21610 and
+unusable numbers settled `skipped`).
+
 `broadcast-drain.ts` and `birthdays.ts` are the two callers. **Do not write a third fan-out by
 hand.** The birthday job was written that way first and reproduced five bugs the drain had already
 solved, every one of them in the run lifecycle; `docs/decisions.md` §18 lists them. Run *selection*

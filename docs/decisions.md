@@ -2094,6 +2094,14 @@ is all we ever learn, so a row can read `sent` for a message a carrier dropped �
 every restaurant rather than one, and it is paid knowingly. That is the follow-up, not an
 oversight.
 
+**The reminder and the review request get their own column.** They are stages of the *welcome*
+campaign — `kind` is the stage, not the campaign (§6) — so `campaign.channels` cannot express them
+separately, and flipping welcome texts on would otherwise start texting reminders four days later
+as a side effect nobody asked for. `campaign.sequence_channels` is that second knob, meaningful on
+the welcome row alone, defaulted to `'email'`. The alternative was letting the reminders follow the
+welcome text, which is one column fewer and a different product: the welcome text is asked for at
+the moment a guest hands over their number, and a reminder is not.
+
 **Consequence:** turning a campaign's texts on or off is a column write, and there is one place
 to look. `sendsSms`/`sendsEmail` in `src/lib/server/sending.ts` read it, because 'both' means two
 values and the reader that tests only one sends nothing to half its list without failing. The
@@ -2105,3 +2113,38 @@ removal-on-purpose.
 shared STOP list becomes a support problem, or volume that makes per-restaurant sender
 registration worth its cost. Either sends us to per-restaurant senders, and both make §1's
 webhook work worth doing first.
+
+---
+
+## 24. A review-request text links through our own redirect, not to Google
+
+**Decision:** The review-request **text** carries `{origin}/review/{offer token}`, a route that
+302s to the restaurant's `googleReviewUrl`. The review-request **email** still links straight to
+Google.
+
+**What forces it:** every other variable part of an SMS can be given up when the budget runs out —
+an offer description is trimmed, a greeting drops the guest's name — but a URL cannot. A truncated
+link is a dead link, so it is all-or-nothing, and a Google review URL is neither short nor
+predictable: `https://g.page/r/<opaque>/review` is the tidy form, and the ones restaurants actually
+paste in run past ninety characters with query strings attached. One of those, plus the restaurant's
+name and the STOP notice, does not fit in 160 characters — so without this the message would either
+be billed as two segments or have no room for the ask itself, and which of those happened would
+depend on what a particular restaurant had pasted into a field months earlier.
+
+The redirect makes the length a constant: 32-character token, fixed prefix, ~70 characters on any
+deployment. That is a length a template can be assembled against, which is what the whole
+one-segment discipline requires.
+
+**Why the offer token rather than a new one:** it already exists, is already unguessable, and is
+already the guest's. A second kind of token would be a second thing to mint, expire and revoke, for
+a destination that is a public web page — there is nothing here to protect in the way `/unsubscribe`
+has a real credential to protect. The route only resolves and never writes.
+
+**What it costs:** a click that used to reach Google directly now depends on our Worker being up,
+and the redirect is a place a guest could land months later when the restaurant has changed its
+review URL — which is why it is a 302 rather than a 301, so nothing is cached past an edit. A
+cleared `googleReviewUrl` 404s, which is honest: there is nowhere to send that person.
+
+**What would change the answer:** per-restaurant sender registration (§23) does not affect this,
+but a link shortener that we already run for other reasons would — this route is a shortener with
+exactly one entry in it.

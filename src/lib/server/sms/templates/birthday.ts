@@ -1,0 +1,39 @@
+import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import type { SmsMessage } from '../twilio';
+
+const BRAND_MAX = 24;
+const MIN_DESCRIPTION = 12;
+
+export interface BirthdaySmsData {
+  restaurantName: string;
+  firstName: string;
+  offerDescription: string;
+  code: string;
+  offerUrl: string;
+}
+
+/**
+ * The birthday text.
+ *
+ * The one automated message that uses the guest's first name, and the only one
+ * where it earns its septets: "Happy birthday, Nadia" is the message, where a
+ * name on a reminder would just be padding. It is still the first thing to go
+ * when a long restaurant name and a long URL leave no room — a birthday wish
+ * without a name beats a second segment.
+ */
+export function birthdaySms(data: BirthdaySmsData): SmsMessage {
+  const lead = `${clamp(gsm7(data.restaurantName), BRAND_MAX)}:`;
+  const tail = `Code: ${gsm7(data.code)} ${gsm7(data.offerUrl)} ${STOP_NOTICE}`;
+
+  const named = `Happy birthday, ${clamp(gsm7(data.firstName), 16)}!`;
+  const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday!';
+
+  const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;
+  const description = room >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room) : '';
+
+  const body = [lead, greeting, description, tail].filter(Boolean).join(' ');
+  if (segments(body) > 1) {
+    console.warn(`sms: birthday is ${segments(body)} segments (${septets(body)} septets)`);
+  }
+  return { body };
+}

@@ -1,11 +1,17 @@
-import { and, asc, eq, gt, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm';
 import { db } from './db';
-import { customer, message, offer, restaurant } from './db/schema';
+import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
+import { cacheSmsOptOut } from './fan-out';
 import { claimMessage, settleMessage } from './offers';
-import { canEmail, canRequestReview, offerBlocksSend } from './sending';
+import { canEmail, canRequestReview, canSms, offerBlocksSend, sendsSms } from './sending';
+import { consumeSendSmsBudget } from './sms/limits';
+import { toE164 } from './sms/phone';
+import { reminderSms } from './sms/templates/reminder';
+import { reviewRequestSms } from './sms/templates/review-request';
+import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from './sms/twilio';
 
 /**
  * The scheduled half of the message sequence (functional spec §4): a reminder
@@ -35,16 +41,40 @@ export interface RunSummary {
   claimed: number;
   sent: number;
   failed: number;
+  /** Texts, counted apart from emails — one costs money and the other doesn't. */
+  sentSms: number;
+  failedSms: number;
   /** Claimed, then found ineligible before the send — see `stillEligible`. */
   skipped: number;
   /** Rows abandoned because something threw. The rest of the run continues. */
   errors: number;
 }
 
-const empty = (): RunSummary => ({ due: 0, claimed: 0, sent: 0, failed: 0, skipped: 0, errors: 0 });
+const empty = (): RunSummary => ({
+  due: 0,
+  claimed: 0,
+  sent: 0,
+  failed: 0,
+  sentSms: 0,
+  failedSms: 0,
+  skipped: 0,
+  errors: 0
+});
+
+/** No row for this stage on this channel yet, in any state. */
+function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') {
+  return notExists(
+    db
+      .select({ one: sql`1` })
+      .from(message)
+      .where(
+        and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, channel))
+      )
+  );
+}
 
 /**
- * Offers that already have a row for this stage, in any state.
+ * Offers still owed this stage on some channel the campaign sends it on.
  *
  * Without this the batch is picked purely by age, so once more than `BATCH`
  * offers are eligible at once the same already-sent rows win the limit on
@@ -53,20 +83,24 @@ const empty = (): RunSummary => ({ due: 0, claimed: 0, sent: 0, failed: 0, skipp
  * the window unmailed. The claim still decides who may send; this only stops
  * the batch being spent on rows that have already had their turn.
  *
+ * "Owed on **some** channel", not "on all of them": once a stage can text as
+ * well as mail, an offer whose email went out and whose text did not is still
+ * owed the text, and a rule keyed on the email row alone would never select it
+ * again. Guest eligibility is folded in for the same reason — a guest who never
+ * consented to texts is not owed one, and treating them as owed would hold a
+ * stage open forever.
+ *
  * Uses `message_offer_kind_idx` on (offerId, kind).
  */
-function alreadyHandled(kind: 'reminder' | 'review-request') {
-  return notExists(
-    db
-      .select({ one: sql`1` })
-      .from(message)
-      .where(
-        and(
-          eq(message.offerId, offer.id),
-          eq(message.kind, kind),
-          eq(message.channel, 'email')
-        )
-      )
+function stillOwed(kind: 'reminder' | 'review-request') {
+  return or(
+    and(isNull(customer.emailOptedOutAt), noRowOn(kind, 'email')),
+    and(
+      inArray(campaign.sequenceChannels, ['sms', 'both']),
+      isNotNull(customer.smsConsentAt),
+      isNull(customer.smsOptedOutAt),
+      noRowOn(kind, 'sms')
+    )
   );
 }
 
@@ -104,10 +138,14 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function dueReminders(now: Date) {
   const { reminderFrom, reminderTo } = windows(now);
   return db
-    .select({ offer, customer, restaurant })
+    .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
     .from(offer)
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    // The stages hang off the campaign that issued the offer — the welcome one
+    // — because `kind` is the stage, not the campaign (decisions.md §6). This
+    // join is the only way to ask whether they text.
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
     .where(
       and(
         isNull(offer.redeemedAt),
@@ -116,8 +154,7 @@ async function dueReminders(now: Date) {
         lte(offer.issuedAt, reminderTo),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
-        isNull(customer.emailOptedOutAt),
-        alreadyHandled('reminder')
+        stillOwed('reminder')
       )
     )
     .orderBy(asc(offer.issuedAt))
@@ -128,10 +165,11 @@ async function dueReminders(now: Date) {
 async function dueReviewRequests(now: Date) {
   const { reviewFrom, reviewTo } = windows(now);
   return db
-    .select({ offer, customer, restaurant })
+    .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
     .from(offer)
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
     .where(
       and(
         isNotNull(offer.redeemedAt),
@@ -140,8 +178,7 @@ async function dueReviewRequests(now: Date) {
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         isNotNull(restaurant.googleReviewUrl),
-        isNull(customer.emailOptedOutAt),
-        alreadyHandled('review-request')
+        stillOwed('review-request')
       )
     )
     .orderBy(asc(offer.redeemedAt))
@@ -220,6 +257,76 @@ async function deliver(
 }
 
 /**
+ * The same stage by text. Its own function rather than a channel parameter on
+ * `deliver`, because three of the steps genuinely differ: the budget is charged
+ * *before* the claim so a refusal leaves nothing to unwind, the number has to
+ * be parsed to E.164 first, and Twilio's 21610 is an opt-out to cache rather
+ * than a delivery failure to record (decisions.md §23).
+ *
+ * Returns whether the provider was called, which is what the caller paces on.
+ */
+async function deliverSms(
+  row: Row,
+  kind: 'reminder' | 'review-request',
+  build: (row: Row, to: string) => SmsMessage,
+  summary: RunSummary,
+  now: Date
+): Promise<boolean> {
+  if (!canSms(row.restaurant, row.customer)) return false;
+  const to = toE164(row.customer.phone);
+  if (!to) return false;
+  // Before the budget, so an environment with no Twilio secrets — every
+  // preview — cannot spend a restaurant's daily texts proving it cannot text.
+  if (!isSmsConfigured()) return false;
+  // And before the claim, so a refusal writes no row: the guest is simply still
+  // owed their text and the next hourly pass picks them up.
+  if (!(await consumeSendSmsBudget(row.restaurant.id))) return false;
+
+  const id = await claimMessage({
+    channel: 'sms',
+    kind,
+    // E.164 as dialled, so the ledger matches Twilio's own console.
+    recipient: to,
+    restaurantId: row.restaurant.id,
+    customerId: row.customer.id,
+    campaignId: row.offer.campaignId,
+    offerId: row.offer.id
+  });
+  if (!id) return false;
+  summary.claimed++;
+
+  if (!(await stillEligible(row.offer.id, kind, now))) {
+    await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
+    summary.skipped++;
+    return false;
+  }
+
+  const texted = await sendSms(to, build(row, to));
+  if (texted.ok) {
+    await settleMessage(id, { status: 'sent', providerId: texted.sid });
+    summary.sentSms++;
+  } else if (texted.code === SMS_ERROR_OPTED_OUT) {
+    // Not a failure: Twilio reporting a STOP we did not know about. Cached so
+    // later stages skip the call, and settled `skipped` so it never reaches the
+    // admin retry worklist — a one-click re-send to somebody who opted out is a
+    // compliance bug rather than a convenience.
+    await cacheSmsOptOut(row.customer.id);
+    await settleMessage(id, {
+      status: 'skipped',
+      error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
+    });
+    summary.skipped++;
+  } else {
+    await settleMessage(id, {
+      status: 'failed',
+      error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(0, 200)
+    });
+    summary.failedSms++;
+  }
+  return true;
+}
+
+/**
  * Runs one row's delivery, keeping a failure to that row.
  *
  * `claimMessage` throws on purpose — a claim it could not write is a send that
@@ -255,55 +362,100 @@ export async function runSequence(
     // The SQL already filtered on the guest's consent and the restaurant's
     // pause, but the row was read a moment ago and either can change in that
     // moment. The offer's own state is re-read inside `deliver`.
-    if (!canEmail(row.restaurant, row.customer)) continue;
-    const attempted = await attempt(reminders, () =>
-      deliver(
-        row,
-        'reminder',
-        (r) =>
-          reminderEmail({
-            restaurantName: r.restaurant.name,
-            firstName: r.customer.firstName,
-            offerDescription: r.offer.description,
-            code: r.offer.code,
-            offerUrl: `${origin}/offer/${r.offer.token}`,
-            expiresAt: r.offer.expiresAt,
-            timeZone: r.restaurant.timezone,
-            unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-            contactEmail: r.restaurant.contactEmail ?? undefined,
-            postalAddress: r.restaurant.address ?? undefined
-          }),
-        reminders,
-        now
-      )
-    );
-    if (attempted) await sleep(GAP_MS);
+    if (canEmail(row.restaurant, row.customer)) {
+      const attempted = await attempt(reminders, () =>
+        deliver(
+          row,
+          'reminder',
+          (r) =>
+            reminderEmail({
+              restaurantName: r.restaurant.name,
+              firstName: r.customer.firstName,
+              offerDescription: r.offer.description,
+              code: r.offer.code,
+              offerUrl: `${origin}/offer/${r.offer.token}`,
+              expiresAt: r.offer.expiresAt,
+              timeZone: r.restaurant.timezone,
+              unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
+              contactEmail: r.restaurant.contactEmail ?? undefined,
+              postalAddress: r.restaurant.address ?? undefined
+            }),
+          reminders,
+          now
+        )
+      );
+      if (attempted) await sleep(GAP_MS);
+    }
+
+    // Both legs, in that order, for the same guest: the two channels are
+    // separate claims over one offer, so a text still goes out to a guest whose
+    // email bounced, and to one who unsubscribed from email but consented to
+    // texts (the channels opt out independently — decisions.md §2).
+    if (sendsSms(row.sequenceChannels)) {
+      const attempted = await attempt(reminders, () =>
+        deliverSms(
+          row,
+          'reminder',
+          (r) =>
+            reminderSms({
+              restaurantName: r.restaurant.name,
+              offerDescription: r.offer.description,
+              code: r.offer.code,
+              offerUrl: `${origin}/offer/${r.offer.token}`
+            }),
+          reminders,
+          now
+        )
+      );
+      if (attempted) await sleep(GAP_MS);
+    }
   }
 
   const reviewRows = await dueReviewRequests(now);
   reviewRequests.due = reviewRows.length;
   for (const row of reviewRows) {
-    if (!canEmail(row.restaurant, row.customer)) continue;
     if (!canRequestReview(row.restaurant)) continue;
-    const attempted = await attempt(reviewRequests, () =>
-      deliver(
-        row,
-        'review-request',
-        (r) =>
-          reviewRequestEmail({
-            restaurantName: r.restaurant.name,
-            firstName: r.customer.firstName,
-            // canRequestReview already proved this is set.
-            reviewUrl: r.restaurant.googleReviewUrl!,
-            unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-            contactEmail: r.restaurant.contactEmail ?? undefined,
-            postalAddress: r.restaurant.address ?? undefined
-          }),
-        reviewRequests,
-        now
-      )
-    );
-    if (attempted) await sleep(GAP_MS);
+    if (canEmail(row.restaurant, row.customer)) {
+      const attempted = await attempt(reviewRequests, () =>
+        deliver(
+          row,
+          'review-request',
+          (r) =>
+            reviewRequestEmail({
+              restaurantName: r.restaurant.name,
+              firstName: r.customer.firstName,
+              // canRequestReview already proved this is set.
+              reviewUrl: r.restaurant.googleReviewUrl!,
+              unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
+              contactEmail: r.restaurant.contactEmail ?? undefined,
+              postalAddress: r.restaurant.address ?? undefined
+            }),
+          reviewRequests,
+          now
+        )
+      );
+      if (attempted) await sleep(GAP_MS);
+    }
+
+    if (sendsSms(row.sequenceChannels)) {
+      const attempted = await attempt(reviewRequests, () =>
+        deliverSms(
+          row,
+          'review-request',
+          (r) =>
+            reviewRequestSms({
+              restaurantName: r.restaurant.name,
+              // The short redirect, never the restaurant's raw Google URL: that
+              // one is arbitrary, often over ninety characters, and cannot be
+              // trimmed without breaking it. See /review/[token].
+              reviewUrl: `${origin}/review/${r.offer.token}`
+            }),
+          reviewRequests,
+          now
+        )
+      );
+      if (attempted) await sleep(GAP_MS);
+    }
   }
 
   return { reminders, reviewRequests };
