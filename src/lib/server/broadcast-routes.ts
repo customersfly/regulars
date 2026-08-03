@@ -27,6 +27,7 @@ import {
   ensureWelcomeCampaign,
   type AutomationType
 } from './offers';
+import { sendsSms } from './sending';
 import { EMAIL_RE } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -61,11 +62,51 @@ type Resolve = (
  */
 async function automationCampaigns(restaurantId: string) {
   return db
-    .select({ type: campaign.type, status: campaign.status, templateId: campaign.templateId })
+    .select({
+      type: campaign.type,
+      status: campaign.status,
+      templateId: campaign.templateId,
+      channels: campaign.channels,
+      sequenceChannels: campaign.sequenceChannels
+    })
     .from(campaign)
     .where(
       and(eq(campaign.restaurantId, restaurantId), inArray(campaign.type, [...AUTOMATION_TYPES]))
     );
+}
+
+/**
+ * Flips one automation's texts on or off, by moving the named column between
+ * 'email' and 'both'.
+ *
+ * Two columns rather than one because the questions differ: `channels` governs
+ * the campaign's own message — the welcome offer, the birthday offer — and
+ * `sequenceChannels` governs the reminder and review-request stages, which hang
+ * off the welcome campaign rather than owning one (decisions.md §6). Turning
+ * welcome texts on must not silently start texting reminders four days later.
+ *
+ * Never creates a row. Provisioning creates these and the admin form heals
+ * them, so a missing one is worth saying out loud rather than conjuring here.
+ */
+async function toggleTexts(
+  restaurantId: string,
+  type: AutomationType,
+  column: 'channels' | 'sequenceChannels'
+) {
+  const [row] = await db
+    .select({ id: campaign.id, channels: campaign.channels, sequence: campaign.sequenceChannels })
+    .from(campaign)
+    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
+    .limit(1);
+  if (!row) return null;
+
+  const current = column === 'channels' ? row.channels : row.sequence;
+  const next = sendsSms(current) ? 'email' : 'both';
+  await db
+    .update(campaign)
+    .set(column === 'channels' ? { channels: next } : { sequenceChannels: next })
+    .where(eq(campaign.id, row.id));
+  return next;
 }
 
 /**
@@ -108,7 +149,17 @@ export async function listPageData(rest: { id: string; timezone: string }) {
   const automation = (type: AutomationType) => {
     const row = automations.find((a) => a.type === type);
     const template = allTemplates.find((t) => t.id === row?.templateId);
-    return template ? { ...template, status: row!.status } : undefined;
+    return template
+      ? {
+          ...template,
+          status: row!.status,
+          texts: sendsSms(row!.channels),
+          // Only the welcome campaign's is meaningful — the reminder and
+          // review-request stages hang off it — so the birthday card simply
+          // never renders this one.
+          sequenceTexts: sendsSms(row!.sequenceChannels)
+        }
+      : undefined;
   };
 
   return {
@@ -414,6 +465,30 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const status = row.status === 'active' ? 'draft' : 'active';
       await db.update(campaign).set({ status }).where(eq(campaign.id, row.id));
       return { birthdayActive: status === 'active' };
+    },
+
+    // One action per switch rather than one taking a name from the form: the
+    // three mean different things, and a posted field naming which column to
+    // write is a field somebody can post something else in.
+    toggleWelcomeText: async (event) => {
+      const rest = await resolve(event);
+      const next = await toggleTexts(rest.id, 'welcome', 'channels');
+      if (!next) return fail(404, { message: 'This restaurant has no welcome offer set up yet.' });
+      return { welcomeTexts: next === 'both' };
+    },
+
+    toggleSequenceText: async (event) => {
+      const rest = await resolve(event);
+      const next = await toggleTexts(rest.id, 'welcome', 'sequenceChannels');
+      if (!next) return fail(404, { message: 'This restaurant has no welcome offer set up yet.' });
+      return { sequenceTexts: next === 'both' };
+    },
+
+    toggleBirthdayText: async (event) => {
+      const rest = await resolve(event);
+      const next = await toggleTexts(rest.id, 'birthday', 'channels');
+      if (!next) return fail(404, { message: 'This restaurant has no birthday offer set up yet.' });
+      return { birthdayTexts: next === 'both' };
     },
 
     removeTemplate: async (event) => {

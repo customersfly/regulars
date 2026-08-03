@@ -1,9 +1,12 @@
-import { and, asc, count, eq, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { claimDailyRun } from './broadcasts';
 import { fanOutRun, recipientColumns } from './fan-out';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { birthdayEmail } from './email/templates/birthday';
+import { sendsEmail, sendsSms } from './sending';
+import { birthdaySms } from './sms/templates/birthday';
+import { isSmsConfigured } from './sms/twilio';
 import { offerExpiry } from './offers';
 import { todayInZone } from './time';
 
@@ -69,6 +72,8 @@ export interface BirthdaySummary {
   due: number;
   sent: number;
   failed: number;
+  sentSms: number;
+  failedSms: number;
   errors: number;
   /** True when the budget or a rate limit ended the tick with work left. */
   stopped: boolean;
@@ -80,6 +85,7 @@ async function activeBirthdayCampaigns() {
     .select({
       restaurant,
       campaignId: campaign.id,
+      channels: campaign.channels,
       description: offerTemplate.description,
       expiryDays: offerTemplate.expiryDays
     })
@@ -118,21 +124,41 @@ async function activeBirthdayCampaigns() {
  * `coalesce(run_id, campaign_id)`, and a birthday offer carries today's run
  * while a welcome offer carries none, so the two coexist by construction.
  */
-function birthdayWhere(restaurantId: string, month: number, day: number) {
+function birthdayWhere(restaurantId: string, month: number, day: number, channels: string) {
   return and(
     eq(customer.restaurantId, restaurantId),
     eq(customer.birthdayMonth, month),
     eq(customer.birthdayDay, day),
-    isNull(customer.emailOptedOutAt)
+    // Reachable on at least one channel this campaign sends on. Email is
+    // opt-out and SMS is opt-in, so on 'both' a guest who unsubscribed from
+    // email but consented to texts is still owed their birthday offer — and an
+    // unconditional email check would have silently dropped them.
+    reachableOn(channels)
   );
 }
 
+/** The per-guest half of `birthdayWhere`, shared with the year anti-join. */
+function reachableOn(channels: string) {
+  const arms = [
+    sendsEmail(channels) ? isNull(customer.emailOptedOutAt) : undefined,
+    sendsSms(channels)
+      ? and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt))
+      : undefined
+  ].filter(Boolean);
+  return arms.length > 1 ? or(...arms) : arms[0];
+}
+
 /** The audience size, for the run's denominator. */
-async function countBirthdayGuests(restaurantId: string, month: number, day: number) {
+async function countBirthdayGuests(
+  restaurantId: string,
+  month: number,
+  day: number,
+  channels: string
+) {
   const [row] = await db
     .select({ n: count() })
     .from(customer)
-    .where(birthdayWhere(restaurantId, month, day));
+    .where(birthdayWhere(restaurantId, month, day, channels));
   return Number(row?.n ?? 0);
 }
 
@@ -144,6 +170,8 @@ interface BirthdayScope {
   date: string;
   month: number;
   day: number;
+  /** What this campaign sends on, which decides both halves of "due". */
+  channels: string;
 }
 
 /**
@@ -173,26 +201,47 @@ interface BirthdayScope {
  * the year without a date function in the predicate.
  */
 async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
+  /** Nothing on this channel from this campaign this year. */
+  const notReachedOn = (channel: 'email' | 'sms') =>
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(message)
+        .innerJoin(campaignRun, eq(campaignRun.id, message.runId))
+        .where(
+          and(
+            eq(message.customerId, customer.id),
+            eq(message.channel, channel),
+            eq(campaignRun.campaignId, scope.campaignId),
+            sql`left(${campaignRun.runKey}, 4) = ${scope.date.slice(0, 4)}`
+          )
+        )
+    );
+
+  // Per channel, not per guest. A campaign that texts as well as mails owes two
+  // messages, and a guest whose email went out but whose text did not is still
+  // due — while one who has had both is not, which is what keeps the promise of
+  // one birthday offer a year on each channel.
+  const arms = [
+    sendsEmail(scope.channels)
+      ? and(isNull(customer.emailOptedOutAt), notReachedOn('email'))
+      : undefined,
+    sendsSms(scope.channels)
+      ? and(
+          isNotNull(customer.smsConsentAt),
+          isNull(customer.smsOptedOutAt),
+          notReachedOn('sms')
+        )
+      : undefined
+  ].filter(Boolean);
+
   return db
     .select(recipientColumns)
     .from(customer)
     .where(
       and(
-        birthdayWhere(scope.restaurantId, scope.month, scope.day),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(message)
-            .innerJoin(campaignRun, eq(campaignRun.id, message.runId))
-            .where(
-              and(
-                eq(message.customerId, customer.id),
-                eq(message.channel, 'email'),
-                eq(campaignRun.campaignId, scope.campaignId),
-                sql`left(${campaignRun.runKey}, 4) = ${scope.date.slice(0, 4)}`
-              )
-            )
-        )
+        birthdayWhere(scope.restaurantId, scope.month, scope.day, scope.channels),
+        arms.length > 1 ? or(...arms) : arms[0]
       )
     )
     .orderBy(asc(customer.createdAt))
@@ -209,7 +258,15 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
  * in their own timezone, and which run represents today.
  */
 export async function runBirthdays(origin: string, now = new Date()): Promise<BirthdaySummary> {
-  const summary: BirthdaySummary = { due: 0, sent: 0, failed: 0, errors: 0, stopped: false };
+  const summary: BirthdaySummary = {
+    due: 0,
+    sent: 0,
+    failed: 0,
+    sentSms: 0,
+    failedSms: 0,
+    errors: 0,
+    stopped: false
+  };
   const deadline = Date.now() + BIRTHDAY_DEADLINE_MS;
   let budget = BIRTHDAY_BATCH;
 
@@ -240,7 +297,7 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       // so a later tick the same day does no work rather than re-running the
       // query every hour until midnight.
       const runId = await claimDailyRun(work.campaignId, today.date, () =>
-        countBirthdayGuests(work.restaurant.id, today.month, today.day)
+        countBirthdayGuests(work.restaurant.id, today.month, today.day, work.channels)
       );
       // This restaurant's day is already finished. Null means *done*, not
       // merely taken — an unfinished run comes back so this tick continues it.
@@ -252,7 +309,8 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
         restaurantId: work.restaurant.id,
         date: today.date,
         month: today.month,
-        day: today.day
+        day: today.day,
+        channels: work.channels
       };
 
       const result = await fanOutRun(
@@ -270,19 +328,35 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
             description: work.description,
             expiresAt: offerExpiry(work.expiryDays, work.restaurant)
           },
-          email: (guest, issued) =>
-            birthdayEmail({
-              restaurantName: work.restaurant.name,
-              firstName: guest.firstName,
-              offerDescription: work.description,
-              offerCode: issued.code,
-              offerUrl: `${origin}/offer/${issued.token}`,
-              expiresAt: issued.expiresAt,
-              timeZone: work.restaurant.timezone,
-              unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
-              contactEmail: work.restaurant.contactEmail ?? undefined,
-              postalAddress: work.restaurant.address ?? undefined
-            })
+          email: !sendsEmail(work.channels)
+            ? undefined
+            : (guest, issued) =>
+                birthdayEmail({
+                  restaurantName: work.restaurant.name,
+                  firstName: guest.firstName,
+                  offerDescription: work.description,
+                  offerCode: issued.code,
+                  offerUrl: `${origin}/offer/${issued.token}`,
+                  expiresAt: issued.expiresAt,
+                  timeZone: work.restaurant.timezone,
+                  unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
+                  contactEmail: work.restaurant.contactEmail ?? undefined,
+                  postalAddress: work.restaurant.address ?? undefined
+                }),
+          // The owner's switch, read here and nowhere else in this file. A
+          // birthday text is a second, unprompted message on a channel the
+          // guest has heard from once, so the campaign starts on email alone.
+          sms:
+            !sendsSms(work.channels) || !isSmsConfigured()
+              ? undefined
+              : (guest, issued) =>
+                  birthdaySms({
+                    restaurantName: work.restaurant.name,
+                    firstName: guest.firstName,
+                    offerDescription: work.description,
+                    code: issued.code,
+                    offerUrl: `${origin}/offer/${issued.token}`
+                  })
           // No `stillRunning`: a birthday batch is a handful of guests, and
           // there is nothing to revoke mid-flight — turning the automation off
           // takes effect from the next tick, and pausing the restaurant is
@@ -293,13 +367,22 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
 
       summary.sent += result.sent;
       summary.failed += result.failed;
+      summary.sentSms += result.sentSms;
+      summary.failedSms += result.failedSms;
       summary.errors += result.errors;
       // Charged for work, not for outcomes. Budgeting by `sent + failed` let a
       // restaurant whose sends all threw cost a full batch and pay nothing, so
       // the next restaurant started again with the whole ceiling — three of
       // them ran 180 recipients against a limit of 60, and the tick reported
       // itself complete.
-      budget -= result.attempted;
+      //
+      // A recipient on both channels is charged double, because that is what
+      // they cost: each channel spends its own claim, send and settle, and the
+      // text adds two rate-limit upserts on top. The budget is a subrequest
+      // ceiling shared with the reminder sequence and the review refresh
+      // (`api/cron/messages/+server.ts`), so charging a texting restaurant the
+      // same as a mailing one would quietly overspend it by half.
+      budget -= result.attempted * (sendsSms(work.channels) && sendsEmail(work.channels) ? 2 : 1);
 
       // The engine stopped for a reason that applies to the whole tick, not
       // just this restaurant: a provider rate limit, or the deadline.

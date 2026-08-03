@@ -221,6 +221,19 @@ export const campaign = pgTable(
      * the box is email alone.
      */
     channels: text('channels').notNull().default('email'),
+    /**
+     * What the **later stages** of this campaign send on — the reminder and the
+     * review request. Meaningful on the welcome campaign alone, because those
+     * stages hang off it (`offer.campaignId`); `kind` is the stage, not the
+     * campaign (decisions.md §6).
+     *
+     * A second column rather than a reuse of `channels`, because the two
+     * questions have different answers: the welcome text goes out the moment a
+     * guest hands over their number and asks for it, while a reminder is an
+     * unprompted second message days later. Turning the first on must not turn
+     * the second on, and one column cannot say that.
+     */
+    sequenceChannels: text('sequence_channels').notNull().default('email'),
     // Composed broadcasts only; welcome content comes from code-built templates.
     subject: text('subject'),
     body: text('body'),

@@ -27,7 +27,10 @@ import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
 import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
 import { toE164 } from './sms/phone';
+import { birthdaySms } from './sms/templates/birthday';
 import { broadcastSms } from './sms/templates/broadcast';
+import { reminderSms } from './sms/templates/reminder';
+import { reviewRequestSms } from './sms/templates/review-request';
 import { welcomeOfferSms } from './sms/templates/welcome-offer';
 import { isSmsConfigured, sendSms } from './sms/twilio';
 
@@ -776,11 +779,43 @@ function build(row: BuildRow, origin: string) {
  * campaign *is*.
  *
  * It was one shape while the welcome offer was the only thing that texted.
- * Broadcasts now do too, and re-rendering a failed broadcast text through
- * `welcomeOfferSms` would send a guest the wrong message entirely — with a code
- * from an offer they were never sent.
+ * Every stage texts now, and re-rendering any of them through `welcomeOfferSms`
+ * would send a guest the wrong message entirely — a review request as a fresh
+ * offer, or a broadcast carrying a code from an offer they were never sent.
+ *
+ * Ordered like `build`: the stage (`kind`) decides first, because a reminder is
+ * a reminder whichever campaign issued the offer, and only then the campaign's
+ * own type.
  */
 function buildSms(row: BuildRow, origin: string) {
+  if (row.kind === 'reminder') {
+    return reminderSms({
+      restaurantName: row.restaurantName,
+      offerDescription: row.offerDescription!,
+      code: row.offerCode!,
+      offerUrl: `${origin}/offer/${row.offerToken}`
+    });
+  }
+
+  if (row.kind === 'review-request') {
+    return reviewRequestSms({
+      restaurantName: row.restaurantName,
+      // The short redirect, as the send itself used — the raw Google URL would
+      // not fit, which is the whole reason /review/[token] exists.
+      reviewUrl: `${origin}/review/${row.offerToken}`
+    });
+  }
+
+  if (row.campaignType === 'birthday') {
+    return birthdaySms({
+      restaurantName: row.restaurantName,
+      firstName: row.firstName,
+      offerDescription: row.offerDescription!,
+      code: row.offerCode!,
+      offerUrl: `${origin}/offer/${row.offerToken}`
+    });
+  }
+
   if (row.campaignType === 'broadcast') {
     return broadcastSms({
       restaurantName: row.restaurantName,

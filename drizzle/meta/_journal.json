@@ -148,6 +148,13 @@
       "when": 1785788681286,
       "tag": "0020_sms_broadcast_body",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1785789730746,
+      "tag": "0021_sequence_channels",
+      "breakpoints": true
     }
   ]
 }

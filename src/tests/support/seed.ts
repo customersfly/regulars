@@ -237,10 +237,11 @@ export async function makeMessage(
  */
 export async function makeWelcomedGuest(
   restaurantOver: Insert<typeof restaurant> = {},
-  customerOver: Insert<typeof customer> = {}
+  customerOver: Insert<typeof customer> = {},
+  welcomeOver: Insert<typeof campaign> = {}
 ) {
   const rest = await makeRestaurant(restaurantOver);
-  const { campaign: welcome, template } = await makeWelcome(rest.id);
+  const { campaign: welcome, template } = await makeWelcome(rest.id, welcomeOver);
   const cust = await makeCustomer(rest.id, customerOver);
   return { rest, welcome, template, cust };
 }
