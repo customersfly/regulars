@@ -21,7 +21,12 @@ import { findWelcomeCampaign } from './offers';
  * rather than either route.
  */
 
-const REST = { id: '', name: 'Testaurant', timezone: 'America/New_York' };
+const REST = {
+  id: '',
+  name: 'Testaurant',
+  timezone: 'America/New_York',
+  codePrefix: 'TST'
+};
 
 // `resolve` stays a closure rather than a plain rest object because one test
 // needs it to throw, the way requireMembership does for a non-member.
@@ -36,7 +41,13 @@ function actionsFor(resolve: () => Promise<typeof REST>, campaignId = '') {
 function eventPosting(fields: Record<string, string>) {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  return { request: { formData: async () => form } } as unknown as RequestEvent;
+  // The origin is real because the SMS body's budget is measured against the
+  // offer URL it will carry, and a preview host is ~35 septets longer than
+  // production — the composer has to answer for the deployment it is running on.
+  return {
+    request: { formData: async () => form },
+    url: new URL('https://customersfly.com/dashboard/testaurant/campaigns')
+  } as unknown as RequestEvent;
 }
 
 function saveWelcome(restaurantId: string, description: string) {

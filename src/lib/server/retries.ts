@@ -27,6 +27,7 @@ import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
 import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
 import { toE164 } from './sms/phone';
+import { broadcastSms } from './sms/templates/broadcast';
 import { welcomeOfferSms } from './sms/templates/welcome-offer';
 import { isSmsConfigured, sendSms } from './sms/twilio';
 
@@ -396,6 +397,7 @@ export async function retryMessage(
       campaignType: campaign.type,
       campaignSubject: campaign.subject,
       campaignBody: campaign.body,
+      campaignSmsBody: campaign.smsBody,
       campaignTemplateId: campaign.templateId,
       campaignStatus: campaign.status,
       runStatus: campaignRun.status,
@@ -654,6 +656,7 @@ interface BuildRow {
   campaignType: string;
   campaignSubject: string | null;
   campaignBody: string | null;
+  campaignSmsBody: string | null;
   offerDescription: string | null;
   offerCode: string | null;
   offerToken: string | null;
@@ -769,10 +772,25 @@ function build(row: BuildRow, origin: string) {
 }
 
 /**
- * The SMS counterpart. Only the welcome offer is ever texted — the sequence and
- * broadcasts are email-only — so there is one shape here rather than four.
+ * The SMS counterpart, dispatched on the same question `build` asks: what the
+ * campaign *is*.
+ *
+ * It was one shape while the welcome offer was the only thing that texted.
+ * Broadcasts now do too, and re-rendering a failed broadcast text through
+ * `welcomeOfferSms` would send a guest the wrong message entirely — with a code
+ * from an offer they were never sent.
  */
 function buildSms(row: BuildRow, origin: string) {
+  if (row.campaignType === 'broadcast') {
+    return broadcastSms({
+      restaurantName: row.restaurantName,
+      body: row.campaignSmsBody ?? '',
+      offer: row.offerId
+        ? { code: row.offerCode!, url: `${origin}/offer/${row.offerToken}` }
+        : undefined
+    });
+  }
+
   return welcomeOfferSms({
     restaurantName: row.restaurantName,
     offerDescription: row.offerDescription!,

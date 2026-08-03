@@ -326,9 +326,13 @@ export async function claimMessage(claim: MessageClaim): Promise<string | null> 
  *
  * `kind` is `'initial'` because a blast's first message is an initial one like
  * any other; `campaign.type` already records that it was a blast.
+ *
+ * `channel` is part of the claim key, so a recipient on 'both' holds one row per
+ * channel and the two are claimed independently — a text that fails does not
+ * cost the email its row, and a run resumed after a crash re-sends neither.
  */
 export interface BroadcastClaim {
-  channel: 'email';
+  channel: 'email' | 'sms';
   kind: 'initial';
   recipient: string;
   restaurantId: string;

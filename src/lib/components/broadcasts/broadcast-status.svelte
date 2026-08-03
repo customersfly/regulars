@@ -27,9 +27,15 @@
 
   {#if showCounts && broadcast.run}
     <span class="text-sm text-muted-foreground">
-      {num.format(broadcast.progress.sent)} sent
+      <!-- Recipients reached, not messages sent: a broadcast on both channels
+           writes two rows per guest, and counting those against a denominator
+           of guests reads as a bug however it is labelled. -->
+      {num.format(broadcast.progress.sent)} reached
       {#if total > 0 && broadcast.status === 'sending'}
         of {num.format(total)}
+      {/if}
+      {#if broadcast.progress.smsSent > 0}
+        · {num.format(broadcast.progress.smsSent)} texted
       {/if}
     </span>
     <!-- Failures are the only count worth interrupting for: everything else is

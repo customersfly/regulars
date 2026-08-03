@@ -1,5 +1,6 @@
 import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
+import { smsBodyBudget } from './sms/templates/broadcast';
 import type { BroadcastSummary } from './broadcasts';
 import {
   cancelBroadcast,
@@ -41,10 +42,13 @@ import { and, eq, inArray } from 'drizzle-orm';
  * session for owners. Nothing downstream ever reads it from the request body.
  */
 
-// Both resolvers return full restaurant rows; `timezone` is here because the
-// wall clocks in the composer belong to the restaurant, and the actions are
-// where they get converted.
-type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string; timezone: string }>;
+// Both resolvers return full restaurant rows; the fields named here are the
+// ones the actions need. `timezone` because the composer's wall clocks belong
+// to the restaurant, `name` and `codePrefix` because both are spent out of the
+// SMS body's 160-character budget and the validator has to know their length.
+type Resolve = (
+  event: RequestEvent
+) => Promise<{ id: string; name: string; timezone: string; codePrefix: string }>;
 
 /**
  * The restaurant's always-on campaigns — which template each owns, and whether
@@ -131,6 +135,8 @@ function emptyBroadcast(): BroadcastSummary {
   return {
     id: '',
     name: '',
+    channels: 'email',
+    smsBody: '',
     subject: '',
     body: '',
     status: 'draft',
@@ -140,7 +146,7 @@ function emptyBroadcast(): BroadcastSummary {
     sentAt: null,
     createdAt: new Date(),
     run: null,
-    progress: { sent: 0, failed: 0, pending: 0 }
+    progress: { sent: 0, failed: 0, pending: 0, smsSent: 0, smsFailed: 0 }
   };
 }
 
@@ -164,12 +170,32 @@ function emptyBroadcast(): BroadcastSummary {
  * the three-query batch and throw the result away.
  */
 export async function editorPageData(
-  rest: { id: string; timezone: string },
+  rest: { id: string; name: string; timezone: string; codePrefix: string },
   campaignId: string,
   origin: string
 ) {
   const restaurantId = rest.id;
   const timezone = rest.timezone;
+  // Both shapes, because attaching an offer costs the text its code and link —
+  // roughly 45 septets — and the counter under the field has to follow the
+  // picker without a round trip. Computed on the server so the browser never
+  // needs the restaurant's code prefix or the deployment's origin.
+  const smsBudget = {
+    withOffer: smsBodyBudget({
+      restaurantName: rest.name,
+      codePrefix: rest.codePrefix,
+      origin,
+      hasOffer: true
+    }),
+    withoutOffer: smsBodyBudget({
+      restaurantName: rest.name,
+      codePrefix: rest.codePrefix,
+      origin,
+      hasOffer: false
+    })
+  };
+  const shared = { timezone, smsBudget, restaurantName: rest.name };
+
   if (campaignId === NEW) {
     const [templates, recipients] = await Promise.all([
       libraryTemplates(restaurantId),
@@ -177,7 +203,7 @@ export async function editorPageData(
       // is picked; the count re-measures on save.
       countRecipients(restaurantId)
     ]);
-    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '', timezone };
+    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '', ...shared };
   }
 
   const found = await getBroadcast(restaurantId, campaignId);
@@ -189,11 +215,14 @@ export async function editorPageData(
     libraryTemplates(restaurantId),
     countRecipients(restaurantId, {
       isOfferDrop: Boolean(found.templateId),
-      exemptRunId: found.run?.id
+      exemptRunId: found.run?.id,
+      // The saved channels, not the ones being picked: this is the audience the
+      // send would reach if it started now, and it re-measures on save.
+      channels: found.channels
     }),
     previewBroadcast(restaurantId, found, origin)
   ]);
-  return { broadcast: found, templates, recipients, previewHtml, timezone };
+  return { broadcast: found, templates, recipients, previewHtml, ...shared };
 }
 
 const SAVE_MESSAGES: Record<SaveFailure, string> = {
@@ -233,7 +262,12 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
   const actions: Actions = {
     save: async (event) => {
       const rest = await resolve(event);
-      const form = parseBroadcastForm(await event.request.formData(), rest.timezone);
+      const form = parseBroadcastForm(await event.request.formData(), {
+        timeZone: rest.timezone,
+        restaurantName: rest.name,
+        codePrefix: rest.codePrefix,
+        origin: event.url.origin
+      });
       if (form.message) return fail(400, { values: form.values, message: form.message });
 
       const existing = campaignId(event);

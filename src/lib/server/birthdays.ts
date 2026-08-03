@@ -1,6 +1,6 @@
 import { and, asc, count, eq, isNull, notExists, sql } from 'drizzle-orm';
 import { claimDailyRun } from './broadcasts';
-import { fanOutRun } from './fan-out';
+import { fanOutRun, recipientColumns } from './fan-out';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { birthdayEmail } from './email/templates/birthday';
@@ -174,12 +174,7 @@ interface BirthdayScope {
  */
 async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
   return db
-    .select({
-      id: customer.id,
-      firstName: customer.firstName,
-      email: customer.email,
-      unsubscribeToken: customer.unsubscribeToken
-    })
+    .select(recipientColumns)
     .from(customer)
     .where(
       and(

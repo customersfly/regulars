@@ -14,6 +14,8 @@
   recipients={data.recipients}
   previewHtml={data.previewHtml}
   timezone={data.timezone}
+  smsBudget={data.smsBudget}
+  restaurantName={data.restaurantName}
   basePath="/admin/restaurants/{data.restaurantId}/campaigns"
   {form}
 />

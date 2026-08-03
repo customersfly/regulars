@@ -4,7 +4,7 @@ import { campaign, campaignRun, customer, message, offer, offerTemplate, restaur
 import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
-import { isPaused } from './sending';
+import { isPaused, sendsEmail, sendsSms } from './sending';
 import { consumeRateLimit } from './rate-limit';
 
 /**
@@ -64,6 +64,15 @@ export function broadcastStopped(campaignStatus: string, runStatus: string | nul
 
 export interface BroadcastInput {
   name: string;
+  channels: BroadcastChannels;
+  /**
+   * The text copy — its own field, not the email body cut down.
+   *
+   * Carried even when `channels` is 'email', rather than nulled: an owner
+   * toggling the picker back and forth to compare would otherwise lose whatever
+   * they had typed, and the drain reads it only when the channel is on.
+   */
+  smsBody: string;
   subject: string;
   body: string;
   /** Set = offer drop, null = announcement. Presence IS the distinction. */
@@ -72,15 +81,39 @@ export interface BroadcastInput {
   offerEndsAt: Date | null;
 }
 
+/**
+ * How far a run has got.
+ *
+ * `sent`, `failed` and `pending` count **recipients**, not messages — distinct
+ * customers with at least one row in that state. That is what keeps "480 of
+ * 500 sent" arithmetic once a run can write two rows per guest: a naive row
+ * count on a 'both' broadcast reaches twice its own denominator, which reads as
+ * a bug however carefully the label is worded. A guest whose email went and
+ * whose text failed appears in both, which is the honest answer to a question
+ * with two answers.
+ *
+ * `smsSent` and `smsFailed` are message counts, for the line that says how the
+ * text half did. They are absent from an email-only run.
+ */
 export interface BroadcastProgress {
   sent: number;
   failed: number;
   pending: number;
+  smsSent: number;
+  smsFailed: number;
 }
+
+/** What a broadcast sends on. 'sms' is text-only — no email is built at all. */
+export type BroadcastChannels = 'email' | 'both' | 'sms';
+
+export const BROADCAST_CHANNELS: BroadcastChannels[] = ['email', 'both', 'sms'];
 
 export interface BroadcastSummary {
   id: string;
   name: string;
+  channels: BroadcastChannels;
+  /** The text copy. Empty on an email-only broadcast. */
+  smsBody: string;
   subject: string;
   body: string;
   status: BroadcastStatus;
@@ -150,13 +183,42 @@ export interface AudienceOptions {
   isOfferDrop?: boolean;
   /** Offers this run minted do not exclude their holder from this run. */
   exemptRunId?: string;
+  /**
+   * The campaign's `channels`. Defaults to email, which is what every caller
+   * meant before broadcasts could text.
+   */
+  channels?: string;
+}
+
+/**
+ * Reachable on at least one of the channels this send uses.
+ *
+ * The two channels ask opposite questions — email is opt-out, SMS is opt-in —
+ * and joining them with OR rather than AND is the whole point: a guest who
+ * unsubscribed from email but holds SMS consent is a recipient of an SMS
+ * broadcast, and an unconditional `emailOptedOutAt is null` would have made them
+ * invisible to it.
+ *
+ * Reachability alone, deliberately. Whether the *number* is dialable is the
+ * engine's problem — `toE164` is not something SQL can run — so a guest with a
+ * consented but unusable number is still in the audience and gets a `skipped`
+ * row rather than silently shrinking the denominator.
+ */
+function reachableOn(channels: string) {
+  const arms = [
+    sendsEmail(channels) ? isNull(customer.emailOptedOutAt) : undefined,
+    sendsSms(channels)
+      ? and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt))
+      : undefined
+  ].filter(Boolean);
+  return arms.length > 1 ? or(...arms) : arms[0];
 }
 
 export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
-  const { before, isOfferDrop = false, exemptRunId } = opts;
+  const { before, isOfferDrop = false, exemptRunId, channels = 'email' } = opts;
   return and(
     eq(customer.restaurantId, restaurantId),
-    isNull(customer.emailOptedOutAt),
+    reachableOn(channels),
     before ? lte(customer.createdAt, before) : undefined,
     isOfferDrop
       ? notExists(
@@ -197,22 +259,43 @@ export async function countRecipients(
   return Number(row?.n ?? 0);
 }
 
+/**
+ * The counting rule, in one place: recipients by state, messages by channel.
+ * Written once and used by both the single-run read and the list's grouped one,
+ * so a page cannot show a different number from the one beside it.
+ */
+const PROGRESS_COLUMNS = {
+  sent: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'sent')`,
+  failed: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'failed')`,
+  pending: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'pending')`,
+  smsSent: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'sent')`,
+  smsFailed: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'failed')`
+} as const;
+
+const NO_PROGRESS: BroadcastProgress = {
+  sent: 0,
+  failed: 0,
+  pending: 0,
+  smsSent: 0,
+  smsFailed: 0
+};
+
+function toProgress(row: Record<keyof BroadcastProgress, unknown> | undefined): BroadcastProgress {
+  if (!row) return NO_PROGRESS;
+  return {
+    sent: Number(row.sent ?? 0),
+    failed: Number(row.failed ?? 0),
+    pending: Number(row.pending ?? 0),
+    smsSent: Number(row.smsSent ?? 0),
+    smsFailed: Number(row.smsFailed ?? 0)
+  };
+}
+
 /** Progress counted from the ledger, so it cannot disagree with what was sent. */
 async function progressFor(runId: string | null): Promise<BroadcastProgress> {
-  if (!runId) return { sent: 0, failed: 0, pending: 0 };
-  const [row] = await db
-    .select({
-      sent: sql<number>`count(*) filter (where ${message.status} = 'sent')`,
-      failed: sql<number>`count(*) filter (where ${message.status} = 'failed')`,
-      pending: sql<number>`count(*) filter (where ${message.status} = 'pending')`
-    })
-    .from(message)
-    .where(eq(message.runId, runId));
-  return {
-    sent: Number(row?.sent ?? 0),
-    failed: Number(row?.failed ?? 0),
-    pending: Number(row?.pending ?? 0)
-  };
+  if (!runId) return NO_PROGRESS;
+  const [row] = await db.select(PROGRESS_COLUMNS).from(message).where(eq(message.runId, runId));
+  return toProgress(row);
 }
 
 /** The most recent run for a campaign, live or finished. */
@@ -254,30 +337,16 @@ export async function listBroadcasts(restaurantId: string): Promise<BroadcastSum
   const runIds = runs.map((r) => r.id);
   const counts = runIds.length
     ? await db
-        .select({
-          runId: message.runId,
-          sent: sql<number>`count(*) filter (where ${message.status} = 'sent')`,
-          failed: sql<number>`count(*) filter (where ${message.status} = 'failed')`,
-          pending: sql<number>`count(*) filter (where ${message.status} = 'pending')`
-        })
+        .select({ runId: message.runId, ...PROGRESS_COLUMNS })
         .from(message)
         .where(inArray(message.runId, runIds))
         .groupBy(message.runId)
     : [];
-  const progressByRun = new Map(
-    counts.map((c) => [
-      c.runId,
-      { sent: Number(c.sent), failed: Number(c.failed), pending: Number(c.pending) }
-    ])
-  );
+  const progressByRun = new Map(counts.map((c) => [c.runId, toProgress(c)]));
 
   return rows.map(({ c }) => {
     const run = runByCampaign.get(c.id);
-    return shape(
-      c,
-      run,
-      progressByRun.get(run?.id ?? '') ?? { sent: 0, failed: 0, pending: 0 }
-    );
+    return shape(c, run, progressByRun.get(run?.id ?? '') ?? NO_PROGRESS);
   });
 }
 
@@ -311,6 +380,8 @@ function shape(
   return {
     id: c.id,
     name: c.name,
+    channels: c.channels as BroadcastChannels,
+    smsBody: c.smsBody ?? '',
     subject: c.subject ?? '',
     body: c.body ?? '',
     status: c.status as BroadcastStatus,
@@ -410,6 +481,8 @@ export async function saveBroadcast(
       .update(campaign)
       .set({
         name: input.name,
+        channels: input.channels,
+        smsBody: input.smsBody,
         subject: input.subject,
         body: input.body,
         templateId: input.templateId,
@@ -430,9 +503,8 @@ export async function saveBroadcast(
       body: input.body,
       templateId: input.templateId,
       offerEndsAt: input.offerEndsAt,
-      // Recorded intent only, and email is all a broadcast sends today. SMS
-      // beyond the welcome text is Phase 3; see the note on campaign.channels.
-      channels: 'email'
+      channels: input.channels,
+      smsBody: input.smsBody
     })
     .returning({ id: campaign.id });
   return { ok: true, id: created.id };
@@ -611,7 +683,8 @@ export async function startBroadcast(args: {
   }
 
   const recipients = await countRecipients(restaurantId, {
-    isOfferDrop: Boolean(existing.templateId)
+    isOfferDrop: Boolean(existing.templateId),
+    channels: existing.channels
   });
   if (recipients === 0) return { ok: false, reason: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
@@ -947,9 +1020,12 @@ export async function campaignsNeedingDrain(limit: number) {
     .select({
       campaignId: campaign.id,
       restaurantId: campaign.restaurantId,
-      // Needed before the run exists: the planned count has to be measured by
-      // the same rule the drain will send by, or the denominator is a lie.
+      // Both needed before the run exists: the planned count has to be measured
+      // by the same rule the drain will send by, or the denominator is a lie —
+      // and since the audience widened to "reachable on either channel", the
+      // channels are half of that rule.
       templateId: campaign.templateId,
+      channels: campaign.channels,
       runId: campaignRun.id,
       startedAt: campaignRun.startedAt
     })
