@@ -76,6 +76,11 @@ code, never seeded, because the demo purge would eat backdated rows).
 - `src/lib/dashboard/` is **shared and framework-free** — `series.ts` (calendar buckets, ranges,
   deltas, axis helpers), `review-chart.ts`, `stats.ts` (the contract both loads fill). It must not
   import from `$lib/server`; the server module depends on `stats.ts` and not the reverse.
+- `src/lib/wall-clock.ts` is the other shared framework-free module, and the **one place that
+  hands a timezone to Intl** — it sanitizes an unusable stored zone to UTC and caches the
+  formatters. Render a restaurant-zone date through its `zonedDateFormat`, never a raw
+  `Intl.DateTimeFormat`; the wall-clock *parsers* stay in `$lib/server/time.ts`. See
+  `docs/decisions.md` §21 for the timezone and DST policy.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a

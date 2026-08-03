@@ -26,6 +26,11 @@
   {/if}
 
   <AlwaysOn welcome={data.welcome} birthday={data.birthday} />
-  <BroadcastList broadcasts={data.broadcasts} recipients={data.recipients} {basePath} />
+  <BroadcastList
+    broadcasts={data.broadcasts}
+    recipients={data.recipients}
+    timezone={data.timezone}
+    {basePath}
+  />
   <OfferLibrary templates={data.templates} />
 </div>

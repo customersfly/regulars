@@ -1886,3 +1886,81 @@ What remains open, on purpose:
   system always had: the offer lapses on its own schedule. The window is sized against the
   slowest late transition with a day's margin, and an unbounded pass would mean every tick
   forever re-scanning every cancelled run in history.
+
+## 21. Broadcast wall clocks belong to the restaurant, and the server converts them
+
+**Decided:** August 2026, fixing the composer's timezone parsing.
+
+The composer's two pickers — a `datetime-local` send time and a `date` offer end — post plain
+wall-clock strings with no offset. The server reads both **in the restaurant's IANA zone**
+(`restaurant.timezone`): `parseBroadcastForm` and the `start` action convert through
+`parseDateTimeLocalInZone` / `endOfDayInZone` in `src/lib/server/time.ts`, and what is stored is
+the resulting UTC instant, which is what `promoteScheduled` and the redemption gate compare.
+
+### Why not the browser's zone, or the server's
+
+Bare `new Date()` on these strings was the original bug, twice over. A `datetime-local` string
+parses in the *server's* zone — UTC on workerd, the developer's own zone under `npm run dev`, so
+the four-hour shift was invisible locally. A date-only string parses as **midnight UTC per the
+ECMAScript spec, everywhere** — so "July 30" died at 8 PM on the 29th in New York, the email
+said "Valid until July 29", and dev showed the same thing had anyone looked. The browser's zone
+is no better an anchor: an admin composes broadcasts for restaurants in other timezones, and
+"6:00 PM" must mean the restaurant's dinner time, not the admin's. The restaurant's zone is the
+only party to the conversation that doesn't move.
+
+### The end date is end-of-day, like every other expiry
+
+A fixed `offerEndsAt` becomes the last moment of the picked day in the restaurant's zone — the
+very instant `offerExpiresAt` produces for a counted expiry, because both call the one
+`endOfDayInstant` (defined under the DST policy below). Anything else and the two kinds of
+expiry would make different promises through the same email template. End-of-day is also what
+lets an owner pick *today* as the end date; under midnight parsing, "today" was already past by
+the afternoon and the form refused it.
+
+### The offer must outlive the send, enforced at the writers
+
+`startBroadcast` refuses a send whose fixed end date has passed — or would have passed by the
+scheduled time — and `saveBroadcast` refuses an edit that moves a *scheduled* campaign's end
+date to or before its send time, which is reachable because scheduled campaigns stay editable.
+Those are the only two writes that can produce the scheduled state, so holding the invariant
+there is what lets `promoteScheduled` stay a pure time comparison, with no third copy of the
+check at promotion.
+
+### DST policy
+
+A zone's offset cannot be read off a wall time directly — it depends on the instant — so
+`zonedTimeToUtc` samples it a day either side of the wall time and lets the zone confirm a
+candidate. The obvious shortcut, sampling at the wall time itself and correcting once or twice,
+is wrong by an hour for real times near a transition and — subtler — resolves the strange times
+in **opposite directions either side of UTC**, which is exactly how it was first written and why
+the tests pin both New York and Paris. The policy, uniform in every zone: every wall clock that
+exists is exact; a spring-forward gap time keeps the pre-transition offset, shifting it forward
+by the width of the gap (02:30 in New York's gap sends when 03:30 does — never skipped, the same
+rule Java and Temporal chose); a fall-back time that occurs twice takes its **first** occurrence.
+
+"End of day" is deliberately **not** the wall clock 23:59:59.999 but *the first instant of the
+next local day, minus a millisecond* (`endOfDayInstant`). DST can deform a day's final hour:
+Greenland springs forward straight over midnight, so 23:59:59 never happens on that date and
+naming it would push the expiry an hour into the next day — the email then promises the wrong
+date; Chile falls back at midnight, so 23:59:59 happens twice and naming it would end the offer
+an hour before the day's clocks run out. "Just before tomorrow starts" is right in every case,
+and it costs nothing on ordinary days. One accepted edge remains, noted so nobody rediscovers it
+as a bug: an instant from the *second* pass of a doubled hour re-renders as a wall clock the
+parser resolves to the first, so re-confirming it through the editor would move it an hour — the
+composer itself can never store such an instant, so it is not worth code.
+
+### One Intl boundary, in shared code
+
+`$lib/wall-clock.ts` holds `safeZone`, `partsInZone`, `dateTimeLocalInZone` — the instant →
+input-string inverse — and `zonedDateFormat`, which every page uses to render an instant in a
+restaurant's zone. It is deliberately the **one** layer that hands a zone to Intl: everything in
+it sanitizes an unusable stored zone to UTC and caches the formatters (zone validity never
+changes in a process, and the fan-out formats an expiry per recipient), so callers pass
+`restaurant.timezone` raw and a bad row degrades instead of crashing a render. The editor needs
+the inverse in the browser — seeding both inputs and flooring the picker's `min` on the
+restaurant's clock — because if it rendered `toISOString()` while the server parsed in-zone,
+every open-and-save would shift the schedule by the offset; the round-trip property (`parse`
+then `format` returns the picked string, DST days included) is pinned in `time.spec.ts`. The
+parsers themselves stay in `$lib/server/time.ts` — only the server ever turns a wall clock back
+into an instant, and the `start` action shares `save`'s field parser (`parseScheduledFor`) so
+the two buttons cannot drift on what counts as a valid send time.

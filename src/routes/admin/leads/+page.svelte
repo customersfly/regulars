@@ -9,10 +9,13 @@
 
   let { data }: { data: PageData } = $props();
 
+  // Leads belong to no restaurant, so there is no local zone to pin their
+  // capture dates to; UTC keeps SSR and every viewer's browser agreeing.
   const dateFormat = new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
-    year: 'numeric'
+    year: 'numeric',
+    timeZone: 'UTC'
   });
 </script>
 

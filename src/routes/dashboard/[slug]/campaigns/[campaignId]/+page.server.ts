@@ -4,7 +4,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
-  return editorPageData(rest.id, event.params.campaignId, event.url.origin);
+  return editorPageData(rest, event.params.campaignId, event.url.origin);
 };
 
 export const actions: Actions = broadcastActions({
