@@ -8,6 +8,8 @@
  * bulk. See the column lists in `customers.ts` and `redemptions.ts`.
  */
 
+import { dateInZone, dateTimeInZone } from './time';
+
 /**
  * Quotes a value for CSV. Every field is quoted rather than only the ones that
  * need it — and a leading =, +, - or @ is prefixed with a quote, so a
@@ -18,9 +20,28 @@ export function csvCell(value: string): string {
   return `"${guarded.replaceAll('"', '""')}"`;
 }
 
-/** An ISO timestamp, or an empty cell for a null one. */
+/**
+ * An ISO UTC timestamp, or an empty cell for a null one.
+ *
+ * Right for instants with no restaurant to belong to (the leads export) and
+ * for audit evidence like consent timestamps, where the unambiguous `Z` is the
+ * point. Wrong for anything the owner reads as a calendar date in their own
+ * zone — offer expiries are stored as the last millisecond of a *local* day,
+ * so the UTC instant usually prints the day after the one the owner picked.
+ * Those columns use `csvLocalDate`/`csvLocalDateTime` instead.
+ */
 export function csvDate(value: Date | null): string {
   return value?.toISOString() ?? '';
+}
+
+/** The calendar date in the restaurant's zone, or an empty cell. */
+export function csvLocalDate(value: Date | null, timeZone: string): string {
+  return value ? dateInZone(value, timeZone) : '';
+}
+
+/** Local wall-clock date and time in the restaurant's zone, or an empty cell. */
+export function csvLocalDateTime(value: Date | null, timeZone: string): string {
+  return value ? dateTimeInZone(value, timeZone) : '';
 }
 
 /**

@@ -1964,3 +1964,47 @@ then `format` returns the picked string, DST days included) is pinned in `time.s
 parsers themselves stay in `$lib/server/time.ts` — only the server ever turns a wall clock back
 into an instant, and the `start` action shares `save`'s field parser (`parseScheduledFor`) so
 the two buttons cannot drift on what counts as a valid send time.
+
+## 22. CSV date columns are rendered per what they mean, not per how they are stored
+
+**Decision:** In the offers export, every date is rendered in the restaurant's timezone —
+`Expires` as a bare `YYYY-MM-DD`, `Issued` and `Redeemed` as local wall-clock
+`YYYY-MM-DD HH:MM:SS` with no zone suffix. The customers and leads exports keep raw UTC ISO
+timestamps (`csvDate`). The split is per column, decided by what the value means, and `csv.ts`
+carries one helper for each rendering.
+
+**Context:** An offer expiry is stored as the last millisecond of a local day
+(`offerExpiresAt`), so for any US timezone the stored instant falls on the *next* UTC calendar
+day. The export originally rendered it with `toISOString()`: an offer the owner set to end
+August 15 in New York exported as August 16, and a redemption from the evening of the 15th sat
+next to it looking like it was honored a day after expiry. The admin pages had already settled
+this — "dates belong to the restaurant, not to whoever is looking at them" — and the export is
+the same reader with a different file format.
+
+`Issued` and `Redeemed` are genuine instants, not owner-picked dates, so UTC would be *correct*
+for them — but a UTC timestamp in the column next to a local date reintroduces the exact
+misreading the local date fixed (redeemed "Aug 16T03:30Z", expires "Aug 15"). Within one export
+every date column shares the restaurant's clock, and the wall-clock format is
+spreadsheet-parseable where an ISO string with `Z` is not. The cost is the DST fall-back hour:
+two instants an hour apart print identically there, and a re-sort on the column can disagree
+with the true order. Accepted — one ambiguous hour a year against an off-by-a-day in every row.
+
+One expiry writer is *not* end-of-local-day: the cancel sweep retires a stopped broadcast's
+undelivered offers at the sweep instant (§20). A bare date for those would assert a day of
+validity the guest never had — the exact dispute an export settles — so `Expires` prints the
+local date-time whenever the stored instant is not the end of its local day.
+
+The customers export goes the other way on purpose. Its timestamps are signup and
+consent/opt-out instants — audit evidence for exactly the disputes where "which day was it in
+whose zone" is the question — and none of its columns is a calendar date someone picked. The
+leads export has no restaurant to borrow a zone from at all. Both keep `csvDate`'s
+unambiguous UTC `Z`.
+
+The renderers ride §21's Intl boundary: `dateInZone` and `dateTimeInZone` in
+`src/lib/server/time.ts` read wall-clock parts through `$lib/wall-clock`'s `partsInZone`, so an
+unusable stored zone degrades to UTC in the export the same way it does in a render.
+
+**Consequence:** `offerCsvRows` takes the restaurant's timezone; anyone adding a date column to
+an export must decide which rendering it gets rather than defaulting to `toISOString()`. The
+regression spec pins the boundary case: an expiry stored at `03:59:59.999Z` on the 16th exports
+as the 15th.
