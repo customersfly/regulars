@@ -12,8 +12,9 @@ import { restaurant } from './db/schema';
  * under the prefix is tempted to read one from a request body.
  *
  * `timezone` is here because every offer date an admin sees must be formatted
- * in the restaurant's zone, and `isDemo` because the exports refuse to run for
- * the demo restaurant.
+ * in the restaurant's zone, `isDemo` because the exports refuse to run for the
+ * demo restaurant, and `codePrefix` because the composer's SMS budget counts
+ * the offer code that carries it.
  */
 export async function restaurantFromParams(event: RequestEvent) {
   const id = event.params.id ?? '';
@@ -23,6 +24,7 @@ export async function restaurantFromParams(event: RequestEvent) {
       name: restaurant.name,
       slug: restaurant.slug,
       timezone: restaurant.timezone,
+      codePrefix: restaurant.codePrefix,
       isDemo: restaurant.isDemo
     })
     .from(restaurant)

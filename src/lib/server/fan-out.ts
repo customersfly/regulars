@@ -1,9 +1,12 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from './db';
-import { campaignRun, message, offer } from './db/schema';
+import { campaignRun, customer, message, offer } from './db/schema';
 import { sendEmail, type EmailMessage } from './email/resend';
 import { claimBroadcastMessage, releaseClaim, settleMessage } from './offers';
 import { generateOfferCode, generateOfferToken } from './codes';
+import { consumeSendSmsBudget } from './sms/limits';
+import { toE164 } from './sms/phone';
+import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from './sms/twilio';
 import { uniqueViolationConstraint } from './validation';
 
 /**
@@ -21,6 +24,16 @@ import { uniqueViolationConstraint } from './validation';
  * a broadcast is a campaign somebody set to `sending`, a birthday is a date in
  * a restaurant's own timezone — so each caller selects and claims its own run
  * and hands the id in.
+ *
+ * It fans out on **both channels**. The seams assumed one email per recipient
+ * until SMS went past the demo (decisions.md §23), and the temptation then was
+ * a second engine for texts — which is precisely how the birthday job earned
+ * §18 in the first place. Instead a caller supplies a builder per channel, and
+ * the presence of a builder *is* that channel being on: `email` and `sms` are
+ * both optional, one of them is required, and the caller derives which from its
+ * campaign's `channels`. Everything the run lifecycle owns — the claim, the
+ * pacing, the refund, closing only when the ledger is drained — is unchanged
+ * and now spans two channels rather than being written twice.
  */
 
 export interface IssuedOffer {
@@ -30,13 +43,44 @@ export interface IssuedOffer {
   expiresAt: Date;
 }
 
-/** Everyone a fan-out needs to know about a recipient. */
+/**
+ * Everyone a fan-out needs to know about a recipient.
+ *
+ * The eligibility columns come with the row rather than being re-queried per
+ * channel: the caller's `due` query already filtered on them, and this is the
+ * engine's own re-check against a row that may have gone stale between the
+ * select and the send. Same rule for both channels, opposite defaults — email
+ * is opt-out, SMS is opt-in (`canSms`).
+ */
 export interface FanOutRecipient {
   id: string;
   email: string;
   firstName: string;
   unsubscribeToken: string;
+  emailOptedOutAt: Date | null;
+  /** As the guest typed it; the engine parses to E.164 before sending. */
+  phone: string;
+  smsConsentAt: Date | null;
+  smsOptedOutAt: Date | null;
 }
+
+/**
+ * The columns a `due` query owes the engine, ready to spread into a select.
+ *
+ * Shared so the two callers cannot drift from each other or from
+ * `FanOutRecipient`: adding a channel means adding its columns here once, and
+ * every caller's query grows them without being visited.
+ */
+export const recipientColumns = {
+  id: customer.id,
+  firstName: customer.firstName,
+  email: customer.email,
+  unsubscribeToken: customer.unsubscribeToken,
+  emailOptedOutAt: customer.emailOptedOutAt,
+  phone: customer.phone,
+  smsConsentAt: customer.smsConsentAt,
+  smsOptedOutAt: customer.smsOptedOutAt
+} as const;
 
 /** What to issue this recipient, when the send carries an offer. */
 export interface PlannedOffer {
@@ -83,11 +127,26 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
    * the same send.
    */
   offer: Offer;
-  /** The message, given the offer this run issued to this recipient. */
-  email(
+  /**
+   * The email, given the offer this run issued to this recipient.
+   *
+   * Optional, and its presence is what turns the channel on — a run with no
+   * `email` builder writes no email claims and mails nobody. At least one of
+   * `email` and `sms` must be supplied; a spec with neither is a run that can
+   * never drain, so the engine throws rather than looping on it.
+   */
+  email?(
     recipient: FanOutRecipient,
     issued: Offer extends null ? null : IssuedOffer
   ): EmailMessage;
+  /**
+   * The text, on the same terms as `email`.
+   *
+   * Both channels cite the **same** offer — it is issued once per recipient,
+   * before either send — so a guest on 'both' gets one code delivered twice
+   * rather than two codes to redeem.
+   */
+  sms?(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): SmsMessage;
   /**
    * Asked every `stopCheckEvery` recipients: may this run still send? Returning
    * false stops the batch. Omit when nothing can revoke it mid-flight.
@@ -117,10 +176,26 @@ export interface FanOutResult {
    * sender took first, still spends an offer insert, a claim insert and a
    * provider call. A caller budgeting by outcome rather than by work would let
    * a batch of failures run without ever touching its ceiling.
+   *
+   * Counted per **recipient**, not per message: a recipient on both channels is
+   * one recipient's worth of the batch's limit, and costs roughly twice the
+   * subrequests — which is why the caller sizes its batch from its channels
+   * rather than from this number.
    */
   attempted: number;
+  /** Emails. Kept unqualified because every existing caller reads it. */
   sent: number;
   failed: number;
+  sentSms: number;
+  failedSms: number;
+  /**
+   * Texts not attempted because the day's SMS spend was gone.
+   *
+   * Distinct from `failed`: nothing was claimed and nothing was sent, so these
+   * recipients are still owed their text and the run stays open for them. It is
+   * reported so a caller can say "resuming tomorrow" rather than looking stuck.
+   */
+  smsBudgetExhausted: boolean;
   errors: number;
   rateLimited: boolean;
   /** The batch ended early — deadline, rate limit, or `stillRunning` said no. */
@@ -244,6 +319,21 @@ export async function ensureOffer(args: {
 }
 
 /**
+ * Caches Twilio's own opt-out on the customer, guarded so a concurrent send
+ * cannot clobber the first stamp.
+ *
+ * The column is a cache of Twilio's block list, never the authority
+ * (decisions.md §2) — its whole job is letting later sends skip a call that
+ * would come back 21610 anyway.
+ */
+export async function cacheSmsOptOut(customerId: string): Promise<void> {
+  await db
+    .update(customer)
+    .set({ smsOptedOutAt: new Date() })
+    .where(and(eq(customer.id, customerId), isNull(customer.smsOptedOutAt)));
+}
+
+/**
  * Closes the run, but only once there is nothing due **and** nothing in flight.
  *
  * Both halves are load-bearing. Two senders can work the same run — a cron that
@@ -290,11 +380,28 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     attempted: 0,
     sent: 0,
     failed: 0,
+    sentSms: 0,
+    failedSms: 0,
+    smsBudgetExhausted: false,
     errors: 0,
     rateLimited: false,
     stopped: false,
     finished: false
   };
+
+  if (!spec.email && !spec.sms) {
+    // A run with no channel would claim nothing, send nothing, and stay due
+    // forever — the failure `OfferWindowClosed` exists to prevent, arrived at by
+    // a different road. Loud, because the caller built this spec from a
+    // `channels` value it did not understand.
+    throw new Error(`${spec.label}: a fan-out needs at least one channel builder`);
+  }
+
+  // Asked once for the whole pass rather than per recipient. An environment with
+  // no Twilio secrets — every preview deployment — must not claim SMS rows it
+  // cannot settle, and must not spend the day's budget proving it: the
+  // recipients simply stay due, and resume if the secrets ever appear.
+  const canText = Boolean(spec.sms) && isSmsConfigured();
 
   const rows = await spec.due(opts.limit);
   result.due = rows.length;
@@ -329,6 +436,14 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     // happens to them.
     result.attempted++;
 
+    // Which channels this recipient is reachable on, re-checked against the row
+    // the batch actually selected. The `due` query filtered on these already;
+    // rows go stale between a select and a send, and the cheap re-read is what
+    // stops an unsubscribe landing mid-batch from being ignored.
+    const wantsEmail = Boolean(spec.email) && row.emailOptedOutAt === null;
+    const wantsSms =
+      canText && !result.smsBudgetExhausted && row.smsConsentAt !== null && row.smsOptedOutAt === null;
+
     try {
       let issued: IssuedOffer | null = null;
       if (spec.offer) {
@@ -348,66 +463,183 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
           // lets the run drain and what puts this guest on the admin retry
           // worklist, where the dead offer greys the button. An error writes
           // nothing, and a recipient with no row is due again next tick,
-          // forever.
-          const claimId = await claimBroadcastMessage({
-            channel: 'email',
-            kind: 'initial',
-            recipient: row.email,
-            restaurantId: spec.restaurantId,
-            customerId: row.id,
-            campaignId: spec.campaignId,
-            runId: spec.runId,
-            offerId: e.offerId
-          });
-          if (claimId) {
-            await settleMessage(claimId, { status: 'failed', providerId: null, error: e.message });
-            result.failed++;
+          // forever. On every channel the recipient was owed, for that same
+          // reason — a channel left without a row keeps the run open.
+          if (wantsEmail) {
+            const claimId = await claimBroadcastMessage({
+              channel: 'email',
+              kind: 'initial',
+              recipient: row.email,
+              restaurantId: spec.restaurantId,
+              customerId: row.id,
+              campaignId: spec.campaignId,
+              runId: spec.runId,
+              offerId: e.offerId
+            });
+            if (claimId) {
+              await settleMessage(claimId, {
+                status: 'failed',
+                providerId: null,
+                error: e.message
+              });
+              result.failed++;
+            }
+          }
+          if (wantsSms) {
+            const claimId = await claimBroadcastMessage({
+              channel: 'sms',
+              kind: 'initial',
+              recipient: toE164(row.phone) ?? row.phone,
+              restaurantId: spec.restaurantId,
+              customerId: row.id,
+              campaignId: spec.campaignId,
+              runId: spec.runId,
+              offerId: e.offerId
+            });
+            if (claimId) {
+              await settleMessage(claimId, {
+                status: 'failed',
+                providerId: null,
+                error: e.message
+              });
+              result.failedSms++;
+            }
           }
           continue;
         }
       }
 
-      const claimId = await claimBroadcastMessage({
-        channel: 'email',
-        kind: 'initial',
-        recipient: row.email,
-        restaurantId: spec.restaurantId,
-        customerId: row.id,
-        campaignId: spec.campaignId,
-        runId: spec.runId,
-        offerId: issued?.id ?? null
-      });
-      // Another sender reached them first. Not an error, and not paced either.
-      if (!claimId) continue;
-
-      const wait = nextSlot - Date.now();
-      if (wait > 0) await sleep(wait);
-      nextSlot = Date.now() + opts.gapMs;
-
       // The one cast in the file, and it is the engine's to carry: `issued`
       // is non-null exactly when `spec.offer` is, which the caller's own type
       // states precisely — but inside this generic that correlation is not
-      // something TypeScript can re-derive.
-      const message = spec.email(row, issued as Parameters<typeof spec.email>[1]);
-      const sent = await sendEmail(row.email, message);
+      // something TypeScript can re-derive. Both builders take the same
+      // argument, so both channels below share this one line.
+      const forBuilder = issued as Offer extends null ? null : IssuedOffer;
 
-      if (!sent.ok && sent.rateLimited) {
-        // Nothing went out, so give the claim back and stop: the whole batch is
-        // behind the same limit, and settling these `failed` would drop them
-        // from the run for good.
-        await releaseClaim(claimId);
-        result.rateLimited = true;
-        result.stopped = true;
-        break;
+      if (wantsEmail) {
+        const claimId = await claimBroadcastMessage({
+          channel: 'email',
+          kind: 'initial',
+          recipient: row.email,
+          restaurantId: spec.restaurantId,
+          customerId: row.id,
+          campaignId: spec.campaignId,
+          runId: spec.runId,
+          offerId: issued?.id ?? null
+        });
+        // Another sender reached them first. Not an error, and not paced either.
+        if (claimId) {
+          const wait = nextSlot - Date.now();
+          if (wait > 0) await sleep(wait);
+          nextSlot = Date.now() + opts.gapMs;
+
+          const sent = await sendEmail(row.email, spec.email!(row, forBuilder));
+
+          if (!sent.ok && sent.rateLimited) {
+            // Nothing went out, so give the claim back and stop: the whole batch
+            // is behind the same limit, and settling these `failed` would drop
+            // them from the run for good.
+            await releaseClaim(claimId);
+            result.rateLimited = true;
+            result.stopped = true;
+            break;
+          }
+
+          await settleMessage(claimId, {
+            status: sent.ok ? 'sent' : 'failed',
+            providerId: sent.ok ? (sent.id ?? null) : null,
+            error: sent.ok ? null : (sent.error ?? null)
+          });
+          if (sent.ok) result.sent++;
+          else result.failed++;
+        }
       }
 
-      await settleMessage(claimId, {
-        status: sent.ok ? 'sent' : 'failed',
-        providerId: sent.ok ? (sent.id ?? null) : null,
-        error: sent.ok ? null : (sent.error ?? null)
-      });
-      if (sent.ok) result.sent++;
-      else result.failed++;
+      if (wantsSms) {
+        const to = toE164(row.phone);
+        if (!to) {
+          // A number we cannot dial. Claimed and settled `skipped` rather than
+          // skipped outright: a recipient with no row for this channel is due
+          // again every tick, so the run would never close. Not `failed`,
+          // because there is nothing an admin could usefully retry — the number
+          // predates the signup form's E.164 validation and will not improve.
+          const claimId = await claimBroadcastMessage({
+            channel: 'sms',
+            kind: 'initial',
+            recipient: row.phone,
+            restaurantId: spec.restaurantId,
+            customerId: row.id,
+            campaignId: spec.campaignId,
+            runId: spec.runId,
+            offerId: issued?.id ?? null
+          });
+          if (claimId) {
+            await settleMessage(claimId, { status: 'skipped', error: 'unusable phone number' });
+          }
+        } else if (!(await consumeSendSmsBudget(spec.restaurantId))) {
+          // The day's texts are spent. Charged *before* the claim precisely so
+          // this costs nothing to unwind: no row was written, so the recipient
+          // is still owed their text, `finishIfDrained` keeps the run open, and
+          // the next window picks it up where this one stopped. Contrast the
+          // email 429 above, which happens after the claim and has to refund it.
+          //
+          // The flag holds for the rest of the pass — the next recipient is
+          // behind the same exhausted ceiling, and re-asking would spend a
+          // subrequest per recipient to be told so again.
+          result.smsBudgetExhausted = true;
+        } else {
+          const claimId = await claimBroadcastMessage({
+            channel: 'sms',
+            kind: 'initial',
+            // E.164 as dialled, not the string the guest typed: this is the
+            // value Twilio's console shows, and the ledger has to match it.
+            recipient: to,
+            restaurantId: spec.restaurantId,
+            customerId: row.id,
+            campaignId: spec.campaignId,
+            runId: spec.runId,
+            offerId: issued?.id ?? null
+          });
+          if (claimId) {
+            const wait = nextSlot - Date.now();
+            if (wait > 0) await sleep(wait);
+            nextSlot = Date.now() + opts.gapMs;
+
+            const texted = await sendSms(to, spec.sms!(row, forBuilder));
+
+            if (texted.ok) {
+              await settleMessage(claimId, { status: 'sent', providerId: texted.sid });
+              result.sentSms++;
+            } else if (texted.code === SMS_ERROR_OPTED_OUT) {
+              // Twilio telling us the guest replied STOP — an opt-out we did not
+              // know about, not a delivery failure. Cached so later sends skip
+              // the call, and settled `skipped` rather than `failed` so it never
+              // appears on the admin retry worklist: a one-click re-send of a
+              // message to somebody who opted out is a compliance bug, not a
+              // convenience. The signup path writes no row at all for this;
+              // here the claim already exists, so `skipped` is the closest the
+              // claim-first shape can get, and its existence is what stops the
+              // run re-selecting them.
+              await cacheSmsOptOut(row.id);
+              await settleMessage(claimId, {
+                status: 'skipped',
+                error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
+              });
+            } else if (texted.skipped) {
+              // Configuration vanished mid-run. Nothing was sent and nothing was
+              // charged; settle it so the run can close rather than sitting on a
+              // pending row until the stale sweep.
+              await settleMessage(claimId, { status: 'skipped', error: 'sms not configured' });
+            } else {
+              await settleMessage(claimId, {
+                status: 'failed',
+                error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(0, 200)
+              });
+              result.failedSms++;
+            }
+          }
+        }
+      }
     } catch (e) {
       result.errors++;
       console.error(

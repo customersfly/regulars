@@ -134,6 +134,8 @@ describe('saveBroadcast', () => {
 
   const input = {
     name: 'Tuesday',
+    channels: 'email' as const,
+    smsBody: '',
     subject: 'Come in',
     body: 'We miss you.',
     templateId: null,

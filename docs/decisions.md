@@ -1633,13 +1633,49 @@ It also fixed something quieter. As a value the expiry is computed once per run,
 a batch shares it; the birthday job previously recomputed per guest, and a batch spanning local
 midnight would have handed two guests different expiry dates for the same send.
 
+### SMS at scale happened, and the seams grew rather than forked
+
+This entry used to end by naming "SMS at scale" as what would force a redesign. It arrived with
+§23, and the redesign was smaller than expected because the temptation — a second engine for texts
+— is the exact mistake this entry exists to record.
+
+What changed: `email` became optional and `sms` joined it, and **the presence of a builder is the
+channel being on**. A caller derives which builders to pass from its campaign's `channels`, so
+there is still one place that decides what a run sends and it is the same place that decides who is
+due. The rest of the loop is untouched: one offer per recipient, cited by both channels' rows;
+`message.channel` was already part of both claim indexes, so a recipient on 'both' holds one claim
+per channel with no schema change at all.
+
+Three things are genuinely new, and each is a rule the email path did not need:
+
+- **The budget is charged before the claim.** A text refused on our own daily spend cap has written
+  nothing, so the recipient is simply still owed it and the run stays open — no claim to unwind, no
+  refund to get wrong. That is the opposite of the email 429, which happens *after* the claim and
+  has to release it (§11), and the asymmetry is deliberate: the email limit is the provider's and is
+  discovered by asking, while the spend cap is ours and can be asked about first.
+- **21610 settles `skipped`, not `failed`.** It is Twilio reporting an opt-out we did not know
+  about, and `failed` would put a one-click re-send in front of an admin. The signup path writes no
+  row at all for this; here the claim already exists, so `skipped` is the closest a claim-first
+  shape can get, and the row's existence is what stops the run re-selecting them.
+- **An unusable phone number also settles `skipped`.** Not a nicety: a recipient with no row for a
+  channel is due again every tick, so a number predating E.164 validation on the signup form would
+  hold a run open forever — the same failure `OfferWindowClosed` exists to prevent, reached by a
+  different road.
+
+The audience widened with it, and that is where a mistake would have been silent: eligibility is
+now "reachable on **at least one** of the channels this send uses", so a guest who unsubscribed from
+email but holds SMS consent is a recipient of a text broadcast. An unconditional
+`email_opted_out_at is null` would have left them out of a send they had every right to receive,
+and nothing would have reported it. Progress counts distinct **recipients** for the same reason: a
+row count on a 'both' run reaches twice its own denominator.
+
 ### What would change the answer
 
-A fan-out that is not per-recipient email — SMS at scale, or a provider with a batch endpoint.
-The seams here assume one message per recipient with a claim in front of it.
+A provider with a batch endpoint. The seams still assume one message per recipient with a claim in
+front of it — two channels, but each of them one at a time.
 
 An offer that genuinely varies per recipient — a tiered reward, say. That is a real reason to make
-`offer` a callback again, and at that point `email`'s parameter has to widen with it.
+`offer` a callback again, and at that point both builders' parameters have to widen with it.
 
 ---
 

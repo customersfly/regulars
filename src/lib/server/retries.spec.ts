@@ -520,4 +520,31 @@ describe('retryMessage', () => {
     // Normalised to E.164 on the way out, and recorded as sent.
     expect(sendSms.mock.calls[0][0]).toMatch(/^\+1\d{10}$/);
   });
+
+  it('re-renders a failed broadcast text as that broadcast, not as a welcome offer', async () => {
+    // The SMS builder was one shape while the welcome offer was the only thing
+    // that texted. Dispatching on the campaign matters more here than it does
+    // for email: the welcome template would send this guest a different message
+    // carrying a code from an offer they were never sent.
+    const rest = await makeRestaurant();
+    const blast = await makeBroadcast(rest.id, {
+      status: 'sent',
+      channels: 'both',
+      smsBody: 'Half price wings tonight.'
+    });
+    const run = await makeRun(blast.id, { status: 'done', finishedAt: new Date() });
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const row = await makeMessage(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: blast.id, runId: run.id },
+      { status: 'failed', channel: 'sms', recipient: cust.phone }
+    );
+    const { sendSms } = await smsSpy();
+
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
+    const [, sms] = sendSms.mock.calls[0];
+    expect(sms.body).toContain('Half price wings tonight.');
+    expect(sms.body).toContain(rest.name);
+    // An announcement carries no code — and certainly not one from elsewhere.
+    expect(sms.body).not.toContain('Code:');
+  });
 });

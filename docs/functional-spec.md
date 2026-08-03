@@ -189,11 +189,11 @@ A broadcast is one of two shapes, decided by whether an offer is attached:
 - **Offer drop** — every recipient gets their own unique code, exactly as at signup, and the same redemption flow (§3) applies. The offer's expiry can be a fixed end date for everyone, rather than counting days from when each guest receives it; either way it is valid through the end of that day in the restaurant's timezone.
 - **Announcement** — the message alone, with no offer and no code.
 
-The composer takes a subject and a body as **plain text**; blank lines become paragraphs. It never accepts HTML. A preview renders the message through the same code that sends it, and a **test send** to any single address is available before committing — that test is not recorded as guest delivery.
+The composer takes a subject and a body as **plain text**; blank lines become paragraphs. It never accepts HTML. When the broadcast texts, it also takes the short SMS copy described above, with a live character budget and a preview of the assembled message. A preview renders the email through the same code that sends it, and a **test send** to any single address is available before committing — that test is not recorded as guest delivery, and it is email only, since a test text costs money per click and the on-screen preview is exact.
 
 A broadcast can be sent immediately or scheduled. The send time and the offer end date are entered and shown in the **restaurant's timezone**, whoever is composing — an admin scheduling "6:00 PM" from another timezone means the restaurant's 6 PM. Starting is refused when the offer's fixed end date has passed — or would have passed by the scheduled send time — since every guest would otherwise receive a code already expired on arrival; for the same reason, a scheduled broadcast cannot be edited to an end date earlier than its send time.
 
-Sending is paced, so a broadcast completes over minutes rather than instantly: roughly a hundred guests a minute, with the first emails going out within a minute of pressing send. The UI reports progress and the count of anything that could not be delivered.
+Sending is paced, so a broadcast completes over minutes rather than instantly: roughly a hundred guests a minute, with the first messages going out within a minute of pressing send. A broadcast that texts as well as mails runs at about half that, because each recipient costs roughly twice the work. The UI reports progress and the count of anything that could not be delivered.
 
 Four rules are load-bearing:
 
@@ -203,9 +203,15 @@ Four rules are load-bearing:
 - **An offer drop skips guests who already hold a live offer.** Somebody with an unredeemed, unexpired offer already has a reason to come in, so a second code is waste; once it expires unused they are reachable again. Announcements skip nobody — they issue nothing to stack.
 - **Stopping is not unsending.** Cancelling prevents further sends; anyone already emailed stays emailed. A send already in flight stops within a few seconds rather than instantly — the drain re-checks periodically rather than before every single email. Guests the cancelled send never reached have their unused codes retired, so a stopped broadcast does not keep them out of future offer drops.
 
-Opt-outs and pausing apply exactly as they do to the automated sequence: an unsubscribed guest is never a recipient, and a paused restaurant sends nothing at all.
+Opt-outs and pausing apply exactly as they do to the automated sequence, per channel: a guest who unsubscribed from email is never emailed, a guest who replied STOP is never texted, and a paused restaurant sends nothing at all on either.
 
-Broadcasts are **email only**: a broadcast's `campaign.channels` is created `'email'` and the drain sends on that channel alone. The column is consulted for real by the welcome offer (§4), so a broadcast set to anything else would be recording an intent the drain does not yet act on. A limit of ten broadcasts per restaurant per day applies to owners and admins alike — the sending quota and the guest's inbox do not care who pressed the button.
+A broadcast sends by **email, email and text, or text alone** — picked in the composer and stored as `campaign.channels`. Three rules follow from the guest's side of it:
+
+- **The text is its own field**, not the email cut down. One segment holds about 45 characters once the restaurant's name, an offer code, the link and the STOP notice are counted (roughly 125 for an announcement, which carries no code or link), so the composer shows the exact budget as the owner types and refuses a message that would not fit. That budget is measured against the deployment actually running — a preview's longer offer URL costs about 16 characters of it.
+- **Each guest is reached on the channels they agreed to.** Email is opt-out and text is opt-in, so a 'both' broadcast texts only the guests who ticked the box, and it still reaches a guest who unsubscribed from email but consented to texts. The recipient count and the progress figure both count *guests*, never messages.
+- **The two channels are claimed separately over one offer.** A guest on both gets one code delivered twice, and a text that fails costs the email nothing.
+
+Texts are additionally capped by the daily SMS spend limits (§4). A list larger than the day's remaining budget is not an error: the run sends what it can, stays open, and finishes on the next day's budget — nobody is texted twice, because the recipients that were skipped never got a claim. A limit of ten broadcasts per restaurant per day applies to owners and admins alike — the sending quota and the guest's inbox do not care who pressed the button.
 
 The mechanism, the claim, and the arithmetic behind the pacing are in [decisions.md, "A broadcast is a run, and the run names the claim"](decisions.md).
 
@@ -368,7 +374,7 @@ Owners and admins have **no password at all** — no credential record exists fo
 
 Documented so earlier phases don't paint us into a corner:
 
-- **SMS beyond the welcome offer** — reminders, birthday and win-back texts, and broadcasts
+- **SMS on the automations** — reminder, review-request, birthday and win-back texts. Broadcasts and the welcome offer already text (§4)
 - **Per-restaurant senders** — each restaurant registered as its own brand rather than every restaurant sending from one toll-free number. Until then, sender identity is CustomersFly's and a guest's STOP covers every restaurant they hear from (§4)
 - **A proper preference centre** — replacing today's two independent opt-outs with something a guest can see and manage in one place
 - **Delivery-status ingestion** — folding Twilio's delivery events back onto the ledger the way the Resend webhook already does for email (see §4 on why there is no webhook today)

@@ -17,6 +17,7 @@
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
   import { dateTimeLocalInZone } from '$lib/wall-clock';
+  import { gsm7, septets, STOP_NOTICE } from '$lib/sms';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   interface Template {
@@ -33,6 +34,8 @@
     basePath,
     previewHtml,
     timezone,
+    smsBudget,
+    restaurantName,
     form
   }: {
     broadcast: BroadcastSummary;
@@ -42,6 +45,14 @@
     previewHtml: string;
     /** The restaurant's IANA zone — every wall clock in this form lives in it. */
     timezone: string;
+    /**
+     * Septets left for the text, with and without an offer attached. Measured
+     * on the server against this deployment's origin and this restaurant's code
+     * prefix, so the counter below is the send's own arithmetic rather than an
+     * approximation of it.
+     */
+    smsBudget: { withOffer: number; withoutOffer: number };
+    restaurantName: string;
     form: Record<string, unknown> | null;
   } = $props();
 
@@ -62,6 +73,8 @@
   let values = $state(
     untrack(() => ({
       name: broadcast.name,
+      channels: broadcast.channels,
+      smsBody: broadcast.smsBody,
       subject: broadcast.subject,
       body: broadcast.body,
       templateId: broadcast.templateId ?? '',
@@ -83,6 +96,31 @@
 
   let editable = $derived(broadcast.status === 'draft' || broadcast.status === 'scheduled');
   let live = $derived(broadcast.status === 'sending');
+
+  let sendsEmail = $derived(values.channels === 'email' || values.channels === 'both');
+  let sendsText = $derived(values.channels === 'sms' || values.channels === 'both');
+
+  // The same `gsm7`/`septets` the send uses, imported from the shared module —
+  // a second implementation here is how a composer promises one message and the
+  // bill says two.
+  let smsRoom = $derived(values.templateId ? smsBudget.withOffer : smsBudget.withoutOffer);
+  let smsUsed = $derived(septets(gsm7(values.smsBody)));
+  let smsOver = $derived(smsUsed > smsRoom);
+
+  // What the guest's phone actually shows, assembled here from the same parts
+  // the template assembles server-side. The code and link are placeholders —
+  // each guest's are their own — and their *length* is what the budget above
+  // already accounted for.
+  let smsPreview = $derived(
+    [
+      `${restaurantName}:`,
+      gsm7(values.smsBody),
+      values.templateId ? 'Code: ABC-123456 <link>' : '',
+      STOP_NOTICE
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
 
   function track() {
     submitting = true;
@@ -168,31 +206,84 @@
             </Field.Field>
 
             <Field.Field>
-              <Field.FieldLabel for="subject">Subject</Field.FieldLabel>
-              <Input
-                id="subject"
-                name="subject"
-                bind:value={values.subject}
+              <Field.FieldLabel for="channels">Send by</Field.FieldLabel>
+              <NativeSelect.Root
+                id="channels"
+                name="channels"
+                bind:value={values.channels}
                 disabled={!editable}
-                required
-              />
-            </Field.Field>
-
-            <Field.Field>
-              <Field.FieldLabel for="body">Message</Field.FieldLabel>
-              <Textarea
-                id="body"
-                name="body"
-                rows={10}
-                bind:value={values.body}
-                disabled={!editable}
-                required
-              />
+              >
+                <NativeSelect.Option value="email">Email</NativeSelect.Option>
+                <NativeSelect.Option value="both">Email and text</NativeSelect.Option>
+                <NativeSelect.Option value="sms">Text only</NativeSelect.Option>
+              </NativeSelect.Root>
               <Field.FieldDescription>
-                Guests see their first name above this. Don't add a sign-off with an unsubscribe
-                link — one is added for you.
+                Guests hear from you on the channels they agreed to — everyone gets the email,
+                and the text goes to those who ticked the box for it.
               </Field.FieldDescription>
             </Field.Field>
+
+            {#if sendsEmail}
+              <Field.Field>
+                <Field.FieldLabel for="subject">Subject</Field.FieldLabel>
+                <Input
+                  id="subject"
+                  name="subject"
+                  bind:value={values.subject}
+                  disabled={!editable}
+                  required
+                />
+              </Field.Field>
+
+              <Field.Field>
+                <Field.FieldLabel for="body">Message</Field.FieldLabel>
+                <Textarea
+                  id="body"
+                  name="body"
+                  rows={10}
+                  bind:value={values.body}
+                  disabled={!editable}
+                  required
+                />
+                <Field.FieldDescription>
+                  Guests see their first name above this. Don't add a sign-off with an unsubscribe
+                  link — one is added for you.
+                </Field.FieldDescription>
+              </Field.Field>
+            {:else}
+              <!-- Carried, not dropped: switching back to email must not lose
+                   copy that is already written. -->
+              <input type="hidden" name="subject" value={values.subject} />
+              <input type="hidden" name="body" value={values.body} />
+            {/if}
+
+            {#if sendsText}
+              <Field.Field>
+                <Field.FieldLabel for="smsBody">Text message</Field.FieldLabel>
+                <Textarea
+                  id="smsBody"
+                  name="smsBody"
+                  rows={3}
+                  bind:value={values.smsBody}
+                  disabled={!editable}
+                  required
+                />
+                <Field.FieldDescription>
+                  <span class:text-destructive={smsOver}>
+                    {smsUsed}/{smsRoom} characters
+                  </span>
+                  — your name, the {values.templateId ? 'code, the link ' : ''}and "Reply STOP to
+                  opt out" are added for you, and take the rest of the one message a text can be.
+                </Field.FieldDescription>
+                {#if values.smsBody}
+                  <p class="rounded-lg bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
+                    {smsPreview}
+                  </p>
+                {/if}
+              </Field.Field>
+            {:else}
+              <input type="hidden" name="smsBody" value={values.smsBody} />
+            {/if}
 
             <Field.Field>
               <Field.FieldLabel for="templateId">Offer</Field.FieldLabel>
@@ -282,7 +373,14 @@
                   </AlertDialog.Title>
                   <AlertDialog.Description>
                     This cannot be undone once it starts. You can stop it partway, but anyone
-                    already emailed stays emailed. Send yourself a test first if you haven't.
+                    already reached stays reached.
+                    {#if sendsText}
+                      Texts cost money to send, and a guest who replies STOP stops hearing from
+                      every restaurant on our number.
+                    {/if}
+                    {#if sendsEmail}
+                      Send yourself a test first if you haven't.
+                    {/if}
                   </AlertDialog.Description>
                 </AlertDialog.Header>
                 <AlertDialog.Footer>
@@ -310,7 +408,7 @@
                 <AlertDialog.Header>
                   <AlertDialog.Title>Stop this broadcast?</AlertDialog.Title>
                   <AlertDialog.Description>
-                    Nobody else will be emailed. The
+                    Nobody else will be reached. The
                     {num.format(broadcast.progress.sent)} already sent cannot be recalled.
                   </AlertDialog.Description>
                 </AlertDialog.Header>
@@ -364,23 +462,25 @@
     </div>
   </div>
 
-  <Card.Root>
-    <Card.Header class="flex-row items-center justify-between gap-4">
-      <div>
-        <Card.Title class="text-base">Preview</Card.Title>
-        <Card.Description>Exactly what a guest receives, from the same code that sends it.</Card.Description>
-      </div>
-      <Badge variant="secondary" class="rounded-full">{broadcast.subject || 'No subject yet'}</Badge>
-    </Card.Header>
-    <Card.Content>
-      <!-- srcdoc + sandbox="" so the composed body cannot run anything or reach
-           back into the page, exactly as /demo/messages renders its previews. -->
-      <iframe
-        title="Preview of {broadcast.subject}"
-        srcdoc={previewHtml}
-        sandbox=""
-        class="h-130 w-full rounded-xl border bg-white"
-      ></iframe>
-    </Card.Content>
-  </Card.Root>
+  {#if sendsEmail}
+    <Card.Root>
+      <Card.Header class="flex-row items-center justify-between gap-4">
+        <div>
+          <Card.Title class="text-base">Email preview</Card.Title>
+          <Card.Description>Exactly what a guest receives, from the same code that sends it.</Card.Description>
+        </div>
+        <Badge variant="secondary" class="rounded-full">{broadcast.subject || 'No subject yet'}</Badge>
+      </Card.Header>
+      <Card.Content>
+        <!-- srcdoc + sandbox="" so the composed body cannot run anything or reach
+             back into the page, exactly as /demo/messages renders its previews. -->
+        <iframe
+          title="Preview of {broadcast.subject}"
+          srcdoc={previewHtml}
+          sandbox=""
+          class="h-130 w-full rounded-xl border bg-white"
+        ></iframe>
+      </Card.Content>
+    </Card.Root>
+  {/if}
 </div>

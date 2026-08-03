@@ -224,6 +224,11 @@ export const campaign = pgTable(
     // Composed broadcasts only; welcome content comes from code-built templates.
     subject: text('subject'),
     body: text('body'),
+    // The text version, written separately rather than derived from `body`: one
+    // GSM-7 segment has room for a sentence once the brand, code, link and STOP
+    // notice are counted, and a truncated email body reads as broken rather than
+    // brief. Null on an email-only broadcast and on every automation.
+    smsBody: text('sms_body'),
     // 'active' for automations; see the CHECK below for a broadcast's states.
     status: text('status').notNull().default('draft'),
     scheduledFor: ts('scheduled_for'),

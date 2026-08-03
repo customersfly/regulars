@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, lt, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { BROADCAST_PER_MINUTE } from '$lib/constants';
 import {
   audienceWhere,
@@ -9,10 +9,12 @@ import {
   retireCancelledRuns
 } from './broadcasts';
 import { db } from './db';
-import { fanOutRun } from './fan-out';
+import { fanOutRun, recipientColumns } from './fan-out';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
+import { sendsEmail, sendsSms } from './sending';
+import { broadcastSms } from './sms/templates/broadcast';
 
 /**
  * Draining broadcast runs, a batch a minute.
@@ -44,6 +46,22 @@ import { offerExpiry } from './offers';
  * one.
  */
 export const BATCH = BROADCAST_PER_MINUTE;
+
+/**
+ * The same ceiling for a run that texts as well as mails.
+ *
+ * A recipient on 'both' costs roughly twice what one on email alone does: the
+ * offer insert is shared, but each channel spends its own claim, send and
+ * settle, and the text adds two rate-limit upserts on top (per restaurant and
+ * global). That is ~9 subrequests against ~4, so the batch has to come down or
+ * the drain starts dying halfway through — the exact failure `BATCH`'s own
+ * arithmetic exists to prevent.
+ *
+ * Deliberately more than half of `BATCH` rather than exactly half: the 21610 and
+ * unusable-number paths settle without sending, and an audience where only part
+ * of the list consented to texts costs less than the worst case this assumes.
+ */
+export const BATCH_BOTH_CHANNELS = 45;
 
 /**
  * Minimum spacing between send *starts* — a ceiling of 8/s, under Resend's
@@ -92,6 +110,10 @@ export interface DrainSummary {
   due: number;
   sent: number;
   failed: number;
+  sentSms: number;
+  failedSms: number;
+  /** The day's SMS budget ran out mid-run; the texts resume tomorrow. */
+  smsBudgetExhausted: boolean;
   errors: number;
   /** Resend declined on our limits; the batch stopped and will resume. */
   rateLimited: boolean;
@@ -179,31 +201,52 @@ function dueRecipients(
   runId: string,
   startedAt: Date,
   limit: number,
-  isOfferDrop: boolean
+  isOfferDrop: boolean,
+  channels: string
 ) {
+  // Due on a channel means: this run sends on it, this guest is reachable on
+  // it, and no row for it exists yet. Owed on *either* channel is enough to
+  // select the guest — the engine then works whichever legs are still open, so
+  // a text that failed its budget yesterday brings its recipient back today
+  // without re-mailing them.
+  const owed = (channel: 'email' | 'sms', eligible: SQL | undefined) =>
+    eligible
+      ? and(
+          eligible,
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(message)
+              .where(
+                and(
+                  eq(message.runId, runId),
+                  eq(message.customerId, customer.id),
+                  eq(message.channel, channel)
+                )
+              )
+          )
+        )
+      : undefined;
+
+  const arms = [
+    sendsEmail(channels) ? owed('email', isNull(customer.emailOptedOutAt)) : undefined,
+    sendsSms(channels)
+      ? owed('sms', and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt)))
+      : undefined
+  ].filter(Boolean);
+
   return db
-    .select({
-      id: customer.id,
-      firstName: customer.firstName,
-      email: customer.email,
-      unsubscribeToken: customer.unsubscribeToken
-    })
+    .select(recipientColumns)
     .from(customer)
     .where(
       and(
-        audienceWhere(restaurantId, { before: startedAt, isOfferDrop, exemptRunId: runId }),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(message)
-            .where(
-              and(
-                eq(message.runId, runId),
-                eq(message.customerId, customer.id),
-                eq(message.channel, 'email')
-              )
-            )
-        )
+        audienceWhere(restaurantId, {
+          before: startedAt,
+          isOfferDrop,
+          exemptRunId: runId,
+          channels
+        }),
+        arms.length > 1 ? or(...arms) : arms[0]
       )
     )
     .orderBy(asc(customer.createdAt))
@@ -270,6 +313,9 @@ async function drainRun(
     due: 0,
     sent: 0,
     failed: 0,
+    sentSms: 0,
+    failedSms: 0,
+    smsBudgetExhausted: false,
     errors: 0,
     rateLimited: false,
     stopped: false,
@@ -284,6 +330,7 @@ async function drainRun(
 
   const isOfferDrop = Boolean(ctx.t);
   const expiresAt = ctx.t ? (ctx.c.offerEndsAt ?? offerExpiry(ctx.t.expiryDays, ctx.r)) : null;
+  const channels = ctx.c.channels;
 
   const result = await fanOutRun(
     {
@@ -293,33 +340,59 @@ async function drainRun(
       codePrefix: ctx.r.codePrefix,
       label: 'broadcast',
       due: (limit) =>
-        dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, isOfferDrop),
+        dueRecipients(
+          work.restaurantId,
+          work.runId,
+          work.startedAt,
+          limit,
+          isOfferDrop,
+          channels
+        ),
       // An announcement issues nothing; the presence of a template IS the
       // distinction between the two shapes of broadcast.
       offer: ctx.t && expiresAt ? { description: ctx.t.description, expiresAt } : null,
-      email: (row, issued) =>
-        broadcastEmail({
-          restaurantName: ctx.r.name,
-          firstName: row.firstName,
-          subject: ctx.c.subject ?? '',
-          body: ctx.c.body ?? '',
-          unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
-          contactEmail: ctx.r.contactEmail ?? undefined,
-          postalAddress: ctx.r.address ?? undefined,
-          offer:
-            issued && ctx.t
-              ? {
-                  description: ctx.t.description,
-                  code: issued.code,
-                  url: `${origin}/offer/${issued.token}`,
-                  expiresAt: issued.expiresAt,
-                  timeZone: ctx.r.timezone
-                }
-              : undefined
-        }),
+      // Handing the engine a builder is what turns a channel on, so the
+      // campaign's `channels` is consulted here and nowhere else in this file.
+      email: sendsEmail(channels)
+        ? (row, issued) =>
+            broadcastEmail({
+              restaurantName: ctx.r.name,
+              firstName: row.firstName,
+              subject: ctx.c.subject ?? '',
+              body: ctx.c.body ?? '',
+              unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
+              contactEmail: ctx.r.contactEmail ?? undefined,
+              postalAddress: ctx.r.address ?? undefined,
+              offer:
+                issued && ctx.t
+                  ? {
+                      description: ctx.t.description,
+                      code: issued.code,
+                      url: `${origin}/offer/${issued.token}`,
+                      expiresAt: issued.expiresAt,
+                      timeZone: ctx.r.timezone
+                    }
+                  : undefined
+            })
+        : undefined,
+      sms: sendsSms(channels)
+        ? (_row, issued) =>
+            broadcastSms({
+              restaurantName: ctx.r.name,
+              body: ctx.c.smsBody ?? '',
+              offer: issued
+                ? { code: issued.code, url: `${origin}/offer/${issued.token}` }
+                : undefined
+            })
+        : undefined,
       stillRunning: () => stillSending(work.campaignId, work.runId)
     },
-    { limit: BATCH, deadline, gapMs: GAP_MS, stopCheckEvery: STOP_CHECK_EVERY }
+    {
+      limit: sendsSms(channels) && sendsEmail(channels) ? BATCH_BOTH_CHANNELS : BATCH,
+      deadline,
+      gapMs: GAP_MS,
+      stopCheckEvery: STOP_CHECK_EVERY
+    }
   );
 
   // A finished run means a finished broadcast. `fanOutRun` won the CAS on the
@@ -394,7 +467,10 @@ export async function runDueBroadcasts(
             item.campaignId,
             // Counted by the same rule the drain sends by, so the progress
             // denominator matches the audience rather than the whole list.
-            await countRecipients(item.restaurantId, { isOfferDrop: Boolean(item.templateId) })
+            await countRecipients(item.restaurantId, {
+              isOfferDrop: Boolean(item.templateId),
+              channels: item.channels
+            })
           );
         }
         const startedAt =

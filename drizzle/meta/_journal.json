@@ -141,6 +141,13 @@
       "when": 1785787639457,
       "tag": "0019_welcome_sms_everywhere",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1785788681286,
+      "tag": "0020_sms_broadcast_body",
+      "breakpoints": true
     }
   ]
 }
