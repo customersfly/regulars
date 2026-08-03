@@ -251,10 +251,11 @@ function csvExpiry(expiresAt: Date, timezone: string): string {
  * Every offer this restaurant has issued, for the CSV. Never the token.
  *
  * Dates are rendered in the restaurant's zone, like every other offer date an
- * admin or guest sees. `Expires` is date-only because that is what it is — the
- * stored instant is the last moment of a local day, and its UTC rendering
- * would show the day *after* the one the owner picked, making an offer
- * redeemed on its last evening look honored after expiry. `Issued` and
+ * admin or guest sees. `Expires` is date-only where that is what it is — every
+ * issuer stores the last moment of a local day, whose UTC rendering would
+ * show the day *after* the one the owner picked, making an offer redeemed on
+ * its last evening look honored after expiry; the one early-retirement
+ * exception keeps its time (`csvExpiry` above). `Issued` and
  * `Redeemed` are real instants but print as local wall-clock time so they
  * compare coherently against that date; a UTC timestamp in the next column
  * would reintroduce the same off-by-a-day.
