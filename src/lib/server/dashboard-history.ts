@@ -3,6 +3,7 @@ import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { HISTORY_DAYS, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory } from '$lib/dashboard/stats';
+import { dateTimeLocalInZone } from '$lib/wall-clock';
 
 /**
  * The daily history behind the dashboard's charts and deltas.
@@ -41,8 +42,7 @@ export interface HistoryScope {
 
 /** Today in the restaurant's zone, as the `'YYYY-MM-DD'` the series work in. */
 export function localToday(timezone: string, now = new Date()): string {
-  // en-CA is ISO-ordered, which is the whole reason for the locale choice.
-  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
+  return dateTimeLocalInZone(now, timezone).slice(0, 10);
 }
 
 /** The window every query below is bounded by. */

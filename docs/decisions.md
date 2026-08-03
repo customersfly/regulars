@@ -1910,11 +1910,21 @@ only party to the conversation that doesn't move.
 
 ### The end date is end-of-day, like every other expiry
 
-A fixed `offerEndsAt` becomes 23:59:59.999 of the picked day in the restaurant's zone — the very
-instant `offerExpiresAt` produces for a counted expiry, asserted equal in the tests. Anything
-else and the two kinds of expiry would make different promises through the same email template.
-End-of-day is also what lets an owner pick *today* as the end date; under midnight parsing,
-"today" was already past by the afternoon and the form refused it.
+A fixed `offerEndsAt` becomes the last moment of the picked day in the restaurant's zone — the
+very instant `offerExpiresAt` produces for a counted expiry, because both call the one
+`endOfDayInstant` (defined under the DST policy below). Anything else and the two kinds of
+expiry would make different promises through the same email template. End-of-day is also what
+lets an owner pick *today* as the end date; under midnight parsing, "today" was already past by
+the afternoon and the form refused it.
+
+### The offer must outlive the send, enforced at the writers
+
+`startBroadcast` refuses a send whose fixed end date has passed — or would have passed by the
+scheduled time — and `saveBroadcast` refuses an edit that moves a *scheduled* campaign's end
+date to or before its send time, which is reachable because scheduled campaigns stay editable.
+Those are the only two writes that can produce the scheduled state, so holding the invariant
+there is what lets `promoteScheduled` stay a pure time comparison, with no third copy of the
+check at promotion.
 
 ### DST policy
 
