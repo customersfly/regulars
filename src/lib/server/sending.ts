@@ -51,6 +51,25 @@ export function canSms(
 }
 
 /**
+ * Which channels a campaign sends on — the `campaign.channels` column, read.
+ *
+ * Two named predicates rather than string comparisons at each call site: 'both'
+ * means "email *and* sms", so every reader has to remember to test two values,
+ * and the one that forgets sends nothing to half its list without failing.
+ *
+ * Per-campaign, not per-restaurant. Whether *this guest* can be reached on a
+ * channel is `canEmail`/`canSms` above, and both questions have to say yes.
+ */
+export function sendsEmail(channels: string): boolean {
+  return channels === 'email' || channels === 'both';
+}
+
+/** Whether this campaign texts at all. See `sendsEmail`. */
+export function sendsSms(channels: string): boolean {
+  return channels === 'sms' || channels === 'both';
+}
+
+/**
  * A review request also needs somewhere to send the guest. `googleReviewUrl`
  * is nullable and a restaurant without one simply has no review to ask for —
  * not an error, just nothing to do.

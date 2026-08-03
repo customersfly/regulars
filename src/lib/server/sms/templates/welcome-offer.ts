@@ -1,5 +1,5 @@
 import type { SmsMessage } from '../twilio';
-import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from './layout';
+import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
 
 export interface OfferSmsData {
   restaurantName: string;

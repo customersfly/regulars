@@ -16,6 +16,42 @@ permanent hole for a one-off convenience. Insert the row into `user` with `role 
 
 Admins sign in with an emailed code, so the address must be a real inbox.
 
+### SMS
+
+**There is nothing per-restaurant to provision.** Every restaurant texts from the same verified
+toll-free number, inside one Twilio Messaging Service, and the welcome campaign is created on
+`'both'` — so a restaurant provisioned by the steps below texts its guests the moment it takes
+its first signup, with no extra step. What that costs in shared sender identity and a shared STOP
+list is in [decisions.md §23](decisions.md).
+
+Once per environment, on the **app** Worker (not the cron one):
+
+```
+wrangler secret put TWILIO_ACCOUNT_SID
+wrangler secret put TWILIO_API_KEY_SID
+wrangler secret put TWILIO_API_KEY_SECRET
+wrangler secret put TWILIO_MESSAGING_SERVICE_SID
+```
+
+Leave all four unset on previews. `isSmsConfigured()` then returns false, the send is skipped
+before any spend budget is charged, and the welcome email goes out as normal — which is the
+behaviour previews want, not a misconfiguration to fix.
+
+Two things to set up in the Twilio console, both of which the code cannot do for itself:
+
+- A **usage trigger** on daily spend (Monitor → Alerts). The app's own caps —
+  `src/lib/server/sms/limits.ts`, per restaurant and global per day — are the real ceiling, but
+  they live in a deploy. The Twilio-side alert is what tells a human when the ceiling was
+  approached at all.
+- Nothing pointed at a **status callback URL**. There is no webhook route, deliberately, and
+  setting one sprays error 11200 through the debugger — see [decisions.md §1](decisions.md).
+
+Because there are no webhooks, Twilio accepting a message is all the ledger ever learns. Check
+the console's message logs periodically for delivery errors that never reach us (30007 carrier
+filtering, 30032 an unverified sender): a `message` row can read `sent` for a text a carrier
+dropped. A cluster of **21610** is a wave of STOP replies — worth tracing to whichever
+restaurant's send triggered it, since the block applies to every restaurant on the shared number.
+
 ## The steps
 
 ### 1. Create the restaurant

@@ -53,6 +53,25 @@ describe('the database driver', () => {
   });
 });
 
+describe('the shared framework-free modules', () => {
+  it('never import from $lib/server', () => {
+    // `$lib/dashboard`, `$lib/wall-clock` and `$lib/sms` are shared with the
+    // browser: the dashboard buckets its series client-side, and the broadcast
+    // composer counts SMS septets as the owner types. A single `$lib/server`
+    // import pulls the database driver into the client bundle — SvelteKit fails
+    // the build, but only once someone imports the module from a component, so
+    // the breakage lands on whoever adds the *next* consumer rather than on
+    // whoever added the import.
+    const shared = ['src/lib/dashboard', 'src/lib/wall-clock.ts', 'src/lib/sms.ts'];
+    const offenders = shared
+      .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))
+      .filter((file) => /\$lib\/server/.test(withoutComments(readFileSync(file, 'utf8'))))
+      .map((file) => file.replaceAll('\\', '/'));
+
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('secrets never reach a payload', () => {
   beforeEach(resetDb);
 

@@ -110,8 +110,14 @@ doing the `hooks.server.ts` work below, not by pointing a URL at a route that is
 
 ### What would change the answer
 
-SMS moving beyond the demo, or delivery rates being wanted on the owner dashboard. At that
-point do the `hooks.server.ts` work properly:
+**Half of this has now happened and the answer did not change yet.** SMS moved beyond the demo
+(§23) and the webhook work was deliberately deferred rather than done alongside it: the cost
+below is the same cost, now paid at every restaurant instead of one, and it was weighed against
+doubling the size of that change. So this entry stands, but it stands on thinner ice — the next
+reason to revisit (delivery rates on the owner dashboard, a support question that needs to know
+whether a text arrived, or the volume simply getting large enough that silent carrier drops
+matter) should be taken as sufficient rather than argued with. At that point do the
+`hooks.server.ts` work properly:
 
 - Disable the built-in check with `trustedOrigins: ['*']` and replicate it in a `handle`
   hook, sequenced first, exempting only `/api/twilio/*`.
@@ -2008,3 +2014,58 @@ unusable stored zone degrades to UTC in the export the same way it does in a ren
 an export must decide which rendering it gets rather than defaulting to `toISOString()`. The
 regression spec pins the boundary case: an expiry stored at `03:59:59.999Z` on the 16th exports
 as the 15th.
+
+---
+
+## 23. SMS sends for every restaurant, from one shared toll-free sender
+
+**Decision:** `campaign.channels` decides whether a campaign texts, and `restaurant.isDemo`
+decides nothing about sending at all. Migration 0019 set every restaurant's welcome campaign to
+`'both'`, and newly provisioned ones are created that way. Every text still leaves from the one
+verified toll-free number, shared by all restaurants, with the restaurant's name as the first
+thing in the message body.
+
+**Context:** SMS was demo-only, and §1 records why: a real restaurant's public, unauthenticated
+signup POST would have become a metered spend surface before consent handling was proven, and
+before there was a verified sender to send from. Both halves of that have now happened. Toll-free
+verification came through, and the consent side was never demo-specific — the signup form has
+asked for a phone number, validated it to E.164, and taken TCPA-disclosed SMS consent for every
+restaurant since it shipped (functional spec §1). The list to text was already there; only the
+gate was missing.
+
+Two answers to "does this restaurant text?" existed — `restaurant.isDemo` in the signup action
+and `campaign.channels` in the database — and the column's own comment assigned whoever turned
+SMS on the job of reconciling them. This is that reconciliation, and it went to the column: the
+question is per campaign, not per restaurant. A restaurant that wants its welcome text but not
+its birthday texts is the normal case, and `isDemo` cannot express it.
+
+**Sharing one sender is the part with teeth.** Twilio enforces STOP against the *number*, so a
+guest on two client restaurants' lists who replies STOP to one has stopped both — a guest can
+silence a restaurant that never texted them anything they objected to, and no amount of care in
+our own code changes it. Sender identity is likewise CustomersFly's number rather than the
+restaurant's, which is why every SMS template leads with the restaurant's name: the brand line is
+the only identification the guest gets. The alternative — per-restaurant senders, each restaurant
+registered as its own brand — is real work per client and real cost per number, and it buys
+separation we do not need at this client count. It stays on the Phase 3 list, and it is the thing
+to do first if a guest ever reports being silenced by a restaurant they never heard from.
+
+**What it costs beyond that:** the spend ceiling moved from "the demo, capped at 100 a day" to
+every restaurant, capped per restaurant and globally (`src/lib/server/sms/limits.ts`). Those
+numbers are now the whole of the blast radius, and they are checked in code rather than at
+Twilio — a Twilio-side spend alert is a manual step in `provisioning.md` for that reason.
+Webhooks were **deliberately not** done as part of this: §1's cost — Twilio accepting a message
+is all we ever learn, so a row can read `sent` for a message a carrier dropped — is now paid at
+every restaurant rather than one, and it is paid knowingly. That is the follow-up, not an
+oversight.
+
+**Consequence:** turning a campaign's texts on or off is a column write, and there is one place
+to look. `sendsSms`/`sendsEmail` in `src/lib/server/sending.ts` read it, because 'both' means two
+values and the reader that tests only one sends nothing to half its list without failing. The
+signup gate is covered by `src/routes/[slug]/vip/sms.spec.ts` — the old `isDemo` gate had no test
+at all, which is how a removal-by-accident would have looked exactly like this
+removal-on-purpose.
+
+**What would change the answer:** a client whose guests overlap another's badly enough that the
+shared STOP list becomes a support problem, or volume that makes per-restaurant sender
+registration worth its cost. Either sends us to per-restaurant senders, and both make §1's
+webhook work worth doing first.
