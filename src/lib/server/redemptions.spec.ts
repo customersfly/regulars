@@ -355,6 +355,21 @@ describe('offerCsvRows', () => {
     expect(row[header.indexOf('Issued')]).toBe('2026-08-08 12:00:00');
     expect(row[header.indexOf('Redeemed')]).toBe('2026-08-15 23:30:00');
   });
+
+  it('prints the moment a retired offer actually died, not a full last day', async () => {
+    // Every issuer writes end-of-local-day expiries, but the cancel sweep
+    // retires a stopped broadcast's undelivered offers at the sweep instant
+    // (decisions.md §20). A bare date would assert the offer was good all
+    // day — the exact question an export gets pulled up to settle.
+    const { rest, welcome, cust } = await scene();
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { expiresAt: new Date('2026-08-15T18:07:00Z') } // 14:07 in New York
+    );
+
+    const [header, row] = await offerCsvRows(rest.id, 'America/New_York');
+    expect(row[header.indexOf('Expires')]).toBe('2026-08-15 14:07:00');
+  });
 });
 
 describe('offerTotals', () => {
