@@ -81,7 +81,7 @@ export function slugProblem(slug: string): string | null {
  * timezone that later silently renders as UTC. `Intl.supportedValuesOf` is
  * available on workerd and every evergreen browser. Aliases like "US/Eastern"
  * are rejected on purpose — the picker only offers canonical names, and
- * time.ts still falls back safely at render time either way.
+ * $lib/wall-clock still falls back safely at render time either way.
  */
 export function isValidTimeZone(timeZone: string): boolean {
   return Intl.supportedValuesOf('timeZone').includes(timeZone);

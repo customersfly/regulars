@@ -145,7 +145,7 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
     // Deliberately UTC (`csvDate`), unlike the offers export: signup and
     // consent instants are audit evidence, where the unambiguous `Z` is worth
     // more than a familiar-looking day, and no column here is a calendar date
-    // the owner picked. See decisions.md §21.
+    // the owner picked. See decisions.md §22.
     ...rows.map((r) => [
       r.firstName,
       r.email,
