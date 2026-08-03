@@ -3,7 +3,7 @@ import { csvLocalDate, csvLocalDateTime } from './csv';
 import { db } from './db';
 import { campaign, customer, offer } from './db/schema';
 import { paged, type PageRequest, type Paged } from './paging';
-import { offerExpiresAt } from './time';
+import { endOfDayInZone, offerExpiresAt } from './time';
 import { uniqueViolationConstraint } from './validation';
 
 /**
@@ -234,11 +234,25 @@ export async function extendExpiry(
 }
 
 /**
+ * The `Expires` cell. Every issuer writes end-of-local-day expiries, but the
+ * cancel sweep retires a stopped broadcast's undelivered offers at the sweep
+ * instant (decisions.md §20) — for those, a bare date would assert a day of
+ * validity the guest never had, so the cell keeps the time of death.
+ */
+function csvExpiry(expiresAt: Date, timezone: string): string {
+  const date = csvLocalDate(expiresAt, timezone);
+  const endOfDay = endOfDayInZone(date, timezone);
+  return endOfDay?.getTime() === expiresAt.getTime()
+    ? date
+    : csvLocalDateTime(expiresAt, timezone);
+}
+
+/**
  * Every offer this restaurant has issued, for the CSV. Never the token.
  *
  * Dates are rendered in the restaurant's zone, like every other offer date an
  * admin or guest sees. `Expires` is date-only because that is what it is — the
- * stored instant is the last millisecond of a local day, and its UTC rendering
+ * stored instant is the last moment of a local day, and its UTC rendering
  * would show the day *after* the one the owner picked, making an offer
  * redeemed on its last evening look honored after expiry. `Issued` and
  * `Redeemed` are real instants but print as local wall-clock time so they
@@ -283,7 +297,7 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
       r.firstName,
       r.email,
       csvLocalDateTime(r.issuedAt, timezone),
-      csvLocalDate(r.expiresAt, timezone),
+      csvExpiry(r.expiresAt, timezone),
       csvLocalDateTime(r.redeemedAt, timezone),
       // Dollars with two decimals, unquoted of currency so a spreadsheet can
       // sum the column.

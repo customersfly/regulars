@@ -1985,7 +1985,14 @@ the same reader with a different file format.
 for them — but a UTC timestamp in the column next to a local date reintroduces the exact
 misreading the local date fixed (redeemed "Aug 16T03:30Z", expires "Aug 15"). Within one export
 every date column shares the restaurant's clock, and the wall-clock format is
-spreadsheet-parseable and string-sortable where an ISO string with `Z` is only the former.
+spreadsheet-parseable where an ISO string with `Z` is not. The cost is the DST fall-back hour:
+two instants an hour apart print identically there, and a re-sort on the column can disagree
+with the true order. Accepted — one ambiguous hour a year against an off-by-a-day in every row.
+
+One expiry writer is *not* end-of-local-day: the cancel sweep retires a stopped broadcast's
+undelivered offers at the sweep instant (§20). A bare date for those would assert a day of
+validity the guest never had — the exact dispute an export settles — so `Expires` prints the
+local date-time whenever the stored instant is not the end of its local day.
 
 The customers export goes the other way on purpose. Its timestamps are signup and
 consent/opt-out instants — audit evidence for exactly the disputes where "which day was it in

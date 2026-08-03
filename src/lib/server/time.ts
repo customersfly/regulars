@@ -81,9 +81,14 @@ export function dateInZone(date: Date, timeZone: string): string {
 
 /**
  * An instant as local wall-clock `YYYY-MM-DD HH:MM:SS` in a timezone — no
- * zone suffix, so a spreadsheet parses it and it sorts as a string. Use it
- * where the reader will compare against a `dateInZone` date; a UTC timestamp
- * next to a local date reintroduces the off-by-a-day the local date fixed.
+ * zone suffix, so a spreadsheet parses it. Use it where the reader will
+ * compare against a `dateInZone` date; a UTC timestamp next to a local date
+ * reintroduces the off-by-a-day the local date fixed.
+ *
+ * The price of a bare wall clock: within a DST fall-back hour two instants an
+ * hour apart render identically, and sorting by the string can disagree with
+ * the true order there. Accepted — one ambiguous hour a year against an
+ * off-by-a-day in every row.
  */
 export function dateTimeInZone(date: Date, timeZone: string): string {
   const p = partsInZone(date, timeZone);
