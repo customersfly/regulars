@@ -12,6 +12,7 @@ import {
   FIRST_PAGE
 } from '../../tests/support/seed';
 import { offer } from './db/schema';
+import { offerExpiresAt } from './time';
 
 import {
   extendableOffer,
@@ -308,7 +309,7 @@ describe('offerCsvRows', () => {
       campaignId: welcome.id
     });
 
-    const rows = await offerCsvRows(rest.id);
+    const rows = await offerCsvRows(rest.id, 'UTC');
     expect(JSON.stringify(rows)).not.toContain(off.token);
     // The code, by contrast, is meant to be shared — staff type it in.
     expect(JSON.stringify(rows)).toContain(off.code);
@@ -321,7 +322,7 @@ describe('offerCsvRows', () => {
       { redeemedAt: new Date(), checkAmountCents: 1234 }
     );
 
-    const [, row] = await offerCsvRows(rest.id);
+    const [, row] = await offerCsvRows(rest.id, 'UTC');
     expect(row.at(-1)).toBe('12.34');
   });
 
@@ -329,8 +330,45 @@ describe('offerCsvRows', () => {
     const { rest, welcome, cust } = await scene();
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
 
-    const [, row] = await offerCsvRows(rest.id);
+    const [, row] = await offerCsvRows(rest.id, 'UTC');
     expect(row.at(-1)).toBe('');
+  });
+
+  it('prints the expiry as the local date the owner picked, not the UTC day after', async () => {
+    // An expiry is stored as 23:59:59.999 in the restaurant's zone, so for any
+    // zone behind UTC the stored instant falls on the next calendar day.
+    // Rendered raw, an offer used on its last evening looks honored after
+    // expiry; rendered locally, the whole row tells one coherent story.
+    const { rest, welcome, cust } = await scene();
+    const issued = new Date('2026-08-08T16:00:00Z'); // noon Aug 8 in New York
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      {
+        issuedAt: issued,
+        expiresAt: offerExpiresAt(issued, 7, 'America/New_York'), // 2026-08-16T03:59:59.999Z
+        redeemedAt: new Date('2026-08-16T03:30:00Z') // 23:30 on the 15th in New York
+      }
+    );
+
+    const [header, row] = await offerCsvRows(rest.id, 'America/New_York');
+    expect(row[header.indexOf('Expires')]).toBe('2026-08-15');
+    expect(row[header.indexOf('Issued')]).toBe('2026-08-08 12:00:00');
+    expect(row[header.indexOf('Redeemed')]).toBe('2026-08-15 23:30:00');
+  });
+
+  it('prints the moment a retired offer actually died, not a full last day', async () => {
+    // Every issuer writes end-of-local-day expiries, but the cancel sweep
+    // retires a stopped broadcast's undelivered offers at the sweep instant
+    // (decisions.md §20). A bare date would assert the offer was good all
+    // day — the exact question an export gets pulled up to settle.
+    const { rest, welcome, cust } = await scene();
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { expiresAt: new Date('2026-08-15T18:07:00Z') } // 14:07 in New York
+    );
+
+    const [header, row] = await offerCsvRows(rest.id, 'America/New_York');
+    expect(row[header.indexOf('Expires')]).toBe('2026-08-15 14:07:00');
   });
 });
 

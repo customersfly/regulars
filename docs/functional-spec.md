@@ -79,7 +79,7 @@ Every new signup receives exactly one single-use offer.
 - **Code format:** `<PREFIX>-<CODE>`, e.g. `FIO-7X42P9`. The prefix is set per restaurant; the code is 6 characters from a charset that excludes ambiguous characters (`0/O`, `1/I`).
 - **Hosted offer page:** the welcome email links to an unguessable offer URL showing the restaurant branding, offer description, the code, a QR code, the expiration date, and current status (active / redeemed / expired).
 - **Offer QR:** encodes the staff redemption URL with the code pre-filled (see §3).
-- **Expiration:** default **30 days** from issue; configurable per restaurant by the admin. An offer expires at the **end of that day in the restaurant's timezone** (a per-restaurant IANA timezone field), and every displayed expiration date is rendered in that zone so the email, offer page, and redemption page always agree.
+- **Expiration:** default **30 days** from issue; configurable per restaurant by the admin. An offer expires at the **end of that day in the restaurant's timezone** (a per-restaurant IANA timezone field), and every displayed expiration date is rendered in that zone so the email, offer page, redemption page, and offers CSV export always agree.
 
 The system records for each offer:
 
