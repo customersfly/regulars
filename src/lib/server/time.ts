@@ -3,24 +3,13 @@
 // (whose default zone is UTC) — the email and offer/redeem pages then all show
 // the same date instead of diverging by the viewer's or server's zone.
 
-// Falls back to UTC for an invalid IANA name so a bad value never throws.
-function safeZone(timeZone: string): string {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return timeZone;
-  } catch {
-    return 'UTC';
-  }
-}
+import { partsInZone, zonedDateFormat } from '$lib/wall-clock';
 
 /** "July 29, 2026", rendered in the given timezone. */
 export function formatOfferDate(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: safeZone(timeZone)
-  }).format(date);
+  // Via zonedDateFormat for its cache as much as its fallback: the fan-out
+  // formats an expiry per recipient, per body.
+  return zonedDateFormat(timeZone, { month: 'long', day: 'numeric', year: 'numeric' }).format(date);
 }
 
 /**
@@ -31,15 +20,14 @@ export function formatOfferDate(date: Date, timeZone: string): string {
  * running cares about little else, so the zone is named rather than assumed.
  */
 export function formatTimestamp(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+  return zonedDateFormat(timeZone, {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-    timeZoneName: 'short',
-    timeZone: safeZone(timeZone)
+    timeZoneName: 'short'
   })
     .format(date)
     // Only the comma before the clock time — "July 22, 2026, 21:30 UTC" has
@@ -77,32 +65,6 @@ export function formatAge(seconds: number): string {
   return seconds < 45 ? 'just now' : `${formatDuration(seconds)} ago`;
 }
 
-// Wall-clock parts of an instant as seen in a timezone.
-function partsInZone(date: Date, timeZone: string) {
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  });
-  const p: Record<string, number> = {};
-  for (const part of dtf.formatToParts(date)) {
-    if (part.type !== 'literal') p[part.type] = Number(part.value);
-  }
-  return p as {
-    year: number;
-    month: number;
-    day: number;
-    hour: number;
-    minute: number;
-    second: number;
-  };
-}
-
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
@@ -113,7 +75,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
  * would show the day after the one the owner picked.
  */
 export function dateInZone(date: Date, timeZone: string): string {
-  const p = partsInZone(date, safeZone(timeZone));
+  const p = partsInZone(date, timeZone);
   return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }
 
@@ -124,7 +86,7 @@ export function dateInZone(date: Date, timeZone: string): string {
  * next to a local date reintroduces the off-by-a-day the local date fixed.
  */
 export function dateTimeInZone(date: Date, timeZone: string): string {
-  const p = partsInZone(date, safeZone(timeZone));
+  const p = partsInZone(date, timeZone);
   return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
 }
 
@@ -144,7 +106,7 @@ export function todayInZone(
   now: Date,
   timeZone: string
 ): { date: string; month: number; day: number; hour: number } {
-  const p = partsInZone(now, safeZone(timeZone));
+  const p = partsInZone(now, timeZone);
   return {
     date: `${p.year}-${pad(p.month)}-${pad(p.day)}`,
     month: p.month,
@@ -153,8 +115,25 @@ export function todayInZone(
   };
 }
 
-// UTC instant of a wall-clock time in a timezone. One offset-correction pass:
-// exact except across a DST transition, which end-of-day never lands in.
+// Milliseconds the zone's wall clock is ahead of UTC at `instant`.
+function offsetAt(instant: number, timeZone: string): number {
+  const p = partsInZone(new Date(instant), timeZone);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - instant;
+}
+
+const DAY_MS = 86_400_000;
+
+// UTC instant of a wall-clock time in a timezone. The offset cannot be read
+// off a wall time directly — it depends on the instant — so it is sampled a
+// day either side, wide enough to bracket any transition the wall time could
+// sit near. When the samples agree there is no transition and the answer is
+// exact. When they disagree, the candidate the zone confirms wins (a real
+// time near a transition), pre-transition offset tried first — so a fall-back
+// time that occurs twice resolves to its **first** occurrence. A
+// spring-forward gap time confirms neither and keeps the pre-transition
+// offset, which shifts it forward by the width of the gap: 02:30 in New
+// York's gap becomes 03:30, never skipped. The same policy in every zone,
+// east or west of UTC — the tests pin both New York and Paris.
 function zonedTimeToUtc(
   year: number,
   month: number,
@@ -164,31 +143,79 @@ function zonedTimeToUtc(
   second: number,
   timeZone: string
 ): number {
-  const guess = Date.UTC(year, month - 1, day, hour, minute, second);
-  const p = partsInZone(new Date(guess), timeZone);
-  const asIfUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  const offset = asIfUtc - guess; // ms the zone is ahead of UTC at `guess`
-  return guess - offset;
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second);
+  const before = offsetAt(wall - DAY_MS, timeZone);
+  const after = offsetAt(wall + DAY_MS, timeZone);
+  if (before === after) return wall - before;
+  for (const offset of [before, after]) {
+    if (offsetAt(wall - offset, timeZone) === offset) return wall - offset;
+  }
+  return wall - before; // in a gap: forward by the gap's width, never skipped
+}
+
+// The last representable moment of a local calendar day — the single
+// definition of "end of day" that a counted expiry (`offerExpiresAt`) and a
+// picked one (`endOfDayInZone`) both mean. If these ever diverged, redemption
+// would honour one rule while the email states the other.
+//
+// Defined as the first instant of the NEXT local day minus a millisecond, not
+// as 23:59:59.999, because DST can deform a day's final hour: Greenland
+// springs forward straight over midnight (23:59:59 never happens — naming it
+// would land an hour into the next date), and Chile falls back at midnight
+// (23:59:59 happens twice — naming it would drop the replayed hour). "Just
+// before tomorrow starts" is right in every case where a wall clock is not.
+// `day` may be overflowed (e.g. `day + 7`); the UTC calendar normalizes it.
+function endOfDayInstant(year: number, month: number, day: number, timeZone: string): number {
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  return (
+    zonedTimeToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, 0, timeZone) - 1
+  );
 }
 
 /**
- * UTC instant of 23:59:59.999 on the local date `days` after `from`'s local
- * date in `timeZone`. So a 7-day offer issued any time on Jul 22 (local) is
- * valid through the end of Jul 29 (local).
+ * UTC instant of the last moment of the local date `days` after `from`'s
+ * local date in `timeZone`. So a 7-day offer issued any time on Jul 22
+ * (local) is valid through the end of Jul 29 (local).
  */
 export function offerExpiresAt(from: Date, days: number, timeZone: string): Date {
-  const tz = safeZone(timeZone);
-  const p = partsInZone(from, tz);
-  // Normalize the date arithmetic (month/year overflow) via a UTC calendar.
-  const target = new Date(Date.UTC(p.year, p.month - 1, p.day + days));
-  const inst = zonedTimeToUtc(
-    target.getUTCFullYear(),
-    target.getUTCMonth() + 1,
-    target.getUTCDate(),
-    23,
-    59,
-    59,
-    tz
-  );
-  return new Date(inst + 999);
+  const p = partsInZone(from, timeZone);
+  return new Date(endOfDayInstant(p.year, p.month, p.day + days, timeZone));
+}
+
+// A calendar date that actually exists — rejects 2026-02-31 instead of letting
+// Date.UTC roll it into March.
+function realDate(year: number, month: number, day: number): boolean {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+/**
+ * A `datetime-local` value ("YYYY-MM-DDTHH:mm" — exactly the grammar the
+ * composer's input emits and `dateTimeLocalInZone` renders) read as a
+ * wall-clock time in `timeZone`, returned as the UTC instant. Null for blank,
+ * malformed, or non-calendar values — never a rolled-over date. The zone is
+ * the restaurant's, deliberately not the browser's: an admin composing from
+ * another timezone still means the restaurant's 6 PM. DST oddities follow
+ * `zonedTimeToUtc`'s policy.
+ */
+export function parseDateTimeLocalInZone(value: string, timeZone: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const [year, month, day, hour, minute] = m.slice(1).map(Number);
+  if (!realDate(year, month, day) || hour > 23 || minute > 59) return null;
+  return new Date(zonedTimeToUtc(year, month, day, hour, minute, 0, timeZone));
+}
+
+/**
+ * A `date` value ("YYYY-MM-DD") as the last moment of that day in `timeZone`
+ * — `endOfDayInstant`, the rule `offerExpiresAt` shares, so a fixed broadcast
+ * end date and a counted one expire by the same definition. Null for blank,
+ * malformed, or non-calendar values.
+ */
+export function endOfDayInZone(value: string, timeZone: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  const [year, month, day] = m.slice(1).map(Number);
+  if (!realDate(year, month, day)) return null;
+  return new Date(endOfDayInstant(year, month, day, timeZone));
 }

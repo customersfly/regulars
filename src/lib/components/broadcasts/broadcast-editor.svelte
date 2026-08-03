@@ -16,6 +16,7 @@
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
+  import { dateTimeLocalInZone } from '$lib/wall-clock';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   interface Template {
@@ -31,6 +32,7 @@
     recipients,
     basePath,
     previewHtml,
+    timezone,
     form
   }: {
     broadcast: BroadcastSummary;
@@ -38,16 +40,17 @@
     recipients: number;
     basePath: string;
     previewHtml: string;
+    /** The restaurant's IANA zone — every wall clock in this form lives in it. */
+    timezone: string;
     form: Record<string, unknown> | null;
   } = $props();
 
   const num = new Intl.NumberFormat('en-US');
 
-  // Floor for the schedule picker. Convenience only — the server rejects a past
-  // time regardless, since nothing stops a crafted post.
-  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16);
+  // Floor for the schedule picker, on the restaurant's clock like the input
+  // itself. Convenience only — the server rejects a past time regardless,
+  // since nothing stops a crafted post.
+  let nowLocal = $derived(dateTimeLocalInZone(new Date(), timezone));
 
   let submitting = $state(false);
   let sendOpen = $state(false);
@@ -62,11 +65,13 @@
       subject: broadcast.subject,
       body: broadcast.body,
       templateId: broadcast.templateId ?? '',
+      // Rendered on the restaurant's clock — the exact inverse of how the
+      // server parsed them, so a saved value reloads as the string picked.
       offerEndsAt: broadcast.offerEndsAt
-        ? new Date(broadcast.offerEndsAt).toISOString().slice(0, 10)
+        ? dateTimeLocalInZone(new Date(broadcast.offerEndsAt), timezone).slice(0, 10)
         : '',
       scheduledFor: broadcast.scheduledFor
-        ? new Date(broadcast.scheduledFor).toISOString().slice(0, 16)
+        ? dateTimeLocalInZone(new Date(broadcast.scheduledFor), timezone)
         : ''
     }))
   );
@@ -220,7 +225,7 @@
                 />
                 <Field.FieldDescription>
                   Optional. A fixed date for everyone, instead of counting days from when each
-                  guest receives it.
+                  guest receives it. Valid through the end of that day in {timezone}.
                 </Field.FieldDescription>
               </Field.Field>
             {/if}
@@ -256,7 +261,9 @@
                 bind:value={values.scheduledFor}
                 form="start-form"
               />
-              <Field.FieldDescription>Leave blank to send now.</Field.FieldDescription>
+              <Field.FieldDescription>
+                Leave blank to send now. Times are in the restaurant's timezone ({timezone}).
+              </Field.FieldDescription>
             </Field.Field>
 
             <AlertDialog.Root bind:open={sendOpen}>

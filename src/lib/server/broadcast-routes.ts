@@ -1,5 +1,5 @@
 import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
-import { parseBroadcastForm } from './broadcast-form';
+import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
 import type { BroadcastSummary } from './broadcasts';
 import {
   cancelBroadcast,
@@ -15,6 +15,7 @@ import {
   sendTestBroadcast,
   SENDS_PER_DAY,
   startBroadcast,
+  type SaveFailure,
   type StartFailure
 } from './broadcasts';
 import { db } from './db';
@@ -40,7 +41,10 @@ import { and, eq, inArray } from 'drizzle-orm';
  * session for owners. Nothing downstream ever reads it from the request body.
  */
 
-type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string }>;
+// Both resolvers return full restaurant rows; `timezone` is here because the
+// wall clocks in the composer belong to the restaurant, and the actions are
+// where they get converted.
+type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string; timezone: string }>;
 
 /**
  * The restaurant's always-on campaigns — which template each owns, and whether
@@ -77,7 +81,8 @@ async function libraryTemplates(restaurantId: string) {
   return templates.filter((t) => !owned.has(t.id));
 }
 
-export async function listPageData(restaurantId: string) {
+export async function listPageData(rest: { id: string; timezone: string }) {
+  const restaurantId = rest.id;
   const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
@@ -107,7 +112,10 @@ export async function listPageData(restaurantId: string) {
     templates: allTemplates.filter((t) => !owned.has(t.id)),
     recipients,
     welcome: automation('welcome'),
-    birthday: automation('birthday')
+    birthday: automation('birthday'),
+    // Raw — everything that hands a zone to Intl goes through $lib/wall-clock,
+    // which is where an unusable stored value falls back to UTC.
+    timezone: rest.timezone
   };
 }
 
@@ -155,7 +163,13 @@ function emptyBroadcast(): BroadcastSummary {
  * history, and pulling the full broadcast list on every editor open would run
  * the three-query batch and throw the result away.
  */
-export async function editorPageData(restaurantId: string, campaignId: string, origin: string) {
+export async function editorPageData(
+  rest: { id: string; timezone: string },
+  campaignId: string,
+  origin: string
+) {
+  const restaurantId = rest.id;
+  const timezone = rest.timezone;
   if (campaignId === NEW) {
     const [templates, recipients] = await Promise.all([
       libraryTemplates(restaurantId),
@@ -163,7 +177,7 @@ export async function editorPageData(restaurantId: string, campaignId: string, o
       // is picked; the count re-measures on save.
       countRecipients(restaurantId)
     ]);
-    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '' };
+    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '', timezone };
   }
 
   const found = await getBroadcast(restaurantId, campaignId);
@@ -179,8 +193,14 @@ export async function editorPageData(restaurantId: string, campaignId: string, o
     }),
     previewBroadcast(restaurantId, found, origin)
   ]);
-  return { broadcast: found, templates, recipients, previewHtml };
+  return { broadcast: found, templates, recipients, previewHtml, timezone };
 }
+
+const SAVE_MESSAGES: Record<SaveFailure, string> = {
+  'not-editable': 'That broadcast can no longer be edited.',
+  'offer-ends-before-send':
+    'The offer would end before this broadcast is scheduled to send. Pick a later end date, or bring the send time forward.'
+};
 
 const START_MESSAGES: Record<StartFailure, string> = {
   // Interpolated rather than spelled out: the number and the copy drifted apart
@@ -191,6 +211,7 @@ const START_MESSAGES: Record<StartFailure, string> = {
   'not-startable': 'This broadcast has already been sent or cancelled.',
   paused: 'This restaurant is paused, so no automated mail is going out.',
   'past-schedule': 'Please choose a send time in the future.',
+  'offer-ended': "The offer's end date will have passed by then. Pick a new end date, then send.",
   demo: 'The demo restaurant never sends broadcasts — its signups are real people from the marketing site.'
 };
 
@@ -212,19 +233,16 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
   const actions: Actions = {
     save: async (event) => {
       const rest = await resolve(event);
-      const form = parseBroadcastForm(await event.request.formData());
+      const form = parseBroadcastForm(await event.request.formData(), rest.timezone);
       if (form.message) return fail(400, { values: form.values, message: form.message });
 
       const existing = campaignId(event);
       const saved = await saveBroadcast(rest.id, form.parsed, existing || undefined);
-      if (!saved) {
-        return fail(400, {
-          values: form.values,
-          message: 'That broadcast can no longer be edited.'
-        });
+      if (!saved.ok) {
+        return fail(400, { values: form.values, message: SAVE_MESSAGES[saved.reason] });
       }
       // A new one gets its own URL so the editor has something to save against.
-      if (!existing) redirect(303, `${basePath(event)}/${saved}`);
+      if (!existing) redirect(303, `${basePath(event)}/${saved.id}`);
       return { saved: true as const };
     },
 
@@ -232,10 +250,8 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const rest = await resolve(event);
       const formData = await event.request.formData();
       const when = (formData.get('scheduledFor')?.toString() ?? '').trim();
-      const scheduledFor = when ? new Date(when) : null;
-      if (when && Number.isNaN(scheduledFor?.getTime())) {
-        return fail(400, { message: 'Please enter a valid send time.' });
-      }
+      const { scheduledFor, message } = parseScheduledFor(when, rest.timezone);
+      if (message) return fail(400, { message });
 
       const result = await startBroadcast({
         restaurantId: rest.id,

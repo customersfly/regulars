@@ -7,15 +7,16 @@
   import * as Card from '$lib/components/ui/card';
   import * as Table from '$lib/components/ui/table';
   import DownloadIcon from '@lucide/svelte/icons/download';
+  import { zonedDateFormat } from '$lib/wall-clock';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
 
-  const dateFormat = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  });
+  // Pinned to the restaurant's zone so SSR and the viewer's browser agree on
+  // which day a guest joined.
+  let dateFormat = $derived(
+    zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
+  );
   const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
   function birthday(month: number | null, day: number | null): string | null {
