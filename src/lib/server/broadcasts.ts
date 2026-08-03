@@ -100,7 +100,8 @@ export type StartFailure =
   | 'not-startable'
   | 'paused'
   | 'demo'
-  | 'past-schedule';
+  | 'past-schedule'
+  | 'offer-ended';
 
 export type StartResult = { ok: true; scheduled: boolean } | { ok: false; reason: StartFailure };
 
@@ -366,12 +367,16 @@ export async function deleteTemplate(restaurantId: string, templateId: string): 
   }
 }
 
-/** Creates or updates a draft. Returns the campaign id. */
+export type SaveFailure = 'not-editable' | 'offer-ends-before-send';
+
+export type SaveResult = { ok: true; id: string } | { ok: false; reason: SaveFailure };
+
+/** Creates a draft, or updates a draft or a not-yet-sent schedule. */
 export async function saveBroadcast(
   restaurantId: string,
   input: BroadcastInput,
   campaignId?: string
-): Promise<string | null> {
+): Promise<SaveResult> {
   // A template must belong to this restaurant — it arrives from a form.
   if (input.templateId) {
     const [owned] = await db
@@ -381,14 +386,26 @@ export async function saveBroadcast(
         and(eq(offerTemplate.id, input.templateId), eq(offerTemplate.restaurantId, restaurantId))
       )
       .limit(1);
-    if (!owned) return null;
+    if (!owned) return { ok: false, reason: 'not-editable' };
   }
 
   if (campaignId) {
     const existing = await getBroadcast(restaurantId, campaignId);
     // Editing a send that has already gone out would rewrite history: the
     // ledger says what was sent, and the campaign row is where that text lives.
-    if (!existing || !isEditable(existing.status)) return null;
+    if (!existing || !isEditable(existing.status)) return { ok: false, reason: 'not-editable' };
+    // A scheduled campaign stays editable, which makes this the second writer
+    // able to break "the offer outlives the send" — `startBroadcast` is the
+    // other, and it re-checks on every (re)schedule. Guarding both writers is
+    // what lets `promoteScheduled` promote on time alone, with no re-check.
+    if (
+      existing.scheduledFor &&
+      input.templateId &&
+      input.offerEndsAt &&
+      input.offerEndsAt <= existing.scheduledFor
+    ) {
+      return { ok: false, reason: 'offer-ends-before-send' };
+    }
     await db
       .update(campaign)
       .set({
@@ -399,7 +416,7 @@ export async function saveBroadcast(
         offerEndsAt: input.offerEndsAt
       })
       .where(and(eq(campaign.id, campaignId), eq(campaign.restaurantId, restaurantId)));
-    return campaignId;
+    return { ok: true, id: campaignId };
   }
 
   const [created] = await db
@@ -418,7 +435,7 @@ export async function saveBroadcast(
       channels: 'email'
     })
     .returning({ id: campaign.id });
-  return created.id;
+  return { ok: true, id: created.id };
 }
 
 /** Drafts only. Once a broadcast has a run, its history stops being disposable. */
@@ -583,6 +600,15 @@ export async function startBroadcast(args: {
   // promoted to `sending` by the very next tick, turning "Schedule" into "Send
   // now" without saying so.
   if (scheduledFor && scheduledFor <= new Date()) return { ok: false, reason: 'past-schedule' };
+
+  // A fixed end date was validated as future when the draft was *saved*, which
+  // may be weeks ago — and nothing else compares it to the send time. Without
+  // this, a stale draft (or a schedule beyond the end date) mails every guest
+  // an offer that is expired on arrival.
+  const sendsAt = scheduledFor ?? new Date();
+  if (existing.templateId && existing.offerEndsAt && existing.offerEndsAt <= sendsAt) {
+    return { ok: false, reason: 'offer-ended' };
+  }
 
   const recipients = await countRecipients(restaurantId, {
     isOfferDrop: Boolean(existing.templateId)

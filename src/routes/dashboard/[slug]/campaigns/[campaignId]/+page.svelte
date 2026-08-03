@@ -14,6 +14,7 @@
     templates={data.templates}
     recipients={data.recipients}
     previewHtml={data.previewHtml}
+    timezone={data.timezone}
     basePath="/dashboard/{data.restaurant.slug}/campaigns"
     {form}
   />

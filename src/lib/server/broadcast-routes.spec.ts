@@ -1,8 +1,16 @@
 import type { RequestEvent } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '../../tests/support/db';
-import { makeRestaurant, makeWelcome } from '../../tests/support/seed';
+import { resetDb, testDb } from '../../tests/support/db';
+import {
+  makeBroadcast,
+  makeCustomer,
+  makeRestaurant,
+  makeTemplate,
+  makeWelcome
+} from '../../tests/support/seed';
 import { broadcastActions, listPageData } from './broadcast-routes';
+import { campaign } from './db/schema';
 import { findWelcomeCampaign } from './offers';
 
 /**
@@ -13,25 +21,27 @@ import { findWelcomeCampaign } from './offers';
  * rather than either route.
  */
 
-const REST = { id: '', name: 'Testaurant' };
+const REST = { id: '', name: 'Testaurant', timezone: 'America/New_York' };
 
-function actionsFor(resolve: () => Promise<{ id: string; name: string }>) {
+// `resolve` stays a closure rather than a plain rest object because one test
+// needs it to throw, the way requireMembership does for a non-member.
+function actionsFor(resolve: () => Promise<typeof REST>, campaignId = '') {
   return broadcastActions({
     resolve,
     basePath: () => '/dashboard/testaurant/campaigns',
-    campaignId: () => ''
+    campaignId: () => campaignId
   });
 }
 
-function eventWith(description: string) {
+function eventPosting(fields: Record<string, string>) {
   const form = new FormData();
-  form.set('description', description);
+  for (const [key, value] of Object.entries(fields)) form.set(key, value);
   return { request: { formData: async () => form } } as unknown as RequestEvent;
 }
 
 function saveWelcome(restaurantId: string, description: string) {
   const actions = actionsFor(async () => ({ ...REST, id: restaurantId }));
-  return actions.saveWelcome(eventWith(description));
+  return actions.saveWelcome(eventPosting({ description }));
 }
 
 describe('editing the welcome offer', () => {
@@ -85,7 +95,9 @@ describe('editing the welcome offer', () => {
       throw new Error('not yours');
     });
 
-    await expect(actions.saveWelcome(eventWith('Sneaky rewrite'))).rejects.toThrow('not yours');
+    await expect(
+      actions.saveWelcome(eventPosting({ description: 'Sneaky rewrite' }))
+    ).rejects.toThrow('not yours');
     expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
   });
 });
@@ -101,11 +113,65 @@ describe('what the campaigns page is given', () => {
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id);
 
-    const data = await listPageData(rest.id);
+    const data = await listPageData(rest);
 
     expect(data.welcome?.id).toBe(template.id);
     expect(data.welcome?.description).toBe(template.description);
     expect(data.broadcasts).toEqual([]);
     expect(data.templates.map((t) => t.id)).not.toContain(template.id);
+  });
+});
+
+describe('the wall clocks the composer posts', () => {
+  beforeEach(resetDb);
+
+  // Both actions must read the picked time in the restaurant's zone — these
+  // pin the stored instants, because the cron (`promoteScheduled`) and the
+  // redemption gate compare instants, and an instant misread as UTC sends four
+  // hours early in New York.
+
+  async function rowFor(id: string) {
+    const db = await testDb();
+    const [row] = await db.select().from(campaign).where(eq(campaign.id, id));
+    return row;
+  }
+
+  it('start schedules at the restaurant reading of the picked time', async () => {
+    const rest = await makeRestaurant(); // America/New_York
+    await makeCustomer(rest.id);
+    const broadcast = await makeBroadcast(rest.id);
+
+    const result = await actionsFor(async () => rest, broadcast.id).start(
+      eventPosting({ scheduledFor: '2030-08-15T18:00' })
+    );
+
+    expect(result).toEqual({ started: true, scheduled: true });
+    const row = await rowFor(broadcast.id);
+    expect(row.status).toBe('scheduled');
+    // 6 PM in New York in August is 22:00 UTC, not 18:00.
+    expect(row.scheduledFor?.toISOString()).toBe('2030-08-15T22:00:00.000Z');
+  });
+
+  it('save stores an offer end date as the end of that day in the restaurant zone', async () => {
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id);
+
+    const result = await actionsFor(async () => rest, broadcast.id).save(
+      eventPosting({
+        name: 'Summer special',
+        subject: 'A treat for you',
+        body: 'Come by this week.',
+        templateId: template.id,
+        scheduledFor: '',
+        offerEndsAt: '2030-08-15'
+      })
+    );
+
+    expect(result).toEqual({ saved: true });
+    const row = await rowFor(broadcast.id);
+    // 23:59:59.999 EDT — the instant redemption honours and the email renders
+    // as "August 15", not midnight UTC the previous evening.
+    expect(row.offerEndsAt?.toISOString()).toBe('2030-08-16T03:59:59.999Z');
   });
 });

@@ -9,7 +9,7 @@ const base = (id: string) => `/admin/restaurants/${id}/campaigns`;
 
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
-  return { restaurantName: rest.name, restaurantId: rest.id, ...(await listPageData(rest.id)) };
+  return { restaurantName: rest.name, restaurantId: rest.id, ...(await listPageData(rest)) };
 };
 
 export const actions: Actions = broadcastActions({

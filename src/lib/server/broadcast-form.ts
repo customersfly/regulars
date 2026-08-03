@@ -1,4 +1,5 @@
 import type { BroadcastInput } from './broadcasts';
+import { endOfDayInZone, parseDateTimeLocalInZone } from './time';
 
 /**
  * Parsing and validation for the broadcast composer, shared by the admin and
@@ -35,14 +36,35 @@ function str(formData: FormData, key: string): string {
   return (formData.get(key)?.toString() ?? '').trim();
 }
 
-/** A local datetime-local / date value, or null when blank or unparseable. */
-function date(value: string): Date | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+/**
+ * The schedule field on its own — the start action posts it without the rest
+ * of the form. Same parse, same zone rule, same message as `save`, so the two
+ * buttons can never drift on what counts as a valid send time. Blank is not
+ * an error: it means "send now".
+ */
+export function parseScheduledFor(
+  value: string,
+  timeZone: string
+): { scheduledFor: Date | null; message: string | null } {
+  const scheduledFor = parseDateTimeLocalInZone(value, timeZone);
+  return {
+    scheduledFor,
+    message: value && !scheduledFor ? 'Please enter a valid send time.' : null
+  };
 }
 
-export function parseBroadcastForm(formData: FormData, now = new Date()): ParsedBroadcastForm {
+/**
+ * Both pickers are wall clocks in the restaurant's zone — `timeZone` is what
+ * anchors them, never the server's zone (UTC on workerd) or the browser's.
+ * The end date becomes end-of-day there, the same instant a counted expiry
+ * (`offerExpiresAt`) would produce, which is also what lets "today" pass the
+ * has-already-passed check below.
+ */
+export function parseBroadcastForm(
+  formData: FormData,
+  timeZone: string,
+  now = new Date()
+): ParsedBroadcastForm {
   const values: BroadcastFormValues = {
     name: str(formData, 'name'),
     subject: str(formData, 'subject'),
@@ -52,8 +74,9 @@ export function parseBroadcastForm(formData: FormData, now = new Date()): Parsed
     offerEndsAt: str(formData, 'offerEndsAt')
   };
 
-  const scheduledFor = date(values.scheduledFor);
-  const offerEndsAt = date(values.offerEndsAt);
+  const schedule = parseScheduledFor(values.scheduledFor, timeZone);
+  const scheduledFor = schedule.scheduledFor;
+  const offerEndsAt = endOfDayInZone(values.offerEndsAt, timeZone);
 
   let message: string | null = null;
   if (!values.name) message = 'Please name this broadcast, so you can find it later.';
@@ -63,8 +86,8 @@ export function parseBroadcastForm(formData: FormData, now = new Date()): Parsed
   } else if (!values.body) message = 'Please write the message.';
   else if (values.body.length > MAX_BODY) {
     message = `The message must be ${MAX_BODY} characters or fewer.`;
-  } else if (values.scheduledFor && !scheduledFor) {
-    message = 'Please enter a valid send time.';
+  } else if (schedule.message) {
+    message = schedule.message;
   } else if (scheduledFor && scheduledFor <= now) {
     message = 'Please choose a send time in the future.';
   } else if (values.offerEndsAt && !offerEndsAt) {

@@ -18,6 +18,7 @@
     type RangeKey
   } from '$lib/dashboard/series';
   import { reviewChartState } from '$lib/dashboard/review-chart';
+  import { zonedDateFormat } from '$lib/wall-clock';
   import type { DashboardStats } from '$lib/dashboard/stats';
 
   /**
@@ -67,12 +68,7 @@
    * their own Jul 30.
    */
   let day = $derived(
-    new Intl.DateTimeFormat('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: stats.timezone
-    })
+    zonedDateFormat(stats.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
   let history = $derived(stats.history);

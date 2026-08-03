@@ -29,6 +29,7 @@
   <BroadcastList
     broadcasts={data.broadcasts}
     recipients={data.recipients}
+    timezone={data.timezone}
     basePath="/dashboard/{data.restaurant.slug}/campaigns"
   />
   <OfferLibrary templates={data.templates} />
