@@ -1,7 +1,13 @@
 // Shared building blocks for SMS. There is no markup here — the whole job is
 // fitting inside one GSM-7 segment, which is what these helpers enforce. These
-// same functions render the real sends and the on-screen previews in
-// /demo/messages.
+// same functions render the real sends, the on-screen previews in
+// /demo/messages, and the broadcast composer's live character budget.
+//
+// Framework-free and outside `$lib/server` on purpose: the composer counts
+// septets in the browser as the owner types, and it has to count them the same
+// way the send does. Two implementations of "does this fit?" is how a composer
+// promises one segment and the bill says two. Same rule as `$lib/dashboard`
+// and `$lib/wall-clock` — this module must never import from `$lib/server`.
 
 // GSM 03.38 basic set, minus the escape byte. A single character outside this
 // (and the extension set below) switches the *entire* message to UCS-2, which
@@ -17,9 +23,10 @@ const GSM7_EXTENDED = '\f^{}\\[~]|€';
 
 // Characters with a faithful ASCII equivalent. Anything not listed here and not
 // in the alphabet above falls through to diacritic stripping, then is dropped.
-// The space variants are written as escapes rather than literals: they are
-// indistinguishable from a plain space on screen, and a duplicated key would
-// silently overwrite its neighbour.
+// The four space variants are named in a trailing comment each, because on
+// screen they are indistinguishable from a plain space and from each other — a
+// keyboard-normalising editor that collapses one of them produces a duplicate
+// key, which silently overwrites its neighbour rather than failing.
 const FOLDS: Record<string, string> = {
   '‘': "'",
   '’': "'",
@@ -34,17 +41,20 @@ const FOLDS: Record<string, string> = {
   '—': '-',
   '•': '-',
   '…': '...',
-  ' ': ' ',
-  ' ': ' ',
-  ' ': ' ',
-  ' ': ' ',
+  ' ': ' ', // no-break space
+  ' ': ' ', // figure space
+  ' ': ' ', // thin space
+  ' ': ' ', // narrow no-break space
   '\t': ' '
 };
 
 // One GSM-7 segment. Beyond this a message is split and billed per part.
 export const SMS_LIMIT = 160;
 
-// Required on the first message of a marketing program (CTIA guidelines).
+// Required on the first message of a marketing program (CTIA guidelines). Every
+// template carries it, not just the first: one shared toll-free number sends for
+// every restaurant, so "is this guest's first message from this program?" is a
+// question we cannot answer per restaurant.
 export const STOP_NOTICE = 'Reply STOP to opt out';
 
 /** Folds text into GSM-7, so encoding can never silently change mid-message. */

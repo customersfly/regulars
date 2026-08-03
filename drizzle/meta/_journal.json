@@ -134,6 +134,13 @@
       "when": 1785423890291,
       "tag": "0018_chubby_scrambler",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1785787639457,
+      "tag": "0019_welcome_sms_everywhere",
+      "breakpoints": true
     }
   ]
 }

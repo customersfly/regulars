@@ -209,15 +209,16 @@ export const campaign = pgTable(
       onDelete: 'restrict'
     }),
     /**
-     * 'email' | 'sms' | 'both'. Per-recipient eligibility is still per channel
-     * (email needs no opt-out; sms needs consent and no opt-out).
+     * 'email' | 'sms' | 'both'. **The one answer to "does this campaign
+     * text?"** — the signup action reads it instead of `restaurant.isDemo`,
+     * which is what it used while the demo was the only permitted sender.
+     * Setting it to 'both' really does start texting.
      *
-     * NOT YET CONSULTED BY ANY SEND. Whether a welcome text goes out is still
-     * decided by `restaurant.isDemo` in the signup action, so this column is
-     * recorded intent, not behavior — changing it to 'both' will not start
-     * texting anyone. Whoever turns SMS on for real restaurants owns
-     * reconciling the two, so there is one answer to "does this restaurant
-     * text?" rather than two that happen to agree.
+     * Per-recipient eligibility is still decided per channel on top of this:
+     * email needs no opt-out, SMS needs consent and no opt-out (`canSms`). A
+     * campaign on 'both' therefore reaches each guest on whichever channels
+     * they are individually eligible for, which for a guest who never ticked
+     * the box is email alone.
      */
     channels: text('channels').notNull().default('email'),
     // Composed broadcasts only; welcome content comes from code-built templates.
