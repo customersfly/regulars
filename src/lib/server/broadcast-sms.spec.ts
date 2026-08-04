@@ -278,6 +278,40 @@ describe('when a text cannot be sent', () => {
     expect(rows.filter((r) => r.customerId === customers[0].id)).toHaveLength(2);
   });
 
+  it('mints no offer for a recipient with no open channel', async () => {
+    // The budget refusal flips wantsSms off for the rest of the pass; on a
+    // text-only run that leaves recipients with no channel at all, and minting
+    // for them would create a live offer cited by no message row — one that
+    // blocks the guest from other offer drops, that only a cancel retires, and
+    // that a date-keyed run can be closed at midnight never having delivered.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      channels: 'sms',
+      smsBody: 'Tonight only.',
+      templateId: template.id
+    });
+    await makeCustomer(rest.id, consented());
+    await makeCustomer(rest.id, consented());
+    const run = await makeRun(broadcast.id, { plannedRecipients: 2 });
+    await exhaust('sms:global');
+
+    const first = await runDueBroadcasts(ORIGIN);
+
+    expect(first.runs[0]).toMatchObject({ smsBudgetExhausted: true, finished: false });
+    const db = await testDb();
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(0);
+    expect(await rowsFor(run.id)).toHaveLength(0);
+
+    // The window resets; the recipients were still due, so the run finishes
+    // and the offers exist exactly when their messages do.
+    await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
+    const second = await runDueBroadcasts(ORIGIN);
+    expect(second.runs[0]).toMatchObject({ sentSms: 2, finished: true });
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
+  });
+
   it('does not text at all when Twilio is unconfigured, and mails as normal', async () => {
     // Every preview deployment. The recipients stay due rather than collecting
     // rows nobody can settle, and no spend budget is charged proving it.

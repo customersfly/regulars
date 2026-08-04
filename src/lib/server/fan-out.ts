@@ -429,10 +429,6 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
       }
     }
 
-    // Past the guards, so this recipient is going to cost work whatever
-    // happens to them.
-    result.attempted++;
-
     // Which channels this recipient is reachable on, re-checked against the row
     // the batch actually selected. The `due` query filtered on these already;
     // rows go stale between a select and a send, and the cheap re-read is what
@@ -441,6 +437,37 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     const wantsEmail = Boolean(spec.email) && emailEligibleRow(row);
     const wantsSms =
       canText && !result.smsBudgetExhausted && !result.smsRateLimited && smsEligibleRow(row);
+
+    // Parsed before the budget so a number that can never be dialled cannot
+    // consume it — that recipient's outcome is a `skipped` row, not a send.
+    const smsTo = wantsSms ? toE164(row.phone) : null;
+
+    // The text's budget, consumed before the offer is minted. Order is the
+    // point: a refusal on a recipient whose only channel is the text must
+    // leave *nothing* behind — a mint first would create a live offer cited by
+    // no message row, which blocks the guest from other offer drops via the
+    // live-offer anti-join, is retired only by a cancel, and on a date-keyed
+    // birthday run can be closed out at midnight without ever being delivered.
+    // A refused recipient stays due (no row was written) and the pass-local
+    // flag stops the remaining recipients re-asking.
+    let smsBudgetHeld = false;
+    if (wantsSms && smsTo) {
+      smsBudgetHeld = await consumeSendSmsBudget(spec.restaurantId);
+      if (!smsBudgetHeld) result.smsBudgetExhausted = true;
+    }
+
+    // What the SMS leg below still owes this recipient: a real send when the
+    // budget is held, or the `skipped` row an undialable number is owed
+    // regardless — without which the recipient would be due again every tick
+    // and the run would never close.
+    const smsLegOpen = wantsSms && (smsBudgetHeld || !smsTo);
+
+    // No open channel, no work — and, critically, no offer.
+    if (!wantsEmail && !smsLegOpen) continue;
+
+    // Past the guards, so this recipient is going to cost work whatever
+    // happens to them.
+    result.attempted++;
 
     try {
       let issued: IssuedOffer | null = null;
@@ -483,11 +510,11 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
               result.failed++;
             }
           }
-          if (wantsSms) {
+          if (smsLegOpen) {
             const claimId = await claimBroadcastMessage({
               channel: 'sms',
               kind: 'initial',
-              recipient: toE164(row.phone) ?? row.phone,
+              recipient: smsTo ?? row.phone,
               restaurantId: spec.restaurantId,
               customerId: row.id,
               campaignId: spec.campaignId,
@@ -503,6 +530,9 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
               result.failedSms++;
             }
           }
+          // The window closed before anything could send, so the budget the
+          // text held bought nothing — give it back.
+          if (smsBudgetHeld) await refundSendSmsBudget(spec.restaurantId);
           continue;
         }
       }
@@ -553,14 +583,14 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
         }
       }
 
-      if (wantsSms) {
-        const to = toE164(row.phone);
-        if (!to) {
+      if (smsLegOpen) {
+        if (!smsTo) {
           // A number we cannot dial. Claimed and settled `skipped` rather than
           // skipped outright: a recipient with no row for this channel is due
           // again every tick, so the run would never close. Not `failed`,
           // because there is nothing an admin could usefully retry — the number
           // predates the signup form's E.164 validation and will not improve.
+          // No budget was consumed for it: the parse ran first.
           const claimId = await claimBroadcastMessage({
             channel: 'sms',
             kind: 'initial',
@@ -574,24 +604,15 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
           if (claimId) {
             await settleMessage(claimId, { status: 'skipped', error: 'unusable phone number' });
           }
-        } else if (!(await consumeSendSmsBudget(spec.restaurantId))) {
-          // The day's texts are spent. Charged *before* the claim precisely so
-          // this costs nothing to unwind: no row was written, so the recipient
-          // is still owed their text, `finishIfDrained` keeps the run open, and
-          // the next window picks it up where this one stopped. Contrast the
-          // email 429 above, which happens after the claim and has to refund it.
-          //
-          // The flag holds for the rest of the pass — the next recipient is
-          // behind the same exhausted ceiling, and re-asking would spend a
-          // subrequest per recipient to be told so again.
-          result.smsBudgetExhausted = true;
         } else {
+          // The budget was consumed before the offer was minted (see the top
+          // of the loop), so an open leg here holds a token and owes a send.
           const claimId = await claimBroadcastMessage({
             channel: 'sms',
             kind: 'initial',
             // E.164 as dialled, not the string the guest typed: this is the
             // value Twilio's console shows, and the ledger has to match it.
-            recipient: to,
+            recipient: smsTo,
             restaurantId: spec.restaurantId,
             customerId: row.id,
             campaignId: spec.campaignId,
@@ -603,7 +624,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
             if (wait > 0) await sleep(wait);
             nextSlot = Date.now() + opts.gapMs;
 
-            const texted = await sendSms(to, spec.sms!(row, forBuilder));
+            const texted = await sendSms(smsTo, spec.sms!(row, forBuilder));
 
             if (texted.ok) {
               await settleMessage(claimId, { status: 'sent', providerId: texted.sid });
@@ -635,10 +656,11 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
                 error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
               });
             } else if (texted.skipped) {
-              // Configuration vanished mid-run. Nothing was sent and nothing was
-              // charged; settle it so the run can close rather than sitting on a
-              // pending row until the stale sweep.
+              // Configuration vanished mid-run. Twilio was never reached, so
+              // the tokens go back; settle the claim so the run can close
+              // rather than sitting on a pending row until the stale sweep.
               await settleMessage(claimId, { status: 'skipped', error: 'sms not configured' });
+              await refundSendSmsBudget(spec.restaurantId);
             } else {
               await settleMessage(claimId, {
                 status: 'failed',
