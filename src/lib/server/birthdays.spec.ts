@@ -456,6 +456,38 @@ describe('birthday texts', () => {
     expect(rows.map((r) => r.channel)).toEqual(['sms']);
   });
 
+  it('halves the batch for a both-channel campaign, not just the charge', async () => {
+    // The tick's budget is in units and the engine's limit is in recipients,
+    // so the conversion has to happen *before* the run: handed `limit: 60`, a
+    // both-channel campaign would work sixty guests at two units each and only
+    // be charged after the subrequests were already spent — double the ceiling
+    // the charge exists to enforce.
+    //
+    // Pacing collapsed exactly as in "stops at the batch ceiling": sixty paced
+    // sends are ~8s of genuine sleeping this test is not about.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest } = await textingBirthday();
+      for (let i = 0; i < BIRTHDAY_BATCH / 2 + 3; i++) {
+        await guestBornToday(rest.id, { smsConsentAt: new Date() });
+      }
+
+      const first = await runBirthdays(ORIGIN, NOW);
+
+      expect(first).toMatchObject({ sent: BIRTHDAY_BATCH / 2, sentSms: BIRTHDAY_BATCH / 2 });
+      expect(first.stopped).toBe(true);
+
+      // The rest go out on the next tick, an hour later on the same day.
+      const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+      expect(second.sent).toBe(4);
+      expect(new Set(await sentTo()).size).toBe(BIRTHDAY_BATCH / 2 + 4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('comes back an hour later for a text the day’s budget refused', async () => {
     // The year anti-join is per channel now. Keyed on the email row alone this
     // guest would count as reached and never be texted — and the run, still

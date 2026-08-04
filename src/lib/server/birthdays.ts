@@ -281,9 +281,18 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       const today = todayInZone(now, work.restaurant.timezone);
       if (today.hour < BIRTHDAY_SEND_HOUR) continue;
 
-      // No budget left to spend, so stop before claiming a run this tick would
-      // only leave open.
-      if (budget <= 0 || Date.now() >= deadline) {
+      // Decided once, because three things key on it: whether the engine gets
+      // an SMS builder at all, how many recipients this tick can afford, and
+      // how much each one costs afterward. Keying any of them on the
+      // campaign's channels alone would bill a 'both' campaign double in an
+      // unconfigured environment where no text can go out — halving birthday
+      // throughput to pay for work that never happens.
+      const texts = sendsSms(work.channels) && isSmsConfigured();
+      const perRecipient = texts && sendsEmail(work.channels) ? 2 : 1;
+
+      // Not enough budget for even one of this campaign's recipients, so stop
+      // before claiming a run this tick would only leave open.
+      if (budget < perRecipient || Date.now() >= deadline) {
         summary.stopped = true;
         break;
       }
@@ -308,13 +317,6 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
         day: today.day,
         channels: work.channels
       };
-
-      // Decided once, because two things key on it: whether the engine gets an
-      // SMS builder at all, and how much budget each recipient costs. Keying
-      // the charge on the campaign's channels alone would bill a 'both'
-      // campaign double in an unconfigured environment where no text can go
-      // out — halving birthday throughput to pay for work that never happens.
-      const texts = sendsSms(work.channels) && isSmsConfigured();
 
       const result = await fanOutRun(
         {
@@ -364,7 +366,13 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
           // takes effect from the next tick, and pausing the restaurant is
           // caught by `activeBirthdayCampaigns` at the top of it.
         },
-        { limit: budget, deadline, gapMs: GAP_MS }
+        // The limit is *recipients* and the budget is *units*, so the
+        // conversion has to happen here, before the engine runs — a
+        // both-channel campaign handed `limit: budget` would work the full
+        // sixty recipients at two units each and only be charged afterward,
+        // when the subrequests are already spent and the ceiling the charge
+        // exists to enforce is already blown.
+        { limit: Math.floor(budget / perRecipient), deadline, gapMs: GAP_MS }
       );
 
       summary.sent += result.sent;
@@ -393,10 +401,10 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       // text adds two rate-limit upserts on top. The budget is a subrequest
       // ceiling shared with the reminder sequence and the review refresh
       // (`api/cron/messages/+server.ts`), so charging a texting restaurant the
-      // same as a mailing one would quietly overspend it by half — and it is
-      // `texts`, not the campaign's channels, that says whether the text half
-      // exists at all this tick.
-      budget -= result.attempted * (texts && sendsEmail(work.channels) ? 2 : 1);
+      // same as a mailing one would quietly overspend it by half. The same
+      // cost already shrank the limit above; this charge is what carries the
+      // spend to the next restaurant's share.
+      budget -= result.attempted * perRecipient;
 
       // The engine stopped for a reason that applies to the whole tick, not
       // just this restaurant: a provider rate limit, or the deadline.
