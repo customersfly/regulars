@@ -1,10 +1,10 @@
-import { and, asc, count, eq, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, notExists, or, sql } from 'drizzle-orm';
 import { claimDailyRun } from './broadcasts';
 import { fanOutRun, recipientColumns } from './fan-out';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { birthdayEmail } from './email/templates/birthday';
-import { sendsEmail, sendsSms } from './sending';
+import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { birthdaySms } from './sms/templates/birthday';
 import { isSmsConfigured } from './sms/twilio';
 import { offerExpiry } from './offers';
@@ -74,6 +74,18 @@ export interface BirthdaySummary {
   failed: number;
   sentSms: number;
   failedSms: number;
+  /**
+   * A restaurant's birthday texts were refused on the day's SMS spend.
+   *
+   * Worth its own field because a birthday run cannot ride out the refusal
+   * the way a broadcast can: the run is keyed to today, and if the budget
+   * stays dry until local midnight the next day's `claimDailyRun` closes it
+   * with the texts unsent — gone until next year, since the year anti-join
+   * (correctly) refuses to re-run a past date. This flag is the only place
+   * that loss is visible; see decisions.md §17, "The one loss a date-keyed
+   * run cannot ride out".
+   */
+  smsBudgetExhausted: boolean;
   errors: number;
   /** True when the budget or a rate limit ended the tick with work left. */
   stopped: boolean;
@@ -132,20 +144,11 @@ function birthdayWhere(restaurantId: string, month: number, day: number, channel
     // Reachable on at least one channel this campaign sends on. Email is
     // opt-out and SMS is opt-in, so on 'both' a guest who unsubscribed from
     // email but consented to texts is still owed their birthday offer — and an
-    // unconditional email check would have silently dropped them.
+    // unconditional email check would have silently dropped them. The
+    // predicate itself lives in sending.ts, shared with the broadcast
+    // audience, so the two jobs cannot drift on who is reachable.
     reachableOn(channels)
   );
-}
-
-/** The per-guest half of `birthdayWhere`, shared with the year anti-join. */
-function reachableOn(channels: string) {
-  const arms = [
-    sendsEmail(channels) ? isNull(customer.emailOptedOutAt) : undefined,
-    sendsSms(channels)
-      ? and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt))
-      : undefined
-  ].filter(Boolean);
-  return arms.length > 1 ? or(...arms) : arms[0];
 }
 
 /** The audience size, for the run's denominator. */
@@ -223,16 +226,8 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
   // due — while one who has had both is not, which is what keeps the promise of
   // one birthday offer a year on each channel.
   const arms = [
-    sendsEmail(scope.channels)
-      ? and(isNull(customer.emailOptedOutAt), notReachedOn('email'))
-      : undefined,
-    sendsSms(scope.channels)
-      ? and(
-          isNotNull(customer.smsConsentAt),
-          isNull(customer.smsOptedOutAt),
-          notReachedOn('sms')
-        )
-      : undefined
+    sendsEmail(scope.channels) ? and(emailEligible(), notReachedOn('email')) : undefined,
+    sendsSms(scope.channels) ? and(smsEligible(), notReachedOn('sms')) : undefined
   ].filter(Boolean);
 
   return db
@@ -264,6 +259,7 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
     failed: 0,
     sentSms: 0,
     failedSms: 0,
+    smsBudgetExhausted: false,
     errors: 0,
     stopped: false
   };
@@ -313,6 +309,13 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
         channels: work.channels
       };
 
+      // Decided once, because two things key on it: whether the engine gets an
+      // SMS builder at all, and how much budget each recipient costs. Keying
+      // the charge on the campaign's channels alone would bill a 'both'
+      // campaign double in an unconfigured environment where no text can go
+      // out — halving birthday throughput to pay for work that never happens.
+      const texts = sendsSms(work.channels) && isSmsConfigured();
+
       const result = await fanOutRun(
         {
           runId,
@@ -343,13 +346,12 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
                   contactEmail: work.restaurant.contactEmail ?? undefined,
                   postalAddress: work.restaurant.address ?? undefined
                 }),
-          // The owner's switch, read here and nowhere else in this file. A
-          // birthday text is a second, unprompted message on a channel the
-          // guest has heard from once, so the campaign starts on email alone.
-          sms:
-            !sendsSms(work.channels) || !isSmsConfigured()
-              ? undefined
-              : (guest, issued) =>
+          // The owner's switch. A birthday text is a second, unprompted
+          // message on a channel the guest has heard from once, so the
+          // campaign starts on email alone.
+          sms: !texts
+            ? undefined
+            : (guest, issued) =>
                   birthdaySms({
                     restaurantName: work.restaurant.name,
                     firstName: guest.firstName,
@@ -370,6 +372,16 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       summary.sentSms += result.sentSms;
       summary.failedSms += result.failedSms;
       summary.errors += result.errors;
+      if (result.smsBudgetExhausted) {
+        summary.smsBudgetExhausted = true;
+        // Named per restaurant as well as flagged, because the stake is a
+        // date: if the budget stays dry until this restaurant's midnight, the
+        // sweep in `claimDailyRun` closes today's run tomorrow with the texts
+        // unsent, and the year anti-join means they are gone until next year.
+        console.warn(
+          `birthdays: SMS budget exhausted for ${work.restaurant.id}; texts lost at local midnight`
+        );
+      }
       // Charged for work, not for outcomes. Budgeting by `sent + failed` let a
       // restaurant whose sends all threw cost a full batch and pay nothing, so
       // the next restaurant started again with the whole ceiling — three of
@@ -381,8 +393,10 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       // text adds two rate-limit upserts on top. The budget is a subrequest
       // ceiling shared with the reminder sequence and the review refresh
       // (`api/cron/messages/+server.ts`), so charging a texting restaurant the
-      // same as a mailing one would quietly overspend it by half.
-      budget -= result.attempted * (sendsSms(work.channels) && sendsEmail(work.channels) ? 2 : 1);
+      // same as a mailing one would quietly overspend it by half — and it is
+      // `texts`, not the campaign's channels, that says whether the text half
+      // exists at all this tick.
+      budget -= result.attempted * (texts && sendsEmail(work.channels) ? 2 : 1);
 
       // The engine stopped for a reason that applies to the whole tick, not
       // just this restaurant: a provider rate limit, or the deadline.

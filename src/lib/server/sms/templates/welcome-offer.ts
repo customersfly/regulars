@@ -1,5 +1,15 @@
 import type { SmsMessage } from '../twilio';
-import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import {
+  clampBrand,
+  clamp,
+  gsm7,
+  MIN_DESCRIPTION,
+  offerTail,
+  segments,
+  septets,
+  SMS_LIMIT,
+  STOP_NOTICE
+} from '$lib/sms';
 
 export interface OfferSmsData {
   restaurantName: string;
@@ -8,11 +18,6 @@ export interface OfferSmsData {
   offerUrl: string;
 }
 
-// A long restaurant name would crowd out the offer it is introducing.
-const BRAND_MAX = 24;
-// Below this, a description fragment reads as a glitch rather than a teaser.
-const MIN_DESCRIPTION = 12;
-
 /**
  * The welcome text: same offer, same code, same link as the welcome email.
  * Assembled against a septet budget rather than written as a fixed string — the
@@ -20,11 +25,12 @@ const MIN_DESCRIPTION = 12;
  * a layout that fits in one segment locally can silently become two in CI.
  */
 export function welcomeOfferSms(data: OfferSmsData): SmsMessage {
-  const brand = clamp(gsm7(data.restaurantName), BRAND_MAX);
+  const brand = clampBrand(data.restaurantName);
   // The code comes from our own unambiguous alphabet and the token is
-  // base64url, so both are GSM-7 by construction — folded anyway, so the
-  // guarantee lives here rather than in an assumption about codes.ts.
-  const tail = `Code: ${gsm7(data.code)} ${gsm7(data.offerUrl)} ${STOP_NOTICE}`;
+  // base64url, so both are GSM-7 by construction — folded anyway (inside
+  // `offerTail`), so the guarantee lives there rather than in an assumption
+  // about codes.ts.
+  const tail = `${offerTail(data.code, data.offerUrl)} ${STOP_NOTICE}`;
 
   // "Trattoria Sole VIP:" reads better than "Trattoria Sole:", but it is the
   // first thing to give up when a long URL leaves no room.

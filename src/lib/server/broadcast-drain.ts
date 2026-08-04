@@ -1,5 +1,9 @@
-import { and, asc, eq, gt, isNotNull, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
-import { BROADCAST_PER_MINUTE } from '$lib/constants';
+import { and, asc, eq, gt, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
+import {
+  BROADCAST_PER_MINUTE,
+  BROADCAST_PER_MINUTE_BOTH,
+  BROADCAST_PER_MINUTE_TEXT_ONLY
+} from '$lib/constants';
 import {
   audienceWhere,
   campaignsNeedingDrain,
@@ -13,7 +17,7 @@ import { fanOutRun, recipientColumns } from './fan-out';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
-import { sendsEmail, sendsSms } from './sending';
+import { emailEligible, sendsEmail, sendsSms, smsEligible } from './sending';
 import { broadcastSms } from './sms/templates/broadcast';
 
 /**
@@ -61,7 +65,23 @@ export const BATCH = BROADCAST_PER_MINUTE;
  * unusable-number paths settle without sending, and an audience where only part
  * of the list consented to texts costs less than the worst case this assumes.
  */
-export const BATCH_BOTH_CHANNELS = 45;
+export const BATCH_BOTH_CHANNELS = BROADCAST_PER_MINUTE_BOTH;
+
+/**
+ * And for a run that only texts. A text-only recipient costs ~6 subrequests —
+ * the offer insert, two budget upserts, claim, send, settle — against email's
+ * ~4, so the full `BATCH` at 100 would put two concurrent text-only runs at
+ * `17 + 2 x (5 + 100 x 6 + 100/20)` ≈ 1,237, over the ~1000 ceiling the email
+ * arithmetic was tuned against. At 70 the same formula gives ≈ 874, in line
+ * with the email-only figure of 837.
+ */
+export const BATCH_SMS_ONLY = BROADCAST_PER_MINUTE_TEXT_ONLY;
+
+/** The batch size a run's channel mix allows. The values above own the why. */
+function batchFor(channels: string): number {
+  if (sendsSms(channels)) return sendsEmail(channels) ? BATCH_BOTH_CHANNELS : BATCH_SMS_ONLY;
+  return BATCH;
+}
 
 /**
  * Minimum spacing between send *starts* — a ceiling of 8/s, under Resend's
@@ -114,6 +134,8 @@ export interface DrainSummary {
   failedSms: number;
   /** The day's SMS budget ran out mid-run; the texts resume tomorrow. */
   smsBudgetExhausted: boolean;
+  /** Twilio throttled the run's texts; they resume next tick. */
+  smsRateLimited: boolean;
   errors: number;
   /** Resend declined on our limits; the batch stopped and will resume. */
   rateLimited: boolean;
@@ -229,10 +251,8 @@ function dueRecipients(
       : undefined;
 
   const arms = [
-    sendsEmail(channels) ? owed('email', isNull(customer.emailOptedOutAt)) : undefined,
-    sendsSms(channels)
-      ? owed('sms', and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt)))
-      : undefined
+    sendsEmail(channels) ? owed('email', emailEligible()) : undefined,
+    sendsSms(channels) ? owed('sms', smsEligible()) : undefined
   ].filter(Boolean);
 
   return db
@@ -316,6 +336,7 @@ async function drainRun(
     sentSms: 0,
     failedSms: 0,
     smsBudgetExhausted: false,
+    smsRateLimited: false,
     errors: 0,
     rateLimited: false,
     stopped: false,
@@ -388,7 +409,7 @@ async function drainRun(
       stillRunning: () => stillSending(work.campaignId, work.runId)
     },
     {
-      limit: sendsSms(channels) && sendsEmail(channels) ? BATCH_BOTH_CHANNELS : BATCH,
+      limit: batchFor(channels),
       deadline,
       gapMs: GAP_MS,
       stopCheckEvery: STOP_CHECK_EVERY

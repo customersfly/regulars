@@ -1,10 +1,10 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, notInArray, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
-import { isPaused, sendsEmail, sendsSms } from './sending';
+import { isPaused, reachableOn, sendsEmail, sendsSms } from './sending';
 import { consumeRateLimit } from './rate-limit';
 
 /**
@@ -92,6 +92,11 @@ export interface BroadcastInput {
  * whose text failed appears in both, which is the honest answer to a question
  * with two answers.
  *
+ * `worked` is the one field safe to do arithmetic with: distinct recipients
+ * with any settled row, overlap-free by construction, so `worked / planned` is
+ * a real fraction. `sent + failed` is NOT that number — the two overlap on a
+ * two-channel run and their sum can exceed the denominator.
+ *
  * `smsSent` and `smsFailed` are message counts, for the line that says how the
  * text half did. They are absent from an email-only run.
  */
@@ -99,6 +104,7 @@ export interface BroadcastProgress {
   sent: number;
   failed: number;
   pending: number;
+  worked: number;
   smsSent: number;
   smsFailed: number;
 }
@@ -190,30 +196,6 @@ export interface AudienceOptions {
   channels?: string;
 }
 
-/**
- * Reachable on at least one of the channels this send uses.
- *
- * The two channels ask opposite questions — email is opt-out, SMS is opt-in —
- * and joining them with OR rather than AND is the whole point: a guest who
- * unsubscribed from email but holds SMS consent is a recipient of an SMS
- * broadcast, and an unconditional `emailOptedOutAt is null` would have made them
- * invisible to it.
- *
- * Reachability alone, deliberately. Whether the *number* is dialable is the
- * engine's problem — `toE164` is not something SQL can run — so a guest with a
- * consented but unusable number is still in the audience and gets a `skipped`
- * row rather than silently shrinking the denominator.
- */
-function reachableOn(channels: string) {
-  const arms = [
-    sendsEmail(channels) ? isNull(customer.emailOptedOutAt) : undefined,
-    sendsSms(channels)
-      ? and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt))
-      : undefined
-  ].filter(Boolean);
-  return arms.length > 1 ? or(...arms) : arms[0];
-}
-
 export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
   const { before, isOfferDrop = false, exemptRunId, channels = 'email' } = opts;
   return and(
@@ -268,6 +250,12 @@ const PROGRESS_COLUMNS = {
   sent: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'sent')`,
   failed: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'failed')`,
   pending: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'pending')`,
+  // The per-status counts above overlap on a two-channel run — a guest whose
+  // email sent and whose text failed is in both `sent` and `failed` — so
+  // nothing arithmetic may be done across them. `worked` is the overlap-free
+  // count for "how far along is this run": distinct guests with any settled
+  // row, which can never exceed the planned denominator.
+  worked: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} <> 'pending')`,
   smsSent: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'sent')`,
   smsFailed: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'failed')`
 } as const;
@@ -276,6 +264,7 @@ const NO_PROGRESS: BroadcastProgress = {
   sent: 0,
   failed: 0,
   pending: 0,
+  worked: 0,
   smsSent: 0,
   smsFailed: 0
 };
@@ -286,6 +275,7 @@ function toProgress(row: Record<keyof BroadcastProgress, unknown> | undefined): 
     sent: Number(row.sent ?? 0),
     failed: Number(row.failed ?? 0),
     pending: Number(row.pending ?? 0),
+    worked: Number(row.worked ?? 0),
     smsSent: Number(row.smsSent ?? 0),
     smsFailed: Number(row.smsFailed ?? 0)
   };
@@ -831,19 +821,24 @@ export async function retireUndeliveredOffers(
     .returning({ id: offer.id });
 
   // After the delete, every unredeemed offer left on the run is cited, so
-  // the anti-join reads: no citing row is anything but `failed`, and none
+  // the anti-join reads: no citing row says the guest got it, and none
   // shows evidence the mail reached the inbox. `failed` alone is not that
   // evidence — the Resend webhook flips a delivered-then-complained send to
   // `failed` while keeping `deliveredAt`, because the mailbox's verdict is
   // the later, truer fact — and expiring a code that is sitting in the
-  // guest's inbox would break a promise they can see. Delivery, a click on
-  // the offer link, or a complaint (which presupposes receipt, should the
-  // delivered event have been lost) all protect the offer; a bounce leaves
-  // `deliveredAt` null and frees the guest, which is the point. The `gt`
-  // guard keeps this from re-dating an offer that had already expired on
-  // its own — when it lapsed is a fact worth not rewriting, and it is also
-  // what makes the re-run cheap: an offer expired by an earlier pass no
-  // longer matches.
+  // guest's inbox would break a promise they can see. Neither is `skipped`:
+  // it settles a claim whose send never happened at all — an unusable
+  // number, a 21610 opt-out, SMS unconfigured — so a guest whose only
+  // citing row is `skipped` never received their code, and sparing the
+  // offer on its account would strand them holding a live offer that
+  // blocks every future offer drop. Delivery, a click on the offer link,
+  // or a complaint (which presupposes receipt, should the delivered event
+  // have been lost) all protect the offer; a bounce leaves `deliveredAt`
+  // null and frees the guest, which is the point. The `gt` guard keeps
+  // this from re-dating an offer that had already expired on its own —
+  // when it lapsed is a fact worth not rewriting, and it is also what
+  // makes the re-run cheap: an offer expired by an earlier pass no longer
+  // matches.
   const now = new Date();
   const expired = await db
     .update(offer)
@@ -861,7 +856,7 @@ export async function retireUndeliveredOffers(
               and(
                 eq(message.offerId, offer.id),
                 or(
-                  ne(message.status, 'failed'),
+                  notInArray(message.status, ['failed', 'skipped']),
                   isNotNull(message.deliveredAt),
                   isNotNull(message.clickedAt),
                   like(message.error, 'email.complained%')

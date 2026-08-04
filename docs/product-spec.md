@@ -50,9 +50,9 @@ In simple terms, CustomersFly helps restaurants:
 
 **Phase 1 — the public demo.** The first thing built is not a client system but the pitch: a homepage with a "Try the live demo" CTA leading to a self-guided walkthrough of the full loop for a fictional restaurant. The visitor signs up as a guest, receives the real welcome email, redeems their own offer playing the staff role, and sees the result land in a sample owner dashboard. Demo visitors who run a restaurant can opt in to be contacted, making the demo the sales-lead channel used to land the first clients — and building it forces the core guest-facing pages to exist before any real restaurant is onboarded.
 
-**Phase 2 — the core loop.** Signup, welcome offer, four-day reminder, in-restaurant redemption, next-day review request, owner dashboard, and admin dashboard for real restaurant clients. The automated follow-up sequence is email only; the welcome text stays limited to the demo until each restaurant can send under its own registered number. One location per restaurant.
+**Phase 2 — the core loop.** Signup, welcome offer, four-day reminder, in-restaurant redemption, next-day review request, owner dashboard, and admin dashboard for real restaurant clients. Messaging runs on both channels: every restaurant's welcome text sends from the shared verified toll-free number, broadcasts can go by email, text, or both, and the follow-up sequence and birthday offers can text where the owner turns it on (they default to email). One location per restaurant.
 
-**Phase 3.** SMS across the whole sequence, birthday offers, win-back campaigns for inactive customers, and multi-location support. The signup form already collects phone numbers and birthdays so these phases launch with data in place.
+**Phase 3.** Per-restaurant sender numbers (each restaurant registered as its own brand), a guest preference centre, SMS delivery-status ingestion, win-back campaigns for inactive customers, and multi-location support.
 
 See [functional-spec.md](functional-spec.md) for the full behavior and build order.
 

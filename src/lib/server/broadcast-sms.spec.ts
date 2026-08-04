@@ -11,7 +11,7 @@ import {
   makeTemplate
 } from '../../tests/support/seed';
 import { runDueBroadcasts } from './broadcast-drain';
-import { countRecipients } from './broadcasts';
+import { countRecipients, retireUndeliveredOffers } from './broadcasts';
 import { customer, message, offer } from './db/schema';
 
 vi.mock('$lib/server/email/resend', async () =>
@@ -290,6 +290,88 @@ describe('when a text cannot be sent', () => {
     expect(sendSms).not.toHaveBeenCalled();
     expect(tick.runs[0]).toMatchObject({ sent: 1, sentSms: 0 });
     expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
+  });
+});
+
+describe('a Twilio throttle mid-run', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('releases the claim, refunds the budget, and resumes next tick', async () => {
+    // A request-level 429 is transient: nothing was sent, nothing was billed.
+    // Settling it `failed` would drop the guest from the run for good, because
+    // the anti-join tests row existence rather than status — the same reason
+    // the email leg refunds a Resend 429. Written as the interleaving it would
+    // be in production: one throttled tick, then one that succeeds.
+    const { run } = await sending(1);
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({
+      ok: false,
+      error: 'Too many requests',
+      code: 20429,
+      rateLimited: true
+    });
+
+    const first = await runDueBroadcasts(ORIGIN);
+
+    expect(first.runs[0]).toMatchObject({
+      sent: 1,
+      sentSms: 0,
+      failedSms: 0,
+      smsRateLimited: true,
+      finished: false
+    });
+    // The claim went back, so the guest is still owed their text...
+    expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
+    // ...and the budget tokens went back with it: nothing was sent on them.
+    const db = await testDb();
+    const counts = await db.execute<{ key: string; count: number }>(
+      sql`select key, count from rate_limit where key like 'sms:%'`
+    );
+    for (const row of counts.rows) expect(Number(row.count)).toBe(0);
+
+    sendSms.mockResolvedValue({ ok: true, sid: 'SM_recovered', status: 'queued' });
+    const second = await runDueBroadcasts(ORIGIN);
+
+    expect(second.runs[0]).toMatchObject({ sentSms: 1, finished: true });
+    expect(await sentTo()).toHaveLength(1);
+  });
+});
+
+describe('retiring a run with skipped texts', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('expires an offer whose only citing row is skipped', async () => {
+    // A skipped text is a send that never happened — an unusable number here —
+    // so the guest never received their code. The retire pass must treat that
+    // like `failed`, or the live orphan blocks them from every future offer
+    // drop until it expires on its own.
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const broadcast = await makeBroadcast(rest.id, {
+      status: 'sending',
+      channels: 'sms',
+      smsBody: 'Tonight only.',
+      templateId: template.id
+    });
+    await makeCustomer(rest.id, consented({ phone: '12345' }));
+    const run = await makeRun(broadcast.id, { plannedRecipients: 1 });
+
+    await runDueBroadcasts(ORIGIN);
+    const [sms] = await rowsFor(run.id);
+    expect(sms.status).toBe('skipped');
+
+    const counts = await retireUndeliveredOffers(run.id);
+
+    expect(counts).toEqual({ deleted: 0, expired: 1 });
+    const db = await testDb();
+    const [minted] = await db.select().from(offer).where(eq(offer.runId, run.id));
+    expect(minted.expiresAt <= new Date()).toBe(true);
   });
 });
 

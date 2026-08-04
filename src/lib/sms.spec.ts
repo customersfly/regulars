@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from './sms';
+import {
+  BRAND_MAX,
+  brandLead,
+  clamp,
+  clampBrand,
+  gsm7,
+  offerTail,
+  segments,
+  septets,
+  SMS_LIMIT,
+  STOP_NOTICE
+} from './sms';
 
 /**
  * The septet arithmetic itself. The templates' own specs assert that each
@@ -111,6 +122,27 @@ describe('clamp', () => {
     // and takes the comma with it — a fragment ending in "," reads as a
     // truncation bug to the guest, which is worse than one word less.
     expect(clamp('Free dessert, wine, and coffee', 18)).toBe('Free dessert');
+  });
+});
+
+describe('brandLead', () => {
+  it('clamps and folds exactly as the send does', () => {
+    // This is the composer's preview contract: the preview renders this same
+    // lead, so a long or curly-quoted restaurant name must come out identical
+    // here and in the sent message. Five templates once carried their own
+    // BRAND_MAX for this; one drifted preview was the price.
+    const long = "Giuseppe's Family Trattoria & Pizzeria";
+    expect(septets(brandLead(long))).toBeLessThanOrEqual(BRAND_MAX + 1);
+    expect(brandLead(long)).toBe(`${clampBrand(long)}:`);
+    expect(brandLead('Café “Nine”')).toBe('Café "Nine":');
+  });
+});
+
+describe('offerTail', () => {
+  it('folds the code and the URL', () => {
+    expect(offerTail('T-ABC234', 'https://x.test/offer/abc')).toBe(
+      'Code: T-ABC234 https://x.test/offer/abc'
+    );
   });
 });
 

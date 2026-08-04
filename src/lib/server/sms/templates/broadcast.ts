@@ -1,4 +1,13 @@
-import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import {
+  brandLead,
+  clamp,
+  gsm7,
+  offerTail,
+  segments,
+  septets,
+  SMS_LIMIT,
+  STOP_NOTICE
+} from '$lib/sms';
 import type { SmsMessage } from '../twilio';
 
 /**
@@ -14,15 +23,6 @@ import type { SmsMessage } from '../twilio';
  * same arithmetic, so an over-long body is refused where it is typed rather than
  * clamped where it is sent.
  */
-
-// A long restaurant name would crowd out the message it is introducing. Same
-// value as the welcome text, for the same reason.
-const BRAND_MAX = 24;
-
-/** An offer's own tail: the code, the link, and nothing optional. */
-function offerTail(code: string, url: string): string {
-  return `Code: ${gsm7(code)} ${gsm7(url)}`;
-}
 
 export interface BroadcastSmsData {
   restaurantName: string;
@@ -53,7 +53,7 @@ export function smsBodyBudget(opts: {
   /** The restaurant's code prefix, which varies in length between clients. */
   codePrefix?: string;
 }): number {
-  const lead = `${clamp(gsm7(opts.restaurantName), BRAND_MAX)}:`;
+  const lead = brandLead(opts.restaurantName);
   const tail = opts.hasOffer
     ? `${offerTail(`${opts.codePrefix ?? 'XXX'}-XXXXXX`, `${opts.origin}/offer/${'x'.repeat(32)}`)} ${STOP_NOTICE}`
     : STOP_NOTICE;
@@ -67,7 +67,7 @@ export function smsBodyBudget(opts: {
  * identification the guest gets (decisions.md §23).
  */
 export function broadcastSms(data: BroadcastSmsData): SmsMessage {
-  const lead = `${clamp(gsm7(data.restaurantName), BRAND_MAX)}:`;
+  const lead = brandLead(data.restaurantName);
   const tail = data.offer
     ? `${offerTail(data.offer.code, data.offer.url)} ${STOP_NOTICE}`
     : STOP_NOTICE;

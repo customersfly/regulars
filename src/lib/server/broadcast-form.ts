@@ -129,10 +129,14 @@ export function parseBroadcastForm(
   let message: string | null = null;
   if (!values.name) message = 'Please name this broadcast, so you can find it later.';
   else if (needsEmail && !values.subject) message = 'Please write a subject line.';
-  else if (values.subject.length > MAX_SUBJECT) {
+  else if (needsEmail && values.subject.length > MAX_SUBJECT) {
+    // Gated on `needsEmail` like the emptiness check above: a text-only save
+    // carries subject and body as hidden inputs so the copy survives a channel
+    // switch, and rejecting it over a field that is not on screen strands the
+    // owner on an error they cannot see to fix.
     message = `Subject lines must be ${MAX_SUBJECT} characters or fewer.`;
   } else if (needsEmail && !values.body) message = 'Please write the message.';
-  else if (values.body.length > MAX_BODY) {
+  else if (needsEmail && values.body.length > MAX_BODY) {
     message = `The message must be ${MAX_BODY} characters or fewer.`;
   } else if (needsSms && !values.smsBody) {
     message = 'Please write the text message.';
