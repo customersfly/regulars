@@ -1,6 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from './db';
 import { campaignRun, customer, message, offer } from './db/schema';
+import { retireSkippedOnlyOffers } from './broadcasts';
 import { sendEmail, type EmailMessage } from './email/resend';
 import { claimBroadcastMessage, releaseClaim, settleMessage } from './offers';
 import { generateOfferCode, generateOfferToken } from './codes';
@@ -357,7 +358,26 @@ async function finishIfDrained(spec: FanOutSpec<PlannedOffer | null>): Promise<b
     .set({ status: 'done', finishedAt: new Date() })
     .where(and(eq(campaignRun.id, spec.runId), eq(campaignRun.status, 'running')))
     .returning({ id: campaignRun.id });
-  return won.length > 0;
+  if (won.length === 0) return false;
+
+  // The close is what proves no more sends are coming, which is the moment an
+  // offer cited only by `skipped` rows becomes permanently undelivered — a
+  // skipped row is exactly what let the run drain without delivering. Expire
+  // those now, or their guests sit behind the live-offer anti-join holding a
+  // code they were never told about. Winner-only, so it runs once per run;
+  // failed rows are deliberately spared — they stay retryable (§12). A
+  // cleanup failure must not un-finish a run that genuinely finished: the
+  // offers then simply lapse on their own schedule, which was the status quo.
+  if (spec.offer) {
+    try {
+      await retireSkippedOnlyOffers(spec.runId);
+    } catch (e) {
+      console.error(
+        `${spec.label}: retiring skipped-only offers for ${spec.runId} failed: ${e instanceof Error ? e.message : e}`
+      );
+    }
+  }
+  return true;
 }
 
 /**

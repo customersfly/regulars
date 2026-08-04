@@ -872,6 +872,56 @@ export async function retireUndeliveredOffers(
 }
 
 /**
+ * Retires the offers a *completed* run minted but never delivered — the ones
+ * cited solely by `skipped` rows.
+ *
+ * The narrow sibling of `retireUndeliveredOffers`, and the narrowness is the
+ * point. A skipped text is the one settlement that is both terminal and
+ * undelivered by construction: an unusable number, a cached STOP, a 21610 —
+ * none of them ever reach the guest, none of them appear on the admin retry
+ * worklist, and the skipped row is precisely what let the run close without
+ * delivering. Left alone, that guest holds a live offer they were never told
+ * about, and the live-offer anti-join blocks them from every future offer
+ * drop until it lapses.
+ *
+ * `failed` rows are deliberately NOT in scope here, though the cancel path
+ * expires them: on a completed run a failed send stays retryable from the
+ * admin worklist (§12), and expiring its offer would grey the one button that
+ * can still deliver it. A run being *cancelled* is what withdraws that
+ * promise; completion is not.
+ *
+ * Called by the fan-out engine when it wins the close, so it runs exactly once
+ * per run, for every caller of the engine — a broadcast and a birthday strand
+ * guests identically.
+ */
+export async function retireSkippedOnlyOffers(runId: string): Promise<number> {
+  const now = new Date();
+  const expired = await db
+    .update(offer)
+    .set({ expiresAt: now })
+    .where(
+      and(
+        eq(offer.runId, runId),
+        isNull(offer.redeemedAt),
+        gt(offer.expiresAt, now),
+        // At least one skipped citation — an uncited orphan is the cancel
+        // path's business, not completion's...
+        sql`exists (select 1 from ${message} where ${message.offerId} = ${offer.id} and ${message.status} = 'skipped')`,
+        // ...and nothing but skipped citations: a sent row is delivery, a
+        // pending row may become it, and a failed row is still retryable.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(message)
+            .where(and(eq(message.offerId, offer.id), ne(message.status, 'skipped')))
+        )
+      )
+    )
+    .returning({ id: offer.id });
+  return expired.length;
+}
+
+/**
  * How long after a cancel the drain keeps re-retiring the run's offers.
  *
  * Sized against the slowest late transition: an in-flight `pending` settles
