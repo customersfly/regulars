@@ -1886,6 +1886,16 @@ opt-out, SMS unconfigured) is a send that never happened, so a guest whose only 
 §11 exclusion until it lapsed. The `expires_at > now()` condition keeps it from re-dating an
 offer that had already lapsed on its own; when a code died is a fact too.
 
+**Completion retires too, but only the skipped-only offers.** Cancellation is not the only way an
+offer ends up undelivered: a `skipped` text — unusable number, cached STOP, a 21610 — is exactly
+what lets a run *drain normally* without delivering, so a text-only run can close with guests
+holding live codes they were never told about. `retireSkippedOnlyOffers` runs when the engine
+wins the close (once per run, every engine caller) and expires offers cited by nothing but
+`skipped` rows. It deliberately spares `failed`-only offers, where the cancel path expires them:
+on a completed run a failed send is still on the admin retry worklist (§12), and expiring its
+offer would grey the one button that can still deliver it — a cancel is what withdraws that
+promise, completion is not.
+
 **`failed` is not proof the guest never got the mail**, and the guard does not treat it as one.
 The Resend webhook (§8) flips a send to `failed` on a bounce, a complaint, or a post-accept
 failure, deliberately keeping `sentAt` and `deliveredAt` — the mailbox's verdict is the later,
