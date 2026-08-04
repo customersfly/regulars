@@ -26,6 +26,7 @@ import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
 import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
+import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
 import { toE164 } from './sms/phone';
 import { birthdaySms } from './sms/templates/birthday';
 import { broadcastSms } from './sms/templates/broadcast';
@@ -414,7 +415,10 @@ export async function retryMessage(
       contactEmail: restaurant.contactEmail,
       googleReviewUrl: restaurant.googleReviewUrl,
       address: restaurant.address,
-      pausedAt: restaurant.pausedAt
+      pausedAt: restaurant.pausedAt,
+      // The demo runs a tighter SMS spend cap, and a retried text answers to
+      // the same ceiling the original send did.
+      isDemo: restaurant.isDemo
     })
     .from(message)
     .innerJoin(customer, eq(message.customerId, customer.id))
@@ -452,6 +456,18 @@ export async function retryMessage(
     return { ok: false, reason: 'rate-limited' };
   }
 
+  // A retried text answers to the day's spend ceiling like every other send.
+  // The retry cap above bounds *clicks*; the spend budget bounds the *bill*,
+  // and a billed path outside it would be a hole in the blast radius the
+  // global cap exists to be. It also closes a loop the ceiling itself
+  // creates: a welcome text refused on a spent budget is ledgered `failed`
+  // for this very worklist, and retrying it must answer to the same budget
+  // that refused it — the worklist is how that guest gets their text
+  // *tomorrow*, not a bypass for today.
+  if (row.channel === 'sms' && !(await consumeSendSmsBudget(restaurantId, { demo: row.isDemo }))) {
+    return { ok: false, reason: 'rate-limited' };
+  }
+
   // The claim, and the only thing standing between two clicks and two emails.
   //
   // Status stays `failed` throughout, so nothing else in the system observes
@@ -465,7 +481,11 @@ export async function retryMessage(
     .set({ attempts: sql`${message.attempts} + 1` })
     .where(and(...claimGuards(row, restaurantId)))
     .returning({ id: message.id });
-  if (!claimed) return { ok: false, reason: 'already-retrying' };
+  if (!claimed) {
+    // The spend tokens bought no send — another admin's click won the row.
+    if (row.channel === 'sms') await refundSendSmsBudget(restaurantId);
+    return { ok: false, reason: 'already-retrying' };
+  }
 
   const sent =
     row.channel === 'sms'
@@ -476,13 +496,14 @@ export async function retryMessage(
     // Nothing left the building, and the row never moved off `failed`, so there
     // is no status to put back — the neat consequence of never having moved it.
     // The drain needs `releaseClaim` for this case only because its row is
-    // `pending`.
+    // `pending`. The SMS spend tokens do go back, though: nothing was billed.
     //
-    // The error text still has to be updated, though. It otherwise keeps
+    // The error text still has to be updated, too. It otherwise keeps
     // describing the *original* failure, so an admin reading "hard bounce"
     // would conclude the address is dead when in fact the last attempt never
     // reached the provider at all. `error` means "what happened most recently"
     // everywhere else on this row; this is the one path that used to lie.
+    if (row.channel === 'sms') await refundSendSmsBudget(restaurantId);
     await db
       .update(message)
       .set({ error: 'Provider rate limit reached; not sent.' })
@@ -548,9 +569,11 @@ function fromSms(r: Awaited<ReturnType<typeof sendSms>>): Delivered {
     ok: r.ok,
     providerId: r.ok ? r.sid : null,
     error: r.ok ? null : r.error,
-    // Twilio surfaces no equivalent, so an SMS retry never takes the refund
-    // path — it settles the error onto the row like any other failure.
-    rateLimited: false
+    // Twilio's request-level throttle (HTTP 429 / error 20429), surfaced so a
+    // throttled retry takes the same no-op path as a throttled email — the
+    // error text updated, the row untouched, the spend tokens refunded —
+    // instead of writing a transient condition onto the row as its failure.
+    rateLimited: Boolean(!r.ok && r.rateLimited)
   };
 }
 

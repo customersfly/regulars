@@ -521,6 +521,79 @@ describe('retryMessage', () => {
     expect(sendSms.mock.calls[0][0]).toMatch(/^\+1\d{10}$/);
   });
 
+  it('refuses a text retry once the day’s SMS spend is gone', async () => {
+    // The retry click-cap bounds clicks; the spend ceiling bounds the bill,
+    // and a billed path outside it would be a hole in the global blast
+    // radius. It also closes a loop: a welcome text refused on a spent budget
+    // is ledgered `failed` for this worklist, and retrying it must answer to
+    // the same budget that refused it — the worklist delivers that guest
+    // tomorrow, it does not bypass today.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: welcome.id
+    });
+    const row = await makeMessage(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
+      { status: 'failed', channel: 'sms', recipient: cust.phone }
+    );
+    const db = await testDb();
+    await db.execute(
+      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
+    );
+
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
+      ok: false,
+      reason: 'rate-limited'
+    });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    // The row is untouched — still failed, still retryable tomorrow.
+    expect((await rowById(row.id)).status).toBe('failed');
+  });
+
+  it('refunds the spend tokens when Twilio throttles the retry', async () => {
+    // A 20429 means nothing left the building and nothing was billed. Before
+    // the SMS result carried `rateLimited`, this wrote the throttle onto the
+    // row as its failure; now it takes the same no-op path as a throttled
+    // email, and gives the spend tokens back.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: welcome.id
+    });
+    const row = await makeMessage(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
+      { status: 'failed', channel: 'sms', recipient: cust.phone }
+    );
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({
+      ok: false,
+      error: 'Too many requests',
+      code: 20429,
+      rateLimited: true
+    });
+
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
+      ok: false,
+      reason: 'rate-limited'
+    });
+    const after = await rowById(row.id);
+    expect(after.status).toBe('failed');
+    expect(after.error).toContain('rate limit');
+    const db = await testDb();
+    const spend = await db.execute<{ key: string; count: number }>(
+      sql`select key, count from rate_limit where key in (${'sms:rest:' + rest.id}, 'sms:global')`
+    );
+    for (const r of spend.rows) expect(Number(r.count)).toBe(0);
+  });
+
   it('re-renders a failed broadcast text as that broadcast, not as a welcome offer', async () => {
     // The SMS builder was one shape while the welcome offer was the only thing
     // that texted. Dispatching on the campaign matters more here than it does

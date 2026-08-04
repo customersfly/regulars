@@ -12,7 +12,10 @@ import { consumeRateLimit, refundRateLimit } from '../rate-limit';
  *
  * Deliberately *not* here: `retry:{channel}:{restaurantId}`, which lives with
  * the admin retry path. It caps a human clicking a button, not an automated
- * send, and it is charged per restaurant with no global partner.
+ * send, and it is charged per restaurant with no global partner. A retried
+ * *text* still consumes the spend ceilings below on top of it — the click cap
+ * bounds clicks, the ceilings bound the bill, and a billed path outside them
+ * would be a hole in the blast radius the global cap exists to be.
  */
 
 /**
