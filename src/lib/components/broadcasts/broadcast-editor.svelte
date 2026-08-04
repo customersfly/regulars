@@ -17,7 +17,7 @@
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
   import { dateTimeLocalInZone } from '$lib/wall-clock';
-  import { gsm7, septets, STOP_NOTICE } from '$lib/sms';
+  import { brandLead, gsm7, septets, STOP_NOTICE } from '$lib/sms';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   interface Template {
@@ -108,12 +108,14 @@
   let smsOver = $derived(smsUsed > smsRoom);
 
   // What the guest's phone actually shows, assembled here from the same parts
-  // the template assembles server-side. The code and link are placeholders —
-  // each guest's are their own — and their *length* is what the budget above
+  // the template assembles server-side — `brandLead` included, so a long or
+  // curly-quoted restaurant name is clamped and folded here exactly as the
+  // send will clamp and fold it. The code and link are placeholders — each
+  // guest's are their own — and their *length* is what the budget above
   // already accounted for.
   let smsPreview = $derived(
     [
-      `${restaurantName}:`,
+      brandLead(restaurantName),
       gsm7(values.smsBody),
       values.templateId ? 'Code: ABC-123456 <link>' : '',
       STOP_NOTICE

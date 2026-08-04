@@ -21,7 +21,14 @@ import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
 import { findWelcomeCampaign, offerExpiry, recordMessage } from '$lib/server/offers';
-import { canEmail, canSms, isPaused, sendsSms } from '$lib/server/sending';
+import {
+  cacheSmsOptOut,
+  canEmail,
+  canSms,
+  isPaused,
+  sendsEmail,
+  sendsSms
+} from '$lib/server/sending';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
@@ -139,9 +146,27 @@ async function sendWelcomeSms(args: {
     // A separate `sms:` namespace, consumed here rather than in the pre-flight
     // chain above, so an exhausted SMS budget can never block or 429 the email
     // send. The per-restaurant and global day caps are hard spend limits — the
-    // only thing standing between a bot and a Twilio bill.
-    if (!(await consumeSignupSmsBudget(to, clientAddress, rest.id))) {
-      return { ok: false, attempted: false };
+    // only thing standing between a bot and a Twilio bill — and the demo runs
+    // its own, far tighter cap, because its form is the one public surface
+    // that texts strangers on demand.
+    const budget = await consumeSignupSmsBudget(to, clientAddress, rest.id, {
+      demo: rest.isDemo
+    });
+    if (!budget.ok) {
+      // The two refusals demand opposite records. An abuse cap (per-phone,
+      // per-IP) refused a request that should never have happened: nothing is
+      // written. A spent day budget refused a real guest the only welcome
+      // text they will ever be owed — the one non-retryable send in the
+      // system, since `isNewCustomer` forbids a second attempt — so it is
+      // reported as a real attempt and ledgered `failed`, which is what puts
+      // it on the admin retry worklist for when the window resets.
+      if (budget.reason === 'abuse') return { ok: false, attempted: false };
+      return {
+        ok: false,
+        attempted: true,
+        recipient: to,
+        error: 'daily SMS budget exhausted before this text'
+      };
     }
 
     const result = await sendSms(
@@ -158,14 +183,8 @@ async function sendWelcomeSms(args: {
     if (result.skipped) return { ok: false, attempted: false };
 
     const optedOut = result.code === SMS_ERROR_OPTED_OUT;
-    if (optedOut) {
-      // Guarded on isNull so a concurrent send can't clobber the first stamp,
-      // matching how /unsubscribe records an email opt-out.
-      await db
-        .update(customer)
-        .set({ smsOptedOutAt: new Date() })
-        .where(and(eq(customer.id, cust.id), isNull(customer.smsOptedOutAt)));
-    }
+    // The same guarded stamp every send path writes — see `cacheSmsOptOut`.
+    if (optedOut) await cacheSmsOptOut(cust.id);
     return {
       ok: false,
       attempted: true,
@@ -545,8 +564,11 @@ export const actions: Actions = {
     // Decided once and read twice — once to send, once to record. The SMS side
     // gets that guarantee from sendWelcomeSms's `attempted` flag; spelling the
     // condition out at both call sites instead is how a later suppression rule
-    // ends up in the send but not in the ledger.
-    const emailAllowed = canEmail(rest, cust!);
+    // ends up in the send but not in the ledger. The campaign's channels are
+    // consulted for email exactly as they are for SMS: 'sms' is a legal value
+    // of the column, and a welcome campaign somebody sets text-only must not
+    // keep emailing just because no current UI writes that value.
+    const emailAllowed = sendsEmail(welcome.channels) && canEmail(rest, cust!);
 
     // The real "inbox moment". A failed send on either channel is non-fatal:
     // the on-screen flow continues regardless, and email is the reliable one.

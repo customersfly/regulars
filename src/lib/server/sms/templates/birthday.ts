@@ -1,8 +1,15 @@
-import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import {
+  brandLead,
+  clamp,
+  gsm7,
+  MIN_DESCRIPTION,
+  offerTail,
+  segments,
+  septets,
+  SMS_LIMIT,
+  STOP_NOTICE
+} from '$lib/sms';
 import type { SmsMessage } from '../twilio';
-
-const BRAND_MAX = 24;
-const MIN_DESCRIPTION = 12;
 
 export interface BirthdaySmsData {
   restaurantName: string;
@@ -22,8 +29,8 @@ export interface BirthdaySmsData {
  * without a name beats a second segment.
  */
 export function birthdaySms(data: BirthdaySmsData): SmsMessage {
-  const lead = `${clamp(gsm7(data.restaurantName), BRAND_MAX)}:`;
-  const tail = `Code: ${gsm7(data.code)} ${gsm7(data.offerUrl)} ${STOP_NOTICE}`;
+  const lead = brandLead(data.restaurantName);
+  const tail = `${offerTail(data.code, data.offerUrl)} ${STOP_NOTICE}`;
 
   const named = `Happy birthday, ${clamp(gsm7(data.firstName), 16)}!`;
   const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday!';

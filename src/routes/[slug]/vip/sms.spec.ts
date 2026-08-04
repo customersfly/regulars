@@ -155,9 +155,14 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
     expect(result).toMatchObject({ emailSent: true, smsSent: false });
   });
 
-  it('lets the email through when the SMS budget is spent', async () => {
+  it('lets the email through when the SMS budget is spent, and ledgers the lost text', async () => {
     // The reason the spend caps are charged after the email is decided: an
-    // exhausted SMS budget is a cost ceiling, not an outage.
+    // exhausted SMS budget is a cost ceiling, not an outage. But the text a
+    // budget refusal costs a guest is the one send with no second chance —
+    // `isNewCustomer` forbids another attempt — so the refusal is recorded as
+    // a `failed` row, which is what puts it on the admin retry worklist for
+    // when the window resets. Silence here was a guest losing their welcome
+    // text permanently with no record it ever nearly happened.
     const { rest } = await textingRestaurant();
     const db = await testDb();
     await db.execute(
@@ -169,7 +174,44 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
     expect(await sentTo()).toEqual(['guest@example.test']);
+    const [row] = (await ledger(rest.id)).filter((r) => r.channel === 'sms');
+    expect(row.status).toBe('failed');
+    expect(row.error).toContain('budget');
+    expect(row.recipient).toBe(PHONE);
+  });
+
+  it('records nothing for a refusal on the abuse caps', async () => {
+    // The opposite record from a budget refusal, on purpose: the per-phone and
+    // per-IP caps refuse requests that should never have happened, and a bot
+    // hammering the form must not be able to fill the ledger with rows.
+    const { rest } = await textingRestaurant();
+    const db = await testDb();
+    await db.execute(
+      sql`insert into rate_limit (key, window_start, count) values (${'sms:phone:' + PHONE}, now(), 100000)`
+    );
+
+    await signUp(rest.slug);
+
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(await sentTo()).toEqual(['guest@example.test']);
     expect((await ledger(rest.id)).map((r) => r.channel)).toEqual(['email']);
+  });
+
+  it('does not email when the welcome campaign is text-only', async () => {
+    // 'sms' is a legal value of the channels column even though no current UI
+    // writes it onto a welcome campaign. The email leg consults the column
+    // exactly as the SMS leg does — "text-only" silently meaning "text and
+    // email" is how two modules end up disagreeing about what a value means.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'sms' });
+
+    await signUp(rest.slug);
+
+    const { sendSms } = await smsSpy();
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(await sentTo()).toEqual([]);
+    expect((await ledger(rest.id)).map((r) => r.channel)).toEqual(['sms']);
   });
 
   it('caches an opt-out and records no row when Twilio answers 21610', async () => {

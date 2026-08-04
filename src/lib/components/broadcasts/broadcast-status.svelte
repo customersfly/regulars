@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Badge } from '$lib/components/ui/badge';
-  import { BROADCAST_PER_MINUTE } from '$lib/constants';
+  import { broadcastPerMinute } from '$lib/constants';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   let { broadcast, showCounts = false }: { broadcast: BroadcastSummary; showCounts?: boolean } =
@@ -19,7 +19,14 @@
 
   let label = $derived(LABELS[broadcast.status] ?? { text: broadcast.status, variant: 'secondary' });
   let total = $derived(broadcast.run?.plannedRecipients ?? 0);
-  let done = $derived(broadcast.progress.sent + broadcast.progress.failed);
+  // `worked`, never `sent + failed`: those two count distinct recipients per
+  // status and OVERLAP on a two-channel run — a guest whose email went and
+  // whose text failed is in both — so their sum can exceed the denominator
+  // and the countdown below would vanish mid-send.
+  let done = $derived(broadcast.progress.worked);
+  // A texting run drains a smaller batch per minute; quoting the email-only
+  // pace at it would promise half the real wait.
+  let perMinute = $derived(broadcastPerMinute(broadcast.channels));
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
@@ -51,10 +58,9 @@
 {#if showCounts && broadcast.status === 'sending'}
   <p class="mt-2 text-xs text-muted-foreground">
     Sending continues on its own — you can close this page. Roughly
-    {num.format(BROADCAST_PER_MINUTE)} guests a minute.
+    {num.format(perMinute)} guests a minute.
     {#if total > done}
-      About {Math.max(1, Math.ceil((total - done) / BROADCAST_PER_MINUTE))} minute{(total - done) /
-        BROADCAST_PER_MINUTE >
+      About {Math.max(1, Math.ceil((total - done) / perMinute))} minute{(total - done) / perMinute >
       1
         ? 's'
         : ''} left.

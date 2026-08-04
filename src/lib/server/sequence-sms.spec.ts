@@ -130,6 +130,70 @@ describe('the reminder stage by text', () => {
     expect(sendSms).not.toHaveBeenCalled();
   });
 
+  it('does not email when the sequence is text-only', async () => {
+    // 'sms' is a legal value of the column — the SMS arm explicitly accepts it
+    // — so the email arm and legs must consult it too, or "text only" silently
+    // means "text and email".
+    const { off } = await reminderDue({ sequenceChannels: 'sms' });
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders).toMatchObject({ sent: 0, sentSms: 1 });
+    expect(await sentTo()).toEqual([]);
+    expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['sms']);
+  });
+
+  it('settles an undialable number skipped, so the row stops being selected', async () => {
+    // A consented guest with a number predating E.164 validation. Returning
+    // silently would re-select this row on every hourly tick for the whole 24h
+    // window — and, the batch being age-ordered, it would win a slot each time
+    // and starve the rows behind it. The skipped row is what ends that.
+    const { off } = await reminderDue({}, { smsConsentAt: new Date(), phone: '12345' });
+
+    const first = await runSequence(ORIGIN, NOW);
+
+    expect(first.reminders).toMatchObject({ sent: 1, sentSms: 0, skipped: 1 });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    const [sms] = (await rowsFor(off.id)).filter((r) => r.channel === 'sms');
+    expect(sms.status).toBe('skipped');
+    expect(sms.error).toContain('unusable');
+
+    // An hour later, nothing is due: the row settled instead of churning.
+    const second = await runSequence(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+    expect(second.reminders.due).toBe(0);
+  });
+
+  it('refunds the budget when the claim is already held', async () => {
+    // The offer is selected because its *email* leg is owed, while another
+    // pass already holds the SMS claim. The tokens the budget charged bought
+    // no send, so they must go back — an hourly job re-charging the same
+    // already-claimed row would bleed the day's budget on no-ops.
+    const { rest, cust, off } = await reminderDue({}, {
+      smsConsentAt: new Date(),
+      emailOptedOutAt: null
+    });
+    await makeMessage(
+      {
+        restaurantId: rest.id,
+        customerId: cust.id,
+        campaignId: off.campaignId,
+        offerId: off.id,
+        recipient: cust.phone
+      },
+      { channel: 'sms', kind: 'reminder', status: 'sent', sentAt: new Date() }
+    );
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders).toMatchObject({ sent: 1, sentSms: 0 });
+    const db = await testDb();
+    const counts = await db.execute<{ key: string; count: number }>(
+      sql`select key, count from rate_limit where key like 'sms:%'`
+    );
+    for (const row of counts.rows) expect(Number(row.count)).toBe(0);
+  });
+
   it('comes back for a text whose email already went out', async () => {
     // The per-channel selection rule. Keyed on the email row alone, this offer
     // would never be selected again and the text would simply never happen.

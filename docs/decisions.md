@@ -1561,6 +1561,18 @@ The job therefore closes its run **only** when it ran out of guests, never when 
 budget, and hands a rate-limited claim back with `releaseClaim` rather than settling it `failed` —
 a failed row satisfies the claim index for good, and that guest would never be retried.
 
+### The one loss a date-keyed run cannot ride out
+
+"The run stays open and resumes" holds within the day and no further. If the daily SMS spend
+ceiling stays exhausted from the tick that hit it until the restaurant's local midnight, the next
+day's `claimDailyRun` sweeps yesterday's still-`running` run to `done` (it must — the live-run
+index allows one), and the un-texted guests are gone until next year: the year anti-join
+correctly refuses to re-run a past date. This is accepted rather than fixed — carrying guests
+across a date boundary would mean a birthday text arriving days late, which is worse than absent
+— but it must not be *silent*: `BirthdaySummary.smsBudgetExhausted` and a per-restaurant
+`console.warn` in `runBirthdays` are the evidence, and a day that logs them is a day to check the
+budget against the list sizes. The birthday emails are unaffected throughout.
+
 ### What would change the answer
 
 Interactive transactions, which neon-http does not have. With one, a read-then-write guard would
@@ -1811,8 +1823,8 @@ unverified submission, for the same reason as everything above.
 deciding which those are and which remedy each gets:
 
 - unredeemed, cited by **no** message row → **deleted**;
-- unredeemed, cited only by **`failed` rows that never reached the inbox** → **expired**
-  (`expires_at = now()`);
+- unredeemed, cited only by **`failed` or `skipped` rows that never reached the guest** →
+  **expired** (`expires_at = now()`);
 - anything else — a `sent` row, a `pending` send possibly landing this second, or a failed row
   bearing evidence of delivery — untouched.
 
@@ -1866,9 +1878,13 @@ redeemed should be impossible.
 `failed` row with it, and that row is the record of the attempt — the same reason a failed row
 "never stops being failed" (§12). Expiry frees the guest just the same, since the §11 exclusion
 tests `expires_at`, without rewriting what happened. The expiry update runs after the delete,
-which is what lets its guard start from a plain "no citing row with status ≠ `failed`" — by then
-every unredeemed offer left on the run is cited. The `expires_at > now()` condition keeps it from
-re-dating an offer that had already lapsed on its own; when a code died is a fact too.
+which is what lets its guard start from a plain "no citing row outside `failed`/`skipped`" — by
+then every unredeemed offer left on the run is cited. `skipped` joined `failed` when SMS gave the
+status a second meaning worth guarding against: a `skipped` text (unusable number, a 21610
+opt-out, SMS unconfigured) is a send that never happened, so a guest whose only citing row is
+`skipped` never got their code, and sparing the offer on its account would strand them behind the
+§11 exclusion until it lapsed. The `expires_at > now()` condition keeps it from re-dating an
+offer that had already lapsed on its own; when a code died is a fact too.
 
 **`failed` is not proof the guest never got the mail**, and the guard does not treat it as one.
 The Resend webhook (§8) flips a send to `failed` on a bounce, a complaint, or a post-accept
@@ -2088,11 +2104,26 @@ to do first if a guest ever reports being silenced by a restaurant they never he
 **What it costs beyond that:** the spend ceiling moved from "the demo, capped at 100 a day" to
 every restaurant, capped per restaurant and globally (`src/lib/server/sms/limits.ts`). Those
 numbers are now the whole of the blast radius, and they are checked in code rather than at
-Twilio — a Twilio-side spend alert is a manual step in `provisioning.md` for that reason.
+Twilio — a Twilio-side spend alert is a manual step in `provisioning.md` for that reason. The
+demo keeps its own 100/day per-restaurant cap: its form is the one public surface that texts
+strangers on demand, and folding it into the ordinary 500 would have quintupled the old public
+ceiling as an unstated side effect (the email limits make the same demo-vs-real split). Budget
+tokens are refunded whenever a consume leads to no Twilio call — the global arm refusing after
+the restaurant arm charged, a claim lost to a concurrent sender, a pre-send re-check saying no —
+because a counter inflated by refusals eventually locks a restaurant out of a window it never
+spent (`refundRateLimit`; the sequence also notes an exhausted restaurant per pass rather than
+re-asking per row). One sharp edge is accepted and named: the welcome text is the one send with
+no "still owed" semantics — `isNewCustomer` forbids a second attempt — so a budget refusal there
+is ledgered as a `failed` row for the admin retry worklist rather than silently dropped, while
+the abuse caps (per-phone, per-IP) still write nothing.
 Webhooks were **deliberately not** done as part of this: §1's cost — Twilio accepting a message
 is all we ever learn, so a row can read `sent` for a message a carrier dropped — is now paid at
 every restaurant rather than one, and it is paid knowingly. That is the follow-up, not an
-oversight.
+oversight. Until it lands, a Twilio request-level 429 is the one transient failure we *can* see,
+and both send paths release the claim and refund the tokens for it rather than settling `failed`
+— the same rule the email leg applies to Resend 429s, because a `failed` row excludes its
+recipient from the run forever (§11). A timeout is deliberately still `failed`: the POST may
+have been accepted before the abort, and releasing that claim could text the guest twice.
 
 **The reminder and the review request get their own column.** They are stages of the *welcome*
 campaign — `kind` is the stage, not the campaign (§6) — so `campaign.channels` cannot express them

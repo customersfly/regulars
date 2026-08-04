@@ -51,6 +51,15 @@ const FOLDS: Record<string, string> = {
 // One GSM-7 segment. Beyond this a message is split and billed per part.
 export const SMS_LIMIT = 160;
 
+// A long restaurant name would crowd out the message it introduces. One value
+// for every template — and for the composer's preview, which renders the same
+// lead the send assembles. It lived as a private constant in five template
+// files once, which is how the preview drifted to an unclamped name.
+export const BRAND_MAX = 24;
+
+// Below this, a description fragment reads as a glitch rather than a teaser.
+export const MIN_DESCRIPTION = 12;
+
 // Required on the first message of a marketing program (CTIA guidelines). Every
 // template carries it, not just the first: one shared toll-free number sends for
 // every restaurant, so "is this guest's first message from this program?" is a
@@ -93,6 +102,30 @@ export function septets(value: string): number {
 export function segments(value: string): number {
   const total = septets(value);
   return total <= SMS_LIMIT ? 1 : Math.ceil(total / 153);
+}
+
+/** The restaurant's name, folded and clamped — the raw material of the lead. */
+export function clampBrand(restaurantName: string): string {
+  return clamp(gsm7(restaurantName), BRAND_MAX);
+}
+
+/**
+ * The brand line that leads every text. Every restaurant sends from the same
+ * toll-free number, so this is the only sender identification a guest gets —
+ * and the composer's preview must render it exactly as the send will, clamp
+ * and folding included.
+ */
+export function brandLead(restaurantName: string): string {
+  return `${clampBrand(restaurantName)}:`;
+}
+
+/**
+ * An offer's own tail: the code, the link, and nothing optional. A trimmed
+ * code is wrong and a trimmed URL is dead, so this part never gives way —
+ * everything else in a template is measured against what it leaves.
+ */
+export function offerTail(code: string, url: string): string {
+  return `Code: ${gsm7(code)} ${gsm7(url)}`;
 }
 
 /**

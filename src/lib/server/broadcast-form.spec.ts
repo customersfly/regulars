@@ -137,6 +137,23 @@ describe('the channels a broadcast sends on', () => {
     expect(message).toBeNull();
   });
 
+  it('stops measuring a subject and a body once it only texts', () => {
+    // The editor carries both as hidden inputs so a channel switch never loses
+    // typed copy — which means an over-long draft from email mode rides along
+    // with a text-only save. Rejecting it would 400 the owner over a field
+    // that is not on screen, with no visible way to fix it.
+    const { message } = parseBroadcastForm(
+      form({
+        channels: 'sms',
+        subject: 'x'.repeat(200),
+        body: 'y'.repeat(5000),
+        smsBody: 'Wings tonight.'
+      }),
+      ctx()
+    );
+    expect(message).toBeNull();
+  });
+
   it('keeps the text body when the broadcast goes back to email only', () => {
     // An owner comparing the two by flipping the picker must not lose what they
     // typed; the drain reads the column only when the channel is on.

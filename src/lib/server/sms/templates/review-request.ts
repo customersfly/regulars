@@ -1,7 +1,5 @@
-import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { brandLead, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
-
-const BRAND_MAX = 24;
 
 export interface ReviewRequestSmsData {
   restaurantName: string;
@@ -35,7 +33,7 @@ const ASKS = [
  * Carries no offer code, which is what leaves room for a sentence at all.
  */
 export function reviewRequestSms(data: ReviewRequestSmsData): SmsMessage {
-  const lead = `${clamp(gsm7(data.restaurantName), BRAND_MAX)}:`;
+  const lead = brandLead(data.restaurantName);
   const tail = `${gsm7(data.reviewUrl)} ${STOP_NOTICE}`;
   const room = SMS_LIMIT - septets(`${lead} ${tail}`) - 1;
 

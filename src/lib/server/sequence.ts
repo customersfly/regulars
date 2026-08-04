@@ -4,10 +4,19 @@ import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
-import { cacheSmsOptOut } from './fan-out';
-import { claimMessage, settleMessage } from './offers';
-import { canEmail, canRequestReview, canSms, offerBlocksSend, sendsSms } from './sending';
-import { consumeSendSmsBudget } from './sms/limits';
+import { claimMessage, releaseClaim, settleMessage } from './offers';
+import {
+  cacheSmsOptOut,
+  canEmail,
+  canRequestReview,
+  canSms,
+  emailEligible,
+  offerBlocksSend,
+  sendsEmail,
+  sendsSms,
+  smsEligible
+} from './sending';
+import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
 import { toE164 } from './sms/phone';
 import { reminderSms } from './sms/templates/reminder';
 import { reviewRequestSms } from './sms/templates/review-request';
@@ -93,15 +102,29 @@ function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') 
  * Uses `message_offer_kind_idx` on (offerId, kind).
  */
 function stillOwed(kind: 'reminder' | 'review-request') {
-  return or(
-    and(isNull(customer.emailOptedOutAt), noRowOn(kind, 'email')),
+  const arms = [
+    // The email arm consults the knob too: 'sms' is a legal value of the
+    // column's documented domain, and an arm that ignored it would keep
+    // emailing a sequence somebody configured as text-only. The send legs
+    // repeat the check against the fresher row, as they do for consent.
     and(
-      inArray(campaign.sequenceChannels, ['sms', 'both']),
-      isNotNull(customer.smsConsentAt),
-      isNull(customer.smsOptedOutAt),
-      noRowOn(kind, 'sms')
-    )
-  );
+      inArray(campaign.sequenceChannels, ['email', 'both']),
+      emailEligible(),
+      noRowOn(kind, 'email')
+    ),
+    // Built only where a text could actually go out. An unconfigured
+    // environment — every preview — would otherwise select SMS-owed rows that
+    // `deliverSms` can neither send nor settle, and the same stuck rows would
+    // win the age-ordered batch every hour, starving the ones behind them.
+    isSmsConfigured()
+      ? and(
+          inArray(campaign.sequenceChannels, ['sms', 'both']),
+          smsEligible(),
+          noRowOn(kind, 'sms')
+        )
+      : undefined
+  ].filter(Boolean);
+  return arms.length > 1 ? or(...arms) : arms[0];
 }
 
 /**
@@ -257,30 +280,76 @@ async function deliver(
 }
 
 /**
+ * What one pass has learned about texting that every later row should respect.
+ *
+ * `exhausted` is per restaurant — the batch spans restaurants, and one
+ * restaurant spending its own daily cap says nothing about the next row's.
+ * `throttled` is provider-wide: a Twilio 429 applies to every text this pass
+ * could still send, whoever it is for.
+ */
+interface SmsPassState {
+  exhausted: Set<string>;
+  throttled: boolean;
+}
+
+/**
  * The same stage by text. Its own function rather than a channel parameter on
  * `deliver`, because three of the steps genuinely differ: the budget is charged
- * *before* the claim so a refusal leaves nothing to unwind, the number has to
- * be parsed to E.164 first, and Twilio's 21610 is an opt-out to cache rather
- * than a delivery failure to record (decisions.md §23).
+ * *before* the claim, the number has to be parsed to E.164 first, and Twilio's
+ * 21610 is an opt-out to cache rather than a delivery failure to record
+ * (decisions.md §23).
  *
  * Returns whether the provider was called, which is what the caller paces on.
  */
 async function deliverSms(
   row: Row,
   kind: 'reminder' | 'review-request',
-  build: (row: Row, to: string) => SmsMessage,
+  build: (row: Row) => SmsMessage,
   summary: RunSummary,
-  now: Date
+  now: Date,
+  sms: SmsPassState
 ): Promise<boolean> {
+  if (sms.throttled || sms.exhausted.has(row.restaurant.id)) return false;
   if (!canSms(row.restaurant, row.customer)) return false;
-  const to = toE164(row.customer.phone);
-  if (!to) return false;
-  // Before the budget, so an environment with no Twilio secrets — every
-  // preview — cannot spend a restaurant's daily texts proving it cannot text.
+  // Before the budget, so an environment with no Twilio secrets cannot spend a
+  // restaurant's daily texts proving it cannot text. `stillOwed` already
+  // refuses to select SMS-owed rows when unconfigured; this is the belt for a
+  // row the email arm selected.
   if (!isSmsConfigured()) return false;
-  // And before the claim, so a refusal writes no row: the guest is simply still
-  // owed their text and the next hourly pass picks them up.
-  if (!(await consumeSendSmsBudget(row.restaurant.id))) return false;
+
+  const to = toE164(row.customer.phone);
+  if (!to) {
+    // A number we cannot dial. Claimed and settled `skipped` rather than
+    // returned from silently: a row that never settles re-matches `stillOwed`
+    // on every hourly tick for the whole window, and — the batch being
+    // age-ordered — wins a slot each time, starving the rows behind it. Not
+    // `failed`: the number predates the signup form's E.164 validation and an
+    // admin retry will not improve it. Mirrors the fan-out engine's rule.
+    const id = await claimMessage({
+      channel: 'sms',
+      kind,
+      recipient: row.customer.phone,
+      restaurantId: row.restaurant.id,
+      customerId: row.customer.id,
+      campaignId: row.offer.campaignId,
+      offerId: row.offer.id
+    });
+    if (id) {
+      summary.claimed++;
+      await settleMessage(id, { status: 'skipped', error: 'unusable phone number' });
+      summary.skipped++;
+    }
+    return false;
+  }
+
+  // Before the claim, so a refusal writes no row: the guest is simply still
+  // owed their text and a later pass picks them up once the window resets. The
+  // per-restaurant note stops this pass re-asking for rows behind the same
+  // exhausted ceiling — each ask is two subrequests that can only say no again.
+  if (!(await consumeSendSmsBudget(row.restaurant.id))) {
+    sms.exhausted.add(row.restaurant.id);
+    return false;
+  }
 
   const id = await claimMessage({
     channel: 'sms',
@@ -292,19 +361,36 @@ async function deliverSms(
     campaignId: row.offer.campaignId,
     offerId: row.offer.id
   });
-  if (!id) return false;
+  if (!id) {
+    // Another pass claimed this stage between the select and here. The tokens
+    // bought no send, so they go back — an hourly job re-charging the same
+    // already-claimed row would bleed the day's budget on no-ops.
+    await refundSendSmsBudget(row.restaurant.id);
+    return false;
+  }
   summary.claimed++;
 
   if (!(await stillEligible(row.offer.id, kind, now))) {
     await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
     summary.skipped++;
+    // Twilio was never called, so the tokens are unspent.
+    await refundSendSmsBudget(row.restaurant.id);
     return false;
   }
 
-  const texted = await sendSms(to, build(row, to));
+  const texted = await sendSms(to, build(row));
   if (texted.ok) {
     await settleMessage(id, { status: 'sent', providerId: texted.sid });
     summary.sentSms++;
+  } else if (texted.rateLimited) {
+    // Twilio declined on its own limits: nothing went out, nothing was billed.
+    // Settling `failed` would block this stage from ever being claimed again
+    // (see `claimMessage`), so the claim is released, the tokens go back, and
+    // the pass stops texting — the row stays owed and the next hourly pass
+    // resumes it.
+    await releaseClaim(id);
+    await refundSendSmsBudget(row.restaurant.id);
+    sms.throttled = true;
   } else if (texted.code === SMS_ERROR_OPTED_OUT) {
     // Not a failure: Twilio reporting a STOP we did not know about. Cached so
     // later stages skip the call, and settled `skipped` so it never reaches the
@@ -355,14 +441,17 @@ export async function runSequence(
 ): Promise<{ reminders: RunSummary; reviewRequests: RunSummary }> {
   const reminders = empty();
   const reviewRequests = empty();
+  const sms: SmsPassState = { exhausted: new Set(), throttled: false };
 
   const reminderRows = await dueReminders(now);
   reminders.due = reminderRows.length;
   for (const row of reminderRows) {
     // The SQL already filtered on the guest's consent and the restaurant's
     // pause, but the row was read a moment ago and either can change in that
-    // moment. The offer's own state is re-read inside `deliver`.
-    if (canEmail(row.restaurant, row.customer)) {
+    // moment. The offer's own state is re-read inside `deliver`. The knob is
+    // re-read too: a sequence flipped to text-only mid-window must not keep
+    // emailing.
+    if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
       const attempted = await attempt(reminders, () =>
         deliver(
           row,
@@ -404,7 +493,8 @@ export async function runSequence(
               offerUrl: `${origin}/offer/${r.offer.token}`
             }),
           reminders,
-          now
+          now,
+          sms
         )
       );
       if (attempted) await sleep(GAP_MS);
@@ -415,7 +505,7 @@ export async function runSequence(
   reviewRequests.due = reviewRows.length;
   for (const row of reviewRows) {
     if (!canRequestReview(row.restaurant)) continue;
-    if (canEmail(row.restaurant, row.customer)) {
+    if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
       const attempted = await attempt(reviewRequests, () =>
         deliver(
           row,
@@ -451,7 +541,8 @@ export async function runSequence(
               reviewUrl: `${origin}/review/${r.offer.token}`
             }),
           reviewRequests,
-          now
+          now,
+          sms
         )
       );
       if (attempted) await sleep(GAP_MS);

@@ -1,10 +1,15 @@
-import { clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import {
+  brandLead,
+  clamp,
+  gsm7,
+  MIN_DESCRIPTION,
+  offerTail,
+  segments,
+  septets,
+  SMS_LIMIT,
+  STOP_NOTICE
+} from '$lib/sms';
 import type { SmsMessage } from '../twilio';
-
-// A long restaurant name would crowd out the offer it is reminding about.
-const BRAND_MAX = 24;
-// Below this, a description fragment reads as a glitch rather than a nudge.
-const MIN_DESCRIPTION = 12;
 
 export interface ReminderSmsData {
   restaurantName: string;
@@ -24,12 +29,11 @@ export interface ReminderSmsData {
  * it in full, and the link is right there.
  */
 export function reminderSms(data: ReminderSmsData): SmsMessage {
-  const brand = clamp(gsm7(data.restaurantName), BRAND_MAX);
   // The code, the link and the STOP notice are the parts with no shorter form:
   // a trimmed code is wrong and a trimmed URL is dead. Everything else is
   // measured against what they leave.
-  const tail = `Code: ${gsm7(data.code)} ${gsm7(data.offerUrl)} ${STOP_NOTICE}`;
-  const lead = `${brand}:`;
+  const tail = `${offerTail(data.code, data.offerUrl)} ${STOP_NOTICE}`;
+  const lead = brandLead(data.restaurantName);
 
   let room = SMS_LIMIT - septets(`${lead} ${tail}`);
 

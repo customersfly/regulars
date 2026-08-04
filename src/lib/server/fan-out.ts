@@ -4,7 +4,8 @@ import { campaignRun, customer, message, offer } from './db/schema';
 import { sendEmail, type EmailMessage } from './email/resend';
 import { claimBroadcastMessage, releaseClaim, settleMessage } from './offers';
 import { generateOfferCode, generateOfferToken } from './codes';
-import { consumeSendSmsBudget } from './sms/limits';
+import { cacheSmsOptOut, emailEligibleRow, smsEligibleRow } from './sending';
+import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
 import { toE164 } from './sms/phone';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from './sms/twilio';
 import { uniqueViolationConstraint } from './validation';
@@ -196,6 +197,16 @@ export interface FanOutResult {
    * reported so a caller can say "resuming tomorrow" rather than looking stuck.
    */
   smsBudgetExhausted: boolean;
+  /**
+   * Twilio declined a send on its own request limits mid-pass.
+   *
+   * The same recovery as `smsBudgetExhausted` — claim released, budget
+   * refunded, SMS skipped for the rest of the pass, recipients still owed —
+   * but reported apart from it, because "we spent the day's texts" and "the
+   * provider is throttling us" call for different responses from whoever reads
+   * the summary.
+   */
+  smsRateLimited: boolean;
   errors: number;
   rateLimited: boolean;
   /** The batch ended early — deadline, rate limit, or `stillRunning` said no. */
@@ -319,21 +330,6 @@ export async function ensureOffer(args: {
 }
 
 /**
- * Caches Twilio's own opt-out on the customer, guarded so a concurrent send
- * cannot clobber the first stamp.
- *
- * The column is a cache of Twilio's block list, never the authority
- * (decisions.md §2) — its whole job is letting later sends skip a call that
- * would come back 21610 anyway.
- */
-export async function cacheSmsOptOut(customerId: string): Promise<void> {
-  await db
-    .update(customer)
-    .set({ smsOptedOutAt: new Date() })
-    .where(and(eq(customer.id, customerId), isNull(customer.smsOptedOutAt)));
-}
-
-/**
  * Closes the run, but only once there is nothing due **and** nothing in flight.
  *
  * Both halves are load-bearing. Two senders can work the same run — a cron that
@@ -383,6 +379,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     sentSms: 0,
     failedSms: 0,
     smsBudgetExhausted: false,
+    smsRateLimited: false,
     errors: 0,
     rateLimited: false,
     stopped: false,
@@ -439,10 +436,11 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     // Which channels this recipient is reachable on, re-checked against the row
     // the batch actually selected. The `due` query filtered on these already;
     // rows go stale between a select and a send, and the cheap re-read is what
-    // stops an unsubscribe landing mid-batch from being ignored.
-    const wantsEmail = Boolean(spec.email) && row.emailOptedOutAt === null;
+    // stops an unsubscribe landing mid-batch from being ignored. The predicates
+    // are `canEmail`/`canSms` minus the pause, which is `stillRunning`'s job.
+    const wantsEmail = Boolean(spec.email) && emailEligibleRow(row);
     const wantsSms =
-      canText && !result.smsBudgetExhausted && row.smsConsentAt !== null && row.smsOptedOutAt === null;
+      canText && !result.smsBudgetExhausted && !result.smsRateLimited && smsEligibleRow(row);
 
     try {
       let issued: IssuedOffer | null = null;
@@ -610,6 +608,17 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
             if (texted.ok) {
               await settleMessage(claimId, { status: 'sent', providerId: texted.sid });
               result.sentSms++;
+            } else if (texted.rateLimited) {
+              // Twilio declined on its own limits: nothing went out and nothing
+              // was billed. The email leg's rule applies verbatim — settling
+              // this `failed` would drop the guest from the run for good over a
+              // transient condition, so the claim goes back, the budget tokens
+              // go back, and the rest of the pass skips its texts. Unlike the
+              // email 429 the batch itself continues: the throttle is on the
+              // SMS API, and the emails behind it are not.
+              await releaseClaim(claimId);
+              await refundSendSmsBudget(spec.restaurantId);
+              result.smsRateLimited = true;
             } else if (texted.code === SMS_ERROR_OPTED_OUT) {
               // Twilio telling us the guest replied STOP — an opt-out we did not
               // know about, not a delivery failure. Cached so later sends skip
@@ -637,6 +646,11 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
               });
               result.failedSms++;
             }
+          } else {
+            // Another sender took the claim between the due query and here, so
+            // no text goes out on these tokens — give them back, or every lost
+            // race quietly shrinks the day's real capacity by one.
+            await refundSendSmsBudget(spec.restaurantId);
           }
         }
       }
