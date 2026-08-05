@@ -12,7 +12,7 @@ import {
   makeTemplate
 } from '../../tests/support/seed';
 import { runDueBroadcasts } from './broadcast-drain';
-import { countRecipients, retireUndeliveredOffers } from './broadcasts';
+import { countRecipients, getBroadcast, retireUndeliveredOffers } from './broadcasts';
 import { customer, message, offer } from './db/schema';
 
 vi.mock('$lib/server/email/resend', async () =>
@@ -536,6 +536,41 @@ describe('a resumed run', () => {
     expect(tick.runs[0].finished).toBe(false);
     const rows = await rowsFor(run.id);
     expect(rows.filter((r) => r.channel === 'sms')).toHaveLength(1);
+  });
+});
+
+describe('progress on a both-channel run', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('keeps counting recipients whose texts are still owed after every email went', async () => {
+    // `worked` marks a recipient on any settled row, so once the emails all
+    // land it equals the planned total — and the page would read 100% and
+    // hide its countdown while the texts sleep on an exhausted budget,
+    // possibly into tomorrow. `remaining` is counted by the drain's own due
+    // rule, so it keeps saying two guests are owed until the texts actually
+    // go.
+    const { rest, broadcast } = await sending(2);
+    await exhaust('sms:global');
+
+    await runDueBroadcasts(ORIGIN);
+
+    const before = await getBroadcast(rest.id, broadcast.id);
+    expect(before?.progress.worked).toBe(2);
+    expect(before?.run?.plannedRecipients).toBe(2);
+    // The honest countdown: both guests are still owed their text.
+    expect(before?.progress.remaining).toBe(2);
+
+    const db = await testDb();
+    await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
+    await runDueBroadcasts(ORIGIN);
+
+    const after = await getBroadcast(rest.id, broadcast.id);
+    // The run closed, so the page shows the sent state, not a countdown.
+    expect(after?.status).toBe('sent');
+    expect(after?.progress.remaining).toBeNull();
   });
 });
 

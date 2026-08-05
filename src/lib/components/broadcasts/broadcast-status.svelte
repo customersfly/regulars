@@ -19,11 +19,18 @@
 
   let label = $derived(LABELS[broadcast.status] ?? { text: broadcast.status, variant: 'secondary' });
   let total = $derived(broadcast.run?.plannedRecipients ?? 0);
-  // `worked`, never `sent + failed`: those two count distinct recipients per
-  // status and OVERLAP on a two-channel run — a guest whose email went and
-  // whose text failed is in both — so their sum can exceed the denominator
-  // and the countdown below would vanish mid-send.
-  let done = $derived(broadcast.progress.worked);
+  // `remaining` when the page has it — recipients still owed something on any
+  // channel, counted by the drain's own due rule — because `worked` is only a
+  // floor: a settled email marks a guest worked while their text can stay
+  // owed, so a both-channel run would read complete with texts still going
+  // out. `worked` is the fallback for surfaces that don't pay for the count;
+  // never `sent + failed`, whose halves overlap on a two-channel run and can
+  // exceed the denominator.
+  let done = $derived(
+    broadcast.progress.remaining != null
+      ? Math.max(total - broadcast.progress.remaining, 0)
+      : broadcast.progress.worked
+  );
   // A texting run drains a smaller batch per minute; quoting the email-only
   // pace at it would promise half the real wait.
   let perMinute = $derived(broadcastPerMinute(broadcast.channels));
