@@ -60,6 +60,30 @@ export const BRAND_MAX = 24;
 // Below this, a description fragment reads as a glitch rather than a teaser.
 export const MIN_DESCRIPTION = 12;
 
+/**
+ * Which channels a campaign sends on — the `campaign.channels` column, read.
+ *
+ * Two named predicates rather than string comparisons at each call site:
+ * 'both' means "email *and* sms", so every reader has to remember to test two
+ * values, and the one that forgets sends nothing to half its list without
+ * failing.
+ *
+ * They live here, not in `$lib/server/sending.ts`, because the broadcast
+ * composer asks the same question in the browser — which fields to show,
+ * which halves to validate — and a component cannot import `$lib/server`.
+ * Private copies in the composer were how a future channel value would have
+ * updated the sends and not the form. The server's sending.ts re-exports
+ * them, so its callers see one module for every eligibility rule.
+ */
+export function sendsEmail(channels: string): boolean {
+  return channels === 'email' || channels === 'both';
+}
+
+/** Whether this campaign texts at all. See `sendsEmail`. */
+export function sendsSms(channels: string): boolean {
+  return channels === 'sms' || channels === 'both';
+}
+
 // Required on the first message of a marketing program (CTIA guidelines). Every
 // template carries it, not just the first: one shared toll-free number sends for
 // every restaurant, so "is this guest's first message from this program?" is a

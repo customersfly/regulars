@@ -17,7 +17,14 @@
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
   import { dateTimeLocalInZone } from '$lib/wall-clock';
-  import { brandLead, gsm7, septets, STOP_NOTICE } from '$lib/sms';
+  import {
+    brandLead,
+    gsm7,
+    septets,
+    sendsEmail as sendsEmailOn,
+    sendsSms as sendsSmsOn,
+    STOP_NOTICE
+  } from '$lib/sms';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   interface Template {
@@ -97,8 +104,11 @@
   let editable = $derived(broadcast.status === 'draft' || broadcast.status === 'scheduled');
   let live = $derived(broadcast.status === 'sending');
 
-  let sendsEmail = $derived(values.channels === 'email' || values.channels === 'both');
-  let sendsText = $derived(values.channels === 'sms' || values.channels === 'both');
+  // The same predicates the sends read, imported from the shared module — a
+  // private spelling of 'both' here is how a future channel value updates the
+  // server and silently not this form.
+  let sendsEmail = $derived(sendsEmailOn(values.channels));
+  let sendsText = $derived(sendsSmsOn(values.channels));
 
   // The same `gsm7`/`septets` the send uses, imported from the shared module —
   // a second implementation here is how a composer promises one message and the

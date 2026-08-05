@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
+import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeBroadcast,
   makeCustomer,
@@ -15,6 +15,7 @@ import { runDueBroadcasts } from './broadcast-drain';
 import {
   countRecipients,
   getBroadcast,
+  listBroadcasts,
   retireUndeliveredOffers,
   sendTestBroadcast
 } from './broadcasts';
@@ -339,6 +340,29 @@ describe('a Twilio throttle mid-run', () => {
     await resetProviders();
   });
 
+  it('returns the held SMS tokens when the email leg hits a rate limit', async () => {
+    // The budget is consumed at the top of the iteration, before the offer is
+    // minted; the email leg's 429 breaks out of the batch before the SMS leg
+    // ever runs. The refund lives in a single `finally` precisely because
+    // this exit — and the throw path beside it — shipped without their inline
+    // refunds.
+    const { run } = await sending(1);
+    const { sendEmail } = await emailSpy();
+    sendEmail.mockResolvedValue({ ok: false, rateLimited: true });
+
+    const first = await runDueBroadcasts(ORIGIN);
+
+    expect(first.runs[0]).toMatchObject({ rateLimited: true, stopped: true, finished: false });
+    // Neither leg wrote a row — the recipient is still fully due...
+    expect(await rowsFor(run.id)).toHaveLength(0);
+    // ...and neither spend token stayed burned.
+    const db = await testDb();
+    const counts = await db.execute<{ key: string; count: number }>(
+      sql`select key, count from rate_limit where key like 'sms:%'`
+    );
+    for (const row of counts.rows) expect(Number(row.count)).toBe(0);
+  });
+
   it('releases the claim, refunds the budget, and resumes next tick', async () => {
     // A request-level 429 is transient: nothing was sent, nothing was billed.
     // Settling it `failed` would drop the guest from the run for good, because
@@ -567,6 +591,10 @@ describe('progress on a both-channel run', () => {
     expect(before?.run?.plannedRecipients).toBe(2);
     // The honest countdown: both guests are still owed their text.
     expect(before?.progress.remaining).toBe(2);
+    // The campaigns list must say the same thing — two screens disagreeing
+    // about the same run is the failure the countdown exists to end.
+    const [listed] = await listBroadcasts(rest.id);
+    expect(listed.progress.remaining).toBe(2);
 
     const db = await testDb();
     await db.execute(sql`delete from rate_limit where key = 'sms:global'`);

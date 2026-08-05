@@ -351,65 +351,73 @@ async function deliverSms(
     return false;
   }
 
-  const id = await claimMessage({
-    channel: 'sms',
-    kind,
-    // E.164 as dialled, so the ledger matches Twilio's own console.
-    recipient: to,
-    restaurantId: row.restaurant.id,
-    customerId: row.customer.id,
-    campaignId: row.offer.campaignId,
-    offerId: row.offer.id
-  });
-  if (!id) {
-    // Another pass claimed this stage between the select and here. The tokens
-    // bought no send, so they go back — an hourly job re-charging the same
-    // already-claimed row would bleed the day's budget on no-ops.
-    await refundSendSmsBudget(row.restaurant.id);
-    return false;
-  }
-  summary.claimed++;
-
-  if (!(await stillEligible(row.offer.id, kind, now))) {
-    await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
-    summary.skipped++;
-    // Twilio was never called, so the tokens are unspent.
-    await refundSendSmsBudget(row.restaurant.id);
-    return false;
-  }
-
-  const texted = await sendSms(to, build(row));
-  if (texted.ok) {
-    await settleMessage(id, { status: 'sent', providerId: texted.sid });
-    summary.sentSms++;
-  } else if (texted.rateLimited) {
-    // Twilio declined on its own limits: nothing went out, nothing was billed.
-    // Settling `failed` would block this stage from ever being claimed again
-    // (see `claimMessage`), so the claim is released, the tokens go back, and
-    // the pass stops texting — the row stays owed and the next hourly pass
-    // resumes it.
-    await releaseClaim(id);
-    await refundSendSmsBudget(row.restaurant.id);
-    sms.throttled = true;
-  } else if (texted.code === SMS_ERROR_OPTED_OUT) {
-    // Not a failure: Twilio reporting a STOP we did not know about. Cached so
-    // later stages skip the call, and settled `skipped` so it never reaches the
-    // admin retry worklist — a one-click re-send to somebody who opted out is a
-    // compliance bug rather than a convenience.
-    await cacheSmsOptOut(row.customer.id);
-    await settleMessage(id, {
-      status: 'skipped',
-      error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
+  // From here down, `held` means the tokens are still refundable, and the
+  // `finally` is the single refund point for every way out that never billed
+  // a Twilio call: a claim another pass already holds, a stale offer, a
+  // provider throttle — and, crucially, a *throw*. `claimMessage` throws on
+  // purpose, `attempt()` swallows the throw, and per-exit refunds left that
+  // path leaking a token per error.
+  let held = true;
+  try {
+    const id = await claimMessage({
+      channel: 'sms',
+      kind,
+      // E.164 as dialled, so the ledger matches Twilio's own console.
+      recipient: to,
+      restaurantId: row.restaurant.id,
+      customerId: row.customer.id,
+      campaignId: row.offer.campaignId,
+      offerId: row.offer.id
     });
-    summary.skipped++;
-  } else {
-    await settleMessage(id, {
-      status: 'failed',
-      error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(0, 200)
-    });
-    summary.failedSms++;
+    // Another pass claimed this stage between the select and here — the
+    // tokens bought no send, and the `finally` returns them.
+    if (!id) return false;
+    summary.claimed++;
+
+    if (!(await stillEligible(row.offer.id, kind, now))) {
+      await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
+      summary.skipped++;
+      return false;
+    }
+
+    const texted = await sendSms(to, build(row));
+    if (texted.ok) {
+      held = false;
+      await settleMessage(id, { status: 'sent', providerId: texted.sid });
+      summary.sentSms++;
+    } else if (texted.rateLimited) {
+      // Twilio declined on its own limits: nothing went out, nothing was
+      // billed, the tokens stay refundable. Settling `failed` would block
+      // this stage from ever being claimed again (see `claimMessage`), so the
+      // claim is released and the pass stops texting — the row stays owed and
+      // the next hourly pass resumes it.
+      await releaseClaim(id);
+      sms.throttled = true;
+    } else if (texted.code === SMS_ERROR_OPTED_OUT) {
+      // Not a failure: Twilio reporting a STOP we did not know about. The
+      // call happened, so the tokens are spent. Cached so later stages skip
+      // the call, and settled `skipped` so it never reaches the admin retry
+      // worklist — a one-click re-send to somebody who opted out is a
+      // compliance bug rather than a convenience.
+      held = false;
+      await cacheSmsOptOut(row.customer.id);
+      await settleMessage(id, {
+        status: 'skipped',
+        error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
+      });
+      summary.skipped++;
+    } else {
+      held = false;
+      await settleMessage(id, {
+        status: 'failed',
+        error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(0, 200)
+      });
+      summary.failedSms++;
+    }
+    return true;
+  } finally {
+    if (held) await refundSendSmsBudget(row.restaurant.id);
   }
-  return true;
 }
 
 /**

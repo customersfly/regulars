@@ -99,9 +99,9 @@ export interface BroadcastInput {
  * their sum can exceed the denominator.
  *
  * `remaining` is the honest countdown: recipients still owed something on at
- * least one channel, counted by the drain's own due rule. It is null when
- * nobody is watching closely enough to pay for it — the grouped list query —
- * and on runs that are not running; the single-broadcast read fills it in.
+ * least one channel, counted by the drain's own due rule. Filled in for
+ * *running* runs everywhere they render — the single-broadcast read and the
+ * list — and null on finished ones, whose numbers can never change again.
  *
  * `smsSent` and `smsFailed` are message counts, for the line that says how the
  * text half did. They are absent from an email-only run.
@@ -413,6 +413,26 @@ export async function listBroadcasts(restaurantId: string): Promise<BroadcastSum
         .groupBy(message.runId)
     : [];
   const progressByRun = new Map(counts.map((c) => [c.runId, toProgress(c)]));
+
+  // The countdown, for the runs that are actually moving. Finished runs stay
+  // on the cheap grouped counts — their numbers can never change again — but
+  // a *running* run rendered from `worked` alone reads 100% with its texts
+  // still owed, and the list would disagree with the editor page beside it.
+  // Bounded cost: `campaign_run_live_uq` allows one live run per campaign and
+  // sends are capped per day, so this is a handful of counts at most, paid
+  // only while something is sending.
+  for (const { c } of rows) {
+    const run = runByCampaign.get(c.id);
+    if (run?.status !== 'running') continue;
+    const progress = progressByRun.get(run.id) ?? { ...NO_PROGRESS };
+    progress.remaining = await countRemainingRecipients(
+      restaurantId,
+      { id: run.id, startedAt: run.startedAt },
+      Boolean(c.templateId),
+      c.channels
+    );
+    progressByRun.set(run.id, progress);
+  }
 
   return rows.map(({ c }) => {
     const run = runByCampaign.get(c.id);

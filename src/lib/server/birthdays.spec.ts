@@ -488,6 +488,35 @@ describe('birthday texts', () => {
     }
   });
 
+  it('halves the batch for a text-only campaign too', async () => {
+    // A text alone is ~6 subrequests against email's ~4, so a channels='sms'
+    // campaign — reachable by seed or admin SQL even though no UI writes it —
+    // must pay the texting rate, not the email one. Charged as email-only it
+    // would run 60 recipients at ~360 subrequests against the ~280 the cron
+    // endpoint budgets for this job.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest, campaign: camp } = await birthdayRestaurant();
+      const db = await testDb();
+      await db.update(campaign).set({ channels: 'sms' }).where(eq(campaign.id, camp.id));
+      for (let i = 0; i < BIRTHDAY_BATCH / 2 + 3; i++) {
+        await guestBornToday(rest.id, { smsConsentAt: new Date() });
+      }
+
+      const first = await runBirthdays(ORIGIN, NOW);
+
+      expect(first).toMatchObject({ sent: 0, sentSms: BIRTHDAY_BATCH / 2 });
+      expect(first.stopped).toBe(true);
+
+      const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+      expect(second.sentSms).toBe(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('comes back an hour later for a text the day’s budget refused', async () => {
     // The year anti-join is per channel now. Keyed on the email row alone this
     // guest would count as reached and never be texted — and the run, still
