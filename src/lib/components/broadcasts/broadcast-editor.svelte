@@ -435,26 +435,42 @@
         </Card.Content>
       </Card.Root>
 
-      <Card.Root>
-        <Card.Header>
-          <Card.Title class="text-base">Send a test</Card.Title>
-          <Card.Description>Goes to one address, with a sample code. Not recorded.</Card.Description>
-        </Card.Header>
-        <Card.Content>
-          <form method="post" action="?/test" use:enhance={track}>
-            <Field.FieldGroup>
-              <Field.Field>
-                <Field.FieldLabel for="to">Address</Field.FieldLabel>
-                <Input id="to" name="to" type="email" placeholder="you@example.com" required />
-              </Field.Field>
-              <Button type="submit" variant="outline" size="sm" disabled={submitting} class="w-fit">
-                {#if submitting}<Spinner />{/if}
-                Send test
-              </Button>
-            </Field.FieldGroup>
-          </form>
-        </Card.Content>
-      </Card.Root>
+      <!-- The test send is the *email*, so the card only exists while the
+           broadcast has one. A text-only broadcast would otherwise offer a
+           test built from the hidden, possibly empty subject and body — a
+           message unrelated to anything that will actually go out. A real SMS
+           test is deliberately not offered: it spends money per click, and
+           the text preview beside the composer shows the assembled message
+           already. -->
+      {#if sendsEmail}
+        <Card.Root>
+          <Card.Header>
+            <Card.Title class="text-base">Send a test</Card.Title>
+            <Card.Description>
+              {#if sendsText}
+                Emails the email half to one address, with a sample code. The text is shown in
+                the preview under its field. Not recorded.
+              {:else}
+                Goes to one address, with a sample code. Not recorded.
+              {/if}
+            </Card.Description>
+          </Card.Header>
+          <Card.Content>
+            <form method="post" action="?/test" use:enhance={track}>
+              <Field.FieldGroup>
+                <Field.Field>
+                  <Field.FieldLabel for="to">Address</Field.FieldLabel>
+                  <Input id="to" name="to" type="email" placeholder="you@example.com" required />
+                </Field.Field>
+                <Button type="submit" variant="outline" size="sm" disabled={submitting} class="w-fit">
+                  {#if submitting}<Spinner />{/if}
+                  Send test
+                </Button>
+              </Field.FieldGroup>
+            </form>
+          </Card.Content>
+        </Card.Root>
+      {/if}
 
       {#if broadcast.status === 'draft'}
         <form method="post" action="?/remove" use:enhance={track}>

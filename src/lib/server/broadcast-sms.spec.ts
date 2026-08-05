@@ -12,7 +12,12 @@ import {
   makeTemplate
 } from '../../tests/support/seed';
 import { runDueBroadcasts } from './broadcast-drain';
-import { countRecipients, getBroadcast, retireUndeliveredOffers } from './broadcasts';
+import {
+  countRecipients,
+  getBroadcast,
+  retireUndeliveredOffers,
+  sendTestBroadcast
+} from './broadcasts';
 import { customer, message, offer } from './db/schema';
 
 vi.mock('$lib/server/email/resend', async () =>
@@ -571,6 +576,44 @@ describe('progress on a both-channel run', () => {
     // The run closed, so the page shows the sent state, not a countdown.
     expect(after?.status).toBe('sent');
     expect(after?.progress.remaining).toBeNull();
+  });
+});
+
+describe('the test send', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('refuses a text-only broadcast — there is no email to test', async () => {
+    // The editor hides the card for this case; refusing here is what makes a
+    // crafted post get the same answer instead of "[Test] " built from the
+    // hidden, possibly empty subject and body.
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, {
+      channels: 'sms',
+      smsBody: 'Tonight only.',
+      subject: '',
+      body: ''
+    });
+
+    expect(await sendTestBroadcast(rest.id, broadcast.id, 'owner@example.test', ORIGIN)).toBe(
+      false
+    );
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('still tests the email half of a both-channel broadcast', async () => {
+    const rest = await makeRestaurant();
+    const broadcast = await makeBroadcast(rest.id, {
+      channels: 'both',
+      smsBody: 'Tonight only.'
+    });
+
+    expect(await sendTestBroadcast(rest.id, broadcast.id, 'owner@example.test', ORIGIN)).toBe(
+      true
+    );
+    expect(await sentTo()).toEqual(['owner@example.test']);
   });
 });
 
