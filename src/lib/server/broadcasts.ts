@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -259,7 +259,7 @@ export async function countRecipients(
  * still going out" end up on the same screen.
  */
 export function owedOn(runId: string, channels: string) {
-  const owed = (channel: 'email' | 'sms', eligible: ReturnType<typeof emailEligible>) =>
+  const owed = (channel: 'email' | 'sms', eligible: SQL | undefined) =>
     and(
       eligible,
       notExists(
