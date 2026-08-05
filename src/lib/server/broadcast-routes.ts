@@ -197,7 +197,7 @@ function emptyBroadcast(): BroadcastSummary {
     sentAt: null,
     createdAt: new Date(),
     run: null,
-    progress: { sent: 0, failed: 0, pending: 0, worked: 0, smsSent: 0, smsFailed: 0 }
+    progress: { sent: 0, failed: 0, pending: 0, worked: 0, remaining: null, smsSent: 0, smsFailed: 0 }
   };
 }
 

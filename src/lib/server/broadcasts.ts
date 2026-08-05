@@ -4,7 +4,7 @@ import { campaign, campaignRun, customer, message, offer, offerTemplate, restaur
 import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
-import { isPaused, reachableOn, sendsEmail, sendsSms } from './sending';
+import { emailEligible, isPaused, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { consumeRateLimit } from './rate-limit';
 
 /**
@@ -92,10 +92,16 @@ export interface BroadcastInput {
  * whose text failed appears in both, which is the honest answer to a question
  * with two answers.
  *
- * `worked` is the one field safe to do arithmetic with: distinct recipients
- * with any settled row, overlap-free by construction, so `worked / planned` is
- * a real fraction. `sent + failed` is NOT that number — the two overlap on a
- * two-channel run and their sum can exceed the denominator.
+ * `worked` is overlap-free — distinct recipients with any settled row — but
+ * it is a floor, not completion: a settled email marks the recipient worked
+ * while their text can stay owed for a day behind an exhausted budget.
+ * `sent + failed` is worse still — the two overlap on a two-channel run and
+ * their sum can exceed the denominator.
+ *
+ * `remaining` is the honest countdown: recipients still owed something on at
+ * least one channel, counted by the drain's own due rule. It is null when
+ * nobody is watching closely enough to pay for it — the grouped list query —
+ * and on runs that are not running; the single-broadcast read fills it in.
  *
  * `smsSent` and `smsFailed` are message counts, for the line that says how the
  * text half did. They are absent from an email-only run.
@@ -105,6 +111,7 @@ export interface BroadcastProgress {
   failed: number;
   pending: number;
   worked: number;
+  remaining: number | null;
   smsSent: number;
   smsFailed: number;
 }
@@ -242,6 +249,75 @@ export async function countRecipients(
 }
 
 /**
+ * Still owed by this run on at least one of its channels: this run sends on
+ * it, this guest is reachable on it, and no row for it exists yet.
+ *
+ * One predicate, two consumers — the drain's `dueRecipients` selects the next
+ * batch with it, and `countRemainingRecipients` reports how many are left. A
+ * progress display that counted by any other rule would disagree with what the
+ * drain actually still intends to send, which is how "100% done" and "texts
+ * still going out" end up on the same screen.
+ */
+export function owedOn(runId: string, channels: string) {
+  const owed = (channel: 'email' | 'sms', eligible: ReturnType<typeof emailEligible>) =>
+    and(
+      eligible,
+      notExists(
+        db
+          .select({ one: sql`1` })
+          .from(message)
+          .where(
+            and(
+              eq(message.runId, runId),
+              eq(message.customerId, customer.id),
+              eq(message.channel, channel)
+            )
+          )
+      )
+    );
+
+  const arms = [
+    sendsEmail(channels) ? owed('email', emailEligible()) : undefined,
+    sendsSms(channels) ? owed('sms', smsEligible()) : undefined
+  ].filter(Boolean);
+  return arms.length > 1 ? or(...arms) : arms[0];
+}
+
+/**
+ * How many of a running broadcast's recipients are still owed something —
+ * the honest numerator for "how far along is this run".
+ *
+ * `worked` in the progress counts cannot answer this: a settled email marks
+ * the recipient worked while their text can stay owed for a day behind an
+ * exhausted budget, so a both-channel run would read 100% with its texts
+ * still due. Counted by the drain's own rule instead, and only for the one
+ * run a page is actually watching — the list view keeps the cheap grouped
+ * counts.
+ */
+export async function countRemainingRecipients(
+  restaurantId: string,
+  run: { id: string; startedAt: Date },
+  isOfferDrop: boolean,
+  channels: string
+): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(customer)
+    .where(
+      and(
+        audienceWhere(restaurantId, {
+          before: run.startedAt,
+          isOfferDrop,
+          exemptRunId: run.id,
+          channels
+        }),
+        owedOn(run.id, channels)
+      )
+    );
+  return Number(row?.n ?? 0);
+}
+
+/**
  * The counting rule, in one place: recipients by state, messages by channel.
  * Written once and used by both the single-run read and the list's grouped one,
  * so a page cannot show a different number from the one beside it.
@@ -265,17 +341,21 @@ const NO_PROGRESS: BroadcastProgress = {
   failed: 0,
   pending: 0,
   worked: 0,
+  remaining: null,
   smsSent: 0,
   smsFailed: 0
 };
 
-function toProgress(row: Record<keyof BroadcastProgress, unknown> | undefined): BroadcastProgress {
+function toProgress(
+  row: Record<Exclude<keyof BroadcastProgress, 'remaining'>, unknown> | undefined
+): BroadcastProgress {
   if (!row) return NO_PROGRESS;
   return {
     sent: Number(row.sent ?? 0),
     failed: Number(row.failed ?? 0),
     pending: Number(row.pending ?? 0),
     worked: Number(row.worked ?? 0),
+    remaining: null,
     smsSent: Number(row.smsSent ?? 0),
     smsFailed: Number(row.smsFailed ?? 0)
   };
@@ -359,7 +439,19 @@ export async function getBroadcast(
     .limit(1);
   if (!row) return undefined;
   const run = await latestRun(row.c.id);
-  return shape(row.c, run, await progressFor(run?.id ?? null));
+  const progress = await progressFor(run?.id ?? null);
+  // The countdown, filled in only for the run somebody is actually watching:
+  // `worked` cannot say when a both-channel run is done, because a settled
+  // email marks a recipient worked while their text stays owed.
+  if (run?.status === 'running') {
+    progress.remaining = await countRemainingRecipients(
+      restaurantId,
+      { id: run.id, startedAt: run.startedAt },
+      Boolean(row.c.templateId),
+      row.c.channels
+    );
+  }
+  return shape(row.c, run, progress);
 }
 
 function shape(

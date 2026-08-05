@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt } from 'drizzle-orm';
 import {
   BROADCAST_PER_MINUTE,
   BROADCAST_PER_MINUTE_BOTH,
@@ -9,15 +9,16 @@ import {
   campaignsNeedingDrain,
   countRecipients,
   ensureRun,
+  owedOn,
   promoteScheduled,
   retireCancelledRuns
 } from './broadcasts';
 import { db } from './db';
 import { fanOutRun, recipientColumns } from './fan-out';
-import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
+import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
-import { emailEligible, sendsEmail, sendsSms, smsEligible } from './sending';
+import { sendsEmail, sendsSms } from './sending';
 import { broadcastSms } from './sms/templates/broadcast';
 
 /**
@@ -230,31 +231,8 @@ function dueRecipients(
   // it, and no row for it exists yet. Owed on *either* channel is enough to
   // select the guest — the engine then works whichever legs are still open, so
   // a text that failed its budget yesterday brings its recipient back today
-  // without re-mailing them.
-  const owed = (channel: 'email' | 'sms', eligible: SQL | undefined) =>
-    eligible
-      ? and(
-          eligible,
-          notExists(
-            db
-              .select({ one: sql`1` })
-              .from(message)
-              .where(
-                and(
-                  eq(message.runId, runId),
-                  eq(message.customerId, customer.id),
-                  eq(message.channel, channel)
-                )
-              )
-          )
-        )
-      : undefined;
-
-  const arms = [
-    sendsEmail(channels) ? owed('email', emailEligible()) : undefined,
-    sendsSms(channels) ? owed('sms', smsEligible()) : undefined
-  ].filter(Boolean);
-
+  // without re-mailing them. `owedOn` is shared with the progress page's
+  // remaining count, so what the UI calls "left" is what this query will send.
   return db
     .select(recipientColumns)
     .from(customer)
@@ -266,7 +244,7 @@ function dueRecipients(
           exemptRunId: runId,
           channels
         }),
-        arms.length > 1 ? or(...arms) : arms[0]
+        owedOn(runId, channels)
       )
     )
     .orderBy(asc(customer.createdAt))
