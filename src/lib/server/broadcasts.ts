@@ -1143,6 +1143,11 @@ export async function sendTestBroadcast(
 ): Promise<boolean> {
   const found = await getBroadcast(restaurantId, campaignId);
   if (!found) return false;
+  // The test is the *email*, and a text-only broadcast has none — its subject
+  // and body are carried-over drafts, possibly empty, and a test built from
+  // them would be "[Test] " about nothing. The editor hides the card for this
+  // case; refusing here is what makes a crafted post get the same answer.
+  if (!sendsEmail(found.channels)) return false;
 
   const built = await buildSample(restaurantId, found, origin);
   if (!built) return false;
