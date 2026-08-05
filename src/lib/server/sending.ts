@@ -1,4 +1,5 @@
 import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { sendsEmail, sendsSms } from '$lib/sms';
 import { db } from './db';
 import { customer } from './db/schema';
 
@@ -127,23 +128,16 @@ export function canSms(
 }
 
 /**
- * Which channels a campaign sends on — the `campaign.channels` column, read.
- *
- * Two named predicates rather than string comparisons at each call site: 'both'
- * means "email *and* sms", so every reader has to remember to test two values,
- * and the one that forgets sends nothing to half its list without failing.
+ * Which channels a campaign sends on — `sendsEmail`/`sendsSms` — re-exported
+ * from `$lib/sms`, where they moved so the browser-side composer can share
+ * them (a component cannot import `$lib/server`, and its private copies were
+ * a drift waiting to happen). Server code keeps importing them from here:
+ * this module stays the one address for every eligibility rule.
  *
  * Per-campaign, not per-restaurant. Whether *this guest* can be reached on a
  * channel is `canEmail`/`canSms` above, and both questions have to say yes.
  */
-export function sendsEmail(channels: string): boolean {
-  return channels === 'email' || channels === 'both';
-}
-
-/** Whether this campaign texts at all. See `sendsEmail`. */
-export function sendsSms(channels: string): boolean {
-  return channels === 'sms' || channels === 'both';
-}
+export { sendsEmail, sendsSms };
 
 /**
  * A review request also needs somewhere to send the guest. `googleReviewUrl`

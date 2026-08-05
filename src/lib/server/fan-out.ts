@@ -470,6 +470,14 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     // birthday run can be closed out at midnight without ever being delivered.
     // A refused recipient stays due (no row was written) and the pass-local
     // flag stops the remaining recipients re-asking.
+    //
+    // From here to the end of the iteration, `smsBudgetHeld` means "these
+    // tokens are still refundable". The SMS leg flips it to false at the one
+    // moment the tokens are genuinely spent — a Twilio call that was billed —
+    // and the `finally` below is the single refund point for every other way
+    // out of the iteration: the email leg's rate-limit break, an
+    // OfferWindowClosed continue, a lost claim, a throw. Refunding at each
+    // exit individually is how two of those exits shipped without one.
     let smsBudgetHeld = false;
     if (wantsSms && smsTo) {
       smsBudgetHeld = await consumeSendSmsBudget(spec.restaurantId);
@@ -550,9 +558,8 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
               result.failedSms++;
             }
           }
-          // The window closed before anything could send, so the budget the
-          // text held bought nothing — give it back.
-          if (smsBudgetHeld) await refundSendSmsBudget(spec.restaurantId);
+          // The window closed before anything could send; the tokens the text
+          // held are still refundable, and the `finally` returns them.
           continue;
         }
       }
@@ -647,53 +654,56 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
             const texted = await sendSms(smsTo, spec.sms!(row, forBuilder));
 
             if (texted.ok) {
+              // Billed: the tokens are spent, whatever happens after.
+              smsBudgetHeld = false;
               await settleMessage(claimId, { status: 'sent', providerId: texted.sid });
               result.sentSms++;
             } else if (texted.rateLimited) {
               // Twilio declined on its own limits: nothing went out and nothing
               // was billed. The email leg's rule applies verbatim — settling
               // this `failed` would drop the guest from the run for good over a
-              // transient condition, so the claim goes back, the budget tokens
-              // go back, and the rest of the pass skips its texts. Unlike the
-              // email 429 the batch itself continues: the throttle is on the
-              // SMS API, and the emails behind it are not.
+              // transient condition, so the claim goes back, the tokens stay
+              // refundable, and the rest of the pass skips its texts. Unlike
+              // the email 429 the batch itself continues: the throttle is on
+              // the SMS API, and the emails behind it are not.
               await releaseClaim(claimId);
-              await refundSendSmsBudget(spec.restaurantId);
               result.smsRateLimited = true;
             } else if (texted.code === SMS_ERROR_OPTED_OUT) {
               // Twilio telling us the guest replied STOP — an opt-out we did not
-              // know about, not a delivery failure. Cached so later sends skip
-              // the call, and settled `skipped` rather than `failed` so it never
-              // appears on the admin retry worklist: a one-click re-send of a
-              // message to somebody who opted out is a compliance bug, not a
-              // convenience. The signup path writes no row at all for this;
-              // here the claim already exists, so `skipped` is the closest the
-              // claim-first shape can get, and its existence is what stops the
-              // run re-selecting them.
+              // know about, not a delivery failure. The call happened, so the
+              // tokens are spent. Cached so later sends skip the call, and
+              // settled `skipped` rather than `failed` so it never appears on
+              // the admin retry worklist: a one-click re-send of a message to
+              // somebody who opted out is a compliance bug, not a convenience.
+              // The signup path writes no row at all for this; here the claim
+              // already exists, so `skipped` is the closest the claim-first
+              // shape can get, and its existence is what stops the run
+              // re-selecting them.
+              smsBudgetHeld = false;
               await cacheSmsOptOut(row.id);
               await settleMessage(claimId, {
                 status: 'skipped',
                 error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
               });
             } else if (texted.skipped) {
-              // Configuration vanished mid-run. Twilio was never reached, so
-              // the tokens go back; settle the claim so the run can close
-              // rather than sitting on a pending row until the stale sweep.
+              // Configuration vanished mid-run: Twilio was never reached, so
+              // the tokens stay refundable. Settle the claim so the run can
+              // close rather than sitting on a pending row until the stale
+              // sweep.
               await settleMessage(claimId, { status: 'skipped', error: 'sms not configured' });
-              await refundSendSmsBudget(spec.restaurantId);
             } else {
+              // A genuine provider failure: the call happened, the tokens are
+              // spent.
+              smsBudgetHeld = false;
               await settleMessage(claimId, {
                 status: 'failed',
                 error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(0, 200)
               });
               result.failedSms++;
             }
-          } else {
-            // Another sender took the claim between the due query and here, so
-            // no text goes out on these tokens — give them back, or every lost
-            // race quietly shrinks the day's real capacity by one.
-            await refundSendSmsBudget(spec.restaurantId);
           }
+          // A null claim — another sender reached them first — leaves the
+          // tokens refundable, and the `finally` returns them.
         }
       }
     } catch (e) {
@@ -701,6 +711,14 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
       console.error(
         `${spec.label}: ${spec.runId}/${row.id} failed: ${e instanceof Error ? e.message : e}`
       );
+    } finally {
+      // The one refund point. Every exit from this iteration that did not
+      // spend the tokens on a billed Twilio call passes through here: the
+      // email leg's rate-limit `break`, an OfferWindowClosed `continue`, a
+      // claim lost to a concurrent sender, a config skip, a throw the catch
+      // above absorbed. Two of those exits shipped without their inline
+      // refund; a single point cannot be skipped by the next new exit.
+      if (smsBudgetHeld) await refundSendSmsBudget(spec.restaurantId);
     }
   }
 

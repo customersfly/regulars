@@ -208,7 +208,7 @@ The composer takes a subject and a body as **plain text**; blank lines become pa
 
 A broadcast can be sent immediately or scheduled. The send time and the offer end date are entered and shown in the **restaurant's timezone**, whoever is composing — an admin scheduling "6:00 PM" from another timezone means the restaurant's 6 PM. Starting is refused when the offer's fixed end date has passed — or would have passed by the scheduled send time — since every guest would otherwise receive a code already expired on arrival; for the same reason, a scheduled broadcast cannot be edited to an end date earlier than its send time.
 
-Sending is paced, so a broadcast completes over minutes rather than instantly: roughly a hundred guests a minute, with the first messages going out within a minute of pressing send. A broadcast that texts as well as mails runs at about half that, because each recipient costs roughly twice the work. The UI reports progress and the count of anything that could not be delivered.
+Sending is paced, so a broadcast completes over minutes rather than instantly: roughly a hundred guests a minute, with the first messages going out within a minute of pressing send. A broadcast that texts as well as mails runs at about half that, and a text-only one at about seventy a minute, because a texting recipient costs more work per send. The status line quotes the rate for the channels actually chosen. The UI reports progress and the count of anything that could not be delivered.
 
 Four rules are load-bearing:
 

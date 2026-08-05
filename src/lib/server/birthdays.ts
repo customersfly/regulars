@@ -287,8 +287,16 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
       // campaign's channels alone would bill a 'both' campaign double in an
       // unconfigured environment where no text can go out — halving birthday
       // throughput to pay for work that never happens.
+      //
+      // Any texting recipient costs 2 units, text-only included: a text alone
+      // is ~6 subrequests (offer, two budget upserts, claim, send, settle)
+      // against email's ~4, and charging it as 1 would let a channels='sms'
+      // campaign — reachable by seed or admin SQL even though no UI writes it
+      // — run 60 recipients at ~360 subrequests against the ~280 the cron
+      // endpoint budgets for this job. The same conservatism as the drain's
+      // text-only batch tier.
       const texts = sendsSms(work.channels) && isSmsConfigured();
-      const perRecipient = texts && sendsEmail(work.channels) ? 2 : 1;
+      const perRecipient = texts ? 2 : 1;
 
       // Not enough budget for even one of this campaign's recipients, so stop
       // before claiming a run this tick would only leave open.

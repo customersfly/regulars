@@ -101,6 +101,14 @@ async function toggleTexts(
   if (!row) return null;
 
   const current = column === 'channels' ? row.channels : row.sequence;
+  // The column holds three values and this switch flips exactly one of them:
+  // the text half. From 'sms' — a text-only automation, a state no UI writes
+  // but the column's domain allows — turning texts off would leave no channel
+  // at all, and mapping it to 'email' would switch on a channel nobody asked
+  // for in the same click. So the flip is refused: the value somebody set
+  // deliberately is undone the same way it was set, not by a toggle that
+  // means something else.
+  if (current === 'sms') return current;
   const next = sendsSms(current) ? 'email' : 'both';
   await db
     .update(campaign)
