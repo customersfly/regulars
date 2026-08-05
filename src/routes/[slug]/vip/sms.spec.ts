@@ -234,6 +234,39 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
     expect(result).toMatchObject({ emailSent: true, smsSent: false });
   });
 
+  it('refunds the spend tokens when Twilio throttles, and keeps the abuse charges', async () => {
+    // A 20429 means nothing left the building and nothing was billed, so the
+    // spend ceilings get their tokens back — repeated throttles must not be
+    // able to drain the day's capacity having sent nothing. The per-phone and
+    // per-IP caps stay charged: they meter requests, and this was one. The
+    // failed row is still written, because the welcome text has no "still
+    // owed" state — the admin worklist is its only retry.
+    const { rest } = await textingRestaurant();
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({
+      ok: false,
+      error: 'Too many requests',
+      code: 20429,
+      rateLimited: true
+    });
+
+    await signUp(rest.slug);
+
+    const [row] = (await ledger(rest.id)).filter((r) => r.channel === 'sms');
+    expect(row.status).toBe('failed');
+    expect(row.error).toContain('20429');
+
+    const db = await testDb();
+    const counts = await db.execute<{ key: string; count: number }>(
+      sql`select key, count from rate_limit where key like 'sms:%' order by key`
+    );
+    const byKey = new Map(counts.rows.map((r) => [r.key, Number(r.count)]));
+    expect(byKey.get(`sms:rest:${rest.id}`)).toBe(0);
+    expect(byKey.get('sms:global')).toBe(0);
+    expect(byKey.get(`sms:phone:${PHONE}`)).toBe(1);
+    expect(byKey.get('sms:ip:203.0.113.7')).toBe(1);
+  });
+
   it('records a real failure as failed, so an admin can retry it', async () => {
     const { rest } = await textingRestaurant();
     const { sendSms } = await smsSpy();

@@ -16,7 +16,7 @@ import { sendEmail } from '$lib/server/email/resend';
 import { confirmResubscribeEmail } from '$lib/server/email/templates/confirm-resubscribe';
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
-import { consumeSignupSmsBudget } from '$lib/server/sms/limits';
+import { consumeSignupSmsBudget, refundSendSmsBudget } from '$lib/server/sms/limits';
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
@@ -179,8 +179,23 @@ async function sendWelcomeSms(args: {
       })
     );
     if (result.ok) return { ok: true, attempted: true, sid: result.sid, recipient: to };
-    // Twilio was never called — nothing failed, so nothing to record.
-    if (result.skipped) return { ok: false, attempted: false };
+    // Twilio was never called — nothing failed and nothing was billed, so
+    // nothing to record and the spend tokens go back.
+    if (result.skipped) {
+      await refundSendSmsBudget(rest.id);
+      return { ok: false, attempted: false };
+    }
+
+    if (result.rateLimited) {
+      // Twilio declined the request itself: nothing was billed, so the spend
+      // tokens go back — repeated throttles would otherwise drain the day's
+      // restaurant and global capacity having sent nothing. The abuse caps
+      // stay charged, deliberately: they meter requests, and this was one.
+      // The send still falls through to the `failed` return below, because
+      // the welcome text has no "still owed" state — the ledgered row and the
+      // admin worklist are its only retry.
+      await refundSendSmsBudget(rest.id);
+    }
 
     const optedOut = result.code === SMS_ERROR_OPTED_OUT;
     // The same guarded stamp every send path writes — see `cacheSmsOptOut`.
