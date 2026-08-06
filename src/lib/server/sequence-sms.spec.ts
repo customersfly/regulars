@@ -2,9 +2,14 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
-import { makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import {
+  makeCustomer,
+  makeMessage,
+  makeOffer,
+  makeWelcomedGuest
+} from '../../tests/support/seed';
 import { customer, message } from './db/schema';
-import { runSequence } from './sequence';
+import { SEQUENCE_PAGE, runSequence } from './sequence';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -255,6 +260,51 @@ describe('the reminder stage by text', () => {
     // Charged before the claim, so there is nothing to unwind and the next
     // hourly pass picks them up.
     expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
+  });
+
+  it('stops the stage on a throttle instead of re-selecting the released claim', async () => {
+    // The one path that *releases* a claim rather than settling it, so the row
+    // stays owed — and a stage that keeps asking for the next page would be
+    // handed the same rows until the deadline, each pass a query proving
+    // nothing. Twilio's own 429 is not a reason to spend the run.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest, welcome } = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'sms'
+      });
+      const offers = [];
+      for (let i = 0; i < SEQUENCE_PAGE + 1; i++) {
+        const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+        offers.push(
+          await makeOffer(
+            { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+            {
+              issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+              expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+            }
+          )
+        );
+      }
+
+      const { sendSms } = await smsSpy();
+      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+      const first = await runSequence(ORIGIN, NOW);
+
+      expect(first.reminders).toMatchObject({ sentSms: 0, failedSms: 0, stopped: true });
+      expect(sendSms).toHaveBeenCalledTimes(1);
+      // The claim went back, so nobody is blocked from being texted later.
+      expect(await rowsFor(offers[0].id)).toEqual([]);
+
+      sendSms.mockResolvedValue({ ok: true, sid: 'SM_ok', status: 'queued' });
+      const second = await runSequence(ORIGIN, NOW);
+      expect(second.reminders).toMatchObject({ sentSms: SEQUENCE_PAGE + 1, stopped: false });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
