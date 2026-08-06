@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
-import { makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import { makeCustomer, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
 import { message, offer } from './db/schema';
-import { runSequence } from './sequence';
+import { SEQUENCE_PAGE, runSequence } from './sequence';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -34,6 +34,35 @@ async function offerAged(
   return { rest, welcome, cust, off };
 }
 
+/**
+ * One restaurant, `size` guests, every offer issued at the same instant — the
+ * shape a broadcast leaves behind. The whole cohort becomes due together four
+ * days later, which is the case the drain exists for.
+ */
+async function cohort(size: number, daysAgo = 4.5) {
+  const { rest, welcome } = await makeWelcomedGuest();
+  const issuedAt = new Date(NOW.getTime() - daysAgo * DAYS);
+  for (let i = 0; i < size; i++) {
+    const cust = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { issuedAt, expiresAt: new Date(NOW.getTime() + 10 * DAYS) }
+    );
+  }
+  return { rest, welcome };
+}
+
+/**
+ * The sequence paces with a real `setTimeout`, so a cohort of twenty is ten
+ * seconds of genuine sleeping. Collapsed to zero — the pacing is not what these
+ * tests are about. Not fake timers: PGlite's own async work resolves on real
+ * timers and freezing the clock deadlocks it.
+ */
+function unpaced() {
+  const realSetTimeout = globalThis.setTimeout;
+  vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+}
+
 describe('the reminder stage', () => {
   beforeEach(async () => {
     await resetDb();
@@ -56,11 +85,20 @@ describe('the reminder stage', () => {
     expect(await sentTo()).toEqual([]);
   });
 
-  it('gives up rather than sending a week late', async () => {
-    // The window looks one day back as well as forward, so the first run after
-    // an outage sends at most a day's worth instead of every unredeemed offer
+  it('still sends to a guest the run is days behind on', async () => {
+    // The window is three days deep, which is what lets a cohort too large for
+    // one tick drain over the following ones instead of ageing out unmailed.
+    const { cust } = await offerAged(6.5);
+    const { reminders } = await runSequence(ORIGIN, NOW);
+    expect(reminders).toMatchObject({ due: 1, sent: 1 });
+    expect(await sentTo()).toEqual([cust.email]);
+  });
+
+  it('gives up rather than sending a week and a half late', async () => {
+    // The window is bounded below as well as above, so the first run after an
+    // outage sends at most three days' worth instead of every unredeemed offer
     // ever issued. The cost is that anything older is skipped.
-    await offerAged(5 + 1 / 24);
+    await offerAged(7 + 1 / 24);
     const { reminders } = await runSequence(ORIGIN, NOW);
     expect(reminders.due).toBe(0);
   });
@@ -218,5 +256,73 @@ describe('claiming', () => {
     expect(row.status).toBe('sent');
     expect(row.providerId).toBe('re_landed');
     expect(row.sentAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('draining the window', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends a cohort larger than one page in a single run', async () => {
+    // The bug this exists for: a run sent one page and stopped, so an offer
+    // drop bigger than 24 pages a day left the remainder to age out of the
+    // window with no row and no error anywhere. Nothing about the claim needed
+    // fixing — only that the stage keep asking.
+    unpaced();
+    await cohort(SEQUENCE_PAGE + 5);
+
+    const first = await runSequence(ORIGIN, NOW);
+
+    expect(first.reminders).toMatchObject({ sent: SEQUENCE_PAGE + 5, stopped: false });
+    expect(new Set(await sentTo()).size).toBe(SEQUENCE_PAGE + 5);
+
+    // And the second pass of that run did not re-send the first pass's guests.
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders.due).toBe(0);
+  });
+
+  it('stops on the budget and picks up where it left off', async () => {
+    await cohort(3);
+
+    const first = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+    expect(first.reminders).toMatchObject({ sent: 2, stopped: true });
+
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders).toMatchObject({ sent: 1, stopped: false });
+    // Three guests, three emails: the stop cost nobody a duplicate.
+    expect(new Set(await sentTo()).size).toBe(3);
+  });
+
+  it('claims nothing at all when the deadline has already passed', async () => {
+    // A deadline stop must land *between* rows, never mid-row: a claim written
+    // and then abandoned would block that stage from ever being sent again.
+    await offerAged(4.5);
+
+    const first = await runSequence(ORIGIN, NOW, { deadlineMs: 0 });
+    expect(first.reminders).toMatchObject({ claimed: 0, sent: 0, stopped: true });
+    expect(await sentTo()).toEqual([]);
+
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders.sent).toBe(1);
+  });
+
+  it('spends the run on review requests before reminders', async () => {
+    // The two stages share one budget, so order is a policy: a broadcast's
+    // reminder cohort going first would spend the whole run and leave the
+    // review requests — whose window is a day, not three — unsent.
+    unpaced();
+    await cohort(4);
+    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+
+    expect(reviewRequests.sent).toBe(1);
+    expect(reminders.sent).toBe(1);
   });
 });
