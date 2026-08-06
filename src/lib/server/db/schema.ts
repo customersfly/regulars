@@ -209,20 +209,39 @@ export const campaign = pgTable(
       onDelete: 'restrict'
     }),
     /**
-     * 'email' | 'sms' | 'both'. Per-recipient eligibility is still per channel
-     * (email needs no opt-out; sms needs consent and no opt-out).
+     * 'email' | 'sms' | 'both'. **The one answer to "does this campaign
+     * text?"** — the signup action reads it instead of `restaurant.isDemo`,
+     * which is what it used while the demo was the only permitted sender.
+     * Setting it to 'both' really does start texting.
      *
-     * NOT YET CONSULTED BY ANY SEND. Whether a welcome text goes out is still
-     * decided by `restaurant.isDemo` in the signup action, so this column is
-     * recorded intent, not behavior — changing it to 'both' will not start
-     * texting anyone. Whoever turns SMS on for real restaurants owns
-     * reconciling the two, so there is one answer to "does this restaurant
-     * text?" rather than two that happen to agree.
+     * Per-recipient eligibility is still decided per channel on top of this:
+     * email needs no opt-out, SMS needs consent and no opt-out (`canSms`). A
+     * campaign on 'both' therefore reaches each guest on whichever channels
+     * they are individually eligible for, which for a guest who never ticked
+     * the box is email alone.
      */
     channels: text('channels').notNull().default('email'),
+    /**
+     * What the **later stages** of this campaign send on — the reminder and the
+     * review request. Meaningful on the welcome campaign alone, because those
+     * stages hang off it (`offer.campaignId`); `kind` is the stage, not the
+     * campaign (decisions.md §6).
+     *
+     * A second column rather than a reuse of `channels`, because the two
+     * questions have different answers: the welcome text goes out the moment a
+     * guest hands over their number and asks for it, while a reminder is an
+     * unprompted second message days later. Turning the first on must not turn
+     * the second on, and one column cannot say that.
+     */
+    sequenceChannels: text('sequence_channels').notNull().default('email'),
     // Composed broadcasts only; welcome content comes from code-built templates.
     subject: text('subject'),
     body: text('body'),
+    // The text version, written separately rather than derived from `body`: one
+    // GSM-7 segment has room for a sentence once the brand, code, link and STOP
+    // notice are counted, and a truncated email body reads as broken rather than
+    // brief. Null on an email-only broadcast and on every automation.
+    smsBody: text('sms_body'),
     // 'active' for automations; see the CHECK below for a broadcast's states.
     status: text('status').notNull().default('draft'),
     scheduledFor: ts('scheduled_for'),

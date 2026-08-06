@@ -93,13 +93,21 @@ export function offerExpiry(
 export const BIRTHDAY_OFFER_DEFAULT = 'A free dessert to celebrate your birthday';
 
 /** What each automation is called and how it starts life, when nothing exists yet. */
-const AUTOMATION_DEFAULTS: Record<AutomationType, { name: string; status: string }> = {
+const AUTOMATION_DEFAULTS: Record<
+  AutomationType,
+  { name: string; status: string; channels: string }
+> = {
   // Active from creation: a restaurant that cannot issue its welcome offer is
-  // broken, not merely switched off.
-  welcome: { name: 'Welcome offer', status: 'active' },
+  // broken, not merely switched off. On both channels, because the signup form
+  // asks for a phone number and takes SMS consent for it — a welcome offer that
+  // only ever reached the inbox would be collecting consent it never uses.
+  // Migration 0019 said the same thing to the restaurants that already existed.
+  welcome: { name: 'Welcome offer', status: 'active', channels: 'both' },
   // A draft on purpose. It appears on the owner's campaigns page as something
-  // waiting for them, and sends nothing until they turn it on.
-  birthday: { name: 'Birthday offer', status: 'draft' }
+  // waiting for them, and sends nothing until they turn it on. Email to start
+  // with: a birthday text is a second, unprompted message on a channel the
+  // guest has only heard from once, so it is the owner's call rather than ours.
+  birthday: { name: 'Birthday offer', status: 'draft', channels: 'email' }
 };
 
 /**
@@ -168,7 +176,7 @@ export async function ensureCampaign(
         type,
         name,
         templateId: template.id,
-        channels: values.channels ?? 'email',
+        channels: values.channels ?? defaults.channels,
         status: defaults.status
       })
       // A concurrent request may have created this campaign between the lookup
@@ -318,9 +326,13 @@ export async function claimMessage(claim: MessageClaim): Promise<string | null> 
  *
  * `kind` is `'initial'` because a blast's first message is an initial one like
  * any other; `campaign.type` already records that it was a blast.
+ *
+ * `channel` is part of the claim key, so a recipient on 'both' holds one row per
+ * channel and the two are claimed independently — a text that fails does not
+ * cost the email its row, and a run resumed after a crash re-sends neither.
  */
 export interface BroadcastClaim {
-  channel: 'email';
+  channel: 'email' | 'sms';
   kind: 'initial';
   recipient: string;
   restaurantId: string;

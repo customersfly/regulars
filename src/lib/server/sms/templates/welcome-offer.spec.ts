@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { segments, septets, SMS_LIMIT, STOP_NOTICE } from './layout';
+import { segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
 import { welcomeOfferSms } from './welcome-offer';
 
 const base = {

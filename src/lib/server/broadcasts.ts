@@ -1,10 +1,10 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
-import { isPaused } from './sending';
+import { emailEligible, isPaused, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { consumeRateLimit } from './rate-limit';
 
 /**
@@ -64,6 +64,15 @@ export function broadcastStopped(campaignStatus: string, runStatus: string | nul
 
 export interface BroadcastInput {
   name: string;
+  channels: BroadcastChannels;
+  /**
+   * The text copy — its own field, not the email body cut down.
+   *
+   * Carried even when `channels` is 'email', rather than nulled: an owner
+   * toggling the picker back and forth to compare would otherwise lose whatever
+   * they had typed, and the drain reads it only when the channel is on.
+   */
+  smsBody: string;
   subject: string;
   body: string;
   /** Set = offer drop, null = announcement. Presence IS the distinction. */
@@ -72,15 +81,52 @@ export interface BroadcastInput {
   offerEndsAt: Date | null;
 }
 
+/**
+ * How far a run has got.
+ *
+ * `sent`, `failed` and `pending` count **recipients**, not messages — distinct
+ * customers with at least one row in that state. That is what keeps "480 of
+ * 500 sent" arithmetic once a run can write two rows per guest: a naive row
+ * count on a 'both' broadcast reaches twice its own denominator, which reads as
+ * a bug however carefully the label is worded. A guest whose email went and
+ * whose text failed appears in both, which is the honest answer to a question
+ * with two answers.
+ *
+ * `worked` is overlap-free — distinct recipients with any settled row — but
+ * it is a floor, not completion: a settled email marks the recipient worked
+ * while their text can stay owed for a day behind an exhausted budget.
+ * `sent + failed` is worse still — the two overlap on a two-channel run and
+ * their sum can exceed the denominator.
+ *
+ * `remaining` is the honest countdown: recipients still owed something on at
+ * least one channel, counted by the drain's own due rule. Filled in for
+ * *running* runs everywhere they render — the single-broadcast read and the
+ * list — and null on finished ones, whose numbers can never change again.
+ *
+ * `smsSent` and `smsFailed` are message counts, for the line that says how the
+ * text half did. They are absent from an email-only run.
+ */
 export interface BroadcastProgress {
   sent: number;
   failed: number;
   pending: number;
+  worked: number;
+  remaining: number | null;
+  smsSent: number;
+  smsFailed: number;
 }
+
+/** What a broadcast sends on. 'sms' is text-only — no email is built at all. */
+export type BroadcastChannels = 'email' | 'both' | 'sms';
+
+export const BROADCAST_CHANNELS: BroadcastChannels[] = ['email', 'both', 'sms'];
 
 export interface BroadcastSummary {
   id: string;
   name: string;
+  channels: BroadcastChannels;
+  /** The text copy. Empty on an email-only broadcast. */
+  smsBody: string;
   subject: string;
   body: string;
   status: BroadcastStatus;
@@ -150,13 +196,18 @@ export interface AudienceOptions {
   isOfferDrop?: boolean;
   /** Offers this run minted do not exclude their holder from this run. */
   exemptRunId?: string;
+  /**
+   * The campaign's `channels`. Defaults to email, which is what every caller
+   * meant before broadcasts could text.
+   */
+  channels?: string;
 }
 
 export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
-  const { before, isOfferDrop = false, exemptRunId } = opts;
+  const { before, isOfferDrop = false, exemptRunId, channels = 'email' } = opts;
   return and(
     eq(customer.restaurantId, restaurantId),
-    isNull(customer.emailOptedOutAt),
+    reachableOn(channels),
     before ? lte(customer.createdAt, before) : undefined,
     isOfferDrop
       ? notExists(
@@ -197,22 +248,124 @@ export async function countRecipients(
   return Number(row?.n ?? 0);
 }
 
+/**
+ * Still owed by this run on at least one of its channels: this run sends on
+ * it, this guest is reachable on it, and no row for it exists yet.
+ *
+ * One predicate, two consumers — the drain's `dueRecipients` selects the next
+ * batch with it, and `countRemainingRecipients` reports how many are left. A
+ * progress display that counted by any other rule would disagree with what the
+ * drain actually still intends to send, which is how "100% done" and "texts
+ * still going out" end up on the same screen.
+ */
+export function owedOn(runId: string, channels: string) {
+  const owed = (channel: 'email' | 'sms', eligible: SQL | undefined) =>
+    and(
+      eligible,
+      notExists(
+        db
+          .select({ one: sql`1` })
+          .from(message)
+          .where(
+            and(
+              eq(message.runId, runId),
+              eq(message.customerId, customer.id),
+              eq(message.channel, channel)
+            )
+          )
+      )
+    );
+
+  const arms = [
+    sendsEmail(channels) ? owed('email', emailEligible()) : undefined,
+    sendsSms(channels) ? owed('sms', smsEligible()) : undefined
+  ].filter(Boolean);
+  return arms.length > 1 ? or(...arms) : arms[0];
+}
+
+/**
+ * How many of a running broadcast's recipients are still owed something —
+ * the honest numerator for "how far along is this run".
+ *
+ * `worked` in the progress counts cannot answer this: a settled email marks
+ * the recipient worked while their text can stay owed for a day behind an
+ * exhausted budget, so a both-channel run would read 100% with its texts
+ * still due. Counted by the drain's own rule instead, and only for the one
+ * run a page is actually watching — the list view keeps the cheap grouped
+ * counts.
+ */
+export async function countRemainingRecipients(
+  restaurantId: string,
+  run: { id: string; startedAt: Date },
+  isOfferDrop: boolean,
+  channels: string
+): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(customer)
+    .where(
+      and(
+        audienceWhere(restaurantId, {
+          before: run.startedAt,
+          isOfferDrop,
+          exemptRunId: run.id,
+          channels
+        }),
+        owedOn(run.id, channels)
+      )
+    );
+  return Number(row?.n ?? 0);
+}
+
+/**
+ * The counting rule, in one place: recipients by state, messages by channel.
+ * Written once and used by both the single-run read and the list's grouped one,
+ * so a page cannot show a different number from the one beside it.
+ */
+const PROGRESS_COLUMNS = {
+  sent: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'sent')`,
+  failed: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'failed')`,
+  pending: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'pending')`,
+  // The per-status counts above overlap on a two-channel run — a guest whose
+  // email sent and whose text failed is in both `sent` and `failed` — so
+  // nothing arithmetic may be done across them. `worked` is the overlap-free
+  // count for "how far along is this run": distinct guests with any settled
+  // row, which can never exceed the planned denominator.
+  worked: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} <> 'pending')`,
+  smsSent: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'sent')`,
+  smsFailed: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'failed')`
+} as const;
+
+const NO_PROGRESS: BroadcastProgress = {
+  sent: 0,
+  failed: 0,
+  pending: 0,
+  worked: 0,
+  remaining: null,
+  smsSent: 0,
+  smsFailed: 0
+};
+
+function toProgress(
+  row: Record<Exclude<keyof BroadcastProgress, 'remaining'>, unknown> | undefined
+): BroadcastProgress {
+  if (!row) return NO_PROGRESS;
+  return {
+    sent: Number(row.sent ?? 0),
+    failed: Number(row.failed ?? 0),
+    pending: Number(row.pending ?? 0),
+    worked: Number(row.worked ?? 0),
+    remaining: null,
+    smsSent: Number(row.smsSent ?? 0),
+    smsFailed: Number(row.smsFailed ?? 0)
+  };
+}
+
 /** Progress counted from the ledger, so it cannot disagree with what was sent. */
 async function progressFor(runId: string | null): Promise<BroadcastProgress> {
-  if (!runId) return { sent: 0, failed: 0, pending: 0 };
-  const [row] = await db
-    .select({
-      sent: sql<number>`count(*) filter (where ${message.status} = 'sent')`,
-      failed: sql<number>`count(*) filter (where ${message.status} = 'failed')`,
-      pending: sql<number>`count(*) filter (where ${message.status} = 'pending')`
-    })
-    .from(message)
-    .where(eq(message.runId, runId));
-  return {
-    sent: Number(row?.sent ?? 0),
-    failed: Number(row?.failed ?? 0),
-    pending: Number(row?.pending ?? 0)
-  };
+  if (!runId) return NO_PROGRESS;
+  const [row] = await db.select(PROGRESS_COLUMNS).from(message).where(eq(message.runId, runId));
+  return toProgress(row);
 }
 
 /** The most recent run for a campaign, live or finished. */
@@ -254,30 +407,36 @@ export async function listBroadcasts(restaurantId: string): Promise<BroadcastSum
   const runIds = runs.map((r) => r.id);
   const counts = runIds.length
     ? await db
-        .select({
-          runId: message.runId,
-          sent: sql<number>`count(*) filter (where ${message.status} = 'sent')`,
-          failed: sql<number>`count(*) filter (where ${message.status} = 'failed')`,
-          pending: sql<number>`count(*) filter (where ${message.status} = 'pending')`
-        })
+        .select({ runId: message.runId, ...PROGRESS_COLUMNS })
         .from(message)
         .where(inArray(message.runId, runIds))
         .groupBy(message.runId)
     : [];
-  const progressByRun = new Map(
-    counts.map((c) => [
-      c.runId,
-      { sent: Number(c.sent), failed: Number(c.failed), pending: Number(c.pending) }
-    ])
-  );
+  const progressByRun = new Map(counts.map((c) => [c.runId, toProgress(c)]));
+
+  // The countdown, for the runs that are actually moving. Finished runs stay
+  // on the cheap grouped counts — their numbers can never change again — but
+  // a *running* run rendered from `worked` alone reads 100% with its texts
+  // still owed, and the list would disagree with the editor page beside it.
+  // Bounded cost: `campaign_run_live_uq` allows one live run per campaign and
+  // sends are capped per day, so this is a handful of counts at most, paid
+  // only while something is sending.
+  for (const { c } of rows) {
+    const run = runByCampaign.get(c.id);
+    if (run?.status !== 'running') continue;
+    const progress = progressByRun.get(run.id) ?? { ...NO_PROGRESS };
+    progress.remaining = await countRemainingRecipients(
+      restaurantId,
+      { id: run.id, startedAt: run.startedAt },
+      Boolean(c.templateId),
+      c.channels
+    );
+    progressByRun.set(run.id, progress);
+  }
 
   return rows.map(({ c }) => {
     const run = runByCampaign.get(c.id);
-    return shape(
-      c,
-      run,
-      progressByRun.get(run?.id ?? '') ?? { sent: 0, failed: 0, pending: 0 }
-    );
+    return shape(c, run, progressByRun.get(run?.id ?? '') ?? NO_PROGRESS);
   });
 }
 
@@ -300,7 +459,19 @@ export async function getBroadcast(
     .limit(1);
   if (!row) return undefined;
   const run = await latestRun(row.c.id);
-  return shape(row.c, run, await progressFor(run?.id ?? null));
+  const progress = await progressFor(run?.id ?? null);
+  // The countdown, filled in only for the run somebody is actually watching:
+  // `worked` cannot say when a both-channel run is done, because a settled
+  // email marks a recipient worked while their text stays owed.
+  if (run?.status === 'running') {
+    progress.remaining = await countRemainingRecipients(
+      restaurantId,
+      { id: run.id, startedAt: run.startedAt },
+      Boolean(row.c.templateId),
+      row.c.channels
+    );
+  }
+  return shape(row.c, run, progress);
 }
 
 function shape(
@@ -311,6 +482,8 @@ function shape(
   return {
     id: c.id,
     name: c.name,
+    channels: c.channels as BroadcastChannels,
+    smsBody: c.smsBody ?? '',
     subject: c.subject ?? '',
     body: c.body ?? '',
     status: c.status as BroadcastStatus,
@@ -410,6 +583,8 @@ export async function saveBroadcast(
       .update(campaign)
       .set({
         name: input.name,
+        channels: input.channels,
+        smsBody: input.smsBody,
         subject: input.subject,
         body: input.body,
         templateId: input.templateId,
@@ -430,9 +605,8 @@ export async function saveBroadcast(
       body: input.body,
       templateId: input.templateId,
       offerEndsAt: input.offerEndsAt,
-      // Recorded intent only, and email is all a broadcast sends today. SMS
-      // beyond the welcome text is Phase 3; see the note on campaign.channels.
-      channels: 'email'
+      channels: input.channels,
+      smsBody: input.smsBody
     })
     .returning({ id: campaign.id });
   return { ok: true, id: created.id };
@@ -611,7 +785,8 @@ export async function startBroadcast(args: {
   }
 
   const recipients = await countRecipients(restaurantId, {
-    isOfferDrop: Boolean(existing.templateId)
+    isOfferDrop: Boolean(existing.templateId),
+    channels: existing.channels
   });
   if (recipients === 0) return { ok: false, reason: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
@@ -758,19 +933,24 @@ export async function retireUndeliveredOffers(
     .returning({ id: offer.id });
 
   // After the delete, every unredeemed offer left on the run is cited, so
-  // the anti-join reads: no citing row is anything but `failed`, and none
+  // the anti-join reads: no citing row says the guest got it, and none
   // shows evidence the mail reached the inbox. `failed` alone is not that
   // evidence — the Resend webhook flips a delivered-then-complained send to
   // `failed` while keeping `deliveredAt`, because the mailbox's verdict is
   // the later, truer fact — and expiring a code that is sitting in the
-  // guest's inbox would break a promise they can see. Delivery, a click on
-  // the offer link, or a complaint (which presupposes receipt, should the
-  // delivered event have been lost) all protect the offer; a bounce leaves
-  // `deliveredAt` null and frees the guest, which is the point. The `gt`
-  // guard keeps this from re-dating an offer that had already expired on
-  // its own — when it lapsed is a fact worth not rewriting, and it is also
-  // what makes the re-run cheap: an offer expired by an earlier pass no
-  // longer matches.
+  // guest's inbox would break a promise they can see. Neither is `skipped`:
+  // it settles a claim whose send never happened at all — an unusable
+  // number, a 21610 opt-out, SMS unconfigured — so a guest whose only
+  // citing row is `skipped` never received their code, and sparing the
+  // offer on its account would strand them holding a live offer that
+  // blocks every future offer drop. Delivery, a click on the offer link,
+  // or a complaint (which presupposes receipt, should the delivered event
+  // have been lost) all protect the offer; a bounce leaves `deliveredAt`
+  // null and frees the guest, which is the point. The `gt` guard keeps
+  // this from re-dating an offer that had already expired on its own —
+  // when it lapsed is a fact worth not rewriting, and it is also what
+  // makes the re-run cheap: an offer expired by an earlier pass no longer
+  // matches.
   const now = new Date();
   const expired = await db
     .update(offer)
@@ -788,7 +968,7 @@ export async function retireUndeliveredOffers(
               and(
                 eq(message.offerId, offer.id),
                 or(
-                  ne(message.status, 'failed'),
+                  notInArray(message.status, ['failed', 'skipped']),
                   isNotNull(message.deliveredAt),
                   isNotNull(message.clickedAt),
                   like(message.error, 'email.complained%')
@@ -801,6 +981,56 @@ export async function retireUndeliveredOffers(
     .returning({ id: offer.id });
 
   return { deleted: deleted.length, expired: expired.length };
+}
+
+/**
+ * Retires the offers a *completed* run minted but never delivered — the ones
+ * cited solely by `skipped` rows.
+ *
+ * The narrow sibling of `retireUndeliveredOffers`, and the narrowness is the
+ * point. A skipped text is the one settlement that is both terminal and
+ * undelivered by construction: an unusable number, a cached STOP, a 21610 —
+ * none of them ever reach the guest, none of them appear on the admin retry
+ * worklist, and the skipped row is precisely what let the run close without
+ * delivering. Left alone, that guest holds a live offer they were never told
+ * about, and the live-offer anti-join blocks them from every future offer
+ * drop until it lapses.
+ *
+ * `failed` rows are deliberately NOT in scope here, though the cancel path
+ * expires them: on a completed run a failed send stays retryable from the
+ * admin worklist (§12), and expiring its offer would grey the one button that
+ * can still deliver it. A run being *cancelled* is what withdraws that
+ * promise; completion is not.
+ *
+ * Called by the fan-out engine when it wins the close, so it runs exactly once
+ * per run, for every caller of the engine — a broadcast and a birthday strand
+ * guests identically.
+ */
+export async function retireSkippedOnlyOffers(runId: string): Promise<number> {
+  const now = new Date();
+  const expired = await db
+    .update(offer)
+    .set({ expiresAt: now })
+    .where(
+      and(
+        eq(offer.runId, runId),
+        isNull(offer.redeemedAt),
+        gt(offer.expiresAt, now),
+        // At least one skipped citation — an uncited orphan is the cancel
+        // path's business, not completion's...
+        sql`exists (select 1 from ${message} where ${message.offerId} = ${offer.id} and ${message.status} = 'skipped')`,
+        // ...and nothing but skipped citations: a sent row is delivery, a
+        // pending row may become it, and a failed row is still retryable.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(message)
+            .where(and(eq(message.offerId, offer.id), ne(message.status, 'skipped')))
+        )
+      )
+    )
+    .returning({ id: offer.id });
+  return expired.length;
 }
 
 /**
@@ -933,6 +1163,11 @@ export async function sendTestBroadcast(
 ): Promise<boolean> {
   const found = await getBroadcast(restaurantId, campaignId);
   if (!found) return false;
+  // The test is the *email*, and a text-only broadcast has none — its subject
+  // and body are carried-over drafts, possibly empty, and a test built from
+  // them would be "[Test] " about nothing. The editor hides the card for this
+  // case; refusing here is what makes a crafted post get the same answer.
+  if (!sendsEmail(found.channels)) return false;
 
   const built = await buildSample(restaurantId, found, origin);
   if (!built) return false;
@@ -947,9 +1182,12 @@ export async function campaignsNeedingDrain(limit: number) {
     .select({
       campaignId: campaign.id,
       restaurantId: campaign.restaurantId,
-      // Needed before the run exists: the planned count has to be measured by
-      // the same rule the drain will send by, or the denominator is a lie.
+      // Both needed before the run exists: the planned count has to be measured
+      // by the same rule the drain will send by, or the denominator is a lie —
+      // and since the audience widened to "reachable on either channel", the
+      // channels are half of that rule.
       templateId: campaign.templateId,
+      channels: campaign.channels,
       runId: campaignRun.id,
       startedAt: campaignRun.startedAt
     })
