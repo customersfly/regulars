@@ -8,7 +8,16 @@ export type SmsResult =
   | { ok: true; sid: string; status: string }
   // `skipped` means we never reached Twilio, so there is no delivery problem to
   // record — SMS is simply switched off (as it deliberately is on previews).
-  | { ok: false; error: string; code?: number; skipped?: true };
+  // `rateLimited` means Twilio declined the *request* (HTTP 429 / error 20429):
+  // nothing was sent or billed, and settling the recipient `failed` would drop
+  // them from their run for good over a purely transient condition — callers
+  // release the claim instead, exactly as the email path does for Resend 429s.
+  // A timeout is deliberately NOT flagged: the POST may have been accepted
+  // before the abort, so releasing that claim could text the guest twice.
+  | { ok: false; error: string; code?: number; skipped?: true; rateLimited?: true };
+
+/** Twilio's "too many requests" application error code. */
+const SMS_ERROR_RATE_LIMITED = 20429;
 
 // The recipient replied STOP. Twilio's own block list is authoritative and
 // enforces this at its layer; we cache it so we stop paying for rejected calls.
@@ -102,6 +111,9 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
     if (!response.ok || !payload?.sid) {
       const detail = payload?.message ?? `HTTP ${response.status}`;
       console.error(`sms: send to ${redacted} failed: ${payload?.code ?? 'unknown'}: ${detail}`);
+      if (response.status === 429 || payload?.code === SMS_ERROR_RATE_LIMITED) {
+        return { ok: false, error: detail, code: payload?.code, rateLimited: true };
+      }
       return { ok: false, error: detail, code: payload?.code };
     }
     // Accepted, not delivered. Carrier filtering (30007) and unverified-sender

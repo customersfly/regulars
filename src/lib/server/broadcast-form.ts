@@ -1,4 +1,7 @@
-import type { BroadcastInput } from './broadcasts';
+import { gsm7, septets } from '$lib/sms';
+import { BROADCAST_CHANNELS, type BroadcastChannels, type BroadcastInput } from './broadcasts';
+import { sendsEmail, sendsSms } from './sending';
+import { smsBodyBudget } from './sms/templates/broadcast';
 import { endOfDayInZone, parseDateTimeLocalInZone } from './time';
 
 /**
@@ -10,6 +13,10 @@ import { endOfDayInZone, parseDateTimeLocalInZone } from './time';
 
 export interface BroadcastFormValues {
   name: string;
+  /** 'email' | 'both' | 'sms'. Anything else is read as 'email'. */
+  channels: string;
+  /** The SMS copy, kept whatever `channels` says (see `BroadcastInput`). */
+  smsBody: string;
   subject: string;
   body: string;
   /** '' means an announcement — no offer. */
@@ -53,20 +60,41 @@ export function parseScheduledFor(
   };
 }
 
+/** What the SMS budget needs to know, none of which the form itself carries. */
+export interface BroadcastFormContext {
+  /** The restaurant's zone, which anchors both wall-clock pickers. */
+  timeZone: string;
+  /** Leads every text, so it is part of the budget. */
+  restaurantName: string;
+  /** Varies per restaurant, and every offer code carries it. */
+  codePrefix: string;
+  /** The offer URL's host — ~35 septets longer on a preview than in production. */
+  origin: string;
+  now?: Date;
+}
+
 /**
  * Both pickers are wall clocks in the restaurant's zone — `timeZone` is what
  * anchors them, never the server's zone (UTC on workerd) or the browser's.
  * The end date becomes end-of-day there, the same instant a counted expiry
  * (`offerExpiresAt`) would produce, which is also what lets "today" pass the
  * has-already-passed check below.
+ *
+ * The SMS body is checked against the real send-time budget rather than a round
+ * number, which is why this needs the restaurant and the origin: the same body
+ * that fits in production is ~35 septets too long on a preview deployment, and
+ * a composer that promised otherwise would produce two-segment messages that
+ * bill double.
  */
 export function parseBroadcastForm(
   formData: FormData,
-  timeZone: string,
-  now = new Date()
+  ctx: BroadcastFormContext
 ): ParsedBroadcastForm {
+  const { timeZone, now = new Date() } = ctx;
   const values: BroadcastFormValues = {
     name: str(formData, 'name'),
+    channels: str(formData, 'channels'),
+    smsBody: str(formData, 'smsBody'),
     subject: str(formData, 'subject'),
     body: str(formData, 'body'),
     templateId: str(formData, 'templateId'),
@@ -74,18 +102,49 @@ export function parseBroadcastForm(
     offerEndsAt: str(formData, 'offerEndsAt')
   };
 
+  // Anything unrecognised reads as email — the conservative direction. A typo
+  // in a posted field must not be able to start texting a restaurant's list.
+  const channels: BroadcastChannels = BROADCAST_CHANNELS.includes(
+    values.channels as BroadcastChannels
+  )
+    ? (values.channels as BroadcastChannels)
+    : 'email';
+  const needsEmail = sendsEmail(channels);
+  const needsSms = sendsSms(channels);
+
   const schedule = parseScheduledFor(values.scheduledFor, timeZone);
   const scheduledFor = schedule.scheduledFor;
   const offerEndsAt = endOfDayInZone(values.offerEndsAt, timeZone);
 
+  // Measured against the shape this broadcast will actually send: an offer drop
+  // spends its code and link out of the same 160.
+  const smsBudget = smsBodyBudget({
+    restaurantName: ctx.restaurantName,
+    codePrefix: ctx.codePrefix,
+    origin: ctx.origin,
+    hasOffer: Boolean(values.templateId)
+  });
+  const smsUsed = septets(gsm7(values.smsBody));
+
   let message: string | null = null;
   if (!values.name) message = 'Please name this broadcast, so you can find it later.';
-  else if (!values.subject) message = 'Please write a subject line.';
-  else if (values.subject.length > MAX_SUBJECT) {
+  else if (needsEmail && !values.subject) message = 'Please write a subject line.';
+  else if (needsEmail && values.subject.length > MAX_SUBJECT) {
+    // Gated on `needsEmail` like the emptiness check above: a text-only save
+    // carries subject and body as hidden inputs so the copy survives a channel
+    // switch, and rejecting it over a field that is not on screen strands the
+    // owner on an error they cannot see to fix.
     message = `Subject lines must be ${MAX_SUBJECT} characters or fewer.`;
-  } else if (!values.body) message = 'Please write the message.';
-  else if (values.body.length > MAX_BODY) {
+  } else if (needsEmail && !values.body) message = 'Please write the message.';
+  else if (needsEmail && values.body.length > MAX_BODY) {
     message = `The message must be ${MAX_BODY} characters or fewer.`;
+  } else if (needsSms && !values.smsBody) {
+    message = 'Please write the text message.';
+  } else if (needsSms && smsUsed > smsBudget) {
+    // The number, not just "too long": the owner is trying to fit a sentence
+    // into a budget they cannot see the arithmetic of, and "17 too many" is
+    // actionable where "too long" is a guessing game.
+    message = `The text message is ${smsUsed - smsBudget} characters too long — it has to fit one message, including your name, the link and the STOP notice.`;
   } else if (schedule.message) {
     message = schedule.message;
   } else if (scheduledFor && scheduledFor <= now) {
@@ -105,6 +164,8 @@ export function parseBroadcastForm(
     message,
     parsed: {
       name: values.name,
+      channels,
+      smsBody: values.smsBody,
       subject: values.subject,
       body: values.body,
       templateId: values.templateId || null,

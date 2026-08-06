@@ -120,8 +120,15 @@ export async function makeTemplate(restaurantId: string, over: Insert<typeof off
   return row;
 }
 
-/** The welcome campaign and the template it points at — they always come as a pair. */
-export async function makeWelcome(restaurantId: string) {
+/**
+ * The welcome campaign and the template it points at — they always come as a
+ * pair.
+ *
+ * `channels` stays 'email' here even though provisioning now creates welcome
+ * campaigns on 'both': a spec that texts should say so, rather than inheriting
+ * a send it never mentions. The specs that care pass `{ channels: 'both' }`.
+ */
+export async function makeWelcome(restaurantId: string, over: Insert<typeof campaign> = {}) {
   const db = await testDb();
   const template = await makeTemplate(restaurantId);
   const [row] = await db
@@ -132,7 +139,8 @@ export async function makeWelcome(restaurantId: string) {
       type: 'welcome',
       status: 'active',
       templateId: template.id,
-      channels: 'email'
+      channels: 'email',
+      ...over
     })
     .returning();
   return { campaign: row, template };
@@ -229,10 +237,11 @@ export async function makeMessage(
  */
 export async function makeWelcomedGuest(
   restaurantOver: Insert<typeof restaurant> = {},
-  customerOver: Insert<typeof customer> = {}
+  customerOver: Insert<typeof customer> = {},
+  welcomeOver: Insert<typeof campaign> = {}
 ) {
   const rest = await makeRestaurant(restaurantOver);
-  const { campaign: welcome, template } = await makeWelcome(rest.id);
+  const { campaign: welcome, template } = await makeWelcome(rest.id, welcomeOver);
   const cust = await makeCustomer(rest.id, customerOver);
   return { rest, welcome, template, cust };
 }

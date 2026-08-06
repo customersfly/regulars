@@ -5,7 +5,7 @@ import { generateOfferToken } from '$lib/server/codes';
 import { DEMO_OFFER_COOKIE, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
-import { segments } from '$lib/server/sms/templates/layout';
+import { segments } from '$lib/sms';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { findWelcomeCampaign, offerExpiry } from '$lib/server/offers';
 import type { PageServerLoad } from './$types';

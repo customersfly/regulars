@@ -1,18 +1,25 @@
-import { and, asc, eq, gt, isNull, lt, notExists, sql } from 'drizzle-orm';
-import { BROADCAST_PER_MINUTE } from '$lib/constants';
+import { and, asc, eq, isNull, lt } from 'drizzle-orm';
+import {
+  BROADCAST_PER_MINUTE,
+  BROADCAST_PER_MINUTE_BOTH,
+  BROADCAST_PER_MINUTE_TEXT_ONLY
+} from '$lib/constants';
 import {
   audienceWhere,
   campaignsNeedingDrain,
   countRecipients,
   ensureRun,
+  owedOn,
   promoteScheduled,
   retireCancelledRuns
 } from './broadcasts';
 import { db } from './db';
-import { fanOutRun } from './fan-out';
-import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
+import { fanOutRun, recipientColumns } from './fan-out';
+import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { broadcastEmail } from './email/templates/broadcast';
 import { offerExpiry } from './offers';
+import { sendsEmail, sendsSms } from './sending';
+import { broadcastSms } from './sms/templates/broadcast';
 
 /**
  * Draining broadcast runs, a batch a minute.
@@ -44,6 +51,38 @@ import { offerExpiry } from './offers';
  * one.
  */
 export const BATCH = BROADCAST_PER_MINUTE;
+
+/**
+ * The same ceiling for a run that texts as well as mails.
+ *
+ * A recipient on 'both' costs roughly twice what one on email alone does: the
+ * offer insert is shared, but each channel spends its own claim, send and
+ * settle, and the text adds two rate-limit upserts on top (per restaurant and
+ * global). That is ~9 subrequests against ~4, so the batch has to come down or
+ * the drain starts dying halfway through — the exact failure `BATCH`'s own
+ * arithmetic exists to prevent.
+ *
+ * Deliberately more than half of `BATCH` rather than exactly half: the 21610 and
+ * unusable-number paths settle without sending, and an audience where only part
+ * of the list consented to texts costs less than the worst case this assumes.
+ */
+export const BATCH_BOTH_CHANNELS = BROADCAST_PER_MINUTE_BOTH;
+
+/**
+ * And for a run that only texts. A text-only recipient costs ~6 subrequests —
+ * the offer insert, two budget upserts, claim, send, settle — against email's
+ * ~4, so the full `BATCH` at 100 would put two concurrent text-only runs at
+ * `17 + 2 x (5 + 100 x 6 + 100/20)` ≈ 1,237, over the ~1000 ceiling the email
+ * arithmetic was tuned against. At 70 the same formula gives ≈ 874, in line
+ * with the email-only figure of 837.
+ */
+export const BATCH_SMS_ONLY = BROADCAST_PER_MINUTE_TEXT_ONLY;
+
+/** The batch size a run's channel mix allows. The values above own the why. */
+function batchFor(channels: string): number {
+  if (sendsSms(channels)) return sendsEmail(channels) ? BATCH_BOTH_CHANNELS : BATCH_SMS_ONLY;
+  return BATCH;
+}
 
 /**
  * Minimum spacing between send *starts* — a ceiling of 8/s, under Resend's
@@ -92,6 +131,12 @@ export interface DrainSummary {
   due: number;
   sent: number;
   failed: number;
+  sentSms: number;
+  failedSms: number;
+  /** The day's SMS budget ran out mid-run; the texts resume tomorrow. */
+  smsBudgetExhausted: boolean;
+  /** Twilio throttled the run's texts; they resume next tick. */
+  smsRateLimited: boolean;
   errors: number;
   /** Resend declined on our limits; the batch stopped and will resume. */
   rateLimited: boolean;
@@ -179,31 +224,27 @@ function dueRecipients(
   runId: string,
   startedAt: Date,
   limit: number,
-  isOfferDrop: boolean
+  isOfferDrop: boolean,
+  channels: string
 ) {
+  // Due on a channel means: this run sends on it, this guest is reachable on
+  // it, and no row for it exists yet. Owed on *either* channel is enough to
+  // select the guest — the engine then works whichever legs are still open, so
+  // a text that failed its budget yesterday brings its recipient back today
+  // without re-mailing them. `owedOn` is shared with the progress page's
+  // remaining count, so what the UI calls "left" is what this query will send.
   return db
-    .select({
-      id: customer.id,
-      firstName: customer.firstName,
-      email: customer.email,
-      unsubscribeToken: customer.unsubscribeToken
-    })
+    .select(recipientColumns)
     .from(customer)
     .where(
       and(
-        audienceWhere(restaurantId, { before: startedAt, isOfferDrop, exemptRunId: runId }),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(message)
-            .where(
-              and(
-                eq(message.runId, runId),
-                eq(message.customerId, customer.id),
-                eq(message.channel, 'email')
-              )
-            )
-        )
+        audienceWhere(restaurantId, {
+          before: startedAt,
+          isOfferDrop,
+          exemptRunId: runId,
+          channels
+        }),
+        owedOn(runId, channels)
       )
     )
     .orderBy(asc(customer.createdAt))
@@ -270,6 +311,10 @@ async function drainRun(
     due: 0,
     sent: 0,
     failed: 0,
+    sentSms: 0,
+    failedSms: 0,
+    smsBudgetExhausted: false,
+    smsRateLimited: false,
     errors: 0,
     rateLimited: false,
     stopped: false,
@@ -284,6 +329,7 @@ async function drainRun(
 
   const isOfferDrop = Boolean(ctx.t);
   const expiresAt = ctx.t ? (ctx.c.offerEndsAt ?? offerExpiry(ctx.t.expiryDays, ctx.r)) : null;
+  const channels = ctx.c.channels;
 
   const result = await fanOutRun(
     {
@@ -293,33 +339,59 @@ async function drainRun(
       codePrefix: ctx.r.codePrefix,
       label: 'broadcast',
       due: (limit) =>
-        dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, isOfferDrop),
+        dueRecipients(
+          work.restaurantId,
+          work.runId,
+          work.startedAt,
+          limit,
+          isOfferDrop,
+          channels
+        ),
       // An announcement issues nothing; the presence of a template IS the
       // distinction between the two shapes of broadcast.
       offer: ctx.t && expiresAt ? { description: ctx.t.description, expiresAt } : null,
-      email: (row, issued) =>
-        broadcastEmail({
-          restaurantName: ctx.r.name,
-          firstName: row.firstName,
-          subject: ctx.c.subject ?? '',
-          body: ctx.c.body ?? '',
-          unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
-          contactEmail: ctx.r.contactEmail ?? undefined,
-          postalAddress: ctx.r.address ?? undefined,
-          offer:
-            issued && ctx.t
-              ? {
-                  description: ctx.t.description,
-                  code: issued.code,
-                  url: `${origin}/offer/${issued.token}`,
-                  expiresAt: issued.expiresAt,
-                  timeZone: ctx.r.timezone
-                }
-              : undefined
-        }),
+      // Handing the engine a builder is what turns a channel on, so the
+      // campaign's `channels` is consulted here and nowhere else in this file.
+      email: sendsEmail(channels)
+        ? (row, issued) =>
+            broadcastEmail({
+              restaurantName: ctx.r.name,
+              firstName: row.firstName,
+              subject: ctx.c.subject ?? '',
+              body: ctx.c.body ?? '',
+              unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
+              contactEmail: ctx.r.contactEmail ?? undefined,
+              postalAddress: ctx.r.address ?? undefined,
+              offer:
+                issued && ctx.t
+                  ? {
+                      description: ctx.t.description,
+                      code: issued.code,
+                      url: `${origin}/offer/${issued.token}`,
+                      expiresAt: issued.expiresAt,
+                      timeZone: ctx.r.timezone
+                    }
+                  : undefined
+            })
+        : undefined,
+      sms: sendsSms(channels)
+        ? (_row, issued) =>
+            broadcastSms({
+              restaurantName: ctx.r.name,
+              body: ctx.c.smsBody ?? '',
+              offer: issued
+                ? { code: issued.code, url: `${origin}/offer/${issued.token}` }
+                : undefined
+            })
+        : undefined,
       stillRunning: () => stillSending(work.campaignId, work.runId)
     },
-    { limit: BATCH, deadline, gapMs: GAP_MS, stopCheckEvery: STOP_CHECK_EVERY }
+    {
+      limit: batchFor(channels),
+      deadline,
+      gapMs: GAP_MS,
+      stopCheckEvery: STOP_CHECK_EVERY
+    }
   );
 
   // A finished run means a finished broadcast. `fanOutRun` won the CAS on the
@@ -394,7 +466,10 @@ export async function runDueBroadcasts(
             item.campaignId,
             // Counted by the same rule the drain sends by, so the progress
             // denominator matches the audience rather than the whole list.
-            await countRecipients(item.restaurantId, { isOfferDrop: Boolean(item.templateId) })
+            await countRecipients(item.restaurantId, {
+              isOfferDrop: Boolean(item.templateId),
+              channels: item.channels
+            })
           );
         }
         const startedAt =

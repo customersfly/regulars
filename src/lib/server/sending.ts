@@ -1,3 +1,8 @@
+import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { sendsEmail, sendsSms } from '$lib/sms';
+import { db } from './db';
+import { customer } from './db/schema';
+
 /**
  * Who may receive an automated message, and when.
  *
@@ -5,6 +10,12 @@
  * signup was the only thing that sent. The scheduled sequence sends the same
  * kinds of mail on the same terms, and two copies of "is this guest allowed to
  * hear from us?" is exactly the sort of thing that drifts apart quietly.
+ *
+ * The rules exist in two languages — a row form for code holding a customer,
+ * and a SQL form for the queries that select one — and both live here so the
+ * *predicate* is written once per language rather than once per job. Six
+ * hand-spelled copies of "sms-eligible" across the send paths is how one job
+ * ends up texting a guest the others consider opted out.
  *
  * Structurally typed rather than importing `Restaurant` from demo.ts, which
  * would put this module in that file's import cycle — the same reason
@@ -31,7 +42,73 @@ export function canEmail(
   rest: { pausedAt: Date | null },
   cust: { emailOptedOutAt: Date | null }
 ): boolean {
-  return !isPaused(rest) && cust.emailOptedOutAt === null;
+  return !isPaused(rest) && emailEligibleRow(cust);
+}
+
+/**
+ * The customer half of `canEmail`, for callers that answer the pause
+ * separately — the fan-out engine's mid-batch re-check holds the customer row
+ * but leaves the restaurant's pause to `stillRunning`.
+ */
+export function emailEligibleRow(cust: { emailOptedOutAt: Date | null }): boolean {
+  return cust.emailOptedOutAt === null;
+}
+
+/** The customer half of `canSms`, on the same terms as `emailEligibleRow`. */
+export function smsEligibleRow(cust: {
+  smsConsentAt: Date | null;
+  smsOptedOutAt: Date | null;
+}): boolean {
+  return cust.smsConsentAt !== null && cust.smsOptedOutAt === null;
+}
+
+/** `emailEligibleRow`, as a `where` fragment over the `customer` table. */
+export function emailEligible() {
+  return isNull(customer.emailOptedOutAt);
+}
+
+/** `smsEligibleRow`, as a `where` fragment over the `customer` table. */
+export function smsEligible() {
+  return and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt));
+}
+
+/**
+ * Reachable on at least one of the channels this send uses.
+ *
+ * The two channels ask opposite questions — email is opt-out, SMS is opt-in —
+ * and joining them with OR rather than AND is the whole point: a guest who
+ * unsubscribed from email but holds SMS consent is a recipient of an SMS
+ * send, and an unconditional `emailOptedOutAt is null` would have made them
+ * invisible to it.
+ *
+ * Reachability alone, deliberately. Whether the *number* is dialable is the
+ * sender's problem — `toE164` is not something SQL can run — so a guest with a
+ * consented but unusable number is still in the audience and gets a `skipped`
+ * row rather than silently shrinking the denominator.
+ */
+export function reachableOn(channels: string) {
+  const arms = [
+    sendsEmail(channels) ? emailEligible() : undefined,
+    sendsSms(channels) ? smsEligible() : undefined
+  ].filter(Boolean);
+  return arms.length > 1 ? or(...arms) : arms[0];
+}
+
+/**
+ * Caches Twilio's own opt-out on the customer, guarded on `isNull` so a
+ * concurrent send cannot clobber the first stamp.
+ *
+ * The column is a cache of Twilio's block list, never the authority
+ * (decisions.md §2) — its whole job is letting later sends skip a call that
+ * would come back 21610 anyway. Every path that learns of a 21610 records it
+ * through this one function, so the stamp can never mean different things
+ * depending on which send discovered the STOP.
+ */
+export async function cacheSmsOptOut(customerId: string): Promise<void> {
+  await db
+    .update(customer)
+    .set({ smsOptedOutAt: new Date() })
+    .where(and(eq(customer.id, customerId), isNull(customer.smsOptedOutAt)));
 }
 
 /**
@@ -47,8 +124,20 @@ export function canSms(
   rest: { pausedAt: Date | null },
   cust: { smsConsentAt: Date | null; smsOptedOutAt: Date | null }
 ): boolean {
-  return !isPaused(rest) && cust.smsConsentAt !== null && cust.smsOptedOutAt === null;
+  return !isPaused(rest) && smsEligibleRow(cust);
 }
+
+/**
+ * Which channels a campaign sends on — `sendsEmail`/`sendsSms` — re-exported
+ * from `$lib/sms`, where they moved so the browser-side composer can share
+ * them (a component cannot import `$lib/server`, and its private copies were
+ * a drift waiting to happen). Server code keeps importing them from here:
+ * this module stays the one address for every eligibility rule.
+ *
+ * Per-campaign, not per-restaurant. Whether *this guest* can be reached on a
+ * channel is `canEmail`/`canSms` above, and both questions have to say yes.
+ */
+export { sendsEmail, sendsSms };
 
 /**
  * A review request also needs somewhere to send the guest. `googleReviewUrl`

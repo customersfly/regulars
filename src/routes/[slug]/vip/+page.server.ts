@@ -16,11 +16,19 @@ import { sendEmail } from '$lib/server/email/resend';
 import { confirmResubscribeEmail } from '$lib/server/email/templates/confirm-resubscribe';
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
+import { consumeSignupSmsBudget, refundSendSmsBudget } from '$lib/server/sms/limits';
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
 import { findWelcomeCampaign, offerExpiry, recordMessage } from '$lib/server/offers';
-import { canEmail, canSms, isPaused } from '$lib/server/sending';
+import {
+  cacheSmsOptOut,
+  canEmail,
+  canSms,
+  isPaused,
+  sendsEmail,
+  sendsSms
+} from '$lib/server/sending';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
@@ -76,8 +84,12 @@ async function captureDemoLead(firstName: string, email: string): Promise<void> 
 }
 
 // The welcome text — same offer, same code, same link as the welcome email.
-// Demo-only for now, so a real restaurant's public, unauthenticated signup POST
-// can't become a metered spend surface before consent handling is proven.
+// Sends for any restaurant whose welcome campaign is on 'both' (or 'sms'),
+// which since migration 0019 is all of them. It was demo-only until Twilio
+// toll-free verification came through; what stands between a public,
+// unauthenticated signup POST and a metered bill now is the consent check, the
+// new-customer rule, and three separate rate limits — not the restaurant's
+// identity.
 //
 // Never throws. It runs after the offer exists and the email has gone out, so a
 // throw here would 500 a request that already succeeded. That matters more than
@@ -90,6 +102,8 @@ async function sendWelcomeSms(args: {
   restaurant: Restaurant;
   customer: typeof customer.$inferSelect;
   offer: typeof offer.$inferSelect;
+  /** The welcome campaign's `channels` — the one answer to "does this text?". */
+  channels: string;
   isNewCustomer: boolean;
   origin: string;
   clientAddress: string;
@@ -102,10 +116,17 @@ async function sendWelcomeSms(args: {
   /** The E.164 number Twilio was given — set whenever `attempted`. */
   recipient?: string;
 }> {
-  const { restaurant: rest, customer: cust, offer: off, isNewCustomer, origin, clientAddress } =
-    args;
+  const {
+    restaurant: rest,
+    customer: cust,
+    offer: off,
+    channels,
+    isNewCustomer,
+    origin,
+    clientAddress
+  } = args;
   try {
-    if (!rest.isDemo) return { ok: false, attempted: false };
+    if (!sendsSms(channels)) return { ok: false, attempted: false };
     // First signup only. For an email that already exists we can't prove the
     // submitter owns it, so a re-send goes to the inbox and nowhere else — the
     // same rule that withholds the offer token from the response. Texting the
@@ -124,13 +145,29 @@ async function sendWelcomeSms(args: {
 
     // A separate `sms:` namespace, consumed here rather than in the pre-flight
     // chain above, so an exhausted SMS budget can never block or 429 the email
-    // send. The daily global is a hard spend cap — the only thing standing
-    // between a bot and a Twilio bill.
-    const allowed =
-      (await consumeRateLimit(`sms:demo:phone:${to}`, 3, 3600)) &&
-      (await consumeRateLimit(`sms:demo:ip:${clientAddress}`, 5, 3600)) &&
-      (await consumeRateLimit('sms:demo:global', 100, 86_400));
-    if (!allowed) return { ok: false, attempted: false };
+    // send. The per-restaurant and global day caps are hard spend limits — the
+    // only thing standing between a bot and a Twilio bill — and the demo runs
+    // its own, far tighter cap, because its form is the one public surface
+    // that texts strangers on demand.
+    const budget = await consumeSignupSmsBudget(to, clientAddress, rest.id, {
+      demo: rest.isDemo
+    });
+    if (!budget.ok) {
+      // The two refusals demand opposite records. An abuse cap (per-phone,
+      // per-IP) refused a request that should never have happened: nothing is
+      // written. A spent day budget refused a real guest the only welcome
+      // text they will ever be owed — the one non-retryable send in the
+      // system, since `isNewCustomer` forbids a second attempt — so it is
+      // reported as a real attempt and ledgered `failed`, which is what puts
+      // it on the admin retry worklist for when the window resets.
+      if (budget.reason === 'abuse') return { ok: false, attempted: false };
+      return {
+        ok: false,
+        attempted: true,
+        recipient: to,
+        error: 'daily SMS budget exhausted before this text'
+      };
+    }
 
     const result = await sendSms(
       to,
@@ -142,18 +179,27 @@ async function sendWelcomeSms(args: {
       })
     );
     if (result.ok) return { ok: true, attempted: true, sid: result.sid, recipient: to };
-    // Twilio was never called — nothing failed, so nothing to record.
-    if (result.skipped) return { ok: false, attempted: false };
+    // Twilio was never called — nothing failed and nothing was billed, so
+    // nothing to record and the spend tokens go back.
+    if (result.skipped) {
+      await refundSendSmsBudget(rest.id);
+      return { ok: false, attempted: false };
+    }
+
+    if (result.rateLimited) {
+      // Twilio declined the request itself: nothing was billed, so the spend
+      // tokens go back — repeated throttles would otherwise drain the day's
+      // restaurant and global capacity having sent nothing. The abuse caps
+      // stay charged, deliberately: they meter requests, and this was one.
+      // The send still falls through to the `failed` return below, because
+      // the welcome text has no "still owed" state — the ledgered row and the
+      // admin worklist are its only retry.
+      await refundSendSmsBudget(rest.id);
+    }
 
     const optedOut = result.code === SMS_ERROR_OPTED_OUT;
-    if (optedOut) {
-      // Guarded on isNull so a concurrent send can't clobber the first stamp,
-      // matching how /unsubscribe records an email opt-out.
-      await db
-        .update(customer)
-        .set({ smsOptedOutAt: new Date() })
-        .where(and(eq(customer.id, cust.id), isNull(customer.smsOptedOutAt)));
-    }
+    // The same guarded stamp every send path writes — see `cacheSmsOptOut`.
+    if (optedOut) await cacheSmsOptOut(cust.id);
     return {
       ok: false,
       attempted: true,
@@ -264,8 +310,9 @@ export const actions: Actions = {
     const monthRaw = formData.get('birthdayMonth')?.toString() ?? '';
     const dayRaw = formData.get('birthdayDay')?.toString() ?? '';
     // One tick covers both channels — the label says "by email and text", so it
-    // records consent for both. Only the *sending* of SMS is demo-gated (see
-    // sendWelcomeSms), so real restaurants build an SMS-ready list meanwhile.
+    // records consent for both, and both are now acted on: the welcome campaign
+    // decides whether a text goes out (see sendWelcomeSms), and every
+    // restaurant's says yes.
     const consent = formData.get('consent') === 'on';
     const lead = formData.get('lead') === 'on';
 
@@ -532,8 +579,11 @@ export const actions: Actions = {
     // Decided once and read twice — once to send, once to record. The SMS side
     // gets that guarantee from sendWelcomeSms's `attempted` flag; spelling the
     // condition out at both call sites instead is how a later suppression rule
-    // ends up in the send but not in the ledger.
-    const emailAllowed = canEmail(rest, cust!);
+    // ends up in the send but not in the ledger. The campaign's channels are
+    // consulted for email exactly as they are for SMS: 'sms' is a legal value
+    // of the column, and a welcome campaign somebody sets text-only must not
+    // keep emailing just because no current UI writes that value.
+    const emailAllowed = sendsEmail(welcome.channels) && canEmail(rest, cust!);
 
     // The real "inbox moment". A failed send on either channel is non-fatal:
     // the on-screen flow continues regardless, and email is the reliable one.
@@ -566,6 +616,7 @@ export const actions: Actions = {
             restaurant: rest,
             customer: cust!,
             offer: activeOffer,
+            channels: welcome.channels,
             isNewCustomer,
             origin: event.url.origin,
             clientAddress: event.getClientAddress()

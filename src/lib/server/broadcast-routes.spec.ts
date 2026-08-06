@@ -1,5 +1,5 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import {
@@ -21,7 +21,12 @@ import { findWelcomeCampaign } from './offers';
  * rather than either route.
  */
 
-const REST = { id: '', name: 'Testaurant', timezone: 'America/New_York' };
+const REST = {
+  id: '',
+  name: 'Testaurant',
+  timezone: 'America/New_York',
+  codePrefix: 'TST'
+};
 
 // `resolve` stays a closure rather than a plain rest object because one test
 // needs it to throw, the way requireMembership does for a non-member.
@@ -36,7 +41,13 @@ function actionsFor(resolve: () => Promise<typeof REST>, campaignId = '') {
 function eventPosting(fields: Record<string, string>) {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  return { request: { formData: async () => form } } as unknown as RequestEvent;
+  // The origin is real because the SMS body's budget is measured against the
+  // offer URL it will carry, and a preview host is ~35 septets longer than
+  // production — the composer has to answer for the deployment it is running on.
+  return {
+    request: { formData: async () => form },
+    url: new URL('https://customersfly.com/dashboard/testaurant/campaigns')
+  } as unknown as RequestEvent;
 }
 
 function saveWelcome(restaurantId: string, description: string) {
@@ -173,5 +184,80 @@ describe('the wall clocks the composer posts', () => {
     // 23:59:59.999 EDT — the instant redemption honours and the email renders
     // as "August 15", not midnight UTC the previous evening.
     expect(row.offerEndsAt?.toISOString()).toBe('2030-08-16T03:59:59.999Z');
+  });
+});
+
+describe('the automation text switches', () => {
+  beforeEach(resetDb);
+
+  async function channelsFor(restaurantId: string, type: 'welcome' | 'birthday') {
+    const db = await testDb();
+    const [row] = await db
+      .select({ channels: campaign.channels, sequence: campaign.sequenceChannels })
+      .from(campaign)
+      .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)));
+    return row;
+  }
+
+  it('turns the welcome text off and on again', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    expect(await actions.toggleWelcomeText(eventPosting({}))).toEqual({ welcomeTexts: false });
+    expect((await channelsFor(rest.id, 'welcome')).channels).toBe('email');
+
+    expect(await actions.toggleWelcomeText(eventPosting({}))).toEqual({ welcomeTexts: true });
+    expect((await channelsFor(rest.id, 'welcome')).channels).toBe('both');
+  });
+
+  it('keeps the welcome text and the reminder texts on separate switches', async () => {
+    // The whole reason `sequenceChannels` is its own column. A welcome text is
+    // asked for at the moment a guest hands over their number; a reminder
+    // arrives unprompted four days later, and turning one on must not turn the
+    // other on.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both', sequenceChannels: 'email' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    await actions.toggleSequenceText(eventPosting({}));
+
+    const after = await channelsFor(rest.id, 'welcome');
+    expect(after.sequence).toBe('both');
+    // ...and the welcome text is exactly where it was.
+    expect(after.channels).toBe('both');
+  });
+
+  it('switches the birthday text without touching the automation’s own on/off', async () => {
+    const db = await testDb();
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    await db.insert(campaign).values({
+      restaurantId: rest.id,
+      type: 'birthday',
+      name: 'Birthday offer',
+      templateId: template.id,
+      status: 'draft'
+    });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    expect(await actions.toggleBirthdayText(eventPosting({}))).toEqual({ birthdayTexts: true });
+
+    const [row] = await db
+      .select()
+      .from(campaign)
+      .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, 'birthday')));
+    expect(row.channels).toBe('both');
+    // Still a draft: whether it texts and whether it sends at all are two
+    // different questions, and this switch answers only the first.
+    expect(row.status).toBe('draft');
+  });
+
+  it('says so rather than conjuring a campaign that was never provisioned', async () => {
+    const rest = await makeRestaurant();
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    const result = await actions.toggleWelcomeText(eventPosting({}));
+    expect((result as { status: number }).status).toBe(404);
   });
 });

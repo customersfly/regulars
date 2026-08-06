@@ -110,8 +110,14 @@ doing the `hooks.server.ts` work below, not by pointing a URL at a route that is
 
 ### What would change the answer
 
-SMS moving beyond the demo, or delivery rates being wanted on the owner dashboard. At that
-point do the `hooks.server.ts` work properly:
+**Half of this has now happened and the answer did not change yet.** SMS moved beyond the demo
+(§23) and the webhook work was deliberately deferred rather than done alongside it: the cost
+below is the same cost, now paid at every restaurant instead of one, and it was weighed against
+doubling the size of that change. So this entry stands, but it stands on thinner ice — the next
+reason to revisit (delivery rates on the owner dashboard, a support question that needs to know
+whether a text arrived, or the volume simply getting large enough that silent carrier drops
+matter) should be taken as sufficient rather than argued with. At that point do the
+`hooks.server.ts` work properly:
 
 - Disable the built-in check with `trustedOrigins: ['*']` and replicate it in a `handle`
   hook, sequenced first, exempting only `/api/twilio/*`.
@@ -1555,6 +1561,18 @@ The job therefore closes its run **only** when it ran out of guests, never when 
 budget, and hands a rate-limited claim back with `releaseClaim` rather than settling it `failed` —
 a failed row satisfies the claim index for good, and that guest would never be retried.
 
+### The one loss a date-keyed run cannot ride out
+
+"The run stays open and resumes" holds within the day and no further. If the daily SMS spend
+ceiling stays exhausted from the tick that hit it until the restaurant's local midnight, the next
+day's `claimDailyRun` sweeps yesterday's still-`running` run to `done` (it must — the live-run
+index allows one), and the un-texted guests are gone until next year: the year anti-join
+correctly refuses to re-run a past date. This is accepted rather than fixed — carrying guests
+across a date boundary would mean a birthday text arriving days late, which is worse than absent
+— but it must not be *silent*: `BirthdaySummary.smsBudgetExhausted` and a per-restaurant
+`console.warn` in `runBirthdays` are the evidence, and a day that logs them is a day to check the
+budget against the list sizes. The birthday emails are unaffected throughout.
+
 ### What would change the answer
 
 Interactive transactions, which neon-http does not have. With one, a read-then-write guard would
@@ -1627,13 +1645,49 @@ It also fixed something quieter. As a value the expiry is computed once per run,
 a batch shares it; the birthday job previously recomputed per guest, and a batch spanning local
 midnight would have handed two guests different expiry dates for the same send.
 
+### SMS at scale happened, and the seams grew rather than forked
+
+This entry used to end by naming "SMS at scale" as what would force a redesign. It arrived with
+§23, and the redesign was smaller than expected because the temptation — a second engine for texts
+— is the exact mistake this entry exists to record.
+
+What changed: `email` became optional and `sms` joined it, and **the presence of a builder is the
+channel being on**. A caller derives which builders to pass from its campaign's `channels`, so
+there is still one place that decides what a run sends and it is the same place that decides who is
+due. The rest of the loop is untouched: one offer per recipient, cited by both channels' rows;
+`message.channel` was already part of both claim indexes, so a recipient on 'both' holds one claim
+per channel with no schema change at all.
+
+Three things are genuinely new, and each is a rule the email path did not need:
+
+- **The budget is charged before the claim.** A text refused on our own daily spend cap has written
+  nothing, so the recipient is simply still owed it and the run stays open — no claim to unwind, no
+  refund to get wrong. That is the opposite of the email 429, which happens *after* the claim and
+  has to release it (§11), and the asymmetry is deliberate: the email limit is the provider's and is
+  discovered by asking, while the spend cap is ours and can be asked about first.
+- **21610 settles `skipped`, not `failed`.** It is Twilio reporting an opt-out we did not know
+  about, and `failed` would put a one-click re-send in front of an admin. The signup path writes no
+  row at all for this; here the claim already exists, so `skipped` is the closest a claim-first
+  shape can get, and the row's existence is what stops the run re-selecting them.
+- **An unusable phone number also settles `skipped`.** Not a nicety: a recipient with no row for a
+  channel is due again every tick, so a number predating E.164 validation on the signup form would
+  hold a run open forever — the same failure `OfferWindowClosed` exists to prevent, reached by a
+  different road.
+
+The audience widened with it, and that is where a mistake would have been silent: eligibility is
+now "reachable on **at least one** of the channels this send uses", so a guest who unsubscribed from
+email but holds SMS consent is a recipient of a text broadcast. An unconditional
+`email_opted_out_at is null` would have left them out of a send they had every right to receive,
+and nothing would have reported it. Progress counts distinct **recipients** for the same reason: a
+row count on a 'both' run reaches twice its own denominator.
+
 ### What would change the answer
 
-A fan-out that is not per-recipient email — SMS at scale, or a provider with a batch endpoint.
-The seams here assume one message per recipient with a claim in front of it.
+A provider with a batch endpoint. The seams still assume one message per recipient with a claim in
+front of it — two channels, but each of them one at a time.
 
 An offer that genuinely varies per recipient — a tiered reward, say. That is a real reason to make
-`offer` a callback again, and at that point `email`'s parameter has to widen with it.
+`offer` a callback again, and at that point both builders' parameters have to widen with it.
 
 ---
 
@@ -1769,8 +1823,8 @@ unverified submission, for the same reason as everything above.
 deciding which those are and which remedy each gets:
 
 - unredeemed, cited by **no** message row → **deleted**;
-- unredeemed, cited only by **`failed` rows that never reached the inbox** → **expired**
-  (`expires_at = now()`);
+- unredeemed, cited only by **`failed` or `skipped` rows that never reached the guest** →
+  **expired** (`expires_at = now()`);
 - anything else — a `sent` row, a `pending` send possibly landing this second, or a failed row
   bearing evidence of delivery — untouched.
 
@@ -1824,9 +1878,23 @@ redeemed should be impossible.
 `failed` row with it, and that row is the record of the attempt — the same reason a failed row
 "never stops being failed" (§12). Expiry frees the guest just the same, since the §11 exclusion
 tests `expires_at`, without rewriting what happened. The expiry update runs after the delete,
-which is what lets its guard start from a plain "no citing row with status ≠ `failed`" — by then
-every unredeemed offer left on the run is cited. The `expires_at > now()` condition keeps it from
-re-dating an offer that had already lapsed on its own; when a code died is a fact too.
+which is what lets its guard start from a plain "no citing row outside `failed`/`skipped`" — by
+then every unredeemed offer left on the run is cited. `skipped` joined `failed` when SMS gave the
+status a second meaning worth guarding against: a `skipped` text (unusable number, a 21610
+opt-out, SMS unconfigured) is a send that never happened, so a guest whose only citing row is
+`skipped` never got their code, and sparing the offer on its account would strand them behind the
+§11 exclusion until it lapsed. The `expires_at > now()` condition keeps it from re-dating an
+offer that had already lapsed on its own; when a code died is a fact too.
+
+**Completion retires too, but only the skipped-only offers.** Cancellation is not the only way an
+offer ends up undelivered: a `skipped` text — unusable number, cached STOP, a 21610 — is exactly
+what lets a run *drain normally* without delivering, so a text-only run can close with guests
+holding live codes they were never told about. `retireSkippedOnlyOffers` runs when the engine
+wins the close (once per run, every engine caller) and expires offers cited by nothing but
+`skipped` rows. It deliberately spares `failed`-only offers, where the cancel path expires them:
+on a completed run a failed send is still on the admin retry worklist (§12), and expiring its
+offer would grey the one button that can still deliver it — a cancel is what withdraws that
+promise, completion is not.
 
 **`failed` is not proof the guest never got the mail**, and the guard does not treat it as one.
 The Resend webhook (§8) flips a send to `failed` on a bounce, a complaint, or a post-accept
@@ -2008,3 +2076,116 @@ unusable stored zone degrades to UTC in the export the same way it does in a ren
 an export must decide which rendering it gets rather than defaulting to `toISOString()`. The
 regression spec pins the boundary case: an expiry stored at `03:59:59.999Z` on the 16th exports
 as the 15th.
+
+---
+
+## 23. SMS sends for every restaurant, from one shared toll-free sender
+
+**Decision:** `campaign.channels` decides whether a campaign texts, and `restaurant.isDemo`
+decides nothing about sending at all. Migration 0019 set every restaurant's welcome campaign to
+`'both'`, and newly provisioned ones are created that way. Every text still leaves from the one
+verified toll-free number, shared by all restaurants, with the restaurant's name as the first
+thing in the message body.
+
+**Context:** SMS was demo-only, and §1 records why: a real restaurant's public, unauthenticated
+signup POST would have become a metered spend surface before consent handling was proven, and
+before there was a verified sender to send from. Both halves of that have now happened. Toll-free
+verification came through, and the consent side was never demo-specific — the signup form has
+asked for a phone number, validated it to E.164, and taken TCPA-disclosed SMS consent for every
+restaurant since it shipped (functional spec §1). The list to text was already there; only the
+gate was missing.
+
+Two answers to "does this restaurant text?" existed — `restaurant.isDemo` in the signup action
+and `campaign.channels` in the database — and the column's own comment assigned whoever turned
+SMS on the job of reconciling them. This is that reconciliation, and it went to the column: the
+question is per campaign, not per restaurant. A restaurant that wants its welcome text but not
+its birthday texts is the normal case, and `isDemo` cannot express it.
+
+**Sharing one sender is the part with teeth.** Twilio enforces STOP against the *number*, so a
+guest on two client restaurants' lists who replies STOP to one has stopped both — a guest can
+silence a restaurant that never texted them anything they objected to, and no amount of care in
+our own code changes it. Sender identity is likewise CustomersFly's number rather than the
+restaurant's, which is why every SMS template leads with the restaurant's name: the brand line is
+the only identification the guest gets. The alternative — per-restaurant senders, each restaurant
+registered as its own brand — is real work per client and real cost per number, and it buys
+separation we do not need at this client count. It stays on the Phase 3 list, and it is the thing
+to do first if a guest ever reports being silenced by a restaurant they never heard from.
+
+**What it costs beyond that:** the spend ceiling moved from "the demo, capped at 100 a day" to
+every restaurant, capped per restaurant and globally (`src/lib/server/sms/limits.ts`). Those
+numbers are now the whole of the blast radius, and they are checked in code rather than at
+Twilio — a Twilio-side spend alert is a manual step in `provisioning.md` for that reason. The
+demo keeps its own 100/day per-restaurant cap: its form is the one public surface that texts
+strangers on demand, and folding it into the ordinary 500 would have quintupled the old public
+ceiling as an unstated side effect (the email limits make the same demo-vs-real split). Budget
+tokens are refunded whenever a consume leads to no Twilio call — the global arm refusing after
+the restaurant arm charged, a claim lost to a concurrent sender, a pre-send re-check saying no —
+because a counter inflated by refusals eventually locks a restaurant out of a window it never
+spent (`refundRateLimit`; the sequence also notes an exhausted restaurant per pass rather than
+re-asking per row). One sharp edge is accepted and named: the welcome text is the one send with
+no "still owed" semantics — `isNewCustomer` forbids a second attempt — so a budget refusal there
+is ledgered as a `failed` row for the admin retry worklist rather than silently dropped, while
+the abuse caps (per-phone, per-IP) still write nothing.
+Webhooks were **deliberately not** done as part of this: §1's cost — Twilio accepting a message
+is all we ever learn, so a row can read `sent` for a message a carrier dropped — is now paid at
+every restaurant rather than one, and it is paid knowingly. That is the follow-up, not an
+oversight. Until it lands, a Twilio request-level 429 is the one transient failure we *can* see,
+and both send paths release the claim and refund the tokens for it rather than settling `failed`
+— the same rule the email leg applies to Resend 429s, because a `failed` row excludes its
+recipient from the run forever (§11). A timeout is deliberately still `failed`: the POST may
+have been accepted before the abort, and releasing that claim could text the guest twice.
+
+**The reminder and the review request get their own column.** They are stages of the *welcome*
+campaign — `kind` is the stage, not the campaign (§6) — so `campaign.channels` cannot express them
+separately, and flipping welcome texts on would otherwise start texting reminders four days later
+as a side effect nobody asked for. `campaign.sequence_channels` is that second knob, meaningful on
+the welcome row alone, defaulted to `'email'`. The alternative was letting the reminders follow the
+welcome text, which is one column fewer and a different product: the welcome text is asked for at
+the moment a guest hands over their number, and a reminder is not.
+
+**Consequence:** turning a campaign's texts on or off is a column write, and there is one place
+to look. `sendsSms`/`sendsEmail` in `src/lib/server/sending.ts` read it, because 'both' means two
+values and the reader that tests only one sends nothing to half its list without failing. The
+signup gate is covered by `src/routes/[slug]/vip/sms.spec.ts` — the old `isDemo` gate had no test
+at all, which is how a removal-by-accident would have looked exactly like this
+removal-on-purpose.
+
+**What would change the answer:** a client whose guests overlap another's badly enough that the
+shared STOP list becomes a support problem, or volume that makes per-restaurant sender
+registration worth its cost. Either sends us to per-restaurant senders, and both make §1's
+webhook work worth doing first.
+
+---
+
+## 24. A review-request text links through our own redirect, not to Google
+
+**Decision:** The review-request **text** carries `{origin}/review/{offer token}`, a route that
+302s to the restaurant's `googleReviewUrl`. The review-request **email** still links straight to
+Google.
+
+**What forces it:** every other variable part of an SMS can be given up when the budget runs out —
+an offer description is trimmed, a greeting drops the guest's name — but a URL cannot. A truncated
+link is a dead link, so it is all-or-nothing, and a Google review URL is neither short nor
+predictable: `https://g.page/r/<opaque>/review` is the tidy form, and the ones restaurants actually
+paste in run past ninety characters with query strings attached. One of those, plus the restaurant's
+name and the STOP notice, does not fit in 160 characters — so without this the message would either
+be billed as two segments or have no room for the ask itself, and which of those happened would
+depend on what a particular restaurant had pasted into a field months earlier.
+
+The redirect makes the length a constant: 32-character token, fixed prefix, ~70 characters on any
+deployment. That is a length a template can be assembled against, which is what the whole
+one-segment discipline requires.
+
+**Why the offer token rather than a new one:** it already exists, is already unguessable, and is
+already the guest's. A second kind of token would be a second thing to mint, expire and revoke, for
+a destination that is a public web page — there is nothing here to protect in the way `/unsubscribe`
+has a real credential to protect. The route only resolves and never writes.
+
+**What it costs:** a click that used to reach Google directly now depends on our Worker being up,
+and the redirect is a place a guest could land months later when the restaurant has changed its
+review URL — which is why it is a 302 rather than a 301, so nothing is cached past an edit. A
+cleared `googleReviewUrl` 404s, which is honest: there is nowhere to send that person.
+
+**What would change the answer:** per-restaurant sender registration (§23) does not affect this,
+but a link shortener that we already run for other reasons would — this route is a shortener with
+exactly one entry in it.

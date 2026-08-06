@@ -1,13 +1,16 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
+import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
 import { campaign, campaignRun, customer, message, offer, offerTemplate } from './db/schema';
 import { BIRTHDAY_BATCH, runBirthdays } from './birthdays';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
+);
+vi.mock('$lib/server/sms/twilio', async () =>
+  (await import('../../tests/support/providers')).smsMock()
 );
 
 /**
@@ -390,5 +393,154 @@ describe('who gets a birthday offer', () => {
 
     expect(summary).toMatchObject({ due: 1, sent: 1 });
     expect(await sentTo()).toEqual([guest.email]);
+  });
+});
+
+describe('birthday texts', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  /** A birthday campaign on both channels, with one consenting guest. */
+  async function textingBirthday(custOver: Parameters<typeof makeCustomer>[1] = {}) {
+    const { rest, campaign: camp } = await birthdayRestaurant();
+    const db = await testDb();
+    await db.update(campaign).set({ channels: 'both' }).where(eq(campaign.id, camp.id));
+    const guest = await guestBornToday(rest.id, { smsConsentAt: new Date(), ...custOver });
+    return { rest, campaign: camp, guest };
+  }
+
+  it('mails and texts the same guest about one offer', async () => {
+    const { rest, guest } = await textingBirthday();
+
+    const summary = await runBirthdays(ORIGIN, NOW);
+
+    expect(summary).toMatchObject({ due: 1, sent: 1, sentSms: 1 });
+    const { sendSms } = await smsSpy();
+    const [to, sms] = sendSms.mock.calls[0];
+    expect(to).toBe(guest.phone);
+    expect(sms.body).toContain(rest.name);
+    expect(sms.body).toContain('Happy birthday');
+
+    const db = await testDb();
+    const rows = await db.select().from(message).where(eq(message.customerId, guest.id));
+    expect(rows.map((r) => r.channel).sort()).toEqual(['email', 'sms']);
+    // One present, not two.
+    expect(new Set(rows.map((r) => r.offerId)).size).toBe(1);
+    expect(await db.select().from(offer).where(eq(offer.customerId, guest.id))).toHaveLength(1);
+  });
+
+  it('sends email alone while the owner has not turned texts on', async () => {
+    // The default a birthday campaign is created with: a birthday text is a
+    // second, unprompted message on a channel the guest has heard from once.
+    const { rest } = await birthdayRestaurant();
+    await guestBornToday(rest.id, { smsConsentAt: new Date() });
+
+    const summary = await runBirthdays(ORIGIN, NOW);
+
+    expect(summary).toMatchObject({ sent: 1, sentSms: 0 });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it('texts a guest who unsubscribed from email but consented to texts', async () => {
+    const { guest } = await textingBirthday({ emailOptedOutAt: new Date() });
+
+    const summary = await runBirthdays(ORIGIN, NOW);
+
+    expect(summary).toMatchObject({ sent: 0, sentSms: 1 });
+    expect(await sentTo()).toEqual([]);
+    const db = await testDb();
+    const rows = await db.select().from(message).where(eq(message.customerId, guest.id));
+    expect(rows.map((r) => r.channel)).toEqual(['sms']);
+  });
+
+  it('halves the batch for a both-channel campaign, not just the charge', async () => {
+    // The tick's budget is in units and the engine's limit is in recipients,
+    // so the conversion has to happen *before* the run: handed `limit: 60`, a
+    // both-channel campaign would work sixty guests at two units each and only
+    // be charged after the subrequests were already spent — double the ceiling
+    // the charge exists to enforce.
+    //
+    // Pacing collapsed exactly as in "stops at the batch ceiling": sixty paced
+    // sends are ~8s of genuine sleeping this test is not about.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest } = await textingBirthday();
+      for (let i = 0; i < BIRTHDAY_BATCH / 2 + 3; i++) {
+        await guestBornToday(rest.id, { smsConsentAt: new Date() });
+      }
+
+      const first = await runBirthdays(ORIGIN, NOW);
+
+      expect(first).toMatchObject({ sent: BIRTHDAY_BATCH / 2, sentSms: BIRTHDAY_BATCH / 2 });
+      expect(first.stopped).toBe(true);
+
+      // The rest go out on the next tick, an hour later on the same day.
+      const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+      expect(second.sent).toBe(4);
+      expect(new Set(await sentTo()).size).toBe(BIRTHDAY_BATCH / 2 + 4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('halves the batch for a text-only campaign too', async () => {
+    // A text alone is ~6 subrequests against email's ~4, so a channels='sms'
+    // campaign — reachable by seed or admin SQL even though no UI writes it —
+    // must pay the texting rate, not the email one. Charged as email-only it
+    // would run 60 recipients at ~360 subrequests against the ~280 the cron
+    // endpoint budgets for this job.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest, campaign: camp } = await birthdayRestaurant();
+      const db = await testDb();
+      await db.update(campaign).set({ channels: 'sms' }).where(eq(campaign.id, camp.id));
+      for (let i = 0; i < BIRTHDAY_BATCH / 2 + 3; i++) {
+        await guestBornToday(rest.id, { smsConsentAt: new Date() });
+      }
+
+      const first = await runBirthdays(ORIGIN, NOW);
+
+      expect(first).toMatchObject({ sent: 0, sentSms: BIRTHDAY_BATCH / 2 });
+      expect(first.stopped).toBe(true);
+
+      const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+      expect(second.sentSms).toBe(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('comes back an hour later for a text the day’s budget refused', async () => {
+    // The year anti-join is per channel now. Keyed on the email row alone this
+    // guest would count as reached and never be texted — and the run, still
+    // owing them a text, would never close either.
+    const { guest } = await textingBirthday();
+    const db = await testDb();
+    await db.execute(
+      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
+    );
+
+    const first = await runBirthdays(ORIGIN, NOW);
+    expect(first).toMatchObject({ sent: 1, sentSms: 0 });
+    // Charged before the claim, so the refusal wrote nothing at all.
+    const after = await db.select().from(message).where(eq(message.customerId, guest.id));
+    expect(after.map((r) => r.channel)).toEqual(['email']);
+
+    await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
+    const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+
+    expect(second.sentSms).toBe(1);
+    // ...and nobody was mailed twice on the way through.
+    expect(await sentTo()).toHaveLength(1);
+    const rows = await db.select().from(message).where(eq(message.customerId, guest.id));
+    expect(rows.filter((r) => r.channel === 'email')).toHaveLength(1);
+    expect(rows).toHaveLength(2);
   });
 });

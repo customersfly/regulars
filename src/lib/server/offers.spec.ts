@@ -258,6 +258,23 @@ describe('ensureWelcomeCampaign', () => {
     expect(found?.description).toBe('A free starter');
   });
 
+  it('creates it on both channels, so a new restaurant texts like every other', async () => {
+    // Migration 0019 said this to the restaurants that already existed; this is
+    // the same statement for the ones provisioned afterwards. Getting it wrong
+    // is invisible — the signup still works, it just quietly never texts.
+    const rest = await makeRestaurant();
+    await ensureWelcomeCampaign(rest.id, { description: 'A free starter' });
+
+    expect((await findWelcomeCampaign(rest.id))?.channels).toBe('both');
+  });
+
+  it('still lets a caller ask for something else', async () => {
+    const rest = await makeRestaurant();
+    await ensureWelcomeCampaign(rest.id, { description: 'A free starter', channels: 'email' });
+
+    expect((await findWelcomeCampaign(rest.id))?.channels).toBe('email');
+  });
+
   it('edits the text in place rather than creating a second campaign', async () => {
     const rest = await makeRestaurant();
     await ensureWelcomeCampaign(rest.id, { description: 'First' });
@@ -331,6 +348,16 @@ describe('ensureBirthdayCampaign', () => {
       description: 'A free dessert',
       status: 'draft'
     });
+  });
+
+  it('creates it on email alone, unlike the welcome offer', async () => {
+    // A birthday text is a second, unprompted message on a channel the guest
+    // has heard from once, so turning it on is the owner's call. The welcome
+    // offer is the opposite case: the guest just handed over the number.
+    const rest = await makeRestaurant();
+    await ensureBirthdayCampaign(rest.id, { description: 'A free dessert' });
+
+    expect((await findBirthdayCampaign(rest.id))?.channels).toBe('email');
   });
 
   it('leaves an activated campaign active when its text is edited', async () => {

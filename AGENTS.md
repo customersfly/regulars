@@ -76,11 +76,17 @@ code, never seeded, because the demo purge would eat backdated rows).
 - `src/lib/dashboard/` is **shared and framework-free** — `series.ts` (calendar buckets, ranges,
   deltas, axis helpers), `review-chart.ts`, `stats.ts` (the contract both loads fill). It must not
   import from `$lib/server`; the server module depends on `stats.ts` and not the reverse.
-- `src/lib/wall-clock.ts` is the other shared framework-free module, and the **one place that
+- `src/lib/wall-clock.ts` is a second shared framework-free module, and the **one place that
   hands a timezone to Intl** — it sanitizes an unusable stored zone to UTC and caches the
   formatters. Render a restaurant-zone date through its `zonedDateFormat`, never a raw
   `Intl.DateTimeFormat`; the wall-clock *parsers* stay in `$lib/server/time.ts`. See
   `docs/decisions.md` §21 for the timezone and DST policy.
+- `src/lib/sms.ts` is the third, and the **one place that counts septets** — the GSM-7 fold,
+  `SMS_LIMIT`, `STOP_NOTICE`, `septets`, `segments`, `clamp`. It is shared because the broadcast
+  composer counts a message's budget in the browser as the owner types and the send counts it again
+  on the server; two implementations of "does this fit in one segment?" is how a composer promises
+  one and the bill says two. The message *templates* stay in `$lib/server/sms/templates/`. A
+  `meta.spec.ts` guard fails the suite if any of these three modules imports `$lib/server`.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a
@@ -105,6 +111,12 @@ Anything that fans a campaign out to a list goes through `src/lib/server/fan-out
 it. The engine owns the run lifecycle — resume, claim, pace, rate-limit refund, and closing a run
 only once the ledger says it is drained — and callers supply four things: who is still due, what
 offer to issue, what email to build, and whether the run may still send.
+
+The engine fans out on **both channels**: a caller supplies a builder per channel (`email`, `sms`)
+and the presence of a builder is that channel being on, derived from the campaign's `channels`.
+Everything the run lifecycle owns is unchanged and now spans two channels — see `docs/decisions.md`
+§18 for the three rules SMS needed that email did not (budget charged before the claim, 21610 and
+unusable numbers settled `skipped`).
 
 `broadcast-drain.ts` and `birthdays.ts` are the two callers. **Do not write a third fan-out by
 hand.** The birthday job was written that way first and reproduced five bugs the drain had already
