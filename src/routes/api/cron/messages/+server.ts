@@ -51,35 +51,37 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // caps — and both stages run both legs for the same guest.
   //
   // **Subrequests**, against Cloudflare's ~1000 per invocation:
-  //   sequence     2 due queries + 30 recipients x 4 (claim, re-check, send,
-  //                settle), doubled to ~10 when the stage also texts    ~302
+  //   sequence     SEQUENCE_BUDGET(96) units x ~4, where an email leg is one
+  //                unit and a text two, + ~10 due queries across its passes ~395
   //   demo purge                                                          2
   //   birthdays    1 list + BIRTHDAY_BATCH(60) budget units x ~4.5, where a
   //                recipient on both channels costs two units + ~8 per
   //                restaurant it actually works, ~1 per one already done ~280
   //   reviews      reviews.ts BATCH(25) x (1 Places call + writes)        ~75
   //   heartbeat    2, plus up to 2 alert mails they can each send           4
-  //                                                                     ≈ 660
+  //                                                                     ≈ 755
   //
   // **Wall clock**, against the ~100s edge timeout on the cron Worker's fetch:
-  //   sequence     60 sends x GAP_MS(500) when both stages text          30s
+  //   sequence     SEQUENCE_DEADLINE_MS, its own stop                    35s
   //   birthdays    BIRTHDAY_DEADLINE_MS, its own stop                    30s
   //   reviews      ~25 sequential API calls, unpaced and undeadlined   5-10s
-  //                                                                  ≈ 65-70s
+  //                                                                  ≈ 75-80s
   //
-  // The birthday term holds at a fixed ceiling because its budget is charged in
-  // *cost* rather than recipients — a texting restaurant spends two units a
-  // guest — so turning texts on shortens its batch instead of doubling its
-  // bill. The sequence has no such lever: its `BATCH` is per kind, so both
-  // stages texting really is double, which is where the ≈200 of new headroom
-  // went. Adding a fifth job means moving one out rather than redoing the sums.
+  // Both send jobs now hold a fixed ceiling because both charge their budget in
+  // *cost* rather than recipients — a texting recipient spends two units — so
+  // turning texts on shortens the batch instead of doubling the bill. The
+  // sequence gained that lever along with its drain loop: it no longer sends
+  // one page per kind and stops, so what bounds it is this budget rather than
+  // the page size (decisions.md §25).
   //
-  // So about half of each, and the recipient terms are the capped ones. Raising
-  // any of the three batch sizes, or adding a fifth job, means redoing this —
-  // and the review refresh is the one with no ceiling of its own, so it is
-  // where an unbounded surprise would come from. If this ever gets tight, the
-  // birthday job is the piece that can move to its own schedule: it is the only
-  // one here that does not have to share the sequence's hour.
+  // Tighter than it was — ~755 of ~1000, and 20-25s of wall-clock slack rather
+  // than 30 — which is the price of a sequence that can actually drain a
+  // broadcast's cohort. Raising any of the three ceilings, or adding a fifth
+  // job, means redoing this, and the review refresh is the one with no ceiling
+  // of its own, so it is where an unbounded surprise would come from. If this
+  // gets tight, the birthday job is the piece that can move to its own
+  // schedule: it is the only one here that does not have to share the
+  // sequence's hour.
   const started = Date.now();
   const { reminders, reviewRequests } = await runSequence(url.origin);
 

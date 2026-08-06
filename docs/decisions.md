@@ -1330,7 +1330,8 @@ degrades to a line in the cron Worker's log.
 
 **Four tuning numbers**, in `JOBS` in `src/lib/server/job-health.ts`. The sequence is stale after
 150 minutes — two missed ticks plus slack, since Cloudflare promises cron triggers eventually
-rather than punctually and both sequence windows are a day wide. The drain is stale after 15
+rather than punctually and its windows are a day wide for review requests and three days for
+reminders (§25), so a missed tick costs a guest nothing. The drain is stale after 15
 minutes, far above its ~14-second batch, because it records a heartbeat on every tick whether or not
 there was work. Cooldowns of 6 and 3 hours yield four and eight mails across a day-long outage.
 
@@ -2189,3 +2190,65 @@ cleared `googleReviewUrl` 404s, which is honest: there is nowhere to send that p
 **What would change the answer:** per-restaurant sender registration (§23) does not affect this,
 but a link shortener that we already run for other reasons would — this route is a shortener with
 exactly one entry in it.
+
+## 25. The reminder window is three days wide, and the sequence drains it under a budget
+
+**Decision:** the reminder stage selects offers issued four to *seven* days ago rather than four to
+five, and both stages now page through their window until it is empty or the run's budget is spent
+(`SEQUENCE_BUDGET`, `SEQUENCE_DEADLINE_MS` in `src/lib/server/sequence.ts`), instead of sending one
+fixed page per kind per tick. The review-request window stays one day wide.
+
+**What forces it:** the old shape had a hard ceiling nobody had multiplied out. One page of 15 per
+kind, one page per hourly tick, is 360 reminders a day across every restaurant on the system — and
+the window was 24 hours wide, so a cohort had exactly those 24 ticks and no more. That is ample for
+the trickle of organic signups the sequence was written for, and wrong the first time a broadcast
+runs: an offer-drop to 2,000 guests issues 2,000 offers at one instant, all of which become due at
+the same instant four days later. 360 got their reminder and 1,640 aged out.
+
+The failure was invisible, which is the part that mattered. An offer that ages out has no `message`
+row at all — not a failed one — so it appears nowhere: not in the run summary, not in the logs, and
+not on the admin retry worklist, which lists `failed` rows by design (§12). The system reported
+success every hour while dropping four fifths of a send.
+
+**Why looping was safe to add:** nothing about the claim needed changing. `claimMessage` writes the
+row *before* the send and any existing row blocks it, and `stillOwed` refuses to select an offer
+that already holds a row for that stage and channel, so each pass sees strictly fewer rows than the
+last and no guest can be reached twice. What a loop has to add is what the claim cannot promise:
+that every pass *moves*. Three stops do that, and each is a real failure the loop would otherwise
+turn into a spin —
+
+- a **short page** means the window's tail, so there is nothing left to ask for;
+- a **throttle** means Twilio 429'd, and that is the one path that *releases* a claim rather than
+  settling it (so the guest stays owed their text) — the released row would win the age-ordered page
+  again and again, while every further text in the run is already a no-op;
+- **nothing claimed off a full page** means every row was blocked by something the run cannot clear
+  this tick, typically a restaurant out of its daily SMS spend. The next page would be the same
+  rows.
+
+**Why three days and not more:** the loop alone does not fix it. A cohort of 2,000 is not sendable
+in one tick at any budget this endpoint can afford — it shares ~1000 subrequests and ~100s with the
+birthday job, the demo purge and the review refresh — so the window has to be wide enough for the
+drain to work across ticks. Three days is ~72 passes. The review window stays a day because it
+cannot flood the same way: it is anchored on redemptions, which arrive spread out, and a review
+request is worth much less a week after the visit than a reminder is three days into a two-week
+offer.
+
+**Why the budget is charged in cost:** an email leg is ~4 subrequests and a text ~6, since the SMS
+spend cap costs two upserts on top. Counting recipients instead would let a sequence texting both
+stages spend half again what the endpoint budgets for it — the same reasoning the birthday job's own
+`BIRTHDAY_BATCH` is spent by, and now the sequence has the same lever: turning texts on shortens the
+run rather than doubling its bill.
+
+**What it costs.** A reminder can now arrive as late as day 7 rather than never, which is the trade
+— late is worth more than absent for an offer that has not expired. `RunSummary.due` counts rows
+*selected*, so a row a pass could not progress is counted again by the next one; `claimed` is the
+field that counts each guest once. And the honest limit: a cohort on both channels beyond roughly
+2,300 still partially ages out, because 96 units at 3 per guest is ~32 guests a tick over 72 ticks.
+Email-only, the deadline binds first at ~70 sends a tick, or ~5,000 a cohort.
+
+**What would change the answer:** a restaurant with a list big enough to exceed that. The lever then
+is not a bigger budget — the endpoint has ~245 subrequests of headroom left, not another job's worth
+— but moving the sequence or the birthday job onto its own invocation, which the budget comment in
+`src/routes/api/cron/messages/+server.ts` already names as the next step. Reminders for a broadcast
+cohort are also a plausible thing to hand to the fan-out engine one day, since a broadcast's offers
+already have a run; that would replace the window with a ledger and make this section moot.

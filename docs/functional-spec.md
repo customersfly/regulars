@@ -116,7 +116,7 @@ Do not build a custom email platform — send all email through Resend. Sequence
 
 Each due send is **claimed before it is attempted**: the ledger row is written first, so a run that repeats — a retry, an overlap, a replay — mails nobody twice. The trade is deliberate: a run that dies mid-send leaves a claimed row and the guest does not get that message on that pass, which is the better failure than mailing them twice. A claim left in flight is settled as failed once it is clearly abandoned, which is what surfaces it in the admin's retry list rather than leaving it stuck. A failed send is recorded and **never retried automatically**; retrying is an admin decision (§7).
 
-Both stages look one day back as well as forward, so the first run after a deploy sends at most a day's worth rather than every unredeemed offer ever issued. The cost: if the cron is down for more than a day, the sends that fall past that window are skipped rather than delayed.
+Both stages look backwards as well as forwards, so the first run after a deploy sends a bounded amount rather than every unredeemed offer ever issued: three days back for reminders, one for review requests. Each stage then drains its window across as many batches as the hourly run's budget affords, so a cohort too large for one tick — every guest of a broadcast becomes due at the same instant — goes out over the following ticks instead of being cut off. The cost: if the cron is down longer than the window, or a single cohort is larger than the window's total capacity, the sends that fall past it are skipped rather than delayed, and an individual reminder can arrive as late as day 7.
 
 The v1 sequence:
 

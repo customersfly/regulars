@@ -60,9 +60,10 @@ interface JobConfig {
  * Both numbers for both jobs, in one readable place.
  *
  * The sequence tolerates two missed ticks plus slack. Cloudflare promises cron
- * triggers eventually rather than punctually, and both of the sequence's own
- * windows are a day wide, so a two-hour gap costs a guest nothing while a
- * tighter threshold would cry wolf on every deploy.
+ * triggers eventually rather than punctually, and the sequence's own windows
+ * are a day wide for review requests and three for reminders, so a two-hour gap
+ * costs a guest nothing while a tighter threshold would cry wolf on every
+ * deploy.
  *
  * The drain records a success on every tick, empty or not, so per-minute
  * freshness is real. Fifteen minutes sits far above its ~14-second batch and
