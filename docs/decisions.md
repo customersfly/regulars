@@ -2278,9 +2278,20 @@ cannot flood the way a broadcast does; what it *can* do is take a share of every
 reminder stage has no room for a share to be taken. A 2,000-guest cohort on both channels needs
 ~2,300 units' worth of the window against 96 x 72 available, so a redemption wave skimming a tenth
 of each tick pushes that cohort's tail past day 7 — unsent, unrecorded, exactly the failure this
-section exists to end, arriving by the other road. The floor turns the reminder stage's worst case
+section exists to end, arriving by the other road. The reserve turns the reminder stage's worst case
 into a number: never less than a quarter of every run. It is a share rather than a constant so a
 smaller budget still splits, which is also what keeps it testable.
+
+**A quarter of *both* currencies**, and the first version got this wrong in a way worth keeping on
+the record, because the guarantee it bought was real and worthless. Only units were held back, while
+the two stages went on sharing one deadline. An email costs a single unit and half a second of
+pacing, so on an email-only sequence — which is what `sequence_channels` defaults to, the common
+case — the clock runs out long before the budget does: ~70 review emails spend the whole 35 seconds
+with ~26 units still nominally reserved, and the reminder stage opens on an expired deadline and
+sends nobody anything. Reserving one currency is reserving neither. What the reminder stage is
+actually promised is whichever runs out first — ~8.75s is ~17 mails at `GAP_MS`, or ~8 guests on
+both channels, against 24 units' worth of 24 and 8 — so the clock is the promise for a mailing
+sequence and the floor is the promise for a texting one.
 
 **What it costs.** A reminder can now arrive as late as day 7 rather than never, which is the trade
 — late is worth more than absent for an offer that has not expired. `RunSummary.due` counts rows
@@ -2288,8 +2299,9 @@ smaller budget still splits, which is also what keeps it testable.
 field that counts each guest once. And the honest limit: a cohort on both channels beyond roughly
 2,300 still partially ages out, because 96 units at 3 per guest is ~32 guests a tick over 72 ticks —
 and that figure is the *ceiling*, assuming the review stage is quiet. It is the reserve, not the
-ceiling, that a busy tick is measured against: 24 units is ~8 both-channel guests a tick, ~570 a
-cohort, guaranteed. Email-only, the deadline binds first at ~70 sends a tick, or ~5,000 a cohort.
+ceiling, that a busy tick is measured against: ~8 both-channel guests a tick, ~570 a cohort, or ~17
+email-only ones a tick, ~1,200 a cohort — guaranteed whatever the review stage does. Email-only, the
+ceiling is the deadline at ~70 sends a tick, or ~5,000 a cohort.
 
 **What would change the answer:** a restaurant with a list big enough to exceed that. The lever then
 is not a bigger budget — the endpoint has ~160 subrequests of headroom left, not another job's worth

@@ -63,6 +63,28 @@ function unpaced() {
   vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 }
 
+/**
+ * Pacing that costs the run its clock but costs the suite nothing.
+ *
+ * A test about the deadline has to make time pass, and 35 seconds of real
+ * sleeping is not a test. Only `Date` is faked — the timers themselves stay
+ * real, because PGlite resolves its own async work on them and freezing those
+ * deadlocks it — and each paced sleep advances the fake clock by exactly what
+ * it asked to sleep for. Nothing else moves the clock, so the arithmetic below
+ * is exact rather than a race against however long a query took.
+ */
+function virtuallyPaced() {
+  const realSetTimeout = globalThis.setTimeout;
+  let clock = Date.now();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(clock);
+  vi.stubGlobal('setTimeout', ((fn: () => void, ms?: number) => {
+    clock += ms ?? 0;
+    vi.setSystemTime(clock);
+    return realSetTimeout(fn, 0);
+  }) as typeof setTimeout);
+}
+
 describe('the reminder stage', () => {
   beforeEach(async () => {
     await resetDb();
@@ -267,6 +289,7 @@ describe('draining the window', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it('sends a cohort larger than one page in a single run', async () => {
@@ -310,6 +333,27 @@ describe('draining the window', () => {
 
     const second = await runSequence(ORIGIN, NOW);
     expect(second.reminders.sent).toBe(1);
+  });
+
+  it('holds a quarter of the run’s clock back too, not just its budget', async () => {
+    // Reserving units alone reserved nothing where it matters most. An email
+    // costs one unit and half a second, so on the default email-only sequence
+    // the clock runs out long before the budget: reviews could spend the whole
+    // deadline while a quarter of the units sat nominally reserved, and the
+    // reminder stage would open on an expired clock and send nobody anything.
+    //
+    // A 4s run reserves the last second. Reviews send at 0, 500 … 2500 and are
+    // cut off at 3000 with budget to spare; reminders get 3000 and 3500.
+    virtuallyPaced();
+    for (let i = 0; i < 10; i++) {
+      await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+    }
+    await cohort(5);
+
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { deadlineMs: 4000 });
+
+    expect(reviewRequests).toMatchObject({ sent: 6, stopped: true });
+    expect(reminders).toMatchObject({ sent: 2, stopped: true });
   });
 
   it('holds a quarter of the run back for reminders', async () => {
