@@ -2217,24 +2217,44 @@ last and no guest can be reached twice. What a loop has to add is what the claim
 that every pass *moves*. Two stops do that —
 
 - a **short page** means the window's tail, so there is nothing left to ask for;
-- **nothing claimed off a full page** means every row was blocked by something the run cannot clear
-  this tick — a restaurant out of its daily SMS spend, a provider throttled for the rest of the run,
-  a claim another pass holds. The next page would be the same rows. Any claim at all, even one
-  settled `failed`, counts as movement, because `stillOwed` then stops selecting it.
+- **nothing claimed off a full page, and nothing learned** means every row was blocked by something
+  the run cannot clear — a claim another pass holds, a consent flipped since the select. The next
+  page would be the same rows. Any claim at all, even one settled `failed`, counts as movement,
+  because `stillOwed` then stops selecting it.
 
-**The stop a Twilio throttle does *not* get, learned the expensive way.** A 429 is the one path that
-releases a claim rather than settling it, so the row stays owed and wins the age-ordered page again
-— which looks exactly like a reason to end the stage, and it shipped as one in review. It is not.
-The throttle flag is per *run*, not per restaurant or per channel, so one restaurant's 429 ended the
-**email** drain for every restaurant sharing that tick: a single 429 put the 360-a-day ceiling
-straight back, for tenants that do not even send texts. Verified, not theorised — one texting
-restaurant plus one email-only restaurant with 25 due guests sent 15 emails instead of 26.
+**Debt on a blocked channel must leave the query, not just the send.** This is the part that took
+three goes to get right, and the failure is worth stating exactly because it looks like it is about
+texting and is really about *email*.
 
-Nothing is needed in its place. After a throttle `deliverSms` turns every later text into a
-pre-claim no-op, so the next pass claims nothing and the no-progress stop ends the stage anyway,
-one wasted query later. That query is the entire cost of not having the special case, and
-`sequence-sms.spec.ts` pins both halves: exactly one provider call on a throttle, and a second
-restaurant's emails unaffected by it.
+A text the run will not attempt — Twilio refused on its own rate limit, or the restaurant has spent
+its day's SMS budget — leaves its row owed. An owed row is selected again by the next pass, and
+being the oldest it wins the age-ordered page. Fifteen such rows are a whole page, held against
+everything behind them: the younger offers never get selected, including plain *email* to entirely
+unrelated restaurants. One 429 was enough to cap a run at a single page of mail. `stillOwed`
+already refused to select SMS-owed rows when the environment has no Twilio secrets, with a comment
+saying precisely this would happen; the throttle and the spend cap are the same fact learned at run
+time, so they belong in the same place. The SMS arm is now dropped for the rest of a throttled run,
+and exhausted restaurants are excluded from it one at a time.
+
+That exclusion alone still was not enough, and the spend-cap case is where it showed: the cap is
+refused *before* the claim, so the first page claims nothing, and the no-progress stop ended the
+stage one query before the narrower page it had just earned — nothing sent at all. So a pass that
+learns something does not count as a pass that failed to move. It is not a hole in the termination
+argument: a throttle flips once and the exhausted set only grows, both bounded, and each one
+permanently removes a class of rows from every later query.
+
+**The stop a Twilio throttle does *not* get.** Ending the *stage* on the throttle flag was the first
+attempt, and it was wrong for the same reason: the flag is per run, not per restaurant or per
+channel, so one restaurant's 429 ended the email drain for every restaurant sharing the tick.
+Verified rather than theorised — one texting restaurant plus one email-only restaurant with 25 due
+guests sent 15 emails instead of 26. With the debt out of the query there is nothing left to stop
+for; the stage simply reaches an empty page.
+
+Which leaves one honest gap: a stage that finishes clean while every SMS-owed guest is still owed a
+text. `stopped` cannot say that — the stage did drain what it could see — so `RunSummary.throttled`
+does, and the cron log carries it. `sequence-sms.spec.ts` pins all of it: exactly one provider call
+on a throttle, a second restaurant's emails unaffected, a full page of throttled debt not blocking a
+younger email row, and the spend-cap twin of the same.
 
 **Why three days and not more:** the loop alone does not fix it. A cohort of 2,000 is not sendable
 in one tick at any budget this endpoint can afford — it shares ~1000 subrequests and ~100s with the
