@@ -52,14 +52,16 @@ export const POST: RequestHandler = async ({ request, url }) => {
   //
   // **Subrequests**, against Cloudflare's ~1000 per invocation:
   //   sequence     SEQUENCE_BUDGET(96) units x ~4, where an email leg is one
-  //                unit and a text two, + ~10 due queries across its passes ~395
+  //                unit and a text two, + one due query per pass, and a pass
+  //                continues on a single claim — so up to ~98 of them, not
+  //                one per page                                          ~480
   //   demo purge                                                          2
   //   birthdays    1 list + BIRTHDAY_BATCH(60) budget units x ~4.5, where a
   //                recipient on both channels costs two units + ~8 per
   //                restaurant it actually works, ~1 per one already done ~280
   //   reviews      reviews.ts BATCH(25) x (1 Places call + writes)        ~75
   //   heartbeat    2, plus up to 2 alert mails they can each send           4
-  //                                                                     ≈ 755
+  //                                                                     ≈ 840
   //
   // **Wall clock**, against the ~100s edge timeout on the cron Worker's fetch:
   //   sequence     SEQUENCE_DEADLINE_MS, its own stop                    35s
@@ -74,7 +76,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // one page per kind and stops, so what bounds it is this budget rather than
   // the page size (decisions.md §25).
   //
-  // Tighter than it was — ~755 of ~1000, and 20-25s of wall-clock slack rather
+  // The sequence's query term is the one that surprises: passes are bounded by
+  // its budget, not by its page size, because a page only has to claim one row
+  // to earn another. A restaurant whose daily texts are spent leaves its own
+  // rows owed and — being the oldest — at the front of every page, so a stage
+  // can spend a unit a pass for most of a run. That worst case is ~98 queries
+  // rather than the ~7 a full page each time would cost.
+  //
+  // Tighter than it was — ~840 of ~1000, and 20-25s of wall-clock slack rather
   // than 30 — which is the price of a sequence that can actually drain a
   // broadcast's cohort. Raising any of the three ceilings, or adding a fifth
   // job, means redoing this, and the review refresh is the one with no ceiling

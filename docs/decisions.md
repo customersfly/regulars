@@ -2214,16 +2214,27 @@ success every hour while dropping four fifths of a send.
 row *before* the send and any existing row blocks it, and `stillOwed` refuses to select an offer
 that already holds a row for that stage and channel, so each pass sees strictly fewer rows than the
 last and no guest can be reached twice. What a loop has to add is what the claim cannot promise:
-that every pass *moves*. Three stops do that, and each is a real failure the loop would otherwise
-turn into a spin —
+that every pass *moves*. Two stops do that —
 
 - a **short page** means the window's tail, so there is nothing left to ask for;
-- a **throttle** means Twilio 429'd, and that is the one path that *releases* a claim rather than
-  settling it (so the guest stays owed their text) — the released row would win the age-ordered page
-  again and again, while every further text in the run is already a no-op;
 - **nothing claimed off a full page** means every row was blocked by something the run cannot clear
-  this tick, typically a restaurant out of its daily SMS spend. The next page would be the same
-  rows.
+  this tick — a restaurant out of its daily SMS spend, a provider throttled for the rest of the run,
+  a claim another pass holds. The next page would be the same rows. Any claim at all, even one
+  settled `failed`, counts as movement, because `stillOwed` then stops selecting it.
+
+**The stop a Twilio throttle does *not* get, learned the expensive way.** A 429 is the one path that
+releases a claim rather than settling it, so the row stays owed and wins the age-ordered page again
+— which looks exactly like a reason to end the stage, and it shipped as one in review. It is not.
+The throttle flag is per *run*, not per restaurant or per channel, so one restaurant's 429 ended the
+**email** drain for every restaurant sharing that tick: a single 429 put the 360-a-day ceiling
+straight back, for tenants that do not even send texts. Verified, not theorised — one texting
+restaurant plus one email-only restaurant with 25 due guests sent 15 emails instead of 26.
+
+Nothing is needed in its place. After a throttle `deliverSms` turns every later text into a
+pre-claim no-op, so the next pass claims nothing and the no-progress stop ends the stage anyway,
+one wasted query later. That query is the entire cost of not having the special case, and
+`sequence-sms.spec.ts` pins both halves: exactly one provider call on a throttle, and a second
+restaurant's emails unaffected by it.
 
 **Why three days and not more:** the loop alone does not fix it. A cohort of 2,000 is not sendable
 in one tick at any budget this endpoint can afford — it shares ~1000 subrequests and ~100s with the
@@ -2247,7 +2258,7 @@ field that counts each guest once. And the honest limit: a cohort on both channe
 Email-only, the deadline binds first at ~70 sends a tick, or ~5,000 a cohort.
 
 **What would change the answer:** a restaurant with a list big enough to exceed that. The lever then
-is not a bigger budget — the endpoint has ~245 subrequests of headroom left, not another job's worth
+is not a bigger budget — the endpoint has ~160 subrequests of headroom left, not another job's worth
 — but moving the sequence or the birthday job onto its own invocation, which the budget comment in
 `src/routes/api/cron/messages/+server.ts` already names as the next step. Reminders for a broadcast
 cohort are also a plausible thing to hand to the fan-out engine one day, since a broadcast's offers
