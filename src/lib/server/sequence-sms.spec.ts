@@ -262,11 +262,13 @@ describe('the reminder stage by text', () => {
     expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
   });
 
-  it('stops the stage on a throttle instead of re-selecting the released claim', async () => {
+  it('stops texting on a throttle, without re-selecting the released claim', async () => {
     // The one path that *releases* a claim rather than settling it, so the row
-    // stays owed — and a stage that keeps asking for the next page would be
-    // handed the same rows until the deadline, each pass a query proving
-    // nothing. Twilio's own 429 is not a reason to spend the run.
+    // stays owed — and a stage that kept asking would be handed the same rows
+    // until the deadline, each pass a call Twilio has already refused. Once the
+    // run knows it cannot text, those rows stop being selected at all, so the
+    // stage finishes on an empty page: `stopped` stays false and `throttled` is
+    // what says the guests are still owed.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -294,7 +296,7 @@ describe('the reminder stage by text', () => {
 
       const first = await runSequence(ORIGIN, NOW);
 
-      expect(first.reminders).toMatchObject({ sentSms: 0, failedSms: 0, stopped: true });
+      expect(first.reminders).toMatchObject({ sentSms: 0, failedSms: 0, throttled: true });
       expect(sendSms).toHaveBeenCalledTimes(1);
       // The claim went back, so nobody is blocked from being texted later.
       expect(await rowsFor(offers[0].id)).toEqual([]);
@@ -302,6 +304,107 @@ describe('the reminder stage by text', () => {
       sendSms.mockResolvedValue({ ok: true, sid: 'SM_ok', status: 'queued' });
       const second = await runSequence(ORIGIN, NOW);
       expect(second.reminders).toMatchObject({ sentSms: SEQUENCE_PAGE + 1, stopped: false });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not let a page of capped-out texts hold the page against email', async () => {
+    // The spend-cap twin of the test below, and the harsher one: the cap is
+    // refused *before* the claim, so the page claims nothing at all. Excluding
+    // the capped restaurant from the query is not enough on its own — the pass
+    // has to recognise that it learned something, or the no-progress stop ends
+    // the stage one query before the narrower page it just earned. Nothing was
+    // sent at all when it did.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      // Text-only, so there is no email leg on these rows to make progress with.
+      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'sms'
+      });
+      for (let i = 0; i < SEQUENCE_PAGE; i++) {
+        const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
+        await makeOffer(
+          { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
+          {
+            issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          }
+        );
+      }
+
+      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      await makeOffer(
+        { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      const db = await testDb();
+      await db.execute(
+        sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
+      );
+
+      const { reminders } = await runSequence(ORIGIN, NOW);
+
+      expect(reminders.sent).toBe(1);
+      expect(await sentTo()).toEqual([mailer.cust.email]);
+      const { sendSms } = await smsSpy();
+      expect(sendSms).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not let a full page of owed texts hold the page against email', async () => {
+    // The sharper version of the test below, and the one that matters: a single
+    // blocked row leaves fourteen slots for email to make progress in, which is
+    // enough to hide this. A *full page* of older offers left owed by the
+    // throttle wins the age-ordered page every pass, claims nothing, and the
+    // stage gives up — with the younger email-only offer behind them never
+    // selected at all. The debt has to leave the query, not just the send.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'both'
+      });
+      for (let i = 0; i < SEQUENCE_PAGE; i++) {
+        const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
+        await makeOffer(
+          { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
+          {
+            // Older than the email-only offer below, so they fill the page.
+            issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          }
+        );
+      }
+
+      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      await makeOffer(
+        { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      const { sendSms } = await smsSpy();
+      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+      const { reminders } = await runSequence(ORIGIN, NOW);
+
+      expect(reminders.sent).toBe(SEQUENCE_PAGE + 1);
+      expect(await sentTo()).toContain(mailer.cust.email);
+      expect(reminders.throttled).toBe(true);
     } finally {
       vi.unstubAllGlobals();
     }

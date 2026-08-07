@@ -1,4 +1,17 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notExists,
+  notInArray,
+  or,
+  sql
+} from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -107,6 +120,16 @@ export interface RunSummary {
    * full page it could make no progress on.
    */
   stopped: boolean;
+  /**
+   * The provider refused on its own rate limit at some point in this run.
+   *
+   * Worth a field of its own because it is the one condition `stopped` cannot
+   * report. Once a text is refused the run stops selecting SMS-owed rows at
+   * all, so the stage reaches an honestly empty page and finishes *clean* while
+   * every one of those guests is still owed a text. Without this the log would
+   * say a drained window and mean a silenced channel.
+   */
+  throttled: boolean;
 }
 
 const empty = (): RunSummary => ({
@@ -118,7 +141,8 @@ const empty = (): RunSummary => ({
   failedSms: 0,
   skipped: 0,
   errors: 0,
-  stopped: false
+  stopped: false,
+  throttled: false
 });
 
 /** No row for this stage on this channel yet, in any state. */
@@ -154,7 +178,7 @@ function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') 
  *
  * Uses `message_offer_kind_idx` on (offerId, kind).
  */
-function stillOwed(kind: 'reminder' | 'review-request') {
+function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
   const arms = [
     // The email arm consults the knob too: 'sms' is a legal value of the
     // column's documented domain, and an arm that ignored it would keep
@@ -165,15 +189,22 @@ function stillOwed(kind: 'reminder' | 'review-request') {
       emailEligible(),
       noRowOn(kind, 'email')
     ),
-    // Built only where a text could actually go out. An unconfigured
-    // environment — every preview — would otherwise select SMS-owed rows that
-    // `deliverSms` can neither send nor settle, and the same stuck rows would
-    // win the age-ordered batch every hour, starving the ones behind them.
-    isSmsConfigured()
+    // Built only where a text could actually go out — statically, because the
+    // environment has no Twilio secrets, and now dynamically, because this run
+    // has already learned it cannot text. Both matter for the same reason: a
+    // text this run will not attempt leaves its row owed, and an owed row is
+    // selected again by the next pass. Being the oldest, those rows win the
+    // age-ordered page and hold it against everything behind them — including
+    // *email* to other restaurants entirely, which is how one Twilio 429 used
+    // to cap a run at a single page of mail. Excluding them here is what keeps
+    // debt on a blocked channel from occupying the page.
+    isSmsConfigured() && !sms.throttled
       ? and(
           inArray(campaign.sequenceChannels, ['sms', 'both']),
           smsEligible(),
-          noRowOn(kind, 'sms')
+          noRowOn(kind, 'sms'),
+          // Spent its day's texts. Same argument, one restaurant at a time.
+          sms.exhausted.size > 0 ? notInArray(restaurant.id, [...sms.exhausted]) : undefined
         )
       : undefined
   ].filter(Boolean);
@@ -219,7 +250,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * emails are not sent on their real multi-day schedule during the demo, which
  * is what the on-screen previews at /demo/messages exist for.
  */
-async function dueReminders(now: Date) {
+async function dueReminders(now: Date, sms: SmsPassState) {
   const { reminderFrom, reminderTo } = windows(now);
   return db
     .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
@@ -238,7 +269,7 @@ async function dueReminders(now: Date) {
         lte(offer.issuedAt, reminderTo),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
-        stillOwed('reminder')
+        stillOwed('reminder', sms)
       )
     )
     .orderBy(asc(offer.issuedAt))
@@ -246,7 +277,7 @@ async function dueReminders(now: Date) {
 }
 
 /** Offers redeemed yesterday, at restaurants that have a review link to send. */
-async function dueReviewRequests(now: Date) {
+async function dueReviewRequests(now: Date, sms: SmsPassState) {
   const { reviewFrom, reviewTo } = windows(now);
   return db
     .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
@@ -262,7 +293,7 @@ async function dueReviewRequests(now: Date) {
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         isNotNull(restaurant.googleReviewUrl),
-        stillOwed('review-request')
+        stillOwed('review-request', sms)
       )
     )
     .orderBy(asc(offer.redeemedAt))
@@ -388,7 +419,14 @@ async function deliverSms(
   now: Date,
   sms: SmsPassState
 ): Promise<LegResult> {
-  if (sms.throttled || sms.exhausted.has(row.restaurant.id)) return FREE;
+  // Recorded per stage as well as per run: the query stops selecting SMS-owed
+  // rows once this is set, so a stage that inherits the flag from the one
+  // before it would otherwise finish looking untroubled.
+  if (sms.throttled) {
+    summary.throttled = true;
+    return FREE;
+  }
+  if (sms.exhausted.has(row.restaurant.id)) return FREE;
   if (!canSms(row.restaurant, row.customer)) return FREE;
   // Before the budget, so an environment with no Twilio secrets cannot spend a
   // restaurant's daily texts proving it cannot text. `stillOwed` already
@@ -474,6 +512,7 @@ async function deliverSms(
       // the next hourly pass resumes it.
       await releaseClaim(id);
       sms.throttled = true;
+      summary.throttled = true;
     } else if (texted.code === SMS_ERROR_OPTED_OUT) {
       // Not a failure: Twilio reporting a STOP we did not know about. The
       // call happened, so the tokens are spent. Cached so later stages skip
@@ -559,6 +598,7 @@ async function runLegs(
 async function drainStage(
   budget: Budget,
   summary: RunSummary,
+  sms: SmsPassState,
   due: () => Promise<Row[]>,
   processRow: (row: Row) => Promise<number>,
   /** Units this stage may not touch, left for the stage after it. */
@@ -575,6 +615,10 @@ async function drainStage(
     if (rows.length === 0) return;
 
     const claimedBefore = summary.claimed;
+    // What the run knew about texting before this page. If the page changes it,
+    // the next query is a strictly narrower one — see below.
+    const throttledBefore = sms.throttled;
+    const exhaustedBefore = sms.exhausted.size;
     for (const row of rows) {
       if (budget.units <= floor || Date.now() >= budget.deadline) {
         summary.stopped = true;
@@ -587,11 +631,22 @@ async function drainStage(
     // rows this pass just settled, which `stillOwed` no longer selects.
     if (rows.length < SEQUENCE_PAGE) return;
 
-    // Nothing claimed off a full page: every row was blocked by something this
-    // pass cannot clear — a restaurant out of texts, a provider throttled for
-    // the rest of the run, a claim another pass holds. The next page would be
-    // the same rows. Any claim at all, even one settled `failed`, is progress:
-    // `stillOwed` stops selecting it.
+    // A page that claimed nothing still moves the run on if it *learned*
+    // something, because what it learns narrows the query: a throttle drops the
+    // SMS arm, an exhausted restaurant drops its own rows. The next page is
+    // then a different page — precisely the rows that were crowded out — so
+    // stopping here would be giving up one query short. This is not a way round
+    // the termination argument: both facts are monotonic (a throttle flips
+    // once, the exhausted set only grows and is bounded by the restaurants in
+    // the window), so they can only extend the loop a bounded number of times,
+    // and each one permanently removes a class of rows from every later query.
+    const narrowed = sms.throttled !== throttledBefore || sms.exhausted.size !== exhaustedBefore;
+
+    // Nothing claimed off a full page, and nothing learned: every row was
+    // blocked by something this pass cannot clear — a claim another pass holds,
+    // a consent flipped since the select. The next page would be the same rows.
+    // Any claim at all, even one settled `failed`, is progress: `stillOwed`
+    // stops selecting it.
     //
     // This is deliberately the *only* thing that ends a full page, and in
     // particular a Twilio throttle does not. A throttle is the one case where a
@@ -603,7 +658,7 @@ async function drainStage(
     // channel, so one restaurant's 429 ended the email drain for every
     // restaurant in the same run — the 360-a-day ceiling this loop exists to
     // remove, back again on any 429.
-    if (summary.claimed === claimedBefore) {
+    if (summary.claimed === claimedBefore && !narrowed) {
       summary.stopped = true;
       return;
     }
@@ -753,8 +808,15 @@ export async function runSequence(
   // to end. The floor is what makes the reminder stage's worst case a number
   // rather than a hope.
   const reviewFloor = Math.floor(budget.units / 4);
-  await drainStage(budget, reviewRequests, () => dueReviewRequests(now), reviewRow, reviewFloor);
-  await drainStage(budget, reminders, () => dueReminders(now), reminderRow);
+  await drainStage(
+    budget,
+    reviewRequests,
+    sms,
+    () => dueReviewRequests(now, sms),
+    reviewRow,
+    reviewFloor
+  );
+  await drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow);
 
   return { reminders, reviewRequests };
 }
