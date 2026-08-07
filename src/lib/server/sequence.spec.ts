@@ -4,7 +4,7 @@ import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import { makeCustomer, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
 import { message, offer } from './db/schema';
-import { SEQUENCE_PAGE, runSequence } from './sequence';
+import { GAP_MS, SEQUENCE_PAGE, runSequence } from './sequence';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -69,9 +69,16 @@ function unpaced() {
  * A test about the deadline has to make time pass, and 35 seconds of real
  * sleeping is not a test. Only `Date` is faked — the timers themselves stay
  * real, because PGlite resolves its own async work on them and freezing those
- * deadlocks it — and each paced sleep advances the fake clock by exactly what
- * it asked to sleep for. Nothing else moves the clock, so the arithmetic below
- * is exact rather than a race against however long a query took.
+ * deadlocks it — and the run's own paced sleeps advance the fake clock by
+ * exactly what they asked to sleep for.
+ *
+ * **Only** sleeps of exactly `GAP_MS`, which is the tell for the sequence's
+ * own pacing. The first version advanced on every `setTimeout` and passed here
+ * while failing on CI: the stub is global, so PGlite's internal timers were
+ * moving the clock too, by however much that machine happened to schedule.
+ * Between the two stages that was enough to expire the run's deadline, and the
+ * reminder stage opened on a dead clock — a green suite reporting a bug the
+ * production code did not have.
  */
 function virtuallyPaced() {
   const realSetTimeout = globalThis.setTimeout;
@@ -79,8 +86,10 @@ function virtuallyPaced() {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(clock);
   vi.stubGlobal('setTimeout', ((fn: () => void, ms?: number) => {
-    clock += ms ?? 0;
-    vi.setSystemTime(clock);
+    if (ms === GAP_MS) {
+      clock += ms;
+      vi.setSystemTime(clock);
+    }
     return realSetTimeout(fn, 0);
   }) as typeof setTimeout);
 }
@@ -342,15 +351,19 @@ describe('draining the window', () => {
     // deadline while a quarter of the units sat nominally reserved, and the
     // reminder stage would open on an expired clock and send nobody anything.
     //
-    // A 4s run reserves the last second. Reviews send at 0, 500 … 2500 and are
-    // cut off at 3000 with budget to spare; reminders get 3000 and 3500.
+    // Eight sends' worth of clock, so the reserve is the last two: reviews go
+    // at 0, 1 … 5 and are cut off at 6 with budget to spare, reminders get 6
+    // and 7. Counted in `GAP_MS` rather than milliseconds so the arithmetic
+    // survives a change to the pacing.
     virtuallyPaced();
     for (let i = 0; i < 10; i++) {
       await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
     }
     await cohort(5);
 
-    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { deadlineMs: 4000 });
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, {
+      deadlineMs: 8 * GAP_MS
+    });
 
     expect(reviewRequests).toMatchObject({ sent: 6, stopped: true });
     expect(reminders).toMatchObject({ sent: 2, stopped: true });
