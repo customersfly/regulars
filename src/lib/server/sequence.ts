@@ -102,7 +102,10 @@ export interface RunSummary {
   skipped: number;
   /** Rows abandoned because something threw. The rest of the run continues. */
   errors: number;
-  /** True when the budget, the deadline or a throttle ended the stage with work left. */
+  /**
+   * True when the stage ended with work left: the budget, the deadline, or a
+   * full page it could make no progress on.
+   */
   stopped: boolean;
 }
 
@@ -550,13 +553,12 @@ async function runLegs(
  * refuses a stage that has any row at all, and `stillOwed` drops settled rows
  * from selection, so each pass sees strictly less than the last and a row can
  * never be sent twice. What the loop has to add is the guarantee the claim
- * cannot give: that every pass *moves*. Hence the three stops below — without
- * them a page that cannot progress is simply re-queried until the deadline.
+ * cannot give: that every pass *moves*. Hence the stops below — without them a
+ * page that cannot progress is simply re-queried until the deadline.
  */
 async function drainStage(
   budget: Budget,
   summary: RunSummary,
-  sms: SmsPassState,
   due: () => Promise<Row[]>,
   processRow: (row: Row) => Promise<number>
 ): Promise<void> {
@@ -583,19 +585,22 @@ async function drainStage(
     // rows this pass just settled, which `stillOwed` no longer selects.
     if (rows.length < SEQUENCE_PAGE) return;
 
-    // A throttled provider is the one case where a claim is *released* rather
-    // than settled (see `deliverSms`), so the row stays owed and would win the
-    // age-ordered page again. Every further text is already a no-op by then,
-    // so another pass could only spend queries proving it.
-    if (sms.throttled) {
-      summary.stopped = true;
-      return;
-    }
-
     // Nothing claimed off a full page: every row was blocked by something this
-    // pass cannot clear — a restaurant out of texts, a claim another pass
-    // holds. The next page would be the same rows. Any claim at all, even one
-    // settled `failed`, is progress: `stillOwed` stops selecting it.
+    // pass cannot clear — a restaurant out of texts, a provider throttled for
+    // the rest of the run, a claim another pass holds. The next page would be
+    // the same rows. Any claim at all, even one settled `failed`, is progress:
+    // `stillOwed` stops selecting it.
+    //
+    // This is deliberately the *only* thing that ends a full page, and in
+    // particular a Twilio throttle does not. A throttle is the one case where a
+    // claim is released rather than settled, so the row stays owed and wins the
+    // age-ordered page again — but `deliverSms` turns every later text into a
+    // pre-claim no-op, so the pass after a throttle claims nothing and stops
+    // here anyway, one query later. Stopping on the throttle flag itself cost
+    // far more than that query: the flag is per *run*, not per restaurant or
+    // channel, so one restaurant's 429 ended the email drain for every
+    // restaurant in the same run — the 360-a-day ceiling this loop exists to
+    // remove, back again on any 429.
     if (summary.claimed === claimedBefore) {
       summary.stopped = true;
       return;
@@ -736,8 +741,8 @@ export async function runSequence(
   // it is anchored on redemptions, which arrive spread out — so it takes what
   // it needs and leaves the rest. It is also the one with less slack: its
   // window is a day, against the reminder's three.
-  await drainStage(budget, reviewRequests, sms, () => dueReviewRequests(now), reviewRow);
-  await drainStage(budget, reminders, sms, () => dueReminders(now), reminderRow);
+  await drainStage(budget, reviewRequests, () => dueReviewRequests(now), reviewRow);
+  await drainStage(budget, reminders, () => dueReminders(now), reminderRow);
 
   return { reminders, reviewRequests };
 }

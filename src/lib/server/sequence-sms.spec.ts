@@ -306,6 +306,56 @@ describe('the reminder stage by text', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('does not let one restaurant’s throttle truncate another’s emails', async () => {
+    // The throttle flag is per *run*, so a stop keyed on it ended the drain for
+    // everybody: one restaurant's 429 capped the whole run at a single page,
+    // putting the 360-a-day ceiling back for restaurants that do not even text.
+    // The drain stops on a page it cannot progress, and an email page progresses
+    // fine while Twilio is refusing texts.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      // Oldest offer in the window, so its text is the first thing tried.
+      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'both'
+      });
+      await makeOffer(
+        { restaurantId: texter.rest.id, customerId: texter.cust.id, campaignId: texter.welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      // A different restaurant, on email alone, with more than one page of them.
+      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      for (let i = 0; i < SEQUENCE_PAGE + 10; i++) {
+        const cust = await makeCustomer(mailer.rest.id);
+        await makeOffer(
+          { restaurantId: mailer.rest.id, customerId: cust.id, campaignId: mailer.welcome.id },
+          {
+            issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          }
+        );
+      }
+
+      const { sendSms } = await smsSpy();
+      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+      const { reminders } = await runSequence(ORIGIN, NOW);
+
+      // Every email, both restaurants, despite the 429 on the first row.
+      expect(reminders.sent).toBe(SEQUENCE_PAGE + 11);
+      expect(await sentTo()).toHaveLength(SEQUENCE_PAGE + 11);
+      expect(sendSms).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('the review-request stage by text', () => {
