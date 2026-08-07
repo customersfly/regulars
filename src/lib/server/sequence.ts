@@ -61,7 +61,7 @@ export const SEQUENCE_PAGE = 15;
  * `claimMessage`). The broadcast drain, which does care about throughput,
  * paces from the real limit instead.
  */
-const GAP_MS = 500;
+export const GAP_MS = 500;
 
 const DAY_MS = 86_400_000;
 
