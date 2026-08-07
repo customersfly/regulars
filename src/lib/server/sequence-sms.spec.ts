@@ -262,6 +262,30 @@ describe('the reminder stage by text', () => {
     expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
   });
 
+  it('does not start a leg the run cannot afford', async () => {
+    // A guest on both channels costs three units — one for the mail, two for
+    // the text — and the budget is charged after each leg, because only then is
+    // its cost known. Affordability therefore has to be decided on what a leg
+    // could *at worst* cost: checked per recipient instead, two units bought
+    // all three, which is how a run crosses the reminder reserve or reports
+    // itself clean while over the ceiling.
+    //
+    // Stopping between the legs costs the guest nothing: the text is simply not
+    // claimed, and the next tick still owes it to them.
+    const { off } = await reminderDue();
+
+    const { reminders } = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+
+    expect(reminders).toMatchObject({ sent: 1, sentSms: 0, stopped: true });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
+
+    // And the text goes out on the next tick, which has room for it.
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders).toMatchObject({ sent: 0, sentSms: 1 });
+  });
+
   it('stops texting on a throttle, without re-selecting the released claim', async () => {
     // The one path that *releases* a claim rather than settling it, so the row
     // stays owed — and a stage that kept asking would be handed the same rows
