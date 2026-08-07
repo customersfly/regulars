@@ -560,10 +560,12 @@ async function drainStage(
   budget: Budget,
   summary: RunSummary,
   due: () => Promise<Row[]>,
-  processRow: (row: Row) => Promise<number>
+  processRow: (row: Row) => Promise<number>,
+  /** Units this stage may not touch, left for the stage after it. */
+  floor = 0
 ): Promise<void> {
   for (;;) {
-    if (budget.units <= 0 || Date.now() >= budget.deadline) {
+    if (budget.units <= floor || Date.now() >= budget.deadline) {
       summary.stopped = true;
       return;
     }
@@ -574,7 +576,7 @@ async function drainStage(
 
     const claimedBefore = summary.claimed;
     for (const row of rows) {
-      if (budget.units <= 0 || Date.now() >= budget.deadline) {
+      if (budget.units <= floor || Date.now() >= budget.deadline) {
         summary.stopped = true;
         return;
       }
@@ -737,11 +739,21 @@ export async function runSequence(
   // Review requests first, because the two stages share one budget and the
   // reminder stage is the one that floods: a broadcast's whole list enters its
   // window together, and going first it would spend the run before a single
-  // review request went out. The review stage cannot flood in the same way —
-  // it is anchored on redemptions, which arrive spread out — so it takes what
-  // it needs and leaves the rest. It is also the one with less slack: its
-  // window is a day, against the reminder's three.
-  await drainStage(budget, reviewRequests, () => dueReviewRequests(now), reviewRow);
+  // review request went out. Reviews are also the ones with less slack to lose
+  // — their window is a day, against the reminder's three.
+  //
+  // But going first is not the same as taking everything, which is why a
+  // quarter of the run is held back. Redemptions arrive spread out, so the
+  // review stage cannot flood the way a broadcast does; what it can do is take
+  // a *share* of every tick, and the reminder stage has no room for that. A
+  // cohort of 2,000 on both channels needs ~2,300 units' worth of the window to
+  // drain, against 96 x 72 available — a margin thin enough that a redemption
+  // wave skimming a tenth of each tick would push the tail of that cohort past
+  // day 7, unsent and unrecorded, which is the exact failure this loop exists
+  // to end. The floor is what makes the reminder stage's worst case a number
+  // rather than a hope.
+  const reviewFloor = Math.floor(budget.units / 4);
+  await drainStage(budget, reviewRequests, () => dueReviewRequests(now), reviewRow, reviewFloor);
   await drainStage(budget, reminders, () => dueReminders(now), reminderRow);
 
   return { reminders, reviewRequests };
