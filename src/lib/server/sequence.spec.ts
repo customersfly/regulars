@@ -312,6 +312,25 @@ describe('draining the window', () => {
     expect(second.reminders.sent).toBe(1);
   });
 
+  it('holds a quarter of the run back for reminders', async () => {
+    // Reviews drain first, so without a floor a steady stream of them takes
+    // every unit of every tick and the reminder stage sends nothing — the
+    // silent age-out this loop exists to end, arriving by the other road. The
+    // floor is a share of the run rather than a constant so that a smaller
+    // budget still splits.
+    unpaced();
+    await cohort(5);
+    for (let i = 0; i < 10; i++) {
+      await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+    }
+
+    // A quarter of 8 is 2, so reviews may spend 6 and reminders keep the rest.
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 8 });
+
+    expect(reviewRequests).toMatchObject({ sent: 6, stopped: true });
+    expect(reminders.sent).toBe(2);
+  });
+
   it('spends the run on review requests before reminders', async () => {
     // The two stages share one budget, so order is a policy: a broadcast's
     // reminder cohort going first would spend the whole run and leave the

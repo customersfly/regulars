@@ -2250,12 +2250,26 @@ stages spend half again what the endpoint budgets for it — the same reasoning 
 `BIRTHDAY_BATCH` is spent by, and now the sequence has the same lever: turning texts on shortens the
 run rather than doubling its bill.
 
+**Review requests go first, but may not take more than three quarters.** Ordering matters because the
+two stages share the budget, and reminders are what a broadcast floods: going first they would spend
+the run before a single review request went out, and reviews have the less forgiving window — a day,
+against three. But first is not the same as all. Redemptions arrive spread out, so the review stage
+cannot flood the way a broadcast does; what it *can* do is take a share of every tick, and the
+reminder stage has no room for a share to be taken. A 2,000-guest cohort on both channels needs
+~2,300 units' worth of the window against 96 x 72 available, so a redemption wave skimming a tenth
+of each tick pushes that cohort's tail past day 7 — unsent, unrecorded, exactly the failure this
+section exists to end, arriving by the other road. The floor turns the reminder stage's worst case
+into a number: never less than a quarter of every run. It is a share rather than a constant so a
+smaller budget still splits, which is also what keeps it testable.
+
 **What it costs.** A reminder can now arrive as late as day 7 rather than never, which is the trade
 — late is worth more than absent for an offer that has not expired. `RunSummary.due` counts rows
 *selected*, so a row a pass could not progress is counted again by the next one; `claimed` is the
 field that counts each guest once. And the honest limit: a cohort on both channels beyond roughly
-2,300 still partially ages out, because 96 units at 3 per guest is ~32 guests a tick over 72 ticks.
-Email-only, the deadline binds first at ~70 sends a tick, or ~5,000 a cohort.
+2,300 still partially ages out, because 96 units at 3 per guest is ~32 guests a tick over 72 ticks —
+and that figure is the *ceiling*, assuming the review stage is quiet. It is the reserve, not the
+ceiling, that a busy tick is measured against: 24 units is ~8 both-channel guests a tick, ~570 a
+cohort, guaranteed. Email-only, the deadline binds first at ~70 sends a tick, or ~5,000 a cohort.
 
 **What would change the answer:** a restaurant with a list big enough to exceed that. The lever then
 is not a bigger budget — the endpoint has ~160 subrequests of headroom left, not another job's worth
