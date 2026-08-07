@@ -91,10 +91,33 @@ export const SEQUENCE_DEADLINE_MS = 35_000;
  */
 export const SEQUENCE_BUDGET = 96;
 
+/**
+ * The share of a run the first stage may not take.
+ *
+ * Applied to *both* currencies, because reserving one is reserving neither. A
+ * quarter of the units is no use to a stage with no time left to spend them in,
+ * and the two do not bind in the same conditions: email paces at `GAP_MS` and
+ * costs a single unit, so the deadline runs out long before the budget does —
+ * and email alone is what `sequence_channels` defaults to, so it is the common
+ * case rather than the exotic one. The first version of this reserve held back
+ * units only, which left the guarantee true and worthless: ~70 review emails
+ * spend the whole 35 seconds while ~26 units are still nominally reserved, and
+ * the reminder stage opens on an expired deadline and sends nothing.
+ */
+const REMINDER_RESERVE = 0.25;
+
 /** What a run may still spend, and when it must stop regardless. */
 interface Budget {
   units: number;
   deadline: number;
+}
+
+/** Where one stage has to hand over, in both currencies. */
+interface StageLimit {
+  /** Units this stage may not touch. */
+  floor: number;
+  /** Wall clock at which it must stop, whatever it has left to spend. */
+  until: number;
 }
 
 export interface RunSummary {
@@ -601,11 +624,11 @@ async function drainStage(
   sms: SmsPassState,
   due: () => Promise<Row[]>,
   processRow: (row: Row) => Promise<number>,
-  /** Units this stage may not touch, left for the stage after it. */
-  floor = 0
+  /** Where to hand over. Defaults to the whole run — the last stage's share. */
+  limit: StageLimit = { floor: 0, until: budget.deadline }
 ): Promise<void> {
   for (;;) {
-    if (budget.units <= floor || Date.now() >= budget.deadline) {
+    if (budget.units <= limit.floor || Date.now() >= limit.until) {
       summary.stopped = true;
       return;
     }
@@ -620,7 +643,7 @@ async function drainStage(
     const throttledBefore = sms.throttled;
     const exhaustedBefore = sms.exhausted.size;
     for (const row of rows) {
-      if (budget.units <= floor || Date.now() >= budget.deadline) {
+      if (budget.units <= limit.floor || Date.now() >= limit.until) {
         summary.stopped = true;
         return;
       }
@@ -681,9 +704,10 @@ export async function runSequence(
   const reminders = empty();
   const reviewRequests = empty();
   const sms: SmsPassState = { exhausted: new Set(), throttled: false };
+  const span = opts.deadlineMs ?? SEQUENCE_DEADLINE_MS;
   const budget: Budget = {
     units: opts.budgetUnits ?? SEQUENCE_BUDGET,
-    deadline: Date.now() + (opts.deadlineMs ?? SEQUENCE_DEADLINE_MS)
+    deadline: Date.now() + span
   };
 
   /** One reminder row: both legs, and what they cost. */
@@ -805,16 +829,25 @@ export async function runSequence(
   // drain, against 96 x 72 available — a margin thin enough that a redemption
   // wave skimming a tenth of each tick would push the tail of that cohort past
   // day 7, unsent and unrecorded, which is the exact failure this loop exists
-  // to end. The floor is what makes the reminder stage's worst case a number
-  // rather than a hope.
-  const reviewFloor = Math.floor(budget.units / 4);
+  // to end.
+  //
+  // Held back in both currencies, or it is not held back at all: see
+  // `REMINDER_RESERVE`. What the reminder stage is actually guaranteed is
+  // whichever of the two runs out first — ~8 seconds is ~17 mails at `GAP_MS`,
+  // or ~8 guests on both channels, against 24 units' worth of 24 and 8. So the
+  // floor is the promise for a texting sequence and the clock is the promise
+  // for a mailing one, and neither can be spent by the stage in front.
+  const reviewLimit: StageLimit = {
+    floor: Math.floor(budget.units * REMINDER_RESERVE),
+    until: budget.deadline - Math.floor(span * REMINDER_RESERVE)
+  };
   await drainStage(
     budget,
     reviewRequests,
     sms,
     () => dueReviewRequests(now, sms),
     reviewRow,
-    reviewFloor
+    reviewLimit
   );
   await drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow);
 
