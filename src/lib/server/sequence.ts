@@ -92,6 +92,18 @@ export const SEQUENCE_DEADLINE_MS = 35_000;
 export const SEQUENCE_BUDGET = 96;
 
 /**
+ * What each leg costs, and — just as importantly — the most it can cost.
+ *
+ * A leg is charged after it runs, because only then is it known whether it
+ * claimed anything. Affordability has to be decided the other way round, on
+ * what the leg could *at worst* cost, or the budget is not a ceiling: a
+ * recipient on both channels costs three, and starting one with a single unit
+ * left overspends by two however carefully it is charged afterwards.
+ */
+const UNIT_EMAIL = 1;
+const UNIT_SMS = 2;
+
+/**
  * The share of a run the first stage may not take.
  *
  * Applied to *both* currencies, because reserving one is reserving neither. A
@@ -396,7 +408,7 @@ async function deliver(
     // later run reconsidering an offer whose moment has passed.
     await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
     summary.skipped++;
-    return { units: 1, providerCalled: false };
+    return { units: UNIT_EMAIL, providerCalled: false };
   }
 
   const sent = await sendEmail(row.customer.email, build(row));
@@ -407,7 +419,7 @@ async function deliver(
   });
   if (sent.ok) summary.sent++;
   else summary.failed++;
-  return { units: 1, providerCalled: true };
+  return { units: UNIT_EMAIL, providerCalled: true };
 }
 
 /**
@@ -478,7 +490,8 @@ async function deliverSms(
       summary.claimed++;
       await settleMessage(id, { status: 'skipped', error: 'unusable phone number' });
       summary.skipped++;
-      return { units: 1, providerCalled: false };
+      // A claim and a settle, and none of the budget upserts.
+      return { units: UNIT_EMAIL, providerCalled: false };
     }
     return FREE;
   }
@@ -513,13 +526,13 @@ async function deliverSms(
     // Another pass claimed this stage between the select and here — the
     // tokens bought no send, and the `finally` returns them. Charged all the
     // same: the two budget upserts and the claim were spent finding out.
-    if (!id) return { units: 2, providerCalled: false };
+    if (!id) return { units: UNIT_SMS, providerCalled: false };
     summary.claimed++;
 
     if (!(await stillEligible(row.offer.id, kind, now))) {
       await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
       summary.skipped++;
-      return { units: 2, providerCalled: false };
+      return { units: UNIT_SMS, providerCalled: false };
     }
 
     const texted = await sendSms(to, build(row));
@@ -557,7 +570,7 @@ async function deliverSms(
       });
       summary.failedSms++;
     }
-    return { units: 2, providerCalled: true };
+    return { units: UNIT_SMS, providerCalled: true };
   } finally {
     if (held) await refundSendSmsBudget(row.restaurant.id);
   }
@@ -586,18 +599,37 @@ async function attempt(summary: RunSummary, run: () => Promise<LegResult>): Prom
   }
 }
 
-/** Runs one row's legs in order, pacing between provider calls. Returns the cost. */
+/** One channel's attempt at one row, and the most it can cost. */
+interface Leg {
+  max: number;
+  run: () => Promise<LegResult>;
+}
+
+/**
+ * Runs one row's legs in order, pacing between provider calls, and charges the
+ * budget as it goes. Returns whether it got through all of them.
+ *
+ * The affordability check is per leg rather than per row, and against the
+ * leg's worst case rather than its outcome. A recipient on both channels costs
+ * three units, so a row-level check let one begin with a single unit left and
+ * finish two under — enough to cross the reminder stage's reserve, and to
+ * report a clean run while over the ceiling. Stopping between the two legs
+ * costs nothing: the text is simply not claimed, and `stillOwed` hands the
+ * guest to the next tick, which is the same state a throttle leaves behind.
+ */
 async function runLegs(
   summary: RunSummary,
-  legs: Array<() => Promise<LegResult>>
-): Promise<number> {
-  let units = 0;
+  budget: Budget,
+  limit: StageLimit,
+  legs: Leg[]
+): Promise<boolean> {
   for (const leg of legs) {
-    const result = await attempt(summary, leg);
-    units += result.units;
+    if (budget.units - limit.floor < leg.max || Date.now() >= limit.until) return false;
+    const result = await attempt(summary, leg.run);
+    budget.units -= result.units;
     if (result.providerCalled) await sleep(GAP_MS);
   }
-  return units;
+  return true;
 }
 
 /**
@@ -623,7 +655,7 @@ async function drainStage(
   summary: RunSummary,
   sms: SmsPassState,
   due: () => Promise<Row[]>,
-  processRow: (row: Row) => Promise<number>,
+  processRow: (row: Row) => Promise<boolean>,
   /** Where to hand over. Defaults to the whole run — the last stage's share. */
   limit: StageLimit = { floor: 0, until: budget.deadline }
 ): Promise<void> {
@@ -647,7 +679,12 @@ async function drainStage(
         summary.stopped = true;
         return;
       }
-      budget.units -= await processRow(row);
+      // The row charges the budget itself, a leg at a time, and says whether it
+      // got through them all. It did not only if it ran out of room.
+      if (!(await processRow(row))) {
+        summary.stopped = true;
+        return;
+      }
     }
 
     // A short page is the window's tail: re-querying could only return the
@@ -709,37 +746,46 @@ export async function runSequence(
     units: opts.budgetUnits ?? SEQUENCE_BUDGET,
     deadline: Date.now() + span
   };
+  // Where each stage has to hand over. The reminder stage is last, so its limit
+  // is the whole run; the review stage's is the reserve — see below.
+  const reviewLimit: StageLimit = {
+    floor: Math.floor(budget.units * REMINDER_RESERVE),
+    until: budget.deadline - Math.floor(span * REMINDER_RESERVE)
+  };
+  const reminderLimit: StageLimit = { floor: 0, until: budget.deadline };
 
   /** One reminder row: both legs, and what they cost. */
   const reminderRow = (row: Row) => {
-    const legs: Array<() => Promise<LegResult>> = [];
+    const legs: Leg[] = [];
     // The SQL already filtered on the guest's consent and the restaurant's
     // pause, but the row was read a moment ago and either can change in that
     // moment. The offer's own state is re-read inside `deliver`. The knob is
     // re-read too: a sequence flipped to text-only mid-window must not keep
     // emailing.
     if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
-      legs.push(() =>
-        deliver(
-          row,
-          'reminder',
-          (r) =>
-            reminderEmail({
-              restaurantName: r.restaurant.name,
-              firstName: r.customer.firstName,
-              offerDescription: r.offer.description,
-              code: r.offer.code,
-              offerUrl: `${origin}/offer/${r.offer.token}`,
-              expiresAt: r.offer.expiresAt,
-              timeZone: r.restaurant.timezone,
-              unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-              contactEmail: r.restaurant.contactEmail ?? undefined,
-              postalAddress: r.restaurant.address ?? undefined
-            }),
-          reminders,
-          now
-        )
-      );
+      legs.push({
+        max: UNIT_EMAIL,
+        run: () =>
+          deliver(
+            row,
+            'reminder',
+            (r) =>
+              reminderEmail({
+                restaurantName: r.restaurant.name,
+                firstName: r.customer.firstName,
+                offerDescription: r.offer.description,
+                code: r.offer.code,
+                offerUrl: `${origin}/offer/${r.offer.token}`,
+                expiresAt: r.offer.expiresAt,
+                timeZone: r.restaurant.timezone,
+                unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
+                contactEmail: r.restaurant.contactEmail ?? undefined,
+                postalAddress: r.restaurant.address ?? undefined
+              }),
+            reminders,
+            now
+          )
+      });
     }
 
     // Both legs, in that order, for the same guest: the two channels are
@@ -747,72 +793,79 @@ export async function runSequence(
     // email bounced, and to one who unsubscribed from email but consented to
     // texts (the channels opt out independently — decisions.md §2).
     if (sendsSms(row.sequenceChannels)) {
-      legs.push(() =>
-        deliverSms(
-          row,
-          'reminder',
-          (r) =>
-            reminderSms({
-              restaurantName: r.restaurant.name,
-              offerDescription: r.offer.description,
-              code: r.offer.code,
-              offerUrl: `${origin}/offer/${r.offer.token}`
-            }),
-          reminders,
-          now,
-          sms
-        )
-      );
+      legs.push({
+        max: UNIT_SMS,
+        run: () =>
+          deliverSms(
+            row,
+            'reminder',
+            (r) =>
+              reminderSms({
+                restaurantName: r.restaurant.name,
+                offerDescription: r.offer.description,
+                code: r.offer.code,
+                offerUrl: `${origin}/offer/${r.offer.token}`
+              }),
+            reminders,
+            now,
+            sms
+          )
+      });
     }
 
-    return runLegs(reminders, legs);
+    return runLegs(reminders, budget, reminderLimit, legs);
   };
 
   const reviewRow = (row: Row) => {
-    if (!canRequestReview(row.restaurant)) return Promise.resolve(0);
-    const legs: Array<() => Promise<LegResult>> = [];
+    // Nothing owed rather than nothing affordable, so the stage carries on.
+    if (!canRequestReview(row.restaurant)) return Promise.resolve(true);
+    const legs: Leg[] = [];
     if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
-      legs.push(() =>
-        deliver(
-          row,
-          'review-request',
-          (r) =>
-            reviewRequestEmail({
-              restaurantName: r.restaurant.name,
-              firstName: r.customer.firstName,
-              // canRequestReview already proved this is set.
-              reviewUrl: r.restaurant.googleReviewUrl!,
-              unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-              contactEmail: r.restaurant.contactEmail ?? undefined,
-              postalAddress: r.restaurant.address ?? undefined
-            }),
-          reviewRequests,
-          now
-        )
-      );
+      legs.push({
+        max: UNIT_EMAIL,
+        run: () =>
+          deliver(
+            row,
+            'review-request',
+            (r) =>
+              reviewRequestEmail({
+                restaurantName: r.restaurant.name,
+                firstName: r.customer.firstName,
+                // canRequestReview already proved this is set.
+                reviewUrl: r.restaurant.googleReviewUrl!,
+                unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
+                contactEmail: r.restaurant.contactEmail ?? undefined,
+                postalAddress: r.restaurant.address ?? undefined
+              }),
+            reviewRequests,
+            now
+          )
+      });
     }
 
     if (sendsSms(row.sequenceChannels)) {
-      legs.push(() =>
-        deliverSms(
-          row,
-          'review-request',
-          (r) =>
-            reviewRequestSms({
-              restaurantName: r.restaurant.name,
-              // The short redirect, never the restaurant's raw Google URL: that
-              // one is arbitrary, often over ninety characters, and cannot be
-              // trimmed without breaking it. See /review/[token].
-              reviewUrl: `${origin}/review/${r.offer.token}`
-            }),
-          reviewRequests,
-          now,
-          sms
-        )
-      );
+      legs.push({
+        max: UNIT_SMS,
+        run: () =>
+          deliverSms(
+            row,
+            'review-request',
+            (r) =>
+              reviewRequestSms({
+                restaurantName: r.restaurant.name,
+                // The short redirect, never the restaurant's raw Google URL: that
+                // one is arbitrary, often over ninety characters, and cannot be
+                // trimmed without breaking it. See /review/[token].
+                reviewUrl: `${origin}/review/${r.offer.token}`
+              }),
+            reviewRequests,
+            now,
+            sms
+          )
+      });
     }
 
-    return runLegs(reviewRequests, legs);
+    return runLegs(reviewRequests, budget, reviewLimit, legs);
   };
 
   // Review requests first, because the two stages share one budget and the
@@ -837,10 +890,6 @@ export async function runSequence(
   // or ~8 guests on both channels, against 24 units' worth of 24 and 8. So the
   // floor is the promise for a texting sequence and the clock is the promise
   // for a mailing one, and neither can be spent by the stage in front.
-  const reviewLimit: StageLimit = {
-    floor: Math.floor(budget.units * REMINDER_RESERVE),
-    until: budget.deadline - Math.floor(span * REMINDER_RESERVE)
-  };
   await drainStage(
     budget,
     reviewRequests,
@@ -849,7 +898,7 @@ export async function runSequence(
     reviewRow,
     reviewLimit
   );
-  await drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow);
+  await drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow, reminderLimit);
 
   return { reminders, reviewRequests };
 }

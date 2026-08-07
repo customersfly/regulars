@@ -2293,6 +2293,14 @@ actually promised is whichever runs out first — ~8.75s is ~17 mails at `GAP_MS
 both channels, against 24 units' worth of 24 and 8 — so the clock is the promise for a mailing
 sequence and the floor is the promise for a texting one.
 
+Both are checked **per leg, against what the leg could at worst cost**, rather than per recipient
+against what it turned out to cost. A leg can only be charged after it runs, since only then is it
+known whether it claimed anything — so affordability has to be decided the other way round. Checked
+per recipient, a guest on both channels costs three units and could begin with one left: two units
+over, enough to cross the reserve the paragraph above promises and to finish a run reporting itself
+clean while past the ceiling. Stopping between a guest's two legs costs nothing — the text goes
+unclaimed and the next tick still owes it — which is the same state a throttle leaves behind.
+
 **What it costs.** A reminder can now arrive as late as day 7 rather than never, which is the trade
 — late is worth more than absent for an offer that has not expired. `RunSummary.due` counts rows
 *selected*, so a row a pass could not progress is counted again by the next one; `claimed` is the
