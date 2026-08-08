@@ -18,8 +18,10 @@
   // get back — 72 of them is what the three-day window buys (decisions.md §25).
   //
   // Broadcasts drain every minute — the shortest interval Cloudflare allows.
-  // A full batch takes about fourteen seconds, so anything longer spends most
-  // of its time idle and a send takes correspondingly longer to finish.
+  // A full batch takes about half a minute (~29s measured, decisions.md §11 —
+  // "fourteen seconds" here dated from when BATCH was 55), so a longer interval
+  // would spend most of its time idle and a send would take correspondingly
+  // longer to finish.
   //
   // An empty tick is not free but is cheap: four statements before it finds
   // nothing to do — the stale-claim sweep, the schedule promotion, the
