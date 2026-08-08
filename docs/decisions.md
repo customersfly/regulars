@@ -2479,9 +2479,13 @@ some long transaction while every signup's offer insert piles up behind us — a
 a build that is simply slow. Five seconds, so no ordinary concurrent write can fail a deploy. It is
 `SET LOCAL`, which lasts the whole shared transaction and therefore fuses any other migration
 applied in the same run; that is wanted, but it is reset explicitly on the last line so a later
-migration that genuinely needs to wait is not silently limited by a decision made in another file. A
-guard in `meta.spec.ts` fails the suite on a `lock_timeout` that is never put back, and on
-`CONCURRENTLY` reaching a migration at all.
+migration that genuinely needs to wait is not silently limited by a decision made in another file. Three
+guards in `meta.spec.ts` hold it up: `CONCURRENTLY` reaching a migration at all, a `lock_timeout`
+that is never put back, and a new migration creating an index without `IF NOT EXISTS` — the last
+because `db:generate` does not emit it and the runbook's whole no-op step depends on it. That third
+guard is also the one that proved the class of bug a negative assertion invites: it passed for its
+first hour while matching nothing at all, because a stray control character had replaced a word
+boundary. It now checks its own pattern against four literals before trusting its silence.
 
 **Hand-editing a generated migration is legitimate here, and worth writing down because it looks
 wrong.** drizzle records a sha256 of each migration file and never reads it back — the "has this

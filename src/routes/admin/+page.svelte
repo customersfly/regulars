@@ -28,13 +28,16 @@
   let target = $state<Restaurant | null>(null);
 
   let anyStale = $derived(data.jobs.some((job) => job.status === 'stale'));
-  let agedOutTotal = $derived(data.agedOut.reminders + data.agedOut.reviewRequests);
+  // `null` is a count that could not be taken, and is not the same as zero —
+  // so it stays out of the total and the sentence says nothing rather than
+  // reporting a loss of none.
+  let agedOutTotal = $derived((data.agedOut.reminders ?? 0) + (data.agedOut.reviewRequests ?? 0));
   let agedOutSentence = $derived(
     [
-      data.agedOut.reminders > 0
+      data.agedOut.reminders
         ? `${data.agedOut.reminders} reminder${data.agedOut.reminders === 1 ? '' : 's'}`
         : null,
-      data.agedOut.reviewRequests > 0
+      data.agedOut.reviewRequests
         ? `${data.agedOut.reviewRequests} review request${data.agedOut.reviewRequests === 1 ? '' : 's'}`
         : null
     ]
