@@ -17,15 +17,20 @@ export const COMPANY_ADDRESS = 'CustomersFly — 38 Poplar Street, Belmont, MA 0
  * a component cannot import from a module that pulls in the database. One
  * number, two readers; `BATCH` is defined from this.
  *
- * Three numbers now, one per channel mix, because the pace *is* the batch
- * size: a texting recipient costs more subrequests, so a texting run drains
- * fewer per tick, and a status line quoting the email-only figure at an
- * email-and-text run would promise half the real wait. The subrequest
- * arithmetic that fixes each value is on `BATCH` in broadcast-drain.ts.
+ * Three numbers, one per channel mix, because the pace *is* the batch size: a
+ * recipient on both channels takes two provider calls where one on a single
+ * channel takes one, so that run drains fewer per tick, and a status line
+ * quoting the email-only figure at an email-and-text run would promise half the
+ * real wait. The wall-clock arithmetic that fixes each value is on `BATCH` in
+ * broadcast-drain.ts — it used to be subrequest arithmetic, against a
+ * Cloudflare limit retired in February 2026.
+ *
+ * Text-only matches email-only for the same reason: one call, one recipient.
+ * It was lower while the ceiling was subrequests, which a text spends more of.
  */
 export const BROADCAST_PER_MINUTE = 100;
 export const BROADCAST_PER_MINUTE_BOTH = 45;
-export const BROADCAST_PER_MINUTE_TEXT_ONLY = 70;
+export const BROADCAST_PER_MINUTE_TEXT_ONLY = 100;
 
 /** The per-minute figure for a given `campaign.channels` value. */
 export function broadcastPerMinute(channels: string): number {
