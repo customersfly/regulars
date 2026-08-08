@@ -2301,6 +2301,22 @@ over, enough to cross the reserve the paragraph above promises and to finish a r
 clean while past the ceiling. Stopping between a guest's two legs costs nothing — the text goes
 unclaimed and the next tick still owes it — which is the same state a throttle leaves behind.
 
+**The drain needed indexes of its own.** Re-querying after every page turns one query per kind per
+hour into up to ~98 an invocation, and both of them are *global* — every restaurant at once,
+windowed on a date and ordered by it. `offer_restaurant_issued_idx` cannot serve that: it leads with
+`restaurant_id`, so a scan naming no restaurant gets no range out of it, and `redeemed_at` had no
+index at all. Unindexed, each pass was a scan of the whole offer history plus a sort — read the
+plans and the dates appear as a `Filter` under a `Sort`, not as an `Index Cond`. That was survivable
+at two queries an hour and is not at ninety-eight, because the scans come out of the same 35 seconds
+the sends need: a slow query here is not latency, it is guests who do not get mailed.
+
+So `offer_unredeemed_issued_idx` on `(issued_at) where redeemed_at is null` and `offer_redeemed_idx`
+on `(redeemed_at) where redeemed_at is not null`, ordered to match the `order by` so a page costs a
+range seek and no sort. Partial on the state each query already requires, which is what keeps them
+cheap — and the review one small, since redeemed offers are the minority. `schema.spec.ts` plans
+both with `enable_seqscan = off` and fails on a `Sort`, so the next change to either query has to
+notice.
+
 **What it costs.** A reminder can now arrive as late as day 7 rather than never, which is the trade
 — late is worth more than absent for an offer that has not expired. `RunSummary.due` counts rows
 *selected*, so a row a pass could not progress is counted again by the next one; `claimed` is the

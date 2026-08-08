@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import {
@@ -584,5 +585,50 @@ describe('cascades and restrictions', () => {
 
     const db = await testDb();
     await expect(db.delete(campaignRun)).rejects.toThrow();
+  });
+});
+
+/**
+ * The hourly sequence's two due queries are *global* — every restaurant at
+ * once, windowed on a date and ordered by it — and it re-runs them after every
+ * page it drains, up to ~98 times an invocation. An unindexed one is not merely
+ * slow there: the scan comes out of the same deadline the sends need, so it is
+ * sends that do not happen (decisions.md §25).
+ *
+ * Asked with sequential scans disabled, so the question is "can the planner
+ * serve this from an index at all?" rather than "which does it prefer on an
+ * empty table". A `Sort` in the plan is the other half of the answer: the index
+ * has to satisfy the `order by` too, or every page sorts the whole window.
+ */
+describe('the indexes the hourly sequence drains through', () => {
+  beforeEach(resetDb);
+
+  async function planFor(where: ReturnType<typeof sql>, orderBy: string) {
+    const db = await testDb();
+    await db.execute(sql`set enable_seqscan = off`);
+    const rows = await db.execute<{ 'QUERY PLAN': string }>(
+      sql`explain select id from "offer" where `
+        .append(where)
+        .append(sql.raw(` order by ${orderBy} asc limit 15`))
+    );
+    return rows.rows.map((r) => r['QUERY PLAN']).join(' ');
+  }
+
+  it('reads the reminder window from an index, in order', async () => {
+    const plan = await planFor(
+      sql`redeemed_at is null and issued_at > now() - interval '7 days' and issued_at <= now() - interval '4 days'`,
+      'issued_at'
+    );
+    expect(plan).toContain('offer_unredeemed_issued_idx');
+    expect(plan).not.toContain('Sort');
+  });
+
+  it('reads the review window from an index, in order', async () => {
+    const plan = await planFor(
+      sql`redeemed_at is not null and redeemed_at > now() - interval '2 days' and redeemed_at <= now() - interval '1 day'`,
+      'redeemed_at'
+    );
+    expect(plan).toContain('offer_redeemed_idx');
+    expect(plan).not.toContain('Sort');
   });
 });

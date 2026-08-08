@@ -83,6 +83,13 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // can spend a unit a pass for most of a run. That worst case is ~98 queries
   // rather than the ~7 a full page each time would cost.
   //
+  // Which is also why those two queries have indexes of their own
+  // (`offer_unredeemed_issued_idx`, `offer_redeemed_idx`). They are global —
+  // no restaurant named — so nothing keyed on `restaurant_id` serves them, and
+  // unindexed they were a scan and a sort of the whole offer history *per
+  // pass*, taken out of the same 35 seconds the sends need. A subrequest is
+  // only the floor of what a query costs.
+  //
   // Tighter than it was — ~840 of ~1000, and 20-25s of wall-clock slack rather
   // than 30 — which is the price of a sequence that can actually drain a
   // broadcast's cohort. Raising any of the three ceilings, or adding a fifth
