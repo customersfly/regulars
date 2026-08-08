@@ -2,9 +2,14 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
-import { makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import {
+  makeCustomer,
+  makeMessage,
+  makeOffer,
+  makeWelcomedGuest
+} from '../../tests/support/seed';
 import { customer, message } from './db/schema';
-import { runSequence } from './sequence';
+import { SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -256,6 +261,228 @@ describe('the reminder stage by text', () => {
     // hourly pass picks them up.
     expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
   });
+
+  it('does not start a leg the run cannot afford', async () => {
+    // A guest on both channels costs three units — one for the mail, two for
+    // the text — and the budget is charged after each leg, because only then is
+    // its cost known. Affordability therefore has to be decided on what a leg
+    // could *at worst* cost: checked per recipient instead, two units bought
+    // all three, which is how a run crosses the reminder reserve or reports
+    // itself clean while over the ceiling.
+    //
+    // Stopping between the legs costs the guest nothing: the text is simply not
+    // claimed, and the next tick still owes it to them.
+    const { off } = await reminderDue();
+
+    const { reminders } = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+
+    expect(reminders).toMatchObject({ sent: 1, sentSms: 0, stopped: true });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
+
+    // And the text goes out on the next tick, which has room for it.
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders).toMatchObject({ sent: 0, sentSms: 1 });
+  });
+
+  it('stops texting on a throttle, without re-selecting the released claim', async () => {
+    // The one path that *releases* a claim rather than settling it, so the row
+    // stays owed — and a stage that kept asking would be handed the same rows
+    // until the deadline, each pass a call Twilio has already refused. Once the
+    // run knows it cannot text, those rows stop being selected at all, so the
+    // stage finishes on an empty page: `stopped` stays false and `throttled` is
+    // what says the guests are still owed.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest, welcome } = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'sms'
+      });
+      const offers = [];
+      for (let i = 0; i < SEQUENCE_PAGE + 1; i++) {
+        const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+        offers.push(
+          await makeOffer(
+            { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+            {
+              issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+              expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+            }
+          )
+        );
+      }
+
+      const { sendSms } = await smsSpy();
+      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+      const first = await runSequence(ORIGIN, NOW);
+
+      expect(first.reminders).toMatchObject({ sentSms: 0, failedSms: 0, throttled: true });
+      expect(sendSms).toHaveBeenCalledTimes(1);
+      // The claim went back, so nobody is blocked from being texted later.
+      expect(await rowsFor(offers[0].id)).toEqual([]);
+
+      sendSms.mockResolvedValue({ ok: true, sid: 'SM_ok', status: 'queued' });
+      const second = await runSequence(ORIGIN, NOW);
+      expect(second.reminders).toMatchObject({ sentSms: SEQUENCE_PAGE + 1, stopped: false });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not let a page of capped-out texts hold the page against email', async () => {
+    // The spend-cap twin of the test below, and the harsher one: the cap is
+    // refused *before* the claim, so the page claims nothing at all. Excluding
+    // the capped restaurant from the query is not enough on its own — the pass
+    // has to recognise that it learned something, or the no-progress stop ends
+    // the stage one query before the narrower page it just earned. Nothing was
+    // sent at all when it did.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      // Text-only, so there is no email leg on these rows to make progress with.
+      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'sms'
+      });
+      for (let i = 0; i < SEQUENCE_PAGE; i++) {
+        const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
+        await makeOffer(
+          { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
+          {
+            issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          }
+        );
+      }
+
+      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      await makeOffer(
+        { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      const db = await testDb();
+      await db.execute(
+        sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
+      );
+
+      const { reminders } = await runSequence(ORIGIN, NOW);
+
+      expect(reminders.sent).toBe(1);
+      expect(await sentTo()).toEqual([mailer.cust.email]);
+      const { sendSms } = await smsSpy();
+      expect(sendSms).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not let a full page of owed texts hold the page against email', async () => {
+    // The sharper version of the test below, and the one that matters: a single
+    // blocked row leaves fourteen slots for email to make progress in, which is
+    // enough to hide this. A *full page* of older offers left owed by the
+    // throttle wins the age-ordered page every pass, claims nothing, and the
+    // stage gives up — with the younger email-only offer behind them never
+    // selected at all. The debt has to leave the query, not just the send.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'both'
+      });
+      for (let i = 0; i < SEQUENCE_PAGE; i++) {
+        const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
+        await makeOffer(
+          { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
+          {
+            // Older than the email-only offer below, so they fill the page.
+            issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          }
+        );
+      }
+
+      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      await makeOffer(
+        { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      const { sendSms } = await smsSpy();
+      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+      const { reminders } = await runSequence(ORIGIN, NOW);
+
+      expect(reminders.sent).toBe(SEQUENCE_PAGE + 1);
+      expect(await sentTo()).toContain(mailer.cust.email);
+      expect(reminders.throttled).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not let one restaurant’s throttle truncate another’s emails', async () => {
+    // The throttle flag is per *run*, so a stop keyed on it ended the drain for
+    // everybody: one restaurant's 429 capped the whole run at a single page,
+    // putting the 360-a-day ceiling back for restaurants that do not even text.
+    // The drain stops on a page it cannot progress, and an email page progresses
+    // fine while Twilio is refusing texts.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      // Oldest offer in the window, so its text is the first thing tried.
+      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'both'
+      });
+      await makeOffer(
+        { restaurantId: texter.rest.id, customerId: texter.cust.id, campaignId: texter.welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      // A different restaurant, on email alone, with more than one page of them.
+      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      for (let i = 0; i < SEQUENCE_PAGE + 10; i++) {
+        const cust = await makeCustomer(mailer.rest.id);
+        await makeOffer(
+          { restaurantId: mailer.rest.id, customerId: cust.id, campaignId: mailer.welcome.id },
+          {
+            issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          }
+        );
+      }
+
+      const { sendSms } = await smsSpy();
+      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+      const { reminders } = await runSequence(ORIGIN, NOW);
+
+      // Every email, both restaurants, despite the 429 on the first row.
+      expect(reminders.sent).toBe(SEQUENCE_PAGE + 11);
+      expect(await sentTo()).toHaveLength(SEQUENCE_PAGE + 11);
+      expect(sendSms).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('the review-request stage by text', () => {
@@ -287,5 +514,63 @@ describe('the review-request stage by text', () => {
     expect(reviewRequests).toMatchObject({ sent: 1, sentSms: 0 });
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
+  });
+});
+
+describe('counting age-out when the run could not text', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('still counts a text nobody could send, after a throttle', async () => {
+    // The one place the counter deliberately parts company with the sender.
+    // `stillOwed` drops the SMS arm once a run has been throttled — right for
+    // choosing what to send next, and exactly wrong for counting what was lost,
+    // because a guest whose text died to a 429 and who then aged out *is* the
+    // loss. Reusing the run's pass state here would quietly subtract precisely
+    // the cases worth reporting, and every other test in this file would still
+    // pass.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest, welcome } = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'sms'
+      });
+
+      // One still due, whose text Twilio refuses — that is what throttles the run.
+      const due = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+      await makeOffer(
+        { restaurantId: rest.id, customerId: due.id, campaignId: welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      // And one that has just fallen out of the window still owed its text.
+      const lost = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+      await makeOffer(
+        { restaurantId: rest.id, customerId: lost.id, campaignId: welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      const { sendSms } = await smsSpy();
+      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+      const { reminders } = await runSequence(ORIGIN, NOW);
+
+      expect(reminders.throttled).toBe(true);
+      expect(reminders.agedOut).toBe(1);
+      // And the same answer asked directly, with no run in the picture at all.
+      expect(await countAgedOut('reminder', NOW)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

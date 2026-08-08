@@ -375,6 +375,31 @@ export const offer = pgTable(
     // and the dashboard aggregate that used it are unaffected.
     index('offer_restaurant_issued_idx').on(table.restaurantId, table.issuedAt),
     /**
+     * The two the hourly sequence selects on, and they are *global* — every
+     * restaurant at once, ordered by age, windowed on a date. The index above
+     * cannot serve either: it leads with `restaurant_id`, so a scan that names
+     * no restaurant gets no range out of it and Postgres reads the whole
+     * history and sorts it.
+     *
+     * That was survivable while the job ran one query per kind per hour. The
+     * drain re-queries after every page — up to ~98 times an invocation
+     * (decisions.md §25) — and the scans come out of the same 35 seconds the
+     * sends need, so an unindexed one is not merely slow, it is sends that do
+     * not happen. Ordered to match the `order by`, so the page costs a range
+     * seek and no sort.
+     *
+     * Partial on the state each query already requires, which is also what
+     * keeps them cheap: reminders only ever look at unredeemed offers, and
+     * review requests only at redeemed ones — a minority of the table, and one
+     * that stops growing per offer once it is redeemed.
+     */
+    index('offer_unredeemed_issued_idx')
+      .on(table.issuedAt)
+      .where(sql`redeemed_at is null`),
+    index('offer_redeemed_idx')
+      .on(table.redeemedAt)
+      .where(sql`redeemed_at is not null`),
+    /**
      * One unredeemed offer per customer **per send**, enforced in the database.
      * Redeemed offers drop out, freeing the slot.
      *

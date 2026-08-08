@@ -77,6 +77,12 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
   }
 
   const redacted = redactPhone(to);
+  // Timed because the broadcast drain's text-only batch size is derived from
+  // this number and has never been measured. Resend's ~265ms was; Twilio's was
+  // assumed to match, which is the assumption `BATCH_SMS_ONLY` now rests on. A
+  // duration on every call — see the `finally` — is what lets the next person
+  // settle that from production instead of arguing from shape.
+  const startedAt = Date.now();
   try {
     // The SID in the path is the *account's*, even when authenticating with an
     // API key — the key's own SID is the Basic auth username.
@@ -125,5 +131,14 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
     const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     console.error(`sms: send to ${redacted} threw: ${detail}`);
     return { ok: false, error: e instanceof Error ? e.message : 'Unknown error' };
+  } finally {
+    // Every exit, not just the successful one. The whole point of timing this
+    // is to find out whether Twilio is fast enough for a batch of 100 to fit
+    // inside the drain's deadline, and the calls that would say otherwise are
+    // exactly the slow ones — a request that hits `AbortSignal.timeout` is the
+    // single most informative sample there is. Logging only successes would
+    // censor the tail and leave a record that could confirm the batch size but
+    // never contradict it.
+    console.log(`sms: call to ${redacted} took ${Date.now() - startedAt}ms`);
   }
 }

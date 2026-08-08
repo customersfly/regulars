@@ -34,33 +34,43 @@ import { broadcastSms } from './sms/templates/broadcast';
 /**
  * Recipients per run, per tick.
  *
- * Bounded by Cloudflare's ~1000 subrequests per invocation, not by time: at 4
- * calls per recipient plus one stop-check per `STOP_CHECK_EVERY`,
- * `17 + MAX_RUNS_PER_TICK x (5 + BATCH x 4 + BATCH / STOP_CHECK_EVERY)` has to
- * stay under it with room to spare — 837 as it stands. Raising this without
- * cutting the per-recipient call count is how a drain starts dying halfway
- * through a batch.
+ * **Bounded by the clock, not by subrequests** — which is a correction, not a
+ * restatement. This was derived from Cloudflare's ~1000 subrequests per
+ * invocation, a limit Cloudflare retired in February 2026 (the paid-plan
+ * default is 10,000, and a full tick spends under 900). The number survives the
+ * correction; the reason for it does not.
  *
- * The leading 17 is the endpoint's own overhead: four for the drain itself
- * (stale sweep, promote, the cancelled-run retire select, and the run select),
- * up to `MAX_RETIRES_PER_TICK` x 3 retire statements (a crashed-cancel repair
- * plus the two retire writes), plus the job-health heartbeat and the
- * cross-check of the hourly sequence (one write each), plus the two alert
- * mails those can independently send in the same tick — a recovery mail off
- * the heartbeat, a down mail off the cross-check — which is why it's two, not
- * one.
+ * The real arithmetic is time. A full batch of ~110 was measured at ~29s
+ * against a real provider — ~264ms a recipient, which is the Resend round trip
+ * and not `GAP_MS`, so the provider paces this and the gap is only insurance.
+ * At that rate:
+ *
+ *     BATCH 100        100 x 0.264      = 26.4 s   of DRAIN_DEADLINE_MS 45 s
+ *     both runs        2 x 26.4         = 52.8 s   over it, deliberately
+ *
+ * So one run gets its whole batch with a third of the deadline in hand — the
+ * margin `DRAIN_DEADLINE_MS` claims, reached from the other side — and a second
+ * concurrent run gets ~70 before the deadline stops it and it resumes next
+ * tick. A loaded tick therefore delivers ~170, not 200.
+ *
+ * That the retired ceiling unlocks nothing here is the point worth keeping:
+ * raising this spends the same 45 seconds, so a bigger batch simply takes them
+ * from the second restaurant's run, which is exactly the "my send hasn't
+ * started" failure `MAX_RUNS_PER_TICK` exists to prevent. The lever, if
+ * throughput is ever wanted, is `DRAIN_DEADLINE_MS` against the 60-second cron
+ * interval — and 45 of 60 is already thin.
  */
 export const BATCH = BROADCAST_PER_MINUTE;
 
 /**
  * The same ceiling for a run that texts as well as mails.
  *
- * A recipient on 'both' costs roughly twice what one on email alone does: the
- * offer insert is shared, but each channel spends its own claim, send and
- * settle, and the text adds two rate-limit upserts on top (per restaurant and
- * global). That is ~9 subrequests against ~4, so the batch has to come down or
- * the drain starts dying halfway through — the exact failure `BATCH`'s own
- * arithmetic exists to prevent.
+ * By time rather than by subrequests, now: a recipient on 'both' spends two
+ * pacing slots and two provider calls where an email-only one spends one, so
+ * ~528ms against ~264ms. `45 x 0.528 ≈ 23.8s` — the same wall clock a full
+ * email batch costs, which is the whole purpose of a per-mix batch. A value
+ * derived purely from time would be ~50; 45 is that with a margin, and it lands
+ * where the old subrequest arithmetic did.
  *
  * Deliberately more than half of `BATCH` rather than exactly half: the 21610 and
  * unusable-number paths settle without sending, and an audience where only part
@@ -69,12 +79,23 @@ export const BATCH = BROADCAST_PER_MINUTE;
 export const BATCH_BOTH_CHANNELS = BROADCAST_PER_MINUTE_BOTH;
 
 /**
- * And for a run that only texts. A text-only recipient costs ~6 subrequests —
- * the offer insert, two budget upserts, claim, send, settle — against email's
- * ~4, so the full `BATCH` at 100 would put two concurrent text-only runs at
- * `17 + 2 x (5 + 100 x 6 + 100/20)` ≈ 1,237, over the ~1000 ceiling the email
- * arithmetic was tuned against. At 70 the same formula gives ≈ 874, in line
- * with the email-only figure of 837.
+ * And for a run that only texts — equal to `BATCH`, which is a change.
+ *
+ * It was 70, and the 30 it was missing was pure subrequest residue: a text-only
+ * recipient costs ~6 subrequests against email's ~4, which mattered under the
+ * ~1000 ceiling and does not under 10,000. **By time the two are the same
+ * shape** — one pacing slot, one provider call, one recipient — so a text-only
+ * batch has no reason to be smaller than an email one.
+ *
+ * The honest caveat, because it is the reason this was held at 70 for a while:
+ * the email figure of ~264ms a recipient is *measured*, and **no Twilio
+ * per-request latency has ever been measured here**. If Twilio's round trip is
+ * nearer 500ms, 100 recipients is ~50s and every text-only tick truncates at
+ * the deadline and resumes on the next one. That is designed behaviour rather
+ * than breakage — the batch shortens, nothing is lost, and a send takes a tick
+ * or two longer — but it would mean this number is quoting an optimism it has
+ * not earned. `sendSms` logs its own duration precisely so the next person to
+ * touch this can settle it from production instead of arguing from shape.
  */
 export const BATCH_SMS_ONLY = BROADCAST_PER_MINUTE_TEXT_ONLY;
 
@@ -102,11 +123,16 @@ export const GAP_MS = 125;
 /**
  * Runs drained per tick, oldest first.
  *
- * Two rather than one deliberately. One run per tick would let `BATCH` roughly
- * double, since it is subrequest-bound, and a single campaign would finish
- * about twice as fast — but a second restaurant's broadcast would then wait for
- * the first to finish entirely. "My send hasn't started" is a worse experience
- * than "it took eighteen minutes".
+ * Two rather than one deliberately, and the reason has changed with the ceiling
+ * it used to cite. One run per tick would *not* let `BATCH` double: the batch is
+ * bounded by `DRAIN_DEADLINE_MS`, which one run already spends 26 of 45 seconds
+ * of, so a single campaign would finish somewhat faster and not twice as fast.
+ *
+ * What two buys is that a second restaurant's broadcast starts *now* rather
+ * than after the first finishes entirely. It costs that second run part of its
+ * batch — the two share one deadline, so it gets roughly 70 of 100 before being
+ * stopped and resuming — and that is the right trade: "my send hasn't started"
+ * is a worse experience than "it took eighteen minutes".
  */
 export const MAX_RUNS_PER_TICK = 2;
 

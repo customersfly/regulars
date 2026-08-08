@@ -104,6 +104,42 @@ describe('sendSms', () => {
     expect((await sendSms('+12125550100', message)).ok).toBe(false);
   });
 
+  it('times every call that was made, including the ones that failed', async () => {
+    // The duration exists to settle whether Twilio is fast enough for the
+    // drain's text-only batch of 100 to fit inside its deadline, and the calls
+    // that would say otherwise are the slow ones. Logging only successes would
+    // censor exactly the tail worth measuring — a record that could confirm the
+    // batch size and never contradict it.
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const timings = () => log.mock.calls.map(String).filter((l) => l.includes('took'));
+
+    server.use(http.post(TWILIO_SEND_URL, () => HttpResponse.json({ sid: 'SM1', status: 'queued' })));
+    await (await freshTwilio()).sendSms('+12125550100', message);
+    expect(timings()).toHaveLength(1);
+
+    // A Twilio-side rejection.
+    server.use(http.post(TWILIO_SEND_URL, () => HttpResponse.json({ code: 21610 }, { status: 400 })));
+    await (await freshTwilio()).sendSms('+12125550100', message);
+    expect(timings()).toHaveLength(2);
+
+    // And the network giving out, which is the shape a timeout takes.
+    server.use(http.post(TWILIO_SEND_URL, () => HttpResponse.error()));
+    await (await freshTwilio()).sendSms('+12125550100', message);
+    expect(timings()).toHaveLength(3);
+
+    log.mockRestore();
+  });
+
+  it('does not time a call it never made', async () => {
+    // The unconfigured guards return before the request, so there is no
+    // duration to report and reporting one would poison the sample with zeros.
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    configure({ TWILIO_ACCOUNT_SID: '' });
+    await (await freshTwilio()).sendSms('+12125550100', message);
+    expect(log.mock.calls.map(String).filter((l) => l.includes('took'))).toEqual([]);
+    log.mockRestore();
+  });
+
   it('authenticates with the API key, not the account sid', async () => {
     // The account sid goes in the URL; the key pair goes in the header. Mixing
     // them up produces a 401 that looks like a credentials problem.

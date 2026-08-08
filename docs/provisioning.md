@@ -185,6 +185,57 @@ at provisioning, so net-new reviews only start appearing the following day.
 isn't running and no reminder or review request will go out for anyone — see
 [decisions.md, "A job proves it is alive by writing a row"](decisions.md).
 
+## Deploying a migration that builds an index
+
+Only needed once `offer` (or any table a migration indexes) is big enough that building the index
+would be felt. Below that, do nothing — the migration handles itself.
+
+The constraint: `drizzle-kit migrate` runs every pending migration in a single transaction, and
+Postgres refuses `CREATE INDEX CONCURRENTLY` inside one. So the concurrent build happens by hand,
+*before* the deploy, and the migration's `IF NOT EXISTS` then finds the index already there and does
+nothing.
+
+1. **Check the migration says `IF NOT EXISTS`.** It is what makes step 5 a no-op, and `db:generate`
+   does not emit it — someone has to add it by hand. A guard in `src/tests/meta.spec.ts` fails the
+   suite if a new migration creates an index without it, so this should already be true; if it is
+   not, the migration has not merged yet and can still be edited. Once it *has* been applied
+   anywhere, editing it is a lie the migrator cannot notice (decisions.md §26) — at that point stop
+   and take the plain lock, or ship a follow-up migration.
+
+2. Against the production branch, build each index the migration declares — copy the definition
+   from the migration file verbatim, adding only `CONCURRENTLY`:
+
+   ```sql
+   CREATE INDEX CONCURRENTLY IF NOT EXISTS "offer_unredeemed_issued_idx"
+     ON "offer" USING btree ("issued_at") WHERE redeemed_at is null;
+   ```
+
+3. **Check it is valid.** `CREATE INDEX CONCURRENTLY` can fail part-way and leave an unusable index
+   behind, which `IF NOT EXISTS` will then happily skip — the migration passes and the queries stay
+   slow, silently.
+
+   ```sql
+   select indexrelid::regclass, indisvalid from pg_index where not indisvalid;
+   ```
+
+   Anything listed must be dropped and rebuilt before deploying.
+
+4. **Check it is the right index.** `IF NOT EXISTS` matches on name alone, so an index with the same
+   name and a different definition also satisfies the migration.
+
+   ```sql
+   select indexdef from pg_indexes where indexname in ('offer_unredeemed_issued_idx', 'offer_redeemed_idx');
+   ```
+
+   Diff that against the migration text. The suite's plan tests (`schema.spec.ts`) cannot catch this
+   — they run against PGlite and never see production's indexes.
+
+5. Merge. The migration is now a no-op, and the deploy proceeds without taking a lock.
+
+If you skip all this and the table turns out to be large, the failure is safe rather than silent:
+the migration sets `lock_timeout`, so it gives up instead of queueing writes behind itself, the
+transaction rolls back and the deploy fails with nothing applied.
+
 ## Things that surprised us on the first run
 
 - The guest signup form gives no visible error when phone is missing — native validation blocks

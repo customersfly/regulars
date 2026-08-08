@@ -4,7 +4,9 @@ import { db } from './db';
 import { jobRun } from './db/schema';
 import { platformNotifyRecipients } from './email/recipients';
 import { isEmailConfigured, sendEmail } from './email/resend';
+import { agedOutEmail } from './email/templates/aged-out';
 import { jobHealthEmail } from './email/templates/job-health';
+import { consumeRateLimit } from './rate-limit';
 import { formatAge } from './time';
 
 /**
@@ -60,12 +62,13 @@ interface JobConfig {
  * Both numbers for both jobs, in one readable place.
  *
  * The sequence tolerates two missed ticks plus slack. Cloudflare promises cron
- * triggers eventually rather than punctually, and both of the sequence's own
- * windows are a day wide, so a two-hour gap costs a guest nothing while a
- * tighter threshold would cry wolf on every deploy.
+ * triggers eventually rather than punctually, and the sequence's own windows
+ * are a day wide for review requests and three for reminders, so a two-hour gap
+ * costs a guest nothing while a tighter threshold would cry wolf on every
+ * deploy.
  *
  * The drain records a success on every tick, empty or not, so per-minute
- * freshness is real. Fifteen minutes sits far above its ~14-second batch and
+ * freshness is real. Fifteen minutes sits far above its ~29-second batch and
  * any deploy window, while capping how long a broadcast can stall unnoticed.
  *
  * The cooldowns yield four and eight mails across a day-long outage: enough to
@@ -249,4 +252,53 @@ export async function jobHealth(): Promise<JobHealthRow[]> {
       ageLabel: formatAge(age)
     };
   });
+}
+
+/**
+ * How long between two "guests are ageing out" mails.
+ *
+ * Six hours, matching the sequence's own outage cooldown. The condition this
+ * reports is not a spike but a backlog — a cohort too large for the window
+ * drains over days — so the hourly job would otherwise mail hourly for as long
+ * as it took, and the fourth identical mail is where somebody writes a filter
+ * rule that also eats the first one next time.
+ */
+const AGED_OUT_COOLDOWN_SECONDS = 6 * 60 * 60;
+
+/**
+ * Mails when guests reached the end of the sending window unsent.
+ *
+ * Lives here rather than in `sequence.ts` because this is the module that owns
+ * platform alerting: the production-origin gate, the recipient list, and the
+ * discipline that an alert never throws into the job that raised it.
+ *
+ * The cooldown is `consumeRateLimit` rather than a column of its own. A
+ * fixed-window counter over a key is exactly what "at most one of these every
+ * six hours" is, the table already exists for the SMS spend caps, and the
+ * alternative — persisting a timestamp somewhere — would be a second source of
+ * truth about a number that is already derivable from `offer`.
+ *
+ * Ordering matters and is the same as `checkJobHealth`'s: the origin gate comes
+ * *before* the cooldown is spent, so a preview can never burn the window and
+ * leave production silent for six hours.
+ */
+export async function alertAgedOut(
+  counts: { reminders: number; reviewRequests: number; bandHours: number },
+  origin: string
+): Promise<void> {
+  try {
+    if (counts.reminders + counts.reviewRequests <= 0) return;
+
+    const recipients = alertRecipients(origin);
+    if (!recipients) return;
+
+    if (!(await consumeRateLimit('sequence:aged-out-alert', 1, AGED_OUT_COOLDOWN_SECONDS))) return;
+
+    const sent = await sendEmail(recipients, agedOutEmail(counts));
+    if (!sent.ok) console.error(`job-health: age-out mail failed: ${sent.error}`);
+  } catch (e) {
+    // Never throws: it runs after a sequence that has already delivered mail,
+    // and an alert about a capacity problem must not turn that run into a 500.
+    console.error(`job-health: could not raise the age-out alert: ${e instanceof Error ? e.message : e}`);
+  }
 }
