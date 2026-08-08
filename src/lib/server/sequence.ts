@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  count,
   eq,
   gt,
   inArray,
@@ -165,6 +166,15 @@ export interface RunSummary {
    * say a drained window and mean a silenced channel.
    */
   throttled: boolean;
+  /**
+   * Offers that left this stage's window still owed it — see `countAgedOut`,
+   * whose doc explains why this is a rate rather than a total, and why it is
+   * counted with the sender's own rule.
+   *
+   * `null` means the count itself failed, which is not the same as zero and
+   * must not be read as one.
+   */
+  agedOut: number | null;
 }
 
 const empty = (): RunSummary => ({
@@ -177,7 +187,8 @@ const empty = (): RunSummary => ({
   skipped: 0,
   errors: 0,
   stopped: false,
-  throttled: false
+  throttled: false,
+  agedOut: 0
 });
 
 /** No row for this stage on this channel yet, in any state. */
@@ -333,6 +344,80 @@ async function dueReviewRequests(now: Date, sms: SmsPassState) {
     )
     .orderBy(asc(offer.redeemedAt))
     .limit(SEQUENCE_PAGE);
+}
+
+/**
+ * How far below a window's lower bound `countAgedOut` looks.
+ *
+ * Three hours rather than the one hour between ticks, and the difference is the
+ * difference between a rate and a ledger. Cloudflare promises cron triggers
+ * eventually rather than punctually, so a band exactly one tick wide would miss
+ * an offer entirely whenever a tick ran late and count one twice whenever a
+ * tick ran early — and the number that matters here is "is this happening",
+ * which a lossy count answers badly and an overlapping one answers fine.
+ */
+export const AGE_OUT_BAND_MS = 3 * 3_600_000;
+
+/**
+ * Offers that left this stage's window still owed it.
+ *
+ * The failure this exists to name is the one the whole drain was built for, and
+ * it is invisible by construction: an offer past the lower bound has no
+ * `message` row at all — not a failed one — so it appears in no summary, no
+ * log and no retry worklist, which lists failures (§12). `stopped` cannot say
+ * it either, because a stage that drained everything it could still *see*
+ * finished honestly.
+ *
+ * Counted with the sender's own rule rather than a second one written to
+ * resemble it: same joins, same `stillOwed`, same demo and pause and expiry
+ * checks, and only the date range moved to the band below the bound. That is
+ * the `owedOn` / `countRemainingRecipients` discipline from the broadcast side
+ * — a count that answers a different question from the send it describes is
+ * worse than no count.
+ *
+ * **Read it as a rate, not a total.** The band overlaps consecutive runs, so
+ * one offer can be counted by up to three of them. It says "offers are ageing
+ * out", never how many.
+ */
+export async function countAgedOut(
+  kind: 'reminder' | 'review-request',
+  now = new Date(),
+  bandMs = AGE_OUT_BAND_MS
+): Promise<number> {
+  const { reminderFrom, reviewFrom } = windows(now);
+  const reminders = kind === 'reminder';
+  const bound = reminders ? reminderFrom : reviewFrom;
+  const anchor = reminders ? offer.issuedAt : offer.redeemedAt;
+
+  // Deliberately a *pristine* pass state, not the run's — the one place this
+  // parts company with the sender. `stillOwed` drops the SMS arm once a run has
+  // been throttled, which is right for selecting work and exactly wrong for
+  // counting loss: a guest whose text died to a 429 and who then aged out is
+  // the loss. Sharing the run's state here would quietly subtract precisely the
+  // cases worth reporting. `isSmsConfigured()` still applies, and should: a
+  // deployment that cannot text owes nobody a text.
+  const sms: SmsPassState = { exhausted: new Set(), throttled: false };
+
+  const [row] = await db
+    .select({ n: count() })
+    .from(offer)
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+    .where(
+      and(
+        reminders ? isNull(offer.redeemedAt) : isNotNull(offer.redeemedAt),
+        reminders ? gt(offer.expiresAt, now) : undefined,
+        reminders ? undefined : isNotNull(restaurant.googleReviewUrl),
+        gt(anchor, new Date(bound.getTime() - bandMs)),
+        lte(anchor, bound),
+        eq(restaurant.isDemo, false),
+        isNull(restaurant.pausedAt),
+        stillOwed(kind, sms)
+      )
+    );
+
+  return row?.n ?? 0;
 }
 
 type Row = Awaited<ReturnType<typeof dueReminders>>[number];
@@ -899,6 +984,34 @@ export async function runSequence(
     reviewLimit
   );
   await drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow, reminderLimit);
+
+  // Last, and after both stages, so it sees the window as the run left it.
+  // Two indexed counts, once per run rather than per pass.
+  //
+  // Non-throwing for the same reason the review refresh is: a count that cannot
+  // be taken must not fail a run that has already delivered mail. `null` says
+  // that happened, rather than reporting a zero nobody measured.
+  for (const [kind, summary] of [
+    ['reminder', reminders],
+    ['review-request', reviewRequests]
+  ] as const) {
+    try {
+      summary.agedOut = await countAgedOut(kind, now);
+    } catch (e) {
+      summary.agedOut = null;
+      console.error(`sequence: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`);
+    }
+    // `warn`, not `error`: nothing is broken and nothing failed. The system is
+    // working exactly as designed and the design is now too small for the load,
+    // which is a different thing to be told and needs to stay filterable from
+    // the failures.
+    if (summary.agedOut) {
+      const hours = Math.round(AGE_OUT_BAND_MS / 3_600_000);
+      console.warn(
+        `sequence: ${summary.agedOut} ${kind}(s) left the window unsent in the last ${hours}h`
+      );
+    }
+  }
 
   return { reminders, reviewRequests };
 }

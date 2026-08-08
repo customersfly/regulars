@@ -2348,6 +2348,39 @@ of its 35 seconds — so raising it alone would buy nothing. That the number was
 nobody had written down is luck, not vindication; the batch sizes in the drain's own section (above)
 were derived the same way and have not been re-checked against the current limits.
 
+**The loss is now counted, which is the part §25 originally left open.** The failure that made this
+section necessary was not that offers aged out — it is that nobody could tell. `countAgedOut` closes
+that, and the two decisions inside it are the whole of it.
+
+It borrows the *sender's* rule rather than a second one written to resemble it: the same joins, the
+same `stillOwed`, the same demo, pause and expiry checks, with only the date range moved to a band
+below the window's lower bound. That is the `owedOn` / `countRemainingRecipients` discipline from
+the broadcast side — a count that answers a slightly different question than the send it describes
+is worse than no count, because it will be believed.
+
+The exception is deliberate and is the one thing a future edit will want to "simplify": the counter
+builds a **pristine** `SmsPassState` instead of taking the run's. `stillOwed` drops the SMS arm once
+a run has been throttled, which is right for choosing what to send next and exactly wrong for
+counting what was lost — a guest whose text died to a 429 and who then aged out *is* the loss.
+Sharing the run's state would silently subtract precisely the cases worth reporting, and every other
+test in the file would still pass. One in `sequence-sms.spec.ts` would not.
+
+**It is a rate, not a ledger.** The band is three hours rather than the hour between ticks, because
+Cloudflare promises cron triggers eventually rather than punctually: a band one tick wide would miss
+an offer on a late tick and count one twice on an early one. Three hours means consecutive runs
+overlap and the same offer can be counted up to three times. It answers "is this happening", which
+is the question, and not "how many", which it must never be read as.
+
+Surfaced three ways, none of them a new table: `RunSummary.agedOut` in the summary the cron logs
+(`null`, not `0`, if the count itself failed — those are different facts); a `console.warn` per
+non-zero stage, `warn` and not `error` because nothing has broken; a zero-suppressed line on the
+admin dashboard's Scheduled jobs card, recomputed over 24 hours by the same function; and an email
+to the platform address, cooled down to one every six hours through `consumeRateLimit` — a
+fixed-window counter over a key being exactly what that is, and the `rate_limit` table already
+existing for the SMS spend caps. Nothing is persisted, because the number is derivable from `offer`
+through the indexes above, and a written-down counter is a second source of truth that can disagree
+with the rule that produced it.
+
 **What would change the answer:** a restaurant with a list big enough to exceed that capacity. The
 lever is time — moving the sequence or the birthday job onto its own invocation, which the budget
 comment in `src/routes/api/cron/messages/+server.ts` already names as the next step, and which now

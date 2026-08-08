@@ -9,7 +9,7 @@ import {
   makeWelcomedGuest
 } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
-import { SEQUENCE_PAGE, runSequence } from './sequence';
+import { SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -514,5 +514,63 @@ describe('the review-request stage by text', () => {
     expect(reviewRequests).toMatchObject({ sent: 1, sentSms: 0 });
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
+  });
+});
+
+describe('counting age-out when the run could not text', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('still counts a text nobody could send, after a throttle', async () => {
+    // The one place the counter deliberately parts company with the sender.
+    // `stillOwed` drops the SMS arm once a run has been throttled — right for
+    // choosing what to send next, and exactly wrong for counting what was lost,
+    // because a guest whose text died to a 429 and who then aged out *is* the
+    // loss. Reusing the run's pass state here would quietly subtract precisely
+    // the cases worth reporting, and every other test in this file would still
+    // pass.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+
+    try {
+      const { rest, welcome } = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
+        channels: 'both',
+        sequenceChannels: 'sms'
+      });
+
+      // One still due, whose text Twilio refuses — that is what throttles the run.
+      const due = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+      await makeOffer(
+        { restaurantId: rest.id, customerId: due.id, campaignId: welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      // And one that has just fallen out of the window still owed its text.
+      const lost = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+      await makeOffer(
+        { restaurantId: rest.id, customerId: lost.id, campaignId: welcome.id },
+        {
+          issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+
+      const { sendSms } = await smsSpy();
+      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+      const { reminders } = await runSequence(ORIGIN, NOW);
+
+      expect(reminders.throttled).toBe(true);
+      expect(reminders.agedOut).toBe(1);
+      // And the same answer asked directly, with no run in the picture at all.
+      expect(await countAgedOut('reminder', NOW)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

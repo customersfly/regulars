@@ -2,9 +2,9 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
-import { makeCustomer, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import { makeCustomer, makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
 import { message, offer } from './db/schema';
-import { GAP_MS, SEQUENCE_PAGE, runSequence } from './sequence';
+import { AGE_OUT_BAND_MS, GAP_MS, SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -400,5 +400,96 @@ describe('draining the window', () => {
 
     expect(reviewRequests.sent).toBe(1);
     expect(reminders.sent).toBe(1);
+  });
+});
+
+describe('counting what left the window unsent', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const HOUR = 3_600_000;
+  /** Just past the reminder window's lower bound, inside the band. */
+  const JUST_LOST = 7 + 1 / 24;
+
+  it('counts an offer that fell out of the reminder window still owed', async () => {
+    await offerAged(JUST_LOST);
+    expect(await countAgedOut('reminder', NOW)).toBe(1);
+  });
+
+  it('does not count one that is still inside the window', async () => {
+    // Due, not lost. The sender will get to it on this very tick.
+    await offerAged(6.5);
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('does not count one that fell out longer ago than the band', async () => {
+    await offerAged(7 + (AGE_OUT_BAND_MS + HOUR) / 86_400_000);
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('does not count one that was actually sent', async () => {
+    // The whole point of borrowing `stillOwed` rather than counting by age: a
+    // guest who got their reminder on the last tick before the window closed is
+    // not a loss, and a counter keyed on the date alone would say they were.
+    const { rest, cust, off } = await offerAged(JUST_LOST);
+    await makeMessage(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: off.campaignId, offerId: off.id },
+      { kind: 'reminder', channel: 'email', status: 'sent', sentAt: NOW }
+    );
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('does not count a send the sender would never have made', async () => {
+    // Every predicate the sender applies, applied here too — otherwise the
+    // number reports losses that were deliberate policy.
+    await offerAged(JUST_LOST, {}, { isDemo: true });
+    await offerAged(JUST_LOST, {}, { pausedAt: NOW });
+    await offerAged(JUST_LOST, {}, {}, { emailOptedOutAt: NOW });
+    await offerAged(JUST_LOST, { expiresAt: new Date(NOW.getTime() - HOUR) });
+    await offerAged(JUST_LOST, { redeemedAt: new Date(NOW.getTime() - 2 * DAYS) });
+
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('counts a review request that fell out of its own window', async () => {
+    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - (2 * DAYS + HOUR)) });
+    expect(await countAgedOut('review-request', NOW)).toBe(1);
+    // ...and not against the other stage, whose window it never entered.
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('takes a wider band when asked, which is what the admin page does', async () => {
+    await offerAged(7 + 12 / 24);
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+    expect(await countAgedOut('reminder', NOW, 24 * HOUR)).toBe(1);
+  });
+
+  it('reports the loss on the run summary and warns about it once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await offerAged(JUST_LOST);
+
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders.agedOut).toBe(1);
+    expect(reviewRequests.agedOut).toBe(0);
+    const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('unsent'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('1 reminder(s)');
+  });
+
+  it('says nothing at all when nothing was lost', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await offerAged(4.5);
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders).toMatchObject({ sent: 1, agedOut: 0 });
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('unsent'))).toEqual([]);
   });
 });
