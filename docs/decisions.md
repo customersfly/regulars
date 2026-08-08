@@ -899,24 +899,50 @@ someone who joined ten minutes ago.
 
 ### The numbers, and where they come from
 
-The binding constraint is the one-minute cron interval, then Resend's rate limit.
+The binding constraint is `DRAIN_DEADLINE_MS` against the one-minute cron interval, then Resend's
+rate limit. CPU is not one and nobody should tune for it: the per-recipient work is string
+concatenation, on the order of 160ms against a 30s budget.
 
-> **Stale premise, corrected 2026-08.** This section originally opened on "Cloudflare's ~1000
-> subrequests per invocation" as the first constraint. Cloudflare retired that limit in February
-> 2026 — the paid-plan default is 10,000, raisable to 10M via a `limits` block this repo does not
-> set. The numbers below were all derived under the old ceiling and have *not* been re-derived here;
-> what follows is therefore conservative rather than wrong, and `BATCH` in particular may have room
-> it is not using. Re-check against the wall clock before trusting the reasoning as an argument for
-> the current values. See §25 for the same correction where it did change a conclusion. CPU is not one and nobody should tune for it: the
-per-recipient work is string concatenation, on the order of 160ms against a 30s budget.
+> **Re-derived 2026-08, and the premise had died.** This section used to open on "Cloudflare's ~1000
+> subrequests per invocation", a limit Cloudflare retired in February 2026 — the paid-plan default
+> is 10,000, raisable to 10M via a `limits` block this repo does not set. Every batch size below was
+> derived from that ceiling. The re-derivation against the wall clock is what follows; it changed
+> one of the three values and none of the others, which is luck and is written down as luck.
+
+The unit is time, and it is measured: a full batch of ~110 took **~29s** against a real provider,
+so **~264ms a recipient** — the Resend round trip, not `GAP_MS`. The provider paces this; the gap
+is insurance for the day it does not.
 
 ```
-fixed per tick:  sweep + promote + select runs                        =   3
-per run:         load + select batch + pause re-check + finalize      =   5
-per recipient:   offer + claim + Resend + settle                      =   4   (3 for an announcement)
+per email recipient   ~264 ms   (measured)
+per both-channels     ~528 ms   (two pacing slots, two provider calls)
 
-MAX_RUNS_PER_TICK 2, BATCH 110:  3 + 2 x (5 + 110 x 4) = 893, inside 1000 with reserve.
+BATCH 100             100 x 0.264 = 26.4 s   of DRAIN_DEADLINE_MS 45 s
+BATCH_BOTH 45          45 x 0.528 = 23.8 s   the same wall clock, which is the point
+two runs, one deadline  2 x 26.4  = 52.8 s   over 45 s, so run two gets ~70 of its 100
+
+a loaded tick delivers ~170 recipients, not 200
 ```
+
+**`BATCH` stays at 100, for a different reason than it was set.** One run spends 26 of 45 seconds —
+the third in hand `DRAIN_DEADLINE_MS` already claims, arrived at from the other direction. The dead
+ceiling unlocks nothing: a bigger batch spends the same 45 seconds and takes them from the second
+restaurant's run, which is the failure `MAX_RUNS_PER_TICK` exists to prevent. The lever, if
+throughput is ever wanted, is the deadline against the 60-second interval, and 45 of 60 is thin.
+
+**`BATCH_SMS_ONLY` rose from 70 to 100**, the one value the correction changed. Its missing 30 was
+pure subrequest residue — a text costs ~6 subrequests against email's ~4 — and by time a text-only
+recipient is the same shape as an email one: one pacing slot, one provider call. The caveat is real
+and is recorded on the constant: the ~264ms figure is *measured for Resend* and **no Twilio latency
+has ever been measured here**. If Twilio's round trip is nearer 500ms, a text-only tick truncates at
+the deadline and resumes — designed behaviour, not breakage, but it would mean the number quotes an
+optimism it has not earned. `sendSms` now logs its own duration so the next person can settle it
+from production rather than from shape.
+
+**`MAX_RUNS_PER_TICK` stays at 2, and its stated reason was wrong twice over.** It said one run per
+tick would let `BATCH` roughly double "since it is subrequest-bound": the batch is deadline-bound,
+and one run already spends most of the deadline, so a single campaign would finish somewhat faster
+rather than twice as fast. What two actually buys is that a second restaurant's send *starts*.
 
 **Resend's limit is 10 requests/second per team** — fixed per team rather than per plan, and raised
 by request for trusted senders. An earlier version of this paced at 1.67/s against a figure of
@@ -929,10 +955,10 @@ after each send. That distinction is load-bearing in both directions. A Resend r
 that, making batches slower without making them safer. And on a day the provider is fast, only
 start-to-start spacing actually holds a ceiling at all.
 
-Measured, not estimated: a full batch of 110 takes ~29s against a real provider, so the deadline
-has about a third in hand. Throughput is therefore set by the cron interval, which is why the
-trigger is every minute rather than every two: **6,600/hour for one campaign**, 13,200 across two.
-A 2,000-guest list finishes in about twenty minutes, a 500-guest one in five.
+Throughput is therefore set by the cron interval, which is why the trigger is every minute rather
+than every two: **6,000/hour for one campaign** (100 a tick), and **~10,200/hour across two** — not
+12,000, because the two runs share one 45-second deadline and the second gets roughly 70. A
+2,000-guest list finishes in about twenty minutes on its own, a 500-guest one in five.
 
 Worth knowing about the plan, separately from the rate limit: Resend's free tier allows **100 emails
 a day**, which no amount of pacing works around — broadcasts need a paid plan to function at all,

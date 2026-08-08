@@ -77,6 +77,12 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
   }
 
   const redacted = redactPhone(to);
+  // Timed because the broadcast drain's text-only batch size is derived from
+  // this number and has never been measured. Resend's ~265ms was; Twilio's was
+  // assumed to match, which is the assumption `BATCH_SMS_ONLY` now rests on. A
+  // duration on every send is what lets the next person settle that from
+  // production instead of arguing from shape.
+  const startedAt = Date.now();
   try {
     // The SID in the path is the *account's*, even when authenticating with an
     // API key — the key's own SID is the Basic auth username.
@@ -120,6 +126,7 @@ export async function sendSms(to: string, message: SmsMessage): Promise<SmsResul
     // rejection (30032) arrive after this response as delivery errors we never
     // receive, so a caller stamping "sent" on this may be recording a message
     // that was silently dropped (docs/decisions.md, "No Twilio webhooks").
+    console.log(`sms: sent to ${redacted} in ${Date.now() - startedAt}ms`);
     return { ok: true, sid: payload.sid, status: payload.status ?? 'unknown' };
   } catch (e) {
     const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
