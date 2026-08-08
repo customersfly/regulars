@@ -2,11 +2,11 @@ import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { purgeDemoData } from '$lib/server/demo';
 import { isEmailConfigured } from '$lib/server/email/resend';
-import { checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
+import { alertAgedOut, checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
 import { refreshReviewCounts } from '$lib/server/reviews';
 import { bearerToken, secretMatches } from '$lib/server/secrets';
 import { runBirthdays } from '$lib/server/birthdays';
-import { runSequence } from '$lib/server/sequence';
+import { AGE_OUT_BAND_MS, runSequence } from '$lib/server/sequence';
 import type { RequestHandler } from './$types';
 
 /**
@@ -115,6 +115,20 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // of its own, so it is still where an unbounded surprise would come from.
   const started = Date.now();
   const { reminders, reviewRequests } = await runSequence(url.origin);
+
+  // Guests who reached the end of the window unsent, which is the one failure
+  // in this endpoint that leaves no row anywhere to find later. Raised here
+  // rather than inside `runSequence` because this is where alerting lives, and
+  // non-throwing for the reason everything after the send is: the mail has gone
+  // out, and nothing about reporting on it may turn that into a 500.
+  await alertAgedOut(
+    {
+      reminders: reminders.agedOut ?? 0,
+      reviewRequests: reviewRequests.agedOut ?? 0,
+      bandHours: Math.round(AGE_OUT_BAND_MS / 3_600_000)
+    },
+    url.origin
+  );
 
   // The birthday automation rides this tick rather than owning a schedule.
   // Hourly is exactly what it needs — each restaurant becomes due when its own

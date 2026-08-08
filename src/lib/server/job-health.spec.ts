@@ -4,7 +4,7 @@ import { SITE_URL } from '$lib/constants';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders } from '../../tests/support/providers';
 import { jobRun } from './db/schema';
-import { checkJobHealth, jobHealth, recordJobSuccess } from './job-health';
+import { alertAgedOut, checkJobHealth, jobHealth, recordJobSuccess } from './job-health';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -283,4 +283,55 @@ describe('jobHealth', () => {
     expect(stale.ageLabel).toBe('3 hours ago');
   });
 
+});
+
+describe('the age-out alert', () => {
+  beforeEach(reset);
+
+  const LOSS = { reminders: 3, reviewRequests: 1, bandHours: 3 };
+
+  it('mails once, and then not again inside the cooldown', async () => {
+    // The condition is a backlog, not a spike: a cohort too large for the
+    // window keeps ageing out for as long as it takes to drain, and the hourly
+    // job would otherwise mail hourly for days. The fourth identical mail is
+    // where somebody writes a filter rule that eats the first one next time.
+    const { sendEmail } = await emailSpy();
+
+    await alertAgedOut(LOSS, PROD);
+    await alertAgedOut(LOSS, PROD);
+    await alertAgedOut(LOSS, PROD);
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const [, mail] = sendEmail.mock.calls[0];
+    expect(mail.subject).toContain('ageing out');
+    expect(mail.text).toContain('Reminders lost: 3');
+    // Says what it is, so nobody adds the figures up across mails.
+    expect(mail.text).toContain('rate rather than a running total');
+  });
+
+  it('says nothing when nothing was lost', async () => {
+    const { sendEmail } = await emailSpy();
+    await alertAgedOut({ reminders: 0, reviewRequests: 0, bandHours: 3 }, PROD);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('never mails from a preview, and does not spend the cooldown either', async () => {
+    // The gate has to come before the cooldown is consumed. A preview that
+    // burned the window would leave production silent about a real backlog for
+    // six hours — the same ordering `checkJobHealth` documents for `alerted_at`.
+    const { sendEmail } = await emailSpy();
+
+    await alertAgedOut(LOSS, PREVIEW);
+    expect(sendEmail).not.toHaveBeenCalled();
+
+    await alertAgedOut(LOSS, PROD);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays quiet when there is nobody to tell', async () => {
+    notify = '';
+    const { sendEmail } = await emailSpy();
+    await alertAgedOut(LOSS, PROD);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
 });

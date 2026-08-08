@@ -6,6 +6,7 @@ import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { checkJobHealth, jobHealth } from '$lib/server/job-health';
+import { countAgedOut } from '$lib/server/sequence';
 import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
 import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
 import { formatAge } from '$lib/server/time';
@@ -25,7 +26,7 @@ export const load: PageServerLoad = async ({ url }) => {
   //
   // New queries go before those two, never after: the trailing entries are the
   // ones nobody destructures, and that has to stay visible at a glance.
-  const [restaurants, members, activity, jobs] = await Promise.all([
+  const [restaurants, members, activity, agedOutReminders, agedOutReviews, jobs] = await Promise.all([
     db
       .select({
         id: restaurant.id,
@@ -58,6 +59,14 @@ export const load: PageServerLoad = async ({ url }) => {
       .innerJoin(user, eq(user.id, restaurantMember.userId))
       .orderBy(asc(user.email)),
     restaurantActivity(),
+    // Guests who reached the end of the sequence's window unsent. Recomputed
+    // here rather than read from anywhere: the run that noticed only ever wrote
+    // it to a log line, and re-deriving with the same function the sender uses
+    // is what keeps this page and the job from disagreeing about the rule.
+    // A day's band rather than the run's three hours — this is a page somebody
+    // opens occasionally, not a tick.
+    countAgedOut('reminder', new Date(), 24 * 3_600_000),
+    countAgedOut('review-request', new Date(), 24 * 3_600_000),
     jobHealth(),
     checkJobHealth('sequence', url.origin),
     checkJobHealth('broadcast-drain', url.origin)
@@ -65,6 +74,7 @@ export const load: PageServerLoad = async ({ url }) => {
 
   return {
     jobs,
+    agedOut: { reminders: agedOutReminders, reviewRequests: agedOutReviews },
     restaurants: restaurants.map((r) => {
       const owners = members.filter((m) => m.restaurantId === r.id && m.role === 'owner');
       const hasStaffCredential = members.some(
