@@ -2,10 +2,9 @@ import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { purgeDemoData } from '$lib/server/demo';
 import { isEmailConfigured } from '$lib/server/email/resend';
-import { alertAgedOut, checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
+import { WATCHES, alertAgedOut, checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
 import { refreshReviewCounts } from '$lib/server/reviews';
 import { bearerToken, secretMatches } from '$lib/server/secrets';
-import { runBirthdays } from '$lib/server/birthdays';
 import { AGE_OUT_BAND_MS, runSequence } from '$lib/server/sequence';
 import type { RequestHandler } from './$types';
 
@@ -40,10 +39,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
   // ## What this invocation may spend
   //
-  // Four jobs share one request now, and none of them can see the others'
-  // budgets, so the arithmetic lives here. The broadcast endpoint documents its
-  // own the same way; this one had nothing until the birthday automation
-  // roughly doubled the bill.
+  // Three jobs share one request, and none of them can see the others' budgets,
+  // so the arithmetic lives here. The birthday automation used to be a fourth
+  // and now owns its own schedule — which is where the sequence's new deadline
+  // came from, and the whole reason it moved (decisions.md §25).
   //
   // Both terms below assume the worst case a restaurant can put us in: every
   // automation on both channels. A text costs its stage roughly double — the
@@ -58,23 +57,20 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // The sum is kept because it is still how a job that has quietly become
   // unbounded shows up, and because a query is not free just because it is not
   // scarce — but it is no longer what any of these ceilings are *for*:
-  //   sequence     SEQUENCE_BUDGET(96) units x ~4, where an email leg is one
+  //   sequence     SEQUENCE_BUDGET(168) units x ~4, where an email leg is one
   //                unit and a text two, + one due query per pass, and a pass
-  //                continues on a single claim — so up to ~98 of them, not
-  //                one per page                                          ~480
+  //                continues on a single claim — so up to ~170 of them, not
+  //                one per page                                          ~840
   //   demo purge                                                          2
-  //   birthdays    1 list + BIRTHDAY_BATCH(60) budget units x ~4.5, where a
-  //                recipient on both channels costs two units + ~8 per
-  //                restaurant it actually works, ~1 per one already done ~280
   //   reviews      reviews.ts BATCH(25) x (1 Places call + writes)        ~75
-  //   heartbeat    2, plus up to 2 alert mails they can each send           4
-  //                                                                     ≈ 840
+  //   heartbeat    2, plus up to 2 alert mails they can each send, plus
+  //                the age-out alert                                       5
+  //                                                                     ≈ 920
   //
-  // **Wall clock**, against the ~100s edge timeout on the cron Worker's fetch:
-  //   sequence     SEQUENCE_DEADLINE_MS, its own stop                    35s
-  //   birthdays    BIRTHDAY_DEADLINE_MS, its own stop                    30s
+  // **Wall clock**, against the ~90-100s the cron Worker's fetch allows:
+  //   sequence     SEQUENCE_DEADLINE_MS, its own stop                    60s
   //   reviews      ~25 sequential API calls, unpaced and undeadlined   5-10s
-  //                                                                  ≈ 75-80s
+  //                                                                  ≈ 65-70s
   //
   // Both send jobs now hold a fixed ceiling because both charge their budget in
   // *cost* rather than recipients — a texting recipient spends two units — so
@@ -97,22 +93,23 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // pass*, taken out of the same 35 seconds the sends need. A subrequest is
   // only the floor of what a query costs.
   //
-  // So ~840 against 10,000, and ~75-80s against the fetch timeout: **the wall
+  // So ~920 against 10,000, and ~65-70s against the fetch timeout: **the wall
   // clock is the binding constraint, and the subrequest column is bookkeeping.**
-  // That is worth stating plainly because the batch sizes above were all
-  // originally derived from the old subrequest ceiling, and one of them no
-  // longer needs to be. `SEQUENCE_BUDGET` survives the correction on its own
-  // merits and by luck: 96 units is 32 both-channel guests, which at `GAP_MS`
-  // is 32 seconds — its 35-second deadline. Raising it without raising that
-  // deadline would buy nothing at all.
   //
-  // Which is where the room now is, if this job is ever asked to drain faster:
-  // time, not subrequests. The three deadlines sum to ~80s of a limit that is
-  // ~90-100s, so the next increment is small and has to come from somewhere —
-  // moving the birthday job to its own schedule (it is the only one here that
-  // does not have to share the sequence's hour), or accepting that a cohort
-  // drains over more ticks. The review refresh remains the one with no ceiling
-  // of its own, so it is still where an unbounded surprise would come from.
+  // That distinction is what the extra 25 seconds came from. The budget is set
+  // to bite just *before* the clock, as it always was — 168 units is 56
+  // both-channel guests, and 56 guests at two paced legs each is 56 of the 60
+  // seconds. Honesty the old comment lacked: at real provider latency a leg
+  // costs nearer 0.85s than 0.5s, so in practice **the deadline stops this run
+  // before the budget does, in every channel mix**. The budget is a ceiling on
+  // cost, not a prediction of throughput, and 168 is chosen so it never becomes
+  // what binds by accident.
+  //
+  // Room left, if this is ever asked to drain faster still: the review refresh
+  // is the one job here with no ceiling of its own, so it is both where an
+  // unbounded surprise would come from and the next thing that would have to
+  // grow one. Beyond that the answer is another schedule, as the birthday job
+  // now has.
   const started = Date.now();
   const { reminders, reviewRequests } = await runSequence(url.origin);
 
@@ -129,17 +126,6 @@ export const POST: RequestHandler = async ({ request, url }) => {
     },
     url.origin
   );
-
-  // The birthday automation rides this tick rather than owning a schedule.
-  // Hourly is exactly what it needs — each restaurant becomes due when its own
-  // local clock reaches the send hour, so one job covers every timezone — and
-  // a third cron would mean a third heartbeat and a third party to the
-  // dead-man's switch, which is currently a clean pair watching each other.
-  //
-  // Non-throwing by construction, for the same reason the review refresh below
-  // is: a birthday failure must never cost a guest the reminder this endpoint
-  // exists to send.
-  const birthdays = await runBirthdays(url.origin);
 
   // Phase 2's scheduled job takes the demo purge over (spec §8). The
   // opportunistic calls in the demo routes stay: preview deployments have no
@@ -159,7 +145,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // that cannot actually send never looks alive.
   await Promise.all([
     recordJobSuccess('sequence', url.origin),
-    checkJobHealth('broadcast-drain', url.origin)
+    checkJobHealth(WATCHES['sequence'], url.origin)
   ]);
 
   const summary = {
@@ -167,7 +153,6 @@ export const POST: RequestHandler = async ({ request, url }) => {
     ms: Date.now() - started,
     reminders,
     reviewRequests,
-    birthdays,
     reviews
   };
   console.log(`cron: ${JSON.stringify(summary)}`);

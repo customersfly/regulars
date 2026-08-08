@@ -13,21 +13,24 @@ customersfly.com is a full-stack web app built with the tech stack as described 
 The repo ships **two** Cloudflare Workers, so the root `wrangler.jsonc` is not the whole picture:
 
 - **`customersfly`** — the app. Built by the SvelteKit adapter; config in `wrangler.jsonc`.
-- **`customersfly-cron`** — the schedules, and nothing else. Two of them: the automated message
-  sequence hourly (which also carries the birthday automation — hourly is what lets one job serve
-  every timezone), and broadcast runs every minute, dispatched on `controller.cron` to two
-  endpoints. Config and source in `workers/cron/`. It exists because the adapter regenerates the
-  app's Worker entry on every build and cannot add a `scheduled` export (see `docs/decisions.md`,
-  "The schedule is a separate Worker").
+- **`customersfly-cron`** — the schedules, and nothing else. Three of them, dispatched on
+  `controller.cron` to three endpoints: the automated message sequence hourly at `:07`, the
+  birthday automation hourly at `:37` (hourly is what lets one job serve every timezone), and
+  broadcast runs every minute. Config and source in `workers/cron/`. It exists because the adapter
+  regenerates the app's Worker entry on every build and cannot add a `scheduled` export (see
+  `docs/decisions.md`, "The schedule is a separate Worker").
 
 Both deploy from `.github/workflows/deploy-production.yml`. Previews deploy only the app —
 deliberately, so no live schedule ever points at a preview database. Note `triggers` is an
 inheritable wrangler key: keep the cron in the cron Worker's own config, never the root one.
 
-Each schedule records a heartbeat in `job_run` and checks the *other* one for staleness, since a
-job cannot notice its own silence; the admin dashboard is the third trigger. Alerts are gated on
-the production origin, so previews never mail. See `docs/decisions.md`, "A job proves it is alive
-by writing a row" before changing the thresholds or adding a schedule.
+Each schedule records a heartbeat in `job_run` and checks *another* for staleness, since a job
+cannot notice its own silence. With three jobs that is a ring — `WATCHES` in
+`src/lib/server/job-health.ts`, which is data precisely so a fourth job cannot be added without
+saying where it goes; the admin dashboard checks all of them and is the trigger when every schedule
+is down together. Alerts are gated on the production origin, so previews never mail. See
+`docs/decisions.md`, "A job proves it is alive by writing a row" before changing the thresholds or
+adding a schedule.
 
 ## Project Docs
 

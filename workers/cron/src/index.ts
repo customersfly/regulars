@@ -6,9 +6,10 @@
  * export, so the schedule has to live somewhere the adapter doesn't touch.
  * See docs/decisions.md, "The schedule is a separate Worker".
  *
- * Two schedules now, at two endpoints: the message sequence hourly, and
- * broadcast runs every minute. Both are just a POST — all the work happens
- * behind the endpoint, and this only decides when.
+ * Three schedules, at three endpoints: the message sequence hourly, the
+ * birthday automation hourly on a different minute, and broadcast runs every
+ * minute. All three are just a POST — the work happens behind the endpoint, and
+ * this only decides when.
  *
  * Deliberately has no database, no bindings and no imports from the app.
  */
@@ -18,12 +19,15 @@ interface Env {
   CRON_TARGET_URL: string;
   /** Absolute URL of the app's broadcast drain endpoint. */
   CRON_BROADCAST_URL: string;
+  /** Absolute URL of the app's birthday endpoint. */
+  CRON_BIRTHDAYS_URL: string;
   /** Shared API key, set with `wrangler secret put` on both Workers. */
   CRON_SECRET: string;
 }
 
 /** Must match the `triggers.crons` entries in wrangler.jsonc exactly. */
-const HOURLY = '7 * * * *';
+const SEQUENCE_HOURLY = '7 * * * *';
+const BIRTHDAYS_HOURLY = '37 * * * *';
 const EVERY_MINUTE = '* * * * *';
 
 async function post(url: string, secret: string, label: string): Promise<void> {
@@ -59,11 +63,14 @@ export default {
     // run the hourly sequence once a minute, which is far worse than a
     // schedule that silently does nothing and shows up in the logs.
     switch (controller.cron) {
-      case HOURLY:
+      case SEQUENCE_HOURLY:
         // waitUntil keeps the invocation alive for the whole request; the
         // sequence paces its sends and a full batch takes appreciably longer
         // than a moment.
         ctx.waitUntil(post(env.CRON_TARGET_URL, env.CRON_SECRET, 'sequence'));
+        break;
+      case BIRTHDAYS_HOURLY:
+        ctx.waitUntil(post(env.CRON_BIRTHDAYS_URL, env.CRON_SECRET, 'birthdays'));
         break;
       case EVERY_MINUTE:
         ctx.waitUntil(post(env.CRON_BROADCAST_URL, env.CRON_SECRET, 'broadcasts'));
