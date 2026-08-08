@@ -13,6 +13,12 @@ import { formatAge } from '$lib/server/time';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
+/** Logs a failed age-out count and reports it as unknown, never as zero. */
+const agedOutUnknown = (kind: string) => (e: unknown) => {
+  console.error(`admin: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`);
+  return null;
+};
+
 export const load: PageServerLoad = async ({ url }) => {
   // `checkJobHealth` is the third alert trigger, and the only one that fires
   // when *both* schedules have stopped — the cross-checks in the two cron
@@ -65,8 +71,20 @@ export const load: PageServerLoad = async ({ url }) => {
     // is what keeps this page and the job from disagreeing about the rule.
     // A day's band rather than the run's three hours — this is a page somebody
     // opens occasionally, not a tick.
-    countAgedOut('reminder', new Date(), 24 * 3_600_000),
-    countAgedOut('review-request', new Date(), 24 * 3_600_000),
+    //
+    // Caught rather than allowed to reject, and this is the one query here that
+    // needs it: it is much the heaviest — four joins and two anti-joins over
+    // `offer`, which grows with every guest — while everything else on this page
+    // reads a handful of rows. A `Promise.all` rejects as a whole, so a
+    // statement timeout on this one alone would 500 the page that is the *last*
+    // trigger of the dead-man's switch, precisely when somebody is opening it to
+    // find out why nothing is sending. `runSequence` guards the same call for
+    // the same reason. `null` is not zero: the card says nothing rather than
+    // claiming nothing was lost.
+    countAgedOut('reminder', new Date(), 24 * 3_600_000).catch(agedOutUnknown('reminder')),
+    countAgedOut('review-request', new Date(), 24 * 3_600_000).catch(
+      agedOutUnknown('review-request')
+    ),
     jobHealth(),
     // Every job, driven by JOBS rather than named here: this is the trigger
     // that fires when the schedules are all down together, so it is the one
