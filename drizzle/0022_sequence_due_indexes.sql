@@ -1,0 +1,2 @@
+CREATE INDEX "offer_unredeemed_issued_idx" ON "offer" USING btree ("issued_at") WHERE redeemed_at is null;--> statement-breakpoint
+CREATE INDEX "offer_redeemed_idx" ON "offer" USING btree ("redeemed_at") WHERE redeemed_at is not null;
