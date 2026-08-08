@@ -107,3 +107,103 @@ describe('secrets never reach a payload', () => {
     expect(payloads).toContain(off.code);
   });
 });
+
+describe('the migrations', () => {
+  // Comments stripped, for the reason the driver guard above gives: the
+  // migration that explains why CONCURRENTLY is unavailable has to be able to
+  // write the word. `--> statement-breakpoint` goes with them, which is what we
+  // want — it is drizzle's marker, not SQL either guard cares about.
+  const migrations = () =>
+    readdirSync('drizzle')
+      .filter((f) => f.endsWith('.sql'))
+      .map((f) => ({
+        file: f,
+        sql: readFileSync(join('drizzle', f), 'utf8').replaceAll(/--.*$/gm, '')
+      }));
+
+  it('never ask for CONCURRENTLY, which the runner cannot give them', () => {
+    // `drizzle-kit migrate` resolves to PgDialect.migrate, which wraps every
+    // pending migration and every statement in one transaction — and Postgres
+    // refuses CREATE INDEX CONCURRENTLY inside a transaction block. The failure
+    // is not subtle in CI (the suite migrates PGlite through the same code
+    // path, so it breaks here first), but it is easy to write while reading
+    // Postgres documentation that assumes psql. The alternative is in
+    // 0022_sequence_due_indexes.sql: build it by hand, and let IF NOT EXISTS
+    // make the migration a no-op.
+    const offenders = migrations()
+      .filter(({ sql }) => /CONCURRENTLY/i.test(sql))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('create every index with IF NOT EXISTS, so a hand-built one is a no-op', () => {
+    // The runbook in docs/provisioning.md, for an index on a table too large to
+    // build under a lock, is: create it by hand with CONCURRENTLY before the
+    // deploy and let the migration find it already there. That only works if
+    // the migration says IF NOT EXISTS — and `db:generate` does not emit it, so
+    // somebody has to add it and something has to remember. This is that
+    // something, and it fires at generate time, in the pull request, while the
+    // file can still be edited freely. The runbook alone would be too late: it
+    // is read at deploy time, when the migration may already have been applied
+    // somewhere and editing it is a lie the migrator cannot notice (§26).
+    //
+    // UNIQUE indexes count. Seven migrations create them, several partial, and
+    // a guard blind to `CREATE UNIQUE INDEX` would wave through exactly the
+    // sort of large-table index this rule exists for.
+    //
+    // **The exemptions are closed.** Every file below has already run against
+    // production, so it cannot be edited now — that is the whole point of §26 —
+    // and nothing may ever be added to this list. A new migration that trips
+    // this guard has not found a tenth exception; it has forgotten two words.
+    const PREDATE_THE_RULE = new Set([
+      '0000_large_gravity.sql',
+      '0006_offer_campaigns.sql',
+      '0008_scheduled_sends.sql',
+      '0009_happy_the_liberteens.sql',
+      '0010_clear_otto_octavius.sql',
+      '0012_fixed_daimon_hellstrom.sql',
+      '0013_admin_operations.sql',
+      '0017_restaurant_member.sql',
+      '0018_chubby_scrambler.sql'
+    ]);
+
+    const UNGUARDED_INDEX = new RegExp(
+      'CREATE[ \t\n]+(?:UNIQUE[ \t\n]+)?INDEX(?![ \t\n]+IF[ \t\n]+NOT[ \t\n]+EXISTS)',
+      'i'
+    );
+
+    const offenders = migrations()
+      .filter(({ file }) => !PREDATE_THE_RULE.has(file))
+      .filter(({ sql }) => UNGUARDED_INDEX.test(sql))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+
+    // The guard's own sanity check, and it earned its place. This is a
+    // negative assertion — it passes by finding nothing — so a pattern that
+    // can match nothing at all passes too, silently and forever. An earlier
+    // version did exactly that: a stray control character sat where a word
+    // boundary was meant, and it waved through a migration with no IF NOT
+    // EXISTS while looking entirely correct in the diff.
+    expect(UNGUARDED_INDEX.test('CREATE INDEX "x" ON "y" ("z");')).toBe(true);
+    expect(UNGUARDED_INDEX.test('CREATE UNIQUE INDEX "x" ON "y" ("z");')).toBe(true);
+    expect(UNGUARDED_INDEX.test('CREATE INDEX IF NOT EXISTS "x" ON "y";')).toBe(false);
+    expect(UNGUARDED_INDEX.test('CREATE UNIQUE INDEX IF NOT EXISTS "x" ON "y";')).toBe(false);
+  });
+
+  it('put back any lock_timeout they set', () => {
+    // `SET LOCAL` is scoped to the transaction, and every pending migration
+    // shares one — so a fuse set by an index migration silently applies to
+    // whatever else is applied in the same run, including a migration written
+    // months later by someone who never saw it. Setting it is fine; leaving it
+    // set is what makes an unrelated migration fail for a reason five files
+    // away.
+    const offenders = migrations()
+      .filter(({ sql }) => /SET\s+LOCAL\s+lock_timeout\s*=\s*'/i.test(sql))
+      .filter(({ sql }) => !/SET\s+LOCAL\s+lock_timeout\s*=\s*DEFAULT/i.test(sql))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+});

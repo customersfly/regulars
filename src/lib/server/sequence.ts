@@ -1,4 +1,18 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notExists,
+  notInArray,
+  or,
+  sql
+} from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -27,10 +41,17 @@ import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from '
  * four days after an offer is issued if it is still unredeemed, and a review
  * request the day after it is redeemed. The welcome send is immediate and lives
  * in the signup action; these two are the ones that need a clock.
+ *
+ * Each stage drains its window across as many passes as the run's budget
+ * affords, rather than sending one fixed batch and leaving the rest — see
+ * `drainStage`, and decisions.md §25 for what forced it.
  */
 
-/** Per kind, per run. Small on purpose — see the pacing note on `send`. */
-const BATCH = 15;
+/**
+ * Page size — per kind, per *pass*, not per run. Small on purpose: see the
+ * pacing note on `GAP_MS`. How much a run may send is `SEQUENCE_BUDGET`.
+ */
+export const SEQUENCE_PAGE = 15;
 
 /**
  * Resend's documented limit is 10 requests a second per team, so this is far
@@ -41,11 +62,84 @@ const BATCH = 15;
  * `claimMessage`). The broadcast drain, which does care about throughput,
  * paces from the real limit instead.
  */
-const GAP_MS = 500;
+export const GAP_MS = 500;
 
 const DAY_MS = 86_400_000;
 
+/**
+ * Wall-clock stop for both stages together.
+ *
+ * This job does not own its request: the hourly endpoint runs the birthday
+ * automation after it and the review refresh after that, all inside
+ * Cloudflare's ~100s edge timeout on the cron Worker's fetch. The sum for all
+ * four is written out in `api/cron/messages/+server.ts`; raise this without
+ * redoing it there and the ceiling stops meaning anything.
+ *
+ * At `GAP_MS` this admits roughly seventy provider calls, which is what makes
+ * the drain worth having: the old fixed batch capped a day's reminders at 360
+ * whatever the backlog.
+ */
+export const SEQUENCE_DEADLINE_MS = 35_000;
+
+/**
+ * What one run may spend, in cost units shared by both stages.
+ *
+ * Charged in cost rather than recipients, like the birthday job's: an email leg
+ * is ~4 subrequests (claim, re-check, send, settle) and costs 1, while a text
+ * is ~6 (two budget upserts on top) and costs 2. Counting recipients instead
+ * would let a sequence texting both stages spend half again as many
+ * subrequests as the endpoint budgets for this job.
+ */
+export const SEQUENCE_BUDGET = 96;
+
+/**
+ * What each leg costs, and — just as importantly — the most it can cost.
+ *
+ * A leg is charged after it runs, because only then is it known whether it
+ * claimed anything. Affordability has to be decided the other way round, on
+ * what the leg could *at worst* cost, or the budget is not a ceiling: a
+ * recipient on both channels costs three, and starting one with a single unit
+ * left overspends by two however carefully it is charged afterwards.
+ */
+const UNIT_EMAIL = 1;
+const UNIT_SMS = 2;
+
+/**
+ * The share of a run the first stage may not take.
+ *
+ * Applied to *both* currencies, because reserving one is reserving neither. A
+ * quarter of the units is no use to a stage with no time left to spend them in,
+ * and the two do not bind in the same conditions: email paces at `GAP_MS` and
+ * costs a single unit, so the deadline runs out long before the budget does —
+ * and email alone is what `sequence_channels` defaults to, so it is the common
+ * case rather than the exotic one. The first version of this reserve held back
+ * units only, which left the guarantee true and worthless: ~70 review emails
+ * spend the whole 35 seconds while ~26 units are still nominally reserved, and
+ * the reminder stage opens on an expired deadline and sends nothing.
+ */
+const REMINDER_RESERVE = 0.25;
+
+/** What a run may still spend, and when it must stop regardless. */
+interface Budget {
+  units: number;
+  deadline: number;
+}
+
+/** Where one stage has to hand over, in both currencies. */
+interface StageLimit {
+  /** Units this stage may not touch. */
+  floor: number;
+  /** Wall clock at which it must stop, whatever it has left to spend. */
+  until: number;
+}
+
 export interface RunSummary {
+  /**
+   * Rows *selected*, summed over the stage's passes. A row a pass could not
+   * progress — an already-held claim, a restaurant out of texts — is selected
+   * again by the next pass and counted again, so this is work seen rather than
+   * guests reached. `claimed` is the one that counts each row once.
+   */
   due: number;
   claimed: number;
   sent: number;
@@ -57,6 +151,30 @@ export interface RunSummary {
   skipped: number;
   /** Rows abandoned because something threw. The rest of the run continues. */
   errors: number;
+  /**
+   * True when the stage ended with work left: the budget, the deadline, or a
+   * full page it could make no progress on.
+   */
+  stopped: boolean;
+  /**
+   * The provider refused on its own rate limit at some point in this run.
+   *
+   * Worth a field of its own because it is the one condition `stopped` cannot
+   * report. Once a text is refused the run stops selecting SMS-owed rows at
+   * all, so the stage reaches an honestly empty page and finishes *clean* while
+   * every one of those guests is still owed a text. Without this the log would
+   * say a drained window and mean a silenced channel.
+   */
+  throttled: boolean;
+  /**
+   * Offers that left this stage's window still owed it — see `countAgedOut`,
+   * whose doc explains why this is a rate rather than a total, and why it is
+   * counted with the sender's own rule.
+   *
+   * `null` means the count itself failed, which is not the same as zero and
+   * must not be read as one.
+   */
+  agedOut: number | null;
 }
 
 const empty = (): RunSummary => ({
@@ -67,7 +185,10 @@ const empty = (): RunSummary => ({
   sentSms: 0,
   failedSms: 0,
   skipped: 0,
-  errors: 0
+  errors: 0,
+  stopped: false,
+  throttled: false,
+  agedOut: 0
 });
 
 /** No row for this stage on this channel yet, in any state. */
@@ -85,12 +206,14 @@ function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') 
 /**
  * Offers still owed this stage on some channel the campaign sends it on.
  *
- * Without this the batch is picked purely by age, so once more than `BATCH`
- * offers are eligible at once the same already-sent rows win the limit on
- * every run — `claimMessage` rejects them all and the run does nothing, while
- * the offers behind them are never selected at all and eventually age out of
- * the window unmailed. The claim still decides who may send; this only stops
- * the batch being spent on rows that have already had their turn.
+ * Without this the page is picked purely by age, so once more than
+ * `SEQUENCE_PAGE` offers are eligible at once the same already-sent rows win
+ * the limit every time — `claimMessage` rejects them all and the pass does
+ * nothing, while the offers behind them are never selected at all and
+ * eventually age out of the window unmailed. The claim still decides who may
+ * send; this only stops a page being spent on rows that have already had their
+ * turn. It is also what makes `drainStage` terminate: settling a row is what
+ * takes it out of the next page.
  *
  * "Owed on **some** channel", not "on all of them": once a stage can text as
  * well as mail, an offer whose email went out and whose text did not is still
@@ -101,7 +224,7 @@ function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') 
  *
  * Uses `message_offer_kind_idx` on (offerId, kind).
  */
-function stillOwed(kind: 'reminder' | 'review-request') {
+function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
   const arms = [
     // The email arm consults the knob too: 'sms' is a legal value of the
     // column's documented domain, and an arm that ignored it would keep
@@ -112,15 +235,22 @@ function stillOwed(kind: 'reminder' | 'review-request') {
       emailEligible(),
       noRowOn(kind, 'email')
     ),
-    // Built only where a text could actually go out. An unconfigured
-    // environment — every preview — would otherwise select SMS-owed rows that
-    // `deliverSms` can neither send nor settle, and the same stuck rows would
-    // win the age-ordered batch every hour, starving the ones behind them.
-    isSmsConfigured()
+    // Built only where a text could actually go out — statically, because the
+    // environment has no Twilio secrets, and now dynamically, because this run
+    // has already learned it cannot text. Both matter for the same reason: a
+    // text this run will not attempt leaves its row owed, and an owed row is
+    // selected again by the next pass. Being the oldest, those rows win the
+    // age-ordered page and hold it against everything behind them — including
+    // *email* to other restaurants entirely, which is how one Twilio 429 used
+    // to cap a run at a single page of mail. Excluding them here is what keeps
+    // debt on a blocked channel from occupying the page.
+    isSmsConfigured() && !sms.throttled
       ? and(
           inArray(campaign.sequenceChannels, ['sms', 'both']),
           smsEligible(),
-          noRowOn(kind, 'sms')
+          noRowOn(kind, 'sms'),
+          // Spent its day's texts. Same argument, one restaurant at a time.
+          sms.exhausted.size > 0 ? notInArray(restaurant.id, [...sms.exhausted]) : undefined
         )
       : undefined
   ].filter(Boolean);
@@ -136,13 +266,21 @@ function stillOwed(kind: 'reminder' | 'review-request') {
  *
  * Both windows are bounded *below* as well as above. Without that, the first
  * run after deploy would mail every unredeemed offer ever issued, and a run
- * after downtime would do the same. The cost is honest and worth knowing: if
- * the cron is down for more than a day, the offers that fell past the lower
- * bound never get their reminder. They show up as absent rows, not as errors.
+ * after downtime would do the same. The cost is honest and worth knowing: an
+ * offer that falls past the lower bound never gets that stage. It shows up as
+ * an absent row, not as an error — nothing to see on the retry worklist, which
+ * lists failures.
+ *
+ * The reminder window is three days wide rather than one, so a cohort has ~72
+ * hourly passes to drain instead of 24. Every offer a broadcast issues enters
+ * that window at the same instant, and a two-thousand-guest offer drop cannot
+ * be sent in a day at any batch size worth budgeting for. The review window
+ * stays a day: it is anchored on redemptions, which arrive spread out, and a
+ * review request is worth much less late. See decisions.md §25.
  */
 function windows(now: Date) {
   return {
-    reminderFrom: new Date(now.getTime() - 5 * DAY_MS),
+    reminderFrom: new Date(now.getTime() - 7 * DAY_MS),
     reminderTo: new Date(now.getTime() - 4 * DAY_MS),
     reviewFrom: new Date(now.getTime() - 2 * DAY_MS),
     reviewTo: new Date(now.getTime() - 1 * DAY_MS)
@@ -152,13 +290,13 @@ function windows(now: Date) {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Offers issued four days ago whose guest still hasn't redeemed.
+ * Offers issued four to seven days ago whose guest still hasn't redeemed.
  *
  * Demo restaurants are excluded: spec §8 says the reminder and review-request
  * emails are not sent on their real multi-day schedule during the demo, which
  * is what the on-screen previews at /demo/messages exist for.
  */
-async function dueReminders(now: Date) {
+async function dueReminders(now: Date, sms: SmsPassState) {
   const { reminderFrom, reminderTo } = windows(now);
   return db
     .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
@@ -177,15 +315,15 @@ async function dueReminders(now: Date) {
         lte(offer.issuedAt, reminderTo),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
-        stillOwed('reminder')
+        stillOwed('reminder', sms)
       )
     )
     .orderBy(asc(offer.issuedAt))
-    .limit(BATCH);
+    .limit(SEQUENCE_PAGE);
 }
 
 /** Offers redeemed yesterday, at restaurants that have a review link to send. */
-async function dueReviewRequests(now: Date) {
+async function dueReviewRequests(now: Date, sms: SmsPassState) {
   const { reviewFrom, reviewTo } = windows(now);
   return db
     .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
@@ -201,11 +339,85 @@ async function dueReviewRequests(now: Date) {
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         isNotNull(restaurant.googleReviewUrl),
-        stillOwed('review-request')
+        stillOwed('review-request', sms)
       )
     )
     .orderBy(asc(offer.redeemedAt))
-    .limit(BATCH);
+    .limit(SEQUENCE_PAGE);
+}
+
+/**
+ * How far below a window's lower bound `countAgedOut` looks.
+ *
+ * Three hours rather than the one hour between ticks, and the difference is the
+ * difference between a rate and a ledger. Cloudflare promises cron triggers
+ * eventually rather than punctually, so a band exactly one tick wide would miss
+ * an offer entirely whenever a tick ran late and count one twice whenever a
+ * tick ran early — and the number that matters here is "is this happening",
+ * which a lossy count answers badly and an overlapping one answers fine.
+ */
+export const AGE_OUT_BAND_MS = 3 * 3_600_000;
+
+/**
+ * Offers that left this stage's window still owed it.
+ *
+ * The failure this exists to name is the one the whole drain was built for, and
+ * it is invisible by construction: an offer past the lower bound has no
+ * `message` row at all — not a failed one — so it appears in no summary, no
+ * log and no retry worklist, which lists failures (§12). `stopped` cannot say
+ * it either, because a stage that drained everything it could still *see*
+ * finished honestly.
+ *
+ * Counted with the sender's own rule rather than a second one written to
+ * resemble it: same joins, same `stillOwed`, same demo and pause and expiry
+ * checks, and only the date range moved to the band below the bound. That is
+ * the `owedOn` / `countRemainingRecipients` discipline from the broadcast side
+ * — a count that answers a different question from the send it describes is
+ * worse than no count.
+ *
+ * **Read it as a rate, not a total.** The band overlaps consecutive runs, so
+ * one offer can be counted by up to three of them. It says "offers are ageing
+ * out", never how many.
+ */
+export async function countAgedOut(
+  kind: 'reminder' | 'review-request',
+  now = new Date(),
+  bandMs = AGE_OUT_BAND_MS
+): Promise<number> {
+  const { reminderFrom, reviewFrom } = windows(now);
+  const reminders = kind === 'reminder';
+  const bound = reminders ? reminderFrom : reviewFrom;
+  const anchor = reminders ? offer.issuedAt : offer.redeemedAt;
+
+  // Deliberately a *pristine* pass state, not the run's — the one place this
+  // parts company with the sender. `stillOwed` drops the SMS arm once a run has
+  // been throttled, which is right for selecting work and exactly wrong for
+  // counting loss: a guest whose text died to a 429 and who then aged out is
+  // the loss. Sharing the run's state here would quietly subtract precisely the
+  // cases worth reporting. `isSmsConfigured()` still applies, and should: a
+  // deployment that cannot text owes nobody a text.
+  const sms: SmsPassState = { exhausted: new Set(), throttled: false };
+
+  const [row] = await db
+    .select({ n: count() })
+    .from(offer)
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+    .where(
+      and(
+        reminders ? isNull(offer.redeemedAt) : isNotNull(offer.redeemedAt),
+        reminders ? gt(offer.expiresAt, now) : undefined,
+        reminders ? undefined : isNotNull(restaurant.googleReviewUrl),
+        gt(anchor, new Date(bound.getTime() - bandMs)),
+        lte(anchor, bound),
+        eq(restaurant.isDemo, false),
+        isNull(restaurant.pausedAt),
+        stillOwed(kind, sms)
+      )
+    );
+
+  return row?.n ?? 0;
 }
 
 type Row = Awaited<ReturnType<typeof dueReminders>>[number];
@@ -236,6 +448,22 @@ async function stillEligible(offerId: string, kind: 'reminder' | 'review-request
 }
 
 /**
+ * What one leg cost the run, and whether it has to be paced.
+ *
+ * Two numbers rather than the old boolean because the run now spends a budget:
+ * `providerCalled` still decides the sleep, and `units` is what the budget is
+ * charged. A leg that bailed before claiming anything costs nothing — it did
+ * no work worth counting and, importantly, made no round trip a later pass
+ * will have to make again.
+ */
+interface LegResult {
+  units: number;
+  providerCalled: boolean;
+}
+
+const FREE: LegResult = { units: 0, providerCalled: false };
+
+/**
  * Claim, re-check, send, settle — in that order, for one row. The claim is what
  * makes this safe to run again: a stage already claimed returns null and is
  * skipped, so a re-run mails nobody twice.
@@ -246,7 +474,7 @@ async function deliver(
   build: (row: Row) => ReturnType<typeof reminderEmail>,
   summary: RunSummary,
   now: Date
-): Promise<boolean> {
+): Promise<LegResult> {
   const id = await claimMessage({
     channel: 'email',
     kind,
@@ -256,7 +484,7 @@ async function deliver(
     campaignId: row.offer.campaignId,
     offerId: row.offer.id
   });
-  if (!id) return false;
+  if (!id) return FREE;
   summary.claimed++;
 
   if (!(await stillEligible(row.offer.id, kind, now))) {
@@ -265,7 +493,7 @@ async function deliver(
     // later run reconsidering an offer whose moment has passed.
     await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
     summary.skipped++;
-    return false;
+    return { units: UNIT_EMAIL, providerCalled: false };
   }
 
   const sent = await sendEmail(row.customer.email, build(row));
@@ -276,7 +504,7 @@ async function deliver(
   });
   if (sent.ok) summary.sent++;
   else summary.failed++;
-  return true;
+  return { units: UNIT_EMAIL, providerCalled: true };
 }
 
 /**
@@ -299,7 +527,9 @@ interface SmsPassState {
  * 21610 is an opt-out to cache rather than a delivery failure to record
  * (decisions.md §23).
  *
- * Returns whether the provider was called, which is what the caller paces on.
+ * Costs the run two units against an email leg's one — the budget upserts are
+ * two subrequests nothing on the email side pays — and paces on
+ * `providerCalled`, as `deliver` does.
  */
 async function deliverSms(
   row: Row,
@@ -308,14 +538,21 @@ async function deliverSms(
   summary: RunSummary,
   now: Date,
   sms: SmsPassState
-): Promise<boolean> {
-  if (sms.throttled || sms.exhausted.has(row.restaurant.id)) return false;
-  if (!canSms(row.restaurant, row.customer)) return false;
+): Promise<LegResult> {
+  // Recorded per stage as well as per run: the query stops selecting SMS-owed
+  // rows once this is set, so a stage that inherits the flag from the one
+  // before it would otherwise finish looking untroubled.
+  if (sms.throttled) {
+    summary.throttled = true;
+    return FREE;
+  }
+  if (sms.exhausted.has(row.restaurant.id)) return FREE;
+  if (!canSms(row.restaurant, row.customer)) return FREE;
   // Before the budget, so an environment with no Twilio secrets cannot spend a
   // restaurant's daily texts proving it cannot text. `stillOwed` already
   // refuses to select SMS-owed rows when unconfigured; this is the belt for a
   // row the email arm selected.
-  if (!isSmsConfigured()) return false;
+  if (!isSmsConfigured()) return FREE;
 
   const to = toE164(row.customer.phone);
   if (!to) {
@@ -338,8 +575,10 @@ async function deliverSms(
       summary.claimed++;
       await settleMessage(id, { status: 'skipped', error: 'unusable phone number' });
       summary.skipped++;
+      // A claim and a settle, and none of the budget upserts.
+      return { units: UNIT_EMAIL, providerCalled: false };
     }
-    return false;
+    return FREE;
   }
 
   // Before the claim, so a refusal writes no row: the guest is simply still
@@ -348,7 +587,7 @@ async function deliverSms(
   // exhausted ceiling — each ask is two subrequests that can only say no again.
   if (!(await consumeSendSmsBudget(row.restaurant.id))) {
     sms.exhausted.add(row.restaurant.id);
-    return false;
+    return FREE;
   }
 
   // From here down, `held` means the tokens are still refundable, and the
@@ -370,14 +609,15 @@ async function deliverSms(
       offerId: row.offer.id
     });
     // Another pass claimed this stage between the select and here — the
-    // tokens bought no send, and the `finally` returns them.
-    if (!id) return false;
+    // tokens bought no send, and the `finally` returns them. Charged all the
+    // same: the two budget upserts and the claim were spent finding out.
+    if (!id) return { units: UNIT_SMS, providerCalled: false };
     summary.claimed++;
 
     if (!(await stillEligible(row.offer.id, kind, now))) {
       await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
       summary.skipped++;
-      return false;
+      return { units: UNIT_SMS, providerCalled: false };
     }
 
     const texted = await sendSms(to, build(row));
@@ -393,6 +633,7 @@ async function deliverSms(
       // the next hourly pass resumes it.
       await releaseClaim(id);
       sms.throttled = true;
+      summary.throttled = true;
     } else if (texted.code === SMS_ERROR_OPTED_OUT) {
       // Not a failure: Twilio reporting a STOP we did not know about. The
       // call happened, so the tokens are spent. Cached so later stages skip
@@ -414,7 +655,7 @@ async function deliverSms(
       });
       summary.failedSms++;
     }
-    return true;
+    return { units: UNIT_SMS, providerCalled: true };
   } finally {
     if (held) await refundSendSmsBudget(row.restaurant.id);
   }
@@ -427,14 +668,145 @@ async function deliverSms(
  * must not happen — but a transient database error on one guest is no reason
  * to abandon the other fourteen, the whole second stage, and the demo purge
  * that runs after this. The row simply goes unclaimed and next run picks it up.
+ *
+ * A throw is charged a unit rather than nothing. It made round trips before it
+ * failed, and — since a stage now loops — a fault that throws for every row
+ * must cost the budget something, or the drain would re-select the same page
+ * until the deadline.
  */
-async function attempt(summary: RunSummary, run: () => Promise<boolean>): Promise<boolean> {
+async function attempt(summary: RunSummary, run: () => Promise<LegResult>): Promise<LegResult> {
   try {
     return await run();
   } catch (e) {
     summary.errors++;
     console.error(`sequence: row failed: ${e instanceof Error ? e.message : e}`);
-    return false;
+    return { units: 1, providerCalled: false };
+  }
+}
+
+/** One channel's attempt at one row, and the most it can cost. */
+interface Leg {
+  max: number;
+  run: () => Promise<LegResult>;
+}
+
+/**
+ * Runs one row's legs in order, pacing between provider calls, and charges the
+ * budget as it goes. Returns whether it got through all of them.
+ *
+ * The affordability check is per leg rather than per row, and against the
+ * leg's worst case rather than its outcome. A recipient on both channels costs
+ * three units, so a row-level check let one begin with a single unit left and
+ * finish two under — enough to cross the reminder stage's reserve, and to
+ * report a clean run while over the ceiling. Stopping between the two legs
+ * costs nothing: the text is simply not claimed, and `stillOwed` hands the
+ * guest to the next tick, which is the same state a throttle leaves behind.
+ */
+async function runLegs(
+  summary: RunSummary,
+  budget: Budget,
+  limit: StageLimit,
+  legs: Leg[]
+): Promise<boolean> {
+  for (const leg of legs) {
+    if (budget.units - limit.floor < leg.max || Date.now() >= limit.until) return false;
+    const result = await attempt(summary, leg.run);
+    budget.units -= result.units;
+    if (result.providerCalled) await sleep(GAP_MS);
+  }
+  return true;
+}
+
+/**
+ * One stage, drained page by page until the window is empty or the run runs out
+ * of budget.
+ *
+ * The old code ran a single page per stage per tick, which put a hard ceiling
+ * of 24 x `SEQUENCE_PAGE` — 360 reminders — on a day, for the whole system.
+ * That is fine for the trickle of organic signups it was written for and wrong
+ * for a broadcast: an offer drop puts its whole list into the window at one
+ * instant, and everything past the ceiling aged out unmailed — no row, no
+ * failure, nothing on the retry worklist. See decisions.md §25.
+ *
+ * Looping is safe because of what the claim already guarantees. `claimMessage`
+ * refuses a stage that has any row at all, and `stillOwed` drops settled rows
+ * from selection, so each pass sees strictly less than the last and a row can
+ * never be sent twice. What the loop has to add is the guarantee the claim
+ * cannot give: that every pass *moves*. Hence the stops below — without them a
+ * page that cannot progress is simply re-queried until the deadline.
+ */
+async function drainStage(
+  budget: Budget,
+  summary: RunSummary,
+  sms: SmsPassState,
+  due: () => Promise<Row[]>,
+  processRow: (row: Row) => Promise<boolean>,
+  /** Where to hand over. Defaults to the whole run — the last stage's share. */
+  limit: StageLimit = { floor: 0, until: budget.deadline }
+): Promise<void> {
+  for (;;) {
+    if (budget.units <= limit.floor || Date.now() >= limit.until) {
+      summary.stopped = true;
+      return;
+    }
+
+    const rows = await due();
+    summary.due += rows.length;
+    if (rows.length === 0) return;
+
+    const claimedBefore = summary.claimed;
+    // What the run knew about texting before this page. If the page changes it,
+    // the next query is a strictly narrower one — see below.
+    const throttledBefore = sms.throttled;
+    const exhaustedBefore = sms.exhausted.size;
+    for (const row of rows) {
+      if (budget.units <= limit.floor || Date.now() >= limit.until) {
+        summary.stopped = true;
+        return;
+      }
+      // The row charges the budget itself, a leg at a time, and says whether it
+      // got through them all. It did not only if it ran out of room.
+      if (!(await processRow(row))) {
+        summary.stopped = true;
+        return;
+      }
+    }
+
+    // A short page is the window's tail: re-querying could only return the
+    // rows this pass just settled, which `stillOwed` no longer selects.
+    if (rows.length < SEQUENCE_PAGE) return;
+
+    // A page that claimed nothing still moves the run on if it *learned*
+    // something, because what it learns narrows the query: a throttle drops the
+    // SMS arm, an exhausted restaurant drops its own rows. The next page is
+    // then a different page — precisely the rows that were crowded out — so
+    // stopping here would be giving up one query short. This is not a way round
+    // the termination argument: both facts are monotonic (a throttle flips
+    // once, the exhausted set only grows and is bounded by the restaurants in
+    // the window), so they can only extend the loop a bounded number of times,
+    // and each one permanently removes a class of rows from every later query.
+    const narrowed = sms.throttled !== throttledBefore || sms.exhausted.size !== exhaustedBefore;
+
+    // Nothing claimed off a full page, and nothing learned: every row was
+    // blocked by something this pass cannot clear — a claim another pass holds,
+    // a consent flipped since the select. The next page would be the same rows.
+    // Any claim at all, even one settled `failed`, is progress: `stillOwed`
+    // stops selecting it.
+    //
+    // This is deliberately the *only* thing that ends a full page, and in
+    // particular a Twilio throttle does not. A throttle is the one case where a
+    // claim is released rather than settled, so the row stays owed and wins the
+    // age-ordered page again — but `deliverSms` turns every later text into a
+    // pre-claim no-op, so the pass after a throttle claims nothing and stops
+    // here anyway, one query later. Stopping on the throttle flag itself cost
+    // far more than that query: the flag is per *run*, not per restaurant or
+    // channel, so one restaurant's 429 ended the email drain for every
+    // restaurant in the same run — the 360-a-day ceiling this loop exists to
+    // remove, back again on any 429.
+    if (summary.claimed === claimedBefore && !narrowed) {
+      summary.stopped = true;
+      return;
+    }
   }
 }
 
@@ -442,46 +814,63 @@ async function attempt(summary: RunSummary, run: () => Promise<boolean>): Promis
  * Runs both stages. `origin` builds the links in the mail, so it has to be the
  * public origin of the deployment rather than anything derived from the cron
  * caller's own request.
+ *
+ * `opts` exists for the tests, which need a run that stops somewhere provable
+ * rather than after 35 seconds of real time. Production passes neither.
  */
 export async function runSequence(
   origin: string,
-  now = new Date()
+  now = new Date(),
+  opts: { deadlineMs?: number; budgetUnits?: number } = {}
 ): Promise<{ reminders: RunSummary; reviewRequests: RunSummary }> {
   const reminders = empty();
   const reviewRequests = empty();
   const sms: SmsPassState = { exhausted: new Set(), throttled: false };
+  const span = opts.deadlineMs ?? SEQUENCE_DEADLINE_MS;
+  const budget: Budget = {
+    units: opts.budgetUnits ?? SEQUENCE_BUDGET,
+    deadline: Date.now() + span
+  };
+  // Where each stage has to hand over. The reminder stage is last, so its limit
+  // is the whole run; the review stage's is the reserve — see below.
+  const reviewLimit: StageLimit = {
+    floor: Math.floor(budget.units * REMINDER_RESERVE),
+    until: budget.deadline - Math.floor(span * REMINDER_RESERVE)
+  };
+  const reminderLimit: StageLimit = { floor: 0, until: budget.deadline };
 
-  const reminderRows = await dueReminders(now);
-  reminders.due = reminderRows.length;
-  for (const row of reminderRows) {
+  /** One reminder row: both legs, and what they cost. */
+  const reminderRow = (row: Row) => {
+    const legs: Leg[] = [];
     // The SQL already filtered on the guest's consent and the restaurant's
     // pause, but the row was read a moment ago and either can change in that
     // moment. The offer's own state is re-read inside `deliver`. The knob is
     // re-read too: a sequence flipped to text-only mid-window must not keep
     // emailing.
     if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
-      const attempted = await attempt(reminders, () =>
-        deliver(
-          row,
-          'reminder',
-          (r) =>
-            reminderEmail({
-              restaurantName: r.restaurant.name,
-              firstName: r.customer.firstName,
-              offerDescription: r.offer.description,
-              code: r.offer.code,
-              offerUrl: `${origin}/offer/${r.offer.token}`,
-              expiresAt: r.offer.expiresAt,
-              timeZone: r.restaurant.timezone,
-              unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-              contactEmail: r.restaurant.contactEmail ?? undefined,
-              postalAddress: r.restaurant.address ?? undefined
-            }),
-          reminders,
-          now
-        )
-      );
-      if (attempted) await sleep(GAP_MS);
+      legs.push({
+        max: UNIT_EMAIL,
+        run: () =>
+          deliver(
+            row,
+            'reminder',
+            (r) =>
+              reminderEmail({
+                restaurantName: r.restaurant.name,
+                firstName: r.customer.firstName,
+                offerDescription: r.offer.description,
+                code: r.offer.code,
+                offerUrl: `${origin}/offer/${r.offer.token}`,
+                expiresAt: r.offer.expiresAt,
+                timeZone: r.restaurant.timezone,
+                unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
+                contactEmail: r.restaurant.contactEmail ?? undefined,
+                postalAddress: r.restaurant.address ?? undefined
+              }),
+            reminders,
+            now
+          )
+      });
     }
 
     // Both legs, in that order, for the same guest: the two channels are
@@ -489,71 +878,138 @@ export async function runSequence(
     // email bounced, and to one who unsubscribed from email but consented to
     // texts (the channels opt out independently — decisions.md §2).
     if (sendsSms(row.sequenceChannels)) {
-      const attempted = await attempt(reminders, () =>
-        deliverSms(
-          row,
-          'reminder',
-          (r) =>
-            reminderSms({
-              restaurantName: r.restaurant.name,
-              offerDescription: r.offer.description,
-              code: r.offer.code,
-              offerUrl: `${origin}/offer/${r.offer.token}`
-            }),
-          reminders,
-          now,
-          sms
-        )
-      );
-      if (attempted) await sleep(GAP_MS);
+      legs.push({
+        max: UNIT_SMS,
+        run: () =>
+          deliverSms(
+            row,
+            'reminder',
+            (r) =>
+              reminderSms({
+                restaurantName: r.restaurant.name,
+                offerDescription: r.offer.description,
+                code: r.offer.code,
+                offerUrl: `${origin}/offer/${r.offer.token}`
+              }),
+            reminders,
+            now,
+            sms
+          )
+      });
     }
-  }
 
-  const reviewRows = await dueReviewRequests(now);
-  reviewRequests.due = reviewRows.length;
-  for (const row of reviewRows) {
-    if (!canRequestReview(row.restaurant)) continue;
+    return runLegs(reminders, budget, reminderLimit, legs);
+  };
+
+  const reviewRow = (row: Row) => {
+    // Nothing owed rather than nothing affordable, so the stage carries on.
+    if (!canRequestReview(row.restaurant)) return Promise.resolve(true);
+    const legs: Leg[] = [];
     if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
-      const attempted = await attempt(reviewRequests, () =>
-        deliver(
-          row,
-          'review-request',
-          (r) =>
-            reviewRequestEmail({
-              restaurantName: r.restaurant.name,
-              firstName: r.customer.firstName,
-              // canRequestReview already proved this is set.
-              reviewUrl: r.restaurant.googleReviewUrl!,
-              unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-              contactEmail: r.restaurant.contactEmail ?? undefined,
-              postalAddress: r.restaurant.address ?? undefined
-            }),
-          reviewRequests,
-          now
-        )
-      );
-      if (attempted) await sleep(GAP_MS);
+      legs.push({
+        max: UNIT_EMAIL,
+        run: () =>
+          deliver(
+            row,
+            'review-request',
+            (r) =>
+              reviewRequestEmail({
+                restaurantName: r.restaurant.name,
+                firstName: r.customer.firstName,
+                // canRequestReview already proved this is set.
+                reviewUrl: r.restaurant.googleReviewUrl!,
+                unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
+                contactEmail: r.restaurant.contactEmail ?? undefined,
+                postalAddress: r.restaurant.address ?? undefined
+              }),
+            reviewRequests,
+            now
+          )
+      });
     }
 
     if (sendsSms(row.sequenceChannels)) {
-      const attempted = await attempt(reviewRequests, () =>
-        deliverSms(
-          row,
-          'review-request',
-          (r) =>
-            reviewRequestSms({
-              restaurantName: r.restaurant.name,
-              // The short redirect, never the restaurant's raw Google URL: that
-              // one is arbitrary, often over ninety characters, and cannot be
-              // trimmed without breaking it. See /review/[token].
-              reviewUrl: `${origin}/review/${r.offer.token}`
-            }),
-          reviewRequests,
-          now,
-          sms
-        )
+      legs.push({
+        max: UNIT_SMS,
+        run: () =>
+          deliverSms(
+            row,
+            'review-request',
+            (r) =>
+              reviewRequestSms({
+                restaurantName: r.restaurant.name,
+                // The short redirect, never the restaurant's raw Google URL: that
+                // one is arbitrary, often over ninety characters, and cannot be
+                // trimmed without breaking it. See /review/[token].
+                reviewUrl: `${origin}/review/${r.offer.token}`
+              }),
+            reviewRequests,
+            now,
+            sms
+          )
+      });
+    }
+
+    return runLegs(reviewRequests, budget, reviewLimit, legs);
+  };
+
+  // Review requests first, because the two stages share one budget and the
+  // reminder stage is the one that floods: a broadcast's whole list enters its
+  // window together, and going first it would spend the run before a single
+  // review request went out. Reviews are also the ones with less slack to lose
+  // — their window is a day, against the reminder's three.
+  //
+  // But going first is not the same as taking everything, which is why a
+  // quarter of the run is held back. Redemptions arrive spread out, so the
+  // review stage cannot flood the way a broadcast does; what it can do is take
+  // a *share* of every tick, and the reminder stage has no room for that. A
+  // cohort of 2,000 on both channels needs ~2,300 units' worth of the window to
+  // drain, against 96 x 72 available — a margin thin enough that a redemption
+  // wave skimming a tenth of each tick would push the tail of that cohort past
+  // day 7, unsent and unrecorded, which is the exact failure this loop exists
+  // to end.
+  //
+  // Held back in both currencies, or it is not held back at all: see
+  // `REMINDER_RESERVE`. What the reminder stage is actually guaranteed is
+  // whichever of the two runs out first — ~8 seconds is ~17 mails at `GAP_MS`,
+  // or ~8 guests on both channels, against 24 units' worth of 24 and 8. So the
+  // floor is the promise for a texting sequence and the clock is the promise
+  // for a mailing one, and neither can be spent by the stage in front.
+  await drainStage(
+    budget,
+    reviewRequests,
+    sms,
+    () => dueReviewRequests(now, sms),
+    reviewRow,
+    reviewLimit
+  );
+  await drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow, reminderLimit);
+
+  // Last, and after both stages, so it sees the window as the run left it.
+  // Two indexed counts, once per run rather than per pass.
+  //
+  // Non-throwing for the same reason the review refresh is: a count that cannot
+  // be taken must not fail a run that has already delivered mail. `null` says
+  // that happened, rather than reporting a zero nobody measured.
+  for (const [kind, summary] of [
+    ['reminder', reminders],
+    ['review-request', reviewRequests]
+  ] as const) {
+    try {
+      summary.agedOut = await countAgedOut(kind, now);
+    } catch (e) {
+      summary.agedOut = null;
+      console.error(`sequence: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`);
+    }
+    // `warn`, not `error`: nothing is broken and nothing failed. The system is
+    // working exactly as designed and the design is now too small for the load,
+    // which is a different thing to be told and needs to stay filterable from
+    // the failures.
+    if (summary.agedOut) {
+      const hours = Math.round(AGE_OUT_BAND_MS / 3_600_000);
+      console.warn(
+        `sequence: ${summary.agedOut} ${kind}(s) left the window unsent in the last ${hours}h`
       );
-      if (attempted) await sleep(GAP_MS);
     }
   }
 

@@ -899,17 +899,50 @@ someone who joined ten minutes ago.
 
 ### The numbers, and where they come from
 
-The binding constraint is **Cloudflare's ~1000 subrequests per invocation**, then the one-minute
-cron interval, then Resend's rate limit. CPU is not one and nobody should tune for it: the
-per-recipient work is string concatenation, on the order of 160ms against a 30s budget.
+The binding constraint is `DRAIN_DEADLINE_MS` against the one-minute cron interval, then Resend's
+rate limit. CPU is not one and nobody should tune for it: the per-recipient work is string
+concatenation, on the order of 160ms against a 30s budget.
+
+> **Re-derived 2026-08, and the premise had died.** This section used to open on "Cloudflare's ~1000
+> subrequests per invocation", a limit Cloudflare retired in February 2026 — the paid-plan default
+> is 10,000, raisable to 10M via a `limits` block this repo does not set. Every batch size below was
+> derived from that ceiling. The re-derivation against the wall clock is what follows; it changed
+> one of the three values and none of the others, which is luck and is written down as luck.
+
+The unit is time, and it is measured: a full batch of ~110 took **~29s** against a real provider,
+so **~264ms a recipient** — the Resend round trip, not `GAP_MS`. The provider paces this; the gap
+is insurance for the day it does not.
 
 ```
-fixed per tick:  sweep + promote + select runs                        =   3
-per run:         load + select batch + pause re-check + finalize      =   5
-per recipient:   offer + claim + Resend + settle                      =   4   (3 for an announcement)
+per email recipient   ~264 ms   (measured)
+per both-channels     ~528 ms   (two pacing slots, two provider calls)
 
-MAX_RUNS_PER_TICK 2, BATCH 110:  3 + 2 x (5 + 110 x 4) = 893, inside 1000 with reserve.
+BATCH 100             100 x 0.264 = 26.4 s   of DRAIN_DEADLINE_MS 45 s
+BATCH_BOTH 45          45 x 0.528 = 23.8 s   the same wall clock, which is the point
+two runs, one deadline  2 x 26.4  = 52.8 s   over 45 s, so run two gets ~70 of its 100
+
+a loaded tick delivers ~170 recipients, not 200
 ```
+
+**`BATCH` stays at 100, for a different reason than it was set.** One run spends 26 of 45 seconds —
+the third in hand `DRAIN_DEADLINE_MS` already claims, arrived at from the other direction. The dead
+ceiling unlocks nothing: a bigger batch spends the same 45 seconds and takes them from the second
+restaurant's run, which is the failure `MAX_RUNS_PER_TICK` exists to prevent. The lever, if
+throughput is ever wanted, is the deadline against the 60-second interval, and 45 of 60 is thin.
+
+**`BATCH_SMS_ONLY` rose from 70 to 100**, the one value the correction changed. Its missing 30 was
+pure subrequest residue — a text costs ~6 subrequests against email's ~4 — and by time a text-only
+recipient is the same shape as an email one: one pacing slot, one provider call. The caveat is real
+and is recorded on the constant: the ~264ms figure is *measured for Resend* and **no Twilio latency
+has ever been measured here**. If Twilio's round trip is nearer 500ms, a text-only tick truncates at
+the deadline and resumes — designed behaviour, not breakage, but it would mean the number quotes an
+optimism it has not earned. `sendSms` now logs its own duration so the next person can settle it
+from production rather than from shape.
+
+**`MAX_RUNS_PER_TICK` stays at 2, and its stated reason was wrong twice over.** It said one run per
+tick would let `BATCH` roughly double "since it is subrequest-bound": the batch is deadline-bound,
+and one run already spends most of the deadline, so a single campaign would finish somewhat faster
+rather than twice as fast. What two actually buys is that a second restaurant's send *starts*.
 
 **Resend's limit is 10 requests/second per team** — fixed per team rather than per plan, and raised
 by request for trusted senders. An earlier version of this paced at 1.67/s against a figure of
@@ -922,10 +955,10 @@ after each send. That distinction is load-bearing in both directions. A Resend r
 that, making batches slower without making them safer. And on a day the provider is fast, only
 start-to-start spacing actually holds a ceiling at all.
 
-Measured, not estimated: a full batch of 110 takes ~29s against a real provider, so the deadline
-has about a third in hand. Throughput is therefore set by the cron interval, which is why the
-trigger is every minute rather than every two: **6,600/hour for one campaign**, 13,200 across two.
-A 2,000-guest list finishes in about twenty minutes, a 500-guest one in five.
+Throughput is therefore set by the cron interval, which is why the trigger is every minute rather
+than every two: **6,000/hour for one campaign** (100 a tick), and **~10,200/hour across two** — not
+12,000, because the two runs share one 45-second deadline and the second gets roughly 70. A
+2,000-guest list finishes in about twenty minutes on its own, a 500-guest one in five.
 
 Worth knowing about the plan, separately from the rate limit: Resend's free tier allows **100 emails
 a day**, which no amount of pacing works around — broadcasts need a paid plan to function at all,
@@ -1330,7 +1363,8 @@ degrades to a line in the cron Worker's log.
 
 **Four tuning numbers**, in `JOBS` in `src/lib/server/job-health.ts`. The sequence is stale after
 150 minutes — two missed ticks plus slack, since Cloudflare promises cron triggers eventually
-rather than punctually and both sequence windows are a day wide. The drain is stale after 15
+rather than punctually and its windows are a day wide for review requests and three days for
+reminders (§25), so a missed tick costs a guest nothing. The drain is stale after 15
 minutes, far above its ~14-second batch, because it records a heartbeat on every tick whether or not
 there was work. Cooldowns of 6 and 3 hours yield four and eight mails across a day-long outage.
 
@@ -2189,3 +2223,249 @@ cleared `googleReviewUrl` 404s, which is honest: there is nowhere to send that p
 **What would change the answer:** per-restaurant sender registration (§23) does not affect this,
 but a link shortener that we already run for other reasons would — this route is a shortener with
 exactly one entry in it.
+
+## 25. The reminder window is three days wide, and the sequence drains it under a budget
+
+**Decision:** the reminder stage selects offers issued four to *seven* days ago rather than four to
+five, and both stages now page through their window until it is empty or the run's budget is spent
+(`SEQUENCE_BUDGET`, `SEQUENCE_DEADLINE_MS` in `src/lib/server/sequence.ts`), instead of sending one
+fixed page per kind per tick. The review-request window stays one day wide.
+
+**What forces it:** the old shape had a hard ceiling nobody had multiplied out. One page of 15 per
+kind, one page per hourly tick, is 360 reminders a day across every restaurant on the system — and
+the window was 24 hours wide, so a cohort had exactly those 24 ticks and no more. That is ample for
+the trickle of organic signups the sequence was written for, and wrong the first time a broadcast
+runs: an offer-drop to 2,000 guests issues 2,000 offers at one instant, all of which become due at
+the same instant four days later. 360 got their reminder and 1,640 aged out.
+
+The failure was invisible, which is the part that mattered. An offer that ages out has no `message`
+row at all — not a failed one — so it appears nowhere: not in the run summary, not in the logs, and
+not on the admin retry worklist, which lists `failed` rows by design (§12). The system reported
+success every hour while dropping four fifths of a send.
+
+**Why looping was safe to add:** nothing about the claim needed changing. `claimMessage` writes the
+row *before* the send and any existing row blocks it, and `stillOwed` refuses to select an offer
+that already holds a row for that stage and channel, so each pass sees strictly fewer rows than the
+last and no guest can be reached twice. What a loop has to add is what the claim cannot promise:
+that every pass *moves*. Two stops do that —
+
+- a **short page** means the window's tail, so there is nothing left to ask for;
+- **nothing claimed off a full page, and nothing learned** means every row was blocked by something
+  the run cannot clear — a claim another pass holds, a consent flipped since the select. The next
+  page would be the same rows. Any claim at all, even one settled `failed`, counts as movement,
+  because `stillOwed` then stops selecting it.
+
+**Debt on a blocked channel must leave the query, not just the send.** This is the part that took
+three goes to get right, and the failure is worth stating exactly because it looks like it is about
+texting and is really about *email*.
+
+A text the run will not attempt — Twilio refused on its own rate limit, or the restaurant has spent
+its day's SMS budget — leaves its row owed. An owed row is selected again by the next pass, and
+being the oldest it wins the age-ordered page. Fifteen such rows are a whole page, held against
+everything behind them: the younger offers never get selected, including plain *email* to entirely
+unrelated restaurants. One 429 was enough to cap a run at a single page of mail. `stillOwed`
+already refused to select SMS-owed rows when the environment has no Twilio secrets, with a comment
+saying precisely this would happen; the throttle and the spend cap are the same fact learned at run
+time, so they belong in the same place. The SMS arm is now dropped for the rest of a throttled run,
+and exhausted restaurants are excluded from it one at a time.
+
+That exclusion alone still was not enough, and the spend-cap case is where it showed: the cap is
+refused *before* the claim, so the first page claims nothing, and the no-progress stop ended the
+stage one query before the narrower page it had just earned — nothing sent at all. So a pass that
+learns something does not count as a pass that failed to move. It is not a hole in the termination
+argument: a throttle flips once and the exhausted set only grows, both bounded, and each one
+permanently removes a class of rows from every later query.
+
+**The stop a Twilio throttle does *not* get.** Ending the *stage* on the throttle flag was the first
+attempt, and it was wrong for the same reason: the flag is per run, not per restaurant or per
+channel, so one restaurant's 429 ended the email drain for every restaurant sharing the tick.
+Verified rather than theorised — one texting restaurant plus one email-only restaurant with 25 due
+guests sent 15 emails instead of 26. With the debt out of the query there is nothing left to stop
+for; the stage simply reaches an empty page.
+
+Which leaves one honest gap: a stage that finishes clean while every SMS-owed guest is still owed a
+text. `stopped` cannot say that — the stage did drain what it could see — so `RunSummary.throttled`
+does, and the cron log carries it. `sequence-sms.spec.ts` pins all of it: exactly one provider call
+on a throttle, a second restaurant's emails unaffected, a full page of throttled debt not blocking a
+younger email row, and the spend-cap twin of the same.
+
+**Why three days and not more:** the loop alone does not fix it. A cohort of 2,000 is not sendable
+in one tick at any budget this endpoint can afford — it shares ~90-100s of wall clock with the
+birthday job, the demo purge and the review refresh — so the window has to be wide enough for the
+drain to work across ticks. Three days is ~72 passes. The review window stays a day because it
+cannot flood the same way: it is anchored on redemptions, which arrive spread out, and a review
+request is worth much less a week after the visit than a reminder is three days into a two-week
+offer.
+
+**Why the budget is charged in cost:** an email leg is ~4 subrequests and a text ~6, since the SMS
+spend cap costs two upserts on top. Counting recipients instead would let a sequence texting both
+stages spend half again what the endpoint budgets for it — the same reasoning the birthday job's own
+`BIRTHDAY_BATCH` is spent by, and now the sequence has the same lever: turning texts on shortens the
+run rather than doubling its bill.
+
+**Review requests go first, but may not take more than three quarters.** Ordering matters because the
+two stages share the budget, and reminders are what a broadcast floods: going first they would spend
+the run before a single review request went out, and reviews have the less forgiving window — a day,
+against three. But first is not the same as all. Redemptions arrive spread out, so the review stage
+cannot flood the way a broadcast does; what it *can* do is take a share of every tick, and the
+reminder stage has no room for a share to be taken. A 2,000-guest cohort on both channels needs
+~2,300 units' worth of the window against 96 x 72 available, so a redemption wave skimming a tenth
+of each tick pushes that cohort's tail past day 7 — unsent, unrecorded, exactly the failure this
+section exists to end, arriving by the other road. The reserve turns the reminder stage's worst case
+into a number: never less than a quarter of every run. It is a share rather than a constant so a
+smaller budget still splits, which is also what keeps it testable.
+
+**A quarter of *both* currencies**, and the first version got this wrong in a way worth keeping on
+the record, because the guarantee it bought was real and worthless. Only units were held back, while
+the two stages went on sharing one deadline. An email costs a single unit and half a second of
+pacing, so on an email-only sequence — which is what `sequence_channels` defaults to, the common
+case — the clock runs out long before the budget does: ~70 review emails spend the whole 35 seconds
+with ~26 units still nominally reserved, and the reminder stage opens on an expired deadline and
+sends nobody anything. Reserving one currency is reserving neither. What the reminder stage is
+actually promised is whichever runs out first — ~8.75s is ~17 mails at `GAP_MS`, or ~8 guests on
+both channels, against 24 units' worth of 24 and 8 — so the clock is the promise for a mailing
+sequence and the floor is the promise for a texting one.
+
+Both are checked **per leg, against what the leg could at worst cost**, rather than per recipient
+against what it turned out to cost. A leg can only be charged after it runs, since only then is it
+known whether it claimed anything — so affordability has to be decided the other way round. Checked
+per recipient, a guest on both channels costs three units and could begin with one left: two units
+over, enough to cross the reserve the paragraph above promises and to finish a run reporting itself
+clean while past the ceiling. Stopping between a guest's two legs costs nothing — the text goes
+unclaimed and the next tick still owes it — which is the same state a throttle leaves behind.
+
+**The drain needed indexes of its own.** Re-querying after every page turns one query per kind per
+hour into up to ~98 an invocation, and both of them are *global* — every restaurant at once,
+windowed on a date and ordered by it. `offer_restaurant_issued_idx` cannot serve that: it leads with
+`restaurant_id`, so a scan naming no restaurant gets no range out of it, and `redeemed_at` had no
+index at all. Unindexed, each pass was a scan of the whole offer history plus a sort — read the
+plans and the dates appear as a `Filter` under a `Sort`, not as an `Index Cond`. That was survivable
+at two queries an hour and is not at ninety-eight, because the scans come out of the same 35 seconds
+the sends need: a slow query here is not latency, it is guests who do not get mailed.
+
+So `offer_unredeemed_issued_idx` on `(issued_at) where redeemed_at is null` and `offer_redeemed_idx`
+on `(redeemed_at) where redeemed_at is not null`, ordered to match the `order by` so a page costs a
+range seek and no sort. Partial on the state each query already requires, which is what keeps them
+cheap — and the review one small, since redeemed offers are the minority. `schema.spec.ts` plans
+both with `enable_seqscan = off` and fails on a `Sort`, so the next change to either query has to
+notice.
+
+**What it costs.** A reminder can now arrive as late as day 7 rather than never, which is the trade
+— late is worth more than absent for an offer that has not expired. `RunSummary.due` counts rows
+*selected*, so a row a pass could not progress is counted again by the next one; `claimed` is the
+field that counts each guest once. And the honest limit: a cohort on both channels beyond roughly
+2,300 still partially ages out, because 96 units at 3 per guest is ~32 guests a tick over 72 ticks —
+and that figure is the *ceiling*, assuming the review stage is quiet. It is the reserve, not the
+ceiling, that a busy tick is measured against: ~8 both-channel guests a tick, ~570 a cohort, or ~17
+email-only ones a tick, ~1,200 a cohort — guaranteed whatever the review stage does. Email-only, the
+ceiling is the deadline at ~70 sends a tick, or ~5,000 a cohort.
+
+**A correction, because the first version of this section reasoned from a dead number.** It said the
+lever was not a bigger budget, on the grounds that the endpoint had only ~160 subrequests of
+headroom. That was measured against Cloudflare's ~1000 per invocation, which Cloudflare retired in
+February 2026: the paid-plan default is now 10,000, raisable to 10M via a `limits` block neither
+Worker sets. The endpoint spends ~840. Subrequests are not scarce here and have not been for months.
+
+What survives the correction is the conclusion, for a different reason: **the wall clock is the
+binding constraint**, not the subrequest count. The cron Worker's outbound fetch gives up at ~90-100
+seconds and the three deadlines already sum to ~80. And `SEQUENCE_BUDGET` turns out to be matched to
+its deadline rather than to subrequests — 96 units is 32 both-channel guests, which at `GAP_MS` is 32
+of its 35 seconds — so raising it alone would buy nothing. That the number was right for a reason
+nobody had written down is luck, not vindication; the batch sizes in the drain's own section (above)
+were derived the same way and have not been re-checked against the current limits.
+
+**The loss is now counted, which is the part §25 originally left open.** The failure that made this
+section necessary was not that offers aged out — it is that nobody could tell. `countAgedOut` closes
+that, and the two decisions inside it are the whole of it.
+
+It borrows the *sender's* rule rather than a second one written to resemble it: the same joins, the
+same `stillOwed`, the same demo, pause and expiry checks, with only the date range moved to a band
+below the window's lower bound. That is the `owedOn` / `countRemainingRecipients` discipline from
+the broadcast side — a count that answers a slightly different question than the send it describes
+is worse than no count, because it will be believed.
+
+The exception is deliberate and is the one thing a future edit will want to "simplify": the counter
+builds a **pristine** `SmsPassState` instead of taking the run's. `stillOwed` drops the SMS arm once
+a run has been throttled, which is right for choosing what to send next and exactly wrong for
+counting what was lost — a guest whose text died to a 429 and who then aged out *is* the loss.
+Sharing the run's state would silently subtract precisely the cases worth reporting, and every other
+test in the file would still pass. One in `sequence-sms.spec.ts` would not.
+
+**It is a rate, not a ledger.** The band is three hours rather than the hour between ticks, because
+Cloudflare promises cron triggers eventually rather than punctually: a band one tick wide would miss
+an offer on a late tick and count one twice on an early one. Three hours means consecutive runs
+overlap and the same offer can be counted up to three times. It answers "is this happening", which
+is the question, and not "how many", which it must never be read as.
+
+Surfaced three ways, none of them a new table: `RunSummary.agedOut` in the summary the cron logs
+(`null`, not `0`, if the count itself failed — those are different facts); a `console.warn` per
+non-zero stage, `warn` and not `error` because nothing has broken; a zero-suppressed line on the
+admin dashboard's Scheduled jobs card, recomputed over 24 hours by the same function; and an email
+to the platform address, cooled down to one every six hours through `consumeRateLimit` — a
+fixed-window counter over a key being exactly what that is, and the `rate_limit` table already
+existing for the SMS spend caps. Nothing is persisted, because the number is derivable from `offer`
+through the indexes above, and a written-down counter is a second source of truth that can disagree
+with the rule that produced it.
+
+**What would change the answer:** a restaurant with a list big enough to exceed that capacity. The
+lever is time — moving the sequence or the birthday job onto its own invocation, which the budget
+comment in `src/routes/api/cron/messages/+server.ts` already names as the next step, and which now
+buys a great deal more than it would have under the old ceiling. Reminders for a broadcast
+cohort are also a plausible thing to hand to the fan-out engine one day, since a broadcast's offers
+already have a run; that would replace the window with a ledger and make this section moot.
+
+## 26. Migrations run in one transaction, so an index build gets an escape hatch rather than CONCURRENTLY
+
+**Decision:** index migrations are written `CREATE INDEX IF NOT EXISTS`, fused with a `lock_timeout`
+that is reset before the migration ends, and the concurrent build — if one is ever needed — happens
+by hand before the deploy rather than inside the migration.
+
+**What forces it:** `drizzle-kit migrate` resolves to `drizzle-orm/neon-serverless/migrator` →
+`PgDialect.migrate`, which wraps **every pending migration and every statement in a single
+transaction**. Postgres refuses `CREATE INDEX CONCURRENTLY` inside a transaction block, so the
+obvious answer to "this index will lock a big table" is simply unavailable. It is not a matter of
+preference or of a flag we have not found: there is no per-migration opt-out in this version, and a
+migration that tried would fail `npm test` first, because the suite migrates PGlite through the
+identical code path.
+
+**Why not switch runners to get it.** Installing `pg` reaches a dialect that could run statements
+outside a transaction, and that trade is bad in this pipeline: production migrates *before* the new
+code deploys, so an all-or-nothing migration is what keeps a failure from leaving the database in a
+shape the old code does not understand and the new code has not shipped for. Partially-applied
+migrations are a worse problem than a locked index build, and we would be buying one with the other.
+
+**So the hatch goes the other way round.** `IF NOT EXISTS` means an operator can build the index
+concurrently by hand first and let the migration find it already there. The runbook is in
+provisioning.md, and it carries the two checks that make the hatch safe rather than merely
+convenient — a `CONCURRENTLY` build that fails leaves an **invalid** index that `IF NOT EXISTS` will
+skip, and `IF NOT EXISTS` matches on the name alone, so an index with the right name and the wrong
+definition passes the migration and leaves the queries slow. Neither is visible to the suite's plan
+tests, which only ever see PGlite.
+
+**The fuse is not the fix, and the comment in the migration says so.** `lock_timeout` bounds the wait
+to *acquire* the lock, never the build. It guards the case that actually hurts — queueing behind
+some long transaction while every signup's offer insert piles up behind us — and does nothing about
+a build that is simply slow. Five seconds, so no ordinary concurrent write can fail a deploy. It is
+`SET LOCAL`, which lasts the whole shared transaction and therefore fuses any other migration
+applied in the same run; that is wanted, but it is reset explicitly on the last line so a later
+migration that genuinely needs to wait is not silently limited by a decision made in another file. Three
+guards in `meta.spec.ts` hold it up: `CONCURRENTLY` reaching a migration at all, a `lock_timeout`
+that is never put back, and a new migration creating an index without `IF NOT EXISTS` — the last
+because `db:generate` does not emit it and the runbook's whole no-op step depends on it. That third
+guard is also the one that proved the class of bug a negative assertion invites: it passed for its
+first hour while matching nothing at all, because a stray control character had replaced a word
+boundary. It now checks its own pattern against four literals before trusting its silence.
+
+**Hand-editing a generated migration is legitimate here, and worth writing down because it looks
+wrong.** drizzle records a sha256 of each migration file and never reads it back — the "has this
+run?" test compares recorded timestamps only. So an edited file is not detected, which cuts both
+ways: it is safe to edit one that has *not* been applied anywhere that keeps its data, and it is a
+silent lie to edit one that has. `0022_sequence_due_indexes.sql` was edited before merge, while
+production had never seen it. Five earlier migrations carry hand-written statements for their own
+reasons (§6's backfill, §7's ledger move), so the practice is established; the precondition is the
+part that is easy to lose.
+
+**What would change the answer:** drizzle gaining a per-migration "no transaction" marker, which
+would let `CONCURRENTLY` live in the migration where it belongs. Failing that, a table big enough
+that the hand-apply becomes routine rather than exceptional is the point to reconsider whether
+migrations should run through something other than `drizzle-kit`.

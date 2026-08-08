@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
-import { makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import { makeCustomer, makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
 import { message, offer } from './db/schema';
-import { runSequence } from './sequence';
+import { AGE_OUT_BAND_MS, GAP_MS, SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -34,6 +34,66 @@ async function offerAged(
   return { rest, welcome, cust, off };
 }
 
+/**
+ * One restaurant, `size` guests, every offer issued at the same instant — the
+ * shape a broadcast leaves behind. The whole cohort becomes due together four
+ * days later, which is the case the drain exists for.
+ */
+async function cohort(size: number, daysAgo = 4.5) {
+  const { rest, welcome } = await makeWelcomedGuest();
+  const issuedAt = new Date(NOW.getTime() - daysAgo * DAYS);
+  for (let i = 0; i < size; i++) {
+    const cust = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { issuedAt, expiresAt: new Date(NOW.getTime() + 10 * DAYS) }
+    );
+  }
+  return { rest, welcome };
+}
+
+/**
+ * The sequence paces with a real `setTimeout`, so a cohort of twenty is ten
+ * seconds of genuine sleeping. Collapsed to zero — the pacing is not what these
+ * tests are about. Not fake timers: PGlite's own async work resolves on real
+ * timers and freezing the clock deadlocks it.
+ */
+function unpaced() {
+  const realSetTimeout = globalThis.setTimeout;
+  vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+}
+
+/**
+ * Pacing that costs the run its clock but costs the suite nothing.
+ *
+ * A test about the deadline has to make time pass, and 35 seconds of real
+ * sleeping is not a test. Only `Date` is faked — the timers themselves stay
+ * real, because PGlite resolves its own async work on them and freezing those
+ * deadlocks it — and the run's own paced sleeps advance the fake clock by
+ * exactly what they asked to sleep for.
+ *
+ * **Only** sleeps of exactly `GAP_MS`, which is the tell for the sequence's
+ * own pacing. The first version advanced on every `setTimeout` and passed here
+ * while failing on CI: the stub is global, so PGlite's internal timers were
+ * moving the clock too, by however much that machine happened to schedule.
+ * Between the two stages that was enough to expire the run's deadline, and the
+ * reminder stage opened on a dead clock — a green suite reporting a bug the
+ * production code did not have.
+ */
+function virtuallyPaced() {
+  const realSetTimeout = globalThis.setTimeout;
+  let clock = Date.now();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(clock);
+  vi.stubGlobal('setTimeout', ((fn: () => void, ms?: number) => {
+    if (ms === GAP_MS) {
+      clock += ms;
+      vi.setSystemTime(clock);
+    }
+    return realSetTimeout(fn, 0);
+  }) as typeof setTimeout);
+}
+
 describe('the reminder stage', () => {
   beforeEach(async () => {
     await resetDb();
@@ -56,11 +116,20 @@ describe('the reminder stage', () => {
     expect(await sentTo()).toEqual([]);
   });
 
-  it('gives up rather than sending a week late', async () => {
-    // The window looks one day back as well as forward, so the first run after
-    // an outage sends at most a day's worth instead of every unredeemed offer
+  it('still sends to a guest the run is days behind on', async () => {
+    // The window is three days deep, which is what lets a cohort too large for
+    // one tick drain over the following ones instead of ageing out unmailed.
+    const { cust } = await offerAged(6.5);
+    const { reminders } = await runSequence(ORIGIN, NOW);
+    expect(reminders).toMatchObject({ due: 1, sent: 1 });
+    expect(await sentTo()).toEqual([cust.email]);
+  });
+
+  it('gives up rather than sending a week and a half late', async () => {
+    // The window is bounded below as well as above, so the first run after an
+    // outage sends at most three days' worth instead of every unredeemed offer
     // ever issued. The cost is that anything older is skipped.
-    await offerAged(5 + 1 / 24);
+    await offerAged(7 + 1 / 24);
     const { reminders } = await runSequence(ORIGIN, NOW);
     expect(reminders.due).toBe(0);
   });
@@ -218,5 +287,209 @@ describe('claiming', () => {
     expect(row.status).toBe('sent');
     expect(row.providerId).toBe('re_landed');
     expect(row.sentAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('draining the window', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('sends a cohort larger than one page in a single run', async () => {
+    // The bug this exists for: a run sent one page and stopped, so an offer
+    // drop bigger than 24 pages a day left the remainder to age out of the
+    // window with no row and no error anywhere. Nothing about the claim needed
+    // fixing — only that the stage keep asking.
+    unpaced();
+    await cohort(SEQUENCE_PAGE + 5);
+
+    const first = await runSequence(ORIGIN, NOW);
+
+    expect(first.reminders).toMatchObject({ sent: SEQUENCE_PAGE + 5, stopped: false });
+    expect(new Set(await sentTo()).size).toBe(SEQUENCE_PAGE + 5);
+
+    // And the second pass of that run did not re-send the first pass's guests.
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders.due).toBe(0);
+  });
+
+  it('stops on the budget and picks up where it left off', async () => {
+    await cohort(3);
+
+    const first = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+    expect(first.reminders).toMatchObject({ sent: 2, stopped: true });
+
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders).toMatchObject({ sent: 1, stopped: false });
+    // Three guests, three emails: the stop cost nobody a duplicate.
+    expect(new Set(await sentTo()).size).toBe(3);
+  });
+
+  it('claims nothing at all when the deadline has already passed', async () => {
+    // A deadline stop must land *between* rows, never mid-row: a claim written
+    // and then abandoned would block that stage from ever being sent again.
+    await offerAged(4.5);
+
+    const first = await runSequence(ORIGIN, NOW, { deadlineMs: 0 });
+    expect(first.reminders).toMatchObject({ claimed: 0, sent: 0, stopped: true });
+    expect(await sentTo()).toEqual([]);
+
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders.sent).toBe(1);
+  });
+
+  it('holds a quarter of the run’s clock back too, not just its budget', async () => {
+    // Reserving units alone reserved nothing where it matters most. An email
+    // costs one unit and half a second, so on the default email-only sequence
+    // the clock runs out long before the budget: reviews could spend the whole
+    // deadline while a quarter of the units sat nominally reserved, and the
+    // reminder stage would open on an expired clock and send nobody anything.
+    //
+    // Eight sends' worth of clock, so the reserve is the last two: reviews go
+    // at 0, 1 … 5 and are cut off at 6 with budget to spare, reminders get 6
+    // and 7. Counted in `GAP_MS` rather than milliseconds so the arithmetic
+    // survives a change to the pacing.
+    virtuallyPaced();
+    for (let i = 0; i < 10; i++) {
+      await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+    }
+    await cohort(5);
+
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, {
+      deadlineMs: 8 * GAP_MS
+    });
+
+    expect(reviewRequests).toMatchObject({ sent: 6, stopped: true });
+    expect(reminders).toMatchObject({ sent: 2, stopped: true });
+  });
+
+  it('holds a quarter of the run back for reminders', async () => {
+    // Reviews drain first, so without a floor a steady stream of them takes
+    // every unit of every tick and the reminder stage sends nothing — the
+    // silent age-out this loop exists to end, arriving by the other road. The
+    // floor is a share of the run rather than a constant so that a smaller
+    // budget still splits.
+    unpaced();
+    await cohort(5);
+    for (let i = 0; i < 10; i++) {
+      await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+    }
+
+    // A quarter of 8 is 2, so reviews may spend 6 and reminders keep the rest.
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 8 });
+
+    expect(reviewRequests).toMatchObject({ sent: 6, stopped: true });
+    expect(reminders.sent).toBe(2);
+  });
+
+  it('spends the run on review requests before reminders', async () => {
+    // The two stages share one budget, so order is a policy: a broadcast's
+    // reminder cohort going first would spend the whole run and leave the
+    // review requests — whose window is a day, not three — unsent.
+    unpaced();
+    await cohort(4);
+    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
+
+    expect(reviewRequests.sent).toBe(1);
+    expect(reminders.sent).toBe(1);
+  });
+});
+
+describe('counting what left the window unsent', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const HOUR = 3_600_000;
+  /** Just past the reminder window's lower bound, inside the band. */
+  const JUST_LOST = 7 + 1 / 24;
+
+  it('counts an offer that fell out of the reminder window still owed', async () => {
+    await offerAged(JUST_LOST);
+    expect(await countAgedOut('reminder', NOW)).toBe(1);
+  });
+
+  it('does not count one that is still inside the window', async () => {
+    // Due, not lost. The sender will get to it on this very tick.
+    await offerAged(6.5);
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('does not count one that fell out longer ago than the band', async () => {
+    await offerAged(7 + (AGE_OUT_BAND_MS + HOUR) / 86_400_000);
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('does not count one that was actually sent', async () => {
+    // The whole point of borrowing `stillOwed` rather than counting by age: a
+    // guest who got their reminder on the last tick before the window closed is
+    // not a loss, and a counter keyed on the date alone would say they were.
+    const { rest, cust, off } = await offerAged(JUST_LOST);
+    await makeMessage(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: off.campaignId, offerId: off.id },
+      { kind: 'reminder', channel: 'email', status: 'sent', sentAt: NOW }
+    );
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('does not count a send the sender would never have made', async () => {
+    // Every predicate the sender applies, applied here too — otherwise the
+    // number reports losses that were deliberate policy.
+    await offerAged(JUST_LOST, {}, { isDemo: true });
+    await offerAged(JUST_LOST, {}, { pausedAt: NOW });
+    await offerAged(JUST_LOST, {}, {}, { emailOptedOutAt: NOW });
+    await offerAged(JUST_LOST, { expiresAt: new Date(NOW.getTime() - HOUR) });
+    await offerAged(JUST_LOST, { redeemedAt: new Date(NOW.getTime() - 2 * DAYS) });
+
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('counts a review request that fell out of its own window', async () => {
+    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - (2 * DAYS + HOUR)) });
+    expect(await countAgedOut('review-request', NOW)).toBe(1);
+    // ...and not against the other stage, whose window it never entered.
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+  });
+
+  it('takes a wider band when asked, which is what the admin page does', async () => {
+    await offerAged(7 + 12 / 24);
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
+    expect(await countAgedOut('reminder', NOW, 24 * HOUR)).toBe(1);
+  });
+
+  it('reports the loss on the run summary and warns about it once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await offerAged(JUST_LOST);
+
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders.agedOut).toBe(1);
+    expect(reviewRequests.agedOut).toBe(0);
+    const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('unsent'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('1 reminder(s)');
+  });
+
+  it('says nothing at all when nothing was lost', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await offerAged(4.5);
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders).toMatchObject({ sent: 1, agedOut: 0 });
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('unsent'))).toEqual([]);
   });
 });

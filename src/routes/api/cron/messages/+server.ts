@@ -2,11 +2,11 @@ import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { purgeDemoData } from '$lib/server/demo';
 import { isEmailConfigured } from '$lib/server/email/resend';
-import { checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
+import { alertAgedOut, checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
 import { refreshReviewCounts } from '$lib/server/reviews';
 import { bearerToken, secretMatches } from '$lib/server/secrets';
 import { runBirthdays } from '$lib/server/birthdays';
-import { runSequence } from '$lib/server/sequence';
+import { AGE_OUT_BAND_MS, runSequence } from '$lib/server/sequence';
 import type { RequestHandler } from './$types';
 
 /**
@@ -50,38 +50,85 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // claim, send and settle again, plus two rate-limit upserts for the spend
   // caps — and both stages run both legs for the same guest.
   //
-  // **Subrequests**, against Cloudflare's ~1000 per invocation:
-  //   sequence     2 due queries + 30 recipients x 4 (claim, re-check, send,
-  //                settle), doubled to ~10 when the stage also texts    ~302
+  // **Subrequests.** The ceiling here is *not* the ~1000 this file used to cite:
+  // Cloudflare retired that in February 2026, and the paid-plan default is
+  // 10,000 per invocation, raisable to 10M via a `limits` block neither Worker
+  // sets. (The free plan is 50, which this deployment cannot be on — a single
+  // sequence tick spends several hundred and has been running in production.)
+  // The sum is kept because it is still how a job that has quietly become
+  // unbounded shows up, and because a query is not free just because it is not
+  // scarce — but it is no longer what any of these ceilings are *for*:
+  //   sequence     SEQUENCE_BUDGET(96) units x ~4, where an email leg is one
+  //                unit and a text two, + one due query per pass, and a pass
+  //                continues on a single claim — so up to ~98 of them, not
+  //                one per page                                          ~480
   //   demo purge                                                          2
   //   birthdays    1 list + BIRTHDAY_BATCH(60) budget units x ~4.5, where a
   //                recipient on both channels costs two units + ~8 per
   //                restaurant it actually works, ~1 per one already done ~280
   //   reviews      reviews.ts BATCH(25) x (1 Places call + writes)        ~75
   //   heartbeat    2, plus up to 2 alert mails they can each send           4
-  //                                                                     ≈ 660
+  //                                                                     ≈ 840
   //
   // **Wall clock**, against the ~100s edge timeout on the cron Worker's fetch:
-  //   sequence     60 sends x GAP_MS(500) when both stages text          30s
+  //   sequence     SEQUENCE_DEADLINE_MS, its own stop                    35s
   //   birthdays    BIRTHDAY_DEADLINE_MS, its own stop                    30s
   //   reviews      ~25 sequential API calls, unpaced and undeadlined   5-10s
-  //                                                                  ≈ 65-70s
+  //                                                                  ≈ 75-80s
   //
-  // The birthday term holds at a fixed ceiling because its budget is charged in
-  // *cost* rather than recipients — a texting restaurant spends two units a
-  // guest — so turning texts on shortens its batch instead of doubling its
-  // bill. The sequence has no such lever: its `BATCH` is per kind, so both
-  // stages texting really is double, which is where the ≈200 of new headroom
-  // went. Adding a fifth job means moving one out rather than redoing the sums.
+  // Both send jobs now hold a fixed ceiling because both charge their budget in
+  // *cost* rather than recipients — a texting recipient spends two units — so
+  // turning texts on shortens the batch instead of doubling the bill. The
+  // sequence gained that lever along with its drain loop: it no longer sends
+  // one page per kind and stops, so what bounds it is this budget rather than
+  // the page size (decisions.md §25).
   //
-  // So about half of each, and the recipient terms are the capped ones. Raising
-  // any of the three batch sizes, or adding a fifth job, means redoing this —
-  // and the review refresh is the one with no ceiling of its own, so it is
-  // where an unbounded surprise would come from. If this ever gets tight, the
-  // birthday job is the piece that can move to its own schedule: it is the only
-  // one here that does not have to share the sequence's hour.
+  // The sequence's query term is the one that surprises: passes are bounded by
+  // its budget, not by its page size, because a page only has to claim one row
+  // to earn another. A restaurant whose daily texts are spent leaves its own
+  // rows owed and — being the oldest — at the front of every page, so a stage
+  // can spend a unit a pass for most of a run. That worst case is ~98 queries
+  // rather than the ~7 a full page each time would cost.
+  //
+  // Which is also why those two queries have indexes of their own
+  // (`offer_unredeemed_issued_idx`, `offer_redeemed_idx`). They are global —
+  // no restaurant named — so nothing keyed on `restaurant_id` serves them, and
+  // unindexed they were a scan and a sort of the whole offer history *per
+  // pass*, taken out of the same 35 seconds the sends need. A subrequest is
+  // only the floor of what a query costs.
+  //
+  // So ~840 against 10,000, and ~75-80s against the fetch timeout: **the wall
+  // clock is the binding constraint, and the subrequest column is bookkeeping.**
+  // That is worth stating plainly because the batch sizes above were all
+  // originally derived from the old subrequest ceiling, and one of them no
+  // longer needs to be. `SEQUENCE_BUDGET` survives the correction on its own
+  // merits and by luck: 96 units is 32 both-channel guests, which at `GAP_MS`
+  // is 32 seconds — its 35-second deadline. Raising it without raising that
+  // deadline would buy nothing at all.
+  //
+  // Which is where the room now is, if this job is ever asked to drain faster:
+  // time, not subrequests. The three deadlines sum to ~80s of a limit that is
+  // ~90-100s, so the next increment is small and has to come from somewhere —
+  // moving the birthday job to its own schedule (it is the only one here that
+  // does not have to share the sequence's hour), or accepting that a cohort
+  // drains over more ticks. The review refresh remains the one with no ceiling
+  // of its own, so it is still where an unbounded surprise would come from.
   const started = Date.now();
   const { reminders, reviewRequests } = await runSequence(url.origin);
+
+  // Guests who reached the end of the window unsent, which is the one failure
+  // in this endpoint that leaves no row anywhere to find later. Raised here
+  // rather than inside `runSequence` because this is where alerting lives, and
+  // non-throwing for the reason everything after the send is: the mail has gone
+  // out, and nothing about reporting on it may turn that into a 500.
+  await alertAgedOut(
+    {
+      reminders: reminders.agedOut ?? 0,
+      reviewRequests: reviewRequests.agedOut ?? 0,
+      bandHours: Math.round(AGE_OUT_BAND_MS / 3_600_000)
+    },
+    url.origin
+  );
 
   // The birthday automation rides this tick rather than owning a schedule.
   // Hourly is exactly what it needs — each restaurant becomes due when its own

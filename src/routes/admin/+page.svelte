@@ -28,6 +28,22 @@
   let target = $state<Restaurant | null>(null);
 
   let anyStale = $derived(data.jobs.some((job) => job.status === 'stale'));
+  // `null` is a count that could not be taken, and is not the same as zero —
+  // so it stays out of the total and the sentence says nothing rather than
+  // reporting a loss of none.
+  let agedOutTotal = $derived((data.agedOut.reminders ?? 0) + (data.agedOut.reviewRequests ?? 0));
+  let agedOutSentence = $derived(
+    [
+      data.agedOut.reminders
+        ? `${data.agedOut.reminders} reminder${data.agedOut.reminders === 1 ? '' : 's'}`
+        : null,
+      data.agedOut.reviewRequests
+        ? `${data.agedOut.reviewRequests} review request${data.agedOut.reviewRequests === 1 ? '' : 's'}`
+        : null
+    ]
+      .filter(Boolean)
+      .join(' and ')
+  );
 
   let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);
 
@@ -154,6 +170,19 @@
         </Table.Body>
       </Table.Root>
     </div>
+
+    <!-- Zero-suppressed on purpose: this card's whole design is that silence
+         means healthy, and a permanent "0 aged out" would be the one line on it
+         that says nothing. Not red either — nothing has failed, and the jobs
+         above are what red means here. -->
+    {#if agedOutTotal > 0}
+      <p class="text-muted-foreground mt-4 text-sm">
+        <span class="text-foreground font-medium">{agedOutSentence}</span> reached the end of the
+        sending window unsent in the last 24 hours. Offers are entering the window faster than the
+        sequence drains it — these guests have no failed row to retry, because no send was ever
+        attempted.
+      </p>
+    {/if}
   </Card.Content>
 </Card.Root>
 
