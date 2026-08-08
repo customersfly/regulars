@@ -62,6 +62,8 @@ Never run migrations against the `production` branch manually — CI/CD does it 
 
 `db:migrate` only applies migration files not yet recorded in the target database's `__drizzle_migrations` table, so re-runs are safe.
 
+**Every pending migration runs inside one transaction**, so a failure anywhere rolls back all of them and nothing is left half-applied. The cost is that statements Postgres refuses inside a transaction block cannot appear in a migration at all — `CREATE INDEX CONCURRENTLY`, `VACUUM`, `CREATE DATABASE`. If you need one, apply it by hand against the target first and write the migration so it becomes a no-op (`CREATE INDEX IF NOT EXISTS`); `docs/provisioning.md` has the runbook, and `drizzle/0022_sequence_due_indexes.sql` is the worked example. A guard in `src/tests/meta.spec.ts` fails the suite if `CONCURRENTLY` reaches a migration.
+
 ## Scheduled jobs
 
 The reminder and review-request emails (functional spec §4) are sent by a job that runs hourly. It

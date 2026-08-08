@@ -2354,3 +2354,55 @@ comment in `src/routes/api/cron/messages/+server.ts` already names as the next s
 buys a great deal more than it would have under the old ceiling. Reminders for a broadcast
 cohort are also a plausible thing to hand to the fan-out engine one day, since a broadcast's offers
 already have a run; that would replace the window with a ledger and make this section moot.
+
+## 26. Migrations run in one transaction, so an index build gets an escape hatch rather than CONCURRENTLY
+
+**Decision:** index migrations are written `CREATE INDEX IF NOT EXISTS`, fused with a `lock_timeout`
+that is reset before the migration ends, and the concurrent build — if one is ever needed — happens
+by hand before the deploy rather than inside the migration.
+
+**What forces it:** `drizzle-kit migrate` resolves to `drizzle-orm/neon-serverless/migrator` →
+`PgDialect.migrate`, which wraps **every pending migration and every statement in a single
+transaction**. Postgres refuses `CREATE INDEX CONCURRENTLY` inside a transaction block, so the
+obvious answer to "this index will lock a big table" is simply unavailable. It is not a matter of
+preference or of a flag we have not found: there is no per-migration opt-out in this version, and a
+migration that tried would fail `npm test` first, because the suite migrates PGlite through the
+identical code path.
+
+**Why not switch runners to get it.** Installing `pg` reaches a dialect that could run statements
+outside a transaction, and that trade is bad in this pipeline: production migrates *before* the new
+code deploys, so an all-or-nothing migration is what keeps a failure from leaving the database in a
+shape the old code does not understand and the new code has not shipped for. Partially-applied
+migrations are a worse problem than a locked index build, and we would be buying one with the other.
+
+**So the hatch goes the other way round.** `IF NOT EXISTS` means an operator can build the index
+concurrently by hand first and let the migration find it already there. The runbook is in
+provisioning.md, and it carries the two checks that make the hatch safe rather than merely
+convenient — a `CONCURRENTLY` build that fails leaves an **invalid** index that `IF NOT EXISTS` will
+skip, and `IF NOT EXISTS` matches on the name alone, so an index with the right name and the wrong
+definition passes the migration and leaves the queries slow. Neither is visible to the suite's plan
+tests, which only ever see PGlite.
+
+**The fuse is not the fix, and the comment in the migration says so.** `lock_timeout` bounds the wait
+to *acquire* the lock, never the build. It guards the case that actually hurts — queueing behind
+some long transaction while every signup's offer insert piles up behind us — and does nothing about
+a build that is simply slow. Five seconds, so no ordinary concurrent write can fail a deploy. It is
+`SET LOCAL`, which lasts the whole shared transaction and therefore fuses any other migration
+applied in the same run; that is wanted, but it is reset explicitly on the last line so a later
+migration that genuinely needs to wait is not silently limited by a decision made in another file. A
+guard in `meta.spec.ts` fails the suite on a `lock_timeout` that is never put back, and on
+`CONCURRENTLY` reaching a migration at all.
+
+**Hand-editing a generated migration is legitimate here, and worth writing down because it looks
+wrong.** drizzle records a sha256 of each migration file and never reads it back — the "has this
+run?" test compares recorded timestamps only. So an edited file is not detected, which cuts both
+ways: it is safe to edit one that has *not* been applied anywhere that keeps its data, and it is a
+silent lie to edit one that has. `0022_sequence_due_indexes.sql` was edited before merge, while
+production had never seen it. Five earlier migrations carry hand-written statements for their own
+reasons (§6's backfill, §7's ledger move), so the practice is established; the precondition is the
+part that is easy to lose.
+
+**What would change the answer:** drizzle gaining a per-migration "no transaction" marker, which
+would let `CONCURRENTLY` live in the migration where it belongs. Failing that, a table big enough
+that the hand-apply becomes routine rather than exceptional is the point to reconsider whether
+migrations should run through something other than `drizzle-kit`.

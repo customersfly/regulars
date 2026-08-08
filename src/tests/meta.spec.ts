@@ -107,3 +107,48 @@ describe('secrets never reach a payload', () => {
     expect(payloads).toContain(off.code);
   });
 });
+
+describe('the migrations', () => {
+  // Comments stripped, for the reason the driver guard above gives: the
+  // migration that explains why CONCURRENTLY is unavailable has to be able to
+  // write the word. `--> statement-breakpoint` goes with them, which is what we
+  // want — it is drizzle's marker, not SQL either guard cares about.
+  const migrations = () =>
+    readdirSync('drizzle')
+      .filter((f) => f.endsWith('.sql'))
+      .map((f) => ({
+        file: f,
+        sql: readFileSync(join('drizzle', f), 'utf8').replaceAll(/--.*$/gm, '')
+      }));
+
+  it('never ask for CONCURRENTLY, which the runner cannot give them', () => {
+    // `drizzle-kit migrate` resolves to PgDialect.migrate, which wraps every
+    // pending migration and every statement in one transaction — and Postgres
+    // refuses CREATE INDEX CONCURRENTLY inside a transaction block. The failure
+    // is not subtle in CI (the suite migrates PGlite through the same code
+    // path, so it breaks here first), but it is easy to write while reading
+    // Postgres documentation that assumes psql. The alternative is in
+    // 0022_sequence_due_indexes.sql: build it by hand, and let IF NOT EXISTS
+    // make the migration a no-op.
+    const offenders = migrations()
+      .filter(({ sql }) => /CONCURRENTLY/i.test(sql))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('put back any lock_timeout they set', () => {
+    // `SET LOCAL` is scoped to the transaction, and every pending migration
+    // shares one — so a fuse set by an index migration silently applies to
+    // whatever else is applied in the same run, including a migration written
+    // months later by someone who never saw it. Setting it is fine; leaving it
+    // set is what makes an unrelated migration fail for a reason five files
+    // away.
+    const offenders = migrations()
+      .filter(({ sql }) => /SET\s+LOCAL\s+lock_timeout\s*=\s*'/i.test(sql))
+      .filter(({ sql }) => !/SET\s+LOCAL\s+lock_timeout\s*=\s*DEFAULT/i.test(sql))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+});

@@ -1,2 +1,45 @@
-CREATE INDEX "offer_unredeemed_issued_idx" ON "offer" USING btree ("issued_at") WHERE redeemed_at is null;--> statement-breakpoint
-CREATE INDEX "offer_redeemed_idx" ON "offer" USING btree ("redeemed_at") WHERE redeemed_at is not null;
+-- Hand-edited after generation, and `db:generate` will not undo it: generate
+-- never rewrites a committed migration file, and the migrator selects on the
+-- recorded timestamp alone — the sha256 it also writes is never read back
+-- (drizzle-orm 0.45, pg-core/dialect.js). Safe *here specifically* because this
+-- file has never been applied anywhere that keeps its data: production has not
+-- seen it, and preview branches are thrown away per pull request. Do not read
+-- this as a general licence to edit migrations that have run.
+--
+-- ## Why not CREATE INDEX CONCURRENTLY
+--
+-- `PgDialect.migrate` wraps every pending migration and every statement in ONE
+-- transaction, and Postgres refuses CONCURRENTLY inside a transaction block. It
+-- would also fail `npm test` first, where the PGlite migrator runs the same code
+-- path. So the escape hatch goes the other way round: if `offer` ever grows
+-- large enough for the build to be felt, an operator creates both indexes by
+-- hand with CONCURRENTLY *before* the deploy, and `IF NOT EXISTS` turns these
+-- two statements into a no-op. The runbook, including the two checks that make
+-- that safe, is in docs/provisioning.md.
+--
+-- ## The fuse, and exactly what it does not cover
+--
+-- A plain CREATE INDEX takes a SHARE lock: reads continue, but **writes to
+-- `offer` block** for the whole build — every signup's offer insert among them.
+-- `lock_timeout` bounds only the wait to *acquire* that lock, never the build
+-- itself. So it guards the bad case, which is queueing behind some long
+-- transaction while writes pile up behind us, and does nothing about a build
+-- that is simply slow. That is what the hatch above is for.
+--
+-- Five seconds rather than milliseconds: an ordinary concurrent write must
+-- never fail a deploy, and nothing this app runs against `offer` is close to
+-- that long. Tripping it rolls the whole transaction back, records nothing, and
+-- fails the deploy before either Worker ships — which is the right way to fail,
+-- since these indexes are a performance dependency of the drain and not a
+-- correctness one.
+--
+-- `SET LOCAL` lasts for the whole shared transaction, so it fuses any other
+-- migration applied in the same run too. That is intended rather than merely
+-- tolerated — it is all DDL against one database and a fuse on all of it is
+-- what we want — but it is reset on the last line so a future migration that
+-- genuinely needs to wait can say so itself instead of inheriting a limit set
+-- five files away.
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "offer_unredeemed_issued_idx" ON "offer" USING btree ("issued_at") WHERE redeemed_at is null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "offer_redeemed_idx" ON "offer" USING btree ("redeemed_at") WHERE redeemed_at is not null;--> statement-breakpoint
+SET LOCAL lock_timeout = DEFAULT;
