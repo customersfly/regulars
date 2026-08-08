@@ -19,8 +19,12 @@
   //
   // Broadcasts drain every minute — the shortest interval Cloudflare allows.
   // A full batch takes about fourteen seconds, so anything longer spends most
-  // of its time idle and a send takes correspondingly longer to finish. The
-  // cost of the empty ticks is one indexed query each.
+  // of its time idle and a send takes correspondingly longer to finish.
+  //
+  // An empty tick is not free but is cheap: four statements before it finds
+  // nothing to do — the stale-claim sweep, the schedule promotion, the
+  // cancelled-run retirement and the due query (`runDueBroadcasts`). This said
+  // "one indexed query each" until the tick grew the other three.
   "triggers": { "crons": ["7 * * * *", "* * * * *"] },
 
   // Deliberately NOT in the app's own wrangler.jsonc: `triggers` is an
