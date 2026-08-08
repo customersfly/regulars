@@ -9,8 +9,13 @@
   //
   // The sequence runs hourly, offset from the top of the hour: :00 is when
   // everyone else's crons fire too, and Cloudflare makes no promise about
-  // punctuality under load. Both sequence windows are a day wide, so the exact
-  // minute is irrelevant.
+  // punctuality under load. Its windows are three days wide for reminders and
+  // one for review requests, so the exact minute is irrelevant.
+  //
+  // A missed *hour* is no longer quite free, though. The sequence drains a
+  // cohort across ticks rather than sending one page and stopping, so a tick
+  // that never fires is a tick's worth of throughput a large cohort does not
+  // get back — 72 of them is what the three-day window buys (decisions.md §25).
   //
   // Broadcasts drain every minute — the shortest interval Cloudflare allows.
   // A full batch takes about fourteen seconds, so anything longer spends most
