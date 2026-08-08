@@ -605,13 +605,20 @@ describe('the indexes the hourly sequence drains through', () => {
 
   async function planFor(where: ReturnType<typeof sql>, orderBy: string) {
     const db = await testDb();
-    await db.execute(sql`set enable_seqscan = off`);
-    const rows = await db.execute<{ 'QUERY PLAN': string }>(
-      sql`explain select id from "offer" where `
-        .append(where)
-        .append(sql.raw(` order by ${orderBy} asc limit 15`))
-    );
-    return rows.rows.map((r) => r['QUERY PLAN']).join(' ');
+    // `set local`, inside a transaction, and the local matters: the suite shares
+    // one PGlite connection across every file a worker runs (see support/db.ts),
+    // so a bare `set` leaves the planner crippled for everything that runs
+    // after this file — which is how it first shipped, and the suite duly
+    // failed somewhere else entirely.
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`set local enable_seqscan = off`);
+      const rows = await tx.execute<{ 'QUERY PLAN': string }>(
+        sql`explain select id from "offer" where `
+          .append(where)
+          .append(sql.raw(` order by ${orderBy} asc limit 15`))
+      );
+      return rows.rows.map((r) => r['QUERY PLAN']).join(' ');
+    });
   }
 
   it('reads the reminder window from an index, in order', async () => {

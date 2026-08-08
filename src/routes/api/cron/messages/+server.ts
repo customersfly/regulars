@@ -50,7 +50,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // claim, send and settle again, plus two rate-limit upserts for the spend
   // caps — and both stages run both legs for the same guest.
   //
-  // **Subrequests**, against Cloudflare's ~1000 per invocation:
+  // **Subrequests.** The ceiling here is *not* the ~1000 this file used to cite:
+  // Cloudflare retired that in February 2026, and the paid-plan default is
+  // 10,000 per invocation, raisable to 10M via a `limits` block neither Worker
+  // sets. (The free plan is 50, which this deployment cannot be on — a single
+  // sequence tick spends several hundred and has been running in production.)
+  // The sum is kept because it is still how a job that has quietly become
+  // unbounded shows up, and because a query is not free just because it is not
+  // scarce — but it is no longer what any of these ceilings are *for*:
   //   sequence     SEQUENCE_BUDGET(96) units x ~4, where an email leg is one
   //                unit and a text two, + one due query per pass, and a pass
   //                continues on a single claim — so up to ~98 of them, not
@@ -90,14 +97,22 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // pass*, taken out of the same 35 seconds the sends need. A subrequest is
   // only the floor of what a query costs.
   //
-  // Tighter than it was — ~840 of ~1000, and 20-25s of wall-clock slack rather
-  // than 30 — which is the price of a sequence that can actually drain a
-  // broadcast's cohort. Raising any of the three ceilings, or adding a fifth
-  // job, means redoing this, and the review refresh is the one with no ceiling
-  // of its own, so it is where an unbounded surprise would come from. If this
-  // gets tight, the birthday job is the piece that can move to its own
-  // schedule: it is the only one here that does not have to share the
-  // sequence's hour.
+  // So ~840 against 10,000, and ~75-80s against the fetch timeout: **the wall
+  // clock is the binding constraint, and the subrequest column is bookkeeping.**
+  // That is worth stating plainly because the batch sizes above were all
+  // originally derived from the old subrequest ceiling, and one of them no
+  // longer needs to be. `SEQUENCE_BUDGET` survives the correction on its own
+  // merits and by luck: 96 units is 32 both-channel guests, which at `GAP_MS`
+  // is 32 seconds — its 35-second deadline. Raising it without raising that
+  // deadline would buy nothing at all.
+  //
+  // Which is where the room now is, if this job is ever asked to drain faster:
+  // time, not subrequests. The three deadlines sum to ~80s of a limit that is
+  // ~90-100s, so the next increment is small and has to come from somewhere —
+  // moving the birthday job to its own schedule (it is the only one here that
+  // does not have to share the sequence's hour), or accepting that a cohort
+  // drains over more ticks. The review refresh remains the one with no ceiling
+  // of its own, so it is still where an unbounded surprise would come from.
   const started = Date.now();
   const { reminders, reviewRequests } = await runSequence(url.origin);
 
