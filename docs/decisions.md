@@ -899,8 +899,15 @@ someone who joined ten minutes ago.
 
 ### The numbers, and where they come from
 
-The binding constraint is **Cloudflare's ~1000 subrequests per invocation**, then the one-minute
-cron interval, then Resend's rate limit. CPU is not one and nobody should tune for it: the
+The binding constraint is the one-minute cron interval, then Resend's rate limit.
+
+> **Stale premise, corrected 2026-08.** This section originally opened on "Cloudflare's ~1000
+> subrequests per invocation" as the first constraint. Cloudflare retired that limit in February
+> 2026 — the paid-plan default is 10,000, raisable to 10M via a `limits` block this repo does not
+> set. The numbers below were all derived under the old ceiling and have *not* been re-derived here;
+> what follows is therefore conservative rather than wrong, and `BATCH` in particular may have room
+> it is not using. Re-check against the wall clock before trusting the reasoning as an argument for
+> the current values. See §25 for the same correction where it did change a conclusion. CPU is not one and nobody should tune for it: the
 per-recipient work is string concatenation, on the order of 160ms against a 30s budget.
 
 ```
@@ -2257,7 +2264,7 @@ on a throttle, a second restaurant's emails unaffected, a full page of throttled
 younger email row, and the spend-cap twin of the same.
 
 **Why three days and not more:** the loop alone does not fix it. A cohort of 2,000 is not sendable
-in one tick at any budget this endpoint can afford — it shares ~1000 subrequests and ~100s with the
+in one tick at any budget this endpoint can afford — it shares ~90-100s of wall clock with the
 birthday job, the demo purge and the review refresh — so the window has to be wide enough for the
 drain to work across ticks. Three days is ~72 passes. The review window stays a day because it
 cannot flood the same way: it is anchored on redemptions, which arrive spread out, and a review
@@ -2327,9 +2334,23 @@ ceiling, that a busy tick is measured against: ~8 both-channel guests a tick, ~5
 email-only ones a tick, ~1,200 a cohort — guaranteed whatever the review stage does. Email-only, the
 ceiling is the deadline at ~70 sends a tick, or ~5,000 a cohort.
 
-**What would change the answer:** a restaurant with a list big enough to exceed that. The lever then
-is not a bigger budget — the endpoint has ~160 subrequests of headroom left, not another job's worth
-— but moving the sequence or the birthday job onto its own invocation, which the budget comment in
-`src/routes/api/cron/messages/+server.ts` already names as the next step. Reminders for a broadcast
+**A correction, because the first version of this section reasoned from a dead number.** It said the
+lever was not a bigger budget, on the grounds that the endpoint had only ~160 subrequests of
+headroom. That was measured against Cloudflare's ~1000 per invocation, which Cloudflare retired in
+February 2026: the paid-plan default is now 10,000, raisable to 10M via a `limits` block neither
+Worker sets. The endpoint spends ~840. Subrequests are not scarce here and have not been for months.
+
+What survives the correction is the conclusion, for a different reason: **the wall clock is the
+binding constraint**, not the subrequest count. The cron Worker's outbound fetch gives up at ~90-100
+seconds and the three deadlines already sum to ~80. And `SEQUENCE_BUDGET` turns out to be matched to
+its deadline rather than to subrequests — 96 units is 32 both-channel guests, which at `GAP_MS` is 32
+of its 35 seconds — so raising it alone would buy nothing. That the number was right for a reason
+nobody had written down is luck, not vindication; the batch sizes in the drain's own section (above)
+were derived the same way and have not been re-checked against the current limits.
+
+**What would change the answer:** a restaurant with a list big enough to exceed that capacity. The
+lever is time — moving the sequence or the birthday job onto its own invocation, which the budget
+comment in `src/routes/api/cron/messages/+server.ts` already names as the next step, and which now
+buys a great deal more than it would have under the old ceiling. Reminders for a broadcast
 cohort are also a plausible thing to hand to the fan-out engine one day, since a broadcast's offers
 already have a run; that would replace the window with a ledger and make this section moot.
