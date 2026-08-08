@@ -40,8 +40,8 @@ import { formatAge } from './time';
  * ## What this cannot catch
  *
  * Every trigger lives in the app, so this detects a dead scheduler, not a dead
- * app. If both jobs stop and nobody opens the dashboard, nothing is sent. And
- * because both cron endpoints refuse to run at all when email is unconfigured,
+ * app. If every job stops and nobody opens the dashboard, nothing is sent. And
+ * because all three cron endpoints refuse to run at all when email is unconfigured,
  * that particular failure silences the alarm about itself — it degrades to a
  * line in the cron Worker's log. Closing those needs a monitor outside this
  * system; see docs/decisions.md, "A job proves it is alive by writing a row".
@@ -60,7 +60,7 @@ interface JobConfig {
 }
 
 /**
- * Both numbers for both jobs, in one readable place.
+ * Both numbers for every job, in one readable place.
  *
  * The sequence tolerates two missed ticks plus slack. Cloudflare promises cron
  * triggers eventually rather than punctually, and the sequence's own windows
@@ -72,9 +72,10 @@ interface JobConfig {
  * freshness is real. Fifteen minutes sits far above its ~29-second batch and
  * any deploy window, while capping how long a broadcast can stall unnoticed.
  *
- * The cooldowns yield four and eight mails across a day-long outage: enough to
- * nag, not enough to train anyone to filter them. The drain's is tighter
- * because it gates a send an owner may be watching in real time.
+ * The cooldowns yield four, five and eight mails across a day-long outage:
+ * enough to nag, not enough to train anyone to filter them. The drain's is
+ * tightest because it gates a send an owner may be watching in real time; the
+ * birthday job's sits between the two for a different reason, written on it.
  */
 export const JOBS: Record<JobName, JobConfig> = {
   sequence: {

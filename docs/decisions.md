@@ -1370,9 +1370,9 @@ absence as its own neutral state. The alternative alerts on every fresh deploy.
 database and with no cron pointed at them, so their `job_run` is empty or stale by construction and
 every pull request would otherwise mail an outage.
 
-**Three residual gaps, accepted rather than closed.** Both schedules dead *and* nobody opening the
+**Three residual gaps, accepted rather than closed.** Every schedule dead *and* nobody opening the
 dashboard means no alert — the cross-checks need one job still running. Every trigger lives in the
-app, so this detects a dead scheduler, not a dead app. And because both cron endpoints refuse to
+app, so this detects a dead scheduler, not a dead app. And because all three cron endpoints refuse to
 run at all when email is unconfigured, that particular failure silences the alarm about itself and
 degrades to a line in the cron Worker's log.
 
