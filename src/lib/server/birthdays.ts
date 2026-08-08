@@ -48,24 +48,31 @@ const GAP_MS = 125;
 /**
  * Guests mailed per tick, across every restaurant.
  *
- * Four subrequests each — offer, claim, send, settle — and this job shares its
- * invocation with `runSequence` and the review refresh. The sum for all four is
- * written out in `api/cron/messages/+server.ts`; raise this without redoing it
- * there and the ceiling stops meaning anything.
+ * Four subrequests each — offer, claim, send, settle. This job owns its own
+ * invocation now, so the sum is in `api/cron/birthdays/+server.ts` rather than
+ * shared with the sequence's; raise this without redoing it there and the
+ * ceiling stops meaning anything.
+ *
+ * Raised from 60 with the move, and worth being plain that this is the least
+ * load-bearing number here: birthdays arrive at roughly `list size / 365` a
+ * day, so even a 20,000-guest restaurant produces ~55 in a day and 60 was
+ * already enough for one. It is 200 because a whole invocation makes it free,
+ * not because anything was short — and a run that truncates resumes on the next
+ * hourly tick inside the same local day regardless.
  */
-export const BIRTHDAY_BATCH = 60;
+export const BIRTHDAY_BATCH = 200;
 
 /**
- * Wall-clock stop. Smaller than the drain's 45s because this job does not own
- * its request: the hourly endpoint runs the reminder sequence before it and the
- * review refresh after, all inside Cloudflare's ~100s edge timeout on the cron
- * Worker's fetch.
+ * Wall-clock stop. It owns its request now, so this is bounded only by the
+ * ~90-100s the cron Worker's fetch allows — 60s leaves 30-40s of headroom that
+ * costs nothing to keep.
  *
- * Stopping early is cheap now that a run resumes — the remaining guests go out
- * on the next tick, an hour later on the same day, rather than being cut off
- * mid-send with claims left dangling.
+ * Stopping early is cheap because a run resumes: the remaining guests go out on
+ * the next tick, an hour later on the same local day, rather than being cut off
+ * mid-send with claims left dangling. That is also why the headroom is worth
+ * more than the throughput would be.
  */
-export const BIRTHDAY_DEADLINE_MS = 30_000;
+export const BIRTHDAY_DEADLINE_MS = 60_000;
 
 export interface BirthdaySummary {
   /** Restaurants whose local clock made them due this tick. */
@@ -251,8 +258,16 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
  * The sending itself is `fanOutRun`'s, shared with the broadcast drain. What
  * belongs here is only what is genuinely different: which restaurants are due,
  * in their own timezone, and which run represents today.
+ *
+ * `opts` exists for the tests, which need a run that stops somewhere provable —
+ * and, since `BIRTHDAY_BATCH` is now 200, one that does not seed two hundred
+ * guests to find the ceiling. Production passes neither. Mirrors `runSequence`.
  */
-export async function runBirthdays(origin: string, now = new Date()): Promise<BirthdaySummary> {
+export async function runBirthdays(
+  origin: string,
+  now = new Date(),
+  opts: { batchUnits?: number; deadlineMs?: number } = {}
+): Promise<BirthdaySummary> {
   const summary: BirthdaySummary = {
     due: 0,
     sent: 0,
@@ -263,8 +278,8 @@ export async function runBirthdays(origin: string, now = new Date()): Promise<Bi
     errors: 0,
     stopped: false
   };
-  const deadline = Date.now() + BIRTHDAY_DEADLINE_MS;
-  let budget = BIRTHDAY_BATCH;
+  const deadline = Date.now() + (opts.deadlineMs ?? BIRTHDAY_DEADLINE_MS);
+  let budget = opts.batchUnits ?? BIRTHDAY_BATCH;
 
   let live: Awaited<ReturnType<typeof activeBirthdayCampaigns>>;
   try {

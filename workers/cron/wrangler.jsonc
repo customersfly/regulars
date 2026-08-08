@@ -4,7 +4,7 @@
   "compatibility_date": "2026-06-16",
   "observability": { "logs": { "enabled": true } },
 
-  // Two schedules, dispatched on `controller.cron` in src/index.ts — these
+  // Three schedules, dispatched on `controller.cron` in src/index.ts — these
   // strings are matched there literally, so changing one means changing both.
   //
   // The sequence runs hourly, offset from the top of the hour: :00 is when
@@ -17,6 +17,14 @@
   // that never fires is a tick's worth of throughput a large cohort does not
   // get back — 72 of them is what the three-day window buys (decisions.md §25).
   //
+  // Birthdays run hourly too, and on their own schedule rather than riding the
+  // sequence's: they need the hour (each restaurant becomes due when its own
+  // local clock passes the send hour, so one job covers every timezone) but not
+  // the sequence's invocation, which they were crowding out of wall clock.
+  // Minute 37 is the far side of the hour from :07 — the two never contend even
+  // when Cloudflare fires both late — and, like :07, deliberately not a round
+  // number, which is where everyone else's crons are.
+  //
   // Broadcasts drain every minute — the shortest interval Cloudflare allows.
   // A full batch takes about fourteen seconds, so anything longer spends most
   // of its time idle and a send takes correspondingly longer to finish.
@@ -25,14 +33,15 @@
   // nothing to do — the stale-claim sweep, the schedule promotion, the
   // cancelled-run retirement and the due query (`runDueBroadcasts`). This said
   // "one indexed query each" until the tick grew the other three.
-  "triggers": { "crons": ["7 * * * *", "* * * * *"] },
+  "triggers": { "crons": ["7 * * * *", "37 * * * *", "* * * * *"] },
 
   // Deliberately NOT in the app's own wrangler.jsonc: `triggers` is an
   // inheritable key, so a cron declared there would also attach itself to
   // every PR preview Worker.
   "vars": {
     "CRON_TARGET_URL": "https://customersfly.com/api/cron/messages",
-    "CRON_BROADCAST_URL": "https://customersfly.com/api/cron/broadcasts"
+    "CRON_BROADCAST_URL": "https://customersfly.com/api/cron/broadcasts",
+    "CRON_BIRTHDAYS_URL": "https://customersfly.com/api/cron/birthdays"
   }
 
   // CRON_SECRET is deliberately absent: it is a secret, set on the Worker

@@ -5,7 +5,7 @@ import { db } from '$lib/server/db';
 import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
-import { checkJobHealth, jobHealth } from '$lib/server/job-health';
+import { JOBS, type JobName, checkJobHealth, jobHealth } from '$lib/server/job-health';
 import { countAgedOut } from '$lib/server/sequence';
 import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
 import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
@@ -68,8 +68,10 @@ export const load: PageServerLoad = async ({ url }) => {
     countAgedOut('reminder', new Date(), 24 * 3_600_000),
     countAgedOut('review-request', new Date(), 24 * 3_600_000),
     jobHealth(),
-    checkJobHealth('sequence', url.origin),
-    checkJobHealth('broadcast-drain', url.origin)
+    // Every job, driven by JOBS rather than named here: this is the trigger
+    // that fires when the schedules are all down together, so it is the one
+    // place that must not fall behind a job somebody added to the ring.
+    ...(Object.keys(JOBS) as JobName[]).map((job) => checkJobHealth(job, url.origin))
   ]);
 
   return {

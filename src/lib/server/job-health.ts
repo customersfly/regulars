@@ -25,14 +25,15 @@ import { formatAge } from './time';
  *
  * ## Who checks
  *
- * Each job checks the other one, because a job cannot notice its own silence —
- * whatever runs the check is exactly what has stopped. The admin dashboard is
- * the third trigger, and the one that catches both jobs being down together.
+ * Each job checks *another*, because a job cannot notice its own silence —
+ * whatever runs the check is exactly what has stopped. With three jobs that is
+ * a ring rather than a pair; see `WATCHES`. The admin dashboard is the
+ * remaining trigger, and the one that catches every job being down together.
  *
  * The topology is deliberately asymmetric: the per-minute drain notices a dead
- * sequence within a minute of the threshold, while the hourly sequence takes up
- * to an hour to notice a dead drain. That is the right way round — the cheap
- * frequent job watches the expensive rare one — but it means the drain's
+ * sequence within a minute of the threshold, while an hourly job takes up to an
+ * hour to notice its own charge. That is the right way round — the cheap
+ * frequent job watches an expensive rare one — but it means the drain's
  * fifteen-minute threshold governs what the *dashboard* shows, not how fast the
  * mail arrives. Tuning it down will not make alerts faster.
  *
@@ -46,7 +47,7 @@ import { formatAge } from './time';
  * system; see docs/decisions.md, "A job proves it is alive by writing a row".
  */
 
-export type JobName = 'sequence' | 'broadcast-drain';
+export type JobName = 'sequence' | 'broadcast-drain' | 'birthdays';
 
 interface JobConfig {
   label: string;
@@ -81,6 +82,23 @@ export const JOBS: Record<JobName, JobConfig> = {
     staleAfterSeconds: 150 * 60,
     cooldownSeconds: 6 * 60 * 60,
     consequence: 'Reminders and review requests are not going out.'
+  },
+  birthdays: {
+    label: 'the birthday automation',
+    // The same 150 minutes as the sequence, and for the sequence's reason
+    // rather than the payload's: it is an hourly job on the same platform, so
+    // what it tolerates is a property of Cloudflare's punctuality — two missed
+    // ticks plus slack — and not of what it sends.
+    staleAfterSeconds: 150 * 60,
+    // Tighter than the sequence's six hours, because of the timezone sweep.
+    // Nine o'clock local rolls round the world continuously, so during an
+    // outage a fresh block of restaurants loses its day every few hours, and
+    // each loss is irrecoverable until next year — the year anti-join will not,
+    // and should not, re-run a past date (§17). Four hours means at most one
+    // such block passes between nags.
+    cooldownSeconds: 4 * 60 * 60,
+    consequence:
+      'Birthday offers are not going out, and a birthday missed today is missed until next year.'
   },
   'broadcast-drain': {
     label: 'the broadcast drain',
@@ -118,6 +136,35 @@ function alertRecipients(origin: string): string[] | null {
   const recipients = platformNotifyRecipients();
   return recipients.length > 0 ? recipients : null;
 }
+
+/**
+ * Who watches whom.
+ *
+ * A ring, because a pair does not generalise and three hardcoded strings at
+ * three call sites is how one of them silently stops matching. Three properties
+ * hold, and they are the whole design: every job is watched by exactly one
+ * other; no job watches itself, since a job cannot notice its own silence; and
+ * every job performs exactly one check, so a fourth costs one write rather than
+ * N. `Record<JobName, JobName>` means a fourth job cannot be added without
+ * saying where in the ring it goes.
+ *
+ * The assignment is not arbitrary. The per-minute drain keeps the sequence, so
+ * the cheap frequent job goes on noticing an expensive rare one within a minute
+ * of the threshold (§14). The sequence hands its old charge — the drain — to
+ * the birthday job, so the drain is still noticed within the hour, exactly as
+ * before: nothing got slower, the watch simply moved. And the birthday job,
+ * whose lateness is the one that costs a guest something irrecoverable, is
+ * watched by the sequence.
+ *
+ * A star — the per-minute drain checking all three — was the alternative and is
+ * worse: it makes the frequent job the single point of watching, so its own
+ * death blinds the alarm for everything else and only the dashboard is left.
+ */
+export const WATCHES: Record<JobName, JobName> = {
+  'broadcast-drain': 'sequence',
+  sequence: 'birthdays',
+  birthdays: 'broadcast-drain'
+};
 
 /**
  * Marks a job alive, and reports the outage it just ended.

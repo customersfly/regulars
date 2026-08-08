@@ -69,17 +69,18 @@ const DAY_MS = 86_400_000;
 /**
  * Wall-clock stop for both stages together.
  *
- * This job does not own its request: the hourly endpoint runs the birthday
- * automation after it and the review refresh after that, all inside
- * Cloudflare's ~100s edge timeout on the cron Worker's fetch. The sum for all
- * four is written out in `api/cron/messages/+server.ts`; raise this without
- * redoing it there and the ceiling stops meaning anything.
+ * This job still shares its request — with the demo purge and the review
+ * refresh — but no longer with the birthday automation, which is where these
+ * extra 25 seconds came from: 60s here plus 5-10s of review refresh is ~65-70s
+ * of the ~90-100s the cron Worker's fetch allows, against ~80s before. The sum
+ * is written out in `api/cron/messages/+server.ts`; raise this without redoing
+ * it there and the ceiling stops meaning anything.
  *
- * At `GAP_MS` this admits roughly seventy provider calls, which is what makes
- * the drain worth having: the old fixed batch capped a day's reminders at 360
- * whatever the backlog.
+ * At `GAP_MS` this admits roughly 120 provider calls where 35 seconds admitted
+ * 70 — which is the only lever left on how fast a cohort drains, and the reason
+ * the birthday job was moved rather than merely tidied.
  */
-export const SEQUENCE_DEADLINE_MS = 35_000;
+export const SEQUENCE_DEADLINE_MS = 60_000;
 
 /**
  * What one run may spend, in cost units shared by both stages.
@@ -89,8 +90,17 @@ export const SEQUENCE_DEADLINE_MS = 35_000;
  * is ~6 (two budget upserts on top) and costs 2. Counting recipients instead
  * would let a sequence texting both stages spend half again as many
  * subrequests as the endpoint budgets for this job.
+ *
+ * Set to bite just *before* the clock, which is the relationship worth keeping
+ * when either number moves: 168 units is 56 both-channel guests, and 56 guests
+ * at two paced legs each is 56 of `SEQUENCE_DEADLINE_MS`'s 60 seconds.
+ *
+ * In practice the deadline stops a run first in every channel mix, because a
+ * leg costs nearer 0.85s than the 0.5s of pacing alone once the provider and
+ * the database are counted. This is a ceiling on cost, not a prediction of
+ * throughput; it is sized so that it never becomes what binds by accident.
  */
-export const SEQUENCE_BUDGET = 96;
+export const SEQUENCE_BUDGET = 168;
 
 /**
  * What each leg costs, and — just as importantly — the most it can cost.

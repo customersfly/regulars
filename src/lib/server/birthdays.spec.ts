@@ -4,7 +4,16 @@ import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
 import { campaign, campaignRun, customer, message, offer, offerTemplate } from './db/schema';
-import { BIRTHDAY_BATCH, runBirthdays } from './birthdays';
+import { runBirthdays } from './birthdays';
+
+/**
+ * The ceiling these tests drive, passed in rather than taken from
+ * `BIRTHDAY_BATCH`. The production constant is 200 — a number chosen because a
+ * whole invocation makes it free — and seeding 203 guests to watch a batch stop
+ * tests the harness's patience rather than the batch. What matters is that the
+ * ceiling is *honoured*, which any number proves.
+ */
+const BATCH = 6;
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -241,15 +250,17 @@ describe('who gets a birthday offer', () => {
 
     try {
       const { rest } = await birthdayRestaurant();
-      for (let i = 0; i < BIRTHDAY_BATCH + 3; i++) await guestBornToday(rest.id);
+      for (let i = 0; i < BATCH + 3; i++) await guestBornToday(rest.id);
 
-      const first = await runBirthdays(ORIGIN, NOW);
-      expect(first).toMatchObject({ sent: BIRTHDAY_BATCH, stopped: true });
+      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+      expect(first).toMatchObject({ sent: BATCH, stopped: true });
 
-      const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
+      const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'), {
+        batchUnits: BATCH
+      });
       expect(second).toMatchObject({ sent: 3, stopped: false });
       // Everyone exactly once, across the two ticks.
-      expect(new Set(await sentTo()).size).toBe(BIRTHDAY_BATCH + 3);
+      expect(new Set(await sentTo()).size).toBe(BATCH + 3);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -330,7 +341,7 @@ describe('who gets a birthday offer', () => {
     try {
       for (let r = 0; r < 3; r++) {
         const { rest } = await birthdayRestaurant();
-        for (let i = 0; i < BIRTHDAY_BATCH; i++) await guestBornToday(rest.id);
+        for (let i = 0; i < BATCH; i++) await guestBornToday(rest.id);
       }
 
       const { sendEmail } = await emailSpy();
@@ -338,9 +349,9 @@ describe('who gets a birthday offer', () => {
       // reset, a DNS blip. Neither `sent` nor `failed` counts it.
       sendEmail.mockRejectedValue(new Error('socket hang up'));
 
-      const summary = await runBirthdays(ORIGIN, NOW);
+      const summary = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
 
-      expect(sendEmail.mock.calls.length).toBeLessThanOrEqual(BIRTHDAY_BATCH);
+      expect(sendEmail.mock.calls.length).toBeLessThanOrEqual(BATCH);
       // And it says so, rather than reporting a clean tick over a ceiling it
       // quietly blew through.
       expect(summary.stopped).toBe(true);
@@ -470,19 +481,19 @@ describe('birthday texts', () => {
 
     try {
       const { rest } = await textingBirthday();
-      for (let i = 0; i < BIRTHDAY_BATCH / 2 + 3; i++) {
+      for (let i = 0; i < BATCH / 2 + 3; i++) {
         await guestBornToday(rest.id, { smsConsentAt: new Date() });
       }
 
-      const first = await runBirthdays(ORIGIN, NOW);
+      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
 
-      expect(first).toMatchObject({ sent: BIRTHDAY_BATCH / 2, sentSms: BIRTHDAY_BATCH / 2 });
+      expect(first).toMatchObject({ sent: BATCH / 2, sentSms: BATCH / 2 });
       expect(first.stopped).toBe(true);
 
       // The rest go out on the next tick, an hour later on the same day.
       const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
       expect(second.sent).toBe(4);
-      expect(new Set(await sentTo()).size).toBe(BIRTHDAY_BATCH / 2 + 4);
+      expect(new Set(await sentTo()).size).toBe(BATCH / 2 + 4);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -501,13 +512,13 @@ describe('birthday texts', () => {
       const { rest, campaign: camp } = await birthdayRestaurant();
       const db = await testDb();
       await db.update(campaign).set({ channels: 'sms' }).where(eq(campaign.id, camp.id));
-      for (let i = 0; i < BIRTHDAY_BATCH / 2 + 3; i++) {
+      for (let i = 0; i < BATCH / 2 + 3; i++) {
         await guestBornToday(rest.id, { smsConsentAt: new Date() });
       }
 
-      const first = await runBirthdays(ORIGIN, NOW);
+      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
 
-      expect(first).toMatchObject({ sent: 0, sentSms: BIRTHDAY_BATCH / 2 });
+      expect(first).toMatchObject({ sent: 0, sentSms: BATCH / 2 });
       expect(first.stopped).toBe(true);
 
       const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));

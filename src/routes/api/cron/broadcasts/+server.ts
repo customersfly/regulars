@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { runDueBroadcasts } from '$lib/server/broadcast-drain';
 import { isEmailConfigured } from '$lib/server/email/resend';
-import { checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
+import { WATCHES, checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
 import { bearerToken, secretMatches } from '$lib/server/secrets';
 import type { RequestHandler } from './$types';
 
@@ -43,7 +43,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // cannot actually send never looks alive.
   await Promise.all([
     recordJobSuccess('broadcast-drain', url.origin),
-    checkJobHealth('sequence', url.origin)
+    checkJobHealth(WATCHES['broadcast-drain'], url.origin)
   ]);
 
   const summary = { ok: true as const, ms: Date.now() - started, broadcasts };
