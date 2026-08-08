@@ -68,7 +68,7 @@ interface JobConfig {
  * deploy.
  *
  * The drain records a success on every tick, empty or not, so per-minute
- * freshness is real. Fifteen minutes sits far above its ~14-second batch and
+ * freshness is real. Fifteen minutes sits far above its ~29-second batch and
  * any deploy window, while capping how long a broadcast can stall unnoticed.
  *
  * The cooldowns yield four and eight mails across a day-long outage: enough to
