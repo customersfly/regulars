@@ -1,6 +1,7 @@
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { and, count, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
+import { effectiveAvgCheck } from './avg-check';
 import { automationStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
@@ -241,12 +242,17 @@ export async function automationPageData(
     error(404, `This restaurant has no ${type} offer set up yet.`);
   }
 
+  // Resolved before the stats rather than beside them: the revenue figure is
+  // priced at this, and it is not always the restaurant's column — see
+  // `effectiveAvgCheck`. Costs no query unless that column is unset.
+  const avgCheck = await effectiveAvgCheck(rest);
+
   const [preview, stats, ownAudience, sequenceAudienceText] = await Promise.all([
     previewAutomation(rest.id, type, found, origin),
     automationStats({
       campaignId: found.campaignId,
       timezone: rest.timezone,
-      avgCheckCents: rest.avgCheckCents
+      avgCheckCents: avgCheck.cents
     }),
     ownMessageAudience(rest.id, type),
     // The two switches on this page reach different people, and one of them
@@ -279,10 +285,12 @@ export async function automationPageData(
     preview,
     stats,
     sequenceAudience: sequenceAudienceText,
-    // Whether an average check is set at all decides how the revenue figure is
-    // labelled: without one, "estimated" is a promise the number cannot keep —
-    // it is only the checks somebody typed in.
-    avgCheckCents: rest.avgCheckCents,
+    // Whether there is an average check at all decides how the revenue figure
+    // is labelled: without one, "estimated" is a promise the number cannot
+    // keep — it is only the checks somebody typed in. And *which* average it is
+    // decides the wording, since "your average check" is a claim about the
+    // owner's own figure and not about one derived from their receipts.
+    avgCheck,
     smsAudience: ownAudience,
     // The day the chart's buckets end on, in the restaurant's zone. Decided
     // here rather than from the browser's clock: an owner in Denver looking at
