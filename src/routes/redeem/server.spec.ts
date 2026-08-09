@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '../../tests/support/db';
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { message } from '$lib/server/db/schema';
+import { runSequence } from '$lib/server/sequence';
+import { resetDb, testDb } from '../../tests/support/db';
+import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeCustomer,
   makeMember,
@@ -9,6 +13,13 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { actions, load } from './+page.server';
+
+vi.mock('$lib/server/email/resend', async () =>
+  (await import('../../tests/support/providers')).emailMock()
+);
+vi.mock('$lib/server/sms/twilio', async () =>
+  (await import('../../tests/support/providers')).smsMock()
+);
 
 /**
  * Who may redeem, which is the one authorization decision on this route and the
@@ -49,18 +60,40 @@ function runRedeem(code: string, user: Actor) {
   );
 }
 
+function runRecordCheck(code: string, user: Actor, amount: string) {
+  const form = new FormData();
+  form.set('code', code);
+  form.set('amount', amount);
+  return actions.recordCheck(
+    eventFor(code, user, form) as unknown as Parameters<(typeof actions)['recordCheck']>[0]
+  );
+}
+
 /** A real restaurant with one unredeemed offer on the books. */
-async function offerAt(over: Parameters<typeof makeRestaurant>[0] = {}) {
+async function offerAt(
+  over: Parameters<typeof makeRestaurant>[0] = {},
+  welcomeOver: Parameters<typeof makeWelcome>[1] = {},
+  custOver: Parameters<typeof makeCustomer>[1] = {}
+) {
   const rest = await makeRestaurant(over);
-  const { campaign } = await makeWelcome(rest.id);
-  const cust = await makeCustomer(rest.id);
+  const { campaign } = await makeWelcome(rest.id, welcomeOver);
+  const cust = await makeCustomer(rest.id, custOver);
   const off = await makeOffer({
     restaurantId: rest.id,
     customerId: cust.id,
     campaignId: campaign.id
   });
-  return { rest, off };
+  return { rest, cust, off };
 }
+
+/** Every ledger row this offer carries, whatever its stage or state. */
+async function rowsFor(offerId: string) {
+  const db = await testDb();
+  return db.select().from(message).where(eq(message.offerId, offerId));
+}
+
+const reviewRows = async (offerId: string) =>
+  (await rowsFor(offerId)).filter((r) => r.kind === 'review-request');
 
 /** SvelteKit signals refusal by throwing, so the refusals are caught, not returned. */
 async function thrownBy(fn: () => unknown) {
@@ -73,7 +106,10 @@ async function thrownBy(fn: () => unknown) {
 }
 
 describe('who may redeem an offer', () => {
-  beforeEach(resetDb);
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
 
   it('lets staff redeem at the restaurant they belong to', async () => {
     const { rest, off } = await offerAt();
@@ -141,5 +177,181 @@ describe('who may redeem an offer', () => {
     const { off } = await offerAt({ isDemo: true });
 
     expect((await runLoad(off.code, undefined)).lookup).toMatchObject({ status: 'valid' });
+  });
+});
+
+/**
+ * The review request, sent from the redemption that earned it rather than
+ * discovered by a window a day later (decisions.md §29).
+ *
+ * Two properties carry most of the weight here. The send must not be able to
+ * break the redemption — that write has already landed and already succeeded by
+ * the time anything is mailed — and it must interlock with the hourly backstop
+ * through the ledger claim, not through the clock. Everything that would leave
+ * a guest legitimately still owed their request asserts on the *absence* of a
+ * row, because a row of any status is what blocks the backstop.
+ */
+describe('the review request sent at redemption', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  /** An admin redeems: reaches any restaurant, and needs no membership row. */
+  const anAdmin = () => makeUser({ role: 'admin' });
+
+  it('mails the guest the moment staff confirm the code', async () => {
+    const { cust, off } = await offerAt();
+
+    expect(await runRedeem(off.code, await anAdmin())).toMatchObject({ redeemed: true });
+
+    expect(await sentTo()).toEqual([cust.email]);
+    expect(await reviewRows(off.id)).toMatchObject([
+      { kind: 'review-request', channel: 'email', status: 'sent', recipient: cust.email }
+    ]);
+    expect((await reviewRows(off.id))[0].providerId).toMatch(/^re_/);
+  });
+
+  it('and the hourly backstop then sends nothing', async () => {
+    // The claim is what dedupes, not the window — which is the whole reason the
+    // window may now run right up to `now`. PGlite is single-connection, so the
+    // interleaving is written out rather than raced: redeem, then tick.
+    const { off } = await offerAt();
+    await runRedeem(off.code, await anAdmin());
+
+    const { reviewRequests } = await runSequence('https://test.local');
+
+    expect(reviewRequests).toMatchObject({ due: 0, sent: 0 });
+    expect(await sentTo()).toHaveLength(1);
+    expect(await reviewRows(off.id)).toHaveLength(1);
+  });
+
+  it('sends nothing for the loser of a redeem race', async () => {
+    const { off } = await offerAt();
+    const admin = await anAdmin();
+
+    await runRedeem(off.code, admin);
+    const second = await runRedeem(off.code, admin);
+
+    expect(second).toMatchObject({ status: 409 });
+    expect(await sentTo()).toHaveLength(1);
+  });
+
+  it('says nothing at all on the demo restaurant', async () => {
+    // Anyone may redeem there, so an inline send would be an unauthenticated
+    // button for mailing strangers. No row either: the demo is excluded from
+    // the backstop too, and its data is purged rather than delivered.
+    const { off } = await offerAt({ isDemo: true });
+
+    await runRedeem(off.code, undefined);
+
+    expect(await sentTo()).toEqual([]);
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('sends nothing while the restaurant is paused, and leaves it owed', async () => {
+    const { off } = await offerAt({ pausedAt: new Date() });
+
+    await runRedeem(off.code, await anAdmin());
+
+    expect(await sentTo()).toEqual([]);
+    // The absence is the point: unpause within two days and the backstop sends.
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('sends nothing with no review link, and leaves it owed', async () => {
+    const { off } = await offerAt({ googleReviewUrl: null });
+
+    await runRedeem(off.code, await anAdmin());
+
+    expect(await sentTo()).toEqual([]);
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('writes no row when there is no email provider configured', async () => {
+    // A preview deployment has no Resend key. Without this guard every preview
+    // redemption would settle a `failed` row — and a failed row is a claim, so
+    // it would block the backstop from ever sending that guest their request.
+    (await emailSpy()).isEmailConfigured.mockReturnValue(false);
+    const { off } = await offerAt();
+
+    expect(await runRedeem(off.code, await anAdmin())).toMatchObject({ redeemed: true });
+
+    expect(await sentTo()).toEqual([]);
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('texts as well when the sequence texts, through the short redirect', async () => {
+    const { cust, off } = await offerAt(
+      {},
+      { sequenceChannels: 'both' },
+      { smsConsentAt: new Date() }
+    );
+
+    await runRedeem(off.code, await anAdmin());
+
+    const { sendSms } = await smsSpy();
+    const body = String(sendSms.mock.calls[0][1].body);
+    expect(body).toContain(`https://test.local/review/${off.token}`);
+    // Never the restaurant's raw Google URL: it would not fit in a segment.
+    expect(body).not.toContain('g.page');
+    expect((await reviewRows(off.id)).map((r) => r.channel).sort()).toEqual(['email', 'sms']);
+    expect(await sentTo()).toEqual([cust.email]);
+  });
+
+  it('does not text when the sequence is on email alone', async () => {
+    const { off } = await offerAt({}, { sequenceChannels: 'email' }, { smsConsentAt: new Date() });
+
+    await runRedeem(off.code, await anAdmin());
+
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect((await reviewRows(off.id)).map((r) => r.channel)).toEqual(['email']);
+  });
+
+  it('still texts a guest who opted out of email but consented to texts', async () => {
+    // The two channels carry their own consent, so one refusal is not both.
+    const { off } = await offerAt(
+      {},
+      { sequenceChannels: 'both' },
+      { smsConsentAt: new Date(), emailOptedOutAt: new Date() }
+    );
+
+    await runRedeem(off.code, await anAdmin());
+
+    expect(await sentTo()).toEqual([]);
+    expect((await reviewRows(off.id)).map((r) => r.channel)).toEqual(['sms']);
+  });
+
+  it('does not fail the redemption when the provider refuses', async () => {
+    const { off } = await offerAt();
+    (await emailSpy()).sendEmail.mockResolvedValue({ ok: false, error: 'bounced' });
+
+    expect(await runRedeem(off.code, await anAdmin())).toMatchObject({ redeemed: true });
+
+    // Recorded as failed, which is what puts it on the admin retry worklist —
+    // the recovery path for a send that was attempted, as against the backstop,
+    // which is the recovery path for one that never was.
+    expect(await reviewRows(off.id)).toMatchObject([{ status: 'failed', error: 'bounced' }]);
+  });
+
+  it('does not fail the redemption when the provider throws', async () => {
+    const { off } = await offerAt();
+    (await emailSpy()).sendEmail.mockRejectedValue(new Error('socket hang up'));
+
+    expect(await runRedeem(off.code, await anAdmin())).toMatchObject({ redeemed: true });
+  });
+
+  it('sends nothing from the check-amount step', async () => {
+    // Redemption is the trigger; the amount is optional and often skipped, so
+    // hanging the request off it would lose the guests who never get one.
+    const { off } = await offerAt();
+    await runRedeem(off.code, await anAdmin());
+    const before = (await sentTo()).length;
+
+    await runRecordCheck(off.code, await anAdmin(), '42.50');
+
+    expect(await sentTo()).toHaveLength(before);
+    expect(await reviewRows(off.id)).toHaveLength(1);
   });
 });

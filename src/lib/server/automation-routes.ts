@@ -158,11 +158,19 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
  * already sitting inside its windows and sends whichever leg is still owed
  * (`stillOwed` treats a missing SMS row as owed the moment `sequenceChannels`
  * allows it). So the instant this column flips, every guest already four to
- * seven days into an unredeemed offer, and everyone who redeemed yesterday, is
- * owed a text — and the next pass at :07 sends it.
+ * seven days into an unredeemed offer, and everyone who redeemed in the last
+ * two days without a review text, is owed one — and the next pass at :07 sends
+ * it.
+ *
+ * The review half counts two days rather than one now that redemptions send
+ * their own review requests (decisions.md §29). That is not a wider net thrown
+ * for its own sake: with texts off, an inline send writes no SMS row at all, so
+ * every one of those guests genuinely is owed a text the moment the column
+ * flips, and the backstop will send it. Understating that is the direction that
+ * costs money.
  *
  * Reusing this switch's copy from the welcome one told the owner the exact
- * opposite of that, in a dialog whose whole job is to price the click.
+ * opposite of all of it, in a dialog whose whole job is to price the click.
  */
 async function sequenceAudience(campaignId: string, hasReviewLink: boolean): Promise<string> {
   const { reminderFrom, reminderTo, reviewFrom, reviewTo } = windows(new Date());
@@ -216,7 +224,7 @@ async function sequenceAudience(campaignId: string, hasReviewLink: boolean): Pro
 
   const waiting = Number(reminders?.n ?? 0) + Number(reviews?.n ?? 0);
   if (waiting === 0) {
-    return 'Nobody is currently inside the reminder or review window, so nothing goes out immediately — but guests reaching those points from now on will be texted as well as emailed.';
+    return 'Nobody is currently inside the reminder or review window, so nothing goes out immediately — but guests reaching those points from now on will be texted as well as emailed, and a review text goes out the moment a guest redeems.';
   }
   return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder or review window and would be texted on the next hourly run — not just guests from here on. Everyone reaching those points afterwards is texted too.`;
 }

@@ -158,13 +158,19 @@ describe('the reminder stage', () => {
   });
 });
 
+/**
+ * The backstop, not the trigger. A review request is sent by the redemption
+ * itself (`sendReviewRequestNow`, exercised in routes/redeem/server.spec.ts);
+ * everything selected here is a redemption whose inline send left no ledger row
+ * — see decisions.md §29 for the list of ways that happens.
+ */
 describe('the review-request stage', () => {
   beforeEach(async () => {
     await resetDb();
     await resetProviders();
   });
 
-  it('sends the day after the offer was redeemed', async () => {
+  it('sends for a redemption the inline send missed', async () => {
     const { cust } = await offerAged(6, {
       redeemedAt: new Date(NOW.getTime() - (1 * DAYS + 1 * HOURS))
     });
@@ -175,16 +181,57 @@ describe('the review-request stage', () => {
     expect(await sentTo()).toEqual([cust.email]);
   });
 
-  it('does not send the same day', async () => {
-    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 23 * HOURS) });
+  it('picks one up on the very next tick, not a day later', async () => {
+    // The window runs right up to `now` on purpose: a redemption whose inline
+    // send never claimed is owed its request immediately, and waiting out a
+    // settling delay would only be guarding a race the claim already decides.
+    const { cust } = await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 2 * HOURS) });
+
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
-    expect(reviewRequests.due).toBe(0);
+
+    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
+    expect(await sentTo()).toEqual([cust.email]);
   });
 
   it('gives up once the visit is old news', async () => {
     await offerAged(6, { redeemedAt: new Date(NOW.getTime() - (2 * DAYS + 1 * HOURS)) });
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
     expect(reviewRequests.due).toBe(0);
+  });
+
+  it('leaves alone a redemption whose request already went out', async () => {
+    // What stops the backstop double-sending after an inline send: the row,
+    // not the clock. Any row blocks — this one is the success case.
+    const { rest, welcome, cust, off } = await offerAged(6, {
+      redeemedAt: new Date(NOW.getTime() - 2 * HOURS)
+    });
+    await makeMessage(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
+      { kind: 'review-request', channel: 'email', status: 'sent' }
+    );
+
+    const { reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests.due).toBe(0);
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('leaves alone one whose request was written and failed', async () => {
+    // A `failed` row is still a claim, so it blocks this query by design: that
+    // guest belongs to the admin retry worklist, not to forty-eight more
+    // attempts at a dead address.
+    const { rest, welcome, cust, off } = await offerAged(6, {
+      redeemedAt: new Date(NOW.getTime() - 2 * HOURS)
+    });
+    await makeMessage(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
+      { kind: 'review-request', channel: 'email', status: 'failed', error: 'bounced' }
+    );
+
+    const { reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests.due).toBe(0);
+    expect(await sentTo()).toEqual([]);
   });
 
   it('skips a restaurant with no review link, which is not an error', async () => {

@@ -28,7 +28,7 @@ const ASKS = [
 ];
 
 /**
- * The review-request text, sent the day after a redemption.
+ * The review-request text, sent the moment a redemption is confirmed.
  *
  * Carries no offer code, which is what leaves room for a sentence at all.
  */
