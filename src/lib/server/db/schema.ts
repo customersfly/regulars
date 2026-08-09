@@ -383,7 +383,7 @@ export const offer = pgTable(
      *
      * That was survivable while the job ran one query per kind per hour. The
      * drain re-queries after every page — up to ~98 times an invocation
-     * (decisions.md §25) — and the scans come out of the same 35 seconds the
+     * (decisions.md §25) — and the scans come out of the same 60 seconds the
      * sends need, so an unindexed one is not merely slow, it is sends that do
      * not happen. Ordered to match the `order by`, so the page costs a range
      * seek and no sort.
@@ -682,7 +682,8 @@ export const rateLimit = pgTable('rate_limit', {
  * shows the absence as its own neutral state rather than as an outage.
  */
 export const jobRun = pgTable('job_run', {
-  // 'sequence' | 'broadcast-drain' — see JOBS in src/lib/server/job-health.ts.
+  // 'sequence' | 'birthdays' | 'broadcast-drain' — see JOBS in
+  // src/lib/server/job-health.ts, which is also where the ring of watchers is.
   job: text('job').primaryKey(),
   lastSuccessAt: ts('last_success_at').notNull(),
   // Non-null while an outage alert is open; the value is when the last one

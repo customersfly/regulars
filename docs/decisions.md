@@ -1319,9 +1319,24 @@ and bearer-authenticated, so a pinger cannot exercise them without being handed 
 green ping would only prove the app answers, not that the sequence *ran*. The thing worth watching
 is the schedule, and the schedule is exactly what a pinger cannot stand in for.
 
-**Each job checks the other, rather than a third watchdog.** A job cannot notice its own silence:
-whatever would run the check is precisely what has stopped. The admin dashboard is the third
-trigger and the only one that fires when both schedules are down together.
+**Each job checks another, rather than a third watchdog.** A job cannot notice its own silence:
+whatever would run the check is precisely what has stopped. The admin dashboard is the remaining
+trigger and the only one that fires when every schedule is down together.
+
+**Three jobs made that a ring** (`WATCHES` in `job-health.ts`), when the birthday automation left
+the sequence's invocation for its own schedule. Three properties hold and they are the whole design:
+every job is watched by exactly one other, no job watches itself, and every job performs exactly one
+check — so a fourth costs one write rather than N. It is *data* rather than three strings at three
+call sites, which is what lets those properties be asserted in a test instead of described here, and
+what stops a fourth job being added without saying where in the ring it goes.
+
+The assignment is not arbitrary. The per-minute drain keeps the sequence, so the cheap frequent job
+goes on noticing an expensive rare one within a minute of the threshold. The sequence hands its old
+charge — the drain — to the birthday job, so the drain is still noticed within the hour, exactly as
+before: nothing got slower, the watch moved. And the birthday job, whose lateness is the one that
+costs a guest something irrecoverable, is watched by the sequence. A star — the per-minute drain
+checking all three — was the alternative and is worse: it makes the frequent job the single point of
+watching, so its own death blinds the alarm for everything else.
 
 The topology is deliberately asymmetric. The per-minute drain notices a dead sequence within a
 minute of the threshold; the hourly sequence takes up to an hour to notice a dead drain. That is the
@@ -1355,23 +1370,37 @@ absence as its own neutral state. The alternative alerts on every fresh deploy.
 database and with no cron pointed at them, so their `job_run` is empty or stale by construction and
 every pull request would otherwise mail an outage.
 
-**Three residual gaps, accepted rather than closed.** Both schedules dead *and* nobody opening the
+**Three residual gaps, accepted rather than closed.** Every schedule dead *and* nobody opening the
 dashboard means no alert — the cross-checks need one job still running. Every trigger lives in the
-app, so this detects a dead scheduler, not a dead app. And because both cron endpoints refuse to
+app, so this detects a dead scheduler, not a dead app. And because all three cron endpoints refuse to
 run at all when email is unconfigured, that particular failure silences the alarm about itself and
 degrades to a line in the cron Worker's log.
 
-**Four tuning numbers**, in `JOBS` in `src/lib/server/job-health.ts`. The sequence is stale after
+**Six tuning numbers** now, in `JOBS` in `src/lib/server/job-health.ts`. The sequence is stale after
 150 minutes — two missed ticks plus slack, since Cloudflare promises cron triggers eventually
 rather than punctually and its windows are a day wide for review requests and three days for
 reminders (§25), so a missed tick costs a guest nothing. The drain is stale after 15
 minutes, far above its ~14-second batch, because it records a heartbeat on every tick whether or not
-there was work. Cooldowns of 6 and 3 hours yield four and eight mails across a day-long outage.
+there was work. The birthday job takes **120** minutes rather than the sequence's 150, and the
+difference is the one place a threshold has to account for *how it is observed* rather than only for
+what it tolerates. Birthdays beat at `:37` and their watcher — the sequence — runs at `:07`, so this
+heartbeat's age is only ever sampled at 30, 90, 150, 210 minutes. A 150-minute threshold puts the
+decision exactly on the 150 sample, and since the claim uses a strict `<`, whether it fires depends
+on which side's variable workload ran longer that hour: alert at 2½ hours if the sequence's sends
+and review refresh outlast the birthday run, wait until 3½ if not. 120 sits midway between two
+samples, so one missed tick never alerts and two always do, with half an hour of clearance either
+way. The sequence keeps 150 because the per-minute drain watches it continuously — no grid, no
+boundary to land on.
+
+Cooldowns of 6, 4 and 3 hours yield four, five and eight mails across a day-long outage; the
+birthday job's is the tighter of the two hourly ones because its lateness is the only one that loses
+something until next year.
 
 ### What would change the answer
 
-A third scheduled job, or a schedule whose lateness actually costs a guest something, is the point
-to reconsider the thresholds. Closing the residual gaps needs a monitor that runs outside this
+Both halves of that trigger have since fired: the birthday automation is a third scheduled job *and*
+one whose lateness costs a guest something irrecoverable. A *fourth* job is the next point to
+reconsider the thresholds — and the ring, which is where it would have to be placed. Closing the residual gaps needs a monitor that runs outside this
 system entirely — a hosted heartbeat service the cron Worker pings, or a scheduled GitHub Actions
 workflow checking a staleness endpoint. Either becomes worth its dependency once a paying restaurant
 depends on the hourly sequence.
@@ -2309,7 +2338,7 @@ the run before a single review request went out, and reviews have the less forgi
 against three. But first is not the same as all. Redemptions arrive spread out, so the review stage
 cannot flood the way a broadcast does; what it *can* do is take a share of every tick, and the
 reminder stage has no room for a share to be taken. A 2,000-guest cohort on both channels needs
-~2,300 units' worth of the window against 96 x 72 available, so a redemption wave skimming a tenth
+~2,300 units' worth of the window against 168 x 72 available, so a redemption wave skimming a tenth
 of each tick pushes that cohort's tail past day 7 — unsent, unrecorded, exactly the failure this
 section exists to end, arriving by the other road. The reserve turns the reminder stage's worst case
 into a number: never less than a quarter of every run. It is a share rather than a constant so a
@@ -2319,12 +2348,13 @@ smaller budget still splits, which is also what keeps it testable.
 the record, because the guarantee it bought was real and worthless. Only units were held back, while
 the two stages went on sharing one deadline. An email costs a single unit and half a second of
 pacing, so on an email-only sequence — which is what `sequence_channels` defaults to, the common
-case — the clock runs out long before the budget does: ~70 review emails spend the whole 35 seconds
-with ~26 units still nominally reserved, and the reminder stage opens on an expired deadline and
-sends nobody anything. Reserving one currency is reserving neither. What the reminder stage is
-actually promised is whichever runs out first — ~8.75s is ~17 mails at `GAP_MS`, or ~8 guests on
-both channels, against 24 units' worth of 24 and 8 — so the clock is the promise for a mailing
-sequence and the floor is the promise for a texting one.
+case — the clock runs out long before the budget does. At the 35-second deadline this shipped with,
+~70 review emails spent the whole clock while ~26 units sat nominally reserved, and the reminder
+stage opened on an expired deadline and sent nobody anything. Reserving one currency is reserving
+neither. What the reminder stage is actually promised is whichever runs out first — at today's
+60-second deadline and 168-unit budget, ~15s is ~30 mails at `GAP_MS`, or ~15 guests on both
+channels, against 42 units' worth of 42 and 14 — so the clock is the promise for a mailing sequence
+and the floor is the promise for a texting one.
 
 Both are checked **per leg, against what the leg could at worst cost**, rather than per recipient
 against what it turned out to cost. A leg can only be charged after it runs, since only then is it
@@ -2340,7 +2370,7 @@ windowed on a date and ordered by it. `offer_restaurant_issued_idx` cannot serve
 `restaurant_id`, so a scan naming no restaurant gets no range out of it, and `redeemed_at` had no
 index at all. Unindexed, each pass was a scan of the whole offer history plus a sort — read the
 plans and the dates appear as a `Filter` under a `Sort`, not as an `Index Cond`. That was survivable
-at two queries an hour and is not at ninety-eight, because the scans come out of the same 35 seconds
+at two queries an hour and is not at a hundred and seventy, because the scans come out of the same 60 seconds
 the sends need: a slow query here is not latency, it is guests who do not get mailed.
 
 So `offer_unredeemed_issued_idx` on `(issued_at) where redeemed_at is null` and `offer_redeemed_idx`
@@ -2354,11 +2384,16 @@ notice.
 — late is worth more than absent for an offer that has not expired. `RunSummary.due` counts rows
 *selected*, so a row a pass could not progress is counted again by the next one; `claimed` is the
 field that counts each guest once. And the honest limit: a cohort on both channels beyond roughly
-2,300 still partially ages out, because 96 units at 3 per guest is ~32 guests a tick over 72 ticks —
-and that figure is the *ceiling*, assuming the review stage is quiet. It is the reserve, not the
-ceiling, that a busy tick is measured against: ~8 both-channel guests a tick, ~570 a cohort, or ~17
-email-only ones a tick, ~1,200 a cohort — guaranteed whatever the review stage does. Email-only, the
-ceiling is the deadline at ~70 sends a tick, or ~5,000 a cohort.
+4,000 still partially ages out, because 168 units at 3 per guest is ~56 guests a tick over 72 ticks
+— and that figure is the *ceiling*, assuming the review stage is quiet. It is the reserve, not the
+ceiling, that a busy tick is measured against: ~14 both-channel guests a tick, ~1,000 a cohort, or
+~30 email-only ones a tick, ~2,160 a cohort — guaranteed whatever the review stage does. Email-only,
+the ceiling is the deadline at ~120 sends a tick, or ~8,600 a cohort.
+
+Those numbers roughly doubled when the birthday automation moved to its own schedule, which is the
+lever the paragraph below used to name as the next step. Nothing about the drain changed; it was
+simply given more of the hour. The 2,000-guest cohort that forced this section now fits inside the
+*guaranteed* figure on email and inside the ceiling on both channels.
 
 **A correction, because the first version of this section reasoned from a dead number.** It said the
 lever was not a bigger budget, on the grounds that the endpoint had only ~160 subrequests of
@@ -2369,8 +2404,10 @@ Worker sets. The endpoint spends ~840. Subrequests are not scarce here and have 
 What survives the correction is the conclusion, for a different reason: **the wall clock is the
 binding constraint**, not the subrequest count. The cron Worker's outbound fetch gives up at ~90-100
 seconds and the three deadlines already sum to ~80. And `SEQUENCE_BUDGET` turns out to be matched to
-its deadline rather than to subrequests — 96 units is 32 both-channel guests, which at `GAP_MS` is 32
-of its 35 seconds — so raising it alone would buy nothing. That the number was right for a reason
+its deadline rather than to subrequests — 96 units was 32 both-channel guests, which at `GAP_MS` was
+32 of the 35 seconds it then had, so raising it alone would have bought nothing. (Both numbers have
+since moved, to 168 and 60; the relationship between them is what was worth keeping, and it was.)
+That the number was right for a reason
 nobody had written down is luck, not vindication; the batch sizes in the drain's own section (above)
 were derived the same way and have not been re-checked against the current limits.
 
@@ -2408,11 +2445,17 @@ through the indexes above, and a written-down counter is a second source of trut
 with the rule that produced it.
 
 **What would change the answer:** a restaurant with a list big enough to exceed that capacity. The
-lever is time — moving the sequence or the birthday job onto its own invocation, which the budget
-comment in `src/routes/api/cron/messages/+server.ts` already names as the next step, and which now
-buys a great deal more than it would have under the old ceiling. Reminders for a broadcast
-cohort are also a plausible thing to hand to the fan-out engine one day, since a broadcast's offers
-already have a run; that would replace the window with a ledger and make this section moot.
+lever was time, and it has been pulled: the birthday automation moved to its own hourly schedule at
+`:37`, which took ~30 seconds of wall clock off the sequence's invocation and let its deadline go
+from 35 to 60 seconds and its budget from 96 units to 168. That is the whole of the doubling above,
+and it is worth being clear that nothing about the sequence itself got faster — it was given more of
+the hour, which was the only thing left to give it.
+
+What remains, in order of how much it buys: the review refresh is the one job still sharing that
+invocation with no ceiling of its own, so it is both the next unbounded surprise and the next
+candidate to grow one or move. Beyond that, reminders for a broadcast cohort are a plausible thing
+to hand to the fan-out engine one day, since a broadcast's offers already have a run; that would
+replace the window with a ledger and make this section moot.
 
 ## 26. Migrations run in one transaction, so an index build gets an escape hatch rather than CONCURRENTLY
 

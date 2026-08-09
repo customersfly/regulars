@@ -5,7 +5,7 @@ import { db } from '$lib/server/db';
 import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
-import { checkJobHealth, jobHealth } from '$lib/server/job-health';
+import { JOBS, type JobName, checkJobHealth, jobHealth } from '$lib/server/job-health';
 import { countAgedOut } from '$lib/server/sequence';
 import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
 import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
@@ -20,10 +20,10 @@ const agedOutUnknown = (kind: string) => (e: unknown) => {
 };
 
 export const load: PageServerLoad = async ({ url }) => {
-  // `checkJobHealth` is the third alert trigger, and the only one that fires
-  // when *both* schedules have stopped — the cross-checks in the two cron
-  // endpoints need one of them still running. Non-throwing, so a broken check
-  // can never 500 this page.
+  // `checkJobHealth` here is the last alert trigger, and the only one that
+  // fires when *every* schedule has stopped — the ring of cross-checks in the
+  // cron endpoints needs at least one of them still running. Non-throwing, so a
+  // broken check can never 500 this page.
   //
   // It rides along in this Promise.all rather than gating it: the check writes
   // only `alerted_at`, and `jobHealth()` reads only `last_success_at`, so
@@ -86,8 +86,10 @@ export const load: PageServerLoad = async ({ url }) => {
       agedOutUnknown('review-request')
     ),
     jobHealth(),
-    checkJobHealth('sequence', url.origin),
-    checkJobHealth('broadcast-drain', url.origin)
+    // Every job, driven by JOBS rather than named here: this is the trigger
+    // that fires when the schedules are all down together, so it is the one
+    // place that must not fall behind a job somebody added to the ring.
+    ...(Object.keys(JOBS) as JobName[]).map((job) => checkJobHealth(job, url.origin))
   ]);
 
   return {

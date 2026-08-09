@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { runDueBroadcasts } from '$lib/server/broadcast-drain';
 import { isEmailConfigured } from '$lib/server/email/resend';
-import { checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
+import { WATCHES, checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
 import { bearerToken, secretMatches } from '$lib/server/secrets';
 import type { RequestHandler } from './$types';
 
@@ -12,7 +12,7 @@ import type { RequestHandler } from './$types';
  * Its own route rather than a branch of `/api/cron/messages`, for two reasons:
  * it gets a fresh subrequest budget, which is what the batch size is derived
  * from, and a slow broadcast can never delay the hourly sequence. The two
- * schedules are both triggers on the same `customersfly-cron` worker — see
+ * schedules are all triggers on the same `customersfly-cron` worker — see
  * decisions.md, "A broadcast is a run, and the run names the claim".
  *
  * The guards below are the same three the hourly endpoint documents, for the
@@ -35,7 +35,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
   const started = Date.now();
   const broadcasts = await runDueBroadcasts(url.origin);
 
-  // The heartbeat, and this job's turn to watch the other one. Both are
+  // The heartbeat, and this job's turn in the ring — it watches whichever job
+  // `WATCHES` assigns it. Both calls are
   // non-throwing — a failed check must not turn a completed drain into a
   // 500 — write different rows, and don't depend on each other's result, so
   // they run together rather than costing two round trips in series. Recorded
@@ -43,7 +44,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // cannot actually send never looks alive.
   await Promise.all([
     recordJobSuccess('broadcast-drain', url.origin),
-    checkJobHealth('sequence', url.origin)
+    checkJobHealth(WATCHES['broadcast-drain'], url.origin)
   ]);
 
   const summary = { ok: true as const, ms: Date.now() - started, broadcasts };
