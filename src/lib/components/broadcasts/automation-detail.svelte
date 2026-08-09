@@ -18,6 +18,7 @@
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import TrendCard from '$lib/components/dashboard/trend-card.svelte';
   import { bucketSum, buildBuckets, rangeFor } from '$lib/dashboard/series';
+  import { sendsEmail, sendsSms } from '$lib/sms';
   import type { AutomationCopy } from '$lib/server/automation-routes';
   import type { AutomationPreview } from '$lib/server/automation-preview';
   import type { AutomationStats } from '$lib/server/campaign-stats';
@@ -49,10 +50,10 @@
     status: string;
     /** The restaurant is paused, so nothing here is sending whatever it says. */
     paused: boolean;
-    /** Whether the automation's own message also goes out by text. */
-    texts: boolean;
-    /** Welcome only: whether the reminder and review request also text. */
-    sequenceTexts: boolean;
+    /** `campaign.channels` verbatim — 'email' | 'sms' | 'both'. */
+    channels: string;
+    /** Welcome only: `campaign.sequenceChannels`, same three values. */
+    sequenceChannels: string;
     /** Welcome carries three stages, birthday one. */
     preview: AutomationPreview | null;
     stats: AutomationStats;
@@ -79,8 +80,8 @@
     description,
     status,
     paused,
-    texts,
-    sequenceTexts,
+    channels,
+    sequenceChannels,
     preview,
     stats,
     avgCheckCents,
@@ -97,6 +98,12 @@
     currency: 'USD',
     maximumFractionDigits: 0
   });
+
+  // Both halves of the answer from the same column. A campaign on 'sms' sends
+  // no email, and the row below used to announce that email was on regardless.
+  let emails = $derived(sendsEmail(channels));
+  let texts = $derived(sendsSms(channels));
+  let sequenceTexts = $derived(sendsSms(sequenceChannels));
 
   let active = $derived(status === 'active');
   let message = $derived(form && 'message' in form ? (form.message as string) : null);
@@ -336,12 +343,27 @@
       <Card.Description>{smsAudience} Texts cost money to send.</Card.Description>
     </Card.Header>
     <Card.Content class="flex flex-col gap-3">
+      <!--
+        Read from `channels`, not hardcoded. 'sms' is a value the toggle code
+        handles explicitly, and a row that always said "Email — On" announced a
+        message that campaign never sends. The copy is per-campaign too: "every
+        guest on your list has one" is true of the welcome offer and false of
+        the birthday offer, which reaches only guests who gave a birthday.
+      -->
       <div class="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
         <div>
           <p class="text-sm font-medium">Email</p>
-          <p class="text-xs text-muted-foreground">Always on. Every guest on your list has one.</p>
+          <p class="text-xs text-muted-foreground">
+            {#if emails}
+              {copy.emailAudience}
+            {:else}
+              This campaign is set to send by text only, so no email goes out.
+            {/if}
+          </p>
         </div>
-        <Badge variant="secondary" class="rounded-full">On</Badge>
+        <Badge variant={emails ? 'secondary' : 'outline'} class="rounded-full">
+          {emails ? 'On' : 'Off'}
+        </Badge>
       </div>
 
       <ChannelSwitch

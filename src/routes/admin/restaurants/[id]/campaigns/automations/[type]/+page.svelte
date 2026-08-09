@@ -15,8 +15,8 @@
   description={data.description}
   status={data.status}
   paused={data.paused}
-  texts={data.texts}
-  sequenceTexts={data.sequenceTexts}
+  channels={data.channels}
+  sequenceChannels={data.sequenceChannels}
   preview={data.preview}
   stats={data.stats}
   avgCheckCents={data.avgCheckCents}

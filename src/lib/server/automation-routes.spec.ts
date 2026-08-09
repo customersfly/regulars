@@ -440,6 +440,35 @@ describe('what an automation page is given', () => {
     expect(data.sequenceAudience).toMatch(/Nobody is currently inside/i);
   });
 
+  it('hands the page the channel column, not a does-it-text boolean', async () => {
+    // A boolean collapsed 'sms' into "texts: true", and the page drew that as
+    // "Email and text" while a hardcoded row underneath announced email was on
+    // — over a campaign that sends no email at all. Both halves have to come
+    // from the column.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'sms', sequenceChannels: 'email' });
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.channels).toBe('sms');
+    expect(data.sequenceChannels).toBe('email');
+  });
+
+  it('describes the email audience in the campaign’s own terms', async () => {
+    // "Every guest on your list has one" is true of the welcome offer and false
+    // of the birthday offer, which reaches only guests who gave a birthday.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makeBirthday(rest.id);
+
+    const welcome = await automationPageData(rest, 'welcome', ORIGIN);
+    const birthday = await automationPageData(rest, 'birthday', ORIGIN);
+
+    expect(welcome.copy.emailAudience).toMatch(/joins your VIP list/i);
+    expect(birthday.copy.emailAudience).toMatch(/gave you their birthday/i);
+    expect(birthday.copy.emailAudience).not.toMatch(/every guest/i);
+  });
+
   it('gives the birthday page no sequence audience at all', async () => {
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);

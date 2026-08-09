@@ -149,12 +149,16 @@ export async function listPageData(rest: {
       ? {
           ...template,
           status: row!.status,
-          // Enough for the row to say "Email and text" or "Email only".
+          // The column, not a "does it text?" boolean. It holds three values
+          // and the row has to be able to say all three: collapsing 'sms' into
+          // `texts: true` made the row read "Email and text" over a campaign
+          // that sends no email at all.
+          //
           // `sequenceChannels` is deliberately not carried: the reminder and
           // review-request switches live on the welcome offer's own page, and
           // a list row that reported a third state nobody could act on from
           // there would only raise a question it cannot answer.
-          texts: sendsSms(row!.channels),
+          channels: row!.channels,
           // What the row says about how it is going. The full series is on the
           // automation's own page; the list wants the numbers an owner scans
           // for — how many came back, and what it earned.
