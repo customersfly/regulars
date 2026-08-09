@@ -7,7 +7,7 @@ The required customer flow and system functionality, and the order to build it i
 The system is built in three phases:
 
 - **Phase 1 — public demo.** The homepage and the self-guided demo (§8): branded signup form, real welcome email via Resend, real welcome SMS via Twilio (opt-in), hosted offer page with QR, a login-free demo redemption page, and a seeded demo dashboard. This ships **before any real restaurant is onboarded** — it is the sales tool used to land the first clients, and it forces the core guest-facing pages to exist. Phase 1 needs no auth, no admin dashboard, and no scheduled email sequences (the demo previews those on-screen); it does need demo rate limiting and the data-purge job.
-- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the scheduled reminder and review-request sequence, one-off broadcasts to a restaurant's VIP list, the owner dashboard, and the admin dashboard. The **scheduled** sequence (reminder, review request) sends by email, and by text where the owner has turned that on. The welcome SMS (§4) goes out for **every** restaurant: the toll-free sender is verified, and the sending decision is the welcome campaign's own `channels`, not the restaurant's identity. Each restaurant account represents exactly **one location**; a multi-location brand is several restaurant accounts. One owner login can hold several of them and switch between them (§7).
+- **Phase 2 — core loop for real restaurants.** Everything in §§1–7: real restaurant accounts, staff/owner/admin logins, the reminder and review-request sequence, one-off broadcasts to a restaurant's VIP list, the owner dashboard, and the admin dashboard. Those two later stages (reminder, review request) send by email, and by text where the owner has turned that on; the reminder is scheduled, the review request goes out at redemption. The welcome SMS (§4) goes out for **every** restaurant: the toll-free sender is verified, and the sending decision is the welcome campaign's own `channels`, not the restaurant's identity. Each restaurant account represents exactly **one location**; a multi-location brand is several restaurant accounts. One owner login can hold several of them and switch between them (§7).
 - **Phase 3 — later features.** Listed in [Phase 3](#phase-3-later).
 
 ## End-to-End Flow
@@ -29,7 +29,7 @@ Staff scans the offer QR or enters the code, confirms redemption
         ↓
 Return visit recorded (with optional check amount)
         ↓
-Review request sent the following day
+Review request sent the moment redemption is confirmed
         ↓
 Owner sees results in dashboard + monthly summary
 ```
@@ -116,7 +116,9 @@ Do not build a custom email platform — send all email through Resend. Sequence
 
 Each due send is **claimed before it is attempted**: the ledger row is written first, so a run that repeats — a retry, an overlap, a replay — mails nobody twice. The trade is deliberate: a run that dies mid-send leaves a claimed row and the guest does not get that message on that pass, which is the better failure than mailing them twice. A claim left in flight is settled as failed once it is clearly abandoned, which is what surfaces it in the admin's retry list rather than leaving it stuck. A failed send is recorded and **never retried automatically**; retrying is an admin decision (§7).
 
-Both stages look backwards as well as forwards, so the first run after a deploy sends a bounded amount rather than every unredeemed offer ever issued: three days back for reminders, one for review requests. Each stage then drains its window across as many batches as the hourly run's budget affords, so a cohort too large for one tick — every guest of a broadcast becomes due at the same instant — goes out over the following ticks instead of being cut off. The cost: if the cron is down longer than the window, or a single cohort is larger than the window's total capacity, the sends that fall past it are skipped rather than delayed, and an individual reminder can arrive as late as day 7.
+The **review request is not sent by this job** — the redemption sends it, inline and awaited, in the same request that confirms the code (§5). The hourly stage is its backstop: it selects redemptions from the last two days that carry no ledger row for the request at all, which is what an inline send that never happened leaves behind. The claim is what stops the two sending twice, not their timing.
+
+Both stages look backwards as well as forwards, so the first run after a deploy sends a bounded amount rather than every unredeemed offer ever issued: three days back for reminders, two for review requests. Each stage then drains its window across as many batches as the hourly run's budget affords, so a cohort too large for one tick — every guest of a broadcast becomes due at the same instant — goes out over the following ticks instead of being cut off. The cost: if the cron is down longer than the window, or a single cohort is larger than the window's total capacity, the sends that fall past it are skipped rather than delayed, and an individual reminder can arrive as late as day 7.
 
 The v1 sequence:
 
@@ -126,7 +128,7 @@ VIP signup
 → Reminder after 4 days (only if the offer is unredeemed, unexpired,
   and the customer hasn't unsubscribed)
 → Customer redeems
-→ Review request the following day
+→ Review request immediately, from the redemption itself
 ```
 
 Customer status tags:
@@ -137,7 +139,7 @@ Customer status tags:
 - `Offer-Redeemed`
 - `Review-Requested`
 
-Each status change is timestamped. When the offer is redeemed, the system updates the customer and schedules the review request.
+Each status change is timestamped. When the offer is redeemed, the system updates the customer and sends the review request in the same request.
 
 Sender and replies: guest-facing emails are sent from the verified sending subdomain with the **restaurant's name** as the display name (internal mail shows "CustomersFly"). The sending address is send-only — replies to it go nowhere — so from Phase 2, guest-facing emails must set **Reply-To to the restaurant's contact email** (an admin-managed restaurant field), so a guest who replies ("can I book a table?") reaches the restaurant. The demo restaurant is fictional; its replies route to CustomersFly, since a demo visitor who replies is a prospect.
 
@@ -169,7 +171,7 @@ Switching any of them **on** is confirmed first: it starts spending money, one m
 The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. Each switch is measured on its own terms, because the three answers genuinely differ:
 
 - **Welcome text** — fires at signup, so turning it on texts nobody already on the list. Measured by how many guests joined in the last 30 days and agreed to texts.
-- **Reminder & review texts** — the opposite. These are sent by the hourly job off offers *already sitting inside* its windows, so the moment the column allows SMS, every guest four to seven days into an unredeemed offer and everyone who redeemed yesterday is owed a text, and the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on.
+- **Reminder & review texts** — the opposite. A reminder is sent by the hourly job off offers *already sitting inside* its window, and a review text goes out at the redemption itself; either way the column is read at send time, not at signup. So the moment it allows SMS, every guest four to seven days into an unredeemed offer, and everyone who redeemed in the last two days without a review text, is owed one — the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on.
 - **Birthday text** — reaches only guests whose birthday falls on the day the job runs. Measured by how many have a birthday on file and agreed to texts, at one text a year each.
 
 A figure that overstates a spending decision by the whole list is worse than no figure, and one that understates it by promising nobody is affected is worse still.
@@ -256,7 +258,9 @@ The mechanism, the claim, and the arithmetic behind the pacing are in [decisions
 
 ## 5. Review Request
 
-The day after a confirmed redemption, send the restaurant's Google review link. Only when the restaurant has one: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the send is skipped rather than failed.
+The moment a redemption is confirmed, send the restaurant's Google review link — from the redemption request itself, awaited, while the guest is still at the table. Only when the restaurant has one: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the send is skipped rather than failed.
+
+A failure here never fails the redemption: that write has already landed, and the send is recorded as failed and offered to the admin's retry list (§7). The hourly job keeps a two-day backstop for the redemptions whose inline send left no ledger row at all — no provider configured, the day's texts spent, a review link or a texting switch turned on after the visit. It does not retry a send that was attempted and failed. Demo restaurants send nothing: anyone may redeem there (§8), so an inline send would mail strangers on request.
 
 Track:
 
@@ -374,7 +378,7 @@ The homepage carries a prominent CTA (e.g. **"Try the live demo"**) linking to a
 3. **Staff — redemption.** A "now play the staff role" step opens the staff redemption page for the demo restaurant, which — unlike real restaurants — requires **no staff login** and is clearly labeled *Demo mode*. The visitor redeems their own code (scanning the QR with a second device also works) and optionally enters a check amount.
 4. **Owner — dashboard.** The final step shows the demo restaurant's dashboard, **seeded with realistic sample numbers**, with the visitor's own signup and redemption reflected on top of the seeded data.
 
-The reminder and review-request emails are **not** sent on their real multi-day schedule during the demo; instead the guided flow shows on-screen previews of them so the automation is visible without the wait.
+The reminder and review-request messages are **not** sent during the demo at all — not on the reminder's multi-day schedule, and not from a demo redemption either, which anyone at all may perform. Instead the guided flow shows on-screen previews of them, so the automation is visible without the wait and without a public button that mails strangers.
 
 Demo guardrails:
 

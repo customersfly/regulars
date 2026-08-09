@@ -30,7 +30,7 @@ reaches the same switches at `/admin/restaurants/<id>/campaigns`):
 | Switch | Turns on |
 | --- | --- |
 | Welcome text | already on for every restaurant |
-| Reminder & review texts | the two scheduled stages, four days and one day after |
+| Reminder & review texts | the reminder four days after signup, and the review request at redemption |
 | Birthday text | the birthday offer, at 9am local |
 | the composer's channel picker | one broadcast at a time |
 
@@ -162,8 +162,10 @@ redeems exactly once — a second lookup reports *"Already redeemed"* with the d
 optionally record the table's check amount, which is what turns the owner's revenue figure from
 estimated into recorded.
 
-From there the scheduled sequence takes over: a **reminder** 4 days after an unredeemed offer was
-issued, and a **review request** the day after a redemption.
+Confirming the code also sends the **review request**, in that same request — so the ask lands while
+the guest is still at the table. The hourly job takes over the rest of the sequence: a **reminder**
+4 days after an unredeemed offer was issued, and a two-day backstop for any review request the
+redemption itself could not send.
 
 ## Verifying an onboarding worked
 
@@ -181,8 +183,10 @@ The owner's dashboard is the confirmation the *restaurant* sees — the signup, 
 and after a redemption the repeat visit and redemption rate. The Google review count is baselined
 at provisioning, so net-new reviews only start appearing the following day.
 
-`/admin` also carries the **Scheduled jobs** card. If either job reads *Overdue*, the sequence
-isn't running and no reminder or review request will go out for anyone — see
+`/admin` also carries the **Scheduled jobs** card. If either job reads *Overdue*, the sequence isn't
+running: no reminder will go out for anyone, and any review request the redemption itself could not
+send stays unsent. Review requests from redemptions keep going out regardless — they do not depend
+on the cron — see
 [decisions.md, "A job proves it is alive by writing a row"](decisions.md).
 
 ## Deploying a migration that builds an index

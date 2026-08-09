@@ -19,7 +19,7 @@
       html: data.reminder.html
     },
     {
-      timing: 'The day after a redemption',
+      timing: 'The moment the offer is redeemed',
       condition: 'Asks for a Google review while the visit is still fresh',
       subject: data.review.subject,
       html: data.review.html
