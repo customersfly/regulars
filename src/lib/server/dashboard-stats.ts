@@ -10,10 +10,15 @@ import type { DashboardStats } from '$lib/dashboard/stats';
  * Everything the results dashboard reports, for one restaurant.
  *
  * Lives here rather than in the route's `load` so it can be tested without a
- * request: the assembly below reads seven results out of one `Promise.all`, and a
+ * request: the assembly below destructures one `Promise.all` positionally, and a
  * mismatch between that array and its destructuring is a runtime crash on the
  * page an owner opens first. The route keeps only what is genuinely a route's
  * job — checking the membership named in the URL.
+ *
+ * Deliberately no count of the entries here. There was one, it said seven when
+ * there were five, and a tally that has drifted is worse than none: it invites
+ * the next reader to check their new query against a number that was never
+ * right. Count the array.
  */
 
 /** The columns of `restaurant` the figures are derived from or scoped by. */

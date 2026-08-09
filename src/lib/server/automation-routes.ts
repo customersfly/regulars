@@ -242,24 +242,31 @@ export async function automationPageData(
     error(404, `This restaurant has no ${type} offer set up yet.`);
   }
 
-  // Resolved before the stats rather than beside them: the revenue figure is
-  // priced at this, and it is not always the restaurant's column — see
-  // `effectiveAvgCheck`. Costs no query unless that column is unset.
-  const avgCheck = await effectiveAvgCheck(rest);
+  // What the revenue figure is priced at, which is not always the restaurant's
+  // column — see `effectiveAvgCheck`. Started here but deliberately *not*
+  // awaited: only the stats need it, so awaiting it up front would put a round
+  // trip in front of the preview and both audience counts, and it only queries
+  // at all for a restaurant with no average configured — which is to say, for
+  // exactly the restaurants this page is slowest for otherwise.
+  const avgCheckPending = effectiveAvgCheck(rest);
 
-  const [preview, stats, ownAudience, sequenceAudienceText] = await Promise.all([
+  const [preview, stats, ownAudience, sequenceAudienceText, avgCheck] = await Promise.all([
     previewAutomation(rest.id, type, found, origin),
-    automationStats({
-      campaignId: found.campaignId,
-      timezone: rest.timezone,
-      avgCheckCents: avgCheck.cents
-    }),
+    avgCheckPending.then((avg) =>
+      automationStats({
+        campaignId: found.campaignId,
+        timezone: rest.timezone,
+        avgCheckCents: avg.cents
+      })
+    ),
     ownMessageAudience(rest.id, type),
     // The two switches on this page reach different people, and one of them
     // reaches guests who are already on the list. They get their own answer.
     AUTOMATION_COPY[type].hasSequence
       ? sequenceAudience(found.campaignId, Boolean(rest.googleReviewUrl))
-      : Promise.resolve(null)
+      : Promise.resolve(null),
+
+    avgCheckPending
   ]);
 
   return {
