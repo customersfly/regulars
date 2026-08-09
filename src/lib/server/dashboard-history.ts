@@ -48,8 +48,15 @@ export function localToday(timezone: string, now = new Date()): string {
 /** The window every query below is bounded by. */
 const window = () => sql`now() - make_interval(days => ${FETCH_DAYS})`;
 
-/** `<column> at time zone <tz>`, rendered as the day it fell on locally. */
-const localDay = (column: AnyColumn, timezone: string) =>
+/**
+ * `<column> at time zone <tz>`, rendered as the day it fell on locally.
+ *
+ * Exported so anything else grouping by local day — `campaign-stats.ts` is the
+ * other one — buckets by the same expression. Two of these would be two answers
+ * to "which day was that redemption on?", and they would differ for exactly the
+ * late-evening rows the doc comment above is about.
+ */
+export const localDay = (column: AnyColumn, timezone: string) =>
   sql<string>`to_char(${column} at time zone ${timezone}, 'YYYY-MM-DD')`;
 
 /**
@@ -60,8 +67,10 @@ const localDay = (column: AnyColumn, timezone: string) =>
  * table-qualified inside `group by`, so Postgres sees two different expressions
  * and rejects the query with "column must appear in the GROUP BY clause". The
  * ordinal names the select item itself, so there is nothing to mismatch.
+ *
+ * Exported with `localDay`, which it exists to serve.
  */
-const BY_DAY = sql`1`;
+export const BY_DAY = sql`1`;
 
 export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHistory> {
   const { restaurantId, timezone, avgCheckCents, campaignId } = scope;

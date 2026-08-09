@@ -1,6 +1,6 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
-  import SmsPreview from '$lib/components/demo/sms-preview.svelte';
+  import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import { reveal } from '$lib/actions/reveal';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';

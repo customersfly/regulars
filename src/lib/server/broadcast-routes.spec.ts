@@ -1,24 +1,27 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import {
   makeBroadcast,
   makeCustomer,
+  makeOffer,
   makeRestaurant,
   makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
 import { broadcastActions, listPageData } from './broadcast-routes';
 import { campaign } from './db/schema';
-import { findWelcomeCampaign } from './offers';
 
 /**
- * The welcome offer, edited from the campaigns page.
+ * The campaigns list and the broadcast composer's actions.
  *
- * Both surfaces reach this through the same factory, differing only in the
+ * Both surfaces reach these through the same factory, differing only in the
  * `resolve` that names the restaurant — so these exercise the factory directly
  * rather than either route.
+ *
+ * Editing an automation's own offer and flipping its channels moved out with
+ * the UI that did it; they live in `automation-routes.spec.ts` now.
  */
 
 const REST = {
@@ -50,69 +53,6 @@ function eventPosting(fields: Record<string, string>) {
   } as unknown as RequestEvent;
 }
 
-function saveWelcome(restaurantId: string, description: string) {
-  const actions = actionsFor(async () => ({ ...REST, id: restaurantId }));
-  return actions.saveWelcome(eventPosting({ description }));
-}
-
-describe('editing the welcome offer', () => {
-  beforeEach(resetDb);
-
-  it('rewrites the text future guests will receive', async () => {
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id);
-
-    await saveWelcome(rest.id, 'A free tiramisù on your next visit');
-
-    expect((await findWelcomeCampaign(rest.id))?.description).toBe(
-      'A free tiramisù on your next visit'
-    );
-  });
-
-  it('leaves the offer expiry alone', async () => {
-    // The regression this test exists for. `ensureWelcomeCampaign` treats an
-    // absent `expiryDays` as "don't touch it"; passing an explicit null here
-    // would silently reset how long every future welcome offer lasts, and
-    // nothing else in the app would notice until an offer expired early.
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id); // seeds expiryDays: 14
-
-    await saveWelcome(rest.id, 'Something else entirely');
-
-    expect((await findWelcomeCampaign(rest.id))?.expiryDays).toBe(14);
-  });
-
-  it('refuses an empty offer and changes nothing', async () => {
-    const rest = await makeRestaurant();
-    const { template } = await makeWelcome(rest.id);
-
-    const result = await saveWelcome(rest.id, '   ');
-
-    expect(result).toMatchObject({
-      status: 400,
-      data: { message: 'Please describe the welcome offer.' }
-    });
-    // The refusal has to be a refusal, not a blanking.
-    expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
-  });
-
-  it('writes nothing when the restaurant cannot be resolved', async () => {
-    // What a non-member's POST looks like from here: `requireMembership` throws
-    // before the action reaches its own body. Asserting the write is behind
-    // that call rather than beside it.
-    const rest = await makeRestaurant();
-    const { template } = await makeWelcome(rest.id);
-    const actions = actionsFor(async () => {
-      throw new Error('not yours');
-    });
-
-    await expect(
-      actions.saveWelcome(eventPosting({ description: 'Sneaky rewrite' }))
-    ).rejects.toThrow('not yours');
-    expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
-  });
-});
-
 describe('what the campaigns page is given', () => {
   beforeEach(resetDb);
 
@@ -130,6 +70,29 @@ describe('what the campaigns page is given', () => {
     expect(data.welcome?.description).toBe(template.description);
     expect(data.broadcasts).toEqual([]);
     expect(data.templates.map((t) => t.id)).not.toContain(template.id);
+  });
+
+  it('carries the counts the row shows, scoped to that campaign', async () => {
+    // The row says "N of M redeemed", and M must be this automation's offers
+    // rather than the restaurant's. A broadcast mints offers against the same
+    // restaurant, so an unscoped count reads high on a page about welcomes.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const broadcast = await makeBroadcast(rest.id);
+    // Sequential: PGlite is single-connection, so seeding in parallel races.
+    const a = await makeCustomer(rest.id);
+    const b = await makeCustomer(rest.id);
+    const c = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: a.id, campaignId: welcome.id },
+      { redeemedAt: new Date() }
+    );
+    await makeOffer({ restaurantId: rest.id, customerId: b.id, campaignId: welcome.id });
+    await makeOffer({ restaurantId: rest.id, customerId: c.id, campaignId: broadcast.id });
+
+    const data = await listPageData(rest);
+
+    expect(data.welcome).toMatchObject({ issued: 2, redeemed: 1 });
   });
 });
 
@@ -187,77 +150,3 @@ describe('the wall clocks the composer posts', () => {
   });
 });
 
-describe('the automation text switches', () => {
-  beforeEach(resetDb);
-
-  async function channelsFor(restaurantId: string, type: 'welcome' | 'birthday') {
-    const db = await testDb();
-    const [row] = await db
-      .select({ channels: campaign.channels, sequence: campaign.sequenceChannels })
-      .from(campaign)
-      .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)));
-    return row;
-  }
-
-  it('turns the welcome text off and on again', async () => {
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id, { channels: 'both' });
-    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
-
-    expect(await actions.toggleWelcomeText(eventPosting({}))).toEqual({ welcomeTexts: false });
-    expect((await channelsFor(rest.id, 'welcome')).channels).toBe('email');
-
-    expect(await actions.toggleWelcomeText(eventPosting({}))).toEqual({ welcomeTexts: true });
-    expect((await channelsFor(rest.id, 'welcome')).channels).toBe('both');
-  });
-
-  it('keeps the welcome text and the reminder texts on separate switches', async () => {
-    // The whole reason `sequenceChannels` is its own column. A welcome text is
-    // asked for at the moment a guest hands over their number; a reminder
-    // arrives unprompted four days later, and turning one on must not turn the
-    // other on.
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id, { channels: 'both', sequenceChannels: 'email' });
-    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
-
-    await actions.toggleSequenceText(eventPosting({}));
-
-    const after = await channelsFor(rest.id, 'welcome');
-    expect(after.sequence).toBe('both');
-    // ...and the welcome text is exactly where it was.
-    expect(after.channels).toBe('both');
-  });
-
-  it('switches the birthday text without touching the automation’s own on/off', async () => {
-    const db = await testDb();
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    await db.insert(campaign).values({
-      restaurantId: rest.id,
-      type: 'birthday',
-      name: 'Birthday offer',
-      templateId: template.id,
-      status: 'draft'
-    });
-    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
-
-    expect(await actions.toggleBirthdayText(eventPosting({}))).toEqual({ birthdayTexts: true });
-
-    const [row] = await db
-      .select()
-      .from(campaign)
-      .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, 'birthday')));
-    expect(row.channels).toBe('both');
-    // Still a draft: whether it texts and whether it sends at all are two
-    // different questions, and this switch answers only the first.
-    expect(row.status).toBe('draft');
-  });
-
-  it('says so rather than conjuring a campaign that was never provisioned', async () => {
-    const rest = await makeRestaurant();
-    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
-
-    const result = await actions.toggleWelcomeText(eventPosting({}));
-    expect((result as { status: number }).status).toBe(404);
-  });
-});

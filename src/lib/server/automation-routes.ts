@@ -1,0 +1,454 @@
+import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
+import { and, count, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
+import { previewAutomation } from './automation-preview';
+import { automationStats } from './campaign-stats';
+import { localToday } from './dashboard-history';
+import { db } from './db';
+import { campaign, customer, message, offer } from './db/schema';
+import {
+  AUTOMATION_TYPES,
+  ensureCampaign,
+  findCampaign,
+  type AutomationType
+} from './offers';
+import { sendsSms, smsEligible } from './sending';
+// The reminder and review windows, from the job that selects on them — see the
+// note on `windows` for why the campaigns page must not compute its own.
+import { windows } from './sequence';
+
+/**
+ * The load function and actions behind one automation's own page.
+ *
+ * `/admin/restaurants/[id]/campaigns/automations/[type]` and
+ * `/dashboard/[slug]/campaigns/automations/[type]` differ in exactly one thing:
+ * where the restaurant id comes from. Everything else lives here, following
+ * `broadcast-routes.ts` — the two surfaces cannot drift into disagreeing about
+ * what an owner may switch on.
+ *
+ * These actions used to hang off `broadcastActions`, back when the automations
+ * were two bordered rows on the campaigns list. They moved with the UI: the
+ * list page no longer edits anything, so leaving six actions reachable on it
+ * would be six posts nothing on the page makes.
+ */
+
+type Resolve = (
+  event: RequestEvent
+) => Promise<{
+  id: string;
+  timezone: string;
+  avgCheckCents: number;
+  pausedAt: Date | null;
+  googleReviewUrl: string | null;
+}>;
+
+/**
+ * The type in the URL, or a 404.
+ *
+ * Validated against `AUTOMATION_TYPES` rather than cast, because the segment is
+ * attacker-controlled and it reaches a `campaign.type` comparison. An unknown
+ * value would otherwise match no row and render an empty page that looks like
+ * a provisioning problem.
+ */
+export function automationTypeFrom(value: string | undefined): AutomationType {
+  const found = AUTOMATION_TYPES.find((t) => t === value);
+  if (!found) error(404, 'There is no automation of that kind.');
+  return found;
+}
+
+export interface AutomationCopy {
+  title: string;
+  /** When this one sends, in the guest's terms. */
+  subtitle: string;
+  placeholder: string;
+  canSwitchOff: boolean;
+  /** Whether it owns the reminder and review-request stages. */
+  hasSequence: boolean;
+  /**
+   * Who gets the email, in this campaign's own terms.
+   *
+   * Per-campaign because the honest answer differs and the generic one was
+   * wrong: "every guest on your list has one" is true of the welcome offer and
+   * false of the birthday offer, which reaches only the guests who gave a
+   * birthday, on the day.
+   */
+  emailAudience: string;
+}
+
+/** How each automation introduces itself, in the guest's terms. */
+export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
+  welcome: {
+    title: 'Welcome offer',
+    subtitle: 'Sent the moment a guest joins your VIP list.',
+    placeholder: 'A free tiramisù on your next visit',
+    // A restaurant that stopped sending this would take signups and silently
+    // give nothing back, which is not a state worth offering.
+    canSwitchOff: false,
+    // The reminder and the review request hang off this campaign rather than
+    // owning one (decisions.md §6), which is why it has a second text switch.
+    hasSequence: true,
+    emailAudience: 'Every guest who joins your VIP list is emailed this.'
+  },
+  birthday: {
+    title: 'Birthday offer',
+    subtitle: "Sent on a guest's birthday, in the morning.",
+    placeholder: 'A free dessert to celebrate your birthday',
+    canSwitchOff: true,
+    hasSequence: false,
+    emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
+  }
+};
+
+/**
+ * What turning this automation's texts on would actually reach, in words.
+ *
+ * **Not the size of the SMS list.** That was the first version and it was
+ * wrong in the direction that matters: the dialog said "Start texting 256
+ * guests?" for switches that text none of them. The welcome text goes out at
+ * signup, so it reaches nobody already on the list and only guests who join
+ * later; the reminder and review request reach guests as they arrive at those
+ * stages; and the birthday text reaches only the guests whose birthday falls on
+ * the day the job runs. A figure that overstates a spending decision by the
+ * whole list is worse than no figure.
+ *
+ * So each switch is given the number that genuinely bounds it, and says what
+ * the number is.
+ */
+async function ownMessageAudience(restaurantId: string, type: AutomationType): Promise<string> {
+  if (type === 'birthday') {
+    // The pool over a year: a guest is texted on their birthday, once.
+    const [row] = await db
+      .select({ n: count() })
+      .from(customer)
+      .where(
+        and(
+          eq(customer.restaurantId, restaurantId),
+          isNotNull(customer.birthdayMonth),
+          isNotNull(customer.smsConsentAt),
+          isNull(customer.smsOptedOutAt)
+        )
+      );
+    const n = Number(row?.n ?? 0);
+    return `${NUM.format(n)} guest${n === 1 ? '' : 's'} have a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
+  }
+
+  // Welcome and its sequence are both driven by new signups, so the honest
+  // bound is the recent joining rate rather than the standing list.
+  const [row] = await db
+    .select({ n: count() })
+    .from(customer)
+    .where(
+      and(
+        eq(customer.restaurantId, restaurantId),
+        isNotNull(customer.smsConsentAt),
+        isNull(customer.smsOptedOutAt),
+        gte(customer.createdAt, sql`now() - interval '30 days'`)
+      )
+    );
+  const n = Number(row?.n ?? 0);
+  return `Guests already on your list are not texted by this — it goes out as people join. ${NUM.format(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
+}
+
+/**
+ * What turning the **reminder and review** texts on would reach — which is not
+ * the same question, and has the opposite answer.
+ *
+ * The welcome text fires at signup, so switching it on reaches nobody already
+ * on the list. These two do not fire at signup: the hourly job selects offers
+ * already sitting inside its windows and sends whichever leg is still owed
+ * (`stillOwed` treats a missing SMS row as owed the moment `sequenceChannels`
+ * allows it). So the instant this column flips, every guest already four to
+ * seven days into an unredeemed offer, and everyone who redeemed yesterday, is
+ * owed a text — and the next pass at :07 sends it.
+ *
+ * Reusing this switch's copy from the welcome one told the owner the exact
+ * opposite of that, in a dialog whose whole job is to price the click.
+ */
+async function sequenceAudience(campaignId: string, hasReviewLink: boolean): Promise<string> {
+  const { reminderFrom, reminderTo, reviewFrom, reviewTo } = windows(new Date());
+
+  // The job's own predicates, narrowed to this restaurant: sms-eligible guest,
+  // no SMS row for that stage yet, inside the window.
+  const owed = (kind: 'reminder' | 'review-request') =>
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(message)
+        .where(
+          and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, 'sms'))
+        )
+    );
+
+  const [[reminders], [reviews]] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(offer)
+      .innerJoin(customer, eq(customer.id, offer.customerId))
+      .where(
+        and(
+          eq(offer.campaignId, campaignId),
+          isNull(offer.redeemedAt),
+          gt(offer.expiresAt, sql`now()`),
+          gt(offer.issuedAt, reminderFrom),
+          lte(offer.issuedAt, reminderTo),
+          smsEligible(),
+          owed('reminder')
+        )
+      ),
+    // A review request needs somewhere to send the guest, so without a review
+    // link that half of the switch reaches nobody at all.
+    hasReviewLink
+      ? db
+          .select({ n: count() })
+          .from(offer)
+          .innerJoin(customer, eq(customer.id, offer.customerId))
+          .where(
+            and(
+              eq(offer.campaignId, campaignId),
+              gt(offer.redeemedAt, reviewFrom),
+              lte(offer.redeemedAt, reviewTo),
+              smsEligible(),
+              owed('review-request')
+            )
+          )
+      : Promise.resolve([{ n: 0 }])
+  ]);
+
+  const waiting = Number(reminders?.n ?? 0) + Number(reviews?.n ?? 0);
+  if (waiting === 0) {
+    return 'Nobody is currently inside the reminder or review window, so nothing goes out immediately — but guests reaching those points from now on will be texted as well as emailed.';
+  }
+  return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder or review window and would be texted on the next hourly run — not just guests from here on. Everyone reaching those points afterwards is texted too.`;
+}
+
+const NUM = new Intl.NumberFormat('en-US');
+
+export async function automationPageData(
+  rest: {
+    id: string;
+    timezone: string;
+    avgCheckCents: number;
+    pausedAt: Date | null;
+    googleReviewUrl: string | null;
+  },
+  type: AutomationType,
+  origin: string
+) {
+  const found = await findCampaign(rest.id, type);
+  // Nothing to show. A restaurant provisioned before this automation existed
+  // has no row until the admin form's self-heal runs, and a page that saved
+  // into the void would be worse than saying so.
+  if (!found) {
+    error(404, `This restaurant has no ${type} offer set up yet.`);
+  }
+
+  const [preview, stats, ownAudience, sequenceAudienceText] = await Promise.all([
+    previewAutomation(rest.id, type, found, origin),
+    automationStats({
+      campaignId: found.campaignId,
+      timezone: rest.timezone,
+      avgCheckCents: rest.avgCheckCents
+    }),
+    ownMessageAudience(rest.id, type),
+    // The two switches on this page reach different people, and one of them
+    // reaches guests who are already on the list. They get their own answer.
+    AUTOMATION_COPY[type].hasSequence
+      ? sequenceAudience(found.campaignId, Boolean(rest.googleReviewUrl))
+      : Promise.resolve(null)
+  ]);
+
+  return {
+    type,
+    copy: AUTOMATION_COPY[type],
+    description: found.description,
+    status: found.status,
+    // A paused restaurant sends nothing at all — `canEmail` and `canSms` both
+    // gate on it — so a page reading "Active" over a full set of previews would
+    // be telling the owner their guests are getting mail that is not going out.
+    paused: rest.pausedAt !== null,
+    // The columns themselves, not a "does it text?" boolean.
+    //
+    // `channels` holds three values and the page has to render all three. A
+    // boolean collapsed 'sms' into "texts: true", and the page drew that as
+    // "Email and text" over a campaign that sends no email at all — while a
+    // hardcoded row underneath it announced email was on regardless. Both
+    // halves of the answer come from the same column, so both are sent.
+    channels: found.channels,
+    // Only the welcome campaign's is meaningful — the reminder and
+    // review-request stages hang off it — so the birthday page never shows it.
+    sequenceChannels: found.sequenceChannels,
+    preview,
+    stats,
+    sequenceAudience: sequenceAudienceText,
+    // Whether an average check is set at all decides how the revenue figure is
+    // labelled: without one, "estimated" is a promise the number cannot keep —
+    // it is only the checks somebody typed in.
+    avgCheckCents: rest.avgCheckCents,
+    smsAudience: ownAudience,
+    // The day the chart's buckets end on, in the restaurant's zone. Decided
+    // here rather than from the browser's clock: an owner in Denver looking at
+    // a New York restaurant must see New York's days, and `new Date()` in the
+    // component would shift every bucket by one.
+    today: localToday(rest.timezone),
+    timezone: rest.timezone
+  };
+}
+
+/**
+ * Flips one automation's texts on or off, by moving the named column between
+ * 'email' and 'both'.
+ *
+ * Two columns rather than one because the questions differ: `channels` governs
+ * the campaign's own message — the welcome offer, the birthday offer — and
+ * `sequenceChannels` governs the reminder and review-request stages, which hang
+ * off the welcome campaign rather than owning one (decisions.md §6). Turning
+ * welcome texts on must not silently start texting reminders four days later.
+ *
+ * Never creates a row. Provisioning creates these and the admin form heals
+ * them, so a missing one is worth saying out loud rather than conjuring here.
+ */
+type ToggleResult =
+  | { ok: true; texts: boolean }
+  | { ok: false; reason: 'missing' | 'text-only' };
+
+async function toggleTexts(
+  restaurantId: string,
+  type: AutomationType,
+  column: 'channels' | 'sequenceChannels'
+): Promise<ToggleResult> {
+  const [row] = await db
+    .select({ id: campaign.id, channels: campaign.channels, sequence: campaign.sequenceChannels })
+    .from(campaign)
+    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
+    .limit(1);
+  if (!row) return { ok: false, reason: 'missing' };
+
+  const current = column === 'channels' ? row.channels : row.sequence;
+  // The column holds three values and this switch flips exactly one of them:
+  // the text half. From 'sms' — a text-only automation, a state no UI writes
+  // but the column's domain allows — turning texts off would leave no channel
+  // at all, and mapping it to 'email' would switch on a channel nobody asked
+  // for in the same click. So the flip is refused.
+  //
+  // Refused *out loud*, as a failure. Returning the unchanged value read as
+  // success to the caller, so the page toasted "switched off" over a campaign
+  // that was still texting — the switch snapped back and the message said
+  // otherwise. A refusal the UI cannot tell from a success is worse than the
+  // state it was protecting.
+  if (current === 'sms') return { ok: false, reason: 'text-only' };
+
+  const next = sendsSms(current) ? 'email' : 'both';
+  await db
+    .update(campaign)
+    .set(column === 'channels' ? { channels: next } : { sequenceChannels: next })
+    .where(eq(campaign.id, row.id));
+  return { ok: true, texts: next === 'both' };
+}
+
+/** What a refused toggle tells the owner. */
+const TOGGLE_MESSAGES: Record<'missing' | 'text-only', (type: AutomationType) => string> = {
+  missing: (type) => `This restaurant has no ${type} offer set up yet.`,
+  'text-only': () =>
+    'This campaign is set to send by text only, so this switch cannot turn texts off — that would leave it with no way to reach anyone. Change its channels first.'
+};
+
+export interface AutomationRouteContext {
+  /** Whose restaurant this is — `params.id` for admin, the session for owners. */
+  resolve: Resolve;
+  /** Which automation this page is about, from the route and never the body. */
+  type: (event: RequestEvent) => AutomationType;
+}
+
+/** Every action an automation page exposes. */
+export function automationActions({ resolve, type }: AutomationRouteContext) {
+  const actions: Actions = {
+    /**
+     * The offer's text.
+     *
+     * Goes through `ensureCampaign` rather than updating the template directly:
+     * it is the one writer of these two rows, it is idempotent, and it survives
+     * a concurrent create without a transaction (neon-http has none). The
+     * admin's restaurant form calls exactly the same helper.
+     *
+     * Only `description` is passed. `ensureCampaign` treats an absent
+     * `expiryDays` as "leave it alone" — spelling it out as `null` would
+     * silently reset how long every future offer lasts. It never writes
+     * `status` on an existing row either, so editing the wording of a draft
+     * cannot switch the automation on by accident.
+     */
+    save: async (event) => {
+      const rest = await resolve(event);
+      const kind = type(event);
+      const description = ((await event.request.formData()).get('description')?.toString() ?? '')
+        .trim();
+      // The admin form's wording, deliberately, so the two ways of editing the
+      // same text cannot start disagreeing about what is wrong with it.
+      if (!description) {
+        return fail(400, { message: `Please describe the ${kind} offer.` });
+      }
+
+      await ensureCampaign(rest.id, kind, { description });
+      return { saved: true as const };
+    },
+
+    /**
+     * Turns the automation on or off, following `togglePause`'s shape: the new
+     * state is derived from the stored row, never posted, so a stale page
+     * cannot flip it the wrong way — and so the confirmation dialog in front of
+     * it is a courtesy to the owner rather than part of the contract.
+     */
+    toggle: async (event) => {
+      const rest = await resolve(event);
+      const kind = type(event);
+      if (!AUTOMATION_COPY[kind].canSwitchOff) {
+        return fail(400, { message: 'The welcome offer cannot be switched off.' });
+      }
+
+      const [row] = await db
+        .select({ id: campaign.id, status: campaign.status })
+        .from(campaign)
+        .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, kind)))
+        .limit(1);
+      if (!row) {
+        return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
+      }
+
+      const status = row.status === 'active' ? 'draft' : 'active';
+      await db.update(campaign).set({ status }).where(eq(campaign.id, row.id));
+      return { active: status === 'active' };
+    },
+
+    // Two actions rather than one taking a column name from the form: the two
+    // mean different things, and a posted field naming which column to write is
+    // a field somebody can post something else in.
+    toggleText: async (event) => {
+      const rest = await resolve(event);
+      const kind = type(event);
+      const result = await toggleTexts(rest.id, kind, 'channels');
+      if (!result.ok) {
+        return fail(result.reason === 'missing' ? 404 : 409, {
+          message: TOGGLE_MESSAGES[result.reason](kind)
+        });
+      }
+      return { texts: result.texts };
+    },
+
+    toggleSequenceText: async (event) => {
+      const rest = await resolve(event);
+      const kind = type(event);
+      // The reminder and review-request stages belong to the welcome campaign.
+      // Nothing else has them, and a post saying otherwise is refused rather
+      // than quietly writing a column that means nothing on that row.
+      if (kind !== 'welcome') {
+        return fail(400, { message: 'Only the welcome offer has reminder and review texts.' });
+      }
+      const result = await toggleTexts(rest.id, kind, 'sequenceChannels');
+      if (!result.ok) {
+        return fail(result.reason === 'missing' ? 404 : 409, {
+          message: TOGGLE_MESSAGES[result.reason](kind)
+        });
+      }
+      return { sequenceTexts: result.texts };
+    }
+  };
+  return actions;
+}

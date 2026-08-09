@@ -13,8 +13,12 @@ import { restaurant } from './db/schema';
  *
  * `timezone` is here because every offer date an admin sees must be formatted
  * in the restaurant's zone, `isDemo` because the exports refuse to run for the
- * demo restaurant, and `codePrefix` because the composer's SMS budget counts
- * the offer code that carries it.
+ * demo restaurant, `codePrefix` because the composer's SMS budget counts the
+ * offer code that carries it, `avgCheckCents` because a campaign's revenue
+ * prices the redemptions with no check rung up against it, `pausedAt` because a
+ * paused restaurant sends nothing and every page that reports what is going out
+ * has to say so, and `googleReviewUrl` because without one the review-request
+ * stage cannot send at all.
  */
 export async function restaurantFromParams(event: RequestEvent) {
   const id = event.params.id ?? '';
@@ -25,6 +29,9 @@ export async function restaurantFromParams(event: RequestEvent) {
       slug: restaurant.slug,
       timezone: restaurant.timezone,
       codePrefix: restaurant.codePrefix,
+      avgCheckCents: restaurant.avgCheckCents,
+      pausedAt: restaurant.pausedAt,
+      googleReviewUrl: restaurant.googleReviewUrl,
       isDemo: restaurant.isDemo
     })
     .from(restaurant)

@@ -48,6 +48,108 @@ Product documentation lives in `docs/`:
 
 Read these before working on product features. Like this file, keep them up to date: if a change you make alters a flow, requirement, or behavior described there, update the relevant doc in the same commit.
 
+## Campaigns
+
+The campaigns surface is one implementation behind two URLs —
+`/admin/restaurants/[id]/campaigns` and `/dashboard/[slug]/campaigns` — and the routes are wiring
+only. `src/lib/server/broadcast-routes.ts` owns the list and the composer;
+`src/lib/server/automation-routes.ts` owns the always-on campaigns, one page each at
+`…/campaigns/automations/[type]` (`[type]` validated against `AUTOMATION_TYPES`, 404 otherwise).
+The two differ in exactly one thing: the `resolve` that names the restaurant. Change a component
+and you change both surfaces; that is the point.
+
+An automation's page previews **every message it sends** through
+`src/lib/server/automation-preview.ts`, which calls the real template functions rather than
+re-rendering their content — they are pure functions of plain scalars, so there is no second
+rendering path to drift. Two things there are load-bearing: the SMS preview builds its own
+`generateOfferToken()` URL (a short placeholder leaves room the send has to clamp and reports a
+segment count no real message has — `/demo/messages` learned this first), and a stage whose channel
+is off returns `sms: null` so the panel says why instead of showing a message that will not be sent.
+
+`src/lib/server/campaign-stats.ts` scopes counts to one `offer.campaignId` and reuses `localDay`
+and `BY_DAY` from `dashboard-history.ts` — a second `to_char(… at time zone …)` would be a second
+answer to which day a late-evening redemption fell on. `automationTotals` is the counts alone and
+`automationStats` adds the daily series; the campaigns *list* wants the former, because neon-http
+sends one HTTP round trip per statement and the list draws no chart.
+
+Two things the page must not misreport, both of which it did first: a **paused** restaurant sends
+nothing (`canEmail`/`canSms` gate on `pausedAt`), so the badge and a banner say so rather than
+leaving "Active" over mail that is not moving; and the confirmation before turning texts on is
+given the audience that switch *actually* reaches — not the SMS list, which none of these automations
+sends to.
+
+The two switches on the welcome page need **separate** audiences, and this is the trap: the welcome
+text fires at signup so it reaches nobody already on the list, but the reminder and review request
+are sent by `runSequence` off offers already inside its windows, so flipping `sequenceChannels`
+texts existing guests on the very next hourly pass. Sharing one sentence between them told the owner
+the exact opposite. `ownMessageAudience` and `sequenceAudience` in `automation-routes.ts`; the
+latter selects on `windows()` exported from `sequence.ts`, so the dialog and the job cannot disagree
+about where the window starts.
+
+Confirmations use `AlertDialog`, and two rules come out of getting them wrong: the submit button
+belongs to a form **inside** `AlertDialog.Content` (it is portalled to the end of the document, so
+a button in there is in no form that wraps the dialog), and a dialog whose `Action` is given
+`type="submit"` no longer closes itself — close it from the `enhance` callback. The channel
+switches never branch their markup on state: rendering a plain switch when on and a dialog trigger
+when off means the click that switched it off lands on the freshly-mounted trigger and immediately
+asks whether to switch it on.
+
+## Seeding the dev database
+
+`npm run db:seed` is **dev only** — it deletes and rebuilds a restaurant wholesale, belongs in no
+deploy workflow, and must never be pointed at production. It builds a fake restaurant
+(`bella-vista-kitchen`) with ~190 days of guests, offers, redemptions, ledger rows and review
+readings, plus an owner login it prints at the end. It wipes and rebuilds only its own restaurant
+and owner, and refuses to touch the demo.
+
+**Two guards stand in front of the wipe, because it deletes a restaurant and everything under it.**
+
+The slug is not proof of ownership — it is an ordinary restaurant name, and `DATABASE_URL` points
+wherever `.env` says. So the seed stamps each restaurant it creates with a marker campaign
+(`type = 'seed-fixture'`, invisible to the app since every query filters `type` to `'broadcast'` or
+an `AUTOMATION_TYPES` value), and **refuses to delete a restaurant that does not carry one**. That
+check has no override on purpose; a flag would make it advisory, which is the same as not having
+it. A pre-existing restaurant on that slug has to be removed by hand.
+
+Separately it refuses to run at all when the database holds restaurants that are neither the
+fixture nor the demo — the "is this really a scratch database?" gate. That one *is* waivable with
+`SEED_FORCE=1`, since a dev branch carrying a provisioned restaurant is a real situation, and the
+marker still protects every one of those restaurants regardless.
+
+**The owner account is deleted by recorded id, never by inference.** The marker row carries the
+`user.id` of the one account the run created (in `campaign.body`, which means nothing on a row of
+that type). Selecting "every `role = 'owner'` member of the fixture" instead reads like a
+description of the fixture's own login and is actually a description of *anyone given a look at
+it* — and owners belong to several restaurants, so deleting one takes their sessions, their
+credential and every other membership with it by cascade. If the address is already taken by an
+account the seed did not create, it refuses rather than clearing the way.
+
+**The seeded owner has no password**, because no owner does. `auth.ts` enables `emailAndPassword`
+for one reason — the shared per-restaurant staff credential — and `issueStaffCredential` refuses to
+widen the `owner` role precisely to avoid "a password on an account that deliberately has none".
+The seed originally wrote one anyway, which bought a login that needed no mail and cost a fixture
+exercising a path no real owner can use, plus a known password on any database it touched. If you
+want a password-backed login for testing, the dashboard's "Create the staff login" button issues
+one through the real code path.
+
+The owner's address is the first entry of `LEAD_NOTIFY_EMAIL`, **plus-tagged** — owner sign-in is a
+one-time code by email, so a `.test` address cannot be signed in as, and the bare address is one
+the CustomersFly team already holds an *admin* account under. `user.email` is unique, so seeding on
+the bare address would collide, and the wipe's delete-by-address would remove a real administrator's
+login on every reseed. Both user deletes in `wipe()` are also restricted to `role = 'owner'`, so
+that failure needs two mistakes rather than one.
+
+It is plain Node, not Vite: `$lib/server/db` reads `$env/dynamic/private`, so the script builds its
+own Drizzle client and writes campaign and template rows directly instead of calling
+`ensureCampaign`. `scripts/ts-resolve.mjs` is preloaded to resolve the app's extensionless relative
+imports, which Node's ESM resolver rejects and Vite does not. Keep `scripts/seed-dev.ts` to
+erasable TypeScript — Node strips the types itself, so no enums, namespaces or parameter properties.
+
+Values come from an FNV-1a hash of each day, never `Math.random()`, so reseeding produces
+byte-identical charts — same reasoning as `demoHistory`. It seeds **190** days because
+`dashboardHistory` fetches 182 and a provider owes `HISTORY_DAYS + 1`; the review readings
+deliberately start *before* that window so `reviewBaseline` is non-null.
+
 ## Tests
 
 - `npm test` — the whole suite, once. `npm run test:unit` watches. `npm run test:coverage` reports

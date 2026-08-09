@@ -25,7 +25,7 @@
     </Alert.Root>
   {/if}
 
-  <AlwaysOn welcome={data.welcome} birthday={data.birthday} />
+  <AlwaysOn welcome={data.welcome} birthday={data.birthday} {basePath} />
   <BroadcastList
     broadcasts={data.broadcasts}
     recipients={data.recipients}
