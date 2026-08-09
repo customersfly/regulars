@@ -84,6 +84,13 @@ asks whether to switch it on.
 offers, redemptions, ledger rows and review readings, plus an owner login it prints at the end. It
 wipes and rebuilds only its own restaurant and owner, and refuses to touch the demo.
 
+The owner's address is the first entry of `LEAD_NOTIFY_EMAIL`, **plus-tagged** — owner sign-in is a
+one-time code by email, so a `.test` address cannot be signed in as, and the bare address is one
+the CustomersFly team already holds an *admin* account under. `user.email` is unique, so seeding on
+the bare address would collide, and the wipe's delete-by-address would remove a real administrator's
+login on every reseed. Both user deletes in `wipe()` are also restricted to `role = 'owner'`, so
+that failure needs two mistakes rather than one.
+
 It is plain Node, not Vite: `$lib/server/db` reads `$env/dynamic/private`, so the script builds its
 own Drizzle client and writes campaign and template rows directly instead of calling
 `ensureCampaign`. `scripts/ts-resolve.mjs` is preloaded to resolve the app's extensionless relative
