@@ -243,6 +243,51 @@
     </div>
   </div>
 
+  <div class="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <Card.Root>
+      <Card.Header>
+        <Card.Title class="text-base">Results</Card.Title>
+        <Card.Description>All time, for this campaign only.</Card.Description>
+      </Card.Header>
+      <Card.Content class="flex flex-col gap-3">
+        {@render stat('Revenue', money.format(stats.estimatedCents / 100))}
+        {@render stat('Offers issued', num.format(stats.issued))}
+        {@render stat('Redeemed', num.format(stats.redeemed))}
+        {@render stat('Redemption rate', stats.rate === null ? '—' : pct.format(stats.rate))}
+        <!--
+          The same footnote the dashboard's revenue tile carries, and for the
+          same reason: most redemptions never get an amount typed in, so the
+          headline is mostly the average check doing the work. Without an
+          average set there is nothing to estimate with, and the figure is only
+          what was actually rung up — which the caption has to say rather than
+          let "revenue" imply a completeness it does not have.
+        -->
+        <p class="text-xs text-muted-foreground">
+          {#if avgCheckCents > 0}
+            Estimated · {money.format(stats.recordedCents / 100)} of it recorded from checks, the
+            rest priced at your {money.format(avgCheckCents / 100)} average check.
+          {:else}
+            Only what staff rang up at redemption. Set an average check to estimate the rest.
+          {/if}
+        </p>
+      </Card.Content>
+    </Card.Root>
+
+    <TrendCard
+      title="Redemptions"
+      description="The last 30 days."
+      form="bar"
+      {buckets}
+      grain={range.grain}
+      color="var(--chart-2)"
+      seriesLabel="Redeemed"
+      format={(v) => num.format(v)}
+      empty={stats.redeemed === 0}
+      emptyTitle="No redemptions yet"
+      emptyDescription="They appear here as guests bring their offers in."
+    />
+  </div>
+
   <Card.Root>
     <Card.Header>
       <Card.Title class="text-base">What the guest gets</Card.Title>
@@ -391,51 +436,6 @@
       {/if}
     </Card.Content>
   </Card.Root>
-
-  <div class="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-    <Card.Root>
-      <Card.Header>
-        <Card.Title class="text-base">Results</Card.Title>
-        <Card.Description>All time, for this campaign only.</Card.Description>
-      </Card.Header>
-      <Card.Content class="flex flex-col gap-3">
-        {@render stat('Revenue', money.format(stats.estimatedCents / 100))}
-        {@render stat('Offers issued', num.format(stats.issued))}
-        {@render stat('Redeemed', num.format(stats.redeemed))}
-        {@render stat('Redemption rate', stats.rate === null ? '—' : pct.format(stats.rate))}
-        <!--
-          The same footnote the dashboard's revenue tile carries, and for the
-          same reason: most redemptions never get an amount typed in, so the
-          headline is mostly the average check doing the work. Without an
-          average set there is nothing to estimate with, and the figure is only
-          what was actually rung up — which the caption has to say rather than
-          let "revenue" imply a completeness it does not have.
-        -->
-        <p class="text-xs text-muted-foreground">
-          {#if avgCheckCents > 0}
-            Estimated · {money.format(stats.recordedCents / 100)} of it recorded from checks, the
-            rest priced at your {money.format(avgCheckCents / 100)} average check.
-          {:else}
-            Only what staff rang up at redemption. Set an average check to estimate the rest.
-          {/if}
-        </p>
-      </Card.Content>
-    </Card.Root>
-
-    <TrendCard
-      title="Redemptions"
-      description="The last 30 days."
-      form="bar"
-      {buckets}
-      grain={range.grain}
-      color="var(--chart-2)"
-      seriesLabel="Redeemed"
-      format={(v) => num.format(v)}
-      empty={stats.redeemed === 0}
-      emptyTitle="No redemptions yet"
-      emptyDescription="They appear here as guests bring their offers in."
-    />
-  </div>
 </div>
 
 {#snippet stat(label: string, value: string)}
