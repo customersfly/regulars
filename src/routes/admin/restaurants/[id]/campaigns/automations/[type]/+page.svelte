@@ -14,12 +14,13 @@
   copy={data.copy}
   description={data.description}
   status={data.status}
+  paused={data.paused}
   texts={data.texts}
   sequenceTexts={data.sequenceTexts}
   preview={data.preview}
   stats={data.stats}
   avgCheckCents={data.avgCheckCents}
-  smsRecipients={data.smsRecipients}
+  smsAudience={data.smsAudience}
   today={data.today}
   {form}
 />

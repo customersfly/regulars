@@ -1,11 +1,10 @@
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
-import { countRecipients } from './broadcasts';
 import { automationStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
-import { campaign } from './db/schema';
+import { campaign, customer } from './db/schema';
 import {
   AUTOMATION_TYPES,
   ensureCampaign,
@@ -31,7 +30,7 @@ import { sendsSms } from './sending';
 
 type Resolve = (
   event: RequestEvent
-) => Promise<{ id: string; timezone: string; avgCheckCents: number }>;
+) => Promise<{ id: string; timezone: string; avgCheckCents: number; pausedAt: Date | null }>;
 
 /**
  * The type in the URL, or a 404.
@@ -79,8 +78,60 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
   }
 };
 
+/**
+ * What turning this automation's texts on would actually reach, in words.
+ *
+ * **Not the size of the SMS list.** That was the first version and it was
+ * wrong in the direction that matters: the dialog said "Start texting 256
+ * guests?" for switches that text none of them. The welcome text goes out at
+ * signup, so it reaches nobody already on the list and only guests who join
+ * later; the reminder and review request reach guests as they arrive at those
+ * stages; and the birthday text reaches only the guests whose birthday falls on
+ * the day the job runs. A figure that overstates a spending decision by the
+ * whole list is worse than no figure.
+ *
+ * So each switch is given the number that genuinely bounds it, and says what
+ * the number is.
+ */
+async function smsAudience(restaurantId: string, type: AutomationType): Promise<string> {
+  if (type === 'birthday') {
+    // The pool over a year: a guest is texted on their birthday, once.
+    const [row] = await db
+      .select({ n: count() })
+      .from(customer)
+      .where(
+        and(
+          eq(customer.restaurantId, restaurantId),
+          isNotNull(customer.birthdayMonth),
+          isNotNull(customer.smsConsentAt),
+          isNull(customer.smsOptedOutAt)
+        )
+      );
+    const n = Number(row?.n ?? 0);
+    return `${NUM.format(n)} guest${n === 1 ? '' : 's'} have a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
+  }
+
+  // Welcome and its sequence are both driven by new signups, so the honest
+  // bound is the recent joining rate rather than the standing list.
+  const [row] = await db
+    .select({ n: count() })
+    .from(customer)
+    .where(
+      and(
+        eq(customer.restaurantId, restaurantId),
+        isNotNull(customer.smsConsentAt),
+        isNull(customer.smsOptedOutAt),
+        gte(customer.createdAt, sql`now() - interval '30 days'`)
+      )
+    );
+  const n = Number(row?.n ?? 0);
+  return `Guests already on your list are not texted by this — it goes out as people join. ${NUM.format(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
+}
+
+const NUM = new Intl.NumberFormat('en-US');
+
 export async function automationPageData(
-  rest: { id: string; timezone: string; avgCheckCents: number },
+  rest: { id: string; timezone: string; avgCheckCents: number; pausedAt: Date | null },
   type: AutomationType,
   origin: string
 ) {
@@ -92,18 +143,14 @@ export async function automationPageData(
     error(404, `This restaurant has no ${type} offer set up yet.`);
   }
 
-  const [preview, stats, smsRecipients] = await Promise.all([
-    previewAutomation(rest.id, type, origin),
+  const [preview, stats, smsAudienceText] = await Promise.all([
+    previewAutomation(rest.id, type, found, origin),
     automationStats({
       campaignId: found.campaignId,
       timezone: rest.timezone,
       avgCheckCents: rest.avgCheckCents
     }),
-    // The number the "turn texts on" dialog puts in front of the owner before
-    // they start spending. Counted by `countRecipients`, which owns the
-    // reachable-on-this-channel predicate, rather than by a second copy of it
-    // that could come to disagree with what a send actually reaches.
-    countRecipients(rest.id, { channels: 'sms' })
+    smsAudience(rest.id, type)
   ]);
 
   return {
@@ -111,6 +158,10 @@ export async function automationPageData(
     copy: AUTOMATION_COPY[type],
     description: found.description,
     status: found.status,
+    // A paused restaurant sends nothing at all — `canEmail` and `canSms` both
+    // gate on it — so a page reading "Active" over a full set of previews would
+    // be telling the owner their guests are getting mail that is not going out.
+    paused: rest.pausedAt !== null,
     texts: sendsSms(found.channels),
     // Only the welcome campaign's is meaningful — the reminder and
     // review-request stages hang off it — so the birthday page never shows it.
@@ -121,7 +172,7 @@ export async function automationPageData(
     // labelled: without one, "estimated" is a promise the number cannot keep —
     // it is only the checks somebody typed in.
     avgCheckCents: rest.avgCheckCents,
-    smsRecipients,
+    smsAudience: smsAudienceText,
     // The day the chart's buckets end on, in the restaurant's zone. Decided
     // here rather than from the browser's clock: an owner in Denver looking at
     // a New York restaurant must see New York's days, and `new Date()` in the
@@ -144,34 +195,50 @@ export async function automationPageData(
  * Never creates a row. Provisioning creates these and the admin form heals
  * them, so a missing one is worth saying out loud rather than conjuring here.
  */
+type ToggleResult =
+  | { ok: true; texts: boolean }
+  | { ok: false; reason: 'missing' | 'text-only' };
+
 async function toggleTexts(
   restaurantId: string,
   type: AutomationType,
   column: 'channels' | 'sequenceChannels'
-) {
+): Promise<ToggleResult> {
   const [row] = await db
     .select({ id: campaign.id, channels: campaign.channels, sequence: campaign.sequenceChannels })
     .from(campaign)
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
     .limit(1);
-  if (!row) return null;
+  if (!row) return { ok: false, reason: 'missing' };
 
   const current = column === 'channels' ? row.channels : row.sequence;
   // The column holds three values and this switch flips exactly one of them:
   // the text half. From 'sms' — a text-only automation, a state no UI writes
   // but the column's domain allows — turning texts off would leave no channel
   // at all, and mapping it to 'email' would switch on a channel nobody asked
-  // for in the same click. So the flip is refused: the value somebody set
-  // deliberately is undone the same way it was set, not by a toggle that
-  // means something else.
-  if (current === 'sms') return current;
+  // for in the same click. So the flip is refused.
+  //
+  // Refused *out loud*, as a failure. Returning the unchanged value read as
+  // success to the caller, so the page toasted "switched off" over a campaign
+  // that was still texting — the switch snapped back and the message said
+  // otherwise. A refusal the UI cannot tell from a success is worse than the
+  // state it was protecting.
+  if (current === 'sms') return { ok: false, reason: 'text-only' };
+
   const next = sendsSms(current) ? 'email' : 'both';
   await db
     .update(campaign)
     .set(column === 'channels' ? { channels: next } : { sequenceChannels: next })
     .where(eq(campaign.id, row.id));
-  return next;
+  return { ok: true, texts: next === 'both' };
 }
+
+/** What a refused toggle tells the owner. */
+const TOGGLE_MESSAGES: Record<'missing' | 'text-only', (type: AutomationType) => string> = {
+  missing: (type) => `This restaurant has no ${type} offer set up yet.`,
+  'text-only': () =>
+    'This campaign is set to send by text only, so this switch cannot turn texts off — that would leave it with no way to reach anyone. Change its channels first.'
+};
 
 export interface AutomationRouteContext {
   /** Whose restaurant this is — `params.id` for admin, the session for owners. */
@@ -245,9 +312,13 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     toggleText: async (event) => {
       const rest = await resolve(event);
       const kind = type(event);
-      const next = await toggleTexts(rest.id, kind, 'channels');
-      if (!next) return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
-      return { texts: next === 'both' };
+      const result = await toggleTexts(rest.id, kind, 'channels');
+      if (!result.ok) {
+        return fail(result.reason === 'missing' ? 404 : 409, {
+          message: TOGGLE_MESSAGES[result.reason](kind)
+        });
+      }
+      return { texts: result.texts };
     },
 
     toggleSequenceText: async (event) => {
@@ -259,9 +330,13 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       if (kind !== 'welcome') {
         return fail(400, { message: 'Only the welcome offer has reminder and review texts.' });
       }
-      const next = await toggleTexts(rest.id, kind, 'sequenceChannels');
-      if (!next) return fail(404, { message: 'This restaurant has no welcome offer set up yet.' });
-      return { sequenceTexts: next === 'both' };
+      const result = await toggleTexts(rest.id, kind, 'sequenceChannels');
+      if (!result.ok) {
+        return fail(result.reason === 'missing' ? 404 : 409, {
+          message: TOGGLE_MESSAGES[result.reason](kind)
+        });
+      }
+      return { sequenceTexts: result.texts };
     }
   };
   return actions;

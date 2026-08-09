@@ -12,6 +12,7 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
+  import PauseIcon from '@lucide/svelte/icons/circle-pause';
   import ChannelSwitch from './channel-switch.svelte';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
@@ -46,6 +47,8 @@
     copy: AutomationCopy;
     description: string;
     status: string;
+    /** The restaurant is paused, so nothing here is sending whatever it says. */
+    paused: boolean;
     /** Whether the automation's own message also goes out by text. */
     texts: boolean;
     /** Welcome only: whether the reminder and review request also text. */
@@ -55,8 +58,8 @@
     stats: AutomationStats;
     /** `restaurant.avgCheckCents`; 0 means revenue can only be what was rung up. */
     avgCheckCents: number;
-    /** Guests reachable by text — what turning a text switch on would reach. */
-    smsRecipients: number;
+    /** Who turning a text switch on would actually reach — see `smsAudience`. */
+    smsAudience: string;
     /** Today in the restaurant's zone, as the chart's days are keyed. */
     today: string;
     form: Record<string, unknown> | null;
@@ -68,12 +71,13 @@
     copy,
     description,
     status,
+    paused,
     texts,
     sequenceTexts,
     preview,
     stats,
     avgCheckCents,
-    smsRecipients,
+    smsAudience,
     today,
     form
   }: Props = $props();
@@ -145,6 +149,23 @@
     </Alert.Root>
   {/if}
 
+  <!--
+    A pause outranks everything else on this page. `canEmail` and `canSms` both
+    refuse while `restaurant.pausedAt` is set, so every message below is being
+    previewed rather than sent — and without saying so the page reads "Active"
+    over mail that is going nowhere.
+  -->
+  {#if paused}
+    <Alert.Root>
+      <PauseIcon />
+      <Alert.Title>This restaurant is paused</Alert.Title>
+      <Alert.Description>
+        Nothing below is being sent — not this automation, not any other. Signups still work and
+        guests are still recorded; the messages resume when the pause is lifted.
+      </Alert.Description>
+    </Alert.Root>
+  {/if}
+
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
       <h1 class="text-xl font-semibold tracking-tight">{copy.title}</h1>
@@ -156,8 +177,13 @@
       </p>
     </div>
     <div class="flex items-center gap-2">
-      <Badge variant={active ? 'secondary' : 'outline'} class="rounded-full">
-        {active ? 'Active' : 'Off'}
+      <!--
+        Paused wins the badge. "Active" is true of the campaign row and false of
+        what the guest experiences, and the guest's answer is the one an owner
+        is reading this page for.
+      -->
+      <Badge variant={paused || !active ? 'outline' : 'secondary'} class="rounded-full">
+        {paused ? 'Paused' : active ? 'Active' : 'Off'}
       </Badge>
       {#if copy.canSwitchOff}
         {#if active}
@@ -217,6 +243,19 @@
             <h2 class="text-sm font-medium">{stage.label}</h2>
             <p class="text-xs text-muted-foreground">{stage.when}</p>
           </div>
+          {#if stage.blocked}
+            <!--
+              Rendered but never sent. Saying so beside the preview is the
+              honest form: hiding the stage would leave an owner wondering
+              whether it exists, and showing it unmarked promises a message
+              their guests will not get.
+            -->
+            <p
+              class="rounded-lg border border-dashed px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+            >
+              {stage.blocked}
+            </p>
+          {/if}
           <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <div class="flex min-w-0 flex-col gap-2">
               <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -286,10 +325,7 @@
   <Card.Root>
     <Card.Header>
       <Card.Title class="text-base">How it's sent</Card.Title>
-      <Card.Description>
-        Texts reach only the {num.format(smsRecipients)}
-        guest{smsRecipients === 1 ? '' : 's'} who ticked the box for them, and cost money to send.
-      </Card.Description>
+      <Card.Description>{smsAudience} Texts cost money to send.</Card.Description>
     </Card.Header>
     <Card.Content class="flex flex-col gap-3">
       <div class="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
@@ -305,7 +341,7 @@
         on={texts}
         label="{copy.title} by text"
         hint="Sent alongside the email, to guests who agreed to texts."
-        recipients={smsRecipients}
+        audience={smsAudience}
       />
 
       {#if copy.hasSequence}
@@ -320,7 +356,7 @@
           on={sequenceTexts}
           label="Reminder & review texts"
           hint="The follow-ups that arrive days later, by text as well as email."
-          recipients={smsRecipients}
+          audience={smsAudience}
         />
       {/if}
     </Card.Content>

@@ -14,8 +14,10 @@ import { restaurant } from './db/schema';
  * `timezone` is here because every offer date an admin sees must be formatted
  * in the restaurant's zone, `isDemo` because the exports refuse to run for the
  * demo restaurant, `codePrefix` because the composer's SMS budget counts the
- * offer code that carries it, and `avgCheckCents` because a campaign's revenue
- * prices the redemptions with no check rung up against it.
+ * offer code that carries it, `avgCheckCents` because a campaign's revenue
+ * prices the redemptions with no check rung up against it, and `pausedAt`
+ * because a paused restaurant sends nothing and every page that reports what
+ * is going out has to say so.
  */
 export async function restaurantFromParams(event: RequestEvent) {
   const id = event.params.id ?? '';
@@ -27,6 +29,7 @@ export async function restaurantFromParams(event: RequestEvent) {
       timezone: restaurant.timezone,
       codePrefix: restaurant.codePrefix,
       avgCheckCents: restaurant.avgCheckCents,
+      pausedAt: restaurant.pausedAt,
       isDemo: restaurant.isDemo
     })
     .from(restaurant)

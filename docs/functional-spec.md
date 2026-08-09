@@ -164,7 +164,11 @@ Four switches decide, and they are separate because they mean different things:
 | Birthday offer | Off | The birthday offer's page, "Birthday offer by text" |
 | Broadcast | Off | The composer, per broadcast |
 
-Switching any of them **on** is confirmed first, and the dialog names the number of guests who would be texted: it starts spending money, one message at a time, and a guest who replies STOP stops hearing from every restaurant on the shared number. Switching one off is not confirmed — it stops the spending and undoes nothing.
+Switching any of them **on** is confirmed first: it starts spending money, one message at a time, and a guest who replies STOP stops hearing from every restaurant on the shared number. Switching one off is not confirmed — it stops the spending and undoes nothing.
+
+The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. The welcome text goes out at signup, so turning it on texts nobody already on the list — only guests who join afterwards; the reminder and review request reach guests as they arrive at those stages; and the birthday text reaches only the guests whose birthday falls on the day the job runs. So the welcome and sequence switches are measured by the recent joining rate, and the birthday switch by how many guests have a birthday on file and agreed to texts. A figure that overstates a spending decision by the whole list is worse than no figure.
+
+A campaign set to `channels: 'sms'` cannot have its texts switched off here — that would leave it with no way to reach anyone — and the refusal is reported as one rather than quietly reported as success.
 
 The welcome text is on because the guest has just handed over their number and ticked a box asking for it. The others arrive unprompted days or months later, so they are the owner's call. The reminder and review request share the welcome campaign's row — they are stages of it (`kind` is the stage, not the campaign) — which is why they have their own column rather than riding the welcome text's.
 
@@ -196,7 +200,9 @@ Everything a restaurant sends its VIP list lives on one **Campaigns** page, in t
 
 An automation's page shows, in this order:
 
-- **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. Email is shown as the guest's client would render it; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent.
+- **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. Email is shown as the guest's client would render it; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent — and a stage that cannot send at all says *that*: the review request needs a Google review link, and without one it is marked unsendable rather than promising a message the restaurant never makes.
+
+  When the restaurant is **paused**, the page says so above everything else and the status reads "Paused" rather than "Active". A pause suppresses every automated send, so a page reporting what goes out has to lead with the fact that nothing does.
 - **The offer** — the guest-facing text. Changing it changes what *new* guests receive; offers already issued keep the wording they were sent with.
 - **How it's sent** — email, which is always on, and a switch per text channel.
 - **Results** — revenue, offers issued, redeemed, and the redemption rate for that campaign alone, with the last 30 days of its redemptions as a chart. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays. Revenue is the recorded checks plus every redemption without one priced at the restaurant's average, which is the same arithmetic as the dashboard's own revenue tile (§6) — two ways of totalling one thing would put two answers on two pages of one dashboard. With no average check set there is nothing to estimate with, so the figure is only what staff rang up, and it says so.

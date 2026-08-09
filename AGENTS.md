@@ -68,7 +68,15 @@ is off returns `sms: null` so the panel says why instead of showing a message th
 
 `src/lib/server/campaign-stats.ts` scopes counts to one `offer.campaignId` and reuses `localDay`
 and `BY_DAY` from `dashboard-history.ts` — a second `to_char(… at time zone …)` would be a second
-answer to which day a late-evening redemption fell on.
+answer to which day a late-evening redemption fell on. `automationTotals` is the counts alone and
+`automationStats` adds the daily series; the campaigns *list* wants the former, because neon-http
+sends one HTTP round trip per statement and the list draws no chart.
+
+Two things the page must not misreport, both of which it did first: a **paused** restaurant sends
+nothing (`canEmail`/`canSms` gate on `pausedAt`), so the badge and a banner say so rather than
+leaving "Active" over mail that is not moving; and the confirmation before turning texts on is
+given the audience that switch *actually* reaches — not the SMS list, which none of these automations
+sends to. See `smsAudience` in `automation-routes.ts`.
 
 Confirmations use `AlertDialog`, and two rules come out of getting them wrong: the submit button
 belongs to a form **inside** `AlertDialog.Content` (it is portalled to the end of the document, so
