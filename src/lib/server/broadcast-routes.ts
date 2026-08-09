@@ -19,15 +19,10 @@ import {
   type SaveFailure,
   type StartFailure
 } from './broadcasts';
+import { automationTotals } from './campaign-stats';
 import { db } from './db';
-import { campaign, restaurant } from './db/schema';
-import {
-  AUTOMATION_TYPES,
-  ensureBirthdayCampaign,
-  ensureWelcomeCampaign,
-  type AutomationType
-} from './offers';
-import { sendsSms } from './sending';
+import { campaign } from './db/schema';
+import { AUTOMATION_TYPES, type AutomationType } from './offers';
 import { EMAIL_RE } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -41,6 +36,10 @@ import { and, eq, inArray } from 'drizzle-orm';
  *
  * Routes pass a `resolve` that produces the id: `params.id` for admin, the
  * session for owners. Nothing downstream ever reads it from the request body.
+ *
+ * The always-on campaigns have their own pages and their own factory in
+ * `automation-routes.ts`, built the same way. What stays here is the list they
+ * are shown on and everything to do with broadcasts.
  */
 
 // Both resolvers return full restaurant rows; the fields named here are the
@@ -63,6 +62,7 @@ type Resolve = (
 async function automationCampaigns(restaurantId: string) {
   return db
     .select({
+      campaignId: campaign.id,
       type: campaign.type,
       status: campaign.status,
       templateId: campaign.templateId,
@@ -73,48 +73,6 @@ async function automationCampaigns(restaurantId: string) {
     .where(
       and(eq(campaign.restaurantId, restaurantId), inArray(campaign.type, [...AUTOMATION_TYPES]))
     );
-}
-
-/**
- * Flips one automation's texts on or off, by moving the named column between
- * 'email' and 'both'.
- *
- * Two columns rather than one because the questions differ: `channels` governs
- * the campaign's own message — the welcome offer, the birthday offer — and
- * `sequenceChannels` governs the reminder and review-request stages, which hang
- * off the welcome campaign rather than owning one (decisions.md §6). Turning
- * welcome texts on must not silently start texting reminders four days later.
- *
- * Never creates a row. Provisioning creates these and the admin form heals
- * them, so a missing one is worth saying out loud rather than conjuring here.
- */
-async function toggleTexts(
-  restaurantId: string,
-  type: AutomationType,
-  column: 'channels' | 'sequenceChannels'
-) {
-  const [row] = await db
-    .select({ id: campaign.id, channels: campaign.channels, sequence: campaign.sequenceChannels })
-    .from(campaign)
-    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
-    .limit(1);
-  if (!row) return null;
-
-  const current = column === 'channels' ? row.channels : row.sequence;
-  // The column holds three values and this switch flips exactly one of them:
-  // the text half. From 'sms' — a text-only automation, a state no UI writes
-  // but the column's domain allows — turning texts off would leave no channel
-  // at all, and mapping it to 'email' would switch on a channel nobody asked
-  // for in the same click. So the flip is refused: the value somebody set
-  // deliberately is undone the same way it was set, not by a toggle that
-  // means something else.
-  if (current === 'sms') return current;
-  const next = sendsSms(current) ? 'email' : 'both';
-  await db
-    .update(campaign)
-    .set(column === 'channels' ? { channels: next } : { sequenceChannels: next })
-    .where(eq(campaign.id, row.id));
-  return next;
 }
 
 /**
@@ -134,7 +92,11 @@ async function libraryTemplates(restaurantId: string) {
   return templates.filter((t) => !owned.has(t.id));
 }
 
-export async function listPageData(rest: { id: string; timezone: string }) {
+export async function listPageData(rest: {
+  id: string;
+  timezone: string;
+  avgCheckCents: number;
+}) {
   const restaurantId = rest.id;
   const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
@@ -145,6 +107,31 @@ export async function listPageData(rest: { id: string; timezone: string }) {
     countRecipients(restaurantId),
     automationCampaigns(restaurantId)
   ]);
+
+  // The counts on the automation rows. Fetched after the batch above rather
+  // than inside it because they are keyed by campaign id, which that batch is
+  // what produces — and skipped entirely for a restaurant with no automation
+  // rows, which is a real state (see the comment in always-on.svelte).
+  //
+  // `automationTotals`, not `automationStats`: the rows want three figures, and
+  // the fuller call also fetches a 35-day daily series for a chart this page
+  // does not draw. Over neon-http that is one wasted HTTP round trip per
+  // automation on every load of the campaigns page.
+  const counts = new Map(
+    await Promise.all(
+      automations.map(
+        async (a) =>
+          [
+            a.type,
+            await automationTotals({
+              campaignId: a.campaignId,
+              timezone: rest.timezone,
+              avgCheckCents: rest.avgCheckCents
+            })
+          ] as const
+      )
+    )
+  );
 
   // Split, not filtered-and-refetched: `listTemplates` above already returned
   // every template's text, so pairing it with the campaign row here costs
@@ -161,11 +148,22 @@ export async function listPageData(rest: { id: string; timezone: string }) {
       ? {
           ...template,
           status: row!.status,
-          texts: sendsSms(row!.channels),
-          // Only the welcome campaign's is meaningful — the reminder and
-          // review-request stages hang off it — so the birthday card simply
-          // never renders this one.
-          sequenceTexts: sendsSms(row!.sequenceChannels)
+          // The column, not a "does it text?" boolean. It holds three values
+          // and the row has to be able to say all three: collapsing 'sms' into
+          // `texts: true` made the row read "Email and text" over a campaign
+          // that sends no email at all.
+          //
+          // `sequenceChannels` is deliberately not carried: the reminder and
+          // review-request switches live on the welcome offer's own page, and
+          // a list row that reported a third state nobody could act on from
+          // there would only raise a question it cannot answer.
+          channels: row!.channels,
+          // What the row says about how it is going. The full series is on the
+          // automation's own page; the list wants the numbers an owner scans
+          // for — how many came back, and what it earned.
+          issued: counts.get(type)?.issued ?? 0,
+          redeemed: counts.get(type)?.redeemed ?? 0,
+          estimatedCents: counts.get(type)?.estimatedCents ?? 0
         }
       : undefined;
   };
@@ -410,93 +408,6 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
       await createTemplate(rest.id, { name, description, expiryDays });
       return { templateAdded: true as const };
-    },
-
-    /**
-     * The welcome offer's text, edited in place on the campaigns page.
-     *
-     * Goes through `ensureWelcomeCampaign` rather than updating the template
-     * directly: it is the one writer of these two rows, it is idempotent, and
-     * it survives a concurrent create without a transaction (neon-http has
-     * none). The admin's restaurant form calls exactly the same helper.
-     *
-     * Only `description` is passed. `ensureWelcomeCampaign` treats an absent
-     * `expiryDays` as "leave it alone" — spelling it out here as `null` would
-     * silently reset how long every future welcome offer lasts.
-     */
-    saveWelcome: async (event) => {
-      const rest = await resolve(event);
-      const description = ((await event.request.formData()).get('description')?.toString() ?? '')
-        .trim();
-      // The admin form's wording, deliberately, so the two ways of editing the
-      // same text cannot start disagreeing about what is wrong with it.
-      if (!description) return fail(400, { message: 'Please describe the welcome offer.' });
-
-      await ensureWelcomeCampaign(rest.id, { description });
-      return { welcomeSaved: true as const };
-    },
-
-    /**
-     * The birthday offer's text. Never touches `status` — `ensureCampaign`
-     * leaves it alone on an existing row — so editing the wording of a draft
-     * cannot switch the automation on by accident.
-     */
-    saveBirthday: async (event) => {
-      const rest = await resolve(event);
-      const description = ((await event.request.formData()).get('description')?.toString() ?? '')
-        .trim();
-      if (!description) return fail(400, { message: 'Please describe the birthday offer.' });
-
-      await ensureBirthdayCampaign(rest.id, { description });
-      return { birthdaySaved: true as const };
-    },
-
-    /**
-     * Turns the birthday automation on or off, following `togglePause`'s shape:
-     * the new state is derived from the stored row, never posted, so a stale
-     * page cannot flip it the wrong way.
-     */
-    toggleBirthday: async (event) => {
-      const rest = await resolve(event);
-      const [row] = await db
-        .select({ id: campaign.id, status: campaign.status })
-        .from(campaign)
-        .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, 'birthday')))
-        .limit(1);
-      // Nothing to toggle. Provisioning creates this, and the admin form heals
-      // it, so the honest answer is to say so rather than silently create one
-      // here and switch it on in the same breath.
-      if (!row) {
-        return fail(404, { message: "This restaurant has no birthday offer set up yet." });
-      }
-
-      const status = row.status === 'active' ? 'draft' : 'active';
-      await db.update(campaign).set({ status }).where(eq(campaign.id, row.id));
-      return { birthdayActive: status === 'active' };
-    },
-
-    // One action per switch rather than one taking a name from the form: the
-    // three mean different things, and a posted field naming which column to
-    // write is a field somebody can post something else in.
-    toggleWelcomeText: async (event) => {
-      const rest = await resolve(event);
-      const next = await toggleTexts(rest.id, 'welcome', 'channels');
-      if (!next) return fail(404, { message: 'This restaurant has no welcome offer set up yet.' });
-      return { welcomeTexts: next === 'both' };
-    },
-
-    toggleSequenceText: async (event) => {
-      const rest = await resolve(event);
-      const next = await toggleTexts(rest.id, 'welcome', 'sequenceChannels');
-      if (!next) return fail(404, { message: 'This restaurant has no welcome offer set up yet.' });
-      return { sequenceTexts: next === 'both' };
-    },
-
-    toggleBirthdayText: async (event) => {
-      const rest = await resolve(event);
-      const next = await toggleTexts(rest.id, 'birthday', 'channels');
-      if (!next) return fail(404, { message: 'This restaurant has no birthday offer set up yet.' });
-      return { birthdayTexts: next === 'both' };
     },
 
     removeTemplate: async (event) => {

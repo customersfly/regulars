@@ -288,8 +288,15 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
  * be sent in a day at any batch size worth budgeting for. The review window
  * stays a day: it is anchored on redemptions, which arrive spread out, and a
  * review request is worth much less late. See decisions.md §25.
+ *
+ * Exported because the campaigns page has to answer "who does this switch
+ * text?" with the same window this job selects on. Switching `sequenceChannels`
+ * on does not merely change what future guests get: every offer already inside
+ * these windows is owed the SMS leg the moment the column flips, and the next
+ * hourly pass sends it. A confirmation dialog that computed its own idea of the
+ * window would understate that, which is the direction that costs money.
  */
-function windows(now: Date) {
+export function windows(now: Date) {
   return {
     reminderFrom: new Date(now.getTime() - 7 * DAY_MS),
     reminderTo: new Date(now.getTime() - 4 * DAY_MS),

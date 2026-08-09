@@ -1,0 +1,493 @@
+import type { RequestEvent } from '@sveltejs/kit';
+import { and, eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { resetDb, testDb } from '../../tests/support/db';
+import {
+  daysFromNow,
+  makeCustomer,
+  makeOffer,
+  makeRestaurant,
+  makeTemplate,
+  makeWelcome
+} from '../../tests/support/seed';
+import {
+  automationActions,
+  automationPageData,
+  automationTypeFrom
+} from './automation-routes';
+import { campaign } from './db/schema';
+import { findWelcomeCampaign, type AutomationType } from './offers';
+
+/**
+ * One automation's own page — its offer text, its on/off, and its two text
+ * switches.
+ *
+ * Both surfaces reach these through the same factory, differing only in the
+ * `resolve` that names the restaurant, so these exercise the factory directly
+ * rather than either route. They moved here from `broadcast-routes.spec.ts`
+ * with the actions themselves, when the automations got pages of their own.
+ */
+
+const REST = {
+  id: '',
+  timezone: 'America/New_York',
+  avgCheckCents: 4200,
+  pausedAt: null as Date | null,
+  googleReviewUrl: null as string | null
+};
+
+// `resolve` stays a closure rather than a plain rest object because one test
+// needs it to throw, the way requireMembership does for a non-member.
+function actionsFor(resolve: () => Promise<typeof REST>, type: AutomationType = 'welcome') {
+  return automationActions({ resolve, type: () => type });
+}
+
+function eventPosting(fields: Record<string, string>) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.set(key, value);
+  return {
+    request: { formData: async () => form },
+    url: new URL('https://customersfly.com/dashboard/testaurant/campaigns')
+  } as unknown as RequestEvent;
+}
+
+function save(restaurantId: string, description: string, type: AutomationType = 'welcome') {
+  return actionsFor(async () => ({ ...REST, id: restaurantId }), type).save(
+    eventPosting({ description })
+  );
+}
+
+/** A birthday campaign as provisioning leaves it: a draft, email only. */
+async function makeBirthday(restaurantId: string, over: Record<string, unknown> = {}) {
+  const db = await testDb();
+  const template = await makeTemplate(restaurantId, { name: 'Birthday offer' });
+  await db.insert(campaign).values({
+    restaurantId,
+    type: 'birthday',
+    name: 'Birthday offer',
+    templateId: template.id,
+    status: 'draft',
+    ...over
+  });
+  return template;
+}
+
+async function channelsFor(restaurantId: string, type: AutomationType) {
+  const db = await testDb();
+  const [row] = await db
+    .select({
+      channels: campaign.channels,
+      sequence: campaign.sequenceChannels,
+      status: campaign.status
+    })
+    .from(campaign)
+    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)));
+  return row;
+}
+
+describe('which automation the URL names', () => {
+  it('accepts the two that exist', () => {
+    expect(automationTypeFrom('welcome')).toBe('welcome');
+    expect(automationTypeFrom('birthday')).toBe('birthday');
+  });
+
+  it('404s on anything else rather than matching no row', () => {
+    // The segment is attacker-controlled and reaches a `campaign.type`
+    // comparison. Cast instead of checked, an unknown value would render an
+    // empty page that reads as a provisioning fault.
+    expect(() => automationTypeFrom('broadcast')).toThrow();
+    expect(() => automationTypeFrom(undefined)).toThrow();
+  });
+});
+
+describe('editing an automation offer', () => {
+  beforeEach(resetDb);
+
+  it('rewrites the text future guests will receive', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+
+    await save(rest.id, 'A free tiramisù on your next visit');
+
+    expect((await findWelcomeCampaign(rest.id))?.description).toBe(
+      'A free tiramisù on your next visit'
+    );
+  });
+
+  it('leaves the offer expiry alone', async () => {
+    // The regression this test exists for. `ensureCampaign` treats an absent
+    // `expiryDays` as "don't touch it"; passing an explicit null here would
+    // silently reset how long every future welcome offer lasts, and nothing
+    // else in the app would notice until an offer expired early.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id); // seeds expiryDays: 14
+
+    await save(rest.id, 'Something else entirely');
+
+    expect((await findWelcomeCampaign(rest.id))?.expiryDays).toBe(14);
+  });
+
+  it('refuses an empty offer and changes nothing', async () => {
+    const rest = await makeRestaurant();
+    const { template } = await makeWelcome(rest.id);
+
+    const result = await save(rest.id, '   ');
+
+    expect(result).toMatchObject({
+      status: 400,
+      data: { message: 'Please describe the welcome offer.' }
+    });
+    // The refusal has to be a refusal, not a blanking.
+    expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
+  });
+
+  it('does not switch a draft on by saving its wording', async () => {
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id);
+
+    await save(rest.id, 'A free dessert to celebrate your birthday', 'birthday');
+
+    expect((await channelsFor(rest.id, 'birthday')).status).toBe('draft');
+  });
+
+  it('writes nothing when the restaurant cannot be resolved', async () => {
+    // What a non-member's POST looks like from here: `requireMembership` throws
+    // before the action reaches its own body. Asserting the write is behind
+    // that call rather than beside it.
+    const rest = await makeRestaurant();
+    const { template } = await makeWelcome(rest.id);
+    const actions = actionsFor(async () => {
+      throw new Error('not yours');
+    });
+
+    await expect(actions.save(eventPosting({ description: 'Sneaky rewrite' }))).rejects.toThrow(
+      'not yours'
+    );
+    expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
+  });
+});
+
+describe('switching an automation on and off', () => {
+  beforeEach(resetDb);
+
+  it('turns the birthday offer on and off again', async () => {
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id);
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
+
+    expect(await actions.toggle(eventPosting({}))).toEqual({ active: true });
+    expect((await channelsFor(rest.id, 'birthday')).status).toBe('active');
+
+    expect(await actions.toggle(eventPosting({}))).toEqual({ active: false });
+    expect((await channelsFor(rest.id, 'birthday')).status).toBe('draft');
+  });
+
+  it('refuses to switch the welcome offer off', async () => {
+    // A restaurant that stopped sending it would take signups and give nothing
+    // back. The page renders no control for this, so what is being pinned is
+    // that a crafted post gets the same answer.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    expect(await actions.toggle(eventPosting({}))).toMatchObject({ status: 400 });
+    expect((await channelsFor(rest.id, 'welcome')).status).toBe('active');
+  });
+
+  it('says so rather than conjuring a campaign that was never provisioned', async () => {
+    const rest = await makeRestaurant();
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
+
+    expect(await actions.toggle(eventPosting({}))).toMatchObject({ status: 404 });
+  });
+});
+
+describe('the automation text switches', () => {
+  beforeEach(resetDb);
+
+  it('turns the welcome text off and on again', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    expect(await actions.toggleText(eventPosting({}))).toEqual({ texts: false });
+    expect((await channelsFor(rest.id, 'welcome')).channels).toBe('email');
+
+    expect(await actions.toggleText(eventPosting({}))).toEqual({ texts: true });
+    expect((await channelsFor(rest.id, 'welcome')).channels).toBe('both');
+  });
+
+  it('keeps the welcome text and the reminder texts on separate switches', async () => {
+    // The whole reason `sequenceChannels` is its own column. A welcome text is
+    // asked for at the moment a guest hands over their number; a reminder
+    // arrives unprompted four days later, and turning one on must not turn the
+    // other on.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both', sequenceChannels: 'email' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    await actions.toggleSequenceText(eventPosting({}));
+
+    const after = await channelsFor(rest.id, 'welcome');
+    expect(after.sequence).toBe('both');
+    // ...and the welcome text is exactly where it was.
+    expect(after.channels).toBe('both');
+  });
+
+  it('refuses the sequence switch on an automation that has no sequence', async () => {
+    // The reminder and review request hang off the welcome campaign. Writing
+    // `sequenceChannels` on a birthday row would set a column that means
+    // nothing there, and the page renders no switch for it.
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id);
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
+
+    expect(await actions.toggleSequenceText(eventPosting({}))).toMatchObject({ status: 400 });
+    expect((await channelsFor(rest.id, 'birthday')).sequence).toBe('email');
+  });
+
+  it('switches the birthday text without touching the automation’s own on/off', async () => {
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id);
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
+
+    expect(await actions.toggleText(eventPosting({}))).toEqual({ texts: true });
+
+    const row = await channelsFor(rest.id, 'birthday');
+    expect(row.channels).toBe('both');
+    // Still a draft: whether it texts and whether it sends at all are two
+    // different questions, and this switch answers only the first.
+    expect(row.status).toBe('draft');
+  });
+
+  it('says so rather than conjuring a campaign that was never provisioned', async () => {
+    const rest = await makeRestaurant();
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    expect(await actions.toggleText(eventPosting({}))).toMatchObject({ status: 404 });
+  });
+
+  it('fails loudly on a text-only campaign rather than reporting a change', async () => {
+    // The refusal used to return the unchanged value, which the action could
+    // not tell from a success — so the page toasted "switched off" over a
+    // campaign that was still texting, and the switch snapped back. A refusal
+    // the UI cannot distinguish from a success is worse than the state it is
+    // protecting.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'sms' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    const result = await actions.toggleText(eventPosting({}));
+
+    expect(result).toMatchObject({ status: 409 });
+    expect((result as { data: { message: string } }).data.message).toMatch(/text only/i);
+    // And nothing moved.
+    expect((await channelsFor(rest.id, 'welcome')).channels).toBe('sms');
+  });
+});
+
+describe('what an automation page is given', () => {
+  beforeEach(resetDb);
+
+  const ORIGIN = 'https://customersfly.com';
+
+  /** A second, unpaused restaurant with a welcome offer, for the pause test. */
+  async function open() {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    return rest;
+  }
+
+  it('404s for an automation the restaurant was never provisioned with', async () => {
+    const rest = await makeRestaurant();
+
+    await expect(automationPageData(rest, 'birthday', ORIGIN)).rejects.toMatchObject({
+      status: 404
+    });
+  });
+
+  it('renders every stage of the welcome sequence', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both', sequenceChannels: 'both' });
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.preview?.stages.map((s) => s.label)).toEqual([
+      'Welcome offer',
+      'Reminder',
+      'Review request'
+    ]);
+    // Every stage carries a real subject and a body — the point of the page is
+    // that these come out of the send's own template functions.
+    for (const stage of data.preview!.stages) {
+      expect(stage.email.subject).toBeTruthy();
+      expect(stage.email.html).toContain('<!doctype html>');
+      expect(stage.sms?.body).toBeTruthy();
+    }
+  });
+
+  it('shows no text for a stage whose channel is off', async () => {
+    // The panel says why rather than rendering a message that will not be sent.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both', sequenceChannels: 'email' });
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    const [welcome, reminder, review] = data.preview!.stages;
+    expect(welcome.sms).not.toBeNull();
+    expect(reminder.sms).toBeNull();
+    expect(review.sms).toBeNull();
+  });
+
+  it('gives the birthday page one stage and no sequence', async () => {
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id, { channels: 'both' });
+
+    const data = await automationPageData(rest, 'birthday', ORIGIN);
+
+    expect(data.preview?.stages).toHaveLength(1);
+    expect(data.copy.hasSequence).toBe(false);
+    expect(data.copy.canSwitchOff).toBe(true);
+  });
+
+  it('marks the review request unsendable without a Google review link', async () => {
+    // `canRequestReview` refuses without somewhere to send the guest, so the
+    // stage renders and never sends. Showing it unmarked would promise a
+    // message the restaurant does not make.
+    const rest = await makeRestaurant({ googleReviewUrl: null });
+    await makeWelcome(rest.id);
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    const review = data.preview!.stages.find((s) => s.label === 'Review request')!;
+    expect(review.blocked).toMatch(/Google review link/i);
+    // The two that do send say nothing.
+    expect(data.preview!.stages.filter((s) => s.blocked !== null)).toHaveLength(1);
+  });
+
+  it('leaves the review request unmarked once there is somewhere to send', async () => {
+    const rest = await makeRestaurant({ googleReviewUrl: 'https://g.page/r/xyz' });
+    await makeWelcome(rest.id);
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.preview!.stages.every((s) => s.blocked === null)).toBe(true);
+  });
+
+  it('reports a paused restaurant as paused', async () => {
+    // Every send is gated on `pausedAt`, so a page reading "Active" over a full
+    // set of previews would tell the owner their guests are getting mail that
+    // is not going out.
+    const rest = await makeRestaurant({ pausedAt: new Date() });
+    await makeWelcome(rest.id);
+
+    expect((await automationPageData(rest, 'welcome', ORIGIN)).paused).toBe(true);
+    expect((await automationPageData(await open(), 'welcome', ORIGIN)).paused).toBe(false);
+  });
+
+  it('describes who a text switch reaches, without claiming the whole list', async () => {
+    // The dialog used to be fed the entire SMS-consented audience, which none
+    // of these switches sends to: the welcome text goes out at signup, so it
+    // reaches nobody already on the list.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makeCustomer(rest.id, { smsConsentAt: new Date() });
+
+    const welcome = await automationPageData(rest, 'welcome', ORIGIN);
+    expect(welcome.smsAudience).toMatch(/not texted by this/i);
+    expect(welcome.smsAudience).toMatch(/joined in the last 30 days/i);
+
+    await makeBirthday(rest.id);
+    const birthday = await automationPageData(rest, 'birthday', ORIGIN);
+    expect(birthday.smsAudience).toMatch(/birthday on file/i);
+    expect(birthday.smsAudience).toMatch(/one text a year/i);
+  });
+
+  it('warns that the sequence switch texts guests already in the window', async () => {
+    // The bug this pins. `runSequence` selects offers already inside the
+    // reminder window and sends whichever leg is still owed, so the instant
+    // `sequenceChannels` allows SMS those guests are owed a text and the next
+    // hourly pass sends it. Reusing the welcome switch's copy here told the
+    // owner the exact opposite — that nobody already on the list is affected.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    // Five days ago: inside the four-to-seven-day reminder window, unredeemed.
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
+      { issuedAt: daysFromNow(-5), expiresAt: daysFromNow(20) }
+    );
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.sequenceAudience).toMatch(/already inside the reminder or review window/i);
+    expect(data.sequenceAudience).toMatch(/\b1 guest is\b/);
+    // ...and it must not repeat the welcome switch's claim.
+    expect(data.sequenceAudience).not.toMatch(/not texted by this/i);
+    // The welcome switch's own copy is untouched and still correct.
+    expect(data.smsAudience).toMatch(/not texted by this/i);
+  });
+
+  it('says nothing goes out immediately when the windows are empty', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    // Issued today: not yet due a reminder.
+    await makeOffer({ restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id });
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.sequenceAudience).toMatch(/Nobody is currently inside/i);
+  });
+
+  it('hands the page the channel column, not a does-it-text boolean', async () => {
+    // A boolean collapsed 'sms' into "texts: true", and the page drew that as
+    // "Email and text" while a hardcoded row underneath announced email was on
+    // — over a campaign that sends no email at all. Both halves have to come
+    // from the column.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'sms', sequenceChannels: 'email' });
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.channels).toBe('sms');
+    expect(data.sequenceChannels).toBe('email');
+  });
+
+  it('describes the email audience in the campaign’s own terms', async () => {
+    // "Every guest on your list has one" is true of the welcome offer and false
+    // of the birthday offer, which reaches only guests who gave a birthday.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makeBirthday(rest.id);
+
+    const welcome = await automationPageData(rest, 'welcome', ORIGIN);
+    const birthday = await automationPageData(rest, 'birthday', ORIGIN);
+
+    expect(welcome.copy.emailAudience).toMatch(/joins your VIP list/i);
+    expect(birthday.copy.emailAudience).toMatch(/gave you their birthday/i);
+    expect(birthday.copy.emailAudience).not.toMatch(/every guest/i);
+  });
+
+  it('gives the birthday page no sequence audience at all', async () => {
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id);
+
+    expect((await automationPageData(rest, 'birthday', ORIGIN)).sequenceAudience).toBeNull();
+  });
+
+  it('counts a text preview against a real offer link, not a placeholder', async () => {
+    // /demo/messages learned this the hard way. `/offer/sample` is about half
+    // the length of a real offer link, so a preview built on it keeps
+    // description text the send has to clamp and reports a segment count no
+    // real message has.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both' });
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    const body = data.preview!.stages[0].sms!.body;
+    expect(body).not.toContain('/offer/sample');
+    expect(body).toMatch(/\/offer\/[A-Za-z0-9_-]{8,}/);
+  });
+});

@@ -2512,3 +2512,32 @@ part that is easy to lose.
 would let `CONCURRENTLY` live in the migration where it belongs. Failing that, a table big enough
 that the hand-apply becomes routine rather than exceptional is the point to reconsider whether
 migrations should run through something other than `drizzle-kit`.
+
+## 27. The dev seed proves ownership with a campaign row, in a type outside the documented domain
+
+`scripts/seed-dev.ts` deletes and rebuilds its fixture restaurant on every run, and identifies it by
+a marker: a `campaign` row with `type = 'seed-fixture'`, whose `body` carries the `user.id` of the
+one owner account the run created. Both halves look wrong on purpose. The type is outside the
+documented `'welcome' | 'broadcast' | 'birthday'` domain, and `body` is a broadcast's message text
+carrying a user id.
+
+**The obvious approaches were a column or a naming convention, and both were rejected.** A column
+(`restaurant.isSeedFixture`) means a migration and a production schema carrying a dev-only concept
+forever. Identifying the fixture by its slug is what the first version did, and it is not
+identification at all: the slug is an ordinary restaurant name, `DATABASE_URL` points wherever
+`.env` says, and a wrong environment file would have deleted a real restaurant wholesale. Likewise
+the owner was first found by "every `role = 'owner'` member of the fixture" — which describes anyone
+granted a look at it, and would have deleted a real owner's account, sessions and other memberships
+by cascade on the next reseed. A marker the script writes is the only thing that cannot describe
+somebody else's data.
+
+**A campaign row is safe because every consumer filters `type`.** Each query on `campaign` names
+`'broadcast'` or an `AUTOMATION_TYPES` value, so the marker is never listed, sent, counted or
+previewed. The seed refuses to delete a restaurant without the marker, with deliberately no
+override flag — a waivable guard is advisory, and advisory is the same as absent.
+
+**What would change the answer:** a CHECK constraint on `campaign.type`. Adding one without
+including `'seed-fixture'` (or moving the marker elsewhere first) breaks every dev database at
+migration time — the rows exist only where the seed has run, so production would pass and dev would
+fail, which is the confusing order. If the marker ever needs to move, the seed's `wipe()` is the
+one reader.

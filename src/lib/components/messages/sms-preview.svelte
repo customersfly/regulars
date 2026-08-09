@@ -2,6 +2,11 @@
   // A phone-bubble mock rather than an iframe: an SMS has no document to
   // sandbox, just text. The body comes straight from the same template
   // function the real send uses.
+  //
+  // Shared, not marketing-only: the campaigns pages show an owner what their
+  // welcome and birthday texts look like with this, and the demo shows a
+  // prospect the same thing. One mock, so the two cannot come to disagree
+  // about what a text looks like.
   let {
     restaurantName,
     body,
