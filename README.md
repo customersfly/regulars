@@ -68,7 +68,9 @@ Never run migrations against the `production` branch manually — CI/CD does it 
 
 The reminder and review-request emails (functional spec §4) are sent by a job that runs hourly. It
 lives behind `POST /api/cron/messages`, authenticated with the `CRON_SECRET` API key, and a separate
-`customersfly-cron` Worker is what calls it on a schedule — see
+`customersfly-cron` Worker is what calls it on a schedule. Birthdays are a second hourly job behind
+`POST /api/cron/birthdays`, on the same Worker half an hour later; broadcasts drain every minute
+behind `POST /api/cron/broadcasts`. See
 [`workers/cron/`](workers/cron/README.md) and [decisions.md, "The schedule is a separate Worker"](docs/decisions.md) for why the
 schedule cannot live on the app's own Worker.
 

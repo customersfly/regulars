@@ -69,17 +69,18 @@ const DAY_MS = 86_400_000;
 /**
  * Wall-clock stop for both stages together.
  *
- * This job does not own its request: the hourly endpoint runs the birthday
- * automation after it and the review refresh after that, all inside
- * Cloudflare's ~100s edge timeout on the cron Worker's fetch. The sum for all
- * four is written out in `api/cron/messages/+server.ts`; raise this without
- * redoing it there and the ceiling stops meaning anything.
+ * This job still shares its request — with the demo purge and the review
+ * refresh — but no longer with the birthday automation, which is where these
+ * extra 25 seconds came from: 60s here plus 5-10s of review refresh is ~65-70s
+ * of the ~90-100s the cron Worker's fetch allows, against ~80s before. The sum
+ * is written out in `api/cron/messages/+server.ts`; raise this without redoing
+ * it there and the ceiling stops meaning anything.
  *
- * At `GAP_MS` this admits roughly seventy provider calls, which is what makes
- * the drain worth having: the old fixed batch capped a day's reminders at 360
- * whatever the backlog.
+ * At `GAP_MS` this admits roughly 120 provider calls where 35 seconds admitted
+ * 70 — which is the only lever left on how fast a cohort drains, and the reason
+ * the birthday job was moved rather than merely tidied.
  */
-export const SEQUENCE_DEADLINE_MS = 35_000;
+export const SEQUENCE_DEADLINE_MS = 60_000;
 
 /**
  * What one run may spend, in cost units shared by both stages.
@@ -89,8 +90,17 @@ export const SEQUENCE_DEADLINE_MS = 35_000;
  * is ~6 (two budget upserts on top) and costs 2. Counting recipients instead
  * would let a sequence texting both stages spend half again as many
  * subrequests as the endpoint budgets for this job.
+ *
+ * Set to bite just *before* the clock, which is the relationship worth keeping
+ * when either number moves: 168 units is 56 both-channel guests, and 56 guests
+ * at two paced legs each is 56 of `SEQUENCE_DEADLINE_MS`'s 60 seconds.
+ *
+ * In practice the deadline stops a run first in every channel mix, because a
+ * leg costs nearer 0.85s than the 0.5s of pacing alone once the provider and
+ * the database are counted. This is a ceiling on cost, not a prediction of
+ * throughput; it is sized so that it never becomes what binds by accident.
  */
-export const SEQUENCE_BUDGET = 96;
+export const SEQUENCE_BUDGET = 168;
 
 /**
  * What each leg costs, and — just as importantly — the most it can cost.
@@ -113,9 +123,10 @@ const UNIT_SMS = 2;
  * costs a single unit, so the deadline runs out long before the budget does —
  * and email alone is what `sequence_channels` defaults to, so it is the common
  * case rather than the exotic one. The first version of this reserve held back
- * units only, which left the guarantee true and worthless: ~70 review emails
- * spend the whole 35 seconds while ~26 units are still nominally reserved, and
- * the reminder stage opens on an expired deadline and sends nothing.
+ * units only, which left the guarantee true and worthless: at the 35-second
+ * deadline of the time, ~70 review emails spent the whole clock while ~26 units
+ * sat nominally reserved, and the reminder stage opened on an expired deadline
+ * and sent nothing. The shape survives the retune; only the numbers moved.
  */
 const REMINDER_RESERVE = 0.25;
 
@@ -816,7 +827,7 @@ async function drainStage(
  * caller's own request.
  *
  * `opts` exists for the tests, which need a run that stops somewhere provable
- * rather than after 35 seconds of real time. Production passes neither.
+ * rather than after a full minute of real time. Production passes neither.
  */
 export async function runSequence(
   origin: string,
@@ -964,15 +975,15 @@ export async function runSequence(
   // review stage cannot flood the way a broadcast does; what it can do is take
   // a *share* of every tick, and the reminder stage has no room for that. A
   // cohort of 2,000 on both channels needs ~2,300 units' worth of the window to
-  // drain, against 96 x 72 available — a margin thin enough that a redemption
+  // drain, against 168 x 72 available — a margin thin enough that a redemption
   // wave skimming a tenth of each tick would push the tail of that cohort past
   // day 7, unsent and unrecorded, which is the exact failure this loop exists
   // to end.
   //
   // Held back in both currencies, or it is not held back at all: see
   // `REMINDER_RESERVE`. What the reminder stage is actually guaranteed is
-  // whichever of the two runs out first — ~8 seconds is ~17 mails at `GAP_MS`,
-  // or ~8 guests on both channels, against 24 units' worth of 24 and 8. So the
+  // whichever of the two runs out first — ~15 seconds is ~30 mails at `GAP_MS`,
+  // or ~15 guests on both channels, against 42 units' worth of 42 and 14. So the
   // floor is the promise for a texting sequence and the clock is the promise
   // for a mailing one, and neither can be spent by the stage in front.
   await drainStage(

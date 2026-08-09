@@ -1,11 +1,16 @@
 # customersfly-cron
 
-The schedules, and nothing else. Two of them, dispatched on `controller.cron`:
+The schedules, and nothing else. Three of them, dispatched on `controller.cron`:
 
 | Schedule | Endpoint | What it does |
 | --- | --- | --- |
 | `7 * * * *` | `/api/cron/messages` | Reminders, review requests, the demo purge, the review-count refresh |
+| `37 * * * *` | `/api/cron/birthdays` | Birthday offers, for whichever restaurants have reached their local send hour |
 | `* * * * *` | `/api/cron/broadcasts` | Drains a batch of any broadcast that is sending |
+
+The two hourly jobs are half an hour apart deliberately: they used to share one
+invocation, and splitting them is what let each have its own wall-clock budget
+(see `docs/decisions.md` §25).
 
 All the work happens behind those endpoints; this Worker only decides when. The
 cron expressions are matched literally in `src/index.ts`, so changing one in
@@ -29,6 +34,7 @@ slow broadcast to delay the sequence. See
 | --- | --- | --- |
 | `CRON_TARGET_URL` | var, in `wrangler.jsonc` | The app's hourly sequence endpoint |
 | `CRON_BROADCAST_URL` | var, in `wrangler.jsonc` | The app's broadcast drain endpoint |
+| `CRON_BIRTHDAYS_URL` | var, in `wrangler.jsonc` | The app's birthday endpoint |
 | `CRON_SECRET` | secret | Must match the value on the `customersfly` Worker |
 
 CI does not pass the secret, so it is set on the Worker directly and lives there
@@ -40,6 +46,7 @@ until changed.
 # workers/cron/.dev.vars  (git-ignored)
 CRON_TARGET_URL="http://localhost:5173/api/cron/messages"
 CRON_BROADCAST_URL="http://localhost:5173/api/cron/broadcasts"
+CRON_BIRTHDAYS_URL="http://localhost:5173/api/cron/birthdays"
 CRON_SECRET="…the value from your .env…"
 ```
 
@@ -51,6 +58,10 @@ Then fire whichever schedule you want, by its exact expression:
 
 ```sh
 curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=7+*+*+*+*"
+```
+
+```sh
+curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=37+*+*+*+*"
 ```
 
 ```sh

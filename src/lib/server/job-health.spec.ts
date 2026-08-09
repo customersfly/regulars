@@ -4,7 +4,7 @@ import { SITE_URL } from '$lib/constants';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders } from '../../tests/support/providers';
 import { jobRun } from './db/schema';
-import { alertAgedOut, checkJobHealth, jobHealth, recordJobSuccess } from './job-health';
+import { JOBS, WATCHES, alertAgedOut, checkJobHealth, jobHealth, recordJobSuccess } from './job-health';
 
 vi.mock('$lib/server/email/resend', async () =>
   (await import('../../tests/support/providers')).emailMock()
@@ -269,7 +269,7 @@ describe('jobHealth', () => {
   it('reports every configured job, including one that has never run', async () => {
     const rows = await jobHealth();
 
-    expect(rows.map((r) => r.job)).toEqual(['sequence', 'broadcast-drain']);
+    expect(rows.map((r) => r.job)).toEqual(['sequence', 'birthdays', 'broadcast-drain']);
     expect(rows[0]).toMatchObject({ status: 'never', ageLabel: null });
   });
 
@@ -333,5 +333,79 @@ describe('the age-out alert', () => {
     const { sendEmail } = await emailSpy();
     await alertAgedOut(LOSS, PROD);
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe('the birthday threshold against its sampling grid', () => {
+  beforeEach(reset);
+
+  // Birthdays beat at :37 and the sequence checks them at :07, so this
+  // heartbeat's age is only ever *observed* at 30, 90, 150, 210 minutes — the
+  // threshold has to fall between two of those, not on one. At 150 it landed
+  // exactly on a sample, and with the claim's strict `<` whether it fired came
+  // down to which side's variable workload ran longer that hour.
+  // 150 is deliberately absent: at exactly the threshold the outcome turns on
+  // microseconds of drift between the two statements, which is the instability
+  // being fixed rather than a behaviour to pin. Asserting it either way would
+  // be a flaky test dressed as a guarantee — `clears both neighbouring samples`
+  // below is what actually holds the property.
+  const OBSERVATIONS = [
+    [30, false],
+    [90, false],
+    [210, true]
+  ] as const;
+
+  it.each(OBSERVATIONS)(
+    'at %i minutes old — an observation the sequence actually gets — alerts: %s',
+    async (ageMinutes, shouldAlert) => {
+      const { sendEmail } = await emailSpy();
+      await recordJobSuccess('birthdays', PROD);
+      await ageJob('birthdays', `${ageMinutes} minutes`);
+
+      await checkJobHealth('birthdays', PROD);
+
+      expect(sendEmail.mock.calls.length > 0).toBe(shouldAlert);
+    }
+  );
+
+  it('clears both neighbouring samples by half an hour', async () => {
+    // The property that makes the value robust rather than lucky: it is not
+    // near 90 and not near 150, so no amount of slow work on either side moves
+    // a decision across it.
+    const threshold = JOBS.birthdays.staleAfterSeconds / 60;
+    expect(threshold).toBeGreaterThan(90);
+    expect(threshold).toBeLessThan(150);
+    expect(Math.min(threshold - 90, 150 - threshold)).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('the ring of watchers', () => {
+  // The point of `WATCHES` being data rather than three hardcoded strings at
+  // three call sites: the properties can be asserted instead of described, so a
+  // fourth job cannot be added in a way that quietly leaves something unwatched.
+  const jobs = Object.keys(JOBS) as (keyof typeof JOBS)[];
+
+  it('watches every job exactly once', async () => {
+    expect(Object.keys(WATCHES).sort()).toEqual([...jobs].sort());
+    expect(Object.values(WATCHES).sort()).toEqual([...jobs].sort());
+  });
+
+  it('never asks a job to watch itself', async () => {
+    // A job cannot notice its own silence: whatever would run the check is
+    // exactly what has stopped.
+    expect(jobs.filter((job) => WATCHES[job] === job)).toEqual([]);
+  });
+
+  it('forms one cycle rather than two, so no pair can watch only each other', async () => {
+    // Two jobs watching each other while a third watches itself would satisfy
+    // both tests above. Walking the ring is what rules it out.
+    const seen = new Set<string>();
+    let at = jobs[0];
+    for (let i = 0; i < jobs.length; i++) {
+      seen.add(at);
+      at = WATCHES[at];
+    }
+    expect(seen.size).toBe(jobs.length);
+    expect(at).toBe(jobs[0]);
   });
 });
