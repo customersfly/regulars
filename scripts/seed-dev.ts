@@ -4,8 +4,13 @@ import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from '../src/lib/server/db/schema.ts';
 
 /**
- * A fake restaurant on the dev database, with enough history that every tile,
- * every chart and all three ranges have something in them.
+ * **Dev only.** A fake restaurant on the dev database, with enough history
+ * that every tile, every chart and all three ranges have something in them.
+ * `npm run db:seed` has no place in any deploy workflow and must never be
+ * pointed at production — it deletes and rebuilds a restaurant wholesale.
+ * Nothing routes it to dev by itself: it connects to whatever `.env` says
+ * `DATABASE_URL` is, which is why the guards in `assertScratchDatabase` and
+ * `wipe()` exist rather than trusting the environment file.
  *
  * ## Why this does not import the app
  *
