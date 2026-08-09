@@ -2691,6 +2691,13 @@ days of unclaimed requests arrive at once.
   inside `sendReviewRequestNow`, not at the call site, so there is one answer.
 - A guest who redeems at a *paused* restaurant now waits up to two days for the pause to lift
   instead of one, since the backstop's lower bound is what they fall out of.
+- **Undoing a redemption can no longer call the request back.** A mis-scan used to be
+  recoverable: `undoRedemption` clears `redeemed_at`, and the cron would then not select the offer
+  at all, so nobody was mailed. Now the mail is out before the mistake is noticed. The `sent` row
+  survives the undo — deliberately, because the ledger is the record that we mailed somebody and
+  deleting it would make the system forget — so a later re-redemption of *that* offer sends no
+  second request. That part is right: the guest has already been asked. The unrecoverable part is
+  the first message, and it is the price of sending at the moment of the visit.
 - An aged-out review request now means a redemption that got neither an inline send nor
   forty-eight backstop passes. `countAgedOut` is unchanged, but the bar it reports against is much
   higher, and the number should be read as a double failure rather than a busy hour.
