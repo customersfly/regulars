@@ -206,7 +206,7 @@ Everything a restaurant sends its VIP list lives on one **Campaigns** page, in t
 
 An automation's page shows, in this order:
 
-- **Results** — revenue, offers issued, redeemed, and the redemption rate for that campaign alone, with the last 30 days of its redemptions as a chart. It leads the page because "is this worth having?" is the question the page is opened with, and the previews below it are tall enough — three stages of them on the welcome offer — to push the answer off the bottom of the screen. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays. Revenue is the recorded checks plus every redemption without one priced at the restaurant's average, which is the same arithmetic as the dashboard's own revenue tile (§6) — two ways of totalling one thing would put two answers on two pages of one dashboard. With no average check set there is nothing to estimate with, so the figure is only what staff rang up, and it says so.
+- **Results** — revenue, offers issued, redeemed, and the redemption rate for that campaign alone, with the last 30 days of its redemptions as a chart. It leads the page because "is this worth having?" is the question the page is opened with, and the previews below it are tall enough — three stages of them on the welcome offer — to push the answer off the bottom of the screen. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays. Revenue is the recorded checks plus every redemption without one priced at the restaurant's average, which is the same arithmetic as the dashboard's own revenue tile (§6) — two ways of totalling one thing would put two answers on two pages of one dashboard. That includes the fallback: when no average check is configured these pages price at the same average derived from the restaurant's own recorded checks that §6 describes, since a campaign page and the dashboard disagreeing about one restaurant's takings is the same defect whichever number is the odd one out. Only when there are too few checks to derive one is the figure just what staff rang up, and it says so.
 - **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. Email is shown as the guest's client would render it; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent — and a stage that cannot send at all says *that*: the review request needs a Google review link, and without one it is marked unsendable rather than promising a message the restaurant never makes.
 
   When the restaurant is **paused**, the page says so above everything else and the status reads "Paused" rather than "Active". A pause suppresses every automated send, so a page reporting what goes out has to lead with the fact that nothing does.
@@ -309,7 +309,16 @@ Estimated revenue   = Recorded revenue
 Net new Google reviews = Current reviews − Starting reviews
 ```
 
-The **average check** is configured per restaurant by the admin. Recorded and estimated revenue must be labeled distinctly so owners know which is measured and which is modeled.
+The **average check** is configured per restaurant by the admin. When it is not — it defaults to
+zero, and stays there for any restaurant nobody set one for — the estimate falls back to the average
+of that restaurant's **own recorded checks**, taken across the whole restaurant rather than one
+campaign, and only once there are at least three of them to average. Below that there is nothing
+honest to estimate with and the figure is the recorded half alone. A configured average always wins:
+it is the owner's own number and it covers every cover, not just the ones staff typed in.
+
+Recorded and estimated revenue must be labeled distinctly so owners know which is measured and which
+is modeled — and an estimate built on a derived average must say so, since "your $40 average check"
+is a claim about a figure the owner gave us and not one we inferred from their receipts.
 
 Expired-but-unredeemed offers stay in the redemption-rate denominator. Removing them would make the rate *rise* the more guests ignored their offer, which is the opposite of what the number is for.
 

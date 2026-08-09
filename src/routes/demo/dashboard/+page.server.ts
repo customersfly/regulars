@@ -81,7 +81,10 @@ export const load: PageServerLoad = async ({ cookies }) => {
     recordedCents,
     // Spec §6: recorded + (redemptions without a check × average check)
     estimatedCents: recordedCents + redeemedNoCheck * rest.avgCheckCents,
-    avgCheckCents: rest.avgCheckCents,
+    // Always `configured` — `DEMO_BASELINE` sets the demo restaurant's average
+    // check, so it never reaches the fallback in `effectiveAvgCheck`, and the
+    // generated history above is built at this same figure.
+    avgCheck: { cents: rest.avgCheckCents, source: 'configured', sampleSize: 0 },
     // The demo restaurant is fictional, so there is no Google listing behind it
     // and no place ID to refresh from. Its review figures come from the baseline
     // instead — which is why the review card gates on having readings rather than

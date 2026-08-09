@@ -15,6 +15,7 @@ import {
   automationPageData,
   automationTypeFrom
 } from './automation-routes';
+import { ownerStats } from './dashboard-stats';
 import { campaign } from './db/schema';
 import { findWelcomeCampaign, type AutomationType } from './offers';
 
@@ -304,6 +305,36 @@ describe('what an automation page is given', () => {
     await expect(automationPageData(rest, 'birthday', ORIGIN)).rejects.toMatchObject({
       status: 404
     });
+  });
+
+  it('prices revenue at the same average the dashboard tile does', async () => {
+    // Both pages belong to one dashboard, so both price a redemption with no
+    // check at `effectiveAvgCheck`. Reading `restaurant.avg_check_cents` here
+    // instead would put two revenue figures on two pages of one product for
+    // every restaurant that has no average configured — which is all of them
+    // until an admin sets one.
+    const rest = await makeRestaurant({ avgCheckCents: 0 });
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    for (const cents of [2000, 4000, 6000]) {
+      const cust = await makeCustomer(rest.id);
+      await makeOffer(
+        { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+        { redeemedAt: new Date(), checkAmountCents: cents }
+      );
+    }
+    const unrecorded = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: unrecorded.id, campaignId: welcome.id },
+      { redeemedAt: new Date(), checkAmountCents: null }
+    );
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+    const dashboard = await ownerStats(rest);
+
+    expect(data.avgCheck).toEqual({ cents: 4000, source: 'recorded', sampleSize: 3 });
+    expect(data.avgCheck).toEqual(dashboard.avgCheck);
+    expect(data.stats.estimatedCents).toBe(12_000 + 4000);
+    expect(data.stats.estimatedCents).toBe(dashboard.estimatedCents);
   });
 
   it('renders every stage of the welcome sequence', async () => {

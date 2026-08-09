@@ -86,6 +86,42 @@
   );
 
   /**
+   * How the revenue figure describes itself, in three states.
+   *
+   * The middle one is the whole reason `avgCheck` carries its source: a
+   * restaurant with no average check set still gets an estimate, derived from
+   * the checks its own staff recorded, and saying "your average check" about a
+   * number the owner never gave us would put words in their mouth. The tile
+   * names the sample; the card below spells out the arithmetic.
+   */
+  let avgCheck = $derived(stats.avgCheck);
+  let checkCount = $derived(
+    `${num.format(avgCheck.sampleSize)} recorded check${avgCheck.sampleSize === 1 ? '' : 's'}`
+  );
+  let revenueSub = $derived.by(() => {
+    const recorded = money.format(stats.recordedCents / 100);
+    switch (avgCheck.source) {
+      case 'configured':
+        return `Estimated · ${recorded} of it recorded from checks`;
+      case 'recorded':
+        return `Estimated from your ${checkCount} · ${recorded} of it recorded`;
+      default:
+        return 'Recorded from check amounts entered at redemption';
+    }
+  });
+  let revenueDescription = $derived.by(() => {
+    const avg = money.format(avgCheck.cents / 100);
+    switch (avgCheck.source) {
+      case 'configured':
+        return `Estimated: recorded checks, plus redemptions without one at your ${avg} average check.`;
+      case 'recorded':
+        return `Estimated: recorded checks, plus redemptions without one at ${avg} — the average of your ${checkCount}.`;
+      default:
+        return 'Recorded check amounts entered at redemption.';
+    }
+  });
+
+  /**
    * The review chart plots **new reviews accumulated across the window**, not the
    * running total — see `reviewChartState`, which decides between that and the
    * three states where there is nothing honest to draw. The wording for each
@@ -169,9 +205,7 @@
       delta={revenueDelta}
       previousLabel={range.previousLabel}
       deltaFormat={(n) => money.format(n / 100)}
-      sub={stats.avgCheckCents > 0
-        ? `Estimated · ${money.format(stats.recordedCents / 100)} of it recorded from checks`
-        : `Recorded from check amounts entered at redemption`}
+      sub={revenueSub}
     />
   </div>
   <div use:reveal={60}>
@@ -226,9 +260,7 @@
   <div use:reveal>
     <TrendCard
       title="Revenue from returning VIPs"
-      description={stats.avgCheckCents > 0
-        ? `Estimated: recorded checks, plus redemptions without one at your ${money.format(stats.avgCheckCents / 100)} average check.`
-        : 'Recorded check amounts entered at redemption.'}
+      description={revenueDescription}
       form="bar"
       buckets={revenueBuckets}
       grain={range.grain}
@@ -246,8 +278,11 @@
           Recorded to date: <span class="font-medium text-foreground"
             >{money.format(stats.recordedCents / 100)}</span
           >
-          {#if stats.avgCheckCents === 0}
+          {#if avgCheck.source === 'none'}
             &middot; ask CustomersFly to set your average check and we'll estimate the rest.
+          {:else if avgCheck.source === 'recorded'}
+            &middot; ask CustomersFly to set your average check and we'll use that instead of
+            estimating one from your receipts.
           {/if}
         </p>
       {/snippet}

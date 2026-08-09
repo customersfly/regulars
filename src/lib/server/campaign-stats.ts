@@ -53,7 +53,12 @@ export interface StatsScope {
   campaignId: string;
   /** IANA zone from `restaurant.timezone`. */
   timezone: string;
-  /** `restaurant.avgCheckCents`; 0 makes estimated equal recorded. */
+  /**
+   * What to price a redemption with no check at; 0 makes estimated equal
+   * recorded. Callers pass `effectiveAvgCheck(rest).cents` rather than the
+   * restaurant's column — for a restaurant with no configured average those are
+   * different numbers, and the dashboard's tile uses the former.
+   */
   avgCheckCents: number;
 }
 

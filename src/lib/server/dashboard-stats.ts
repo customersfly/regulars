@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
+import { effectiveAvgCheck } from './avg-check';
 import { dashboardHistory, localToday } from './dashboard-history';
 import { findWelcomeCampaign } from './offers';
 import type { DashboardStats } from '$lib/dashboard/stats';
@@ -9,10 +10,15 @@ import type { DashboardStats } from '$lib/dashboard/stats';
  * Everything the results dashboard reports, for one restaurant.
  *
  * Lives here rather than in the route's `load` so it can be tested without a
- * request: the assembly below reads seven results out of one `Promise.all`, and a
+ * request: the assembly below destructures one `Promise.all` positionally, and a
  * mismatch between that array and its destructuring is a runtime crash on the
  * page an owner opens first. The route keeps only what is genuinely a route's
  * job — checking the membership named in the URL.
+ *
+ * Deliberately no count of the entries here. There was one, it said seven when
+ * there were five, and a tally that has drifted is worse than none: it invites
+ * the next reader to check their new query against a number that was never
+ * right. Count the array.
  */
 
 /** The columns of `restaurant` the figures are derived from or scoped by. */
@@ -28,8 +34,12 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
   // it up front would have put a whole round trip in front of queries that never
   // look at the result.
   const welcomeCampaign = findWelcomeCampaign(rest.id);
+  // Resolves without a query unless the restaurant has no average check set, and
+  // runs alongside `welcomeCampaign` when it does — the history already waits on
+  // one depth-1 query, so waiting on two costs it nothing.
+  const avgCheck = effectiveAvgCheck(rest);
 
-  const [[signups], [offers], [firstReading], [latestReading], history] = await Promise.all([
+  const [[signups], [offers], [firstReading], [latestReading], history, avg] = await Promise.all([
     // Both signup figures in one pass; customer_restaurant_created_idx serves
     // the filter.
     db
@@ -80,14 +90,19 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
     // The daily series behind the charts and the period deltas, scoped to the
     // same welcome campaign as the aggregate above — a chart that counted
     // redemptions the total over it excluded would read as a bug in one of them.
-    welcomeCampaign.then((welcome) =>
+    // Valued at the same average for the same reason: the tile is the sum of
+    // these bars, so a chart estimating at a different rate would not add up to
+    // the number above it.
+    Promise.all([welcomeCampaign, avgCheck]).then(([welcome, effective]) =>
       dashboardHistory({
         restaurantId: rest.id,
         timezone: rest.timezone,
-        avgCheckCents: rest.avgCheckCents,
+        avgCheckCents: effective.cents,
         campaignId: welcome?.campaignId
       })
-    )
+    ),
+
+    avgCheck
   ]);
 
   const issued = Number(offers.issued);
@@ -107,9 +122,11 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
     // and NaN renders as "NaN%".
     redemptionRate: issued > 0 ? redeemed / issued : null,
     recordedCents,
-    // Functional spec §6: recorded + (redemptions without a check × average check).
-    estimatedCents: recordedCents + Number(offers.redeemedNoCheck) * rest.avgCheckCents,
-    avgCheckCents: rest.avgCheckCents,
+    // Functional spec §6: recorded + (redemptions without a check × average
+    // check). The average is `avg.cents`, not the restaurant's column — see
+    // `effectiveAvgCheck` for what stands in when that column is unset.
+    estimatedCents: recordedCents + Number(offers.redeemedNoCheck) * avg.cents,
+    avgCheck: avg,
     hasPlaceId: Boolean(rest.googlePlaceId),
     reviews: latestReading
       ? {

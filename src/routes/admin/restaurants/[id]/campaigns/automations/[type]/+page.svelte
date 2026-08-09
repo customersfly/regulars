@@ -19,7 +19,7 @@
   sequenceChannels={data.sequenceChannels}
   preview={data.preview}
   stats={data.stats}
-  avgCheckCents={data.avgCheckCents}
+  avgCheck={data.avgCheck}
   smsAudience={data.smsAudience}
   sequenceAudience={data.sequenceAudience}
   today={data.today}
