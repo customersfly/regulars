@@ -336,6 +336,49 @@ describe('the age-out alert', () => {
   });
 });
 
+describe('the birthday threshold against its sampling grid', () => {
+  beforeEach(reset);
+
+  // Birthdays beat at :37 and the sequence checks them at :07, so this
+  // heartbeat's age is only ever *observed* at 30, 90, 150, 210 minutes — the
+  // threshold has to fall between two of those, not on one. At 150 it landed
+  // exactly on a sample, and with the claim's strict `<` whether it fired came
+  // down to which side's variable workload ran longer that hour.
+  // 150 is deliberately absent: at exactly the threshold the outcome turns on
+  // microseconds of drift between the two statements, which is the instability
+  // being fixed rather than a behaviour to pin. Asserting it either way would
+  // be a flaky test dressed as a guarantee — `clears both neighbouring samples`
+  // below is what actually holds the property.
+  const OBSERVATIONS = [
+    [30, false],
+    [90, false],
+    [210, true]
+  ] as const;
+
+  it.each(OBSERVATIONS)(
+    'at %i minutes old — an observation the sequence actually gets — alerts: %s',
+    async (ageMinutes, shouldAlert) => {
+      const { sendEmail } = await emailSpy();
+      await recordJobSuccess('birthdays', PROD);
+      await ageJob('birthdays', `${ageMinutes} minutes`);
+
+      await checkJobHealth('birthdays', PROD);
+
+      expect(sendEmail.mock.calls.length > 0).toBe(shouldAlert);
+    }
+  );
+
+  it('clears both neighbouring samples by half an hour', async () => {
+    // The property that makes the value robust rather than lucky: it is not
+    // near 90 and not near 150, so no amount of slow work on either side moves
+    // a decision across it.
+    const threshold = JOBS.birthdays.staleAfterSeconds / 60;
+    expect(threshold).toBeGreaterThan(90);
+    expect(threshold).toBeLessThan(150);
+    expect(Math.min(threshold - 90, 150 - threshold)).toBeGreaterThanOrEqual(30);
+  });
+});
+
 describe('the ring of watchers', () => {
   // The point of `WATCHES` being data rather than three hardcoded strings at
   // three call sites: the properties can be asserted instead of described, so a

@@ -86,11 +86,25 @@ export const JOBS: Record<JobName, JobConfig> = {
   },
   birthdays: {
     label: 'the birthday automation',
-    // The same 150 minutes as the sequence, and for the sequence's reason
-    // rather than the payload's: it is an hourly job on the same platform, so
-    // what it tolerates is a property of Cloudflare's punctuality — two missed
-    // ticks plus slack — and not of what it sends.
-    staleAfterSeconds: 150 * 60,
+    // Two hours, and *not* the sequence's 150 minutes, because this is the one
+    // job whose watcher samples on a grid rather than continuously.
+    //
+    // Birthdays beat at :37; their watcher is the sequence, which runs at :07.
+    // So the age of this heartbeat is only ever observed at 30, 90, 150, 210…
+    // minutes — nothing in between is ever seen. At 150 the observation lands
+    // exactly on a 150-minute threshold, and the claim uses a strict `<`, so
+    // whether it fires comes down to which side's variable workload ran longer
+    // that hour: the sequence reaches its check after up to a minute of sends
+    // plus the review refresh, and this job wrote its row after up to a minute
+    // of its own. Heads it alerts at 2½ hours, tails it waits for 3½ — and the
+    // comment claiming "two missed ticks" would be wrong half the time.
+    //
+    // 120 sits midway between the 90 and 150 observations, so one missed tick
+    // still never alerts and two always do, with half an hour of clearance on
+    // either side and no dependence on how long anything took. The sequence
+    // keeps 150 because the per-minute drain watches it — continuous sampling,
+    // no grid, no boundary to land on.
+    staleAfterSeconds: 120 * 60,
     // Tighter than the sequence's six hours, because of the timezone sweep.
     // Nine o'clock local rolls round the world continuously, so during an
     // outage a fresh block of restaurants loses its day every few hours, and
