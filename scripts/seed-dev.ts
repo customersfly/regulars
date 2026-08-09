@@ -1,6 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import { hashPassword } from 'better-auth/crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from '../src/lib/server/db/schema.ts';
 
@@ -31,7 +31,20 @@ import * as schema from '../src/lib/server/db/schema.ts';
  */
 
 const SLUG = 'bella-vista-kitchen';
-const OWNER_EMAIL = 'owner@bellavista.test';
+
+/**
+ * The seeded owner's address.
+ *
+ * Defaults to a `.test` one, which is right for a fixture and useless for
+ * signing in: owner sign-in is a one-time code by email, and nothing is
+ * delivered to a reserved TLD. Set `SEED_OWNER_EMAIL` in `.env` to an inbox you
+ * actually read and the normal login flow works.
+ *
+ * The seeded password below is a second way in that does not need mail at all,
+ * through `POST /api/auth/sign-in/email` — `emailAndPassword` is enabled with
+ * signup disabled, so the credential is real even though no form offers it.
+ */
+const OWNER_EMAIL = process.env.SEED_OWNER_EMAIL?.trim().toLowerCase() || 'owner@bellavista.test';
 const OWNER_PASSWORD = 'bella-vista-dev';
 
 /**
@@ -141,6 +154,24 @@ async function wipe(): Promise<void> {
     .from(restaurant)
     .where(eq(restaurant.slug, SLUG));
 
+  // Whoever the last run made an owner, which is not necessarily
+  // `OWNER_EMAIL`: `SEED_OWNER_EMAIL` can change between runs, and deleting
+  // only the address configured *now* leaves the previous one behind as an
+  // owner account with no restaurant. Read before the cascade takes the
+  // membership rows away.
+  //
+  // Restricted to `role = 'owner'` so that a real account which was granted
+  // membership to look at this fixture is not deleted along with it. An admin
+  // is the likely case, and losing their login to a reseed would be a wildly
+  // disproportionate thing for a seed script to do.
+  const previousOwners = existing
+    ? await db
+        .select({ id: restaurantMember.userId })
+        .from(restaurantMember)
+        .innerJoin(user, eq(user.id, restaurantMember.userId))
+        .where(and(eq(restaurantMember.restaurantId, existing.id), eq(user.role, 'owner')))
+    : [];
+
   if (existing) {
     const campaigns = await db
       .select({ id: campaign.id })
@@ -158,7 +189,10 @@ async function wipe(): Promise<void> {
     console.log('  removed the previous seed');
   }
 
-  // After the restaurant, so the membership row is already gone by cascade.
+  // After the restaurant, so the membership rows are already gone by cascade.
+  // Sessions and credentials cascade off the user.
+  const stale = previousOwners.map((o) => o.id);
+  if (stale.length) await db.delete(user).where(inArray(user.id, stale));
   await db.delete(user).where(eq(user.email, OWNER_EMAIL));
 }
 
