@@ -1,17 +1,20 @@
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
-import { and, count, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
 import { automationStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
-import { campaign, customer } from './db/schema';
+import { campaign, customer, message, offer } from './db/schema';
 import {
   AUTOMATION_TYPES,
   ensureCampaign,
   findCampaign,
   type AutomationType
 } from './offers';
-import { sendsSms } from './sending';
+import { sendsSms, smsEligible } from './sending';
+// The reminder and review windows, from the job that selects on them — see the
+// note on `windows` for why the campaigns page must not compute its own.
+import { windows } from './sequence';
 
 /**
  * The load function and actions behind one automation's own page.
@@ -30,7 +33,13 @@ import { sendsSms } from './sending';
 
 type Resolve = (
   event: RequestEvent
-) => Promise<{ id: string; timezone: string; avgCheckCents: number; pausedAt: Date | null }>;
+) => Promise<{
+  id: string;
+  timezone: string;
+  avgCheckCents: number;
+  pausedAt: Date | null;
+  googleReviewUrl: string | null;
+}>;
 
 /**
  * The type in the URL, or a 404.
@@ -93,7 +102,7 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
  * So each switch is given the number that genuinely bounds it, and says what
  * the number is.
  */
-async function smsAudience(restaurantId: string, type: AutomationType): Promise<string> {
+async function ownMessageAudience(restaurantId: string, type: AutomationType): Promise<string> {
   if (type === 'birthday') {
     // The pool over a year: a guest is texted on their birthday, once.
     const [row] = await db
@@ -128,10 +137,88 @@ async function smsAudience(restaurantId: string, type: AutomationType): Promise<
   return `Guests already on your list are not texted by this — it goes out as people join. ${NUM.format(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
 }
 
+/**
+ * What turning the **reminder and review** texts on would reach — which is not
+ * the same question, and has the opposite answer.
+ *
+ * The welcome text fires at signup, so switching it on reaches nobody already
+ * on the list. These two do not fire at signup: the hourly job selects offers
+ * already sitting inside its windows and sends whichever leg is still owed
+ * (`stillOwed` treats a missing SMS row as owed the moment `sequenceChannels`
+ * allows it). So the instant this column flips, every guest already four to
+ * seven days into an unredeemed offer, and everyone who redeemed yesterday, is
+ * owed a text — and the next pass at :07 sends it.
+ *
+ * Reusing this switch's copy from the welcome one told the owner the exact
+ * opposite of that, in a dialog whose whole job is to price the click.
+ */
+async function sequenceAudience(campaignId: string, hasReviewLink: boolean): Promise<string> {
+  const { reminderFrom, reminderTo, reviewFrom, reviewTo } = windows(new Date());
+
+  // The job's own predicates, narrowed to this restaurant: sms-eligible guest,
+  // no SMS row for that stage yet, inside the window.
+  const owed = (kind: 'reminder' | 'review-request') =>
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(message)
+        .where(
+          and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, 'sms'))
+        )
+    );
+
+  const [[reminders], [reviews]] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(offer)
+      .innerJoin(customer, eq(customer.id, offer.customerId))
+      .where(
+        and(
+          eq(offer.campaignId, campaignId),
+          isNull(offer.redeemedAt),
+          gt(offer.expiresAt, sql`now()`),
+          gt(offer.issuedAt, reminderFrom),
+          lte(offer.issuedAt, reminderTo),
+          smsEligible(),
+          owed('reminder')
+        )
+      ),
+    // A review request needs somewhere to send the guest, so without a review
+    // link that half of the switch reaches nobody at all.
+    hasReviewLink
+      ? db
+          .select({ n: count() })
+          .from(offer)
+          .innerJoin(customer, eq(customer.id, offer.customerId))
+          .where(
+            and(
+              eq(offer.campaignId, campaignId),
+              gt(offer.redeemedAt, reviewFrom),
+              lte(offer.redeemedAt, reviewTo),
+              smsEligible(),
+              owed('review-request')
+            )
+          )
+      : Promise.resolve([{ n: 0 }])
+  ]);
+
+  const waiting = Number(reminders?.n ?? 0) + Number(reviews?.n ?? 0);
+  if (waiting === 0) {
+    return 'Nobody is currently inside the reminder or review window, so nothing goes out immediately — but guests reaching those points from now on will be texted as well as emailed.';
+  }
+  return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder or review window and would be texted on the next hourly run — not just guests from here on. Everyone reaching those points afterwards is texted too.`;
+}
+
 const NUM = new Intl.NumberFormat('en-US');
 
 export async function automationPageData(
-  rest: { id: string; timezone: string; avgCheckCents: number; pausedAt: Date | null },
+  rest: {
+    id: string;
+    timezone: string;
+    avgCheckCents: number;
+    pausedAt: Date | null;
+    googleReviewUrl: string | null;
+  },
   type: AutomationType,
   origin: string
 ) {
@@ -143,14 +230,19 @@ export async function automationPageData(
     error(404, `This restaurant has no ${type} offer set up yet.`);
   }
 
-  const [preview, stats, smsAudienceText] = await Promise.all([
+  const [preview, stats, ownAudience, sequenceAudienceText] = await Promise.all([
     previewAutomation(rest.id, type, found, origin),
     automationStats({
       campaignId: found.campaignId,
       timezone: rest.timezone,
       avgCheckCents: rest.avgCheckCents
     }),
-    smsAudience(rest.id, type)
+    ownMessageAudience(rest.id, type),
+    // The two switches on this page reach different people, and one of them
+    // reaches guests who are already on the list. They get their own answer.
+    AUTOMATION_COPY[type].hasSequence
+      ? sequenceAudience(found.campaignId, Boolean(rest.googleReviewUrl))
+      : Promise.resolve(null)
   ]);
 
   return {
@@ -168,11 +260,12 @@ export async function automationPageData(
     sequenceTexts: sendsSms(found.sequenceChannels),
     preview,
     stats,
+    sequenceAudience: sequenceAudienceText,
     // Whether an average check is set at all decides how the revenue figure is
     // labelled: without one, "estimated" is a promise the number cannot keep —
     // it is only the checks somebody typed in.
     avgCheckCents: rest.avgCheckCents,
-    smsAudience: smsAudienceText,
+    smsAudience: ownAudience,
     // The day the chart's buckets end on, in the restaurant's zone. Decided
     // here rather than from the browser's clock: an owner in Denver looking at
     // a New York restaurant must see New York's days, and `new Date()` in the

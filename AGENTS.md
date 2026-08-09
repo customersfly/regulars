@@ -76,7 +76,15 @@ Two things the page must not misreport, both of which it did first: a **paused**
 nothing (`canEmail`/`canSms` gate on `pausedAt`), so the badge and a banner say so rather than
 leaving "Active" over mail that is not moving; and the confirmation before turning texts on is
 given the audience that switch *actually* reaches — not the SMS list, which none of these automations
-sends to. See `smsAudience` in `automation-routes.ts`.
+sends to.
+
+The two switches on the welcome page need **separate** audiences, and this is the trap: the welcome
+text fires at signup so it reaches nobody already on the list, but the reminder and review request
+are sent by `runSequence` off offers already inside its windows, so flipping `sequenceChannels`
+texts existing guests on the very next hourly pass. Sharing one sentence between them told the owner
+the exact opposite. `ownMessageAudience` and `sequenceAudience` in `automation-routes.ts`; the
+latter selects on `windows()` exported from `sequence.ts`, so the dialog and the job cannot disagree
+about where the window starts.
 
 Confirmations use `AlertDialog`, and two rules come out of getting them wrong: the submit button
 belongs to a form **inside** `AlertDialog.Content` (it is portalled to the end of the document, so

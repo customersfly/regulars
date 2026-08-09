@@ -2,7 +2,14 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { makeCustomer, makeRestaurant, makeTemplate, makeWelcome } from '../../tests/support/seed';
+import {
+  daysFromNow,
+  makeCustomer,
+  makeOffer,
+  makeRestaurant,
+  makeTemplate,
+  makeWelcome
+} from '../../tests/support/seed';
 import {
   automationActions,
   automationPageData,
@@ -25,7 +32,8 @@ const REST = {
   id: '',
   timezone: 'America/New_York',
   avgCheckCents: 4200,
-  pausedAt: null as Date | null
+  pausedAt: null as Date | null,
+  googleReviewUrl: null as string | null
 };
 
 // `resolve` stays a closure rather than a plain rest object because one test
@@ -393,6 +401,50 @@ describe('what an automation page is given', () => {
     const birthday = await automationPageData(rest, 'birthday', ORIGIN);
     expect(birthday.smsAudience).toMatch(/birthday on file/i);
     expect(birthday.smsAudience).toMatch(/one text a year/i);
+  });
+
+  it('warns that the sequence switch texts guests already in the window', async () => {
+    // The bug this pins. `runSequence` selects offers already inside the
+    // reminder window and sends whichever leg is still owed, so the instant
+    // `sequenceChannels` allows SMS those guests are owed a text and the next
+    // hourly pass sends it. Reusing the welcome switch's copy here told the
+    // owner the exact opposite — that nobody already on the list is affected.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    // Five days ago: inside the four-to-seven-day reminder window, unredeemed.
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
+      { issuedAt: daysFromNow(-5), expiresAt: daysFromNow(20) }
+    );
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.sequenceAudience).toMatch(/already inside the reminder or review window/i);
+    expect(data.sequenceAudience).toMatch(/\b1 guest is\b/);
+    // ...and it must not repeat the welcome switch's claim.
+    expect(data.sequenceAudience).not.toMatch(/not texted by this/i);
+    // The welcome switch's own copy is untouched and still correct.
+    expect(data.smsAudience).toMatch(/not texted by this/i);
+  });
+
+  it('says nothing goes out immediately when the windows are empty', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    // Issued today: not yet due a reminder.
+    await makeOffer({ restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id });
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.sequenceAudience).toMatch(/Nobody is currently inside/i);
+  });
+
+  it('gives the birthday page no sequence audience at all', async () => {
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id);
+
+    expect((await automationPageData(rest, 'birthday', ORIGIN)).sequenceAudience).toBeNull();
   });
 
   it('counts a text preview against a real offer link, not a placeholder', async () => {

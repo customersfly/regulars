@@ -58,8 +58,15 @@
     stats: AutomationStats;
     /** `restaurant.avgCheckCents`; 0 means revenue can only be what was rung up. */
     avgCheckCents: number;
-    /** Who turning a text switch on would actually reach — see `smsAudience`. */
+    /** Who the automation's own text reaches — see `ownMessageAudience`. */
     smsAudience: string;
+    /**
+     * Who the reminder/review texts reach, which is a different set: those two
+     * are sent by the hourly job off offers already inside its windows, so
+     * switching them on texts guests who are already on the list. Null when the
+     * automation has no sequence.
+     */
+    sequenceAudience: string | null;
     /** Today in the restaurant's zone, as the chart's days are keyed. */
     today: string;
     form: Record<string, unknown> | null;
@@ -78,6 +85,7 @@
     stats,
     avgCheckCents,
     smsAudience,
+    sequenceAudience,
     today,
     form
   }: Props = $props();
@@ -356,7 +364,7 @@
           on={sequenceTexts}
           label="Reminder & review texts"
           hint="The follow-ups that arrive days later, by text as well as email."
-          audience={smsAudience}
+          audience={sequenceAudience ?? smsAudience}
         />
       {/if}
     </Card.Content>
