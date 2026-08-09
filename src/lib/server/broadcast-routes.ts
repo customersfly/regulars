@@ -19,6 +19,7 @@ import {
   type SaveFailure,
   type StartFailure
 } from './broadcasts';
+import { effectiveAvgCheck } from './avg-check';
 import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
@@ -98,14 +99,18 @@ export async function listPageData(rest: {
   avgCheckCents: number;
 }) {
   const restaurantId = rest.id;
-  const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, automations, avgCheck] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
     // The whole opted-in list, which is what "your VIP list" means on a page
     // that is not about one particular broadcast. The editor counts differently
     // — see editorPageData.
     countRecipients(restaurantId),
-    automationCampaigns(restaurantId)
+    automationCampaigns(restaurantId),
+    // What the rows' revenue is priced at. Not always the restaurant's column —
+    // see `effectiveAvgCheck` — and it must be whatever the automation's own
+    // page prices with, or the row and the page it opens disagree.
+    effectiveAvgCheck(rest)
   ]);
 
   // The counts on the automation rows. Fetched after the batch above rather
@@ -126,7 +131,7 @@ export async function listPageData(rest: {
             await automationTotals({
               campaignId: a.campaignId,
               timezone: rest.timezone,
-              avgCheckCents: rest.avgCheckCents
+              avgCheckCents: avgCheck.cents
             })
           ] as const
       )

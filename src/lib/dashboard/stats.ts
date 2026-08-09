@@ -27,6 +27,34 @@ export interface DashboardHistory {
   reviewBaseline: number | null;
 }
 
+/**
+ * Where the average check behind the revenue estimate came from.
+ *
+ * Declared here with the rest of the contract rather than beside the query that
+ * derives it, because the components read it and they cannot import from
+ * `$lib/server`.
+ */
+export type AvgCheckSource =
+  /** `restaurant.avg_check_cents`, set by an admin. Always wins when present. */
+  | 'configured'
+  /** Derived from this restaurant's own recorded checks, because none was set. */
+  | 'recorded'
+  /** None set and too few checks to derive one — nothing is estimated. */
+  | 'none';
+
+/** What an unrecorded redemption is valued at, and how much to trust it. */
+export interface AvgCheck {
+  /** Zero only when `source` is `'none'`, which is the one case nothing is estimated. */
+  cents: number;
+  source: AvgCheckSource;
+  /**
+   * Recorded checks on file, so the page can say how thin a derived figure is.
+   * Meaningful for `'recorded'` and `'none'`; always 0 for `'configured'`,
+   * where the number is the admin's and the sample was never counted.
+   */
+  sampleSize: number;
+}
+
 /** Where a restaurant's Google reviews stand, when we have readings at all. */
 export interface ReviewSummary {
   /** The first reading we ever took — the restaurant's baseline. */
@@ -72,7 +100,16 @@ export interface DashboardStats {
   redemptionRate: number | null;
   recordedCents: number;
   estimatedCents: number;
-  avgCheckCents: number;
+  /**
+   * What the unrecorded redemptions in `estimatedCents` were valued at, and
+   * where that number came from.
+   *
+   * Anything quoting the average to the owner must quote *this* rather than
+   * `restaurant.avg_check_cents`: for a restaurant with no configured average
+   * they are different numbers, and only one of them is the one the figure
+   * above was actually built from.
+   */
+  avgCheck: AvgCheck;
 
   reviews: ReviewSummary | null;
   /**
