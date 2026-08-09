@@ -9,6 +9,7 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
   let message = $derived(form && 'message' in form ? form.message : null);
+  let basePath = $derived(`/dashboard/${data.restaurant.slug}/campaigns`);
 </script>
 
 <Seo
@@ -25,12 +26,12 @@
     </Alert.Root>
   {/if}
 
-  <AlwaysOn welcome={data.welcome} birthday={data.birthday} />
+  <AlwaysOn welcome={data.welcome} birthday={data.birthday} {basePath} />
   <BroadcastList
     broadcasts={data.broadcasts}
     recipients={data.recipients}
     timezone={data.timezone}
-    basePath="/dashboard/{data.restaurant.slug}/campaigns"
+    {basePath}
   />
   <OfferLibrary templates={data.templates} />
 </div>

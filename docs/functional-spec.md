@@ -159,10 +159,12 @@ Four switches decide, and they are separate because they mean different things:
 
 | Message | Default | Switched from |
 | --- | --- | --- |
-| Welcome offer | **On** | The Campaigns page, "Welcome text" |
-| Reminder and review request | Off | The Campaigns page, "Reminder & review texts" |
-| Birthday offer | Off | The Campaigns page, "Birthday text" |
+| Welcome offer | **On** | The welcome offer's page, "Welcome offer by text" |
+| Reminder and review request | Off | The welcome offer's page, "Reminder & review texts" |
+| Birthday offer | Off | The birthday offer's page, "Birthday offer by text" |
 | Broadcast | Off | The composer, per broadcast |
+
+Switching any of them **on** is confirmed first, and the dialog names the number of guests who would be texted: it starts spending money, one message at a time, and a guest who replies STOP stops hearing from every restaurant on the shared number. Switching one off is not confirmed — it stops the spending and undoes nothing.
 
 The welcome text is on because the guest has just handed over their number and ticked a box asking for it. The others arrive unprompted days or months later, so they are the owner's call. The reminder and review request share the welcome campaign's row — they are stages of it (`kind` is the stage, not the campaign) — which is why they have their own column rather than riding the welcome text's.
 
@@ -190,10 +192,19 @@ Failure on either channel is non-fatal — the on-screen flow completes regardle
 
 Everything a restaurant sends its VIP list lives on one **Campaigns** page, in two kinds. Both the owner (from their dashboard, §6) and a CustomersFly admin (§7) reach the same page for a restaurant.
 
-**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. The owner may edit any of their offer texts; changing one changes what *new* guests receive, while offers already issued keep the wording they were sent with. Win-back offers join this section in Phase 3.
+**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. The Campaigns page lists them: what each is called, whether it is on, whether it texts, and how many of its offers have been redeemed. Each opens its own page, and that is where everything about it is changed. Win-back offers join this section in Phase 3.
+
+An automation's page shows, in this order:
+
+- **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. Email is shown as the guest's client would render it; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent.
+- **The offer** — the guest-facing text. Changing it changes what *new* guests receive; offers already issued keep the wording they were sent with.
+- **How it's sent** — email, which is always on, and a switch per text channel.
+- **Results** — offers issued, redeemed, and the redemption rate for that campaign alone, with the last 30 days of its redemptions as a chart. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays.
+
+The previews are the reason the page exists. These messages go out every day and had nowhere to be read before they were sent, so their wording was edited blind.
 
 - **The welcome offer** (§2), sent the moment a guest joins. Always on: a restaurant that took signups and sent nothing back would be broken, so this one has no off switch.
-- **The birthday offer**, sent on a guest's birthday. Created as a **draft** when the restaurant is provisioned, so the owner finds it waiting on their Campaigns page with a suggested offer to edit, and **sends nothing until they turn it on**. It goes out at **9am in the restaurant's own timezone** — the scheduled job runs hourly and each restaurant becomes due when its local clock reaches that hour, so a guest is never wished a happy birthday at one minute past midnight. A guest receives at most one birthday offer per year, and that is enforced rather than assumed: each day's send is its own campaign run named by the local date, and a guest is only selected if this campaign has not already reached them in a run from the same year. The year check is what closes the gap left by birthdays being editable (§1) — without it, moving a birthday to tomorrow would earn another offer tomorrow, and again the day after. Birthday is collected as month and day with no year, so nothing in the message refers to age. Created on **email alone**: a birthday text is a second, unprompted message on a channel the guest has heard from once, so the owner turns it on from the Campaigns page rather than inheriting it.
+- **The birthday offer**, sent on a guest's birthday. Created as a **draft** when the restaurant is provisioned, so the owner finds it waiting on their Campaigns page with a suggested offer to edit, and **sends nothing until they turn it on**. Turning it back **off** is confirmed, because nothing afterwards says it happened: guests who qualify from then on simply get nothing, and nobody is told. It goes out at **9am in the restaurant's own timezone** — the scheduled job runs hourly and each restaurant becomes due when its local clock reaches that hour, so a guest is never wished a happy birthday at one minute past midnight. A guest receives at most one birthday offer per year, and that is enforced rather than assumed: each day's send is its own campaign run named by the local date, and a guest is only selected if this campaign has not already reached them in a run from the same year. The year check is what closes the gap left by birthdays being editable (§1) — without it, moving a birthday to tomorrow would earn another offer tomorrow, and again the day after. Birthday is collected as month and day with no year, so nothing in the message refers to age. Created on **email alone**: a birthday text is a second, unprompted message on a channel the guest has heard from once, so the owner turns it on from the Campaigns page rather than inheriting it.
 
   Unlike an offer-drop broadcast, the birthday send **does not skip a guest who already holds a live offer**. A broadcast skips them because a second promotional code is waste — someone with an unredeemed offer already has a reason to visit. A birthday is not a promotion: it comes once a year on a fixed date, and withholding it because the guest signed up recently would mean the guests most newly won hear nothing on the one day the restaurant has an excuse to. So a guest can hold a welcome offer and a birthday offer at once, and both stay redeemable.
 

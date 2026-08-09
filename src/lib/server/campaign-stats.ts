@@ -1,0 +1,85 @@
+import { and, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { db } from './db';
+import { offer } from './db/schema';
+import { BY_DAY, localDay } from './dashboard-history';
+import type { DayPoint } from '$lib/dashboard/series';
+
+/**
+ * How one campaign is doing, for the panel under its own messages.
+ *
+ * Deliberately narrower than `dashboard-history.ts`, which answers "how is the
+ * restaurant doing" across every measure and half a year. This answers one
+ * question about one campaign — did the offers it issued get used — and the
+ * window is only as long as the chart beside it draws.
+ *
+ * The bucketing helpers come from `dashboard-history.ts` rather than being
+ * written again here. A second `to_char(… at time zone …)` would be a second
+ * answer to "which day was that redemption on?", and the two would disagree for
+ * exactly the late-evening rows that module's header comment is about.
+ */
+
+/** Days fetched for the series: the chart's 30, plus margin at the edges. */
+const WINDOW_DAYS = 35;
+
+export interface AutomationStats {
+  /** Offers this campaign has issued, all time. */
+  issued: number;
+  /** How many of them were redeemed. */
+  redeemed: number;
+  /**
+   * `redeemed / issued`, or null when nothing has been issued — there is no
+   * rate against nothing, and 0% would read as "this is not working" rather
+   * than "this has not run yet".
+   */
+  rate: number | null;
+  /** One point per local day, for the chart. Days with none are absent. */
+  redemptions: DayPoint[];
+}
+
+/**
+ * Counts and a daily series for one campaign's offers.
+ *
+ * Scoped by `offer.campaignId`, which is what makes this the *campaign's*
+ * number rather than the restaurant's — the welcome offer and a broadcast drop
+ * both mint offers against the same restaurant, and an owner reading "43%" on
+ * the birthday page must be reading birthdays.
+ */
+export async function automationStats(
+  campaignId: string,
+  timezone: string
+): Promise<AutomationStats> {
+  const redeemDay = localDay(offer.redeemedAt, timezone);
+  const window = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
+
+  const [[totals], redemptions] = await Promise.all([
+    db
+      .select({
+        issued: sql<number>`count(*)::int`,
+        redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)::int`
+      })
+      .from(offer)
+      .where(eq(offer.campaignId, campaignId)),
+
+    db
+      .select({ day: redeemDay, value: sql<number>`count(*)::int` })
+      .from(offer)
+      .where(
+        and(
+          eq(offer.campaignId, campaignId),
+          isNotNull(offer.redeemedAt),
+          gte(offer.redeemedAt, window)
+        )
+      )
+      .groupBy(BY_DAY)
+      .orderBy(BY_DAY)
+  ]);
+
+  const issued = totals?.issued ?? 0;
+  const redeemed = totals?.redeemed ?? 0;
+  return {
+    issued,
+    redeemed,
+    rate: issued > 0 ? redeemed / issued : null,
+    redemptions
+  };
+}

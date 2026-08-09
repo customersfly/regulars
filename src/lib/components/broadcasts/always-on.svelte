@@ -1,14 +1,17 @@
 <script lang="ts">
-  import AutomationRow from './automation-row.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import * as Card from '$lib/components/ui/card';
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import CakeIcon from '@lucide/svelte/icons/cake';
+  import SparklesIcon from '@lucide/svelte/icons/sparkles';
 
   interface Automation {
     description: string;
     status: string;
     /** Whether this automation's own message also goes out by text. */
     texts: boolean;
-    /** Welcome only: whether the reminder and review request also text. */
-    sequenceTexts: boolean;
+    issued: number;
+    redeemed: number;
   }
 
   // Both optional: a restaurant provisioned before an automation existed has
@@ -16,8 +19,31 @@
   // the honest answer — better than an empty box that saves into the void.
   let {
     welcome,
-    birthday
-  }: { welcome: Automation | undefined; birthday: Automation | undefined } = $props();
+    birthday,
+    /** Where the campaigns list lives, so each row can link below it. */
+    basePath
+  }: {
+    welcome: Automation | undefined;
+    birthday: Automation | undefined;
+    basePath: string;
+  } = $props();
+
+  const num = new Intl.NumberFormat('en-US');
+
+  // A row states, a page edits. Everything an automation can be changed to —
+  // its wording, its channels, whether it runs at all — lives on its own page
+  // now, next to a preview of what it actually sends. What is left here is what
+  // an owner scans a list for: is it on, does it text, is it working.
+  let rows = $derived(
+    [
+      welcome ? { type: 'welcome', title: 'Welcome offer', icon: SparklesIcon, a: welcome } : null,
+      birthday ? { type: 'birthday', title: 'Birthday offer', icon: CakeIcon, a: birthday } : null
+    ].filter((r) => r !== null)
+  );
+
+  function channels(a: Automation): string {
+    return a.texts ? 'Email and text' : 'Email only';
+  }
 </script>
 
 <Card.Root>
@@ -28,44 +54,31 @@
       not when you do.
     </Card.Description>
   </Card.Header>
-  <Card.Content class="flex flex-col gap-3">
-    {#if welcome}
-      <AutomationRow
-        id="welcomeDescription"
-        title="Welcome offer"
-        subtitle="Sent the moment a guest joins your VIP list."
-        description={welcome.description}
-        placeholder="A free tiramisù on your next visit"
-        saveAction="?/saveWelcome"
-        textToggles={[
-          { action: '?/toggleWelcomeText', label: 'Welcome text', on: welcome.texts },
-          {
-            // The reminder and the review request are stages of this same
-            // campaign, so they have their own switch: a welcome text is asked
-            // for at the moment a guest hands over their number, while these
-            // arrive days later unprompted.
-            action: '?/toggleSequenceText',
-            label: 'Reminder & review texts',
-            on: welcome.sequenceTexts
-          }
-        ]}
-      />
-    {/if}
-
-    {#if birthday}
-      <AutomationRow
-        id="birthdayDescription"
-        title="Birthday offer"
-        subtitle="Sent on a guest's birthday, in the morning."
-        description={birthday.description}
-        placeholder="A free dessert to celebrate your birthday"
-        saveAction="?/saveBirthday"
-        toggleAction="?/toggleBirthday"
-        active={birthday.status === 'active'}
-        textToggles={[
-          { action: '?/toggleBirthdayText', label: 'Birthday text', on: birthday.texts }
-        ]}
-      />
-    {/if}
+  <Card.Content class="flex flex-col gap-2">
+    {#each rows as row (row.type)}
+      {@const active = row.a.status === 'active'}
+      <a
+        href="{basePath}/automations/{row.type}"
+        class="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
+      >
+        <row.icon class="size-5 shrink-0 text-muted-foreground" />
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="text-sm font-medium">{row.title}</p>
+            <Badge variant={active ? 'secondary' : 'outline'} class="rounded-full">
+              {active ? 'Active' : 'Off'}
+            </Badge>
+          </div>
+          <p class="mt-0.5 truncate text-sm text-muted-foreground">{row.a.description}</p>
+        </div>
+        <div class="hidden shrink-0 text-right sm:block">
+          <p class="text-sm tabular-nums">
+            {num.format(row.a.redeemed)} of {num.format(row.a.issued)} redeemed
+          </p>
+          <p class="text-xs text-muted-foreground">{channels(row.a)}</p>
+        </div>
+        <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
+      </a>
+    {/each}
   </Card.Content>
 </Card.Root>

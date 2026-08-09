@@ -14,6 +14,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
+    "db:seed": "node --import ./scripts/ts-resolve.mjs --env-file=.env scripts/seed-dev.ts",
     "auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",
     "test:unit": "vitest",
     "test": "npm run test:unit -- --run",
