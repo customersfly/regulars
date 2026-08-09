@@ -192,14 +192,14 @@ Failure on either channel is non-fatal — the on-screen flow completes regardle
 
 Everything a restaurant sends its VIP list lives on one **Campaigns** page, in two kinds. Both the owner (from their dashboard, §6) and a CustomersFly admin (§7) reach the same page for a restaurant.
 
-**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. The Campaigns page lists them: what each is called, whether it is on, whether it texts, and how many of its offers have been redeemed. Each opens its own page, and that is where everything about it is changed. Win-back offers join this section in Phase 3.
+**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. The Campaigns page lists them: what each is called, whether it is on, whether it texts, **what it has earned**, and how many of its offers have been redeemed. The revenue figure is on the list rather than only inside each campaign, because "which of these is worth having?" is the question the list is read to answer, and it cannot be answered by opening them one at a time. Each opens its own page, and that is where everything about it is changed. Win-back offers join this section in Phase 3.
 
 An automation's page shows, in this order:
 
 - **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. Email is shown as the guest's client would render it; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent.
 - **The offer** — the guest-facing text. Changing it changes what *new* guests receive; offers already issued keep the wording they were sent with.
 - **How it's sent** — email, which is always on, and a switch per text channel.
-- **Results** — offers issued, redeemed, and the redemption rate for that campaign alone, with the last 30 days of its redemptions as a chart. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays.
+- **Results** — revenue, offers issued, redeemed, and the redemption rate for that campaign alone, with the last 30 days of its redemptions as a chart. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays. Revenue is the recorded checks plus every redemption without one priced at the restaurant's average, which is the same arithmetic as the dashboard's own revenue tile (§6) — two ways of totalling one thing would put two answers on two pages of one dashboard. With no average check set there is nothing to estimate with, so the figure is only what staff rang up, and it says so.
 
 The previews are the reason the page exists. These messages go out every day and had nowhere to be read before they were sent, so their wording was edited blind.
 

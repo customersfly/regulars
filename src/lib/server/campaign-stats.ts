@@ -32,22 +32,43 @@ export interface AutomationStats {
    * than "this has not run yet".
    */
   rate: number | null;
+  /** Takings actually rung up against this campaign's redemptions. */
+  recordedCents: number;
+  /**
+   * The same, plus every redemption with no check priced at the restaurant's
+   * average. This is the headline figure, matching the dashboard's "Revenue
+   * from returning VIPs" tile — most redemptions never get an amount typed in,
+   * so recorded alone understates a working campaign badly enough to read as a
+   * failing one.
+   */
+  estimatedCents: number;
   /** One point per local day, for the chart. Days with none are absent. */
   redemptions: DayPoint[];
 }
 
+export interface StatsScope {
+  campaignId: string;
+  /** IANA zone from `restaurant.timezone`. */
+  timezone: string;
+  /** `restaurant.avgCheckCents`; 0 makes estimated equal recorded. */
+  avgCheckCents: number;
+}
+
 /**
- * Counts and a daily series for one campaign's offers.
+ * Counts, revenue and a daily series for one campaign's offers.
  *
- * Scoped by `offer.campaignId`, which is what makes this the *campaign's*
- * number rather than the restaurant's — the welcome offer and a broadcast drop
+ * Scoped by `offer.campaignId`, which is what makes these the *campaign's*
+ * numbers rather than the restaurant's — the welcome offer and a broadcast drop
  * both mint offers against the same restaurant, and an owner reading "43%" on
  * the birthday page must be reading birthdays.
+ *
+ * The revenue arithmetic is deliberately the same as `dashboardHistory`'s: sum
+ * the recorded checks, then price the redemptions without one at the average.
+ * Two ways of answering "what did this earn?" would put two different totals on
+ * two pages of the same dashboard.
  */
-export async function automationStats(
-  campaignId: string,
-  timezone: string
-): Promise<AutomationStats> {
+export async function automationStats(scope: StatsScope): Promise<AutomationStats> {
+  const { campaignId, timezone, avgCheckCents } = scope;
   const redeemDay = localDay(offer.redeemedAt, timezone);
   const window = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
 
@@ -55,7 +76,12 @@ export async function automationStats(
     db
       .select({
         issued: sql<number>`count(*)::int`,
-        redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)::int`
+        redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)::int`,
+        recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)::int`,
+        // Redeemed but never rung up — the ones priced at the average below.
+        noCheck: sql<number>`count(*) filter (
+          where ${offer.redeemedAt} is not null and ${offer.checkAmountCents} is null
+        )::int`
       })
       .from(offer)
       .where(eq(offer.campaignId, campaignId)),
@@ -76,10 +102,13 @@ export async function automationStats(
 
   const issued = totals?.issued ?? 0;
   const redeemed = totals?.redeemed ?? 0;
+  const recordedCents = totals?.recordedCents ?? 0;
   return {
     issued,
     redeemed,
     rate: issued > 0 ? redeemed / issued : null,
+    recordedCents,
+    estimatedCents: recordedCents + (totals?.noCheck ?? 0) * avgCheckCents,
     redemptions
   };
 }

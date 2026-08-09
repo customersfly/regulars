@@ -53,6 +53,8 @@
     /** Welcome carries three stages, birthday one. */
     preview: AutomationPreview | null;
     stats: AutomationStats;
+    /** `restaurant.avgCheckCents`; 0 means revenue can only be what was rung up. */
+    avgCheckCents: number;
     /** Guests reachable by text — what turning a text switch on would reach. */
     smsRecipients: number;
     /** Today in the restaurant's zone, as the chart's days are keyed. */
@@ -70,6 +72,7 @@
     sequenceTexts,
     preview,
     stats,
+    avgCheckCents,
     smsRecipients,
     today,
     form
@@ -77,6 +80,11 @@
 
   const num = new Intl.NumberFormat('en-US');
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
+  const money = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0
+  });
 
   let active = $derived(status === 'active');
   let message = $derived(form && 'message' in form ? (form.message as string) : null);
@@ -325,9 +333,26 @@
         <Card.Description>All time, for this campaign only.</Card.Description>
       </Card.Header>
       <Card.Content class="flex flex-col gap-3">
+        {@render stat('Revenue', money.format(stats.estimatedCents / 100))}
         {@render stat('Offers issued', num.format(stats.issued))}
         {@render stat('Redeemed', num.format(stats.redeemed))}
         {@render stat('Redemption rate', stats.rate === null ? '—' : pct.format(stats.rate))}
+        <!--
+          The same footnote the dashboard's revenue tile carries, and for the
+          same reason: most redemptions never get an amount typed in, so the
+          headline is mostly the average check doing the work. Without an
+          average set there is nothing to estimate with, and the figure is only
+          what was actually rung up — which the caption has to say rather than
+          let "revenue" imply a completeness it does not have.
+        -->
+        <p class="text-xs text-muted-foreground">
+          {#if avgCheckCents > 0}
+            Estimated · {money.format(stats.recordedCents / 100)} of it recorded from checks, the
+            rest priced at your {money.format(avgCheckCents / 100)} average check.
+          {:else}
+            Only what staff rang up at redemption. Set an average check to estimate the rest.
+          {/if}
+        </p>
       </Card.Content>
     </Card.Root>
 
