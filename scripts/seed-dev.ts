@@ -239,14 +239,18 @@ async function wipe(): Promise<void> {
     .from(restaurant)
     .where(eq(restaurant.slug, SLUG));
 
+  let seededOwnerId: string | null = null;
+
   if (existing) {
     // The whole safety argument. Without this the script identifies its target
     // by slug alone, and a real restaurant that owns that slug is deleted.
     const [marker] = await db
-      .select({ id: campaign.id })
+      .select({ id: campaign.id, ownerId: campaign.body })
       .from(campaign)
       .where(and(eq(campaign.restaurantId, existing.id), eq(campaign.type, MARKER_TYPE)))
       .limit(1);
+
+    seededOwnerId = marker?.ownerId ?? null;
 
     if (!marker) {
       throw new Error(
@@ -261,24 +265,6 @@ async function wipe(): Promise<void> {
       );
     }
   }
-
-  // Whoever the last run made an owner, which is not necessarily
-  // `OWNER_EMAIL`: `LEAD_NOTIFY_EMAIL` can change between runs, and deleting
-  // only the address derived from it *now* leaves the previous one behind as an
-  // owner account with no restaurant. Read before the cascade takes the
-  // membership rows away.
-  //
-  // Restricted to `role = 'owner'` so that a real account which was granted
-  // membership to look at this fixture is not deleted along with it. An admin
-  // is the likely case, and losing their login to a reseed would be a wildly
-  // disproportionate thing for a seed script to do.
-  const previousOwners = existing
-    ? await db
-        .select({ id: restaurantMember.userId })
-        .from(restaurantMember)
-        .innerJoin(user, eq(user.id, restaurantMember.userId))
-        .where(and(eq(restaurantMember.restaurantId, existing.id), eq(user.role, 'owner')))
-    : [];
 
   if (existing) {
     const campaigns = await db
@@ -297,18 +283,24 @@ async function wipe(): Promise<void> {
     console.log('  removed the previous seed');
   }
 
-  // After the restaurant, so the membership rows are already gone by cascade.
-  // Sessions and credentials cascade off the user.
+  // Exactly the account the last run created, by the id it recorded — never a
+  // user inferred from membership.
   //
-  // Both deletes carry `role = 'owner'`. The address is derived from
-  // `LEAD_NOTIFY_EMAIL`, which is the CustomersFly team's — the same people who
-  // hold the *admin* logins — so an unrestricted delete by address is one
-  // plus-tag away from a seed script that removes an administrator's account.
-  // The tag is what stops the addresses matching; this is what stops it
-  // mattering if the tag ever goes missing.
-  const stale = previousOwners.map((o) => o.id);
-  if (stale.length) await db.delete(user).where(inArray(user.id, stale));
-  await db.delete(user).where(and(eq(user.email, OWNER_EMAIL), eq(user.role, 'owner')));
+  // Inference was the bug: "every `role = 'owner'` member of this restaurant"
+  // reads as a description of the fixture's own login, and is in fact a
+  // description of anyone who was given a look at it. Owners can belong to
+  // several restaurants, so granting a real one access to inspect the fixture
+  // meant the next reseed deleted their account — and with it, by cascade,
+  // their sessions, their credential and every other membership they held. The
+  // `role` filter I added first only ever protected admins, which is the one
+  // group unlikely to be granted a membership in the first place.
+  //
+  // A recorded id cannot describe anyone else. If the marker has none — a
+  // fixture from before this was tracked — nothing is deleted, and the
+  // collision check below explains what to do rather than guessing.
+  if (seededOwnerId) {
+    await db.delete(user).where(eq(user.id, seededOwnerId));
+  }
 }
 
 /* -------------------------------------------------------------------- seed */
@@ -316,6 +308,11 @@ async function wipe(): Promise<void> {
 async function seed(): Promise<void> {
   await assertScratchDatabase();
   await wipe();
+
+  // Minted before anything is written, so the marker can record it in the same
+  // breath as the restaurant. `user.id` has no default in the generated auth
+  // schema, so supplying it is the normal path here anyway.
+  const ownerId = crypto.randomUUID();
 
   const [rest] = await db
     .insert(restaurant)
@@ -347,6 +344,10 @@ async function seed(): Promise<void> {
     restaurantId: rest.id,
     type: MARKER_TYPE,
     name: MARKER_NAME,
+    // The id of the one account this run creates, so the next run can delete
+    // that account and no other. `body` is a broadcast's message text and means
+    // nothing on a row of this type, which is why it is free to carry this.
+    body: ownerId,
     status: 'draft'
   });
   console.log(`  restaurant ${rest.id} (marked as a seed fixture)`);
@@ -642,11 +643,31 @@ async function seed(): Promise<void> {
 
   /* --- the owner -------------------------------------------------------- */
 
-  // `user.id` has no default in the generated auth schema, so it is supplied.
   // The credential row is what makes this account able to sign in: better-auth
   // has `emailAndPassword` enabled with signup disabled, and `hashPassword` is
   // its own hasher, so the stored value is one it will actually verify.
-  const userId = crypto.randomUUID();
+  //
+  // Anything already holding this address is somebody else's account — the
+  // previous run's was deleted by id above. Refusing is the only safe move:
+  // deleting by address is what would let a reseed take out a real login, and
+  // the unique constraint would otherwise fail here with a Postgres error that
+  // says nothing about what to do.
+  const [clash] = await db
+    .select({ id: user.id, role: user.role })
+    .from(user)
+    .where(eq(user.email, OWNER_EMAIL))
+    .limit(1);
+  if (clash) {
+    throw new Error(
+      `an account already uses ${OWNER_EMAIL}, and this script did not create it:\n` +
+        `    ${clash.id} (role: ${clash.role})\n` +
+        `  It is somebody's login, so it is not going to be deleted to make room.\n` +
+        `  Point SEED_OWNER at a different address by reordering LEAD_NOTIFY_EMAIL,\n` +
+        `  or remove that account by hand if you are certain it is disposable.`
+    );
+  }
+
+  const userId = ownerId;
   const now = new Date();
   await db.insert(user).values({
     id: userId,

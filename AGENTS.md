@@ -106,6 +106,14 @@ fixture nor the demo — the "is this really a scratch database?" gate. That one
 `SEED_FORCE=1`, since a dev branch carrying a provisioned restaurant is a real situation, and the
 marker still protects every one of those restaurants regardless.
 
+**The owner account is deleted by recorded id, never by inference.** The marker row carries the
+`user.id` of the one account the run created (in `campaign.body`, which means nothing on a row of
+that type). Selecting "every `role = 'owner'` member of the fixture" instead reads like a
+description of the fixture's own login and is actually a description of *anyone given a look at
+it* — and owners belong to several restaurants, so deleting one takes their sessions, their
+credential and every other membership with it by cascade. If the address is already taken by an
+account the seed did not create, it refuses rather than clearing the way.
+
 The owner's address is the first entry of `LEAD_NOTIFY_EMAIL`, **plus-tagged** — owner sign-in is a
 one-time code by email, so a `.test` address cannot be signed in as, and the bare address is one
 the CustomersFly team already holds an *admin* account under. `user.email` is unique, so seeding on
