@@ -33,18 +33,44 @@ import * as schema from '../src/lib/server/db/schema.ts';
 const SLUG = 'bella-vista-kitchen';
 
 /**
- * The seeded owner's address.
+ * The seeded owner's address, taken from `LEAD_NOTIFY_EMAIL`.
  *
- * Defaults to a `.test` one, which is right for a fixture and useless for
- * signing in: owner sign-in is a one-time code by email, and nothing is
- * delivered to a reserved TLD. Set `SEED_OWNER_EMAIL` in `.env` to an inbox you
- * actually read and the normal login flow works.
+ * A fixture wants a `.test` address, and owner sign-in is a one-time code by
+ * email, so a `.test` one cannot be signed in as — nothing is delivered to a
+ * reserved TLD. `LEAD_NOTIFY_EMAIL` is already an inbox somebody reads, and
+ * already configured, so it is the address to borrow rather than a new variable
+ * to invent. It is comma-separated (see `platformNotifyRecipients`); the first
+ * entry is the one used, because a `user` has one address.
  *
- * The seeded password below is a second way in that does not need mail at all,
- * through `POST /api/auth/sign-in/email` — `emailAndPassword` is enabled with
- * signup disabled, so the credential is real even though no form offers it.
+ * **Plus-tagged, and that is load-bearing rather than tidy.** The addresses in
+ * `LEAD_NOTIFY_EMAIL` belong to the CustomersFly team, who already have *admin*
+ * accounts under exactly those addresses. `user.email` is unique, so seeding an
+ * owner on a bare one would either collide or — through the wipe below, which
+ * deletes the previous owner by address — delete a real administrator's login
+ * every time somebody reseeded. The tag routes to the same inbox while being a
+ * different account, which is what makes the fixture an owner rather than a
+ * hazard. The wipe is separately restricted to `role = 'owner'`, so the two
+ * mistakes would have to be made together.
+ *
+ * Falls back to a `.test` address when nothing is configured, which is honest:
+ * the seed still works, and the login simply is not reachable by mail. The
+ * password below is a second way in that needs no mail at all, through
+ * `POST /api/auth/sign-in/email` — `emailAndPassword` is enabled with signup
+ * disabled, so the credential is real even though no form offers it.
  */
-const OWNER_EMAIL = process.env.SEED_OWNER_EMAIL?.trim().toLowerCase() || 'owner@bellavista.test';
+function ownerEmail(): string {
+  const first = (process.env.LEAD_NOTIFY_EMAIL ?? '')
+    .split(',')
+    .map((address) => address.trim())
+    .filter(Boolean)[0];
+  if (!first) return 'owner@bellavista.test';
+
+  const at = first.lastIndexOf('@');
+  if (at < 1) return 'owner@bellavista.test';
+  return `${first.slice(0, at)}+${SLUG}@${first.slice(at + 1)}`.toLowerCase();
+}
+
+const OWNER_EMAIL = ownerEmail();
 const OWNER_PASSWORD = 'bella-vista-dev';
 
 /**
@@ -155,8 +181,8 @@ async function wipe(): Promise<void> {
     .where(eq(restaurant.slug, SLUG));
 
   // Whoever the last run made an owner, which is not necessarily
-  // `OWNER_EMAIL`: `SEED_OWNER_EMAIL` can change between runs, and deleting
-  // only the address configured *now* leaves the previous one behind as an
+  // `OWNER_EMAIL`: `LEAD_NOTIFY_EMAIL` can change between runs, and deleting
+  // only the address derived from it *now* leaves the previous one behind as an
   // owner account with no restaurant. Read before the cascade takes the
   // membership rows away.
   //
@@ -191,9 +217,16 @@ async function wipe(): Promise<void> {
 
   // After the restaurant, so the membership rows are already gone by cascade.
   // Sessions and credentials cascade off the user.
+  //
+  // Both deletes carry `role = 'owner'`. The address is derived from
+  // `LEAD_NOTIFY_EMAIL`, which is the CustomersFly team's — the same people who
+  // hold the *admin* logins — so an unrestricted delete by address is one
+  // plus-tag away from a seed script that removes an administrator's account.
+  // The tag is what stops the addresses matching; this is what stops it
+  // mattering if the tag ever goes missing.
   const stale = previousOwners.map((o) => o.id);
   if (stale.length) await db.delete(user).where(inArray(user.id, stale));
-  await db.delete(user).where(eq(user.email, OWNER_EMAIL));
+  await db.delete(user).where(and(eq(user.email, OWNER_EMAIL), eq(user.role, 'owner')));
 }
 
 /* -------------------------------------------------------------------- seed */
