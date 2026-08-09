@@ -1381,11 +1381,20 @@ degrades to a line in the cron Worker's log.
 rather than punctually and its windows are a day wide for review requests and three days for
 reminders (§25), so a missed tick costs a guest nothing. The drain is stale after 15
 minutes, far above its ~14-second batch, because it records a heartbeat on every tick whether or not
-there was work. The birthday job takes the sequence's 150 minutes, and for the sequence's reason
-rather than its own payload's: it is an hourly job on the same platform, so what it tolerates is a
-property of Cloudflare's punctuality. Cooldowns of 6, 4 and 3 hours yield four, five and eight mails
-across a day-long outage; the birthday job's is the tighter of the two hourly ones because its
-lateness is the only one that loses something until next year.
+there was work. The birthday job takes **120** minutes rather than the sequence's 150, and the
+difference is the one place a threshold has to account for *how it is observed* rather than only for
+what it tolerates. Birthdays beat at `:37` and their watcher — the sequence — runs at `:07`, so this
+heartbeat's age is only ever sampled at 30, 90, 150, 210 minutes. A 150-minute threshold puts the
+decision exactly on the 150 sample, and since the claim uses a strict `<`, whether it fires depends
+on which side's variable workload ran longer that hour: alert at 2½ hours if the sequence's sends
+and review refresh outlast the birthday run, wait until 3½ if not. 120 sits midway between two
+samples, so one missed tick never alerts and two always do, with half an hour of clearance either
+way. The sequence keeps 150 because the per-minute drain watches it continuously — no grid, no
+boundary to land on.
+
+Cooldowns of 6, 4 and 3 hours yield four, five and eight mails across a day-long outage; the
+birthday job's is the tighter of the two hourly ones because its lateness is the only one that loses
+something until next year.
 
 ### What would change the answer
 
