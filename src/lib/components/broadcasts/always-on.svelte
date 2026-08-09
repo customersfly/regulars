@@ -4,12 +4,13 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
+  import { sendsEmail, sendsSms } from '$lib/sms';
 
   interface Automation {
     description: string;
     status: string;
-    /** Whether this automation's own message also goes out by text. */
-    texts: boolean;
+    /** `campaign.channels` verbatim — 'email' | 'sms' | 'both'. */
+    channels: string;
     issued: number;
     redeemed: number;
     /** Recorded checks plus the rest priced at the average — see automationStats. */
@@ -50,8 +51,16 @@
     ].filter((r) => r !== null)
   );
 
-  function channels(a: Automation): string {
-    return a.texts ? 'Email and text' : 'Email only';
+  /**
+   * All three values the column can hold.
+   *
+   * The first version asked one boolean — "does it text?" — and printed "Email
+   * and text" whenever it was true. For `channels: 'sms'`, a state the toggle
+   * code handles explicitly, that claimed an email the campaign never sends.
+   */
+  function channelLabel(channels: string): string {
+    if (sendsEmail(channels) && sendsSms(channels)) return 'Email and text';
+    return sendsSms(channels) ? 'Text only' : 'Email only';
   }
 </script>
 
@@ -95,7 +104,7 @@
           </p>
           <p class="hidden text-xs text-muted-foreground tabular-nums sm:block">
             {num.format(row.a.redeemed)} of {num.format(row.a.issued)} redeemed &middot;
-            {channels(row.a)}
+            {channelLabel(row.a.channels)}
           </p>
         </div>
         <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />

@@ -63,6 +63,15 @@ export interface AutomationCopy {
   canSwitchOff: boolean;
   /** Whether it owns the reminder and review-request stages. */
   hasSequence: boolean;
+  /**
+   * Who gets the email, in this campaign's own terms.
+   *
+   * Per-campaign because the honest answer differs and the generic one was
+   * wrong: "every guest on your list has one" is true of the welcome offer and
+   * false of the birthday offer, which reaches only the guests who gave a
+   * birthday, on the day.
+   */
+  emailAudience: string;
 }
 
 /** How each automation introduces itself, in the guest's terms. */
@@ -76,14 +85,16 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     canSwitchOff: false,
     // The reminder and the review request hang off this campaign rather than
     // owning one (decisions.md §6), which is why it has a second text switch.
-    hasSequence: true
+    hasSequence: true,
+    emailAudience: 'Every guest who joins your VIP list is emailed this.'
   },
   birthday: {
     title: 'Birthday offer',
     subtitle: "Sent on a guest's birthday, in the morning.",
     placeholder: 'A free dessert to celebrate your birthday',
     canSwitchOff: true,
-    hasSequence: false
+    hasSequence: false,
+    emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
   }
 };
 
@@ -254,10 +265,17 @@ export async function automationPageData(
     // gate on it — so a page reading "Active" over a full set of previews would
     // be telling the owner their guests are getting mail that is not going out.
     paused: rest.pausedAt !== null,
-    texts: sendsSms(found.channels),
+    // The columns themselves, not a "does it text?" boolean.
+    //
+    // `channels` holds three values and the page has to render all three. A
+    // boolean collapsed 'sms' into "texts: true", and the page drew that as
+    // "Email and text" over a campaign that sends no email at all — while a
+    // hardcoded row underneath it announced email was on regardless. Both
+    // halves of the answer come from the same column, so both are sent.
+    channels: found.channels,
     // Only the welcome campaign's is meaningful — the reminder and
     // review-request stages hang off it — so the birthday page never shows it.
-    sequenceTexts: sendsSms(found.sequenceChannels),
+    sequenceChannels: found.sequenceChannels,
     preview,
     stats,
     sequenceAudience: sequenceAudienceText,
