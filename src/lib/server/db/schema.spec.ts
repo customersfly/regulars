@@ -632,7 +632,7 @@ describe('the indexes the hourly sequence drains through', () => {
 
   it('reads the review window from an index, in order', async () => {
     const plan = await planFor(
-      sql`redeemed_at is not null and redeemed_at > now() - interval '2 days' and redeemed_at <= now() - interval '1 day'`,
+      sql`redeemed_at is not null and redeemed_at > now() - interval '2 days' and redeemed_at <= now()`,
       'redeemed_at'
     );
     expect(plan).toContain('offer_redeemed_idx');

@@ -15,10 +15,14 @@ import {
 } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
-import { sendEmail } from './email/resend';
+import { isEmailConfigured, sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
-import { reviewRequestEmail } from './email/templates/review-request';
 import { claimMessage, releaseClaim, settleMessage } from './offers';
+import {
+  reviewRequestEmailFor,
+  reviewRequestSmsFor,
+  type ReviewRequestContext
+} from './review-request';
 import {
   cacheSmsOptOut,
   canEmail,
@@ -33,14 +37,21 @@ import {
 import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
 import { toE164 } from './sms/phone';
 import { reminderSms } from './sms/templates/reminder';
-import { reviewRequestSms } from './sms/templates/review-request';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from './sms/twilio';
 
 /**
- * The scheduled half of the message sequence (functional spec §4): a reminder
- * four days after an offer is issued if it is still unredeemed, and a review
- * request the day after it is redeemed. The welcome send is immediate and lives
- * in the signup action; these two are the ones that need a clock.
+ * The later stages of the message sequence (functional spec §4).
+ *
+ * Two of them, and they no longer answer to the same trigger:
+ *
+ * - the **reminder**, four days after an offer is issued and still unredeemed,
+ *   which nothing but a clock can notice;
+ * - the **review request**, which `sendReviewRequestNow` at the foot of this
+ *   file sends from the redemption that earned it. The hourly window here is
+ *   its backstop, for the redemptions whose inline send never wrote a row
+ *   (decisions.md §29).
+ *
+ * The welcome send is immediate and lives in the signup action.
  *
  * Each stage drains its window across as many passes as the run's budget
  * affords, rather than sending one fixed batch and leaving the rest — see
@@ -127,6 +138,14 @@ const UNIT_SMS = 2;
  * deadline of the time, ~70 review emails spent the whole clock while ~26 units
  * sat nominally reserved, and the reminder stage opened on an expired deadline
  * and sent nothing. The shape survives the retune; only the numbers moved.
+ *
+ * Kept at a quarter now that redemptions send their own review requests
+ * (decisions.md §29), for a stronger reason than before rather than a weaker
+ * one. In the ordinary case the review stage selects nothing at all, so the
+ * reserve costs the run nothing. The case it exists for is the first tick after
+ * a provider outage, when up to two days of unclaimed review requests arrive at
+ * this job at once — which is precisely the burst it was sized against, and the
+ * moment the reminder stage can least afford to be starved.
  */
 const REMINDER_RESERVE = 0.25;
 
@@ -285,9 +304,16 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
  * The reminder window is three days wide rather than one, so a cohort has ~72
  * hourly passes to drain instead of 24. Every offer a broadcast issues enters
  * that window at the same instant, and a two-thousand-guest offer drop cannot
- * be sent in a day at any batch size worth budgeting for. The review window
- * stays a day: it is anchored on redemptions, which arrive spread out, and a
- * review request is worth much less late. See decisions.md §25.
+ * be sent in a day at any batch size worth budgeting for. See decisions.md §25.
+ *
+ * The review window runs right up to `now`, because this stage no longer
+ * discovers its own work: the redemption sends it, and the window is what
+ * catches a send that never happened (decisions.md §29). It reaches two days
+ * back so an outage has ~48 passes to recover in, and it stops at the present
+ * rather than a settling delay behind it — a redemption at 12:00:30 and a tick
+ * at 12:07 do not race, because the *claim* is what stops a double send and not
+ * the clock. If the inline send claimed, the offer is excluded here; if it
+ * never claimed, this tick is exactly when it should go out.
  *
  * Exported because the campaigns page has to answer "who does this switch
  * text?" with the same window this job selects on. Switching `sequenceChannels`
@@ -301,7 +327,7 @@ export function windows(now: Date) {
     reminderFrom: new Date(now.getTime() - 7 * DAY_MS),
     reminderTo: new Date(now.getTime() - 4 * DAY_MS),
     reviewFrom: new Date(now.getTime() - 2 * DAY_MS),
-    reviewTo: new Date(now.getTime() - 1 * DAY_MS)
+    reviewTo: now
   };
 }
 
@@ -340,7 +366,21 @@ async function dueReminders(now: Date, sms: SmsPassState) {
     .limit(SEQUENCE_PAGE);
 }
 
-/** Offers redeemed yesterday, at restaurants that have a review link to send. */
+/**
+ * Redemptions from the last two days whose review request never got written.
+ *
+ * The backstop, not the trigger: `sendReviewRequestNow` sends this stage from
+ * the redemption itself, and everything that reaches here is a case where that
+ * send left no ledger row at all — no provider configured, the restaurant's SMS
+ * budget spent, a review link or a texting switch turned on after the visit, a
+ * restaurant unpaused since, or a request that died before it could claim.
+ * `stillOwed` selects on exactly that absence.
+ *
+ * What it must never be asked to do is retry a row that *was* written and
+ * failed. A `failed` row is a claim, so it blocks this query by design — that
+ * guest belongs to the admin retry worklist (decisions.md §12), which will not
+ * mail a dead address forty-eight times.
+ */
 async function dueReviewRequests(now: Date, sms: SmsPassState) {
   const { reviewFrom, reviewTo } = windows(now);
   return db
@@ -396,6 +436,11 @@ export const AGE_OUT_BAND_MS = 3 * 3_600_000;
  * **Read it as a rate, not a total.** The band overlaps consecutive runs, so
  * one offer can be counted by up to three of them. It says "offers are ageing
  * out", never how many.
+ *
+ * For review requests the bar it reports against is now much higher, and the
+ * number should be read accordingly: since the redemption itself sends that
+ * stage, a review request that ages out is one that got neither an inline send
+ * *nor* forty-eight backstop passes — a double failure, not a busy hour.
  */
 export async function countAgedOut(
   kind: 'reminder' | 'review-request',
@@ -439,6 +484,26 @@ export async function countAgedOut(
 }
 
 type Row = Awaited<ReturnType<typeof dueReminders>>[number];
+
+/**
+ * A selected row in the shape the review-request templates are built from.
+ *
+ * The non-null assertion is `canRequestReview`'s, which every caller runs before
+ * building a leg — a restaurant with no review link is a send to skip, not a
+ * message to render.
+ */
+function reviewContext(row: Row, origin: string): ReviewRequestContext {
+  return {
+    restaurantName: row.restaurant.name,
+    firstName: row.customer.firstName,
+    googleReviewUrl: row.restaurant.googleReviewUrl!,
+    unsubscribeToken: row.customer.unsubscribeToken,
+    offerToken: row.offer.token,
+    contactEmail: row.restaurant.contactEmail,
+    postalAddress: row.restaurant.address,
+    origin
+  };
+}
 
 /**
  * Whether the offer still deserves this stage, read fresh.
@@ -930,16 +995,7 @@ export async function runSequence(
           deliver(
             row,
             'review-request',
-            (r) =>
-              reviewRequestEmail({
-                restaurantName: r.restaurant.name,
-                firstName: r.customer.firstName,
-                // canRequestReview already proved this is set.
-                reviewUrl: r.restaurant.googleReviewUrl!,
-                unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-                contactEmail: r.restaurant.contactEmail ?? undefined,
-                postalAddress: r.restaurant.address ?? undefined
-              }),
+            (r) => reviewRequestEmailFor(reviewContext(r, origin)),
             reviewRequests,
             now
           )
@@ -953,14 +1009,7 @@ export async function runSequence(
           deliverSms(
             row,
             'review-request',
-            (r) =>
-              reviewRequestSms({
-                restaurantName: r.restaurant.name,
-                // The short redirect, never the restaurant's raw Google URL: that
-                // one is arbitrary, often over ninety characters, and cannot be
-                // trimmed without breaking it. See /review/[token].
-                reviewUrl: `${origin}/review/${r.offer.token}`
-              }),
+            (r) => reviewRequestSmsFor(reviewContext(r, origin)),
             reviewRequests,
             now,
             sms
@@ -975,7 +1024,8 @@ export async function runSequence(
   // reminder stage is the one that floods: a broadcast's whole list enters its
   // window together, and going first it would spend the run before a single
   // review request went out. Reviews are also the ones with less slack to lose
-  // — their window is a day, against the reminder's three.
+  // — every one selected here is already a send that should have gone out at
+  // the redemption and did not, and it decays by the hour.
   //
   // But going first is not the same as taking everything, which is why a
   // quarter of the run is held back. Redemptions arrive spread out, so the
@@ -1032,4 +1082,97 @@ export async function runSequence(
   }
 
   return { reminders, reviewRequests };
+}
+
+/**
+ * The review request, sent from the redemption that earned it.
+ *
+ * This is the stage's real trigger; the hourly window above is its backstop.
+ * Staff confirming a code is the one moment the system learns a visit happened,
+ * at the instant it happens, and a review is worth most while the guest is
+ * still at the table — see decisions.md §29.
+ *
+ * It runs the *same* legs the hourly pass runs rather than a send of its own.
+ * `deliver` and `deliverSms` are already free of the run lifecycle — budget,
+ * pacing and the drain loop live in `runLegs` and `drainStage` — and what they
+ * hold is the part no second caller may re-derive: claim, re-check, send,
+ * settle, and the three rules texting needed that mail did not (§18). The
+ * birthday job is what writing that out by hand costs.
+ *
+ * Two differences from a pass, both deliberate:
+ *
+ * - **The legs run concurrently, unpaced.** `GAP_MS` protects Resend's per-team
+ *   rate from a fifteen-row batch; there is one guest here and a staff phone
+ *   waiting on the response, so the two channels go together exactly as the
+ *   signup action sends the welcome pair.
+ * - **`isEmailConfigured()` is checked here.** `deliver` does not check it, and
+ *   the cron gets away with that because `/api/cron/messages` refuses to run at
+ *   all without a provider. Nothing refuses this request, and a preview
+ *   deployment has no Resend key — so without the guard every preview
+ *   redemption would settle a `failed` row, and a `failed` row is a claim: it
+ *   would block the backstop from ever sending that guest their request.
+ *
+ * Never throws. The redemption is already written and already succeeded by the
+ * time this is called; a message is not worth 500ing it over.
+ */
+export async function sendReviewRequestNow(row: Row, origin: string): Promise<void> {
+  // Anyone at all may redeem on the demo restaurant — that is the walkthrough
+  // (spec §8) — so an inline send there is a button for mailing strangers.
+  // Decided here rather than at the call site, so there is one answer, and it
+  // matches `dueReviewRequests` excluding demo restaurants from the window.
+  if (row.restaurant.isDemo) return;
+  if (!canRequestReview(row.restaurant)) return;
+
+  // Nothing reads it, but the legs report into one and the counters are how
+  // they say what they did. Discarded with the request.
+  const summary = empty();
+  const sms: SmsPassState = { exhausted: new Set(), throttled: false };
+  // Only `stillEligible` reads this, and for a review request `offerBlocksSend`
+  // asks one question of it — whether the offer is redeemed — which no clock
+  // decides. It is here to satisfy the shared signature, not to rule on expiry.
+  const now = new Date();
+
+  const legs: Array<() => Promise<unknown>> = [];
+  const emailOn =
+    sendsEmail(row.sequenceChannels) &&
+    canEmail(row.restaurant, row.customer) &&
+    isEmailConfigured();
+  if (emailOn) {
+    legs.push(() =>
+      deliver(
+        row,
+        'review-request',
+        (r) => reviewRequestEmailFor(reviewContext(r, origin)),
+        summary,
+        now
+      )
+    );
+  }
+  if (sendsSms(row.sequenceChannels)) {
+    // `deliverSms` re-checks consent, configuration, the number and the budget.
+    legs.push(() =>
+      deliverSms(
+        row,
+        'review-request',
+        (r) => reviewRequestSmsFor(reviewContext(r, origin)),
+        summary,
+        now,
+        sms
+      )
+    );
+  }
+
+  await Promise.all(
+    legs.map(async (leg) => {
+      try {
+        await leg();
+      } catch (e) {
+        // `claimMessage` throws on purpose — a claim we could not write is a
+        // send we must not make — and `attempt()` swallows it for the same
+        // reason a batch does not abandon fourteen guests over one. Here the
+        // row simply goes unclaimed, and the hourly backstop picks it up.
+        console.error(`review request at redemption: ${e instanceof Error ? e.message : e}`);
+      }
+    })
+  );
 }

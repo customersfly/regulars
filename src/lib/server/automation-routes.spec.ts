@@ -459,6 +459,25 @@ describe('what an automation page is given', () => {
     expect(data.smsAudience).toMatch(/not texted by this/i);
   });
 
+  it('counts a guest who redeemed this morning, not just yesterday’s', async () => {
+    // Six hours ago: inside the review window only since it was widened to run
+    // right up to now. That is the case the widening is for — with texts off,
+    // the inline send at redemption writes no SMS row at all, so this guest
+    // really is owed one the moment the column flips, and the backstop sends it.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
+      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), redeemedAt: daysFromNow(-0.25) }
+    );
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.sequenceAudience).toMatch(/already inside the reminder or review window/i);
+    expect(data.sequenceAudience).toMatch(/\b1 guest is\b/);
+  });
+
   it('says nothing goes out immediately when the windows are empty', async () => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);

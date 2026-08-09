@@ -194,7 +194,7 @@ export async function previewAutomation(
       },
       {
         label: 'Review request',
-        when: 'The day after the guest redeems',
+        when: 'The moment their offer is redeemed',
         // `canRequestReview` refuses without somewhere to send the guest, so
         // for a restaurant with no review link this stage renders but never
         // sends — and its button would point at nothing.

@@ -12,7 +12,7 @@ export interface ReviewRequestData {
   postalAddress?: string;
 }
 
-// Sent the day after a confirmed redemption.
+// Sent the moment a redemption is confirmed.
 // In the demo this is only previewed on-screen, never actually sent.
 export function reviewRequestEmail(data: ReviewRequestData): EmailMessage {
   const subject = `How was your visit to ${data.restaurantName}?`;
