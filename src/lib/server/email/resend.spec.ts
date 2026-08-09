@@ -102,6 +102,34 @@ describe('sendEmail', () => {
     expect(result.ok).toBe(false);
   });
 
+  it('gives up on a request that never comes back', async () => {
+    // Every guest-facing send sits inside a request somebody is waiting on —
+    // the signup form, the sign-in code, and the staff member's confirm at the
+    // counter, whose redemption is already committed by the time this runs. A
+    // Resend that accepts the connection and never answers would hold that
+    // response open until the platform killed it, and the caller would show an
+    // error for a write that succeeded.
+    server.use(http.post(RESEND_SEND_URL, () => new Promise<Response>(() => {})));
+    const { sendEmail } = await freshSendEmail();
+
+    vi.useFakeTimers();
+    try {
+      const pending = sendEmail('guest@example.test', message);
+      await vi.advanceTimersByTimeAsync(8_000);
+      const result = await pending;
+
+      expect(result.ok).toBe(false);
+      expect(result.error).toMatch(/timed out/i);
+      // The load-bearing half. `rateLimited` means "nothing was sent, the
+      // recipient is still owed this", and callers act on it by releasing the
+      // claim. A timed-out POST may well have been accepted, so claiming that
+      // here would mail the guest twice; it settles `failed` instead.
+      expect(result.rateLimited).toBeFalsy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends from a quoted display name, so a restaurant name cannot break the header', async () => {
     const seen = captureSend(() => HttpResponse.json({ id: 're_1' }));
     const { sendEmail } = await freshSendEmail();
