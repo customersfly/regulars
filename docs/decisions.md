@@ -2338,7 +2338,7 @@ the run before a single review request went out, and reviews have the less forgi
 against three. But first is not the same as all. Redemptions arrive spread out, so the review stage
 cannot flood the way a broadcast does; what it *can* do is take a share of every tick, and the
 reminder stage has no room for a share to be taken. A 2,000-guest cohort on both channels needs
-~2,300 units' worth of the window against 96 x 72 available, so a redemption wave skimming a tenth
+~2,300 units' worth of the window against 168 x 72 available, so a redemption wave skimming a tenth
 of each tick pushes that cohort's tail past day 7 — unsent, unrecorded, exactly the failure this
 section exists to end, arriving by the other road. The reserve turns the reminder stage's worst case
 into a number: never less than a quarter of every run. It is a share rather than a constant so a
@@ -2348,12 +2348,13 @@ smaller budget still splits, which is also what keeps it testable.
 the record, because the guarantee it bought was real and worthless. Only units were held back, while
 the two stages went on sharing one deadline. An email costs a single unit and half a second of
 pacing, so on an email-only sequence — which is what `sequence_channels` defaults to, the common
-case — the clock runs out long before the budget does: ~70 review emails spend the whole 35 seconds
-with ~26 units still nominally reserved, and the reminder stage opens on an expired deadline and
-sends nobody anything. Reserving one currency is reserving neither. What the reminder stage is
-actually promised is whichever runs out first — ~8.75s is ~17 mails at `GAP_MS`, or ~8 guests on
-both channels, against 24 units' worth of 24 and 8 — so the clock is the promise for a mailing
-sequence and the floor is the promise for a texting one.
+case — the clock runs out long before the budget does. At the 35-second deadline this shipped with,
+~70 review emails spent the whole clock while ~26 units sat nominally reserved, and the reminder
+stage opened on an expired deadline and sent nobody anything. Reserving one currency is reserving
+neither. What the reminder stage is actually promised is whichever runs out first — at today's
+60-second deadline and 168-unit budget, ~15s is ~30 mails at `GAP_MS`, or ~15 guests on both
+channels, against 42 units' worth of 42 and 14 — so the clock is the promise for a mailing sequence
+and the floor is the promise for a texting one.
 
 Both are checked **per leg, against what the leg could at worst cost**, rather than per recipient
 against what it turned out to cost. A leg can only be charged after it runs, since only then is it
@@ -2369,7 +2370,7 @@ windowed on a date and ordered by it. `offer_restaurant_issued_idx` cannot serve
 `restaurant_id`, so a scan naming no restaurant gets no range out of it, and `redeemed_at` had no
 index at all. Unindexed, each pass was a scan of the whole offer history plus a sort — read the
 plans and the dates appear as a `Filter` under a `Sort`, not as an `Index Cond`. That was survivable
-at two queries an hour and is not at ninety-eight, because the scans come out of the same 35 seconds
+at two queries an hour and is not at a hundred and seventy, because the scans come out of the same 60 seconds
 the sends need: a slow query here is not latency, it is guests who do not get mailed.
 
 So `offer_unredeemed_issued_idx` on `(issued_at) where redeemed_at is null` and `offer_redeemed_idx`
@@ -2403,8 +2404,10 @@ Worker sets. The endpoint spends ~840. Subrequests are not scarce here and have 
 What survives the correction is the conclusion, for a different reason: **the wall clock is the
 binding constraint**, not the subrequest count. The cron Worker's outbound fetch gives up at ~90-100
 seconds and the three deadlines already sum to ~80. And `SEQUENCE_BUDGET` turns out to be matched to
-its deadline rather than to subrequests — 96 units is 32 both-channel guests, which at `GAP_MS` is 32
-of its 35 seconds — so raising it alone would buy nothing. That the number was right for a reason
+its deadline rather than to subrequests — 96 units was 32 both-channel guests, which at `GAP_MS` was
+32 of the 35 seconds it then had, so raising it alone would have bought nothing. (Both numbers have
+since moved, to 168 and 60; the relationship between them is what was worth keeping, and it was.)
+That the number was right for a reason
 nobody had written down is luck, not vindication; the batch sizes in the drain's own section (above)
 were derived the same way and have not been re-checked against the current limits.
 

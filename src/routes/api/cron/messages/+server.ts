@@ -83,14 +83,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // its budget, not by its page size, because a page only has to claim one row
   // to earn another. A restaurant whose daily texts are spent leaves its own
   // rows owed and — being the oldest — at the front of every page, so a stage
-  // can spend a unit a pass for most of a run. That worst case is ~98 queries
-  // rather than the ~7 a full page each time would cost.
+  // can spend a unit a pass for most of a run. That worst case is ~170 queries
+  // rather than the ~12 a full page each time would cost.
   //
   // Which is also why those two queries have indexes of their own
   // (`offer_unredeemed_issued_idx`, `offer_redeemed_idx`). They are global —
   // no restaurant named — so nothing keyed on `restaurant_id` serves them, and
   // unindexed they were a scan and a sort of the whole offer history *per
-  // pass*, taken out of the same 35 seconds the sends need. A subrequest is
+  // pass*, taken out of the same 60 seconds the sends need. A subrequest is
   // only the floor of what a query costs.
   //
   // So ~920 against 10,000, and ~65-70s against the fetch timeout: **the wall
@@ -137,7 +137,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // than throwing into a run that has already delivered mail.
   const reviews = await refreshReviewCounts();
 
-  // The heartbeat, and this job's turn to watch the other one. Both are
+  // The heartbeat, and this job's turn in the ring — it watches whichever job
+  // `WATCHES` assigns it. Both calls are
   // non-throwing — a failed check must not turn a completed run into a 500 —
   // write different rows, and don't depend on each other's result, so they
   // run together rather than costing two round trips in series. Recorded
