@@ -122,6 +122,14 @@ it* — and owners belong to several restaurants, so deleting one takes their se
 credential and every other membership with it by cascade. If the address is already taken by an
 account the seed did not create, it refuses rather than clearing the way.
 
+**The seeded owner has no password**, because no owner does. `auth.ts` enables `emailAndPassword`
+for one reason — the shared per-restaurant staff credential — and `issueStaffCredential` refuses to
+widen the `owner` role precisely to avoid "a password on an account that deliberately has none".
+The seed originally wrote one anyway, which bought a login that needed no mail and cost a fixture
+exercising a path no real owner can use, plus a known password on any database it touched. If you
+want a password-backed login for testing, the dashboard's "Create the staff login" button issues
+one through the real code path.
+
 The owner's address is the first entry of `LEAD_NOTIFY_EMAIL`, **plus-tagged** — owner sign-in is a
 one-time code by email, so a `.test` address cannot be signed in as, and the bare address is one
 the CustomersFly team already holds an *admin* account under. `user.email` is unique, so seeding on
