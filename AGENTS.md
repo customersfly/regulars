@@ -96,9 +96,11 @@ asks whether to switch it on.
 
 ## Seeding the dev database
 
-`npm run db:seed` builds a fake restaurant (`bella-vista-kitchen`) with ~190 days of guests,
-offers, redemptions, ledger rows and review readings, plus an owner login it prints at the end. It
-wipes and rebuilds only its own restaurant and owner, and refuses to touch the demo.
+`npm run db:seed` is **dev only** — it deletes and rebuilds a restaurant wholesale, belongs in no
+deploy workflow, and must never be pointed at production. It builds a fake restaurant
+(`bella-vista-kitchen`) with ~190 days of guests, offers, redemptions, ledger rows and review
+readings, plus an owner login it prints at the end. It wipes and rebuilds only its own restaurant
+and owner, and refuses to touch the demo.
 
 **Two guards stand in front of the wipe, because it deletes a restaurant and everything under it.**
 
