@@ -2,7 +2,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { makeRestaurant, makeTemplate, makeWelcome } from '../../tests/support/seed';
+import { makeCustomer, makeRestaurant, makeTemplate, makeWelcome } from '../../tests/support/seed';
 import {
   automationActions,
   automationPageData,
@@ -21,7 +21,12 @@ import { findWelcomeCampaign, type AutomationType } from './offers';
  * with the actions themselves, when the automations got pages of their own.
  */
 
-const REST = { id: '', timezone: 'America/New_York', avgCheckCents: 4200 };
+const REST = {
+  id: '',
+  timezone: 'America/New_York',
+  avgCheckCents: 4200,
+  pausedAt: null as Date | null
+};
 
 // `resolve` stays a closure rather than a plain rest object because one test
 // needs it to throw, the way requireMembership does for a non-member.
@@ -253,12 +258,37 @@ describe('the automation text switches', () => {
 
     expect(await actions.toggleText(eventPosting({}))).toMatchObject({ status: 404 });
   });
+
+  it('fails loudly on a text-only campaign rather than reporting a change', async () => {
+    // The refusal used to return the unchanged value, which the action could
+    // not tell from a success — so the page toasted "switched off" over a
+    // campaign that was still texting, and the switch snapped back. A refusal
+    // the UI cannot distinguish from a success is worse than the state it is
+    // protecting.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'sms' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    const result = await actions.toggleText(eventPosting({}));
+
+    expect(result).toMatchObject({ status: 409 });
+    expect((result as { data: { message: string } }).data.message).toMatch(/text only/i);
+    // And nothing moved.
+    expect((await channelsFor(rest.id, 'welcome')).channels).toBe('sms');
+  });
 });
 
 describe('what an automation page is given', () => {
   beforeEach(resetDb);
 
   const ORIGIN = 'https://customersfly.com';
+
+  /** A second, unpaused restaurant with a welcome offer, for the pause test. */
+  async function open() {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    return rest;
+  }
 
   it('404s for an automation the restaurant was never provisioned with', async () => {
     const rest = await makeRestaurant();
@@ -310,6 +340,59 @@ describe('what an automation page is given', () => {
     expect(data.preview?.stages).toHaveLength(1);
     expect(data.copy.hasSequence).toBe(false);
     expect(data.copy.canSwitchOff).toBe(true);
+  });
+
+  it('marks the review request unsendable without a Google review link', async () => {
+    // `canRequestReview` refuses without somewhere to send the guest, so the
+    // stage renders and never sends. Showing it unmarked would promise a
+    // message the restaurant does not make.
+    const rest = await makeRestaurant({ googleReviewUrl: null });
+    await makeWelcome(rest.id);
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    const review = data.preview!.stages.find((s) => s.label === 'Review request')!;
+    expect(review.blocked).toMatch(/Google review link/i);
+    // The two that do send say nothing.
+    expect(data.preview!.stages.filter((s) => s.blocked !== null)).toHaveLength(1);
+  });
+
+  it('leaves the review request unmarked once there is somewhere to send', async () => {
+    const rest = await makeRestaurant({ googleReviewUrl: 'https://g.page/r/xyz' });
+    await makeWelcome(rest.id);
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.preview!.stages.every((s) => s.blocked === null)).toBe(true);
+  });
+
+  it('reports a paused restaurant as paused', async () => {
+    // Every send is gated on `pausedAt`, so a page reading "Active" over a full
+    // set of previews would tell the owner their guests are getting mail that
+    // is not going out.
+    const rest = await makeRestaurant({ pausedAt: new Date() });
+    await makeWelcome(rest.id);
+
+    expect((await automationPageData(rest, 'welcome', ORIGIN)).paused).toBe(true);
+    expect((await automationPageData(await open(), 'welcome', ORIGIN)).paused).toBe(false);
+  });
+
+  it('describes who a text switch reaches, without claiming the whole list', async () => {
+    // The dialog used to be fed the entire SMS-consented audience, which none
+    // of these switches sends to: the welcome text goes out at signup, so it
+    // reaches nobody already on the list.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makeCustomer(rest.id, { smsConsentAt: new Date() });
+
+    const welcome = await automationPageData(rest, 'welcome', ORIGIN);
+    expect(welcome.smsAudience).toMatch(/not texted by this/i);
+    expect(welcome.smsAudience).toMatch(/joined in the last 30 days/i);
+
+    await makeBirthday(rest.id);
+    const birthday = await automationPageData(rest, 'birthday', ORIGIN);
+    expect(birthday.smsAudience).toMatch(/birthday on file/i);
+    expect(birthday.smsAudience).toMatch(/one text a year/i);
   });
 
   it('counts a text preview against a real offer link, not a placeholder', async () => {

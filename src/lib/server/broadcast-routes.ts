@@ -19,7 +19,7 @@ import {
   type SaveFailure,
   type StartFailure
 } from './broadcasts';
-import { automationStats } from './campaign-stats';
+import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
 import { AUTOMATION_TYPES, type AutomationType } from './offers';
@@ -113,13 +113,18 @@ export async function listPageData(rest: {
   // than inside it because they are keyed by campaign id, which that batch is
   // what produces — and skipped entirely for a restaurant with no automation
   // rows, which is a real state (see the comment in always-on.svelte).
+  //
+  // `automationTotals`, not `automationStats`: the rows want three figures, and
+  // the fuller call also fetches a 35-day daily series for a chart this page
+  // does not draw. Over neon-http that is one wasted HTTP round trip per
+  // automation on every load of the campaigns page.
   const counts = new Map(
     await Promise.all(
       automations.map(
         async (a) =>
           [
             a.type,
-            await automationStats({
+            await automationTotals({
               campaignId: a.campaignId,
               timezone: rest.timezone,
               avgCheckCents: rest.avgCheckCents

@@ -41,17 +41,22 @@
     on,
     label,
     hint,
-    /** Guests reachable by text — what switching this on would reach. */
-    recipients
+    /**
+     * Who this switch would actually text, as a sentence from the server.
+     *
+     * A sentence rather than a count, because the honest answer is not a single
+     * number and the single number was wrong: the welcome text reaches nobody
+     * already on the list, only guests who join after it is switched on. See
+     * `smsAudience`.
+     */
+    audience
   }: {
     action: string;
     on: boolean;
     label: string;
     hint: string;
-    recipients: number;
+    audience: string;
   } = $props();
-
-  const num = new Intl.NumberFormat('en-US');
 
   let open = $state(false);
   let offForm = $state<HTMLFormElement | null>(null);
@@ -128,9 +133,10 @@
 <AlertDialog.Root bind:open>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>
-        Start texting {num.format(recipients)} guest{recipients === 1 ? '' : 's'}?
-      </AlertDialog.Title>
+      <AlertDialog.Title>Turn on {label.toLowerCase()}?</AlertDialog.Title>
+      <AlertDialog.Description>
+        {audience}
+      </AlertDialog.Description>
       <AlertDialog.Description>
         Texts cost money to send, one message at a time, and reach only the guests who ticked the
         box for them. A guest who replies STOP stops hearing from every restaurant on our number,

@@ -342,21 +342,6 @@ async function seed(): Promise<void> {
 
   /* --- guests, offers and the ledger ----------------------------------- */
 
-  // A run for the birthday offers. They are issued in a fan-out, so the offer
-  // index keys on the run rather than the campaign — without one, a guest could
-  // hold only one birthday offer ever rather than one per year.
-  const [birthdayRun] = await db
-    .insert(campaignRun)
-    .values({
-      campaignId: birthday.id,
-      status: 'done',
-      plannedRecipients: 0,
-      runKey: dayString(-1),
-      startedAt: new Date(Date.now() - DAY_MS),
-      finishedAt: new Date(Date.now() - DAY_MS + 600_000)
-    })
-    .returning({ id: campaignRun.id });
-
   const customers: Array<Record<string, unknown>> = [];
   const offers: Array<Record<string, unknown>> = [];
   const messages: Array<Record<string, unknown>> = [];
@@ -462,14 +447,43 @@ async function seed(): Promise<void> {
   // Issued to a slice of guests who gave a birthday, spread across the window.
   //
   // `offer_customer_active_uq` is unique on `(customer_id, coalesce(run_id,
-  // campaign_id))` where the offer is unredeemed, and every row here names a
-  // distinct guest under the one run, so leaving some unredeemed is safe. It
-  // would not be if a guest appeared twice — which is what `slice` over a
-  // deduplicated customer list guarantees.
+  // campaign_id))` where the offer is unredeemed. Each guest appears once and
+  // each run holds one guest, so leaving some unredeemed is safe on both
+  // counts.
   const birthdayGuests = customers.filter((c) => c.birthdayMonth !== null).slice(0, 120);
+
+  // One run per day that issued anything, keyed by that day.
+  //
+  // The birthday job names each run by its own local date, and the once-a-year
+  // check reads runs from the same year, so a single run holding six months of
+  // sends is a history the job could never have produced. Anyone debugging
+  // `birthdays.ts` against this fixture would be reasoning about an impossible
+  // shape. A run per issue day is what the job actually leaves behind.
+  const dayOf = (index: number) =>
+    dayString(-(DAYS - Math.floor((index / birthdayGuests.length) * DAYS)));
+
+  const runDays = [...new Set(birthdayGuests.map((_, index) => dayOf(index)))];
+  const runRows = runDays.length
+    ? await db
+        .insert(campaignRun)
+        .values(
+          runDays.map((day) => ({
+            campaignId: birthday.id,
+            status: 'done',
+            plannedRecipients: 0,
+            runKey: day,
+            startedAt: instantOn(day, `brun:${day}`, 8, 9),
+            finishedAt: instantOn(day, `bdone:${day}`, 9, 10)
+          }))
+        )
+        .returning({ id: campaignRun.id, runKey: campaignRun.runKey })
+    : [];
+  const runFor = new Map(runRows.map((r) => [r.runKey, r.id]));
+
   const birthdayOffers: Array<Record<string, unknown>> = [];
   birthdayGuests.forEach((guest, index) => {
-    const day = dayString(-(DAYS - Math.floor((index / birthdayGuests.length) * DAYS)));
+    const day = dayOf(index);
+    const runId = runFor.get(day)!;
     const issued = instantOn(day, `bissue:${index}`, 8, 10);
     const redeemedAt =
       hashDay(day, `bredeem:${index}`) < 0.62 ? instantOn(day, `buse:${index}`, 18, 21) : null;
@@ -481,7 +495,7 @@ async function seed(): Promise<void> {
       restaurantId: rest.id,
       customerId: guest.id,
       campaignId: birthday.id,
-      runId: birthdayRun.id,
+      runId,
       code: `BVK-B${String(index).padStart(5, '0')}`,
       description: 'A free dessert to celebrate your birthday',
       issuedAt: issued,
@@ -498,7 +512,7 @@ async function seed(): Promise<void> {
       customerId: guest.id,
       offerId: id,
       campaignId: birthday.id,
-      runId: birthdayRun.id,
+      runId,
       channel: 'email',
       kind: 'initial',
       recipient: guest.email,

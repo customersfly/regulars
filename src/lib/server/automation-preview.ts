@@ -6,7 +6,7 @@ import { birthdayEmail } from './email/templates/birthday';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
-import { findCampaign, offerExpiry, type AutomationType } from './offers';
+import { offerExpiry, type AutomationCampaign, type AutomationType } from './offers';
 import { sendsSms } from './sending';
 import { birthdaySms } from './sms/templates/birthday';
 import { reminderSms } from './sms/templates/reminder';
@@ -39,6 +39,16 @@ export interface PreviewStage {
    * is switched off would say the guest gets one, so the panel says why instead.
    */
   sms: { body: string; segments: number } | null;
+  /**
+   * Why this stage never reaches anyone, or null when it does.
+   *
+   * A stage can be perfectly renderable and still be unsendable: the review
+   * request needs somewhere to send the guest, and `canRequestReview` refuses
+   * without a Google review link. Showing it unmarked would promise a message
+   * the restaurant does not send — on a page whose whole claim is that these
+   * are the real ones.
+   */
+  blocked: string | null;
 }
 
 export interface AutomationPreview {
@@ -54,25 +64,30 @@ const SAMPLE_NAME = 'Sofia';
 /**
  * Renders every message an automation sends, as a guest would receive it.
  *
- * Fetches the restaurant row itself rather than taking one from the caller:
- * `contactEmail` and `address` decide the Reply-To and the CAN-SPAM footer, and
- * `restaurantFromParams` does not select them. `previewBroadcast` reaches for
- * the row the same way and for the same reason.
+ * Takes the campaign the caller already resolved rather than looking it up
+ * again — `automationPageData` reads the same row one line earlier, and over
+ * neon-http a second `findCampaign` is a second HTTP round trip on every page
+ * load for a row already in hand.
  *
- * Returns null when the automation has no campaign row — a restaurant
- * provisioned before it existed has none until the admin form's self-heal runs,
- * and inventing one to preview would show something that cannot be sent.
+ * Still fetches the restaurant itself: `contactEmail` and `address` decide the
+ * Reply-To and the CAN-SPAM footer, and `restaurantFromParams` does not select
+ * them. `previewBroadcast` reaches for the row the same way and for the same
+ * reason.
+ *
+ * Returns null only when the restaurant has vanished underneath the caller.
  */
 export async function previewAutomation(
   restaurantId: string,
   type: AutomationType,
+  found: AutomationCampaign,
   origin: string
 ): Promise<AutomationPreview | null> {
-  const [found, rest] = await Promise.all([
-    findCampaign(restaurantId, type),
-    db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1).then((r) => r[0])
-  ]);
-  if (!found || !rest) return null;
+  const [rest] = await db
+    .select()
+    .from(restaurant)
+    .where(eq(restaurant.id, restaurantId))
+    .limit(1);
+  if (!rest) return null;
 
   const unsubscribeUrl = `${origin}/unsubscribe?token=sample`;
   const code = `${rest.codePrefix}-SAMPLE`;
@@ -114,6 +129,7 @@ export async function previewAutomation(
         {
           label: 'Birthday offer',
           when: "On the guest's birthday, in the morning",
+          blocked: null,
           email: pick(birthdayEmail({ ...shared, offerCode: code, offerUrl: emailOfferUrl })),
           sms: texts
             ? withSms(
@@ -147,6 +163,7 @@ export async function previewAutomation(
       {
         label: 'Welcome offer',
         when: 'The moment a guest joins your VIP list',
+        blocked: null,
         email: pick(welcomeOfferEmail(offerEmail)),
         sms: texts
           ? withSms(
@@ -162,6 +179,7 @@ export async function previewAutomation(
       {
         label: 'Reminder',
         when: 'A few days later, if the offer has not been used',
+        blocked: null,
         email: pick(reminderEmail(offerEmail)),
         sms: sequenceTexts
           ? withSms(
@@ -177,6 +195,12 @@ export async function previewAutomation(
       {
         label: 'Review request',
         when: 'The day after the guest redeems',
+        // `canRequestReview` refuses without somewhere to send the guest, so
+        // for a restaurant with no review link this stage renders but never
+        // sends — and its button would point at nothing.
+        blocked: rest.googleReviewUrl
+          ? null
+          : 'Not sent: this restaurant has no Google review link yet, so there is nowhere to send the guest.',
         email: pick(
           reviewRequestEmail({
             restaurantName: rest.name,
