@@ -24,7 +24,7 @@
     {
       icon: StarIcon,
       title: 'Review & repeat',
-      copy: 'The next day, a Google-review request. Then birthdays, win-backs, and slow-night offers keep the loop compounding.'
+      copy: 'The moment they redeem, a Google-review request. Then birthdays, win-backs, and slow-night offers keep the loop compounding.'
     }
   ];
 </script>

@@ -157,7 +157,7 @@
           buckets: [],
           emptyTitle: `No new reviews in the last ${range.days} days`,
           emptyDescription: stats.reviews
-            ? `You're holding at ${num.format(stats.reviews.current)}. Every redeemed offer sends a review request the next day.`
+            ? `You're holding at ${num.format(stats.reviews.current)}. Every redeemed offer sends a review request straight away.`
             : ''
         };
       default:
@@ -292,7 +292,7 @@
   <div use:reveal={60}>
     <TrendCard
       title="New Google reviews"
-      description="Reviews gained since this window opened. Every redemption sends a review request the next day."
+      description="Reviews gained since this window opened. Every redemption sends a review request straight away."
       form="area"
       buckets={reviewChart.buckets}
       grain={range.grain}

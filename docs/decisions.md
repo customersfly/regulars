@@ -2258,7 +2258,13 @@ exactly one entry in it.
 **Decision:** the reminder stage selects offers issued four to *seven* days ago rather than four to
 five, and both stages now page through their window until it is empty or the run's budget is spent
 (`SEQUENCE_BUDGET`, `SEQUENCE_DEADLINE_MS` in `src/lib/server/sequence.ts`), instead of sending one
-fixed page per kind per tick. The review-request window stays one day wide.
+fixed page per kind per tick.
+
+> **Amended by §29.** This section originally ended "the review-request window stays one day wide",
+> and reasoned from that in two places below. The review request is now sent by the redemption
+> itself, and its window is a two-day backstop running right up to `now`. The paragraphs marked
+> below are superseded; everything about the reminder stage, the drain loop, the throttle and the
+> budget stands unchanged.
 
 **What forces it:** the old shape had a hard ceiling nobody had multiplied out. One page of 15 per
 kind, one page per hourly tick, is 360 reminders a day across every restaurant on the system — and
@@ -2321,10 +2327,11 @@ younger email row, and the spend-cap twin of the same.
 **Why three days and not more:** the loop alone does not fix it. A cohort of 2,000 is not sendable
 in one tick at any budget this endpoint can afford — it shares ~90-100s of wall clock with the
 birthday job, the demo purge and the review refresh — so the window has to be wide enough for the
-drain to work across ticks. Three days is ~72 passes. The review window stays a day because it
-cannot flood the same way: it is anchored on redemptions, which arrive spread out, and a review
-request is worth much less a week after the visit than a reminder is three days into a two-week
-offer.
+drain to work across ticks. Three days is ~72 passes. *(Superseded in part by §29: this paragraph
+went on to argue the review window stays a day because redemptions arrive spread out and a review
+request decays fast. Both facts still hold — the decay argument is now served by sending at the
+redemption rather than by a narrow window, and the arrival rate, which is what the flooding argument
+was about, has not changed.)*
 
 **Why the budget is charged in cost:** an email leg is ~4 subrequests and a text ~6, since the SMS
 spend cap costs two upserts on top. Counting recipients instead would let a sequence texting both
@@ -2334,8 +2341,9 @@ run rather than doubling its bill.
 
 **Review requests go first, but may not take more than three quarters.** Ordering matters because the
 two stages share the budget, and reminders are what a broadcast floods: going first they would spend
-the run before a single review request went out, and reviews have the less forgiving window — a day,
-against three. But first is not the same as all. Redemptions arrive spread out, so the review stage
+the run before a single review request went out, and reviews have the less forgiving window. (Since
+§29 that is truer, not less so: every review request this job selects is already a send that should
+have gone out at the redemption and did not.) But first is not the same as all. Redemptions arrive spread out, so the review stage
 cannot flood the way a broadcast does; what it *can* do is take a share of every tick, and the
 reminder stage has no room for a share to be taken. A 2,000-guest cohort on both channels needs
 ~2,300 units' worth of the window against 168 x 72 available, so a redemption wave skimming a tenth
@@ -2607,3 +2615,100 @@ with no `redeemed_at` filter, like every other reader of that column — safe on
 cannot exist without a redemption (the redeem page and the admin override both require one, and
 undoing a redemption clears the amount with it). A writer that broke that invariant would put
 phantom checks into the average.
+
+## 29. The review request is sent at redemption, and the hourly window is its backstop
+
+**Decision:** `sendReviewRequestNow` runs inline in the `redeem` action
+(`src/routes/redeem/+page.server.ts`), awaited, before the response. The hourly stage in
+`sequence.ts` keeps running, with its window widened to redemptions in the last two days and its
+upper bound moved to `now` — from trigger to backstop.
+
+**What forces it:** a review request is worth most while the guest still remembers the meal, and
+the redemption is the one event in the system that knows a visit happened at the instant it
+happens. Waiting a day for a poll to notice threw that away for nothing: the offer was already
+sitting there with `redeemed_at` written on it.
+
+**Why inline and awaited, not a background task.** The same argument as the welcome send at signup
+and the sign-in OTP: a send handed to `waitUntil` is a send whose failure nobody records. This
+codebase has no background-task path anywhere for exactly that reason — `auth.ts` refuses one in
+writing. The redeem POST is already a database write the staff phone waits on; the send adds ~3
+statements and one provider call on the email leg, or `max(email, sms)` when both are on, since
+the two legs run concurrently and unpaced. `GAP_MS` protects Resend's per-team rate from a fifteen
+-row batch and has nothing to say about one guest.
+
+**The claim is what makes two triggers safe, not the clock.** Both paths go through
+`claimMessage`, whose `onConflictDoNothing` on `message_scheduled_send_uq`
+(`(offer_id, kind, channel) where kind <> 'initial'`) makes "who gets to send" an atomic database
+decision. Whichever runs first wins the insert; the other gets `null` back and sends nothing. This
+is why the window may run right up to `now` with no settling delay: a redemption at 12:00:30 and a
+tick at 12:07 do not race, and adding a grace period would only delay the recovery it looks like it
+is protecting.
+
+`recordMessage` — the send-then-record helper the welcome path uses — would have been wrong twice
+over here, and it is the obvious thing to reach for. It writes *after* the provider call, so a
+request dying mid-send leaves no row and the backstop mails the guest a second time. And it is an
+unconditional insert that swallows its own errors, so on a review request it collides with that
+unique index and silently discards the row it just failed to write. The index exempts `'initial'`
+on purpose (§6); `recordMessage` is correct on the one `kind` it exempts and wrong on the rest.
+
+**A failed inline send settles `failed`, and the backstop is not allowed to retry it.** Releasing
+the claim instead would put a dead address back in the window for forty-eight hourly attempts and
+keep it off the admin retry worklist, which is where an attempted-and-failed send belongs (§12).
+So the two recovery paths divide cleanly by whether a row exists at all:
+
+| The backstop catches | Because it wrote no row |
+| --- | --- |
+| no email provider configured | guarded before the claim |
+| no SMS provider, or the restaurant's daily texts spent | checked before the claim (§18) |
+| a review link added after the visit | `canRequestReview` gated before any leg |
+| sequence texts switched on after the visit | no SMS leg was built |
+| a restaurant unpaused since | `isPaused` gated before any leg |
+| the request died before claiming | nothing written |
+
+A request that died *after* claiming leaves a `pending` row, which `sweepStale` settles `failed`
+within fifteen minutes and hands to the retry worklist. That mechanism already existed and already
+covered reminder and review rows; nothing here needed adding to it.
+
+**The `isEmailConfigured()` guard is new and load-bearing.** `deliver` does not check it, because
+`/api/cron/messages` refuses to run at all without a provider — a gate the redeem action does not
+have, and preview deployments carry no Resend key. Without the guard every preview redemption would
+settle a `failed` row, and a `failed` row is a claim: it would block that guest's request
+permanently, on the very environments used to test the change.
+
+**Why two days.** Wide enough that a provider outage has ~48 passes to recover in, and bounded
+below for the same reason every window is (§25): so a deploy after downtime does not mail an
+unbounded history. Widening it does not reintroduce the flooding §25 was about — that argument is
+about arrival *concentration*, and redemptions still arrive spread out — while the steady-state
+demand on this stage collapses, since it now sees only what the inline send missed.
+`REMINDER_RESERVE` therefore stays at a quarter for a stronger reason than before: it normally
+costs the run nothing, and the case it exists for is the first tick after an outage, when up to two
+days of unclaimed requests arrive at once.
+
+**What it costs, stated plainly:**
+
+- A demo restaurant sends nothing at all. Anyone may redeem there — that is the walkthrough (spec
+  §8) — so an inline send would be an unauthenticated button for mailing strangers. The check is
+  inside `sendReviewRequestNow`, not at the call site, so there is one answer.
+- A guest who redeems at a *paused* restaurant now waits up to two days for the pause to lift
+  instead of one, since the backstop's lower bound is what they fall out of.
+- **Undoing a redemption can no longer call the request back.** A mis-scan used to be
+  recoverable: `undoRedemption` clears `redeemed_at`, and the cron would then not select the offer
+  at all, so nobody was mailed. Now the mail is out before the mistake is noticed. The `sent` row
+  survives the undo — deliberately, because the ledger is the record that we mailed somebody and
+  deleting it would make the system forget — so a later re-redemption of *that* offer sends no
+  second request. That part is right: the guest has already been asked. The unrecoverable part is
+  the first message, and it is the price of sending at the moment of the visit.
+- An aged-out review request now means a redemption that got neither an inline send nor
+  forty-eight backstop passes. `countAgedOut` is unchanged, but the bar it reports against is much
+  higher, and the number should be read as a double failure rather than a busy hour.
+- The first tick after deploy sees up to a day of already-redeemed offers that never had an inline
+  send. Bounded, drains under the existing budget, and shrinks permanently after that.
+
+**Why the cron keeps its own lifecycle.** Both paths call the same `deliver`/`deliverSms`, which is
+where the part no second caller may re-derive lives: claim, re-check, send, settle, and §18's three
+SMS rules. What legitimately differs is the run lifecycle — budget, pacing, stage reserve, the
+drain loop — which one guest in one request does not have. That is the same division §18 draws for
+the fan-out engine: the lifecycle is shared, selection is the caller's. The message *arguments* are
+shared too, in `review-request.ts`, because the email carries the raw Google URL and the text
+carries the `/review/{token}` redirect (§24) and that asymmetric pair was already written out at
+two call sites before this change added a third.

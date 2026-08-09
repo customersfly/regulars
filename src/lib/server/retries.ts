@@ -21,17 +21,20 @@ import { isEmailConfigured, sendEmail } from './email/resend';
 import { birthdayEmail } from './email/templates/birthday';
 import { broadcastEmail } from './email/templates/broadcast';
 import { reminderEmail } from './email/templates/reminder';
-import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
+import {
+  reviewRequestEmailFor,
+  reviewRequestSmsFor,
+  type ReviewRequestContext
+} from './review-request';
 import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
 import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
 import { toE164 } from './sms/phone';
 import { birthdaySms } from './sms/templates/birthday';
 import { broadcastSms } from './sms/templates/broadcast';
 import { reminderSms } from './sms/templates/reminder';
-import { reviewRequestSms } from './sms/templates/review-request';
 import { welcomeOfferSms } from './sms/templates/welcome-offer';
 import { isSmsConfigured, sendSms } from './sms/twilio';
 
@@ -695,6 +698,26 @@ interface BuildRow {
 }
 
 /**
+ * This row in the shape the review-request templates are built from.
+ *
+ * Both assertions are `blockingReason`'s: it refuses a review-request row whose
+ * restaurant has no review link, and `offerBlocksSend` refuses one with no
+ * offer to have been redeemed.
+ */
+function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
+  return {
+    restaurantName: row.restaurantName,
+    firstName: row.firstName,
+    googleReviewUrl: row.googleReviewUrl!,
+    unsubscribeToken: row.unsubscribeToken,
+    offerToken: row.offerToken!,
+    contactEmail: row.contactEmail,
+    postalAddress: row.address,
+    origin
+  };
+}
+
+/**
  * Re-renders the email this row was supposed to carry.
  *
  * A broadcast reads its copy straight off the campaign, which is safe because
@@ -728,16 +751,9 @@ function build(row: BuildRow, origin: string) {
     });
   }
 
+  // blockingReason proved the review link is set.
   if (row.kind === 'review-request') {
-    return reviewRequestEmail({
-      restaurantName: row.restaurantName,
-      firstName: row.firstName,
-      // blockingReason proved this is set.
-      reviewUrl: row.googleReviewUrl!,
-      unsubscribeUrl,
-      contactEmail,
-      postalAddress
-    });
+    return reviewRequestEmailFor(reviewContext(row, origin));
   }
 
   // Dispatched on what the campaign *is*, not on whether the row has a run.
@@ -821,12 +837,7 @@ function buildSms(row: BuildRow, origin: string) {
   }
 
   if (row.kind === 'review-request') {
-    return reviewRequestSms({
-      restaurantName: row.restaurantName,
-      // The short redirect, as the send itself used — the raw Google URL would
-      // not fit, which is the whole reason /review/[token] exists.
-      reviewUrl: `${origin}/review/${row.offerToken}`
-    });
+    return reviewRequestSmsFor(reviewContext(row, origin));
   }
 
   if (row.campaignType === 'birthday') {

@@ -79,12 +79,22 @@ given the audience that switch *actually* reaches — not the SMS list, which no
 sends to.
 
 The two switches on the welcome page need **separate** audiences, and this is the trap: the welcome
-text fires at signup so it reaches nobody already on the list, but the reminder and review request
-are sent by `runSequence` off offers already inside its windows, so flipping `sequenceChannels`
-texts existing guests on the very next hourly pass. Sharing one sentence between them told the owner
-the exact opposite. `ownMessageAudience` and `sequenceAudience` in `automation-routes.ts`; the
-latter selects on `windows()` exported from `sequence.ts`, so the dialog and the job cannot disagree
-about where the window starts.
+text fires at signup so it reaches nobody already on the list, but the reminder is sent by
+`runSequence` off offers already inside its window and the review request is sent at redemption, so
+flipping `sequenceChannels` texts existing guests on the very next hourly pass. Sharing one sentence
+between them told the owner the exact opposite. `ownMessageAudience` and `sequenceAudience` in
+`automation-routes.ts`; the latter selects on `windows()` exported from `sequence.ts`, so the dialog
+and the job cannot disagree about where the window starts.
+
+The **review request is sent by the redemption**, not by the clock: `sendReviewRequestNow` runs
+inline and awaited in the `redeem` action, and the hourly stage is a two-day backstop for the
+redemptions whose inline send wrote no ledger row at all. What stops the two sending twice is
+`claimMessage`, never their timing — so the window may run right up to `now`, and a `failed` row
+deliberately blocks the backstop because that guest belongs to the admin retry worklist. Both paths
+call the same `deliver`/`deliverSms`; only the run lifecycle differs. Message arguments live in
+`review-request.ts`, which is the one place that knows the email carries the raw `googleReviewUrl`
+and the text carries the `/review/{token}` redirect. See `docs/decisions.md` §29 before changing
+the trigger, the window, or where a failed send goes.
 
 Confirmations use `AlertDialog`, and two rules come out of getting them wrong: the submit button
 belongs to a form **inside** `AlertDialog.Content` (it is portalled to the end of the document, so

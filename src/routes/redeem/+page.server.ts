@@ -2,11 +2,12 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { isAdmin } from '$lib/server/auth';
 import { db } from '$lib/server/db';
-import { customer, offer, restaurant } from '$lib/server/db/schema';
+import { campaign, customer, offer, restaurant } from '$lib/server/db/schema';
 import { DEMO_OFFER_COOKIE } from '$lib/server/demo';
 import { isMember } from '$lib/server/membership';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { loginUrlFor } from '$lib/server/redirect';
+import { sendReviewRequestNow } from '$lib/server/sequence';
 import { formatOfferDate } from '$lib/server/time';
 import { parseCheckAmountCents } from '$lib/server/validation';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -19,10 +20,18 @@ function limitRedeem(event: RequestEvent): Promise<boolean> {
 
 async function lookupByCode(code: string) {
   const [row] = await db
-    .select({ offer, restaurant, customer })
+    .select({ offer, restaurant, customer, sequenceChannels: campaign.sequenceChannels })
     .from(offer)
     .innerJoin(restaurant, eq(offer.restaurantId, restaurant.id))
     .innerJoin(customer, eq(offer.customerId, customer.id))
+    // For the review request this page now sends. The stages hang off the
+    // campaign that issued the offer, because `kind` is the stage and not the
+    // campaign (decisions.md §6), so this join is the only way to ask whether
+    // they text — the same one `dueReviewRequests` makes. A join rather than a
+    // second lookup inside the action: `offer.campaign_id` is NOT NULL behind a
+    // foreign key so it cannot drop a row, and it costs no extra round trip on
+    // a request a staff phone is waiting on.
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
     .where(eq(offer.code, code))
     .limit(1);
   return row;
@@ -123,9 +132,10 @@ export const actions: Actions = {
     // One-time redemption enforced at the database level: a conditional
     // UPDATE that only lands if the offer is still unredeemed and unexpired
     // (neon-http has no interactive transactions — this is the atomic path).
+    const redeemedAt = new Date();
     const updated = await db
       .update(offer)
-      .set({ redeemedAt: new Date() })
+      .set({ redeemedAt })
       .where(
         and(eq(offer.id, row.offer.id), isNull(offer.redeemedAt), gt(offer.expiresAt, new Date()))
       )
@@ -145,6 +155,19 @@ export const actions: Actions = {
         message: alreadyRedeemed ? 'This offer was already redeemed.' : 'This offer has expired.'
       });
     }
+
+    // Past the guard above, so only the request that actually redeemed the
+    // offer sends: the loser of a redeem race mails nobody.
+    //
+    // Awaited, like the welcome send at signup, and for the same reason —
+    // handing this to a background task would buy back a few hundred
+    // milliseconds and give up ever knowing whether it went out. It never
+    // throws: the redemption is already written and already succeeded, and a
+    // message is not worth failing it over.
+    //
+    // The claim inside is what stops the hourly backstop sending a second copy;
+    // nothing about the timing of the two is doing that work.
+    await sendReviewRequestNow({ ...row, offer: { ...row.offer, redeemedAt } }, event.url.origin);
     return { redeemed: true as const };
   },
 
