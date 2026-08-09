@@ -251,9 +251,9 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
 }
 
 /**
- * One tick. Never throws: it rides the same endpoint as the reminder and
- * review-request sequence, and a birthday failure must not cost a guest their
- * reminder.
+ * One tick. Never throws, though it owns its endpoint now rather than riding
+ * the sequence's: the heartbeat and the ring check run after it, and a birthday
+ * failure must not cost this job its own proof that it is alive.
  *
  * The sending itself is `fanOutRun`'s, shared with the broadcast drain. What
  * belongs here is only what is genuinely different: which restaurants are due,

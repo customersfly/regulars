@@ -131,9 +131,9 @@
   <Card.Header>
     <Card.Title>Scheduled jobs</Card.Title>
     <Card.Description>
-      The <span class="font-mono">customersfly-cron</span> worker drives both. Each records itself
-      here on every successful run, so silence is the only sign either has stopped — nothing else
-      would show it.
+      The <span class="font-mono">customersfly-cron</span> worker drives all three. Each records
+      itself here on every successful run, so silence is the only sign one has stopped — nothing
+      else would show it.
     </Card.Description>
   </Card.Header>
   <Card.Content>

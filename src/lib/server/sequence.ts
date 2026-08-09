@@ -123,9 +123,10 @@ const UNIT_SMS = 2;
  * costs a single unit, so the deadline runs out long before the budget does —
  * and email alone is what `sequence_channels` defaults to, so it is the common
  * case rather than the exotic one. The first version of this reserve held back
- * units only, which left the guarantee true and worthless: ~70 review emails
- * spend the whole 35 seconds while ~26 units are still nominally reserved, and
- * the reminder stage opens on an expired deadline and sends nothing.
+ * units only, which left the guarantee true and worthless: at the 35-second
+ * deadline of the time, ~70 review emails spent the whole clock while ~26 units
+ * sat nominally reserved, and the reminder stage opened on an expired deadline
+ * and sent nothing. The shape survives the retune; only the numbers moved.
  */
 const REMINDER_RESERVE = 0.25;
 
@@ -826,7 +827,7 @@ async function drainStage(
  * caller's own request.
  *
  * `opts` exists for the tests, which need a run that stops somewhere provable
- * rather than after 35 seconds of real time. Production passes neither.
+ * rather than after a full minute of real time. Production passes neither.
  */
 export async function runSequence(
   origin: string,
@@ -974,15 +975,15 @@ export async function runSequence(
   // review stage cannot flood the way a broadcast does; what it can do is take
   // a *share* of every tick, and the reminder stage has no room for that. A
   // cohort of 2,000 on both channels needs ~2,300 units' worth of the window to
-  // drain, against 96 x 72 available — a margin thin enough that a redemption
+  // drain, against 168 x 72 available — a margin thin enough that a redemption
   // wave skimming a tenth of each tick would push the tail of that cohort past
   // day 7, unsent and unrecorded, which is the exact failure this loop exists
   // to end.
   //
   // Held back in both currencies, or it is not held back at all: see
   // `REMINDER_RESERVE`. What the reminder stage is actually guaranteed is
-  // whichever of the two runs out first — ~8 seconds is ~17 mails at `GAP_MS`,
-  // or ~8 guests on both channels, against 24 units' worth of 24 and 8. So the
+  // whichever of the two runs out first — ~15 seconds is ~30 mails at `GAP_MS`,
+  // or ~15 guests on both channels, against 42 units' worth of 42 and 14. So the
   // floor is the promise for a texting sequence and the clock is the promise
   // for a mailing one, and neither can be spent by the stage in front.
   await drainStage(

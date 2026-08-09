@@ -20,10 +20,10 @@ const agedOutUnknown = (kind: string) => (e: unknown) => {
 };
 
 export const load: PageServerLoad = async ({ url }) => {
-  // `checkJobHealth` is the third alert trigger, and the only one that fires
-  // when *both* schedules have stopped — the cross-checks in the two cron
-  // endpoints need one of them still running. Non-throwing, so a broken check
-  // can never 500 this page.
+  // `checkJobHealth` here is the last alert trigger, and the only one that
+  // fires when *every* schedule has stopped — the ring of cross-checks in the
+  // cron endpoints needs at least one of them still running. Non-throwing, so a
+  // broken check can never 500 this page.
   //
   // It rides along in this Promise.all rather than gating it: the check writes
   // only `alerted_at`, and `jobHealth()` reads only `last_success_at`, so
