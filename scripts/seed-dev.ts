@@ -1,5 +1,4 @@
 import { neon } from '@neondatabase/serverless';
-import { hashPassword } from 'better-auth/crypto';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from '../src/lib/server/db/schema.ts';
@@ -77,10 +76,10 @@ const MARKER_NAME = 'Created by scripts/seed-dev.ts — deleting this un-marks t
  * mistakes would have to be made together.
  *
  * Falls back to a `.test` address when nothing is configured, which is honest:
- * the seed still works, and the login simply is not reachable by mail. The
- * password below is a second way in that needs no mail at all, through
- * `POST /api/auth/sign-in/email` — `emailAndPassword` is enabled with signup
- * disabled, so the credential is real even though no form offers it.
+ * the seed still works, and the login simply is not reachable by mail. There is
+ * no password fallback — owners do not have passwords (see the owner block in
+ * `seed()`), so an unreachable address means an unreachable login, and the
+ * script says so rather than inventing a way around it.
  */
 function ownerEmail(): string {
   const first = (process.env.LEAD_NOTIFY_EMAIL ?? '')
@@ -95,7 +94,6 @@ function ownerEmail(): string {
 }
 
 const OWNER_EMAIL = ownerEmail();
-const OWNER_PASSWORD = 'bella-vista-dev';
 
 /**
  * `dashboardHistory` fetches `HISTORY_DAYS + 2` = 182 days, and a provider owes
@@ -127,7 +125,6 @@ const {
   restaurant,
   restaurantMember,
   reviewCountEntry,
-  account,
   user
 } = schema;
 
@@ -643,9 +640,24 @@ async function seed(): Promise<void> {
 
   /* --- the owner -------------------------------------------------------- */
 
-  // The credential row is what makes this account able to sign in: better-auth
-  // has `emailAndPassword` enabled with signup disabled, and `hashPassword` is
-  // its own hasher, so the stored value is one it will actually verify.
+  // A user row and a membership, and deliberately **no credential account**.
+  //
+  // An owner signs in with a one-time code by email and has no password at all.
+  // That is a product rule, not an accident: `auth.ts` enables
+  // `emailAndPassword` for one reason — "passwords exist only for the shared
+  // per-restaurant staff credential" — and `issueStaffCredential` will not
+  // widen the `owner` role for exactly this, calling out the risk of putting
+  // "a password on an account that deliberately has none".
+  //
+  // The first version of this script did precisely that. It bought a way to
+  // sign in without waiting for mail, and the price was three things: a
+  // fixture whose login exercised a path no real owner can use, a
+  // publicly-known password on any database this ran against, and a script
+  // quietly contradicting an invariant two other modules are written to hold.
+  //
+  // If a password-backed login is wanted for testing, the dashboard's "Create
+  // the staff login" button issues one through `issueStaffCredential` — the
+  // real path, one click, and the seed does not have to hand-roll auth rows.
   //
   // Anything already holding this address is somebody else's account — the
   // previous run's was deleted by id above. Refusing is the only safe move:
@@ -678,22 +690,18 @@ async function seed(): Promise<void> {
     createdAt: now,
     updatedAt: now
   });
-  await db.insert(account).values({
-    id: crypto.randomUUID(),
-    accountId: userId,
-    providerId: 'credential',
-    userId,
-    password: await hashPassword(OWNER_PASSWORD),
-    createdAt: now,
-    // Not null, and `$onUpdate` supplies it only on update.
-    updatedAt: now
-  });
   await db.insert(restaurantMember).values({ userId, restaurantId: rest.id });
 
   console.log('');
-  console.log('done. sign in at /login with:');
-  console.log(`  ${OWNER_EMAIL} / ${OWNER_PASSWORD}`);
+  console.log('done. sign in at /login as a restaurant owner with:');
+  console.log(`  ${OWNER_EMAIL}`);
+  console.log('  (a one-time code is emailed — owners have no password)');
   console.log(`  dashboard: /dashboard/${SLUG}`);
+  if (OWNER_EMAIL.endsWith('.test')) {
+    console.log('');
+    console.log('  note: that address cannot receive mail, so the code will not arrive.');
+    console.log('  Set LEAD_NOTIFY_EMAIL to an inbox you read and seed again.');
+  }
 }
 
 /**
