@@ -92,6 +92,20 @@ asks whether to switch it on.
 offers, redemptions, ledger rows and review readings, plus an owner login it prints at the end. It
 wipes and rebuilds only its own restaurant and owner, and refuses to touch the demo.
 
+**Two guards stand in front of the wipe, because it deletes a restaurant and everything under it.**
+
+The slug is not proof of ownership — it is an ordinary restaurant name, and `DATABASE_URL` points
+wherever `.env` says. So the seed stamps each restaurant it creates with a marker campaign
+(`type = 'seed-fixture'`, invisible to the app since every query filters `type` to `'broadcast'` or
+an `AUTOMATION_TYPES` value), and **refuses to delete a restaurant that does not carry one**. That
+check has no override on purpose; a flag would make it advisory, which is the same as not having
+it. A pre-existing restaurant on that slug has to be removed by hand.
+
+Separately it refuses to run at all when the database holds restaurants that are neither the
+fixture nor the demo — the "is this really a scratch database?" gate. That one *is* waivable with
+`SEED_FORCE=1`, since a dev branch carrying a provisioned restaurant is a real situation, and the
+marker still protects every one of those restaurants regardless.
+
 The owner's address is the first entry of `LEAD_NOTIFY_EMAIL`, **plus-tagged** — owner sign-in is a
 one-time code by email, so a `.test` address cannot be signed in as, and the bare address is one
 the CustomersFly team already holds an *admin* account under. `user.email` is unique, so seeding on

@@ -1,6 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import { hashPassword } from 'better-auth/crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from '../src/lib/server/db/schema.ts';
 
@@ -31,6 +31,30 @@ import * as schema from '../src/lib/server/db/schema.ts';
  */
 
 const SLUG = 'bella-vista-kitchen';
+
+/**
+ * Proof that a restaurant is this script's own fixture and not somebody's
+ * business.
+ *
+ * The slug alone is not proof of anything. It is an ordinary restaurant name,
+ * `DATABASE_URL` points wherever `.env` says, and `wipe()` deletes a
+ * restaurant's messages, offers, campaigns, templates and the row itself —
+ * so identifying the target by slug means one wrong environment file destroys
+ * real data. Printing the hostname first tells you which database it was
+ * *after* you have read the line; it stops nothing.
+ *
+ * So the seed stamps every restaurant it creates with a marker row, and
+ * refuses to delete a restaurant that does not carry one. A real restaurant
+ * that happens to own this slug has no marker, and the script stops instead of
+ * erasing it. **This check has no override** — `SEED_FORCE` does not bypass it.
+ *
+ * A campaign row rather than a column, because it needs no migration and is
+ * invisible to the app: every query on `campaign` filters `type` to
+ * `'broadcast'` or one of `AUTOMATION_TYPES`, so nothing lists it, sends it,
+ * or counts it.
+ */
+const MARKER_TYPE = 'seed-fixture';
+const MARKER_NAME = 'Created by scripts/seed-dev.ts — deleting this un-marks the fixture';
 
 /**
  * The seeded owner's address, taken from `LEAD_NOTIFY_EMAIL`.
@@ -164,21 +188,79 @@ const FIRST_NAMES = [
 /* -------------------------------------------------------------------- wipe */
 
 /**
+ * Refuses to run against a database that holds somebody's real restaurants.
+ *
+ * The fixture's own row and the demo do not count; anything else does. This is
+ * the "are you sure this is a scratch database?" gate, and unlike the marker
+ * check below it can be waived with `SEED_FORCE=1` — a shared dev branch that
+ * happens to carry a provisioned restaurant is a real situation, and the
+ * marker still protects that restaurant either way.
+ */
+async function assertScratchDatabase(): Promise<void> {
+  const others = await db
+    .select({ slug: restaurant.slug, name: restaurant.name })
+    .from(restaurant)
+    .where(and(ne(restaurant.slug, SLUG), eq(restaurant.isDemo, false)));
+
+  if (others.length === 0) return;
+  if (process.env.SEED_FORCE === '1') {
+    console.warn(
+      `  warning: ${others.length} other restaurant(s) live here — continuing because SEED_FORCE=1`
+    );
+    return;
+  }
+
+  const list = others.map((r) => `    - ${r.name} (${r.slug})`).join('\n');
+  throw new Error(
+    `this database holds ${others.length} restaurant(s) that are not the fixture:\n${list}\n` +
+      `  That looks like a shared or production database, not a scratch one.\n` +
+      `  Check DATABASE_URL. To seed anyway, re-run with SEED_FORCE=1 — the fixture\n` +
+      `  marker still protects every one of those restaurants from being deleted.`
+  );
+}
+
+/**
  * Removes the previous run, and nothing else.
  *
- * Every delete is scoped to this restaurant's own id or this owner's own email,
- * so pointing the script at a database with real restaurants on it costs them
- * nothing. Order follows the foreign keys: offers and messages hold RESTRICT
- * references to campaigns, so they go first, and the restaurant's own cascade
- * cannot be relied on to reach them.
+ * Two things stand between this and somebody's data. Every delete is scoped to
+ * one restaurant id or one owner's email — and that restaurant has to prove it
+ * belongs to this script by carrying the marker row (see `MARKER_TYPE`), or
+ * nothing is deleted at all.
+ *
+ * Order follows the foreign keys: offers and messages hold RESTRICT references
+ * to campaigns, so they go first, and the restaurant's own cascade cannot be
+ * relied on to reach them.
  */
 async function wipe(): Promise<void> {
   if (SLUG === 'trattoria-sole') throw new Error('that is the demo restaurant');
 
   const [existing] = await db
-    .select({ id: restaurant.id })
+    .select({ id: restaurant.id, name: restaurant.name })
     .from(restaurant)
     .where(eq(restaurant.slug, SLUG));
+
+  if (existing) {
+    // The whole safety argument. Without this the script identifies its target
+    // by slug alone, and a real restaurant that owns that slug is deleted.
+    const [marker] = await db
+      .select({ id: campaign.id })
+      .from(campaign)
+      .where(and(eq(campaign.restaurantId, existing.id), eq(campaign.type, MARKER_TYPE)))
+      .limit(1);
+
+    if (!marker) {
+      throw new Error(
+        `a restaurant already owns the slug "${SLUG}" and it is not this script's fixture:\n` +
+          `    ${existing.name} (${existing.id})\n` +
+          `  It carries no seed marker, so as far as this script can tell its guests,\n` +
+          `  offers and campaigns are somebody's real data. Refusing to touch it.\n` +
+          `\n` +
+          `  Check DATABASE_URL first. There is deliberately no flag to override this —\n` +
+          `  a flag would make the guard advisory, which is the same as not having one.\n` +
+          `  If you are certain it is disposable, delete it by hand and run again.`
+      );
+    }
+  }
 
   // Whoever the last run made an owner, which is not necessarily
   // `OWNER_EMAIL`: `LEAD_NOTIFY_EMAIL` can change between runs, and deleting
@@ -232,6 +314,7 @@ async function wipe(): Promise<void> {
 /* -------------------------------------------------------------------- seed */
 
 async function seed(): Promise<void> {
+  await assertScratchDatabase();
   await wipe();
 
   const [rest] = await db
@@ -255,7 +338,18 @@ async function seed(): Promise<void> {
       createdAt: new Date(Date.now() - DAYS * DAY_MS)
     })
     .returning({ id: restaurant.id });
-  console.log(`  restaurant ${rest.id}`);
+
+  // Immediately, before anything else is written. A run that dies partway
+  // through must still leave a restaurant the next run recognises as its own —
+  // stamping this at the end instead would turn any mid-seed crash into a
+  // fixture that can never be cleaned up by the script that made it.
+  await db.insert(campaign).values({
+    restaurantId: rest.id,
+    type: MARKER_TYPE,
+    name: MARKER_NAME,
+    status: 'draft'
+  });
+  console.log(`  restaurant ${rest.id} (marked as a seed fixture)`);
 
   /* --- campaigns ------------------------------------------------------- */
 
@@ -598,4 +692,18 @@ async function insertChunked(
   }
 }
 
-await seed();
+// A refusal is an expected outcome here, not a crash. Left to the top-level
+// await, the rejection prints a stack trace over the message that matters and
+// then, on Windows, a libuv assertion on the way out — so the one line telling
+// you the database is not what you thought scrolls past unread.
+try {
+  await seed();
+} catch (e) {
+  console.error('');
+  console.error(e instanceof Error ? e.message : e);
+  console.error('');
+  // `exitCode` rather than `process.exit()`: forcing the process down while
+  // the HTTP agent still holds handles trips a libuv assertion on Windows,
+  // which prints below the message and reads like the script itself broke.
+  process.exitCode = 1;
+}
