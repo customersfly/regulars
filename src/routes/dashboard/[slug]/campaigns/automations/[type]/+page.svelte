@@ -22,6 +22,7 @@
     stats={data.stats}
     avgCheckCents={data.avgCheckCents}
     smsAudience={data.smsAudience}
+    sequenceAudience={data.sequenceAudience}
     today={data.today}
     {form}
   />

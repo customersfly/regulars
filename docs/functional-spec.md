@@ -166,7 +166,13 @@ Four switches decide, and they are separate because they mean different things:
 
 Switching any of them **on** is confirmed first: it starts spending money, one message at a time, and a guest who replies STOP stops hearing from every restaurant on the shared number. Switching one off is not confirmed — it stops the spending and undoes nothing.
 
-The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. The welcome text goes out at signup, so turning it on texts nobody already on the list — only guests who join afterwards; the reminder and review request reach guests as they arrive at those stages; and the birthday text reaches only the guests whose birthday falls on the day the job runs. So the welcome and sequence switches are measured by the recent joining rate, and the birthday switch by how many guests have a birthday on file and agreed to texts. A figure that overstates a spending decision by the whole list is worse than no figure.
+The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. Each switch is measured on its own terms, because the three answers genuinely differ:
+
+- **Welcome text** — fires at signup, so turning it on texts nobody already on the list. Measured by how many guests joined in the last 30 days and agreed to texts.
+- **Reminder & review texts** — the opposite. These are sent by the hourly job off offers *already sitting inside* its windows, so the moment the column allows SMS, every guest four to seven days into an unredeemed offer and everyone who redeemed yesterday is owed a text, and the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on.
+- **Birthday text** — reaches only guests whose birthday falls on the day the job runs. Measured by how many have a birthday on file and agreed to texts, at one text a year each.
+
+A figure that overstates a spending decision by the whole list is worse than no figure, and one that understates it by promising nobody is affected is worse still.
 
 A campaign set to `channels: 'sms'` cannot have its texts switched off here — that would leave it with no way to reach anyone — and the refusal is reported as one rather than quietly reported as success.
 
