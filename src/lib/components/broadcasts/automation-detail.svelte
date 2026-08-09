@@ -22,6 +22,7 @@
   import type { AutomationCopy } from '$lib/server/automation-routes';
   import type { AutomationPreview } from '$lib/server/automation-preview';
   import type { AutomationStats } from '$lib/server/campaign-stats';
+  import type { AvgCheck } from '$lib/dashboard/stats';
 
   /**
    * One automation's own page: what it sends, what it says, who gets it, and
@@ -57,8 +58,11 @@
     /** Welcome carries three stages, birthday one. */
     preview: AutomationPreview | null;
     stats: AutomationStats;
-    /** `restaurant.avgCheckCents`; 0 means revenue can only be what was rung up. */
-    avgCheckCents: number;
+    /**
+     * What the redemptions without a check were priced at, and where that came
+     * from. Source `'none'` means revenue can only be what was rung up.
+     */
+    avgCheck: AvgCheck;
     /** Who the automation's own text reaches — see `ownMessageAudience`. */
     smsAudience: string;
     /**
@@ -84,7 +88,7 @@
     sequenceChannels,
     preview,
     stats,
-    avgCheckCents,
+    avgCheck,
     smsAudience,
     sequenceAudience,
     today,
@@ -263,9 +267,13 @@
           let "revenue" imply a completeness it does not have.
         -->
         <p class="text-xs text-muted-foreground">
-          {#if avgCheckCents > 0}
+          {#if avgCheck.source === 'configured'}
             Estimated · {money.format(stats.recordedCents / 100)} of it recorded from checks, the
-            rest priced at your {money.format(avgCheckCents / 100)} average check.
+            rest priced at your {money.format(avgCheck.cents / 100)} average check.
+          {:else if avgCheck.source === 'recorded'}
+            Estimated · {money.format(stats.recordedCents / 100)} of it recorded from checks, the
+            rest priced at {money.format(avgCheck.cents / 100)} — the average of the
+            {num.format(avgCheck.sampleSize)} checks recorded across the restaurant.
           {:else}
             Only what staff rang up at redemption. Set an average check to estimate the rest.
           {/if}

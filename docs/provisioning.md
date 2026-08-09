@@ -81,7 +81,7 @@ Then fill in by hand — the picker cannot know these:
 | Field | Notes |
 |---|---|
 | Welcome offer | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on. |
-| Average check | Used to estimate revenue on the owner's dashboard. |
+| Average check | Used to estimate revenue on the owner's dashboard. Optional but worth asking for: left blank, the dashboard estimates from the restaurant's own recorded checks once it has three of them, and reports recorded takings alone until then. The owner's own figure is the better one — it covers every cover, not just the ones staff typed in. |
 | Contact email | Where guest replies go. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. |
 
 Two things are fixed at creation and worth pausing on:

@@ -2541,3 +2541,69 @@ including `'seed-fixture'` (or moving the marker elsewhere first) breaks every d
 migration time — the rows exist only where the seed has run, so production would pass and dev would
 fail, which is the confusing order. If the marker ever needs to move, the seed's `wipe()` is the
 one reader.
+
+## 28. An unset average check falls back to the restaurant's own recorded checks
+
+Revenue on the dashboard is the recorded checks plus every *other* redemption priced at the
+restaurant's average check (functional spec §6). That average is an ordinary column an admin fills
+in at provisioning, it defaults to `0`, and nothing requires it.
+
+At `0` the estimate collapsed to the recorded half, and the tile presented that as the answer.
+This is not a rounding problem. Most redemptions never get an amount typed in — staff ring the
+guest up and move on — so a restaurant recording one check in five was shown a fifth of what its
+returning guests actually spent, under a label reading "Revenue from returning VIPs". The number a
+retention product exists to prove was the number most likely to be wrong, and wrong downward.
+
+**So an unset average is derived from the restaurant's own recorded checks.** Not a house figure
+and not a sector average: the checks this restaurant has actually rung up are the best available
+evidence for the ones it did not record, they cost a single query, and the estimate improves on its
+own as staff record more.
+
+### A configured average always wins
+
+It is the owner's own number, and it covers every cover rather than the self-selected ones staff
+bothered to type in — a lunch-heavy sample would drag a derived figure below what the restaurant
+knows its average to be. More practically, an estimate that silently disagreed with the figure on
+the owner's own setup form is the harder of the two to explain. The derivation is a fallback, never
+an override.
+
+### Three recorded checks, or nothing
+
+One $9 dessert check applied to two hundred unrecorded redemptions is not an estimate, it is a
+rumour with a currency symbol, and the headline would swing by multiples as the second check landed
+— a number moving for reasons the owner cannot see is worse than one that admits it is incomplete.
+`MIN_DERIVED_CHECKS` is 3. It is not a statistical threshold; it is the point at which one outlier
+stops being the entire answer. Below it the figure is the recorded half and the page says so.
+
+### The sample is restaurant-wide, while the figures it feeds are not
+
+The dashboard's totals are scoped to the welcome campaign and a campaign page is scoped to its own
+campaign, but the sample behind the average is every check the restaurant has on file. The average
+check is a fact about the restaurant, not about a campaign. Scoping the sample the way the totals
+are scoped would let a restaurant whose recorded checks came in mostly through broadcasts fall
+under the threshold with hundreds of them in the table.
+
+### The provenance travels with the number, because the copy is not the same
+
+"Estimated at your $40 average check" is a claim about a figure the owner gave us. The identical
+sentence about a derived one puts words in their mouth. So `effectiveAvgCheck` returns a source —
+`configured`, `recorded`, `none` — and the surfaces branch on it rather than on `cents > 0`. The
+sample size rides along so the page can say how thin the evidence is.
+
+### Every surface prices at the same average
+
+The tile, the revenue chart under it, the campaigns list rows and each automation's own results
+panel all take `effectiveAvgCheck(rest).cents`. This is load-bearing rather than tidy: the tile is
+the sum of the chart's bars, so a chart still estimating at the unset `0` would not add up to the
+number above it, and a campaigns list disagreeing with the page each row opens is two answers to
+one question inside one product. Two tests pin it — one summing the chart to the tile, one
+asserting the automation page and `ownerStats` return the same `avgCheck` and the same
+`estimatedCents`.
+
+**What would change the answer:** making the average check required at provisioning. The fallback
+would still earn its place for the restaurants already on the system without one, but the `none`
+state would stop being reachable for new ones. Note also that this reads `offer.check_amount_cents`
+with no `redeemed_at` filter, like every other reader of that column — safe only because an amount
+cannot exist without a redemption (the redeem page and the admin override both require one, and
+undoing a redemption clears the amount with it). A writer that broke that invariant would put
+phantom checks into the average.

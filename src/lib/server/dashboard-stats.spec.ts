@@ -101,6 +101,67 @@ describe('the headline figures', () => {
     const stats = await ownerStats(rest);
     expect(stats.recordedCents).toBe(7300);
     expect(stats.estimatedCents).toBe(7300 + 5000);
+    expect(stats.avgCheck).toEqual({ cents: 5000, source: 'configured', sampleSize: 0 });
+  });
+
+  it('estimates from the restaurant’s own checks when no average is configured', async () => {
+    // The gap this closes: with `avg_check_cents` at 0 — its default, and where
+    // it stays for any restaurant nobody set one for — the tile reported the
+    // recorded half and read like the whole story.
+    const { rest, welcome, cust } = await makeWelcomedGuest({ avgCheckCents: 0 });
+    for (const cents of [3000, 4000, 5000]) {
+      const other = await makeCustomer(rest.id);
+      await makeOffer(
+        { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
+        { redeemedAt: new Date(), checkAmountCents: cents }
+      );
+    }
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { redeemedAt: new Date(), checkAmountCents: null }
+    );
+
+    const stats = await ownerStats(rest);
+    expect(stats.avgCheck).toEqual({ cents: 4000, source: 'recorded', sampleSize: 3 });
+    expect(stats.recordedCents).toBe(12_000);
+    expect(stats.estimatedCents).toBe(12_000 + 4000);
+  });
+
+  it('estimates nothing, and says so, when there is no average to be had', async () => {
+    const { rest, welcome, cust } = await makeWelcomedGuest({ avgCheckCents: 0 });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { redeemedAt: new Date(), checkAmountCents: null }
+    );
+
+    const stats = await ownerStats(rest);
+    // Reported as `none` rather than as a zero average, because the tile has
+    // different things to say about "estimated at $0" and "not estimated".
+    expect(stats.avgCheck).toMatchObject({ cents: 0, source: 'none' });
+    expect(stats.estimatedCents).toBe(0);
+  });
+
+  it('values the chart at the derived average too, so the bars sum to the tile', async () => {
+    // The tile is the sum of these bars. A chart still estimating at the unset
+    // 0 while the tile estimated at the derived average would leave two numbers
+    // on one page that cannot both be right.
+    const { rest, welcome, cust } = await makeWelcomedGuest({ avgCheckCents: 0 });
+    for (const cents of [2000, 2000, 2000]) {
+      const other = await makeCustomer(rest.id);
+      await makeOffer(
+        { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
+        { redeemedAt: new Date(), checkAmountCents: cents }
+      );
+    }
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { redeemedAt: new Date(), checkAmountCents: null }
+    );
+
+    const stats = await ownerStats(rest);
+    const charted = stats.history.estimatedCents.reduce((sum, p) => sum + p.value, 0);
+    expect(charted).toBe(stats.estimatedCents);
+    expect(charted).toBe(6000 + 2000);
   });
 
   it('scopes the offer figures to the welcome campaign', async () => {
