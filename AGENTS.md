@@ -48,6 +48,53 @@ Product documentation lives in `docs/`:
 
 Read these before working on product features. Like this file, keep them up to date: if a change you make alters a flow, requirement, or behavior described there, update the relevant doc in the same commit.
 
+## Campaigns
+
+The campaigns surface is one implementation behind two URLs —
+`/admin/restaurants/[id]/campaigns` and `/dashboard/[slug]/campaigns` — and the routes are wiring
+only. `src/lib/server/broadcast-routes.ts` owns the list and the composer;
+`src/lib/server/automation-routes.ts` owns the always-on campaigns, one page each at
+`…/campaigns/automations/[type]` (`[type]` validated against `AUTOMATION_TYPES`, 404 otherwise).
+The two differ in exactly one thing: the `resolve` that names the restaurant. Change a component
+and you change both surfaces; that is the point.
+
+An automation's page previews **every message it sends** through
+`src/lib/server/automation-preview.ts`, which calls the real template functions rather than
+re-rendering their content — they are pure functions of plain scalars, so there is no second
+rendering path to drift. Two things there are load-bearing: the SMS preview builds its own
+`generateOfferToken()` URL (a short placeholder leaves room the send has to clamp and reports a
+segment count no real message has — `/demo/messages` learned this first), and a stage whose channel
+is off returns `sms: null` so the panel says why instead of showing a message that will not be sent.
+
+`src/lib/server/campaign-stats.ts` scopes counts to one `offer.campaignId` and reuses `localDay`
+and `BY_DAY` from `dashboard-history.ts` — a second `to_char(… at time zone …)` would be a second
+answer to which day a late-evening redemption fell on.
+
+Confirmations use `AlertDialog`, and two rules come out of getting them wrong: the submit button
+belongs to a form **inside** `AlertDialog.Content` (it is portalled to the end of the document, so
+a button in there is in no form that wraps the dialog), and a dialog whose `Action` is given
+`type="submit"` no longer closes itself — close it from the `enhance` callback. The channel
+switches never branch their markup on state: rendering a plain switch when on and a dialog trigger
+when off means the click that switched it off lands on the freshly-mounted trigger and immediately
+asks whether to switch it on.
+
+## Seeding the dev database
+
+`npm run db:seed` builds a fake restaurant (`bella-vista-kitchen`) with ~190 days of guests,
+offers, redemptions, ledger rows and review readings, plus an owner login it prints at the end. It
+wipes and rebuilds only its own restaurant and owner, and refuses to touch the demo.
+
+It is plain Node, not Vite: `$lib/server/db` reads `$env/dynamic/private`, so the script builds its
+own Drizzle client and writes campaign and template rows directly instead of calling
+`ensureCampaign`. `scripts/ts-resolve.mjs` is preloaded to resolve the app's extensionless relative
+imports, which Node's ESM resolver rejects and Vite does not. Keep `scripts/seed-dev.ts` to
+erasable TypeScript — Node strips the types itself, so no enums, namespaces or parameter properties.
+
+Values come from an FNV-1a hash of each day, never `Math.random()`, so reseeding produces
+byte-identical charts — same reasoning as `demoHistory`. It seeds **190** days because
+`dashboardHistory` fetches 182 and a provider owes `HISTORY_DAYS + 1`; the review readings
+deliberately start *before* that window so `reviewBaseline` is non-null.
+
 ## Tests
 
 - `npm test` — the whole suite, once. `npm run test:unit` watches. `npm run test:coverage` reports

@@ -33,6 +33,14 @@ export interface AutomationCampaign {
   /** Null means "use the restaurant's default validity". */
   expiryDays: number | null;
   channels: string;
+  /**
+   * The reminder and review-request stages' channels. Only the welcome
+   * campaign's is meaningful — they hang off it rather than owning a campaign
+   * of their own (decisions.md §6) — but it is selected for every type because
+   * the column exists on every row and branching here would only move the
+   * "which types is this real for?" question somewhere less obvious.
+   */
+  sequenceChannels: string;
   /** 'active' once it is sending; the birthday draft starts 'draft'. */
   status: string;
 }
@@ -49,6 +57,7 @@ export async function findCampaign(
       description: offerTemplate.description,
       expiryDays: offerTemplate.expiryDays,
       channels: campaign.channels,
+      sequenceChannels: campaign.sequenceChannels,
       status: campaign.status
     })
     .from(campaign)
