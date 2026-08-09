@@ -56,6 +56,36 @@ const DECLINED_BY_OUR_LIMITS = new Set([
   'monthly_quota_exceeded'
 ]);
 
+/**
+ * How long a send may hold its caller before it is given up on.
+ *
+ * Every guest-facing send now sits inside a request somebody is waiting on —
+ * the signup form, the sign-in code, and since the review request moved to the
+ * redemption, the staff member's confirm at the counter. A hung Resend request
+ * would hold that response open until the platform killed it, and the caller
+ * would show an error for a write that had already succeeded. `twilio.ts` bounds
+ * its own call for exactly this reason; the same number, for the same reason.
+ *
+ * Generous against the ~265ms a real send takes, because the cost of cutting a
+ * slow-but-live send short is a `failed` row for mail that may well arrive.
+ */
+const TIMEOUT_MS = 8_000;
+
+/**
+ * Resend's SDK takes no `AbortSignal` and no timeout — its constructor accepts
+ * `baseUrl` and `userAgent` and nothing else, and it calls `fetch` itself. So
+ * this bounds the *wait* rather than cancelling the request, which is the
+ * honest difference from the Twilio path: the POST may still be in flight, and
+ * may still be delivered.
+ *
+ * That is precisely why a timeout must never be reported as `rateLimited`. That
+ * flag means "nothing was sent, the recipient is still owed this", and callers
+ * act on it by releasing the claim — which here would mail a guest twice.
+ * Timing out settles `failed` instead: visible on the admin retry worklist, and
+ * retried only by somebody who has looked.
+ */
+const TIMED_OUT = Symbol('resend-timeout');
+
 export interface SendResult {
   ok: boolean;
   id?: string;
@@ -84,8 +114,9 @@ export async function sendEmail(
   // backslashes) so restaurant names can't break the header.
   const from = `${JSON.stringify(message.fromName ?? 'CustomersFly')} <${env.EMAIL_FROM}>`;
   client ??= new Resend(env.RESEND_API_KEY);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const { data, error } = await client.emails.send({
+    const sending = client.emails.send({
       from,
       to,
       subject: message.subject,
@@ -101,6 +132,21 @@ export async function sendEmail(
         ? { 'List-Unsubscribe': `<${message.listUnsubscribeUrl}>` }
         : undefined
     });
+
+    const outcome = await Promise.race([
+      sending,
+      new Promise<typeof TIMED_OUT>((resolve) => {
+        timer = setTimeout(() => resolve(TIMED_OUT), TIMEOUT_MS);
+      })
+    ]);
+    if (outcome === TIMED_OUT) {
+      console.error(`email: send to ${redacted} timed out after ${TIMEOUT_MS}ms`);
+      // Not `rateLimited`: the request may have been accepted, so the caller
+      // must settle this `failed` rather than release the claim and re-send.
+      return { ok: false, error: `Timed out after ${TIMEOUT_MS}ms` };
+    }
+
+    const { data, error } = outcome;
     if (error) {
       console.error(`email: send to ${redacted} failed: ${error.name}: ${error.message}`);
       return {
@@ -117,5 +163,9 @@ export async function sendEmail(
     const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     console.error(`email: send to ${redacted} threw: ${detail}`);
     return { ok: false, error: e instanceof Error ? e.message : 'Unknown error' };
+  } finally {
+    // Or a send that returned in 200ms leaves an 8-second timer holding the
+    // isolate open behind it.
+    clearTimeout(timer);
   }
 }
