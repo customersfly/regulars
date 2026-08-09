@@ -93,7 +93,11 @@ async function libraryTemplates(restaurantId: string) {
   return templates.filter((t) => !owned.has(t.id));
 }
 
-export async function listPageData(rest: { id: string; timezone: string }) {
+export async function listPageData(rest: {
+  id: string;
+  timezone: string;
+  avgCheckCents: number;
+}) {
   const restaurantId = rest.id;
   const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
@@ -112,7 +116,15 @@ export async function listPageData(rest: { id: string; timezone: string }) {
   const counts = new Map(
     await Promise.all(
       automations.map(
-        async (a) => [a.type, await automationStats(a.campaignId, rest.timezone)] as const
+        async (a) =>
+          [
+            a.type,
+            await automationStats({
+              campaignId: a.campaignId,
+              timezone: rest.timezone,
+              avgCheckCents: rest.avgCheckCents
+            })
+          ] as const
       )
     )
   );
@@ -139,10 +151,11 @@ export async function listPageData(rest: { id: string; timezone: string }) {
           // there would only raise a question it cannot answer.
           texts: sendsSms(row!.channels),
           // What the row says about how it is going. The full series is on the
-          // automation's own page; the list wants the two numbers an owner
-          // scans for.
+          // automation's own page; the list wants the numbers an owner scans
+          // for — how many came back, and what it earned.
           issued: counts.get(type)?.issued ?? 0,
-          redeemed: counts.get(type)?.redeemed ?? 0
+          redeemed: counts.get(type)?.redeemed ?? 0,
+          estimatedCents: counts.get(type)?.estimatedCents ?? 0
         }
       : undefined;
   };

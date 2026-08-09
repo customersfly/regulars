@@ -18,6 +18,7 @@
   sequenceTexts={data.sequenceTexts}
   preview={data.preview}
   stats={data.stats}
+  avgCheckCents={data.avgCheckCents}
   smsRecipients={data.smsRecipients}
   today={data.today}
   {form}

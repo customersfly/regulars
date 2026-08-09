@@ -21,7 +21,7 @@ import { findWelcomeCampaign, type AutomationType } from './offers';
  * with the actions themselves, when the automations got pages of their own.
  */
 
-const REST = { id: '', timezone: 'America/New_York' };
+const REST = { id: '', timezone: 'America/New_York', avgCheckCents: 4200 };
 
 // `resolve` stays a closure rather than a plain rest object because one test
 // needs it to throw, the way requireMembership does for a non-member.

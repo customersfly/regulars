@@ -12,6 +12,8 @@
     texts: boolean;
     issued: number;
     redeemed: number;
+    /** Recorded checks plus the rest priced at the average — see automationStats. */
+    estimatedCents: number;
   }
 
   // Both optional: a restaurant provisioned before an automation existed has
@@ -29,6 +31,13 @@
   } = $props();
 
   const num = new Intl.NumberFormat('en-US');
+  // Whole dollars, matching the dashboard's tiles — a campaign's takings are a
+  // figure to compare, not to reconcile, and the cents are noise at this size.
+  const money = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0
+  });
 
   // A row states, a page edits. Everything an automation can be changed to —
   // its wording, its channels, whether it runs at all — lives on its own page
@@ -71,11 +80,23 @@
           </div>
           <p class="mt-0.5 truncate text-sm text-muted-foreground">{row.a.description}</p>
         </div>
-        <div class="hidden shrink-0 text-right sm:block">
-          <p class="text-sm tabular-nums">
-            {num.format(row.a.redeemed)} of {num.format(row.a.issued)} redeemed
+        <!--
+          Revenue leads, and the redemption count explains it. An owner scanning
+          this list is asking which automation is worth having, and "$8,900" is
+          that answer where "228 of 439" is the working.
+
+          Which is also why only the working is dropped on a narrow screen. The
+          figure itself stays: hiding the answer and keeping the arithmetic
+          would be exactly the wrong half.
+        -->
+        <div class="shrink-0 text-right">
+          <p class="text-sm font-medium tabular-nums">
+            {money.format(row.a.estimatedCents / 100)}
           </p>
-          <p class="text-xs text-muted-foreground">{channels(row.a)}</p>
+          <p class="hidden text-xs text-muted-foreground tabular-nums sm:block">
+            {num.format(row.a.redeemed)} of {num.format(row.a.issued)} redeemed &middot;
+            {channels(row.a)}
+          </p>
         </div>
         <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
       </a>

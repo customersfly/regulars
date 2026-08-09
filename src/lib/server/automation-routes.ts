@@ -29,7 +29,9 @@ import { sendsSms } from './sending';
  * would be six posts nothing on the page makes.
  */
 
-type Resolve = (event: RequestEvent) => Promise<{ id: string; timezone: string }>;
+type Resolve = (
+  event: RequestEvent
+) => Promise<{ id: string; timezone: string; avgCheckCents: number }>;
 
 /**
  * The type in the URL, or a 404.
@@ -78,7 +80,7 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
 };
 
 export async function automationPageData(
-  rest: { id: string; timezone: string },
+  rest: { id: string; timezone: string; avgCheckCents: number },
   type: AutomationType,
   origin: string
 ) {
@@ -92,7 +94,11 @@ export async function automationPageData(
 
   const [preview, stats, smsRecipients] = await Promise.all([
     previewAutomation(rest.id, type, origin),
-    automationStats(found.campaignId, rest.timezone),
+    automationStats({
+      campaignId: found.campaignId,
+      timezone: rest.timezone,
+      avgCheckCents: rest.avgCheckCents
+    }),
     // The number the "turn texts on" dialog puts in front of the owner before
     // they start spending. Counted by `countRecipients`, which owns the
     // reachable-on-this-channel predicate, rather than by a second copy of it
@@ -111,6 +117,10 @@ export async function automationPageData(
     sequenceTexts: sendsSms(found.sequenceChannels),
     preview,
     stats,
+    // Whether an average check is set at all decides how the revenue figure is
+    // labelled: without one, "estimated" is a promise the number cannot keep —
+    // it is only the checks somebody typed in.
+    avgCheckCents: rest.avgCheckCents,
     smsRecipients,
     // The day the chart's buckets end on, in the restaurant's zone. Decided
     // here rather than from the browser's clock: an owner in Denver looking at
