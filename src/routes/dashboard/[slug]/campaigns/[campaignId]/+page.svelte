@@ -6,7 +6,11 @@
   let { data, form }: { data: PageData; form: ActionData } = $props();
 </script>
 
-<Seo title={data.broadcast.name || 'New broadcast'} description="Compose a broadcast." noindex />
+<Seo
+  title={data.broadcast.name || 'New one-time campaign'}
+  description="Compose a one-time campaign."
+  noindex
+/>
 
 <div class="px-4 py-10 sm:py-14">
   <BroadcastEditor

@@ -31,7 +31,7 @@
   );
 
   const KIND_LABELS: Record<FailedSendRow['kind'], string> = {
-    initial: 'Welcome / broadcast',
+    initial: 'Welcome / one-time campaign',
     reminder: 'Reminder',
     'review-request': 'Review request'
   };
@@ -42,7 +42,7 @@
     'already-retrying': 'Retrying now',
     'already-delivered': 'Already delivered',
     superseded: 'Duplicate of another attempt',
-    cancelled: 'Broadcast was stopped',
+    cancelled: 'Campaign was stopped',
     paused: 'Restaurant is paused',
     'opted-out': 'Guest opted out',
     'not-configured': 'Sending not configured',

@@ -222,7 +222,7 @@ The previews are the reason the page exists. These messages go out every day and
 
   Unlike an offer-drop broadcast, the birthday send **does not skip a guest who already holds a live offer**. A broadcast skips them because a second promotional code is waste — someone with an unredeemed offer already has a reason to visit. A birthday is not a promotion: it comes once a year on a fixed date, and withholding it because the guest signed up recently would mean the guests most newly won hear nothing on the one day the restaurant has an excuse to. So a guest can hold a welcome offer and a birthday offer at once, and both stay redeemable.
 
-**Broadcasts** — a one-off message to the VIP list: a slow-night promotion, a new menu, a seasonal note.
+**Broadcasts** — a one-off message to the VIP list: a slow-night promotion, a new menu, a seasonal note. "Broadcast" is the system's internal name (tables, code, this spec); the UI labels them **"one-time campaigns"**, which says what they are in the owner's own vocabulary and reads correctly next to the always-on automations above them on the Campaigns page.
 
 A broadcast is one of two shapes, decided by whether an offer is attached:
 

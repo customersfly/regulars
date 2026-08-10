@@ -127,7 +127,7 @@ export function parseBroadcastForm(
   const smsUsed = septets(gsm7(values.smsBody));
 
   let message: string | null = null;
-  if (!values.name) message = 'Please name this broadcast, so you can find it later.';
+  if (!values.name) message = 'Please name this campaign, so you can find it later.';
   else if (needsEmail && !values.subject) message = 'Please write a subject line.';
   else if (needsEmail && values.subject.length > MAX_SUBJECT) {
     // Gated on `needsEmail` like the emptiness check above: a text-only save
@@ -156,7 +156,7 @@ export function parseBroadcastForm(
   } else if (offerEndsAt && !values.templateId) {
     // Otherwise the form silently keeps an end date for an offer it isn't
     // sending, and re-attaching a template later resurrects it.
-    message = 'An offer end date only applies when the broadcast includes an offer.';
+    message = 'An offer end date only applies when the campaign includes an offer.';
   }
 
   return {

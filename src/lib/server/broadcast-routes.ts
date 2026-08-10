@@ -271,7 +271,7 @@ export async function editorPageData(
   const found = await getBroadcast(restaurantId, campaignId);
   // Scoped by restaurant inside getBroadcast, so somebody else's campaign id is
   // indistinguishable from one that never existed. That is the intent.
-  if (!found) error(404, 'That broadcast no longer exists.');
+  if (!found) error(404, 'That campaign no longer exists.');
 
   const [templates, recipients, previewHtml] = await Promise.all([
     libraryTemplates(restaurantId),
@@ -288,22 +288,22 @@ export async function editorPageData(
 }
 
 const SAVE_MESSAGES: Record<SaveFailure, string> = {
-  'not-editable': 'That broadcast can no longer be edited.',
+  'not-editable': 'That campaign can no longer be edited.',
   'offer-ends-before-send':
-    'The offer would end before this broadcast is scheduled to send. Pick a later end date, or bring the send time forward.'
+    'The offer would end before this campaign is scheduled to send. Pick a later end date, or bring the send time forward.'
 };
 
 const START_MESSAGES: Record<StartFailure, string> = {
   // Interpolated rather than spelled out: the number and the copy drifted apart
   // once already.
-  'rate-limited': `That's ${SENDS_PER_DAY} broadcasts today already. You can send more tomorrow.`,
-  'too-many-recipients': 'This list is larger than a single broadcast can send to.',
+  'rate-limited': `That's ${SENDS_PER_DAY} one-time campaigns today already. You can send more tomorrow.`,
+  'too-many-recipients': 'This list is larger than a single one-time campaign can send to.',
   'no-recipients': 'There is nobody to send to yet — your VIP list is empty.',
-  'not-startable': 'This broadcast has already been sent or cancelled.',
+  'not-startable': 'This campaign has already been sent or cancelled.',
   paused: 'This restaurant is paused, so no automated mail is going out.',
   'past-schedule': 'Please choose a send time in the future.',
   'offer-ended': "The offer's end date will have passed by then. Pick a new end date, then send.",
-  demo: 'The demo restaurant never sends broadcasts — its signups are real people from the marketing site.'
+  demo: 'The demo restaurant never sends one-time campaigns — its signups are real people from the marketing site.'
 };
 
 export interface BroadcastRouteContext {
@@ -361,7 +361,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
     cancel: async (event) => {
       const rest = await resolve(event);
       const stopped = await cancelBroadcast(rest.id, campaignId(event));
-      if (!stopped) return fail(400, { message: 'That broadcast could not be stopped.' });
+      if (!stopped) return fail(400, { message: 'That campaign could not be stopped.' });
       return { cancelled: true as const };
     },
 
@@ -421,7 +421,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const deleted = await deleteTemplate(rest.id, id);
       if (!deleted) {
         return fail(400, {
-          message: 'That offer is attached to a broadcast, so it cannot be deleted.'
+          message: 'That offer is attached to a one-time campaign, so it cannot be deleted.'
         });
       }
       return { templateRemoved: true as const };
