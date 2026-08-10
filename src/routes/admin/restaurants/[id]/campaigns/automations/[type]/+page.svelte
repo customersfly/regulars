@@ -17,11 +17,13 @@
   paused={data.paused}
   channels={data.channels}
   sequenceChannels={data.sequenceChannels}
+  reviewChannels={data.reviewChannels}
   preview={data.preview}
   stats={data.stats}
   avgCheck={data.avgCheck}
   smsAudience={data.smsAudience}
-  sequenceAudience={data.sequenceAudience}
+  reminderAudience={data.reminderAudience}
+  reviewAudience={data.reviewAudience}
   today={data.today}
   {form}
 />

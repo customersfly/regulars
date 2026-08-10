@@ -132,8 +132,8 @@ const UNIT_SMS = 2;
  * quarter of the units is no use to a stage with no time left to spend them in,
  * and the two do not bind in the same conditions: email paces at `GAP_MS` and
  * costs a single unit, so the deadline runs out long before the budget does —
- * and email alone is what `sequence_channels` defaults to, so it is the common
- * case rather than the exotic one. The first version of this reserve held back
+ * and email alone is what `sequence_channels` and `review_channels` both
+ * default to, so it is the common case rather than the exotic one. The first version of this reserve held back
  * units only, which left the guarantee true and worthless: at the 35-second
  * deadline of the time, ~70 review emails spent the whole clock while ~26 units
  * sat nominally reserved, and the reminder stage opened on an expired deadline
@@ -255,16 +255,16 @@ function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') 
  * Uses `message_offer_kind_idx` on (offerId, kind).
  */
 function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
+  // Each stage has its own knob (decisions.md §30): the reminder reads
+  // `sequence_channels`, the review request `review_channels`. The kind this
+  // function already takes is what says which.
+  const knob = kind === 'review-request' ? campaign.reviewChannels : campaign.sequenceChannels;
   const arms = [
     // The email arm consults the knob too: 'sms' is a legal value of the
     // column's documented domain, and an arm that ignored it would keep
     // emailing a sequence somebody configured as text-only. The send legs
     // repeat the check against the fresher row, as they do for consent.
-    and(
-      inArray(campaign.sequenceChannels, ['email', 'both']),
-      emailEligible(),
-      noRowOn(kind, 'email')
-    ),
+    and(inArray(knob, ['email', 'both']), emailEligible(), noRowOn(kind, 'email')),
     // Built only where a text could actually go out — statically, because the
     // environment has no Twilio secrets, and now dynamically, because this run
     // has already learned it cannot text. Both matter for the same reason: a
@@ -276,7 +276,7 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
     // debt on a blocked channel from occupying the page.
     isSmsConfigured() && !sms.throttled
       ? and(
-          inArray(campaign.sequenceChannels, ['sms', 'both']),
+          inArray(knob, ['sms', 'both']),
           smsEligible(),
           noRowOn(kind, 'sms'),
           // Spent its day's texts. Same argument, one restaurant at a time.
@@ -316,11 +316,12 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
  * never claimed, this tick is exactly when it should go out.
  *
  * Exported because the campaigns page has to answer "who does this switch
- * text?" with the same window this job selects on. Switching `sequenceChannels`
- * on does not merely change what future guests get: every offer already inside
- * these windows is owed the SMS leg the moment the column flips, and the next
- * hourly pass sends it. A confirmation dialog that computed its own idea of the
- * window would understate that, which is the direction that costs money.
+ * text?" with the same window this job selects on. Switching either knob —
+ * `sequenceChannels` for the reminder, `reviewChannels` for the review request
+ * — does not merely change what future guests get: every offer already inside
+ * that stage's window is owed the SMS leg the moment the column flips, and the
+ * next hourly pass sends it. A confirmation dialog that computed its own idea
+ * of the window would understate that, which is the direction that costs money.
  */
 export function windows(now: Date) {
   return {
@@ -343,7 +344,13 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function dueReminders(now: Date, sms: SmsPassState) {
   const { reminderFrom, reminderTo } = windows(now);
   return db
-    .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
+    .select({
+      offer,
+      customer,
+      restaurant,
+      sequenceChannels: campaign.sequenceChannels,
+      reviewChannels: campaign.reviewChannels
+    })
     .from(offer)
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
@@ -384,7 +391,13 @@ async function dueReminders(now: Date, sms: SmsPassState) {
 async function dueReviewRequests(now: Date, sms: SmsPassState) {
   const { reviewFrom, reviewTo } = windows(now);
   return db
-    .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
+    .select({
+      offer,
+      customer,
+      restaurant,
+      sequenceChannels: campaign.sequenceChannels,
+      reviewChannels: campaign.reviewChannels
+    })
     .from(offer)
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
@@ -988,7 +1001,7 @@ export async function runSequence(
     // Nothing owed rather than nothing affordable, so the stage carries on.
     if (!canRequestReview(row.restaurant)) return Promise.resolve(true);
     const legs: Leg[] = [];
-    if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
+    if (sendsEmail(row.reviewChannels) && canEmail(row.restaurant, row.customer)) {
       legs.push({
         max: UNIT_EMAIL,
         run: () =>
@@ -1002,7 +1015,7 @@ export async function runSequence(
       });
     }
 
-    if (sendsSms(row.sequenceChannels)) {
+    if (sendsSms(row.reviewChannels)) {
       legs.push({
         max: UNIT_SMS,
         run: () =>
@@ -1134,7 +1147,7 @@ export async function sendReviewRequestNow(row: Row, origin: string): Promise<vo
 
   const legs: Array<() => Promise<unknown>> = [];
   const emailOn =
-    sendsEmail(row.sequenceChannels) &&
+    sendsEmail(row.reviewChannels) &&
     canEmail(row.restaurant, row.customer) &&
     isEmailConfigured();
   if (emailOn) {
@@ -1148,7 +1161,7 @@ export async function sendReviewRequestNow(row: Row, origin: string): Promise<vo
       )
     );
   }
-  if (sendsSms(row.sequenceChannels)) {
+  if (sendsSms(row.reviewChannels)) {
     // `deliverSms` re-checks consent, configuration, the number and the budget.
     legs.push(() =>
       deliverSms(

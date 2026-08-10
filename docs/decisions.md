@@ -2204,7 +2204,9 @@ separately, and flipping welcome texts on would otherwise start texting reminder
 as a side effect nobody asked for. `campaign.sequence_channels` is that second knob, meaningful on
 the welcome row alone, defaulted to `'email'`. The alternative was letting the reminders follow the
 welcome text, which is one column fewer and a different product: the welcome text is asked for at
-the moment a guest hands over their number, and a reminder is not.
+the moment a guest hands over their number, and a reminder is not. (The same argument later split
+the review request off this column in turn — §30 — so `sequence_channels` now governs the reminder
+alone.)
 
 **Consequence:** turning a campaign's texts on or off is a column write, and there is one place
 to look. `sendsSms`/`sendsEmail` in `src/lib/server/sending.ts` read it, because 'both' means two
@@ -2661,7 +2663,7 @@ So the two recovery paths divide cleanly by whether a row exists at all:
 | no email provider configured | guarded before the claim |
 | no SMS provider, or the restaurant's daily texts spent | checked before the claim (§18) |
 | a review link added after the visit | `canRequestReview` gated before any leg |
-| sequence texts switched on after the visit | no SMS leg was built |
+| review texts switched on after the visit | no SMS leg was built |
 | a restaurant unpaused since | `isPaused` gated before any leg |
 | the request died before claiming | nothing written |
 
@@ -2712,3 +2714,42 @@ the fan-out engine: the lifecycle is shared, selection is the caller's. The mess
 shared too, in `review-request.ts`, because the email carries the raw Google URL and the text
 carries the `/review/{token}` redirect (§24) and that asymmetric pair was already written out at
 two call sites before this change added a third.
+
+## 30. The review request's text is its own switch
+
+**Decision:** the review-request stage reads `campaign.review_channels`, a third channel column
+beside `channels` and `sequence_channels`, defaulted to `'email'` and surfaced as its own "Review
+request texts" switch on the welcome automation page. `sequence_channels` narrows to governing the
+reminder alone.
+
+**What forces it:** the combined column made "text reminders" and "text review asks" one consent
+when they are different products. A reminder is an unprompted nudge days after signup; a review
+ask lands moments after service, while the guest is still at the table (§29). An owner willing to
+send one and not the other had no way to say so, and the switch's confirmation dialog could not
+price the click honestly — the two stages reach different people through different windows, so one
+audience sentence for both was wrong about each (the same shape of bug that split
+`sequence_channels` from `channels` in the first place, §23).
+
+**The split is the whole shape of the change.** Both legs of the pair follow the new column —
+`sendsEmail(review_channels)` gates the review email exactly as `sendsEmail(sequence_channels)`
+did — so the column stays "the channel pair for this stage" and the `'email' ⇄ 'both'` flip the
+switches share keeps working. `stillOwed` picks the knob from the `kind` it already takes, which
+moves every selector — the backstop, age-out counting — in one place. The confirmation dialogs get
+one audience each (`reminderAudience`, `reviewAudience` in `automation-routes.ts`), both still
+selecting on `windows()` so dialog and job cannot disagree; the review one prices the real cost of
+the flip, which is that the backstop texts everyone who redeemed in the last two days without an
+SMS row on the very next hourly pass (§29's table: "review texts switched on after the visit").
+
+**The migration copies `sequence_channels` into `review_channels`.** Rows on `'both'` were owners
+who consented to review texts under the combined switch; a split that reset them to `'email'`
+would silently stop sends somebody turned on. Copied unconditionally — a no-op on `'email'` rows,
+and meaningless off the welcome row either way — so no existing restaurant's behavior changes at
+migration time, on either leg.
+
+**What it costs:** a third welcome-page switch to explain, and a second column that is meaningful
+on one row type only. `sequence_channels` keeps its now-too-broad name; renaming it bought nothing
+behavioral and cost a production column rename plus every reference in code and docs.
+
+**What would change the answer:** a fourth stage on the welcome campaign. Three parallel columns
+is a pattern; four is a table asking to exist (`campaign_stage_channels(campaign_id, kind,
+channels)`), and the migration to it should fold these three in rather than adding a fifth column.

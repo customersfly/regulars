@@ -20,7 +20,7 @@ import { campaign } from './db/schema';
 import { findWelcomeCampaign, type AutomationType } from './offers';
 
 /**
- * One automation's own page — its offer text, its on/off, and its two text
+ * One automation's own page — its offer text, its on/off, and its text
  * switches.
  *
  * Both surfaces reach these through the same factory, differing only in the
@@ -79,6 +79,7 @@ async function channelsFor(restaurantId: string, type: AutomationType) {
     .select({
       channels: campaign.channels,
       sequence: campaign.sequenceChannels,
+      review: campaign.reviewChannels,
       status: campaign.status
     })
     .from(campaign)
@@ -231,20 +232,40 @@ describe('the automation text switches', () => {
 
     const after = await channelsFor(rest.id, 'welcome');
     expect(after.sequence).toBe('both');
-    // ...and the welcome text is exactly where it was.
+    // ...and the other two switches are exactly where they were.
+    expect(after.channels).toBe('both');
+    expect(after.review).toBe('email');
+  });
+
+  it('keeps the review texts on their own switch too', async () => {
+    // Same argument one column further (decisions.md §30): a reminder is an
+    // unprompted nudge days later, a review ask lands moments after service,
+    // and consenting to text one is not consenting to text the other.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both', sequenceChannels: 'email' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    expect(await actions.toggleReviewText(eventPosting({}))).toEqual({ reviewTexts: true });
+
+    const after = await channelsFor(rest.id, 'welcome');
+    expect(after.review).toBe('both');
+    expect(after.sequence).toBe('email');
     expect(after.channels).toBe('both');
   });
 
-  it('refuses the sequence switch on an automation that has no sequence', async () => {
+  it('refuses the sequence switches on an automation that has no sequence', async () => {
     // The reminder and review request hang off the welcome campaign. Writing
-    // `sequenceChannels` on a birthday row would set a column that means
-    // nothing there, and the page renders no switch for it.
+    // `sequenceChannels` or `reviewChannels` on a birthday row would set a
+    // column that means nothing there, and the page renders no switch for it.
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
     const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
 
     expect(await actions.toggleSequenceText(eventPosting({}))).toMatchObject({ status: 400 });
-    expect((await channelsFor(rest.id, 'birthday')).sequence).toBe('email');
+    expect(await actions.toggleReviewText(eventPosting({}))).toMatchObject({ status: 400 });
+    const row = await channelsFor(rest.id, 'birthday');
+    expect(row.sequence).toBe('email');
+    expect(row.review).toBe('email');
   });
 
   it('switches the birthday text without touching the automation’s own on/off', async () => {
@@ -284,6 +305,17 @@ describe('the automation text switches', () => {
     expect((result as { data: { message: string } }).data.message).toMatch(/text only/i);
     // And nothing moved.
     expect((await channelsFor(rest.id, 'welcome')).channels).toBe('sms');
+  });
+
+  it('refuses a text-only review switch the same way', async () => {
+    // 'sms' is a legal value of every one of these columns, so each switch
+    // gets the same refusal rather than one silently mapping it to 'email'.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { reviewChannels: 'sms' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    expect(await actions.toggleReviewText(eventPosting({}))).toMatchObject({ status: 409 });
+    expect((await channelsFor(rest.id, 'welcome')).review).toBe('sms');
   });
 });
 
@@ -339,7 +371,11 @@ describe('what an automation page is given', () => {
 
   it('renders every stage of the welcome sequence', async () => {
     const rest = await makeRestaurant();
-    await makeWelcome(rest.id, { channels: 'both', sequenceChannels: 'both' });
+    await makeWelcome(rest.id, {
+      channels: 'both',
+      sequenceChannels: 'both',
+      reviewChannels: 'both'
+    });
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
@@ -368,6 +404,19 @@ describe('what an automation page is given', () => {
     expect(welcome.sms).not.toBeNull();
     expect(reminder.sms).toBeNull();
     expect(review.sms).toBeNull();
+  });
+
+  it('previews the reminder and review texts off their own switches', async () => {
+    // Each stage's bubble follows its own column, in both directions — a
+    // preview keyed on the wrong knob would promise a text the send refuses.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { sequenceChannels: 'email', reviewChannels: 'both' });
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    const [, reminder, review] = data.preview!.stages;
+    expect(reminder.sms).toBeNull();
+    expect(review.sms).not.toBeNull();
   });
 
   it('gives the birthday page one stage and no sequence', async () => {
@@ -434,7 +483,7 @@ describe('what an automation page is given', () => {
     expect(birthday.smsAudience).toMatch(/one text a year/i);
   });
 
-  it('warns that the sequence switch texts guests already in the window', async () => {
+  it('warns that the reminder switch texts guests already in the window', async () => {
     // The bug this pins. `runSequence` selects offers already inside the
     // reminder window and sends whichever leg is still owed, so the instant
     // `sequenceChannels` allows SMS those guests are owed a text and the next
@@ -451,10 +500,13 @@ describe('what an automation page is given', () => {
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
-    expect(data.sequenceAudience).toMatch(/already inside the reminder or review window/i);
-    expect(data.sequenceAudience).toMatch(/\b1 guest is\b/);
+    expect(data.reminderAudience).toMatch(/already four to seven days into an unused offer/i);
+    expect(data.reminderAudience).toMatch(/\b1 guest is\b/);
     // ...and it must not repeat the welcome switch's claim.
-    expect(data.sequenceAudience).not.toMatch(/not texted by this/i);
+    expect(data.reminderAudience).not.toMatch(/not texted by this/i);
+    // A reminder-window guest is not a review-window one: the two switches
+    // reach different people, and each dialog counts its own.
+    expect(data.reviewAudience).toMatch(/Nobody has redeemed/i);
     // The welcome switch's own copy is untouched and still correct.
     expect(data.smsAudience).toMatch(/not texted by this/i);
   });
@@ -474,8 +526,10 @@ describe('what an automation page is given', () => {
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
-    expect(data.sequenceAudience).toMatch(/already inside the reminder or review window/i);
-    expect(data.sequenceAudience).toMatch(/\b1 guest is\b/);
+    expect(data.reviewAudience).toMatch(/redeemed in the last two days without a review text/i);
+    expect(data.reviewAudience).toMatch(/\b1 guest has\b/);
+    // And they belong to the review dialog alone.
+    expect(data.reminderAudience).toMatch(/Nobody is currently inside the reminder window/i);
   });
 
   it('says nothing goes out immediately when the windows are empty', async () => {
@@ -487,7 +541,19 @@ describe('what an automation page is given', () => {
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
-    expect(data.sequenceAudience).toMatch(/Nobody is currently inside/i);
+    expect(data.reminderAudience).toMatch(/Nobody is currently inside the reminder window/i);
+    expect(data.reviewAudience).toMatch(/Nobody has redeemed in the last two days/i);
+  });
+
+  it('says the review switch reaches nobody without a Google review link', async () => {
+    // A zero count would read as "nothing pending", which is not the situation
+    // at all: review texts cannot go anywhere until a link exists.
+    const rest = await makeRestaurant({ googleReviewUrl: null });
+    await makeWelcome(rest.id);
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.reviewAudience).toMatch(/no Google review link/i);
   });
 
   it('hands the page the channel column, not a does-it-text boolean', async () => {
@@ -496,12 +562,17 @@ describe('what an automation page is given', () => {
     // — over a campaign that sends no email at all. Both halves have to come
     // from the column.
     const rest = await makeRestaurant();
-    await makeWelcome(rest.id, { channels: 'sms', sequenceChannels: 'email' });
+    await makeWelcome(rest.id, {
+      channels: 'sms',
+      sequenceChannels: 'email',
+      reviewChannels: 'both'
+    });
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
     expect(data.channels).toBe('sms');
     expect(data.sequenceChannels).toBe('email');
+    expect(data.reviewChannels).toBe('both');
   });
 
   it('describes the email audience in the campaign’s own terms', async () => {
@@ -519,11 +590,13 @@ describe('what an automation page is given', () => {
     expect(birthday.copy.emailAudience).not.toMatch(/every guest/i);
   });
 
-  it('gives the birthday page no sequence audience at all', async () => {
+  it('gives the birthday page no sequence audiences at all', async () => {
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
 
-    expect((await automationPageData(rest, 'birthday', ORIGIN)).sequenceAudience).toBeNull();
+    const data = await automationPageData(rest, 'birthday', ORIGIN);
+    expect(data.reminderAudience).toBeNull();
+    expect(data.reviewAudience).toBeNull();
   });
 
   it('counts a text preview against a real offer link, not a placeholder', async () => {

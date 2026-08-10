@@ -157,28 +157,30 @@ The re-subscribe confirmation (§1) sits with them, because it belongs to no cam
 
 Send SMS through Twilio, addressing a **Messaging Service** rather than a bare number so the verified sender and Twilio's own STOP/HELP handling come with it. Every message the system sends can be a text, each carrying the same offer, code and link as its email — a guest on both channels sees one offer delivered twice, never two offers.
 
-Four switches decide, and they are separate because they mean different things:
+Five switches decide, and they are separate because they mean different things:
 
 | Message | Default | Switched from |
 | --- | --- | --- |
 | Welcome offer | **On** | The welcome offer's page, "Welcome offer by text" |
-| Reminder and review request | Off | The welcome offer's page, "Reminder & review texts" |
+| Reminder | Off | The welcome offer's page, "Reminder texts" |
+| Review request | Off | The welcome offer's page, "Review request texts" |
 | Birthday offer | Off | The birthday offer's page, "Birthday offer by text" |
 | Broadcast | Off | The composer, per broadcast |
 
 Switching any of them **on** is confirmed first: it starts spending money, one message at a time, and a guest who replies STOP stops hearing from every restaurant on the shared number. Switching one off is not confirmed — it stops the spending and undoes nothing.
 
-The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. Each switch is measured on its own terms, because the three answers genuinely differ:
+The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. Each switch is measured on its own terms, because the answers genuinely differ:
 
 - **Welcome text** — fires at signup, so turning it on texts nobody already on the list. Measured by how many guests joined in the last 30 days and agreed to texts.
-- **Reminder & review texts** — the opposite. A reminder is sent by the hourly job off offers *already sitting inside* its window, and a review text goes out at the redemption itself; either way the column is read at send time, not at signup. So the moment it allows SMS, every guest four to seven days into an unredeemed offer, and everyone who redeemed in the last two days without a review text, is owed one — the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on.
+- **Reminder texts** — the opposite. The reminder is sent by the hourly job off offers *already sitting inside* its window; the column is read at send time, not at signup. So the moment it allows SMS, every guest four to seven days into an unredeemed offer is owed one — the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on.
+- **Review request texts** — a review text goes out at the redemption itself, and the hourly backstop catches what the inline send missed. Flipping it on makes the backstop text everyone who redeemed in the last two days without a review text, on the very next pass. Measured by that cohort; with no Google review link on file, the dialog says the switch reaches nobody until one is added.
 - **Birthday text** — reaches only guests whose birthday falls on the day the job runs. Measured by how many have a birthday on file and agreed to texts, at one text a year each.
 
 A figure that overstates a spending decision by the whole list is worse than no figure, and one that understates it by promising nobody is affected is worse still.
 
 A campaign set to `channels: 'sms'` cannot have its texts switched off here — that would leave it with no way to reach anyone — and the refusal is reported as one rather than quietly reported as success.
 
-The welcome text is on because the guest has just handed over their number and ticked a box asking for it. The others arrive unprompted days or months later, so they are the owner's call. The reminder and review request share the welcome campaign's row — they are stages of it (`kind` is the stage, not the campaign) — which is why they have their own column rather than riding the welcome text's.
+The welcome text is on because the guest has just handed over their number and ticked a box asking for it. The others arrive unprompted days or months later, so they are the owner's call. The reminder and review request share the welcome campaign's row — they are stages of it (`kind` is the stage, not the campaign) — which is why they have their own columns rather than riding the welcome text's; and they are two columns, not one, because a reminder days after signup and a review ask moments after service are different consents.
 
 The review-request text links to `/review/<token>`, a short redirect to the restaurant's Google review page, because a raw Google review URL is arbitrary, routinely over ninety characters, and cannot be shortened by trimming — a truncated URL is a dead one.
 

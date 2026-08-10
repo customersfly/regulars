@@ -281,12 +281,8 @@ describe('the review request sent at redemption', () => {
     expect(await reviewRows(off.id)).toEqual([]);
   });
 
-  it('texts as well when the sequence texts, through the short redirect', async () => {
-    const { cust, off } = await offerAt(
-      {},
-      { sequenceChannels: 'both' },
-      { smsConsentAt: new Date() }
-    );
+  it('texts as well when the review switch texts, through the short redirect', async () => {
+    const { cust, off } = await offerAt({}, { reviewChannels: 'both' }, { smsConsentAt: new Date() });
 
     await runRedeem(off.code, await anAdmin());
 
@@ -299,8 +295,14 @@ describe('the review request sent at redemption', () => {
     expect(await sentTo()).toEqual([cust.email]);
   });
 
-  it('does not text when the sequence is on email alone', async () => {
-    const { off } = await offerAt({}, { sequenceChannels: 'email' }, { smsConsentAt: new Date() });
+  it('does not text when the review switch is on email alone', async () => {
+    // Reminder texts being on says nothing about the review ask — the split is
+    // the whole reason `reviewChannels` is its own column (decisions.md §30).
+    const { off } = await offerAt(
+      {},
+      { reviewChannels: 'email', sequenceChannels: 'both' },
+      { smsConsentAt: new Date() }
+    );
 
     await runRedeem(off.code, await anAdmin());
 
@@ -309,11 +311,23 @@ describe('the review request sent at redemption', () => {
     expect((await reviewRows(off.id)).map((r) => r.channel)).toEqual(['email']);
   });
 
+  it('texts on the review switch alone, with reminder texts off', async () => {
+    const { off } = await offerAt(
+      {},
+      { reviewChannels: 'both', sequenceChannels: 'email' },
+      { smsConsentAt: new Date() }
+    );
+
+    await runRedeem(off.code, await anAdmin());
+
+    expect((await reviewRows(off.id)).map((r) => r.channel).sort()).toEqual(['email', 'sms']);
+  });
+
   it('still texts a guest who opted out of email but consented to texts', async () => {
     // The two channels carry their own consent, so one refusal is not both.
     const { off } = await offerAt(
       {},
-      { sequenceChannels: 'both' },
+      { reviewChannels: 'both' },
       { smsConsentAt: new Date(), emailOptedOutAt: new Date() }
     );
 

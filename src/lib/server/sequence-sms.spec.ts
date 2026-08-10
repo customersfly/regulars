@@ -21,10 +21,12 @@ vi.mock('$lib/server/sms/twilio', async () =>
 /**
  * Reminder and review-request texts.
  *
- * These stages hang off the *welcome* campaign, so they get their own knob —
- * `campaign.sequenceChannels` — rather than riding `channels`. That separation
- * is the thing most worth pinning: turning welcome texts on must not silently
- * start texting reminders four days later.
+ * These stages hang off the *welcome* campaign, so they get their own knobs —
+ * `campaign.sequenceChannels` for the reminder, `campaign.reviewChannels` for
+ * the review request — rather than riding `channels`. That separation is the
+ * thing most worth pinning: turning welcome texts on must not silently start
+ * texting reminders days later, and texting reminders must not silently start
+ * texting review asks (decisions.md §30).
  */
 
 const ORIGIN = 'https://test.local';
@@ -50,12 +52,19 @@ async function reminderDue(
   return { rest, welcome, cust, off };
 }
 
-/** A guest who redeemed yesterday, so a review request is due. */
-async function reviewDue(opts: { sequenceChannels?: string } = {}) {
+/**
+ * A guest who redeemed yesterday, so a review request is due. The reminder
+ * knob deliberately defaults to email alone: these tests must pass on the
+ * review knob and no other.
+ */
+async function reviewDue(opts: { reviewChannels?: string; sequenceChannels?: string } = {}) {
   const { rest, welcome, cust } = await makeWelcomedGuest(
     {},
     { smsConsentAt: new Date() },
-    { sequenceChannels: opts.sequenceChannels ?? 'both' }
+    {
+      sequenceChannels: opts.sequenceChannels ?? 'email',
+      reviewChannels: opts.reviewChannels ?? 'both'
+    }
   );
   const off = await makeOffer(
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
@@ -506,14 +515,44 @@ describe('the review-request stage by text', () => {
     expect(sms.body).not.toContain(rest.googleReviewUrl);
   });
 
-  it('does not text when the sequence is on email alone', async () => {
-    await reviewDue({ sequenceChannels: 'email' });
+  it('does not text when the review switch is on email alone', async () => {
+    // Even with reminder texts on: the reminder knob says nothing about
+    // texting a review ask, which is the whole reason it is its own column.
+    await reviewDue({ reviewChannels: 'email', sequenceChannels: 'both' });
 
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
 
     expect(reviewRequests).toMatchObject({ sent: 1, sentSms: 0 });
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it('texts the review request on its own switch, without texting the reminder', async () => {
+    // Both stages due in one run, on opposite knobs. The review guest gets the
+    // text and the reminder guest gets mail alone — the split in both
+    // directions at once.
+    const review = await reviewDue({ reviewChannels: 'both', sequenceChannels: 'email' });
+    await reminderDue({ sequenceChannels: 'email' });
+
+    const { reviewRequests, reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests).toMatchObject({ sentSms: 1 });
+    expect(reminders).toMatchObject({ sent: 1, sentSms: 0 });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(sendSms.mock.calls[0][0]).toBe(review.cust.phone);
+  });
+
+  it('does not email when the review switch is text-only', async () => {
+    // 'sms' is a legal value of the column, so the email arm and leg must
+    // consult it too — same rule the reminder pins above.
+    const { off } = await reviewDue({ reviewChannels: 'sms' });
+
+    const { reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests).toMatchObject({ sent: 0, sentSms: 1 });
+    expect(await sentTo()).toEqual([]);
+    expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['sms']);
   });
 });
 

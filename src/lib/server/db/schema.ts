@@ -222,10 +222,10 @@ export const campaign = pgTable(
      */
     channels: text('channels').notNull().default('email'),
     /**
-     * What the **later stages** of this campaign send on — the reminder and the
-     * review request. Meaningful on the welcome campaign alone, because those
-     * stages hang off it (`offer.campaignId`); `kind` is the stage, not the
-     * campaign (decisions.md §6).
+     * What the **reminder stage** of this campaign sends on. Meaningful on the
+     * welcome campaign alone, because the stage hangs off it
+     * (`offer.campaignId`); `kind` is the stage, not the campaign
+     * (decisions.md §6).
      *
      * A second column rather than a reuse of `channels`, because the two
      * questions have different answers: the welcome text goes out the moment a
@@ -234,6 +234,14 @@ export const campaign = pgTable(
      * the second on, and one column cannot say that.
      */
     sequenceChannels: text('sequence_channels').notNull().default('email'),
+    /**
+     * What the **review-request stage** sends on. Split from
+     * `sequenceChannels` by the same argument that split that column from
+     * `channels`: a reminder is an unprompted nudge days after signup, a
+     * review ask lands moments after service, and consenting to text one is
+     * not consenting to text the other (decisions.md §30). Also welcome-only.
+     */
+    reviewChannels: text('review_channels').notNull().default('email'),
     // Composed broadcasts only; welcome content comes from code-built templates.
     subject: text('subject'),
     body: text('body'),

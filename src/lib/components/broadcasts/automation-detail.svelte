@@ -55,6 +55,8 @@
     channels: string;
     /** Welcome only: `campaign.sequenceChannels`, same three values. */
     sequenceChannels: string;
+    /** Welcome only: `campaign.reviewChannels`, same three values. */
+    reviewChannels: string;
     /** Welcome carries three stages, birthday one. */
     preview: AutomationPreview | null;
     stats: AutomationStats;
@@ -66,12 +68,17 @@
     /** Who the automation's own text reaches — see `ownMessageAudience`. */
     smsAudience: string;
     /**
-     * Who the reminder/review texts reach, which is a different set: those two
-     * are sent by the hourly job off offers already inside its windows, so
-     * switching them on texts guests who are already on the list. Null when the
-     * automation has no sequence.
+     * Who reminder texts reach, which is a different set: the reminder is sent
+     * by the hourly job off offers already inside its window, so switching it
+     * on texts guests who are already on the list. Null when the automation
+     * has no sequence.
      */
-    sequenceAudience: string | null;
+    reminderAudience: string | null;
+    /**
+     * Who review request texts reach — redemptions from the last two days the
+     * backstop would text on its next pass. Same caveats as the reminder's.
+     */
+    reviewAudience: string | null;
     /** Today in the restaurant's zone, as the chart's days are keyed. */
     today: string;
     form: Record<string, unknown> | null;
@@ -86,11 +93,13 @@
     paused,
     channels,
     sequenceChannels,
+    reviewChannels,
     preview,
     stats,
     avgCheck,
     smsAudience,
-    sequenceAudience,
+    reminderAudience,
+    reviewAudience,
     today,
     form
   }: Props = $props();
@@ -108,6 +117,7 @@
   let emails = $derived(sendsEmail(channels));
   let texts = $derived(sendsSms(channels));
   let sequenceTexts = $derived(sendsSms(sequenceChannels));
+  let reviewTexts = $derived(sendsSms(reviewChannels));
 
   let active = $derived(status === 'active');
   let message = $derived(form && 'message' in form ? (form.message as string) : null);
@@ -429,17 +439,25 @@
 
       {#if copy.hasSequence}
         <!--
-          The reminder and the review request get their own switch: a welcome
-          text is asked for at the moment a guest hands over their number, while
-          these arrive days later unprompted. Turning one on must not silently
-          start the other.
+          The reminder and the review request each get their own switch, apart
+          from the welcome one: a welcome text is asked for at the moment a
+          guest hands over their number, a reminder arrives days later
+          unprompted, and a review ask lands moments after service. Turning any
+          one on must not silently start another (decisions.md §30).
         -->
         <ChannelSwitch
           action="?/toggleSequenceText"
           on={sequenceTexts}
-          label="Reminder & review texts"
-          hint="The follow-ups that arrive days later, by text as well as email."
-          audience={sequenceAudience ?? smsAudience}
+          label="Reminder texts"
+          hint="The nudge a few days after an offer goes unused, by text as well as email."
+          audience={reminderAudience ?? smsAudience}
+        />
+        <ChannelSwitch
+          action="?/toggleReviewText"
+          on={reviewTexts}
+          label="Review request texts"
+          hint="The review ask the moment an offer is redeemed, by text as well as email."
+          audience={reviewAudience ?? smsAudience}
         />
       {/if}
     </Card.Content>

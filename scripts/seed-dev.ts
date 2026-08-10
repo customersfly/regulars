@@ -400,6 +400,7 @@ async function seed(): Promise<void> {
         // of seeding this is to look at them.
         channels: 'both',
         sequenceChannels: 'email',
+        reviewChannels: 'email',
         status: 'active'
       },
       {

@@ -147,13 +147,14 @@ export async function previewAutomation(
     };
   }
 
-  // Welcome carries three stages, on two switches. The reminder and the review
-  // request are stages of this same campaign rather than campaigns of their own
-  // (decisions.md §6), which is why they follow `sequenceChannels` and not
-  // `channels` — and why showing all three here is what makes that second
-  // switch mean something on screen.
+  // Welcome carries three stages, on three switches. The reminder and the
+  // review request are stages of this same campaign rather than campaigns of
+  // their own (decisions.md §6), which is why they follow `sequenceChannels`
+  // and `reviewChannels` rather than `channels` — and why showing all three
+  // here is what makes those switches mean something on screen.
   const texts = sendsSms(found.channels);
-  const sequenceTexts = sendsSms(found.sequenceChannels);
+  const reminderTexts = sendsSms(found.sequenceChannels);
+  const reviewTexts = sendsSms(found.reviewChannels);
   const offerEmail = { ...shared, code, offerUrl: emailOfferUrl };
 
   return {
@@ -181,7 +182,7 @@ export async function previewAutomation(
         when: 'A few days later, if the offer has not been used',
         blocked: null,
         email: pick(reminderEmail(offerEmail)),
-        sms: sequenceTexts
+        sms: reminderTexts
           ? withSms(
               reminderSms({
                 restaurantName: rest.name,
@@ -214,7 +215,7 @@ export async function previewAutomation(
             postalAddress: rest.address ?? undefined
           })
         ),
-        sms: sequenceTexts
+        sms: reviewTexts
           ? withSms(reviewRequestSms({ restaurantName: rest.name, reviewUrl: smsReviewUrl }))
           : null
       }
