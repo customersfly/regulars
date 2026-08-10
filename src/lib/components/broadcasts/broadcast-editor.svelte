@@ -162,10 +162,10 @@
         All campaigns
       </a>
       <h1 class="font-display text-2xl font-semibold tracking-tight">
-        {broadcast.name || 'New broadcast'}
+        {broadcast.name || 'New one-time campaign'}
       </h1>
     </div>
-    <BroadcastStatus {broadcast} showCounts />
+    <BroadcastStatus {broadcast} showCounts pace />
   </div>
 
   {#if message}
@@ -204,7 +204,7 @@
           {#if editable}
             Written as plain text — blank lines become paragraphs.
           {:else}
-            This broadcast has been sent, so its message is now a record of what went out.
+            This campaign has been sent, so its message is now a record of what went out.
           {/if}
         </Card.Description>
       </Card.Header>
@@ -418,7 +418,7 @@
               </AlertDialog.Trigger>
               <AlertDialog.Content>
                 <AlertDialog.Header>
-                  <AlertDialog.Title>Stop this broadcast?</AlertDialog.Title>
+                  <AlertDialog.Title>Stop this campaign?</AlertDialog.Title>
                   <AlertDialog.Description>
                     Nobody else will be reached. The
                     {num.format(broadcast.progress.sent)} already sent cannot be recalled.
@@ -438,8 +438,8 @@
             <p class="text-sm text-muted-foreground">
               Sent to {num.format(broadcast.progress.sent)} guest{broadcast.progress.sent === 1
                 ? ''
-                : 's'}. To send again, make a new broadcast, so each send keeps its own
-              numbers.
+                : 's'}. To send again, make a new one-time campaign, so each send keeps its
+              own numbers.
             </p>
           {/if}
         </Card.Content>

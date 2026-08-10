@@ -100,7 +100,7 @@ describe('parseBroadcastForm', () => {
 
   it('still refuses an end date without an offer to end', () => {
     const { message } = parseBroadcastForm(form({ offerEndsAt: '2026-08-15' }), ctx());
-    expect(message).toBe('An offer end date only applies when the broadcast includes an offer.');
+    expect(message).toBe('An offer end date only applies when the campaign includes an offer.');
   });
 });
 
