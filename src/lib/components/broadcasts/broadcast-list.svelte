@@ -96,10 +96,10 @@
       </CampaignRow>
     {:else}
       <Empty.Root class="border px-6 py-10">
-        <Empty.Media variant="icon" class="size-12 rounded-2xl bg-primary/15 text-primary-ink">
-          <SendIcon class="size-5" />
-        </Empty.Media>
         <Empty.Header>
+          <Empty.Media variant="icon" class="size-12 rounded-2xl bg-primary/15 text-primary-ink">
+            <SendIcon class="size-5" />
+          </Empty.Media>
           <Empty.Title class="text-sm">You haven't sent any one-time campaigns yet.</Empty.Title>
           <Empty.Description>
             A slow Tuesday, a new menu, a holiday special — write it once and every VIP hears
