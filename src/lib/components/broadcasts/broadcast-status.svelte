@@ -3,8 +3,21 @@
   import { broadcastPerMinute } from '$lib/constants';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
-  let { broadcast, showCounts = false }: { broadcast: BroadcastSummary; showCounts?: boolean } =
-    $props();
+  let {
+    broadcast,
+    showCounts = false,
+    pace = false
+  }: {
+    broadcast: BroadcastSummary;
+    showCounts?: boolean;
+    /**
+     * The "you can close this page" pace paragraph. Editor-page copy — on a
+     * list row it lands inline beside the name, telling the owner to close a
+     * page they are not on — so the page that is the send asks for it and the
+     * list does not.
+     */
+    pace?: boolean;
+  } = $props();
 
   const num = new Intl.NumberFormat('en-US');
 
@@ -62,7 +75,7 @@
   {/if}
 </div>
 
-{#if showCounts && broadcast.status === 'sending'}
+{#if pace && broadcast.status === 'sending'}
   <p class="mt-2 text-xs text-muted-foreground">
     Sending continues on its own — you can close this page. Roughly
     {num.format(perMinute)} guests a minute.

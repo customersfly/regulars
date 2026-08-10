@@ -1,14 +1,15 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
   import BanIcon from '@lucide/svelte/icons/ban';
   import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
-  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
+  import CampaignRow from './campaign-row.svelte';
   import { zonedDateFormat } from '$lib/wall-clock';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
@@ -33,13 +34,30 @@
   const num = new Intl.NumberFormat('en-US');
 
   // One icon per status, so a scan down the list reads before the badges do.
-  const ICONS: Record<string, typeof SendIcon> = {
+  // Keyed by the closed union, so a sixth status is a compile error here
+  // rather than a silently wrong icon; the render-site fallback stays because
+  // the status column reaches this type through a cast, not a check.
+  const ICONS: Record<BroadcastSummary['status'], typeof SendIcon> = {
     draft: PencilLineIcon,
     scheduled: CalendarClockIcon,
     sending: SendIcon,
     sent: CircleCheckIcon,
     cancelled: BanIcon
   };
+
+  /**
+   * The dated column, labelled — a bare timestamp cannot say whether it is
+   * history or a commitment, and "Sent" next to "Scheduled for" is the
+   * difference between the two rows that share a date. A stopped campaign
+   * gets no date at all: `cancelBroadcast` keeps `scheduledFor`, and printing
+   * it would show a future date on a send that will never happen.
+   */
+  function when(b: BroadcastSummary): { label: string; at: Date } | null {
+    if (b.sentAt) return { label: 'Sent', at: new Date(b.sentAt) };
+    if (b.status === 'scheduled' && b.scheduledFor)
+      return { label: 'Scheduled for', at: new Date(b.scheduledFor) };
+    return null;
+  }
 </script>
 
 <Card.Root>
@@ -58,54 +76,43 @@
   </Card.Header>
   <Card.Content class="flex flex-col gap-2">
     {#each broadcasts as b (b.id)}
-      {@const Icon = ICONS[b.status] ?? SendIcon}
-      <a
+      {@const sendTime = when(b)}
+      <CampaignRow
         href="{basePath}/{b.id}"
-        class="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
+        icon={ICONS[b.status] ?? SendIcon}
+        title={b.name}
+        description={b.subject || b.smsBody || undefined}
       >
-        <Icon class="size-5 shrink-0 text-muted-foreground" />
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p class="text-sm font-medium">{b.name}</p>
-            <BroadcastStatus broadcast={b} showCounts />
-          </div>
-          {#if b.subject}
-            <p class="mt-0.5 truncate text-sm text-muted-foreground">{b.subject}</p>
-          {/if}
-        </div>
-        <!-- The badge already says which kind of moment this is; the column
-             only has to say when. Dropped on a narrow screen, where the name
-             and status matter more than the timestamp. -->
-        <div class="hidden shrink-0 text-right sm:block">
-          {#if b.sentAt}
-            <p class="text-xs text-muted-foreground tabular-nums">{day.format(new Date(b.sentAt))}</p>
-          {:else if b.scheduledFor}
-            <p class="text-xs text-muted-foreground tabular-nums">
-              {day.format(new Date(b.scheduledFor))}
+        {#snippet badge()}
+          <BroadcastStatus broadcast={b} showCounts />
+        {/snippet}
+        {#snippet right()}
+          {#if sendTime}
+            <p class="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+              {sendTime.label} {day.format(sendTime.at)}
             </p>
           {/if}
-        </div>
-        <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
-      </a>
+        {/snippet}
+      </CampaignRow>
     {:else}
-      <div
-        class="flex flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-10 text-center"
-      >
-        <div class="flex size-12 items-center justify-center rounded-2xl bg-primary/15 text-primary-ink">
+      <Empty.Root class="border px-6 py-10">
+        <Empty.Media variant="icon" class="size-12 rounded-2xl bg-primary/15 text-primary-ink">
           <SendIcon class="size-5" />
-        </div>
-        <div class="max-w-sm">
-          <p class="text-sm font-medium">You haven't sent any one-time campaigns yet.</p>
-          <p class="mt-1 text-sm text-muted-foreground">
+        </Empty.Media>
+        <Empty.Header>
+          <Empty.Title class="text-sm">You haven't sent any one-time campaigns yet.</Empty.Title>
+          <Empty.Description>
             A slow Tuesday, a new menu, a holiday special — write it once and every VIP hears
             about it.
-          </p>
-        </div>
-        <Button href="{basePath}/new" variant="outline" size="sm">
-          <PlusIcon />
-          Write your first
-        </Button>
-      </div>
+          </Empty.Description>
+        </Empty.Header>
+        <Empty.Content>
+          <Button href="{basePath}/new" variant="outline" size="sm">
+            <PlusIcon />
+            Write your first
+          </Button>
+        </Empty.Content>
+      </Empty.Root>
     {/each}
   </Card.Content>
 </Card.Root>
