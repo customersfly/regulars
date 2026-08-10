@@ -55,7 +55,7 @@
   <Card.Header>
     <Card.Title class="text-base">Offer library</Card.Title>
     <Card.Description>
-      Offers a broadcast can attach. Your welcome and birthday offers aren't here — each is edited
+      Offers a one-time campaign can attach. Your welcome and birthday offers aren't here — each is edited
       on its own page, under Always on, since they belong to an automation rather than to any one
       send.
     </Card.Description>
@@ -92,7 +92,7 @@
             <AlertDialog.Header>
               <AlertDialog.Title>Delete “{t.name}”?</AlertDialog.Title>
               <AlertDialog.Description>
-                It stops being available to attach to a broadcast. Offers already sent to guests
+                It stops being available to attach to a one-time campaign. Offers already sent to guests
                 are unaffected and still work.
               </AlertDialog.Description>
             </AlertDialog.Header>
@@ -111,7 +111,7 @@
         </AlertDialog.Root>
       </div>
     {:else}
-      <p class="text-sm text-muted-foreground">No offers yet. Add one to attach it to a broadcast.</p>
+      <p class="text-sm text-muted-foreground">No offers yet. Add one to attach it to a one-time campaign.</p>
     {/each}
 
     <form method="post" action="?/addTemplate" use:enhance={track('Offer added to your library.')}>
