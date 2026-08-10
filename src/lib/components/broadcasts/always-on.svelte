@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Badge } from '$lib/components/ui/badge';
   import * as Card from '$lib/components/ui/card';
-  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
+  import CampaignRow from './campaign-row.svelte';
   import { sendsEmail, sendsSms } from '$lib/sms';
 
   interface Automation {
@@ -75,40 +75,38 @@
   <Card.Content class="flex flex-col gap-2">
     {#each rows as row (row.type)}
       {@const active = row.a.status === 'active'}
-      <a
+      <CampaignRow
         href="{basePath}/automations/{row.type}"
-        class="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
+        icon={row.icon}
+        title={row.title}
+        description={row.a.description}
       >
-        <row.icon class="size-5 shrink-0 text-muted-foreground" />
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <p class="text-sm font-medium">{row.title}</p>
-            <Badge variant={active ? 'secondary' : 'outline'} class="rounded-full">
-              {active ? 'Active' : 'Off'}
-            </Badge>
-          </div>
-          <p class="mt-0.5 truncate text-sm text-muted-foreground">{row.a.description}</p>
-        </div>
-        <!--
-          Revenue leads, and the redemption count explains it. An owner scanning
-          this list is asking which automation is worth having, and "$8,900" is
-          that answer where "228 of 439" is the working.
+        {#snippet badge()}
+          <Badge variant={active ? 'secondary' : 'outline'} class="rounded-full">
+            {active ? 'Active' : 'Off'}
+          </Badge>
+        {/snippet}
+        {#snippet right()}
+          <!--
+            Revenue leads, and the redemption count explains it. An owner scanning
+            this list is asking which automation is worth having, and "$8,900" is
+            that answer where "228 of 439" is the working.
 
-          Which is also why only the working is dropped on a narrow screen. The
-          figure itself stays: hiding the answer and keeping the arithmetic
-          would be exactly the wrong half.
-        -->
-        <div class="shrink-0 text-right">
-          <p class="text-sm font-medium tabular-nums">
-            {money.format(row.a.estimatedCents / 100)}
-          </p>
-          <p class="hidden text-xs text-muted-foreground tabular-nums sm:block">
-            {num.format(row.a.redeemed)} of {num.format(row.a.issued)} redeemed &middot;
-            {channelLabel(row.a.channels)}
-          </p>
-        </div>
-        <ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
-      </a>
+            Which is also why only the working is dropped on a narrow screen. The
+            figure itself stays: hiding the answer and keeping the arithmetic
+            would be exactly the wrong half.
+          -->
+          <div class="shrink-0 text-right">
+            <p class="text-sm font-medium tabular-nums">
+              {money.format(row.a.estimatedCents / 100)}
+            </p>
+            <p class="hidden text-xs text-muted-foreground tabular-nums sm:block">
+              {num.format(row.a.redeemed)} of {num.format(row.a.issued)} redeemed &middot;
+              {channelLabel(row.a.channels)}
+            </p>
+          </div>
+        {/snippet}
+      </CampaignRow>
     {/each}
   </Card.Content>
 </Card.Root>

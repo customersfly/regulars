@@ -165,7 +165,7 @@
         {broadcast.name || 'New one-time campaign'}
       </h1>
     </div>
-    <BroadcastStatus {broadcast} showCounts />
+    <BroadcastStatus {broadcast} showCounts pace />
   </div>
 
   {#if message}
