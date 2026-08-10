@@ -68,6 +68,7 @@ async function makeBirthday(restaurantId: string, over: Record<string, unknown> 
     name: 'Birthday offer',
     templateId: template.id,
     status: 'draft',
+    channels: 'email',
     ...over
   });
   return template;
@@ -244,7 +245,8 @@ describe('the automation text switches', () => {
     const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
 
     expect(await actions.toggleSequenceText(eventPosting({}))).toMatchObject({ status: 400 });
-    expect((await channelsFor(rest.id, 'birthday')).sequence).toBe('email');
+    // Untouched at the column default; a write would have flipped it.
+    expect((await channelsFor(rest.id, 'birthday')).sequence).toBe('both');
   });
 
   it('switches the birthday text without touching the automation’s own on/off', async () => {

@@ -396,10 +396,11 @@ async function seed(): Promise<void> {
         type: 'welcome',
         name: 'Welcome offer',
         templateId: templateId('Welcome offer'),
-        // 'both' so the text previews render out of the box — the whole point
-        // of seeding this is to look at them.
+        // 'both' on every stage, matching what provisioning now creates — and
+        // so the text previews render out of the box, which is the whole point
+        // of seeding this.
         channels: 'both',
-        sequenceChannels: 'email',
+        sequenceChannels: 'both',
         status: 'active'
       },
       {

@@ -127,6 +127,8 @@ export async function makeTemplate(restaurantId: string, over: Insert<typeof off
  * `channels` stays 'email' here even though provisioning now creates welcome
  * campaigns on 'both': a spec that texts should say so, rather than inheriting
  * a send it never mentions. The specs that care pass `{ channels: 'both' }`.
+ * `sequenceChannels` is pinned for the same reason — the column now defaults
+ * to 'both', and a reminder spec that texts should ask for it.
  */
 export async function makeWelcome(restaurantId: string, over: Insert<typeof campaign> = {}) {
   const db = await testDb();
@@ -140,6 +142,7 @@ export async function makeWelcome(restaurantId: string, over: Insert<typeof camp
       status: 'active',
       templateId: template.id,
       channels: 'email',
+      sequenceChannels: 'email',
       ...over
     })
     .returning();

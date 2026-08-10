@@ -2202,7 +2202,9 @@ have been accepted before the abort, and releasing that claim could text the gue
 campaign — `kind` is the stage, not the campaign (§6) — so `campaign.channels` cannot express them
 separately, and flipping welcome texts on would otherwise start texting reminders four days later
 as a side effect nobody asked for. `campaign.sequence_channels` is that second knob, meaningful on
-the welcome row alone, defaulted to `'email'`. The alternative was letting the reminders follow the
+the welcome row alone. Both columns now default to `'both'` (migration 0023, new rows only), so a
+freshly provisioned restaurant texts on every stage — but the knobs stay separate, because either
+switch must be turnable off without dragging the other with it. The alternative was letting the reminders follow the
 welcome text, which is one column fewer and a different product: the welcome text is asked for at
 the moment a guest hands over their number, and a reminder is not.
 
@@ -2355,8 +2357,8 @@ smaller budget still splits, which is also what keeps it testable.
 **A quarter of *both* currencies**, and the first version got this wrong in a way worth keeping on
 the record, because the guarantee it bought was real and worthless. Only units were held back, while
 the two stages went on sharing one deadline. An email costs a single unit and half a second of
-pacing, so on an email-only sequence — which is what `sequence_channels` defaults to, the common
-case — the clock runs out long before the budget does. At the 35-second deadline this shipped with,
+pacing, so on an email-only sequence — which `sequence_channels` defaulted to at the time, and
+which any restaurant can still switch to — the clock runs out long before the budget does. At the 35-second deadline this shipped with,
 ~70 review emails spent the whole clock while ~26 units sat nominally reserved, and the reminder
 stage opened on an expired deadline and sent nobody anything. Reserving one currency is reserving
 neither. What the reminder stage is actually promised is whichever runs out first — at today's

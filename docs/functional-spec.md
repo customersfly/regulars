@@ -162,7 +162,7 @@ Four switches decide, and they are separate because they mean different things:
 | Message | Default | Switched from |
 | --- | --- | --- |
 | Welcome offer | **On** | The welcome offer's page, "Welcome offer by text" |
-| Reminder and review request | Off | The welcome offer's page, "Reminder & review texts" |
+| Reminder and review request | **On** | The welcome offer's page, "Reminder & review texts" |
 | Birthday offer | Off | The birthday offer's page, "Birthday offer by text" |
 | Broadcast | Off | The composer, per broadcast |
 

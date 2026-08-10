@@ -162,6 +162,13 @@
       "when": 1786200659845,
       "tag": "0022_sequence_due_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1786393201498,
+      "tag": "0023_campaign_channels_default_both",
+      "breakpoints": true
     }
   ]
 }

@@ -335,6 +335,31 @@ describe('campaign_birthday_uq', () => {
   });
 });
 
+describe('campaign channel defaults', () => {
+  beforeEach(resetDb);
+
+  it('starts a bare campaign texting on every stage', async () => {
+    // Migration 0023: a campaign created without naming its channels sends on
+    // both, own message and sequence alike. The callers that mean email-only
+    // (the birthday default, broadcasts) say so explicitly.
+    const db = await testDb();
+    const rest = await makeRestaurant();
+    const template = await makeTemplate(rest.id);
+    const [row] = await db
+      .insert(campaign)
+      .values({
+        restaurantId: rest.id,
+        type: 'welcome',
+        name: 'Welcome offer',
+        templateId: template.id,
+        status: 'active'
+      })
+      .returning({ channels: campaign.channels, sequence: campaign.sequenceChannels });
+
+    expect(row).toEqual({ channels: 'both', sequence: 'both' });
+  });
+});
+
 describe('composite foreign keys', () => {
   beforeEach(resetDb);
 

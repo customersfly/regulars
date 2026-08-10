@@ -220,7 +220,7 @@ export const campaign = pgTable(
      * they are individually eligible for, which for a guest who never ticked
      * the box is email alone.
      */
-    channels: text('channels').notNull().default('email'),
+    channels: text('channels').notNull().default('both'),
     /**
      * What the **later stages** of this campaign send on — the reminder and the
      * review request. Meaningful on the welcome campaign alone, because those
@@ -231,9 +231,11 @@ export const campaign = pgTable(
      * questions have different answers: the welcome text goes out the moment a
      * guest hands over their number and asks for it, while a reminder is an
      * unprompted second message days later. Turning the first on must not turn
-     * the second on, and one column cannot say that.
+     * the second on, and one column cannot say that. Both now default to
+     * 'both' — a freshly created campaign texts on every stage — but the
+     * switches stay separate so either can be turned off alone.
      */
-    sequenceChannels: text('sequence_channels').notNull().default('email'),
+    sequenceChannels: text('sequence_channels').notNull().default('both'),
     // Composed broadcasts only; welcome content comes from code-built templates.
     subject: text('subject'),
     body: text('body'),

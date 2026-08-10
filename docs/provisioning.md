@@ -19,18 +19,19 @@ Admins sign in with an emailed code, so the address must be a real inbox.
 ### SMS
 
 **There is nothing per-restaurant to provision.** Every restaurant texts from the same verified
-toll-free number, inside one Twilio Messaging Service, and the welcome campaign is created on
-`'both'` — so a restaurant provisioned by the steps below texts its guests the moment it takes
-its first signup, with no extra step. What that costs in shared sender identity and a shared STOP
-list is in [decisions.md §23](decisions.md).
+toll-free number, inside one Twilio Messaging Service, and the welcome campaign is created texting
+on every stage — the welcome offer, the reminder four days later and the review request at
+redemption all go out by text (and email) the moment the restaurant takes its first signup, with
+no extra step. What that costs in shared sender identity and a shared STOP list is in
+[decisions.md §23](decisions.md).
 
-Everything else starts on email, and the owner turns it on from their **Campaigns** page (an admin
-reaches the same switches at `/admin/restaurants/<id>/campaigns`):
+The birthday text and broadcasts start on email, and the owner turns texts on from their
+**Campaigns** page (an admin reaches the same switches at `/admin/restaurants/<id>/campaigns`):
 
 | Switch | Turns on |
 | --- | --- |
 | Welcome text | already on for every restaurant |
-| Reminder & review texts | the reminder four days after signup, and the review request at redemption |
+| Reminder & review texts | already on for every new restaurant; restaurants provisioned before migration 0023 have it off until flipped |
 | Birthday text | the birthday offer, at 9am local |
 | the composer's channel picker | one broadcast at a time |
 
