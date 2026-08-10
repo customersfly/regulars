@@ -163,7 +163,7 @@ Four switches decide, and they are separate because they mean different things:
 | --- | --- | --- |
 | Welcome offer | **On** | The welcome offer's page, "Welcome offer by text" |
 | Reminder and review request | **On** | The welcome offer's page, "Reminder & review texts" |
-| Birthday offer | Off | The birthday offer's page, "Birthday offer by text" |
+| Birthday offer | **On**, but the automation itself starts as a draft and sends nothing until switched on | The birthday offer's page, "Birthday offer by text" |
 | Broadcast | Off | The composer, per broadcast |
 
 Switching any of them **on** is confirmed first: it starts spending money, one message at a time, and a guest who replies STOP stops hearing from every restaurant on the shared number. Switching one off is not confirmed — it stops the spending and undoes nothing.
@@ -172,7 +172,7 @@ The dialog says who the switch actually reaches, and that is **not** the size of
 
 - **Welcome text** — fires at signup, so turning it on texts nobody already on the list. Measured by how many guests joined in the last 30 days and agreed to texts.
 - **Reminder & review texts** — the opposite. A reminder is sent by the hourly job off offers *already sitting inside* its window, and a review text goes out at the redemption itself; either way the column is read at send time, not at signup. So the moment it allows SMS, every guest four to seven days into an unredeemed offer, and everyone who redeemed in the last two days without a review text, is owed one — the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on.
-- **Birthday text** — reaches only guests whose birthday falls on the day the job runs. Measured by how many have a birthday on file and agreed to texts, at one text a year each.
+- **Birthday text** — reaches only guests whose birthday falls on the day the job runs. Measured by how many have a birthday on file and agreed to texts, at one text a year each. It is the only switch on its page, so it moves the birthday offer's follow-ups with it: a birthday offer lives long enough to reach the reminder and review windows, and a switch reading "Off" over follow-ups that were still texting would understate the spend it is there to control.
 
 A figure that overstates a spending decision by the whole list is worse than no figure, and one that understates it by promising nobody is affected is worse still.
 

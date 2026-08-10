@@ -2204,7 +2204,21 @@ separately, and flipping welcome texts on would otherwise start texting reminder
 as a side effect nobody asked for. `campaign.sequence_channels` is that second knob, meaningful on
 the welcome row alone. Both columns now default to `'both'` (migration 0023, new rows only), so a
 freshly provisioned restaurant texts on every stage — but the knobs stay separate, because either
-switch must be turnable off without dragging the other with it. The alternative was letting the reminders follow the
+switch must be turnable off without dragging the other with it.
+
+**Two consequences of that default, both of which the column's own doc comment gets wrong if read
+alone.** The stages hang off *whichever campaign issued the offer*, and `dueReminders` /
+`dueReviewRequests` join on `offer.campaignId` with no filter on the campaign's type — so
+`sequence_channels` is live on every campaign that issues offers, not only the welcome row. A
+broadcast therefore writes `'email'` explicitly at creation: no switch anywhere reaches that row
+(the second switch is on the welcome page and `toggleSequenceText` refuses every other type), and
+inheriting `'both'` would text the follow-ups of a broadcast the owner composed as email-only. The
+birthday page goes the other way: it has one switch and no second one to add, so that switch writes
+*both* columns, since a birthday offer lives `restaurant.offer_expiry_days` — 30 by default — and
+reaches both windows. `hasSequence` is what decides which rule applies, and it is the same flag the
+page renders the second switch from, so the two cannot drift.
+
+The alternative was letting the reminders follow the
 welcome text, which is one column fewer and a different product: the welcome text is asked for at
 the moment a guest hands over their number, and a reminder is not.
 

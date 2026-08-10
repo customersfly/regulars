@@ -223,9 +223,13 @@ export const campaign = pgTable(
     channels: text('channels').notNull().default('both'),
     /**
      * What the **later stages** of this campaign send on — the reminder and the
-     * review request. Meaningful on the welcome campaign alone, because those
-     * stages hang off it (`offer.campaignId`); `kind` is the stage, not the
-     * campaign (decisions.md §6).
+     * review request. Those stages hang off whichever campaign issued the offer
+     * (`offer.campaignId`); `kind` is the stage, not the campaign
+     * (decisions.md §6). So this is live on *every* campaign that issues
+     * offers, not the welcome row alone: a broadcast's offer drop reaches both
+     * windows too, which is why `saveBroadcast` writes it explicitly rather
+     * than inheriting the default below. Only the welcome campaign has a switch
+     * of its own for it.
      *
      * A second column rather than a reuse of `channels`, because the two
      * questions have different answers: the welcome text goes out the moment a

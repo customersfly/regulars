@@ -153,6 +153,25 @@ describe('saveBroadcast', () => {
     expect((await statusOf(id)).subject).toBe('Changed');
   });
 
+  it('creates it with its follow-ups on email, whatever the column default is', async () => {
+    // `sequence_channels` defaults to 'both', and the sequence stages hang off
+    // whichever campaign issued the offer — so an offer drop's reminder and
+    // review request would text on a broadcast the owner composed as
+    // email-only. No switch reaches this row either: "Reminder & review texts"
+    // is on the welcome offer's page and `toggleSequenceText` refuses every
+    // other type. Hence the explicit write, and hence this test.
+    const db = await testDb();
+    const rest = await makeRestaurant();
+    const created = await saveBroadcast(rest.id, { ...input, channels: 'both' });
+    const id = created.ok ? created.id : '';
+
+    const [row] = await db
+      .select({ channels: campaign.channels, sequence: campaign.sequenceChannels })
+      .from(campaign)
+      .where(eq(campaign.id, id));
+    expect(row).toEqual({ channels: 'both', sequence: 'email' });
+  });
+
   it('refuses to edit a broadcast that is already going out', async () => {
     // The ledger cites this campaign's copy; letting it change mid-flight
     // would make the record disagree with what guests received.

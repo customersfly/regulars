@@ -606,6 +606,14 @@ export async function saveBroadcast(
       templateId: input.templateId,
       offerEndsAt: input.offerEndsAt,
       channels: input.channels,
+      // Pinned rather than left to the column default, which is 'both'.
+      // The sequence stages hang off whichever campaign issued the offer, and
+      // a broadcast's offer drop is one of them — but no switch anywhere
+      // reaches this row: "Reminder & review texts" lives on the welcome
+      // offer's page and `toggleSequenceText` refuses every other type. A
+      // 'both' here would text the follow-ups of a broadcast the owner
+      // composed as email-only, with nothing on screen to turn it off.
+      sequenceChannels: 'email',
       smsBody: input.smsBody
     })
     .returning({ id: campaign.id });

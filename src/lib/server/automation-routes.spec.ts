@@ -58,7 +58,12 @@ function save(restaurantId: string, description: string, type: AutomationType = 
   );
 }
 
-/** A birthday campaign as provisioning leaves it: a draft, email only. */
+/**
+ * A birthday campaign, pinned to email rather than to what provisioning now
+ * creates ('both'), so the switch specs below exercise turning texts *on* —
+ * the direction with a confirmation in front of it. The ones that care about
+ * switching off say `{ channels: 'both' }`.
+ */
 async function makeBirthday(restaurantId: string, over: Record<string, unknown> = {}) {
   const db = await testDb();
   const template = await makeTemplate(restaurantId, { name: 'Birthday offer' });
@@ -247,6 +252,45 @@ describe('the automation text switches', () => {
     expect(await actions.toggleSequenceText(eventPosting({}))).toMatchObject({ status: 400 });
     // Untouched at the column default; a write would have flipped it.
     expect((await channelsFor(rest.id, 'birthday')).sequence).toBe('both');
+  });
+
+  it('moves the birthday follow-ups with the switch that is on the page', async () => {
+    // The birthday page has one switch, and the reminder and review request
+    // for a birthday offer are real sends — the offer lives 30 days by
+    // default, so it reaches both windows. A switch that wrote `channels`
+    // alone left the page reading "Off" over follow-ups still texting.
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id, { channels: 'both', sequenceChannels: 'both' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
+
+    expect(await actions.toggleText(eventPosting({}))).toEqual({ texts: false });
+
+    const off = await channelsFor(rest.id, 'birthday');
+    expect(off).toMatchObject({ channels: 'email', sequence: 'email' });
+
+    // And back on together.
+    expect(await actions.toggleText(eventPosting({}))).toEqual({ texts: true });
+    expect(await channelsFor(rest.id, 'birthday')).toMatchObject({
+      channels: 'both',
+      sequence: 'both'
+    });
+  });
+
+  it('leaves the welcome sequence alone when the welcome text is switched', async () => {
+    // The exception, and the reason `hasSequence` decides this: welcome has a
+    // second switch, and the two reach different people.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'both', sequenceChannels: 'both' });
+    const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
+
+    expect(await actions.toggleText(eventPosting({}))).toEqual({ texts: false });
+
+    // Only the welcome offer's own text went off; the follow-ups are still
+    // texting, because that is the other switch's answer to give.
+    expect(await channelsFor(rest.id, 'welcome')).toMatchObject({
+      channels: 'email',
+      sequence: 'both'
+    });
   });
 
   it('switches the birthday text without touching the automation’s own on/off', async () => {

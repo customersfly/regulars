@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
+  makeBroadcast,
   makeCustomer,
   makeMessage,
   makeOffer,
+  makeRestaurant,
   makeWelcomedGuest
 } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
@@ -146,6 +148,35 @@ describe('the reminder stage by text', () => {
     expect(reminders).toMatchObject({ sent: 0, sentSms: 1 });
     expect(await sentTo()).toEqual([]);
     expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['sms']);
+  });
+
+  it('does not text the follow-ups of an offer a broadcast issued', async () => {
+    // The stages hang off whichever campaign issued the offer, and the two
+    // queries join on `offer.campaignId` with no filter on the campaign's type
+    // — so a broadcast's offer drop reaches this stage exactly like a welcome
+    // offer does. What it does *not* have is a switch: "Reminder & review
+    // texts" lives on the welcome offer's page, and `toggleSequenceText`
+    // refuses every other type. So the broadcast row is created on 'email' and
+    // this pins it, because a 'both' there would spend a restaurant's SMS
+    // budget on a campaign the owner composed as email-only, with nothing on
+    // screen to turn it off.
+    const rest = await makeRestaurant();
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const drop = await makeBroadcast(rest.id, { channels: 'email', sequenceChannels: 'email' });
+    const off = await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: drop.id },
+      {
+        issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+        expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+      }
+    );
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders).toMatchObject({ sent: 1, sentSms: 0 });
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
   });
 
   it('settles an undialable number skipped, so the row stops being selected', async () => {

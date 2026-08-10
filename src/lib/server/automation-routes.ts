@@ -323,8 +323,12 @@ export async function automationPageData(
  * Two columns rather than one because the questions differ: `channels` governs
  * the campaign's own message — the welcome offer, the birthday offer — and
  * `sequenceChannels` governs the reminder and review-request stages, which hang
- * off the welcome campaign rather than owning one (decisions.md §6). Turning
+ * off the campaign that issued the offer (decisions.md §6). Turning
  * welcome texts on must not silently start texting reminders four days later.
+ *
+ * That separation is *welcome's*, because welcome is the page with two
+ * switches. Everywhere else the single switch moves both columns — see `patch`
+ * below.
  *
  * Never creates a row. Provisioning creates these and the admin form heals
  * them, so a missing one is worth saying out loud rather than conjuring here.
@@ -360,10 +364,23 @@ async function toggleTexts(
   if (current === 'sms') return { ok: false, reason: 'text-only' };
 
   const next = sendsSms(current) ? 'email' : 'both';
-  await db
-    .update(campaign)
-    .set(column === 'channels' ? { channels: next } : { sequenceChannels: next })
-    .where(eq(campaign.id, row.id));
+  // An automation with no sequence switch of its own (`hasSequence: false`)
+  // still has sequence *stages*: the reminder and the review request hang off
+  // whichever campaign issued the offer, and a birthday offer lives long enough
+  // — `restaurant.offerExpiryDays`, 30 by default — to reach both windows. So
+  // its one switch has to govern both columns. Writing `channels` alone left
+  // the page reading "Birthday offer by text: Off" over follow-ups that were
+  // still texting, which is the direction that costs money silently.
+  //
+  // Welcome is the exception and keeps them apart, because there the second
+  // switch exists and the two reach different people (`sequenceAudience`).
+  const patch =
+    column === 'sequenceChannels'
+      ? { sequenceChannels: next }
+      : AUTOMATION_COPY[type].hasSequence
+        ? { channels: next }
+        : { channels: next, sequenceChannels: next };
+  await db.update(campaign).set(patch).where(eq(campaign.id, row.id));
   return { ok: true, texts: next === 'both' };
 }
 

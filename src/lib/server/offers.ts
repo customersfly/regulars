@@ -113,10 +113,12 @@ const AUTOMATION_DEFAULTS: Record<
   // Migration 0019 said the same thing to the restaurants that already existed.
   welcome: { name: 'Welcome offer', status: 'active', channels: 'both' },
   // A draft on purpose. It appears on the owner's campaigns page as something
-  // waiting for them, and sends nothing until they turn it on. Email to start
-  // with: a birthday text is a second, unprompted message on a channel the
-  // guest has only heard from once, so it is the owner's call rather than ours.
-  birthday: { name: 'Birthday offer', status: 'draft', channels: 'email' }
+  // waiting for them, and sends nothing until they turn it on. That draft is
+  // what makes 'both' safe here: the channels decide what an *activated*
+  // birthday offer sends, and activating it is already a deliberate act with
+  // its own confirmation. The switch is still on the page for an owner who
+  // wants the email alone.
+  birthday: { name: 'Birthday offer', status: 'draft', channels: 'both' }
 };
 
 /**

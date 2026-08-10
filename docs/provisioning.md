@@ -25,15 +25,17 @@ redemption all go out by text (and email) the moment the restaurant takes its fi
 no extra step. What that costs in shared sender identity and a shared STOP list is in
 [decisions.md §23](decisions.md).
 
-The birthday text and broadcasts start on email, and the owner turns texts on from their
-**Campaigns** page (an admin reaches the same switches at `/admin/restaurants/<id>/campaigns`):
+The birthday offer is created texting too, but as a **draft** — it sends nothing until the owner
+switches the automation on. Broadcasts are the one thing that starts on email: the composer takes
+a channel choice per send. The switches are on the owner's **Campaigns** page (an admin reaches the
+same ones at `/admin/restaurants/<id>/campaigns`):
 
 | Switch | Turns on |
 | --- | --- |
 | Welcome text | already on for every restaurant |
 | Reminder & review texts | already on for every new restaurant; restaurants provisioned before migration 0023 have it off until flipped |
-| Birthday text | the birthday offer, at 9am local |
-| the composer's channel picker | one broadcast at a time |
+| Birthday text | the birthday offer, at 9am local — already on, waiting on the automation itself being switched on. Being the only switch on its page, it carries that offer's reminder and review texts with it |
+| the composer's channel picker | one broadcast at a time. A broadcast's own follow-up texts stay off — no switch reaches them |
 
 Worth saying to a new client at handover: texts reach only the guests who ticked the box, they cost
 money per message, and a guest who replies STOP stops hearing from every restaurant on the shared

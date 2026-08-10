@@ -350,14 +350,14 @@ describe('ensureBirthdayCampaign', () => {
     });
   });
 
-  it('creates it on email alone, unlike the welcome offer', async () => {
-    // A birthday text is a second, unprompted message on a channel the guest
-    // has heard from once, so turning it on is the owner's call. The welcome
-    // offer is the opposite case: the guest just handed over the number.
+  it('creates it texting, like the welcome offer', async () => {
+    // Safe because the row above is a draft: the channels decide what an
+    // activated birthday offer sends, and activating it is its own deliberate
+    // act. An owner who wants the email alone has the switch on the page.
     const rest = await makeRestaurant();
     await ensureBirthdayCampaign(rest.id, { description: 'A free dessert' });
 
-    expect((await findBirthdayCampaign(rest.id))?.channels).toBe('email');
+    expect((await findBirthdayCampaign(rest.id))?.channels).toBe('both');
   });
 
   it('leaves an activated campaign active when its text is edited', async () => {
