@@ -30,7 +30,8 @@ reaches the same switches at `/admin/restaurants/<id>/campaigns`):
 | Switch | Turns on |
 | --- | --- |
 | Welcome text | already on for every restaurant |
-| Reminder & review texts | the reminder four days after signup, and the review request at redemption |
+| Reminder texts | the reminder, four days after signup |
+| Review request texts | the review request, at redemption |
 | Birthday text | the birthday offer, at 9am local |
 | the composer's channel picker | one broadcast at a time |
 

@@ -133,11 +133,12 @@ const UNIT_SMS = 2;
  * and the two do not bind in the same conditions: email paces at `GAP_MS` and
  * costs a single unit, so the deadline runs out long before the budget does —
  * and email alone is what `sequence_channels` and `review_channels` both
- * default to, so it is the common case rather than the exotic one. The first version of this reserve held back
- * units only, which left the guarantee true and worthless: at the 35-second
- * deadline of the time, ~70 review emails spent the whole clock while ~26 units
- * sat nominally reserved, and the reminder stage opened on an expired deadline
- * and sent nothing. The shape survives the retune; only the numbers moved.
+ * default to, so it is the common case rather than the exotic one. The first
+ * version of this reserve held back units only, which left the guarantee true
+ * and worthless: at the 35-second deadline of the time, ~70 review emails spent
+ * the whole clock while ~26 units sat nominally reserved, and the reminder stage
+ * opened on an expired deadline and sent nothing. The shape survives the retune;
+ * only the numbers moved.
  *
  * Kept at a quarter now that redemptions send their own review requests
  * (decisions.md §29), for a stronger reason than before rather than a weaker

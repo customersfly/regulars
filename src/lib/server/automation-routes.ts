@@ -85,7 +85,9 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     // give nothing back, which is not a state worth offering.
     canSwitchOff: false,
     // The reminder and the review request hang off this campaign rather than
-    // owning one (decisions.md §6), which is why it has a second text switch.
+    // owning one (decisions.md §6), which is why it carries their two text
+    // switches on top of its own — one each, since consenting to text a
+    // reminder is not consenting to text a review ask (decisions.md §30).
     hasSequence: true,
     emailAudience: 'Every guest who joins your VIP list is emailed this.'
   },
