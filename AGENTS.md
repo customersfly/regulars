@@ -255,6 +255,14 @@ hand.** The birthday job was written that way first and reproduced five bugs the
 solved, every one of them in the run lifecycle; `docs/decisions.md` §18 lists them. Run *selection*
 is the part that legitimately differs and stays with each caller.
 
+## Assets
+
+`static/favicon.ico` is rasterized from `src/lib/assets/favicon.svg` — the SVG is the source, the
+`.ico` is a build output kept in the repo for the browsers and bookmark clients that request
+`/favicon.ico` directly (the layout links the SVG). There is no build step that regenerates it, so
+**re-rasterize it whenever the SVG changes**, in the same commit; otherwise the two icons
+drift apart and only the SVG one updates.
+
 ## Agent Tooling
 
 - You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.
