@@ -15,7 +15,10 @@ import {
 import { sendsSms, smsEligible } from './sending';
 // The reminder and review windows, from the job that selects on them — see the
 // note on `windows` for why the campaigns page must not compute its own.
-import { windows } from './sequence';
+// `stageFollows` for the same reason: which stages an automation has is the
+// sender's policy, and the page derives its switches from it rather than
+// keeping a mirror in sync by hand.
+import { stageFollows, windows } from './sequence';
 
 /**
  * The load function and actions behind one automation's own page.
@@ -62,8 +65,18 @@ export interface AutomationCopy {
   subtitle: string;
   placeholder: string;
   canSwitchOff: boolean;
-  /** Whether it owns the reminder and review-request stages. */
-  hasSequence: boolean;
+  /**
+   * Which follow-up stages this campaign's offers get — derived from
+   * `STAGE_CAMPAIGN_TYPES` via `stageFollows`, never written by hand. The
+   * flags decide which switches the page renders and which toggle posts it
+   * accepts, and the constant decides which offers the job selects; computing
+   * one from the other is what keeps a policy change from leaving the page
+   * advertising a stage the sender no longer runs. They stay materialized
+   * here because the copy object is what the payload serializes to the
+   * component.
+   */
+  hasReminder: boolean;
+  hasReview: boolean;
   /**
    * Who gets the email, in this campaign's own terms.
    *
@@ -85,8 +98,9 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     // give nothing back, which is not a state worth offering.
     canSwitchOff: false,
     // The reminder and the review request hang off this campaign rather than
-    // owning one (decisions.md §6), which is why it has a second text switch.
-    hasSequence: true,
+    // owning one (decisions.md §6), which is why it has more text switches.
+    hasReminder: stageFollows('reminder', 'welcome'),
+    hasReview: stageFollows('review-request', 'welcome'),
     emailAudience: 'Every guest who joins your VIP list is emailed this.'
   },
   birthday: {
@@ -94,7 +108,8 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     subtitle: "Sent on a guest's birthday, in the morning.",
     placeholder: 'A free dessert to celebrate your birthday',
     canSwitchOff: true,
-    hasSequence: false,
+    hasReminder: stageFollows('reminder', 'birthday'),
+    hasReview: stageFollows('review-request', 'birthday'),
     emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
   }
 };
@@ -150,83 +165,100 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
 }
 
 /**
- * What turning the **reminder and review** texts on would reach — which is not
- * the same question, and has the opposite answer.
+ * The job's own predicate, narrowed to one stage: an SMS row for it does not
+ * exist yet. Shared by both audience counts below.
+ */
+function owedSmsFor(kind: 'reminder' | 'review-request') {
+  return notExists(
+    db
+      .select({ one: sql`1` })
+      .from(message)
+      .where(and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, 'sms')))
+  );
+}
+
+/**
+ * What turning the **reminder** texts on would reach — which is not the same
+ * question as the welcome switch, and has the opposite answer.
  *
  * The welcome text fires at signup, so switching it on reaches nobody already
- * on the list. These two do not fire at signup: the hourly job selects offers
- * already sitting inside its windows and sends whichever leg is still owed
- * (`stillOwed` treats a missing SMS row as owed the moment `sequenceChannels`
- * allows it). So the instant this column flips, every guest already four to
- * seven days into an unredeemed offer, and everyone who redeemed in the last
- * two days without a review text, is owed one — and the next pass at :07 sends
- * it.
+ * on the list. The reminder does not fire at signup: the hourly job selects
+ * offers already sitting inside its window and sends whichever leg is still
+ * owed (`stillOwed` treats a missing SMS row as owed the moment
+ * `reminderChannels` allows it). So the instant this column flips, every guest
+ * already four to seven days into an unredeemed offer is owed a text — and the
+ * next pass at :07 sends it.
  *
- * The review half counts two days rather than one now that redemptions send
- * their own review requests (decisions.md §29). That is not a wider net thrown
- * for its own sake: with texts off, an inline send writes no SMS row at all, so
- * every one of those guests genuinely is owed a text the moment the column
- * flips, and the backstop will send it. Understating that is the direction that
- * costs money.
- *
- * Reusing this switch's copy from the welcome one told the owner the exact
- * opposite of all of it, in a dialog whose whole job is to price the click.
+ * Reusing the welcome switch's copy here told the owner the exact opposite of
+ * that, in a dialog whose whole job is to price the click.
  */
-async function sequenceAudience(campaignId: string, hasReviewLink: boolean): Promise<string> {
-  const { reminderFrom, reminderTo, reviewFrom, reviewTo } = windows(new Date());
-
-  // The job's own predicates, narrowed to this restaurant: sms-eligible guest,
-  // no SMS row for that stage yet, inside the window.
-  const owed = (kind: 'reminder' | 'review-request') =>
-    notExists(
-      db
-        .select({ one: sql`1` })
-        .from(message)
-        .where(
-          and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, 'sms'))
-        )
+async function reminderAudience(campaignId: string): Promise<string> {
+  const { reminderFrom, reminderTo } = windows(new Date());
+  const [row] = await db
+    .select({ n: count() })
+    .from(offer)
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .where(
+      and(
+        eq(offer.campaignId, campaignId),
+        isNull(offer.redeemedAt),
+        gt(offer.expiresAt, sql`now()`),
+        gt(offer.issuedAt, reminderFrom),
+        lte(offer.issuedAt, reminderTo),
+        smsEligible(),
+        owedSmsFor('reminder')
+      )
     );
 
-  const [[reminders], [reviews]] = await Promise.all([
-    db
-      .select({ n: count() })
-      .from(offer)
-      .innerJoin(customer, eq(customer.id, offer.customerId))
-      .where(
-        and(
-          eq(offer.campaignId, campaignId),
-          isNull(offer.redeemedAt),
-          gt(offer.expiresAt, sql`now()`),
-          gt(offer.issuedAt, reminderFrom),
-          lte(offer.issuedAt, reminderTo),
-          smsEligible(),
-          owed('reminder')
-        )
-      ),
-    // A review request needs somewhere to send the guest, so without a review
-    // link that half of the switch reaches nobody at all.
-    hasReviewLink
-      ? db
-          .select({ n: count() })
-          .from(offer)
-          .innerJoin(customer, eq(customer.id, offer.customerId))
-          .where(
-            and(
-              eq(offer.campaignId, campaignId),
-              gt(offer.redeemedAt, reviewFrom),
-              lte(offer.redeemedAt, reviewTo),
-              smsEligible(),
-              owed('review-request')
-            )
-          )
-      : Promise.resolve([{ n: 0 }])
-  ]);
-
-  const waiting = Number(reminders?.n ?? 0) + Number(reviews?.n ?? 0);
+  const waiting = Number(row?.n ?? 0);
   if (waiting === 0) {
-    return 'Nobody is currently inside the reminder or review window, so nothing goes out immediately — but guests reaching those points from now on will be texted as well as emailed, and a review text goes out the moment a guest redeems.';
+    return 'Nobody is currently inside the reminder window, so nothing goes out immediately — but guests reaching it from now on will be texted as well as emailed.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder or review window and would be texted on the next hourly run — not just guests from here on. Everyone reaching those points afterwards is texted too.`;
+  return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder window and would be texted on the next hourly run — not just guests from here on. Everyone reaching it afterwards is texted too.`;
+}
+
+/**
+ * What turning the **review request** texts on would reach.
+ *
+ * Mostly guests from here on — the request is sent by the redemption itself
+ * (decisions.md §29) — but not only: the count covers two days back, because
+ * with texts off an inline send writes no SMS row at all, so every guest who
+ * redeemed in that window genuinely is owed a text the moment the column
+ * flips, and the backstop pass at :07 will send it. Understating that is the
+ * direction that costs money.
+ */
+async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promise<string> {
+  // A review request needs somewhere to send the guest, and `canRequestReview`
+  // refuses every send — inline and backstop — without a Google review link.
+  // The switch still renders, so its dialog must not promise sends the system
+  // will never make: the preview panel already marks the stage unsendable, and
+  // this sentence has to agree with it rather than price a click that buys
+  // nothing. The owner cannot fix it from this page either — the link is an
+  // admin field.
+  if (!hasReviewLink) {
+    return 'This restaurant has no Google review link yet, so there is nowhere to send guests and no review text goes out — on this switch or off it — until an admin adds one.';
+  }
+
+  const { reviewFrom, reviewTo } = windows(new Date());
+  const [row] = await db
+    .select({ n: count() })
+    .from(offer)
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .where(
+      and(
+        eq(offer.campaignId, campaignId),
+        gt(offer.redeemedAt, reviewFrom),
+        lte(offer.redeemedAt, reviewTo),
+        smsEligible(),
+        owedSmsFor('review-request')
+      )
+    );
+
+  const waiting = Number(row?.n ?? 0);
+  if (waiting === 0) {
+    return 'Nobody is currently owed a review text, so nothing goes out immediately — from here on, the text goes out the moment a guest redeems their offer.';
+  }
+  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} redeemed in the last two days without a review text and would be texted on the next hourly run. From here on, the text goes out the moment a guest redeems.`;
 }
 
 const NUM = new Intl.NumberFormat('en-US');
@@ -258,24 +290,27 @@ export async function automationPageData(
   // exactly the restaurants this page is slowest for otherwise.
   const avgCheckPending = effectiveAvgCheck(rest);
 
-  const [preview, stats, ownAudience, sequenceAudienceText, avgCheck] = await Promise.all([
-    previewAutomation(rest.id, type, found, origin),
-    avgCheckPending.then((avg) =>
-      automationStats({
-        campaignId: found.campaignId,
-        timezone: rest.timezone,
-        avgCheckCents: avg.cents
-      })
-    ),
-    ownMessageAudience(rest.id, type),
-    // The two switches on this page reach different people, and one of them
-    // reaches guests who are already on the list. They get their own answer.
-    AUTOMATION_COPY[type].hasSequence
-      ? sequenceAudience(found.campaignId, Boolean(rest.googleReviewUrl))
-      : Promise.resolve(null),
-
-    avgCheckPending
-  ]);
+  const [preview, stats, ownAudience, reminderAudienceText, reviewAudienceText, avgCheck] =
+    await Promise.all([
+      previewAutomation(rest.id, type, found, origin),
+      avgCheckPending.then((avg) =>
+        automationStats({
+          campaignId: found.campaignId,
+          timezone: rest.timezone,
+          avgCheckCents: avg.cents
+        })
+      ),
+      ownMessageAudience(rest.id, type),
+      // The switches on this page reach different people, and two of them
+      // reach guests who are already on the list. Each gets its own answer.
+      AUTOMATION_COPY[type].hasReminder
+        ? reminderAudience(found.campaignId)
+        : Promise.resolve(null),
+      AUTOMATION_COPY[type].hasReview
+        ? reviewAudience(found.campaignId, Boolean(rest.googleReviewUrl))
+        : Promise.resolve(null),
+      avgCheckPending
+    ]);
 
   return {
     type,
@@ -294,12 +329,15 @@ export async function automationPageData(
     // hardcoded row underneath it announced email was on regardless. Both
     // halves of the answer come from the same column, so both are sent.
     channels: found.channels,
-    // Only the welcome campaign's is meaningful — the reminder and
-    // review-request stages hang off it — so the birthday page never shows it.
-    sequenceChannels: found.sequenceChannels,
+    // Meaningful exactly where the copy flags say the stage exists — the page
+    // renders each switch behind its flag, so a birthday page never shows the
+    // review column it carries but the job never reads.
+    reminderChannels: found.reminderChannels,
+    reviewChannels: found.reviewChannels,
     preview,
     stats,
-    sequenceAudience: sequenceAudienceText,
+    reminderAudience: reminderAudienceText,
+    reviewAudience: reviewAudienceText,
     // Whether there is an average check at all decides how the revenue figure
     // is labelled: without one, "estimated" is a promise the number cannot
     // keep — it is only the checks somebody typed in. And *which* average it is
@@ -320,11 +358,13 @@ export async function automationPageData(
  * Flips one automation's texts on or off, by moving the named column between
  * 'email' and 'both'.
  *
- * Two columns rather than one because the questions differ: `channels` governs
- * the campaign's own message — the welcome offer, the birthday offer — and
- * `sequenceChannels` governs the reminder and review-request stages, which hang
- * off the welcome campaign rather than owning one (decisions.md §6). Turning
- * welcome texts on must not silently start texting reminders four days later.
+ * Three columns rather than one because the questions differ: `channels`
+ * governs the campaign's own message — the welcome offer, the birthday offer —
+ * while `reminderChannels` and `reviewChannels` govern the follow-up stages,
+ * which hang off the issuing campaign rather than owning one (decisions.md
+ * §6). Turning welcome texts on must not silently start texting reminders four
+ * days later, and turning reminder texts off must not silence the review
+ * request a redemption just earned.
  *
  * Never creates a row. Provisioning creates these and the admin form heals
  * them, so a missing one is worth saying out loud rather than conjuring here.
@@ -336,16 +376,21 @@ type ToggleResult =
 async function toggleTexts(
   restaurantId: string,
   type: AutomationType,
-  column: 'channels' | 'sequenceChannels'
+  column: 'channels' | 'reminderChannels' | 'reviewChannels'
 ): Promise<ToggleResult> {
   const [row] = await db
-    .select({ id: campaign.id, channels: campaign.channels, sequence: campaign.sequenceChannels })
+    .select({
+      id: campaign.id,
+      channels: campaign.channels,
+      reminderChannels: campaign.reminderChannels,
+      reviewChannels: campaign.reviewChannels
+    })
     .from(campaign)
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
     .limit(1);
   if (!row) return { ok: false, reason: 'missing' };
 
-  const current = column === 'channels' ? row.channels : row.sequence;
+  const current = row[column];
   // The column holds three values and this switch flips exactly one of them:
   // the text half. From 'sms' — a text-only automation, a state no UI writes
   // but the column's domain allows — turning texts off would leave no channel
@@ -362,7 +407,7 @@ async function toggleTexts(
   const next = sendsSms(current) ? 'email' : 'both';
   await db
     .update(campaign)
-    .set(column === 'channels' ? { channels: next } : { sequenceChannels: next })
+    .set({ [column]: next })
     .where(eq(campaign.id, row.id));
   return { ok: true, texts: next === 'both' };
 }
@@ -440,9 +485,9 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       return { active: status === 'active' };
     },
 
-    // Two actions rather than one taking a column name from the form: the two
-    // mean different things, and a posted field naming which column to write is
-    // a field somebody can post something else in.
+    // Three actions rather than one taking a column name from the form: they
+    // mean different things, and a posted field naming which column to write
+    // is a field somebody can post something else in.
     toggleText: async (event) => {
       const rest = await resolve(event);
       const kind = type(event);
@@ -455,22 +500,37 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       return { texts: result.texts };
     },
 
-    toggleSequenceText: async (event) => {
+    // Both stage toggles are refused where the copy says the stage does not
+    // exist, rather than quietly writing a column that means nothing on that
+    // row — the same flags that decide which switches the page renders.
+    toggleReminderText: async (event) => {
       const rest = await resolve(event);
       const kind = type(event);
-      // The reminder and review-request stages belong to the welcome campaign.
-      // Nothing else has them, and a post saying otherwise is refused rather
-      // than quietly writing a column that means nothing on that row.
-      if (kind !== 'welcome') {
-        return fail(400, { message: 'Only the welcome offer has reminder and review texts.' });
+      if (!AUTOMATION_COPY[kind].hasReminder) {
+        return fail(400, { message: `The ${kind} offer sends no reminder.` });
       }
-      const result = await toggleTexts(rest.id, kind, 'sequenceChannels');
+      const result = await toggleTexts(rest.id, kind, 'reminderChannels');
       if (!result.ok) {
         return fail(result.reason === 'missing' ? 404 : 409, {
           message: TOGGLE_MESSAGES[result.reason](kind)
         });
       }
-      return { sequenceTexts: result.texts };
+      return { reminderTexts: result.texts };
+    },
+
+    toggleReviewText: async (event) => {
+      const rest = await resolve(event);
+      const kind = type(event);
+      if (!AUTOMATION_COPY[kind].hasReview) {
+        return fail(400, { message: 'Only the welcome offer sends review request texts.' });
+      }
+      const result = await toggleTexts(rest.id, kind, 'reviewChannels');
+      if (!result.ok) {
+        return fail(result.reason === 'missing' ? 404 : 409, {
+          message: TOGGLE_MESSAGES[result.reason](kind)
+        });
+      }
+      return { reviewTexts: result.texts };
     }
   };
   return actions;

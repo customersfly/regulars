@@ -20,17 +20,25 @@ function limitRedeem(event: RequestEvent): Promise<boolean> {
 
 async function lookupByCode(code: string) {
   const [row] = await db
-    .select({ offer, restaurant, customer, sequenceChannels: campaign.sequenceChannels })
+    .select({
+      offer,
+      restaurant,
+      customer,
+      stageChannels: campaign.reviewChannels,
+      campaignType: campaign.type
+    })
     .from(offer)
     .innerJoin(restaurant, eq(offer.restaurantId, restaurant.id))
     .innerJoin(customer, eq(offer.customerId, customer.id))
     // For the review request this page now sends. The stages hang off the
     // campaign that issued the offer, because `kind` is the stage and not the
     // campaign (decisions.md §6), so this join is the only way to ask whether
-    // they text — the same one `dueReviewRequests` makes. A join rather than a
-    // second lookup inside the action: `offer.campaign_id` is NOT NULL behind a
-    // foreign key so it cannot drop a row, and it costs no extra round trip on
-    // a request a staff phone is waiting on.
+    // the stage runs — `sendReviewRequestNow` gates on the type, since the
+    // review request is welcome-only — and on which channels, the same answer
+    // `dueReviewRequests` reads. A join rather than a second lookup inside the
+    // action: `offer.campaign_id` is NOT NULL behind a foreign key so it cannot
+    // drop a row, and it costs no extra round trip on a request a staff phone
+    // is waiting on.
     .innerJoin(campaign, eq(campaign.id, offer.campaignId))
     .where(eq(offer.code, code))
     .limit(1);
