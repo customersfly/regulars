@@ -1,0 +1,257 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { message, offer } from '$lib/server/db/schema';
+import { runSequence } from '$lib/server/sequence';
+import { resetDb, testDb } from '../../../tests/support/db';
+import { resetProviders, sentTo, smsSpy } from '../../../tests/support/providers';
+import {
+  makeBroadcast,
+  makeCustomer,
+  makeOffer,
+  makeRestaurant,
+  makeWelcome
+} from '../../../tests/support/seed';
+import { actions, load } from './+page.server';
+
+vi.mock('$lib/server/email/resend', async () =>
+  (await import('../../../tests/support/providers')).emailMock()
+);
+vi.mock('$lib/server/sms/twilio', async () =>
+  (await import('../../../tests/support/providers')).smsMock()
+);
+
+/**
+ * The guest marking their own offer redeemed, in front of staff.
+ *
+ * There is no authorization decision to exercise here — the unguessable token
+ * *is* the credential, and the staff-witness requirement is social, not
+ * technical (decisions.md). What the spec pins instead is that this second
+ * trigger has exactly the semantics of the staff one: the conditional UPDATE
+ * settles races and repeats, the inline review request goes out once and
+ * interlocks with the hourly backstop through the ledger claim, and the stage
+ * policy (welcome-only, paused silence) is decided in the shared core rather
+ * than re-derived per surface.
+ */
+
+function eventFor(token: string) {
+  return {
+    params: { token },
+    url: new URL(`https://test.local/offer/${token}`),
+    locals: { user: undefined },
+    cookies: { get: () => undefined },
+    getClientAddress: () => '203.0.113.9',
+    // The token must come from the URL, never the body — an empty form the
+    // action is welcome to ignore proves it reads nothing out of it.
+    request: { formData: async () => new FormData() }
+  };
+}
+
+const runLoad = (token: string) =>
+  load(eventFor(token) as unknown as Parameters<typeof load>[0]) as Promise<
+    Exclude<Awaited<ReturnType<typeof load>>, void>
+  >;
+
+const runSelfRedeem = (token: string) =>
+  actions.selfRedeem(
+    eventFor(token) as unknown as Parameters<(typeof actions)['selfRedeem']>[0]
+  );
+
+/** A real restaurant with one unredeemed welcome offer on the books. */
+async function offerAt(
+  over: Parameters<typeof makeRestaurant>[0] = {},
+  welcomeOver: Parameters<typeof makeWelcome>[1] = {},
+  offerOver: Parameters<typeof makeOffer>[1] = {}
+) {
+  const rest = await makeRestaurant(over);
+  const { campaign } = await makeWelcome(rest.id, welcomeOver);
+  const cust = await makeCustomer(rest.id);
+  const off = await makeOffer(
+    { restaurantId: rest.id, customerId: cust.id, campaignId: campaign.id },
+    offerOver
+  );
+  return { rest, cust, off };
+}
+
+const reviewRows = async (offerId: string) => {
+  const db = await testDb();
+  const rows = await db.select().from(message).where(eq(message.offerId, offerId));
+  return rows.filter((r) => r.kind === 'review-request');
+};
+
+async function redeemedAtOf(offerId: string) {
+  const db = await testDb();
+  const [row] = await db
+    .select({ redeemedAt: offer.redeemedAt })
+    .from(offer)
+    .where(eq(offer.id, offerId))
+    .limit(1);
+  return row.redeemedAt;
+}
+
+/** SvelteKit signals refusal by throwing, so the refusals are caught, not returned. */
+async function thrownBy(fn: () => unknown) {
+  try {
+    await fn();
+    return null;
+  } catch (e) {
+    return e as { status?: number };
+  }
+}
+
+describe('the guest marking their own offer redeemed', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('redeems the offer and mails the review request in the same breath', async () => {
+    const { cust, off } = await offerAt();
+
+    const result = await runSelfRedeem(off.token);
+
+    expect(result).toMatchObject({ selfRedeemed: true });
+    expect((result as { redeemedAtMs: number }).redeemedAtMs).toBeTypeOf('number');
+    expect(await redeemedAtOf(off.id)).not.toBeNull();
+    expect(await sentTo()).toEqual([cust.email]);
+    expect(await reviewRows(off.id)).toMatchObject([
+      { kind: 'review-request', channel: 'email', status: 'sent', recipient: cust.email }
+    ]);
+  });
+
+  it('and the hourly backstop then sends nothing', async () => {
+    // The claim is what dedupes, not the window. PGlite is single-connection,
+    // so the interleaving is written out rather than raced: redeem, then tick.
+    const { off } = await offerAt();
+    await runSelfRedeem(off.token);
+
+    const { reviewRequests } = await runSequence('https://test.local');
+
+    expect(reviewRequests).toMatchObject({ due: 0, sent: 0 });
+    expect(await sentTo()).toHaveLength(1);
+    expect(await reviewRows(off.id)).toHaveLength(1);
+  });
+
+  it('refuses an already-redeemed offer and mails nobody twice', async () => {
+    const { off } = await offerAt({}, {}, { redeemedAt: new Date() });
+
+    const result = await runSelfRedeem(off.token);
+
+    expect(result).toMatchObject({ status: 409, data: { failedStatus: 'redeemed' } });
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('refuses an expired offer and leaves it unredeemed', async () => {
+    const { off } = await offerAt({}, {}, { expiresAt: new Date(Date.now() - 86_400_000) });
+
+    const result = await runSelfRedeem(off.token);
+
+    expect(result).toMatchObject({ status: 409, data: { failedStatus: 'expired' } });
+    expect(await redeemedAtOf(off.id)).toBeNull();
+    expect(await sentTo()).toEqual([]);
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('sends nothing for the loser of a redeem race', async () => {
+    // Guest taps twice, or guest and staff land together: the conditional
+    // UPDATE picks one winner and the loser reports the true state.
+    const { off } = await offerAt();
+
+    await runSelfRedeem(off.token);
+    const second = await runSelfRedeem(off.token);
+
+    expect(second).toMatchObject({ status: 409, data: { failedStatus: 'redeemed' } });
+    expect(await sentTo()).toHaveLength(1);
+    expect(await reviewRows(off.id)).toHaveLength(1);
+  });
+
+  it('404s an unknown token from both the load and the action', async () => {
+    expect((await thrownBy(() => runLoad('no-such-token')))?.status).toBe(404);
+    expect((await thrownBy(() => runSelfRedeem('no-such-token')))?.status).toBe(404);
+  });
+
+  it('redeems on the demo restaurant but says nothing at all', async () => {
+    // The demo walkthrough gets the full flow, and the send suppression lives
+    // in `sendReviewRequestNow`, not at this call site — same answer as staff.
+    const { off } = await offerAt({ isDemo: true });
+
+    expect(await runSelfRedeem(off.token)).toMatchObject({ selfRedeemed: true });
+
+    expect(await sentTo()).toEqual([]);
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('sends nothing for a birthday-issued redemption', async () => {
+    // Welcome-only (STAGE_CAMPAIGN_TYPES), decided in the shared core.
+    const rest = await makeRestaurant();
+    const { campaign: bday } = await makeWelcome(rest.id, {
+      type: 'birthday',
+      name: 'Birthday offer',
+      reviewChannels: 'both'
+    });
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: bday.id
+    });
+
+    expect(await runSelfRedeem(off.token)).toMatchObject({ selfRedeemed: true });
+
+    expect(await sentTo()).toEqual([]);
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('sends nothing for a broadcast-issued redemption either', async () => {
+    const rest = await makeRestaurant();
+    const blast = await makeBroadcast(rest.id, { status: 'sent' });
+    const cust = await makeCustomer(rest.id);
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: blast.id
+    });
+
+    expect(await runSelfRedeem(off.token)).toMatchObject({ selfRedeemed: true });
+
+    expect(await sentTo()).toEqual([]);
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('sends nothing while the restaurant is paused, and leaves it owed', async () => {
+    const { off } = await offerAt({ pausedAt: new Date() });
+
+    expect(await runSelfRedeem(off.token)).toMatchObject({ selfRedeemed: true });
+
+    expect(await sentTo()).toEqual([]);
+    // The absence is the point: unpause within two days and the backstop sends.
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('rate-limits by IP before it even looks the token up', async () => {
+    const { off } = await offerAt();
+
+    // Burn the whole hourly budget on tokens that do not exist — each attempt
+    // 404s, which is exactly why the limit must be consumed first.
+    for (let i = 0; i < 30; i++) {
+      expect((await thrownBy(() => runSelfRedeem(`bogus-${i}`)))?.status).toBe(404);
+    }
+    const result = await runSelfRedeem(off.token);
+
+    expect(result).toMatchObject({ status: 429 });
+    expect(await redeemedAtOf(off.id)).toBeNull();
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('still reports each status from the load with the campaign join in place', async () => {
+    const active = await offerAt();
+    expect(await runLoad(active.off.token)).toMatchObject({ status: 'active' });
+
+    const redeemed = await offerAt({}, {}, { redeemedAt: new Date() });
+    expect(await runLoad(redeemed.off.token)).toMatchObject({ status: 'redeemed' });
+
+    const expired = await offerAt({}, {}, { expiresAt: new Date(Date.now() - 86_400_000) });
+    expect(await runLoad(expired.off.token)).toMatchObject({ status: 'expired' });
+  });
+});
