@@ -67,8 +67,7 @@ async function automationCampaigns(restaurantId: string) {
       type: campaign.type,
       status: campaign.status,
       templateId: campaign.templateId,
-      channels: campaign.channels,
-      sequenceChannels: campaign.sequenceChannels
+      channels: campaign.channels
     })
     .from(campaign)
     .where(
@@ -158,10 +157,10 @@ export async function listPageData(rest: {
           // `texts: true` made the row read "Email and text" over a campaign
           // that sends no email at all.
           //
-          // `sequenceChannels` is deliberately not carried: the reminder and
-          // review-request switches live on the welcome offer's own page, and
-          // a list row that reported a third state nobody could act on from
-          // there would only raise a question it cannot answer.
+          // `reminderChannels` and `reviewChannels` are deliberately not
+          // carried: the follow-up switches live on each automation's own
+          // page, and a list row that reported states nobody could act on
+          // from here would only raise questions it cannot answer.
           channels: row!.channels,
           // What the row says about how it is going. The full series is on the
           // automation's own page; the list wants the numbers an owner scans

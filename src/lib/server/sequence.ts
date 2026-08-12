@@ -132,7 +132,7 @@ const UNIT_SMS = 2;
  * quarter of the units is no use to a stage with no time left to spend them in,
  * and the two do not bind in the same conditions: email paces at `GAP_MS` and
  * costs a single unit, so the deadline runs out long before the budget does —
- * and email alone is what `sequence_channels` defaults to, so it is the common
+ * and email alone is what `reminder_channels` defaults to, so it is the common
  * case rather than the exotic one. The first version of this reserve held back
  * units only, which left the guarantee true and worthless: at the 35-second
  * deadline of the time, ~70 review emails spent the whole clock while ~26 units
@@ -255,16 +255,15 @@ function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') 
  * Uses `message_offer_kind_idx` on (offerId, kind).
  */
 function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
+  // Each stage has its own column now — one knob could not hold "review texts
+  // on, reminder texts off", which is the default (decisions.md §30).
+  const knob = kind === 'reminder' ? campaign.reminderChannels : campaign.reviewChannels;
   const arms = [
     // The email arm consults the knob too: 'sms' is a legal value of the
     // column's documented domain, and an arm that ignored it would keep
     // emailing a sequence somebody configured as text-only. The send legs
     // repeat the check against the fresher row, as they do for consent.
-    and(
-      inArray(campaign.sequenceChannels, ['email', 'both']),
-      emailEligible(),
-      noRowOn(kind, 'email')
-    ),
+    and(inArray(knob, ['email', 'both']), emailEligible(), noRowOn(kind, 'email')),
     // Built only where a text could actually go out — statically, because the
     // environment has no Twilio secrets, and now dynamically, because this run
     // has already learned it cannot text. Both matter for the same reason: a
@@ -276,7 +275,7 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
     // debt on a blocked channel from occupying the page.
     isSmsConfigured() && !sms.throttled
       ? and(
-          inArray(campaign.sequenceChannels, ['sms', 'both']),
+          inArray(knob, ['sms', 'both']),
           smsEligible(),
           noRowOn(kind, 'sms'),
           // Spent its day's texts. Same argument, one restaurant at a time.
@@ -302,9 +301,12 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
  * lists failures.
  *
  * The reminder window is three days wide rather than one, so a cohort has ~72
- * hourly passes to drain instead of 24. Every offer a broadcast issues enters
- * that window at the same instant, and a two-thousand-guest offer drop cannot
- * be sent in a day at any batch size worth budgeting for. See decisions.md §25.
+ * hourly passes to drain instead of 24. Broadcast offers no longer enter the
+ * window at all (`STAGE_CAMPAIGN_TYPES` — decisions.md §30), which removes the
+ * flood that width was originally sized for, but the width and the drain
+ * machinery stay: birthday cohorts still arrive concentrated — one morning
+ * tick per timezone — and the budget-and-deadline logic is what bounds every
+ * run regardless of who is in it. See decisions.md §25.
  *
  * The review window runs right up to `now`, because this stage no longer
  * discovers its own work: the redemption sends it, and the window is what
@@ -316,11 +318,12 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
  * never claimed, this tick is exactly when it should go out.
  *
  * Exported because the campaigns page has to answer "who does this switch
- * text?" with the same window this job selects on. Switching `sequenceChannels`
- * on does not merely change what future guests get: every offer already inside
- * these windows is owed the SMS leg the moment the column flips, and the next
- * hourly pass sends it. A confirmation dialog that computed its own idea of the
- * window would understate that, which is the direction that costs money.
+ * text?" with the same window this job selects on. Switching a stage's channel
+ * column on does not merely change what future guests get: every offer already
+ * inside that stage's window is owed the SMS leg the moment the column flips,
+ * and the next hourly pass sends it. A confirmation dialog that computed its
+ * own idea of the window would understate that, which is the direction that
+ * costs money.
  */
 export function windows(now: Date) {
   return {
@@ -330,6 +333,22 @@ export function windows(now: Date) {
     reviewTo: now
   };
 }
+
+/**
+ * Which campaigns' offers each stage follows up on.
+ *
+ * One constant rather than a filter written into each query, so the due
+ * selections, the age-out count and the redemption's inline send cannot drift
+ * into three answers. Reminders follow the automations — a broadcast is one
+ * message by definition, and a "still waiting for you" text days after a blast
+ * is a second campaign nobody composed. The review request follows the welcome
+ * offer alone: the ask belongs to the first-visit loop, and a birthday or
+ * broadcast redemption is a regular already (decisions.md §30).
+ */
+export const STAGE_CAMPAIGN_TYPES = {
+  reminder: ['welcome', 'birthday'],
+  'review-request': ['welcome']
+} as const;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -343,16 +362,23 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function dueReminders(now: Date, sms: SmsPassState) {
   const { reminderFrom, reminderTo } = windows(now);
   return db
-    .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
+    .select({
+      offer,
+      customer,
+      restaurant,
+      stageChannels: campaign.reminderChannels,
+      campaignType: campaign.type
+    })
     .from(offer)
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-    // The stages hang off the campaign that issued the offer — the welcome one
-    // — because `kind` is the stage, not the campaign (decisions.md §6). This
-    // join is the only way to ask whether they text.
+    // The stages hang off the campaign that issued the offer, because `kind`
+    // is the stage, not the campaign (decisions.md §6). This join is the only
+    // way to ask whether the stage runs at all, and on which channels.
     .innerJoin(campaign, eq(campaign.id, offer.campaignId))
     .where(
       and(
+        inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES.reminder]),
         isNull(offer.redeemedAt),
         gt(offer.expiresAt, now),
         gt(offer.issuedAt, reminderFrom),
@@ -384,13 +410,20 @@ async function dueReminders(now: Date, sms: SmsPassState) {
 async function dueReviewRequests(now: Date, sms: SmsPassState) {
   const { reviewFrom, reviewTo } = windows(now);
   return db
-    .select({ offer, customer, restaurant, sequenceChannels: campaign.sequenceChannels })
+    .select({
+      offer,
+      customer,
+      restaurant,
+      stageChannels: campaign.reviewChannels,
+      campaignType: campaign.type
+    })
     .from(offer)
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
     .innerJoin(campaign, eq(campaign.id, offer.campaignId))
     .where(
       and(
+        inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES['review-request']]),
         isNotNull(offer.redeemedAt),
         gt(offer.redeemedAt, reviewFrom),
         lte(offer.redeemedAt, reviewTo),
@@ -469,6 +502,9 @@ export async function countAgedOut(
     .innerJoin(campaign, eq(campaign.id, offer.campaignId))
     .where(
       and(
+        // The sender's own rule again: an offer from a campaign whose type the
+        // stage never follows up on is deliberately unsent, not a loss.
+        inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES[kind]]),
         reminders ? isNull(offer.redeemedAt) : isNotNull(offer.redeemedAt),
         reminders ? gt(offer.expiresAt, now) : undefined,
         reminders ? undefined : isNotNull(restaurant.googleReviewUrl),
@@ -930,7 +966,7 @@ export async function runSequence(
     // moment. The offer's own state is re-read inside `deliver`. The knob is
     // re-read too: a sequence flipped to text-only mid-window must not keep
     // emailing.
-    if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
+    if (sendsEmail(row.stageChannels) && canEmail(row.restaurant, row.customer)) {
       legs.push({
         max: UNIT_EMAIL,
         run: () =>
@@ -960,7 +996,7 @@ export async function runSequence(
     // separate claims over one offer, so a text still goes out to a guest whose
     // email bounced, and to one who unsubscribed from email but consented to
     // texts (the channels opt out independently — decisions.md §2).
-    if (sendsSms(row.sequenceChannels)) {
+    if (sendsSms(row.stageChannels)) {
       legs.push({
         max: UNIT_SMS,
         run: () =>
@@ -988,7 +1024,7 @@ export async function runSequence(
     // Nothing owed rather than nothing affordable, so the stage carries on.
     if (!canRequestReview(row.restaurant)) return Promise.resolve(true);
     const legs: Leg[] = [];
-    if (sendsEmail(row.sequenceChannels) && canEmail(row.restaurant, row.customer)) {
+    if (sendsEmail(row.stageChannels) && canEmail(row.restaurant, row.customer)) {
       legs.push({
         max: UNIT_EMAIL,
         run: () =>
@@ -1002,7 +1038,7 @@ export async function runSequence(
       });
     }
 
-    if (sendsSms(row.sequenceChannels)) {
+    if (sendsSms(row.stageChannels)) {
       legs.push({
         max: UNIT_SMS,
         run: () =>
@@ -1121,6 +1157,13 @@ export async function sendReviewRequestNow(row: Row, origin: string): Promise<vo
   // Decided here rather than at the call site, so there is one answer, and it
   // matches `dueReviewRequests` excluding demo restaurants from the window.
   if (row.restaurant.isDemo) return;
+  // The stage is welcome-only (`STAGE_CAMPAIGN_TYPES`): a birthday or broadcast
+  // redemption is a regular already, not the first-visit loop the ask belongs
+  // to. Decided here rather than at the call site, so there is one answer, and
+  // it matches `dueReviewRequests` filtering on the same types — gating only
+  // one of the two paths would let the other reintroduce these sends.
+  const reviewTypes: readonly string[] = STAGE_CAMPAIGN_TYPES['review-request'];
+  if (!reviewTypes.includes(row.campaignType)) return;
   if (!canRequestReview(row.restaurant)) return;
 
   // Nothing reads it, but the legs report into one and the counters are how
@@ -1134,7 +1177,7 @@ export async function sendReviewRequestNow(row: Row, origin: string): Promise<vo
 
   const legs: Array<() => Promise<unknown>> = [];
   const emailOn =
-    sendsEmail(row.sequenceChannels) &&
+    sendsEmail(row.stageChannels) &&
     canEmail(row.restaurant, row.customer) &&
     isEmailConfigured();
   if (emailOn) {
@@ -1148,7 +1191,7 @@ export async function sendReviewRequestNow(row: Row, origin: string): Promise<vo
       )
     );
   }
-  if (sendsSms(row.sequenceChannels)) {
+  if (sendsSms(row.stageChannels)) {
     // `deliverSms` re-checks consent, configuration, the number and the budget.
     legs.push(() =>
       deliverSms(

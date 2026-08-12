@@ -222,18 +222,29 @@ export const campaign = pgTable(
      */
     channels: text('channels').notNull().default('email'),
     /**
-     * What the **later stages** of this campaign send on — the reminder and the
-     * review request. Meaningful on the welcome campaign alone, because those
-     * stages hang off it (`offer.campaignId`); `kind` is the stage, not the
+     * What the **reminder stage** sends on. Meaningful on welcome and birthday
+     * rows — those are the campaigns whose offers get a reminder at all
+     * (`STAGE_CAMPAIGN_TYPES` in sequence.ts); the stage hangs off the issuing
+     * campaign (`offer.campaignId`) because `kind` is the stage, not the
      * campaign (decisions.md §6).
      *
-     * A second column rather than a reuse of `channels`, because the two
+     * Its own column rather than a reuse of `channels`, because the two
      * questions have different answers: the welcome text goes out the moment a
      * guest hands over their number and asks for it, while a reminder is an
      * unprompted second message days later. Turning the first on must not turn
      * the second on, and one column cannot say that.
      */
-    sequenceChannels: text('sequence_channels').notNull().default('email'),
+    reminderChannels: text('reminder_channels').notNull().default('email'),
+    /**
+     * What the **review-request stage** sends on. Meaningful on the welcome
+     * row alone — the stage is welcome-only by the type filters in sequence.ts
+     * — and separate from `reminderChannels` because the two defaults point in
+     * opposite directions: the review request follows a redemption the guest
+     * just made and defaults to texting, while the reminder is unprompted and
+     * defaults to email alone. One column held both stages once, and could not
+     * say "review texts on, reminder texts off" (decisions.md §30).
+     */
+    reviewChannels: text('review_channels').notNull().default('both'),
     // Composed broadcasts only; welcome content comes from code-built templates.
     subject: text('subject'),
     body: text('body'),
