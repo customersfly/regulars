@@ -390,7 +390,7 @@ Demo guardrails:
 - The demo restaurant is flagged in the database and **excluded from all real reporting, metrics, and exports**.
 - Demo customers, offers, and redemptions are **purged automatically about a week after signup** — one day past the offer's own expiry, so a live offer is never deleted before the date it promises. The scheduled job (§4) now runs the purge on every pass. It **also** still runs opportunistically during demo requests, and both paths are needed: preview deployments have no cron pointed at them, so without the opportunistic call their demo data would never expire.
 - Demo data is purged on a schedule (below), so nothing a demo visitor enters outlives its window.
-- Lead-capture opt-ins (name, email, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
+- Lead-capture opt-ins (name, email, phone, timestamp) are stored **separately from demo customer data** and are not purged. In Phase 1, each opt-in also triggers a notification email to CustomersFly (there is no admin dashboard yet); from Phase 2 on, leads are visible and exportable in the admin dashboard.
 
 ### Pitch deck
 

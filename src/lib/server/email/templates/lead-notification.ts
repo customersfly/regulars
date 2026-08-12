@@ -5,6 +5,8 @@ import { emailShell, escapeHtml } from './layout';
 export interface LeadNotificationData {
   name: string;
   email: string;
+  // Null on leads captured before phone collection existed; the row is omitted.
+  phone: string | null;
   createdAt: Date;
 }
 
@@ -21,14 +23,14 @@ export function leadNotificationEmail(data: LeadNotificationData): EmailMessage 
 <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:15px;line-height:1.8;">
 <tr><td style="color:#78716c;padding-right:16px;">Name</td><td style="font-weight:600;">${escapeHtml(data.name)}</td></tr>
 <tr><td style="color:#78716c;padding-right:16px;">Email</td><td style="font-weight:600;"><a href="mailto:${escapeHtml(data.email)}" style="color:#1c1917;">${escapeHtml(data.email)}</a></td></tr>
-<tr><td style="color:#78716c;padding-right:16px;">Signed up</td><td>${formatOfferDate(data.createdAt, 'UTC')}</td></tr>
+${data.phone ? `<tr><td style="color:#78716c;padding-right:16px;">Phone</td><td style="font-weight:600;"><a href="tel:${escapeHtml(data.phone)}" style="color:#1c1917;">${escapeHtml(data.phone)}</a></td></tr>\n` : ''}<tr><td style="color:#78716c;padding-right:16px;">Signed up</td><td>${formatOfferDate(data.createdAt, 'UTC')}</td></tr>
 </table>`
   });
   const text = `New sales lead from the demo.
 
 Name: ${data.name}
 Email: ${data.email}
-Signed up: ${formatOfferDate(data.createdAt, 'UTC')}
+${data.phone ? `Phone: ${data.phone}\n` : ''}Signed up: ${formatOfferDate(data.createdAt, 'UTC')}
 
 They checked "I run a restaurant — tell me about CustomersFly."`;
   return { subject, html, text };
