@@ -44,6 +44,7 @@
           <Table.Row>
             <Table.Head>Name</Table.Head>
             <Table.Head>Email</Table.Head>
+            <Table.Head>Phone</Table.Head>
             <Table.Head>Captured</Table.Head>
             <Table.Head>Notified</Table.Head>
           </Table.Row>
@@ -54,6 +55,13 @@
               <Table.Cell class="font-medium">{lead.name}</Table.Cell>
               <Table.Cell>
                 <a href="mailto:{lead.email}" class="underline underline-offset-2">{lead.email}</a>
+              </Table.Cell>
+              <Table.Cell>
+                {#if lead.phone}
+                  <a href="tel:{lead.phone}" class="underline underline-offset-2">{lead.phone}</a>
+                {:else}
+                  <span class="text-muted-foreground">—</span>
+                {/if}
               </Table.Cell>
               <Table.Cell>{dateFormat.format(lead.createdAt)}</Table.Cell>
               <Table.Cell>
@@ -66,7 +74,7 @@
             </Table.Row>
           {:else}
             <Table.Row>
-              <Table.Cell colspan={4} class="text-center text-muted-foreground">
+              <Table.Cell colspan={5} class="text-center text-muted-foreground">
                 No leads yet.
               </Table.Cell>
             </Table.Row>

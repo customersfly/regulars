@@ -469,6 +469,9 @@ export const demoLead = pgTable(
     id: text('id').primaryKey().$defaultFn(uuid),
     name: text('name').notNull(),
     email: text('email').notNull(),
+    // Signup phone normalized to E.164. Nullable: rows predating collection
+    // have none, and a conflict never backfills.
+    phone: text('phone'),
     createdAt: ts('created_at').defaultNow().notNull(),
     // Set once the notification email to CustomersFly succeeds
     notifiedAt: ts('notified_at')

@@ -49,14 +49,15 @@ async function findRestaurant(slug: string): Promise<Restaurant | undefined> {
 // any signup path without blocking or duplicating. The notification is keyed
 // on notifiedAt, not row existence, so a lead whose first notification failed
 // is retried on a later capture instead of being lost.
-async function captureDemoLead(firstName: string, email: string): Promise<void> {
+async function captureDemoLead(firstName: string, email: string, phone: string): Promise<void> {
   try {
     // Atomic insert-or-skip on the demo_lead.email unique index (race-safe).
     // On a fresh insert we get the new row; on conflict we read the existing
-    // one, so either way we can inspect its notification state.
+    // one, so either way we can inspect its notification state. A conflict
+    // never backfills the phone — rows predating collection stay null.
     const inserted = await db
       .insert(demoLead)
-      .values({ name: firstName, email })
+      .values({ name: firstName, email, phone: toE164(phone) })
       .onConflictDoNothing({ target: demoLead.email })
       .returning();
     const [row] = inserted.length
@@ -68,7 +69,9 @@ async function captureDemoLead(firstName: string, email: string): Promise<void> 
     if (recipients.length > 0) {
       const notified = await sendEmail(
         recipients,
-        leadNotificationEmail({ name: row.name, email, createdAt: row.createdAt })
+        // The stored row's phone, not the form value: on the retry path the
+        // row predates this capture and may have none.
+        leadNotificationEmail({ name: row.name, email, phone: row.phone, createdAt: row.createdAt })
       );
       if (notified.ok) {
         // Guarded on isNull so a concurrent retry doesn't clobber the stamp.
@@ -435,7 +438,7 @@ export const actions: Actions = {
       // the resulting mail goes to our own staff rather than to them. Demo
       // customers survive the purge window, so this path is genuinely
       // reachable and dropping the tick would lose a real sales lead.
-      if (rest.isDemo && lead) await captureDemoLead(firstName, email);
+      if (rest.isDemo && lead) await captureDemoLead(firstName, email, phone);
       // The on-screen copy says "check your email", never "you unsubscribed" —
       // the reason belongs in the inbox, which is the one place only the owner
       // of the address can read. (This status still tells a submitter that the
@@ -468,7 +471,7 @@ export const actions: Actions = {
         .where(eq(customer.id, existing.id));
       // A returning prospect ticking the box on this path is the canonical
       // demo lead — capture it here too, not only on the new-signup path.
-      if (rest.isDemo && lead) await captureDemoLead(firstName, email);
+      if (rest.isDemo && lead) await captureDemoLead(firstName, email, phone);
       return { status: 'already' as const };
     }
 
@@ -661,7 +664,7 @@ export const actions: Actions = {
     }
     await Promise.all(records);
 
-    if (rest.isDemo && lead) await captureDemoLead(firstName, email);
+    if (rest.isDemo && lead) await captureDemoLead(firstName, email, phone);
 
     // Hand the offer token to the browser (cookie + response) only for a
     // genuinely new signup. For an email that already existed, the offer is
