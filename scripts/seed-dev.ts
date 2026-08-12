@@ -397,9 +397,12 @@ async function seed(): Promise<void> {
         name: 'Welcome offer',
         templateId: templateId('Welcome offer'),
         // 'both' so the text previews render out of the box — the whole point
-        // of seeding this is to look at them.
+        // of seeding this is to look at them. The stage columns are written
+        // explicitly to match production's defaults: review texts on, the
+        // unprompted reminder off.
         channels: 'both',
-        sequenceChannels: 'email',
+        reminderChannels: 'email',
+        reviewChannels: 'both',
         status: 'active'
       },
       {

@@ -2198,13 +2198,17 @@ and both send paths release the claim and refund the tokens for it rather than s
 recipient from the run forever (§11). A timeout is deliberately still `failed`: the POST may
 have been accepted before the abort, and releasing that claim could text the guest twice.
 
-**The reminder and the review request get their own column.** They are stages of the *welcome*
+**The reminder and the review request get their own column.** They are stages of the issuing
 campaign — `kind` is the stage, not the campaign (§6) — so `campaign.channels` cannot express them
 separately, and flipping welcome texts on would otherwise start texting reminders four days later
-as a side effect nobody asked for. `campaign.sequence_channels` is that second knob, meaningful on
-the welcome row alone, defaulted to `'email'`. The alternative was letting the reminders follow the
-welcome text, which is one column fewer and a different product: the welcome text is asked for at
-the moment a guest hands over their number, and a reminder is not.
+as a side effect nobody asked for. `campaign.sequence_channels` was that second knob, defaulted to
+`'email'`. The alternative was letting the reminders follow the welcome text, which is one column
+fewer and a different product: the welcome text is asked for at the moment a guest hands over their
+number, and a reminder is not.
+
+> **Amended by §30.** The same argument later split that knob itself in two —
+> `reminder_channels` and `review_channels` — when the two stages' defaults needed to point in
+> opposite directions. The reasoning here stands; only the column count moved.
 
 **Consequence:** turning a campaign's texts on or off is a column write, and there is one place
 to look. `sendsSms`/`sendsEmail` in `src/lib/server/sending.ts` read it, because 'both' means two
@@ -2265,6 +2269,12 @@ fixed page per kind per tick.
 > itself, and its window is a two-day backstop running right up to `now`. The paragraphs marked
 > below are superseded; everything about the reminder stage, the drain loop, the throttle and the
 > budget stands unchanged.
+
+> **Amended by §30.** Broadcast-issued offers no longer enter the reminder window at all, which
+> removes the 2,000-at-one-instant flood this section was sized against. The width, the drain loop
+> and the budget stay anyway: birthday cohorts still arrive concentrated — one morning tick per
+> timezone — and the budget-and-deadline logic is what bounds every run regardless of who is in
+> it. Do not shrink the window or the budget on the grounds that the flood is gone.
 
 **What forces it:** the old shape had a hard ceiling nobody had multiplied out. One page of 15 per
 kind, one page per hourly tick, is 360 reminders a day across every restaurant on the system — and
@@ -2355,7 +2365,7 @@ smaller budget still splits, which is also what keeps it testable.
 **A quarter of *both* currencies**, and the first version got this wrong in a way worth keeping on
 the record, because the guarantee it bought was real and worthless. Only units were held back, while
 the two stages went on sharing one deadline. An email costs a single unit and half a second of
-pacing, so on an email-only sequence — which is what `sequence_channels` defaults to, the common
+pacing, so on an email-only sequence — which is what `reminder_channels` defaults to, the common
 case — the clock runs out long before the budget does. At the 35-second deadline this shipped with,
 ~70 review emails spent the whole clock while ~26 units sat nominally reserved, and the reminder
 stage opened on an expired deadline and sent nobody anything. Reserving one currency is reserving
@@ -2712,3 +2722,53 @@ the fan-out engine: the lifecycle is shared, selection is the caller's. The mess
 shared too, in `review-request.ts`, because the email carries the raw Google URL and the text
 carries the `/review/{token}` redirect (§24) and that asymmetric pair was already written out at
 two call sites before this change added a third.
+
+---
+
+## 30. Each follow-up stage has its own channel column, and each follows only some campaigns
+
+**Decision:** `campaign.sequence_channels` split into `reminder_channels` (default `'email'`) and
+`review_channels` (default `'both'`), one per stage. And the stages stopped following every
+campaign whose offers land in their windows: reminders follow the welcome and birthday automations,
+the review request follows the welcome offer alone — `STAGE_CAMPAIGN_TYPES` in
+`src/lib/server/sequence.ts`, enforced in the due-queries, in `countAgedOut`, and inside
+`sendReviewRequestNow` for the inline path.
+
+**Why one column had to become two:** the defaults point in opposite directions, and one knob
+cannot. The review request follows a redemption the guest just made, minutes after they asked for
+the offer by text — texting it is the natural continuation, so it defaults on. The reminder is an
+unprompted second message days after silence — that is the owner's call, so it defaults off. Under
+the shared column those two rode one switch, so an owner could not have the review text without
+buying the reminder text, and the default had to be the more conservative of the two — which
+silently kept a high-value, low-surprise message off everywhere. The old column's value moved to
+the reminder half in migration 0024; review texts turned on everywhere by 0023's default, the same
+pre-launch licence 0019 used for welcome texts (there is no production data to ask first).
+
+**Why the stages went type-scoped at the same time:** the due-queries joined the issuing campaign
+for its channel column and took whatever type they found. That was invisible-by-default in the
+wrong direction: every broadcast and birthday row sat at `sequence_channels = 'email'`, no UI ever
+wrote it, and so broadcast-issued offers were quietly getting email reminders and review-request
+emails nobody had composed or could switch off. A broadcast is one message by definition — "still
+waiting for you" days after a blast is a second campaign nobody wrote. And the review ask belongs
+to the first-visit loop the welcome offer opens; a guest redeeming a birthday offer or a blast
+offer is a regular already, and asking them for a Google review on every visit is how the ask
+wears out. The birthday reminder survives because it is the same "your gift is waiting" nudge the
+welcome reminder is, and its page now carries the switch (default off, like every reminder).
+
+**Consequences:**
+
+- The welcome page has three text switches, the birthday page two, and each dialog prices its own
+  click: the reminder switch warns about guests already inside the window (the next hourly pass
+  texts them), the review switch counts redemptions from the two-day backstop window. One shared
+  sentence over two audiences was the bug the split of `sequenceAudience` fixed.
+- The inline gate and the SQL filter are deliberately redundant: `sendReviewRequestNow` checks the
+  type itself *and* `dueReviewRequests` filters on it, because gating only one path would let the
+  other reintroduce birthday and broadcast reviews.
+- `countAgedOut` applies the same type filter, or it would warn forever about broadcast offers
+  that are now deliberately never sent.
+- §25's flood driver is gone but its machinery stays — see the amendment there.
+
+**What would change the answer:** a product decision that broadcasts should nudge non-redeemers
+(that is a *composed* second message with its own consent story, not this switch), or evidence
+that birthday redemptions are first visits often enough to be worth the ask — either reopens
+`STAGE_CAMPAIGN_TYPES`, which is one constant precisely so this stays a one-line policy change.

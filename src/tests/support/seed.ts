@@ -127,6 +127,9 @@ export async function makeTemplate(restaurantId: string, over: Insert<typeof off
  * `channels` stays 'email' here even though provisioning now creates welcome
  * campaigns on 'both': a spec that texts should say so, rather than inheriting
  * a send it never mentions. The specs that care pass `{ channels: 'both' }`.
+ * `reviewChannels` is pinned to 'email' for the same reason — its production
+ * default is 'both', which would put a review text inside every redemption
+ * test that never mentioned texting.
  */
 export async function makeWelcome(restaurantId: string, over: Insert<typeof campaign> = {}) {
   const db = await testDb();
@@ -140,6 +143,7 @@ export async function makeWelcome(restaurantId: string, over: Insert<typeof camp
       status: 'active',
       templateId: template.id,
       channels: 'email',
+      reviewChannels: 'email',
       ...over
     })
     .returning();

@@ -78,13 +78,21 @@ leaving "Active" over mail that is not moving; and the confirmation before turni
 given the audience that switch *actually* reaches — not the SMS list, which none of these automations
 sends to.
 
-The two switches on the welcome page need **separate** audiences, and this is the trap: the welcome
-text fires at signup so it reaches nobody already on the list, but the reminder is sent by
-`runSequence` off offers already inside its window and the review request is sent at redemption, so
-flipping `sequenceChannels` texts existing guests on the very next hourly pass. Sharing one sentence
-between them told the owner the exact opposite. `ownMessageAudience` and `sequenceAudience` in
-`automation-routes.ts`; the latter selects on `windows()` exported from `sequence.ts`, so the dialog
-and the job cannot disagree about where the window starts.
+Each text switch needs its **own** audience sentence, and this is the trap: the welcome text fires
+at signup so it reaches nobody already on the list, but the reminder is sent by `runSequence` off
+offers already inside its window — flipping `reminderChannels` texts existing guests on the very
+next hourly pass — and the review request is sent at redemption, plus a two-day backstop for guests
+who redeemed with texts off. Sharing one sentence across them told the owner the exact opposite.
+`ownMessageAudience`, `reminderAudience` and `reviewAudience` in `automation-routes.ts`; the stage
+audiences select on `windows()` exported from `sequence.ts`, so the dialog and the job cannot
+disagree about where the window starts.
+
+Each follow-up stage has its own channel column — `reminderChannels` (default off for texts) and
+`reviewChannels` (default on) — and each follows only some campaign types: reminders follow the
+welcome and birthday automations, the review request follows welcome alone, and broadcast-issued
+offers get **no follow-ups at all**. `STAGE_CAMPAIGN_TYPES` in `sequence.ts` is that policy in one
+place, applied in the due-queries, `countAgedOut`, and inside `sendReviewRequestNow`. See
+`docs/decisions.md` §30 before widening either list.
 
 The **review request is sent by the redemption**, not by the clock: `sendReviewRequestNow` runs
 inline and awaited in the `redeem` action, and the hourly stage is a two-day backstop for the

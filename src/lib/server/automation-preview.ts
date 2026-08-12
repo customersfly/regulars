@@ -120,6 +120,27 @@ export async function previewAutomation(
     segments: segments(message.body)
   });
 
+  // The reminder is a stage of the issuing campaign rather than a campaign of
+  // its own (decisions.md §6), and both automations' offers get one
+  // (`STAGE_CAMPAIGN_TYPES`), so both pages preview it — a page that omitted
+  // it would be hiding a message this automation really sends.
+  const reminderStage = (offerEmail: Parameters<typeof reminderEmail>[0]): PreviewStage => ({
+    label: 'Reminder',
+    when: 'A few days later, if the offer has not been used',
+    blocked: null,
+    email: pick(reminderEmail(offerEmail)),
+    sms: sendsSms(found.reminderChannels)
+      ? withSms(
+          reminderSms({
+            restaurantName: rest.name,
+            offerDescription: found.description,
+            code,
+            offerUrl: smsOfferUrl
+          })
+        )
+      : null
+  });
+
   if (type === 'birthday') {
     const texts = sendsSms(found.channels);
     return {
@@ -142,18 +163,18 @@ export async function previewAutomation(
                 })
               )
             : null
-        }
+        },
+        reminderStage({ ...shared, code, offerUrl: emailOfferUrl })
       ]
     };
   }
 
-  // Welcome carries three stages, on two switches. The reminder and the review
-  // request are stages of this same campaign rather than campaigns of their own
-  // (decisions.md §6), which is why they follow `sequenceChannels` and not
-  // `channels` — and why showing all three here is what makes that second
-  // switch mean something on screen.
+  // Welcome carries three stages, on three switches: its own message follows
+  // `channels`, the reminder `reminderChannels` and the review request
+  // `reviewChannels` — and showing all three here is what makes each switch
+  // mean something on screen.
   const texts = sendsSms(found.channels);
-  const sequenceTexts = sendsSms(found.sequenceChannels);
+  const reviewTexts = sendsSms(found.reviewChannels);
   const offerEmail = { ...shared, code, offerUrl: emailOfferUrl };
 
   return {
@@ -176,22 +197,7 @@ export async function previewAutomation(
             )
           : null
       },
-      {
-        label: 'Reminder',
-        when: 'A few days later, if the offer has not been used',
-        blocked: null,
-        email: pick(reminderEmail(offerEmail)),
-        sms: sequenceTexts
-          ? withSms(
-              reminderSms({
-                restaurantName: rest.name,
-                offerDescription: found.description,
-                code,
-                offerUrl: smsOfferUrl
-              })
-            )
-          : null
-      },
+      reminderStage(offerEmail),
       {
         label: 'Review request',
         when: 'The moment their offer is redeemed',
@@ -214,7 +220,7 @@ export async function previewAutomation(
             postalAddress: rest.address ?? undefined
           })
         ),
-        sms: sequenceTexts
+        sms: reviewTexts
           ? withSms(reviewRequestSms({ restaurantName: rest.name, reviewUrl: smsReviewUrl }))
           : null
       }

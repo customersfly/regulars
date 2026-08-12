@@ -268,6 +268,19 @@ describe('ensureWelcomeCampaign', () => {
     expect((await findWelcomeCampaign(rest.id))?.channels).toBe('both');
   });
 
+  it('starts review texts on and reminder texts off', async () => {
+    // The two stage columns default in opposite directions on purpose: the
+    // review request follows a redemption the guest just made, the reminder is
+    // an unprompted second message days later (decisions.md §30). These are DB
+    // defaults rather than `AUTOMATION_DEFAULTS` keys, so this pins the schema.
+    const rest = await makeRestaurant();
+    await ensureWelcomeCampaign(rest.id, { description: 'A free starter' });
+
+    const found = await findWelcomeCampaign(rest.id);
+    expect(found?.reminderChannels).toBe('email');
+    expect(found?.reviewChannels).toBe('both');
+  });
+
   it('still lets a caller ask for something else', async () => {
     const rest = await makeRestaurant();
     await ensureWelcomeCampaign(rest.id, { description: 'A free starter', channels: 'email' });

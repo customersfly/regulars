@@ -118,7 +118,9 @@ Each due send is **claimed before it is attempted**: the ledger row is written f
 
 The **review request is not sent by this job** — the redemption sends it, inline and awaited, in the same request that confirms the code (§5). The hourly stage is its backstop: it selects redemptions from the last two days that carry no ledger row for the request at all, which is what an inline send that never happened leaves behind. The claim is what stops the two sending twice, not their timing.
 
-Both stages look backwards as well as forwards, so the first run after a deploy sends a bounded amount rather than every unredeemed offer ever issued: three days back for reminders, two for review requests. Each stage then drains its window across as many batches as the hourly run's budget affords, so a cohort too large for one tick — every guest of a broadcast becomes due at the same instant — goes out over the following ticks instead of being cut off. The cost: if the cron is down longer than the window, or a single cohort is larger than the window's total capacity, the sends that fall past it are skipped rather than delayed, and an individual reminder can arrive as late as day 7.
+Neither stage follows every campaign. Reminders go to offers issued by the welcome and birthday automations; the review request follows welcome-issued offers alone; offers issued by a one-time campaign get no follow-ups at all — a blast is one message by definition, and asking a regular for a Google review on every visit wears the ask out (see [decisions.md §30](decisions.md)).
+
+Both stages look backwards as well as forwards, so the first run after a deploy sends a bounded amount rather than every unredeemed offer ever issued: three days back for reminders, two for review requests. Each stage then drains its window across as many batches as the hourly run's budget affords, so a cohort too large for one tick — a birthday morning's worth of guests becomes due at the same instant days later — goes out over the following ticks instead of being cut off. The cost: if the cron is down longer than the window, or a single cohort is larger than the window's total capacity, the sends that fall past it are skipped rather than delayed, and an individual reminder can arrive as late as day 7.
 
 The v1 sequence:
 
@@ -157,28 +159,30 @@ The re-subscribe confirmation (§1) sits with them, because it belongs to no cam
 
 Send SMS through Twilio, addressing a **Messaging Service** rather than a bare number so the verified sender and Twilio's own STOP/HELP handling come with it. Every message the system sends can be a text, each carrying the same offer, code and link as its email — a guest on both channels sees one offer delivered twice, never two offers.
 
-Four switches decide, and they are separate because they mean different things:
+Six switches decide, and they are separate because they mean different things:
 
 | Message | Default | Switched from |
 | --- | --- | --- |
 | Welcome offer | **On** | The welcome offer's page, "Welcome offer by text" |
-| Reminder and review request | Off | The welcome offer's page, "Reminder & review texts" |
+| Offer reminder | Off | Each automation's own page, "Reminder texts" |
+| Review request | **On** | The welcome offer's page, "Review request texts" |
 | Birthday offer | Off | The birthday offer's page, "Birthday offer by text" |
 | Broadcast | Off | The composer, per broadcast |
 
 Switching any of them **on** is confirmed first: it starts spending money, one message at a time, and a guest who replies STOP stops hearing from every restaurant on the shared number. Switching one off is not confirmed — it stops the spending and undoes nothing.
 
-The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. Each switch is measured on its own terms, because the three answers genuinely differ:
+The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. Each switch is measured on its own terms, because the answers genuinely differ:
 
 - **Welcome text** — fires at signup, so turning it on texts nobody already on the list. Measured by how many guests joined in the last 30 days and agreed to texts.
-- **Reminder & review texts** — the opposite. A reminder is sent by the hourly job off offers *already sitting inside* its window, and a review text goes out at the redemption itself; either way the column is read at send time, not at signup. So the moment it allows SMS, every guest four to seven days into an unredeemed offer, and everyone who redeemed in the last two days without a review text, is owed one — the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on.
+- **Reminder texts** — the opposite. A reminder is sent by the hourly job off offers *already sitting inside* its window, so the moment the column allows SMS, every guest four to seven days into an unredeemed offer is owed a text — the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on. Welcome and birthday each carry their own switch, writing their own campaign's column.
+- **Review request texts** — sent at the redemption itself, so mostly guests from here on — but the two-day backstop window counts too: with texts off, an inline send writes no ledger row, so everyone who redeemed inside it is owed a text the moment the column flips. Measured by exactly that cohort.
 - **Birthday text** — reaches only guests whose birthday falls on the day the job runs. Measured by how many have a birthday on file and agreed to texts, at one text a year each.
 
 A figure that overstates a spending decision by the whole list is worse than no figure, and one that understates it by promising nobody is affected is worse still.
 
 A campaign set to `channels: 'sms'` cannot have its texts switched off here — that would leave it with no way to reach anyone — and the refusal is reported as one rather than quietly reported as success.
 
-The welcome text is on because the guest has just handed over their number and ticked a box asking for it. The others arrive unprompted days or months later, so they are the owner's call. The reminder and review request share the welcome campaign's row — they are stages of it (`kind` is the stage, not the campaign) — which is why they have their own column rather than riding the welcome text's.
+The welcome text is on because the guest has just handed over their number and ticked a box asking for it. The review-request text is on because it follows a redemption the guest just made, minutes after the offer they asked for by text. The reminder and birthday texts arrive unprompted days or months later, so they are the owner's call and start off. The reminder and review request are stages of the issuing campaign (`kind` is the stage, not the campaign), each with its own column — `reminder_channels`, `review_channels` — because their defaults point in opposite directions and one shared column could not say "review texts on, reminder texts off". Reminders follow the welcome and birthday automations only; the review request follows the welcome offer alone; offers issued by a one-time campaign get **no follow-ups at all** (see [decisions.md §30](decisions.md)).
 
 The review-request text links to `/review/<token>`, a short redirect to the restaurant's Google review page, because a raw Google review URL is arbitrary, routinely over ninety characters, and cannot be shortened by trimming — a truncated URL is a dead one.
 
@@ -209,7 +213,7 @@ Everything a restaurant sends its VIP list lives on one **Campaigns** page, in t
 An automation's page shows, in this order:
 
 - **Results** — revenue, offers issued, redeemed, and the redemption rate for that campaign alone, with the last 30 days of its redemptions as a chart. It leads the page because "is this worth having?" is the question the page is opened with, and the previews below it are tall enough — three stages of them on the welcome offer — to push the answer off the bottom of the screen. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays. Revenue is the recorded checks plus every redemption without one priced at the restaurant's average, which is the same arithmetic as the dashboard's own revenue tile (§6) — two ways of totalling one thing would put two answers on two pages of one dashboard. That includes the fallback: when no average check is configured these pages price at the same average derived from the restaurant's own recorded checks that §6 describes, since a campaign page and the dashboard disagreeing about one restaurant's takings is the same defect whichever number is the odd one out. Only when there are too few checks to derive one is the figure just what staff rang up, and it says so.
-- **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. Email is shown as the guest's client would render it; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent — and a stage that cannot send at all says *that*: the review request needs a Google review link, and without one it is marked unsendable rather than promising a message the restaurant never makes.
+- **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. The birthday offer has two: the offer and its reminder. Email is shown as the guest's client would render it; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent — and a stage that cannot send at all says *that*: the review request needs a Google review link, and without one it is marked unsendable rather than promising a message the restaurant never makes.
 
   When the restaurant is **paused**, the page says so above everything else and the status reads "Paused" rather than "Active". A pause suppresses every automated send, so a page reporting what goes out has to lead with the fact that nothing does.
 - **The offer** — the guest-facing text. Changing it changes what *new* guests receive; offers already issued keep the wording they were sent with.
@@ -258,7 +262,7 @@ The mechanism, the claim, and the arithmetic behind the pacing are in [decisions
 
 ## 5. Review Request
 
-The moment a redemption is confirmed, send the restaurant's Google review link — from the redemption request itself, awaited, while the guest is still at the table. Only when the restaurant has one: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the send is skipped rather than failed.
+The moment a redemption is confirmed, send the restaurant's Google review link — from the redemption request itself, awaited, while the guest is still at the table. Only when the restaurant has one: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the send is skipped rather than failed. And only for a **welcome-issued** offer: the ask belongs to the first visit, and a guest redeeming a birthday or one-time-campaign offer is a regular already — asking on every visit wears the ask out (see [decisions.md §30](decisions.md)).
 
 A failure here never fails the redemption: that write has already landed, and the send is recorded as failed and offered to the admin's retry list (§7). The hourly job keeps a two-day backstop for the redemptions whose inline send left no ledger row at all — no provider configured, the day's texts spent, a review link or a texting switch turned on after the visit. It does not retry a send that was attempted and failed. Demo restaurants send nothing: anyone may redeem there (§8), so an inline send would mail strangers on request.
 
