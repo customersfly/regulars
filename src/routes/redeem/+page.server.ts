@@ -1,13 +1,13 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { isAdmin } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { campaign, customer, offer, restaurant } from '$lib/server/db/schema';
 import { DEMO_OFFER_COOKIE } from '$lib/server/demo';
 import { isMember } from '$lib/server/membership';
 import { consumeRateLimit } from '$lib/server/rate-limit';
+import { redeemOffer } from '$lib/server/redeem-offer';
 import { loginUrlFor } from '$lib/server/redirect';
-import { sendReviewRequestNow } from '$lib/server/sequence';
 import { formatOfferDate } from '$lib/server/time';
 import { parseCheckAmountCents } from '$lib/server/validation';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -137,45 +137,18 @@ export const actions: Actions = {
     if (!row) return fail(404, { message: 'That code was not found.' });
     await assertCanRedeem(row, event);
 
-    // One-time redemption enforced at the database level: a conditional
-    // UPDATE that only lands if the offer is still unredeemed and unexpired
-    // (neon-http has no interactive transactions — this is the atomic path).
-    const redeemedAt = new Date();
-    const updated = await db
-      .update(offer)
-      .set({ redeemedAt })
-      .where(
-        and(eq(offer.id, row.offer.id), isNull(offer.redeemedAt), gt(offer.expiresAt, new Date()))
-      )
-      .returning({ id: offer.id });
-
-    if (updated.length === 0) {
-      // Re-read to report the real reason: the snapshot above is from before
-      // the update, so in a redeem race the loser's `row` still looks valid.
-      const [fresh] = await db
-        .select({ redeemedAt: offer.redeemedAt })
-        .from(offer)
-        .where(eq(offer.id, row.offer.id))
-        .limit(1);
-      const alreadyRedeemed = (fresh ?? row.offer).redeemedAt !== null;
+    // The atomic write, the honest failure reason and the inline review
+    // request all live in `redeemOffer`, shared with the guest's self-redeem.
+    const result = await redeemOffer(row, event.url.origin);
+    if (!result.ok) {
       return fail(409, {
-        failedStatus: alreadyRedeemed ? ('redeemed' as const) : ('expired' as const),
-        message: alreadyRedeemed ? 'This offer was already redeemed.' : 'This offer has expired.'
+        failedStatus: result.reason,
+        message:
+          result.reason === 'redeemed'
+            ? 'This offer was already redeemed.'
+            : 'This offer has expired.'
       });
     }
-
-    // Past the guard above, so only the request that actually redeemed the
-    // offer sends: the loser of a redeem race mails nobody.
-    //
-    // Awaited, like the welcome send at signup, and for the same reason —
-    // handing this to a background task would buy back a few hundred
-    // milliseconds and give up ever knowing whether it went out. It never
-    // throws: the redemption is already written and already succeeded, and a
-    // message is not worth failing it over.
-    //
-    // The claim inside is what stops the hourly backstop sending a second copy;
-    // nothing about the timing of the two is doing that work.
-    await sendReviewRequestNow({ ...row, offer: { ...row.offer, redeemedAt } }, event.url.origin);
     return { redeemed: true as const };
   },
 

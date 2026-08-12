@@ -2803,3 +2803,42 @@ therefore correct behavior, not a bug to fix with `onConflictDoUpdate`.
 Automated sends to the demo number stay blocked by Twilio's own list; the exposure is human
 outreach. If lead follow-up ever becomes automated or high-volume, the answer is a consent
 timestamp copied onto the lead at capture — not deleting the phone, which sales exists to use.
+
+## 32. The guest can redeem their own offer, and the safeguard is social, not technical
+
+**Decision:** the offer page (`/offer/[token]`) carries a `selfRedeem` action: the guest can mark
+their own offer redeemed, for every restaurant, with no per-restaurant toggle and no login. The
+write and the inline review request run through `redeemOffer` in `src/lib/server/redeem-offer.ts`,
+shared with the staff `redeem` action, so the two triggers cannot drift: the same conditional
+UPDATE settles who redeemed, the same re-read reports why a redemption was refused, and the same
+awaited `sendReviewRequestNow` follows it (§29). The UI is where "in front of staff" lives — a
+confirmation dialog that says staff must be watching, and a success state that only the redeeming
+request ever sees.
+
+**Why no auth check:** the unguessable 24-byte token already *is* the guest's credential — it is
+minted at issue, delivered only to their inbox and phone, and deliberately never selected onto any
+owner or admin surface (`redemptions.ts` and the CSV export both omit it). That last property is
+what keeps "owners cannot redeem" (§3 of the functional spec) intact: an owner has no path to any
+token, so a guest-side redeem button hands them nothing. Requiring anything more than the token
+would mean a guest account, which the system deliberately does not have.
+
+**Why the safeguard is copy, not code:** nothing technical can prove staff watched the tap. What
+the page can do is make the honest case easy to verify and the dishonest one unattractive: the
+success state renders only off the action's own form result — a reload or a revisit drops back to
+the plain "Redeemed on {date}" badge — and while it is up it shows a per-second ticking "Redeemed
+N seconds ago" beside the confirmed time. A screenshot of a past redemption shows a frozen
+counter; the live page counts. A guest who taps the button alone at home simply spends their own
+one-time offer unwitnessed, which was already possible by handing the code to staff and walking
+out — the offer is theirs to waste.
+
+**Why replays and abuse stay bounded:** the conditional UPDATE turns any repeat into a 409 that
+reports the true state, and the ledger claim caps review requests at one per offer ever, so the
+action gives an attacker nothing to amplify. The per-IP rate limit (30/hour, consumed before the
+lookup, same shape as the redeem page's) bounds raw unauthenticated write volume and token
+guessing, which at 24 random bytes was already hopeless.
+
+**The trade:** no check amount is recorded on this path, so the visit's revenue falls back to the
+average check (§28) unless staff later record one through their own page — `recordCheck` only
+requires the offer to be redeemed, not that staff redeemed it. And as with the staff path, the
+review mail is out before a mistaken tap can be undone (§29); the admin correction worklist is
+the recovery, not a recall.

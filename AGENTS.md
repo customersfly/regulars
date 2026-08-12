@@ -95,8 +95,10 @@ place, applied in the due-queries, `countAgedOut`, and inside `sendReviewRequest
 `docs/decisions.md` §30 before widening either list.
 
 The **review request is sent by the redemption**, not by the clock: `sendReviewRequestNow` runs
-inline and awaited in the `redeem` action, and the hourly stage is a two-day backstop for the
-redemptions whose inline send wrote no ledger row at all. What stops the two sending twice is
+inline and awaited in both redemption actions — staff `/redeem` and the guest's `selfRedeem` on
+`/offer/[token]` — through the shared `redeemOffer` in `src/lib/server/redeem-offer.ts`, which
+owns the conditional UPDATE, the honest failure reason, and the inline send; the hourly stage is
+a two-day backstop for the redemptions whose inline send wrote no ledger row at all. What stops the two sending twice is
 `claimMessage`, never their timing — so the window may run right up to `now`, and a `failed` row
 deliberately blocks the backstop because that guest belongs to the admin retry worklist. Both paths
 call the same `deliver`/`deliverSms`; only the run lifecycle differs. Message arguments live in

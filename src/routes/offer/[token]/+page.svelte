@@ -1,15 +1,75 @@
 <script lang="ts">
+  import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Separator } from '$lib/components/ui/separator';
+  import { Spinner } from '$lib/components/ui/spinner';
+  import * as Alert from '$lib/components/ui/alert';
+  import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
   import GiftIcon from '@lucide/svelte/icons/gift';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import type { PageData } from './$types';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import type { ActionData, PageData } from './$types';
 
-  let { data }: { data: PageData } = $props();
+  let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  let confirmOpen = $state(false);
+  let submitting = $state(false);
+
+  // Only the request that just redeemed carries this — a reload or a revisit
+  // has no form result, so an old redemption can never claim "just now".
+  let justRedeemed = $derived(
+    form && 'selfRedeemed' in form && typeof form.redeemedAtMs === 'number'
+      ? { redeemedAtMs: form.redeemedAtMs }
+      : null
+  );
+  let failMessage = $derived(form && 'message' in form ? form.message : null);
+
+  // Ticks every second while the confirmation is up, so staff see a counter
+  // that is visibly alive rather than a screenshot.
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!justRedeemed) return;
+    const id = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+
+  function ago(sinceMs: number): string {
+    const s = Math.max(0, Math.floor(sinceMs / 1000));
+    if (s < 5) return 'just now';
+    if (s < 60) return `${s} seconds ago`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return m === 1 ? 'a minute ago' : `${m} minutes ago`;
+    const h = Math.floor(m / 60);
+    return h === 1 ? 'an hour ago' : `${h} hours ago`;
+  }
+
+  // Device-local on purpose: staff and guest are in the same room, and this
+  // renders only after a client-side action. Stored dates elsewhere on the
+  // page stay server-formatted in the restaurant's zone.
+  const confirmedTime = (ms: number) =>
+    new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  function track() {
+    submitting = true;
+    return async ({
+      result,
+      update
+    }: {
+      result: { type: string };
+      update: () => Promise<void>;
+    }) => {
+      submitting = false;
+      // The dialog no longer closes itself once its action submits a form, so
+      // close it here on success; on failure it stays open showing the reason.
+      if (result.type === 'success') confirmOpen = false;
+      await update();
+    };
+  }
 </script>
 
 <Seo
@@ -89,10 +149,75 @@
               apply your gift.
             </p>
           {/if}
+
+          <div class="flex flex-col items-center gap-2">
+            <p class="text-xs text-muted-foreground">
+              {#if data.isDemo}
+                Guests can also mark the offer redeemed themselves, in front of staff — try that
+                instead if you like.
+              {:else}
+                Staff can't scan right now? Mark it redeemed yourself — in front of staff, so they
+                can see it.
+              {/if}
+            </p>
+            <AlertDialog.Root bind:open={confirmOpen}>
+              <AlertDialog.Trigger>
+                {#snippet child({ props })}
+                  <Button {...props} variant="outline" size="sm" class="rounded-full">
+                    Mark it redeemed myself
+                  </Button>
+                {/snippet}
+              </AlertDialog.Trigger>
+              <AlertDialog.Content>
+                <AlertDialog.Header>
+                  <AlertDialog.Title>Mark this offer as redeemed?</AlertDialog.Title>
+                  <AlertDialog.Description>
+                    Only do this <span class="font-semibold text-foreground"
+                      >in front of a member of staff</span
+                    >, so they can see it. It uses your one-time offer for good and can't be undone
+                    — staff will want to see the confirmation screen on your phone.
+                  </AlertDialog.Description>
+                </AlertDialog.Header>
+
+                {#if failMessage}
+                  <Alert.Root variant="destructive">
+                    <CircleAlertIcon />
+                    <Alert.Description>{failMessage}</Alert.Description>
+                  </Alert.Root>
+                {/if}
+
+                <AlertDialog.Footer>
+                  <AlertDialog.Cancel>Not yet</AlertDialog.Cancel>
+                  <form method="post" action="?/selfRedeem" use:enhance={track}>
+                    <Button type="submit" disabled={submitting}>
+                      {#if submitting}<Spinner />{/if}
+                      Yes — staff are watching
+                    </Button>
+                  </form>
+                </AlertDialog.Footer>
+              </AlertDialog.Content>
+            </AlertDialog.Root>
+          </div>
         {:else if data.status === 'redeemed'}
-          <p class="text-sm text-muted-foreground">
-            This offer has already been used — we hope it was delicious!
-          </p>
+          {#if justRedeemed}
+            <div
+              class="flex w-full flex-col items-center gap-2 rounded-2xl bg-primary/10 px-6 py-5"
+              role="status"
+            >
+              <CircleCheckIcon class="size-10 text-primary-ink" />
+              <p class="text-base font-semibold">
+                Redeemed {ago(now - justRedeemed.redeemedAtMs)}
+              </p>
+              <p class="text-sm text-muted-foreground">
+                Confirmed at {confirmedTime(justRedeemed.redeemedAtMs)} — show this screen to the member
+                of staff serving you.
+              </p>
+            </div>
+          {:else}
+            <p class="text-sm text-muted-foreground">
+              This offer has already been used — we hope it was delicious!
+            </p>
+          {/if}
           {#if data.isDemo}
             <Button href="/demo/dashboard" size="lg" variant="outline" class="rounded-full">
               See the owner dashboard
