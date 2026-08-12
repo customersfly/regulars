@@ -9,6 +9,7 @@ export const load: PageServerLoad = async () => ({
       id: demoLead.id,
       name: demoLead.name,
       email: demoLead.email,
+      phone: demoLead.phone,
       createdAt: demoLead.createdAt,
       notifiedAt: demoLead.notifiedAt
     })

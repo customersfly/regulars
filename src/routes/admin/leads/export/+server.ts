@@ -9,6 +9,7 @@ export const GET: RequestHandler = async () => {
     .select({
       name: demoLead.name,
       email: demoLead.email,
+      phone: demoLead.phone,
       createdAt: demoLead.createdAt,
       notifiedAt: demoLead.notifiedAt
     })
@@ -16,10 +17,11 @@ export const GET: RequestHandler = async () => {
     .orderBy(desc(demoLead.createdAt));
 
   const rows = [
-    ['Name', 'Email', 'Captured', 'Notified'],
+    ['Name', 'Email', 'Phone', 'Captured', 'Notified'],
     ...leads.map((lead) => [
       lead.name,
       lead.email,
+      lead.phone ?? '',
       csvDate(lead.createdAt),
       csvDate(lead.notifiedAt)
     ])
