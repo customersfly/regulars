@@ -6,6 +6,7 @@ import { broadcastEmail } from './templates/broadcast';
 import { confirmResubscribeEmail } from './templates/confirm-resubscribe';
 import { jobHealthEmail } from './templates/job-health';
 import { escapeHtml } from './templates/layout';
+import { leadNotificationEmail } from './templates/lead-notification';
 import { reminderEmail } from './templates/reminder';
 import { reviewRequestEmail } from './templates/review-request';
 import { signInOtpEmail } from './templates/sign-in-otp';
@@ -280,6 +281,32 @@ describe('job health email', () => {
 
   it('keeps our own address, since no restaurant is advertising here', () => {
     expect(down().html).toContain(COMPANY_ADDRESS);
+  });
+});
+
+describe('lead notification email', () => {
+  const lead = (phone: string | null) =>
+    leadNotificationEmail({
+      name: 'Dana',
+      email: 'dana@restaurant.test',
+      phone,
+      createdAt: new Date('2026-08-01T12:00:00Z')
+    });
+
+  it('carries the lead details, with the phone dialable from the inbox', () => {
+    const { subject, html, text } = lead('+12125552368');
+    expect(subject).toContain('Dana');
+    expect(html).toContain('mailto:dana@restaurant.test');
+    expect(html).toContain('tel:+12125552368');
+    expect(text).toContain('Phone: +12125552368');
+  });
+
+  it('omits the phone row entirely when the lead predates collection', () => {
+    // A dash or "unknown" would read as a data problem to chase; the row was
+    // simply captured before phones were stored.
+    const { html, text } = lead(null);
+    expect(html).not.toContain('Phone');
+    expect(text).not.toContain('Phone');
   });
 });
 

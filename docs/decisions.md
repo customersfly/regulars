@@ -2776,3 +2776,30 @@ welcome reminder is, and its page now carries the switch (default off, like ever
 (that is a *composed* second message with its own consent story, not this switch), or evidence
 that birthday redemptions are first visits often enough to be worth the ask — either reopens
 `STAGE_CAMPAIGN_TYPES`, which is one constant precisely so this stays a one-line policy change.
+
+## 31. The demo lead keeps the phone it was captured with, and a conflict never backfills
+
+**Decision:** `demo_lead.phone` stores the signup form's number normalized to E.164, is nullable,
+and is written only on the row's first insert — `captureDemoLead`'s `onConflictDoNothing` stands,
+so a returning prospect never adds or changes the phone on an existing row. The notification email
+reads the *stored row's* phone, not the submitted form's, and omits the line entirely when null.
+
+**Why E.164 where `customer.phone` stores raw:** the guest's row keeps what they typed because the
+number is re-normalized at every send anyway and the raw string is what they recognize on their own
+profile. A lead's phone is a callback number read by a human off an email, an admin table, or a
+CSV — there is no later send step to normalize it, so the clean value is stored once, at the only
+moment the validated form value is in hand.
+
+**Why insert-only:** a null phone is information — it says the lead predates phone collection —
+and a backfill would destroy it while attaching a number from a *later* submission to a lead
+recorded earlier under different circumstances. The same rule is why the notification builds from
+the stored row: the retry path (a lead whose first notification failed) may be notifying a
+pre-collection row, and mailing the team a phone the row does not hold would misreport what we
+know. An em dash in the admin table next to a re-submission that plainly carried a number is
+therefore correct behavior, not a bug to fix with `onConflictDoUpdate`.
+
+**Known trade, accepted pre-launch:** the lead row outlives the demo customer row that carries
+`smsOptedOutAt`, so after the purge window the retained phone has no opt-out marker beside it.
+Automated sends to the demo number stay blocked by Twilio's own list; the exposure is human
+outreach. If lead follow-up ever becomes automated or high-volume, the answer is a consent
+timestamp copied onto the lead at capture — not deleting the phone, which sales exists to use.

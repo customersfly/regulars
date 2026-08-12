@@ -176,6 +176,13 @@
       "when": 1786545933919,
       "tag": "0024_drop_sequence_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1786559462097,
+      "tag": "0025_add_demo_lead_phone",
+      "breakpoints": true
     }
   ]
 }
