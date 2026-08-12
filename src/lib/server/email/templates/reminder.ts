@@ -6,10 +6,12 @@ import type { OfferEmailData } from './welcome-offer';
 // Sent 4 days after an offer is issued, if it is still unredeemed.
 // In the demo this is only previewed on-screen, never actually sent.
 //
-// The copy is deliberately offer-agnostic: `dueReminders` selects on offer
-// state and never on campaign type, so a broadcast's offer reaches this too.
-// Calling it a "welcome gift" was right when the welcome campaign was the only
-// thing issuing offers, and became wrong the moment broadcasts could.
+// The copy is deliberately offer-agnostic: the welcome and birthday
+// automations' offers both reach this template (`STAGE_CAMPAIGN_TYPES` in
+// sequence.ts), so calling it a "welcome gift" would be wrong on one of them.
+// It first went agnostic when broadcasts could issue offers; broadcasts have
+// since been excluded from follow-ups entirely (decisions.md §30), but the
+// birthday reminder keeps the requirement alive.
 export function reminderEmail(data: OfferEmailData): EmailMessage {
   const subject = `Your ${data.restaurantName} gift is still waiting`;
   const expires = formatOfferDate(data.expiresAt, data.timeZone);

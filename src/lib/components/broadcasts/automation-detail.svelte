@@ -53,9 +53,11 @@
     paused: boolean;
     /** `campaign.channels` verbatim — 'email' | 'sms' | 'both'. */
     channels: string;
-    /** Welcome only: `campaign.sequenceChannels`, same three values. */
-    sequenceChannels: string;
-    /** Welcome carries three stages, birthday one. */
+    /** `campaign.reminderChannels` verbatim, same three values. */
+    reminderChannels: string;
+    /** Welcome only: `campaign.reviewChannels`, same three values. */
+    reviewChannels: string;
+    /** Welcome carries three stages, birthday two. */
     preview: AutomationPreview | null;
     stats: AutomationStats;
     /**
@@ -66,12 +68,19 @@
     /** Who the automation's own text reaches — see `ownMessageAudience`. */
     smsAudience: string;
     /**
-     * Who the reminder/review texts reach, which is a different set: those two
-     * are sent by the hourly job off offers already inside its windows, so
-     * switching them on texts guests who are already on the list. Null when the
-     * automation has no sequence.
+     * Who the reminder texts reach, which is a different set: they are sent by
+     * the hourly job off offers already inside its window, so switching them
+     * on texts guests who are already on the list. Null when the automation
+     * sends no reminder.
      */
-    sequenceAudience: string | null;
+    reminderAudience: string | null;
+    /**
+     * Who the review-request texts reach — mostly guests from here on, since
+     * the redemption itself sends them, plus anyone who redeemed inside the
+     * backstop window without one. Null when the automation sends no review
+     * request.
+     */
+    reviewAudience: string | null;
     /** Today in the restaurant's zone, as the chart's days are keyed. */
     today: string;
     form: Record<string, unknown> | null;
@@ -85,12 +94,14 @@
     status,
     paused,
     channels,
-    sequenceChannels,
+    reminderChannels,
+    reviewChannels,
     preview,
     stats,
     avgCheck,
     smsAudience,
-    sequenceAudience,
+    reminderAudience,
+    reviewAudience,
     today,
     form
   }: Props = $props();
@@ -107,7 +118,8 @@
   // no email, and the row below used to announce that email was on regardless.
   let emails = $derived(sendsEmail(channels));
   let texts = $derived(sendsSms(channels));
-  let sequenceTexts = $derived(sendsSms(sequenceChannels));
+  let reminderTexts = $derived(sendsSms(reminderChannels));
+  let reviewTexts = $derived(sendsSms(reviewChannels));
 
   let active = $derived(status === 'active');
   let message = $derived(form && 'message' in form ? (form.message as string) : null);
@@ -427,19 +439,31 @@
         audience={smsAudience}
       />
 
-      {#if copy.hasSequence}
-        <!--
-          The reminder and the review request get their own switch: a welcome
-          text is asked for at the moment a guest hands over their number, while
-          these arrive days later unprompted. Turning one on must not silently
-          start the other.
-        -->
+      <!--
+        Each follow-up stage gets its own switch: a welcome text is asked for
+        at the moment a guest hands over their number, a reminder arrives days
+        later unprompted, and a review request follows a redemption the guest
+        just made. Turning one on must not silently start another — which is
+        also why each dialog carries its own audience sentence; the two stages
+        reach different people at different moments.
+      -->
+      {#if copy.hasReminder}
         <ChannelSwitch
-          action="?/toggleSequenceText"
-          on={sequenceTexts}
-          label="Reminder & review texts"
-          hint="The follow-ups that arrive days later, by text as well as email."
-          audience={sequenceAudience ?? smsAudience}
+          action="?/toggleReminderText"
+          on={reminderTexts}
+          label="Reminder texts"
+          hint="A follow-up a few days later if the offer goes unused, by text as well as email."
+          audience={reminderAudience ?? smsAudience}
+        />
+      {/if}
+
+      {#if copy.hasReview}
+        <ChannelSwitch
+          action="?/toggleReviewText"
+          on={reviewTexts}
+          label="Review request texts"
+          hint="Sent the moment a guest redeems, by text as well as email."
+          audience={reviewAudience ?? smsAudience}
         />
       {/if}
     </Card.Content>

@@ -34,13 +34,16 @@ export interface AutomationCampaign {
   expiryDays: number | null;
   channels: string;
   /**
-   * The reminder and review-request stages' channels. Only the welcome
-   * campaign's is meaningful — they hang off it rather than owning a campaign
-   * of their own (decisions.md §6) — but it is selected for every type because
-   * the column exists on every row and branching here would only move the
-   * "which types is this real for?" question somewhere less obvious.
+   * The reminder and review-request stages' channels, one column each. The
+   * reminder's is meaningful on welcome and birthday rows and the review's on
+   * the welcome row alone (`STAGE_CAMPAIGN_TYPES` in sequence.ts) — the stages
+   * hang off the issuing campaign rather than owning one of their own
+   * (decisions.md §6) — but both are selected for every type because the
+   * columns exist on every row and branching here would only move the "which
+   * types is this real for?" question somewhere less obvious.
    */
-  sequenceChannels: string;
+  reminderChannels: string;
+  reviewChannels: string;
   /** 'active' once it is sending; the birthday draft starts 'draft'. */
   status: string;
 }
@@ -57,7 +60,8 @@ export async function findCampaign(
       description: offerTemplate.description,
       expiryDays: offerTemplate.expiryDays,
       channels: campaign.channels,
-      sequenceChannels: campaign.sequenceChannels,
+      reminderChannels: campaign.reminderChannels,
+      reviewChannels: campaign.reviewChannels,
       status: campaign.status
     })
     .from(campaign)

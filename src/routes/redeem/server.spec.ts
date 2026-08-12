@@ -5,6 +5,7 @@ import { runSequence } from '$lib/server/sequence';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
+  makeBroadcast,
   makeCustomer,
   makeMember,
   makeOffer,
@@ -281,10 +282,10 @@ describe('the review request sent at redemption', () => {
     expect(await reviewRows(off.id)).toEqual([]);
   });
 
-  it('texts as well when the sequence texts, through the short redirect', async () => {
+  it('texts as well when the review texts are on, through the short redirect', async () => {
     const { cust, off } = await offerAt(
       {},
-      { sequenceChannels: 'both' },
+      { reviewChannels: 'both' },
       { smsConsentAt: new Date() }
     );
 
@@ -299,8 +300,8 @@ describe('the review request sent at redemption', () => {
     expect(await sentTo()).toEqual([cust.email]);
   });
 
-  it('does not text when the sequence is on email alone', async () => {
-    const { off } = await offerAt({}, { sequenceChannels: 'email' }, { smsConsentAt: new Date() });
+  it('does not text when the review texts are on email alone', async () => {
+    const { off } = await offerAt({}, { reviewChannels: 'email' }, { smsConsentAt: new Date() });
 
     await runRedeem(off.code, await anAdmin());
 
@@ -309,11 +310,67 @@ describe('the review request sent at redemption', () => {
     expect((await reviewRows(off.id)).map((r) => r.channel)).toEqual(['email']);
   });
 
+  it('is not moved by the reminder switch, which is a different question', async () => {
+    // The split's inline half: reminder texts off, review texts on — the
+    // review request still texts. One shared column could not say this.
+    const { off } = await offerAt(
+      {},
+      { reminderChannels: 'email', reviewChannels: 'both' },
+      { smsConsentAt: new Date() }
+    );
+
+    await runRedeem(off.code, await anAdmin());
+
+    expect((await reviewRows(off.id)).map((r) => r.channel).sort()).toEqual(['email', 'sms']);
+  });
+
+  it('sends nothing for a birthday-issued redemption, and writes no row', async () => {
+    // The review request is welcome-only (STAGE_CAMPAIGN_TYPES): a birthday
+    // redemption is a regular already, not the first-visit loop the ask
+    // belongs to. No row on purpose — there is nothing the backstop should
+    // later send either, and it applies the same type filter.
+    const rest = await makeRestaurant();
+    const { campaign: bday } = await makeWelcome(rest.id, {
+      type: 'birthday',
+      name: 'Birthday offer',
+      reviewChannels: 'both'
+    });
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: bday.id
+    });
+
+    expect(await runRedeem(off.code, await anAdmin())).toMatchObject({ redeemed: true });
+
+    expect(await sentTo()).toEqual([]);
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
+  it('sends nothing for a broadcast-issued redemption either', async () => {
+    const rest = await makeRestaurant();
+    const blast = await makeBroadcast(rest.id, { status: 'sent' });
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: blast.id
+    });
+
+    expect(await runRedeem(off.code, await anAdmin())).toMatchObject({ redeemed: true });
+
+    expect(await sentTo()).toEqual([]);
+    expect(await reviewRows(off.id)).toEqual([]);
+  });
+
   it('still texts a guest who opted out of email but consented to texts', async () => {
     // The two channels carry their own consent, so one refusal is not both.
     const { off } = await offerAt(
       {},
-      { sequenceChannels: 'both' },
+      { reviewChannels: 'both' },
       { smsConsentAt: new Date(), emailOptedOutAt: new Date() }
     );
 

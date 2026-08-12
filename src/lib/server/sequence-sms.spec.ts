@@ -3,9 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
+  makeBroadcast,
   makeCustomer,
   makeMessage,
   makeOffer,
+  makeRestaurant,
+  makeWelcome,
   makeWelcomedGuest
 } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
@@ -21,10 +24,11 @@ vi.mock('$lib/server/sms/twilio', async () =>
 /**
  * Reminder and review-request texts.
  *
- * These stages hang off the *welcome* campaign, so they get their own knob —
- * `campaign.sequenceChannels` — rather than riding `channels`. That separation
- * is the thing most worth pinning: turning welcome texts on must not silently
- * start texting reminders four days later.
+ * These stages hang off the issuing campaign, and each gets its own knob —
+ * `campaign.reminderChannels` and `campaign.reviewChannels` — rather than
+ * riding `channels`. That separation is the thing most worth pinning: turning
+ * welcome texts on must not silently start texting reminders four days later,
+ * and turning reminder texts off must not silence the review request.
  */
 
 const ORIGIN = 'https://test.local';
@@ -33,12 +37,12 @@ const DAYS = 86_400_000;
 
 /** A guest four days past their unredeemed offer, so a reminder is due. */
 async function reminderDue(
-  opts: { sequenceChannels?: string; channels?: string } = {},
+  opts: { reminderChannels?: string; channels?: string } = {},
   custOver: Parameters<typeof makeWelcomedGuest>[1] = { smsConsentAt: new Date() }
 ) {
   const { rest, welcome, cust } = await makeWelcomedGuest({}, custOver, {
     channels: opts.channels ?? 'both',
-    sequenceChannels: opts.sequenceChannels ?? 'both'
+    reminderChannels: opts.reminderChannels ?? 'both'
   });
   const off = await makeOffer(
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
@@ -51,11 +55,11 @@ async function reminderDue(
 }
 
 /** A guest who redeemed yesterday, so a review request is due. */
-async function reviewDue(opts: { sequenceChannels?: string } = {}) {
+async function reviewDue(opts: { reviewChannels?: string } = {}) {
   const { rest, welcome, cust } = await makeWelcomedGuest(
     {},
     { smsConsentAt: new Date() },
-    { sequenceChannels: opts.sequenceChannels ?? 'both' }
+    { reviewChannels: opts.reviewChannels ?? 'both' }
   );
   const off = await makeOffer(
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
@@ -101,7 +105,7 @@ describe('the reminder stage by text', () => {
   it('does not text when only the welcome offer does', async () => {
     // The separation this knob exists for. A restaurant texting its welcome
     // offer has said nothing about texting reminders days later.
-    await reminderDue({ channels: 'both', sequenceChannels: 'email' });
+    await reminderDue({ channels: 'both', reminderChannels: 'email' });
 
     const { reminders } = await runSequence(ORIGIN, NOW);
 
@@ -139,7 +143,7 @@ describe('the reminder stage by text', () => {
     // 'sms' is a legal value of the column — the SMS arm explicitly accepts it
     // — so the email arm and legs must consult it too, or "text only" silently
     // means "text and email".
-    const { off } = await reminderDue({ sequenceChannels: 'sms' });
+    const { off } = await reminderDue({ reminderChannels: 'sms' });
 
     const { reminders } = await runSequence(ORIGIN, NOW);
 
@@ -299,7 +303,7 @@ describe('the reminder stage by text', () => {
     try {
       const { rest, welcome } = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
         channels: 'both',
-        sequenceChannels: 'sms'
+        reminderChannels: 'sms'
       });
       const offers = [];
       for (let i = 0; i < SEQUENCE_PAGE + 1; i++) {
@@ -347,7 +351,7 @@ describe('the reminder stage by text', () => {
       // Text-only, so there is no email leg on these rows to make progress with.
       const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
         channels: 'both',
-        sequenceChannels: 'sms'
+        reminderChannels: 'sms'
       });
       for (let i = 0; i < SEQUENCE_PAGE; i++) {
         const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
@@ -360,7 +364,7 @@ describe('the reminder stage by text', () => {
         );
       }
 
-      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
       await makeOffer(
         { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
         {
@@ -398,7 +402,7 @@ describe('the reminder stage by text', () => {
     try {
       const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
         channels: 'both',
-        sequenceChannels: 'both'
+        reminderChannels: 'both'
       });
       for (let i = 0; i < SEQUENCE_PAGE; i++) {
         const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
@@ -412,7 +416,7 @@ describe('the reminder stage by text', () => {
         );
       }
 
-      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
       await makeOffer(
         { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
         {
@@ -447,7 +451,7 @@ describe('the reminder stage by text', () => {
       // Oldest offer in the window, so its text is the first thing tried.
       const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
         channels: 'both',
-        sequenceChannels: 'both'
+        reminderChannels: 'both'
       });
       await makeOffer(
         { restaurantId: texter.rest.id, customerId: texter.cust.id, campaignId: texter.welcome.id },
@@ -458,7 +462,7 @@ describe('the reminder stage by text', () => {
       );
 
       // A different restaurant, on email alone, with more than one page of them.
-      const mailer = await makeWelcomedGuest({}, {}, { sequenceChannels: 'email' });
+      const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
       for (let i = 0; i < SEQUENCE_PAGE + 10; i++) {
         const cust = await makeCustomer(mailer.rest.id);
         await makeOffer(
@@ -507,13 +511,139 @@ describe('the review-request stage by text', () => {
   });
 
   it('does not text when the sequence is on email alone', async () => {
-    await reviewDue({ sequenceChannels: 'email' });
+    await reviewDue({ reviewChannels: 'email' });
 
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
 
     expect(reviewRequests).toMatchObject({ sent: 1, sentSms: 0 });
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
+  });
+});
+
+describe('which campaigns get follow-ups at all', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  /** A broadcast-issued offer, sitting wherever `over` puts it. */
+  async function broadcastOffer(over: Parameters<typeof makeOffer>[1]) {
+    const rest = await makeRestaurant();
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const blast = await makeBroadcast(rest.id, { status: 'sent', channels: 'both' });
+    const off = await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: blast.id },
+      over
+    );
+    return { rest, cust, off };
+  }
+
+  it('sends no reminder for a broadcast-issued offer', async () => {
+    // A broadcast is one message by definition (STAGE_CAMPAIGN_TYPES): a
+    // "still waiting for you" text days after a blast is a second campaign
+    // nobody composed. This offer sits squarely inside the reminder window
+    // and is still never selected.
+    const { off } = await broadcastOffer({
+      issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+      expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+    });
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders).toMatchObject({ due: 0, sent: 0, sentSms: 0 });
+    expect(await sentTo()).toEqual([]);
+    expect(await rowsFor(off.id)).toEqual([]);
+  });
+
+  it('sends no review request for a broadcast-issued redemption', async () => {
+    // The backstop half of the welcome-only rule; the inline half is pinned in
+    // redeem/server.spec.ts. The redemption is inside the review window and
+    // the guest could be reached on both channels — the type is what excludes.
+    const { off } = await broadcastOffer({
+      issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+      expiresAt: new Date(NOW.getTime() + 10 * DAYS),
+      redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+    });
+
+    const { reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests).toMatchObject({ due: 0, sent: 0, sentSms: 0 });
+    expect(await rowsFor(off.id)).toEqual([]);
+  });
+
+  it('reminds a birthday-issued offer on that row’s own channels', async () => {
+    // Birthday offers get reminders — and the SMS leg answers to the birthday
+    // campaign's own `reminderChannels`, not the welcome one's. Two
+    // restaurants, one per setting, so both directions are pinned: the
+    // 'email' row must not text and the 'both' row must — a filter that
+    // quietly scoped the SMS arm to welcome rows would pass the first and
+    // fail the second.
+    const birthdayGuest = async (reminderChannels: string) => {
+      const rest = await makeRestaurant();
+      const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+      const { campaign: bday } = await makeWelcome(rest.id, {
+        type: 'birthday',
+        name: 'Birthday offer',
+        reminderChannels
+      });
+      await makeOffer(
+        { restaurantId: rest.id, customerId: cust.id, campaignId: bday.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+      return cust;
+    };
+
+    const mailOnly = await birthdayGuest('email');
+    const texted = await birthdayGuest('both');
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders).toMatchObject({ sent: 2, sentSms: 1 });
+    expect((await sentTo()).sort()).toEqual([mailOnly.email, texted.email].sort());
+    const { sendSms } = await smsSpy();
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(sendSms.mock.calls[0][0]).toBe(texted.phone);
+  });
+
+  it('sends no review request for a birthday-issued redemption', async () => {
+    // The ask belongs to the first-visit loop; a birthday redemption is a
+    // regular already. `reviewChannels` sits at its 'both' default on this row
+    // and still buys nothing — the type filter is what decides.
+    const rest = await makeRestaurant();
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const { campaign: bday } = await makeWelcome(rest.id, {
+      type: 'birthday',
+      name: 'Birthday offer',
+      reviewChannels: 'both'
+    });
+    const off = await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: bday.id },
+      {
+        issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+        expiresAt: new Date(NOW.getTime() + 10 * DAYS),
+        redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+      }
+    );
+
+    const { reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests).toMatchObject({ due: 0, sent: 0, sentSms: 0 });
+    expect(await rowsFor(off.id)).toEqual([]);
+  });
+
+  it('does not count a broadcast offer as aged out', async () => {
+    // The counter answers with the sender's own rule: an offer the job would
+    // never select is deliberately unsent, not a loss to warn about.
+    await broadcastOffer({
+      issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS),
+      expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+    });
+
+    expect(await countAgedOut('reminder', NOW)).toBe(0);
   });
 });
 
@@ -537,7 +667,7 @@ describe('counting age-out when the run could not text', () => {
     try {
       const { rest, welcome } = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
         channels: 'both',
-        sequenceChannels: 'sms'
+        reminderChannels: 'sms'
       });
 
       // One still due, whose text Twilio refuses — that is what throttles the run.
