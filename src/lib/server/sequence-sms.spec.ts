@@ -574,28 +574,39 @@ describe('which campaigns get follow-ups at all', () => {
 
   it('reminds a birthday-issued offer on that row’s own channels', async () => {
     // Birthday offers get reminders — and the SMS leg answers to the birthday
-    // campaign's `reminderChannels`, not the welcome one's.
-    const rest = await makeRestaurant();
-    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
-    const { campaign: bday } = await makeWelcome(rest.id, {
-      type: 'birthday',
-      name: 'Birthday offer',
-      reminderChannels: 'email'
-    });
-    await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: bday.id },
-      {
-        issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-        expiresAt: new Date(NOW.getTime() + 10 * DAYS)
-      }
-    );
+    // campaign's own `reminderChannels`, not the welcome one's. Two
+    // restaurants, one per setting, so both directions are pinned: the
+    // 'email' row must not text and the 'both' row must — a filter that
+    // quietly scoped the SMS arm to welcome rows would pass the first and
+    // fail the second.
+    const birthdayGuest = async (reminderChannels: string) => {
+      const rest = await makeRestaurant();
+      const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+      const { campaign: bday } = await makeWelcome(rest.id, {
+        type: 'birthday',
+        name: 'Birthday offer',
+        reminderChannels
+      });
+      await makeOffer(
+        { restaurantId: rest.id, customerId: cust.id, campaignId: bday.id },
+        {
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
+          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+        }
+      );
+      return cust;
+    };
+
+    const mailOnly = await birthdayGuest('email');
+    const texted = await birthdayGuest('both');
 
     const { reminders } = await runSequence(ORIGIN, NOW);
 
-    expect(reminders).toMatchObject({ sent: 1, sentSms: 0 });
-    expect(await sentTo()).toEqual([cust.email]);
+    expect(reminders).toMatchObject({ sent: 2, sentSms: 1 });
+    expect((await sentTo()).sort()).toEqual([mailOnly.email, texted.email].sort());
     const { sendSms } = await smsSpy();
-    expect(sendSms).not.toHaveBeenCalled();
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(sendSms.mock.calls[0][0]).toBe(texted.phone);
   });
 
   it('sends no review request for a birthday-issued redemption', async () => {

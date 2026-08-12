@@ -222,24 +222,31 @@ async function reminderAudience(campaignId: string): Promise<string> {
  * direction that costs money.
  */
 async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promise<string> {
+  // A review request needs somewhere to send the guest, and `canRequestReview`
+  // refuses every send — inline and backstop — without a Google review link.
+  // The switch still renders, so its dialog must not promise sends the system
+  // will never make: the preview panel already marks the stage unsendable, and
+  // this sentence has to agree with it rather than price a click that buys
+  // nothing. The owner cannot fix it from this page either — the link is an
+  // admin field.
+  if (!hasReviewLink) {
+    return 'This restaurant has no Google review link yet, so there is nowhere to send guests and no review text goes out — on this switch or off it — until an admin adds one.';
+  }
+
   const { reviewFrom, reviewTo } = windows(new Date());
-  // A review request needs somewhere to send the guest, so without a review
-  // link the switch reaches nobody at all until one is set.
-  const [row] = hasReviewLink
-    ? await db
-        .select({ n: count() })
-        .from(offer)
-        .innerJoin(customer, eq(customer.id, offer.customerId))
-        .where(
-          and(
-            eq(offer.campaignId, campaignId),
-            gt(offer.redeemedAt, reviewFrom),
-            lte(offer.redeemedAt, reviewTo),
-            smsEligible(),
-            owedSmsFor('review-request')
-          )
-        )
-    : [{ n: 0 }];
+  const [row] = await db
+    .select({ n: count() })
+    .from(offer)
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .where(
+      and(
+        eq(offer.campaignId, campaignId),
+        gt(offer.redeemedAt, reviewFrom),
+        lte(offer.redeemedAt, reviewTo),
+        smsEligible(),
+        owedSmsFor('review-request')
+      )
+    );
 
   const waiting = Number(row?.n ?? 0);
   if (waiting === 0) {

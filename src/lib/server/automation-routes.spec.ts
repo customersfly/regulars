@@ -527,6 +527,26 @@ describe('what an automation page is given', () => {
     expect(data.reminderAudience).toMatch(/Nobody is currently inside the reminder window/i);
   });
 
+  it('tells the truth about the review switch when there is no review link', async () => {
+    // `canRequestReview` refuses every send without a Google review link, so
+    // the dialog must not promise that texts start the moment a guest redeems
+    // — the preview already marks the stage unsendable, and the two surfaces
+    // have to agree. This guest redeemed six hours ago and would otherwise be
+    // counted.
+    const rest = await makeRestaurant({ googleReviewUrl: null });
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
+      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), redeemedAt: daysFromNow(-0.25) }
+    );
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.reviewAudience).toMatch(/no Google review link/i);
+    expect(data.reviewAudience).not.toMatch(/goes out the moment a guest redeems/i);
+  });
+
   it('says nothing goes out immediately when the windows are empty', async () => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
