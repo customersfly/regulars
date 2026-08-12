@@ -8,6 +8,11 @@ import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { offerExpiry, type AutomationCampaign, type AutomationType } from './offers';
 import { sendsSms } from './sending';
+// The sender's own stage policy: which follow-ups this automation's offers
+// get is decided by `STAGE_CAMPAIGN_TYPES`, and the preview derives its stage
+// list from it so a policy change cannot leave this page showing a message
+// the job no longer sends.
+import { stageFollows } from './sequence';
 import { birthdaySms } from './sms/templates/birthday';
 import { reminderSms } from './sms/templates/reminder';
 import { reviewRequestSms } from './sms/templates/review-request';
@@ -121,9 +126,10 @@ export async function previewAutomation(
   });
 
   // The reminder is a stage of the issuing campaign rather than a campaign of
-  // its own (decisions.md §6), and both automations' offers get one
-  // (`STAGE_CAMPAIGN_TYPES`), so both pages preview it — a page that omitted
-  // it would be hiding a message this automation really sends.
+  // its own (decisions.md §6), and each page previews it exactly when
+  // `stageFollows` says this automation sends one — a page that omitted it
+  // would be hiding a message this automation really sends, and one that
+  // showed it anyway would be promising a message the job never selects.
   const reminderStage = (offerEmail: Parameters<typeof reminderEmail>[0]): PreviewStage => ({
     label: 'Reminder',
     when: 'A few days later, if the offer has not been used',
@@ -164,7 +170,9 @@ export async function previewAutomation(
               )
             : null
         },
-        reminderStage({ ...shared, code, offerUrl: emailOfferUrl })
+        ...(stageFollows('reminder', type)
+          ? [reminderStage({ ...shared, code, offerUrl: emailOfferUrl })]
+          : [])
       ]
     };
   }
@@ -197,33 +205,39 @@ export async function previewAutomation(
             )
           : null
       },
-      reminderStage(offerEmail),
-      {
-        label: 'Review request',
-        when: 'The moment their offer is redeemed',
-        // `canRequestReview` refuses without somewhere to send the guest, so
-        // for a restaurant with no review link this stage renders but never
-        // sends — and its button would point at nothing.
-        blocked: rest.googleReviewUrl
-          ? null
-          : 'Not sent: this restaurant has no Google review link yet, so there is nowhere to send the guest.',
-        email: pick(
-          reviewRequestEmail({
-            restaurantName: rest.name,
-            firstName: SAMPLE_NAME,
-            // The email carries the raw Google URL, as the real send does; only
-            // the text uses the /review short link, which exists because a
-            // Google URL does not fit in a message with a budget.
-            reviewUrl: rest.googleReviewUrl ?? '',
-            unsubscribeUrl,
-            contactEmail: rest.contactEmail ?? undefined,
-            postalAddress: rest.address ?? undefined
-          })
-        ),
-        sms: reviewTexts
-          ? withSms(reviewRequestSms({ restaurantName: rest.name, reviewUrl: smsReviewUrl }))
-          : null
-      }
+      ...(stageFollows('reminder', type) ? [reminderStage(offerEmail)] : []),
+      ...(stageFollows('review-request', type)
+        ? [
+            {
+              label: 'Review request',
+              when: 'The moment their offer is redeemed',
+              // `canRequestReview` refuses without somewhere to send the
+              // guest, so for a restaurant with no review link this stage
+              // renders but never sends — and its button would point at
+              // nothing.
+              blocked: rest.googleReviewUrl
+                ? null
+                : 'Not sent: this restaurant has no Google review link yet, so there is nowhere to send the guest.',
+              email: pick(
+                reviewRequestEmail({
+                  restaurantName: rest.name,
+                  firstName: SAMPLE_NAME,
+                  // The email carries the raw Google URL, as the real send
+                  // does; only the text uses the /review short link, which
+                  // exists because a Google URL does not fit in a message
+                  // with a budget.
+                  reviewUrl: rest.googleReviewUrl ?? '',
+                  unsubscribeUrl,
+                  contactEmail: rest.contactEmail ?? undefined,
+                  postalAddress: rest.address ?? undefined
+                })
+              ),
+              sms: reviewTexts
+                ? withSms(reviewRequestSms({ restaurantName: rest.name, reviewUrl: smsReviewUrl }))
+                : null
+            } satisfies PreviewStage
+          ]
+        : [])
     ]
   };
 }

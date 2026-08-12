@@ -350,6 +350,19 @@ export const STAGE_CAMPAIGN_TYPES = {
   'review-request': ['welcome']
 } as const;
 
+/**
+ * Whether a stage follows offers issued by campaigns of this type.
+ *
+ * The lookup, exported beside the constant so the other encodings of the
+ * policy — the page's switch flags, the preview's stage list — are derived
+ * from it rather than hand-mirrored. A mirror kept in sync by comment is how
+ * the sender and the page drift into disagreeing about whether a stage
+ * exists (decisions.md §30).
+ */
+export function stageFollows(kind: keyof typeof STAGE_CAMPAIGN_TYPES, type: string): boolean {
+  return (STAGE_CAMPAIGN_TYPES[kind] as readonly string[]).includes(type);
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -1169,8 +1182,7 @@ export async function sendReviewRequestNow(row: Row, origin: string): Promise<vo
   // to. Decided here rather than at the call site, so there is one answer, and
   // it matches `dueReviewRequests` filtering on the same types — gating only
   // one of the two paths would let the other reintroduce these sends.
-  const reviewTypes: readonly string[] = STAGE_CAMPAIGN_TYPES['review-request'];
-  if (!reviewTypes.includes(row.campaignType)) return;
+  if (!stageFollows('review-request', row.campaignType)) return;
   if (!canRequestReview(row.restaurant)) return;
 
   // Nothing reads it, but the legs report into one and the counters are how
