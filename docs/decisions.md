@@ -2761,6 +2761,10 @@ welcome reminder is, and its page now carries the switch (default off, like ever
   click: the reminder switch warns about guests already inside the window (the next hourly pass
   texts them), the review switch counts redemptions from the two-day backstop window. One shared
   sentence over two audiences was the bug the split of `sequenceAudience` fixed.
+- The page's `hasReminder`/`hasReview` flags and the preview's stage lists are **derived** from the
+  constant via `stageFollows`, never written by hand — a mirror kept in sync by comment is how the
+  sender and the page drift into disagreeing about whether a stage exists, with every test still
+  green because each side pins its own copy.
 - The inline gate and the SQL filter are deliberately redundant: `sendReviewRequestNow` checks the
   type itself *and* `dueReviewRequests` filters on it, because gating only one path would let the
   other reintroduce birthday and broadcast reviews.

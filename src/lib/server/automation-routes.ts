@@ -15,7 +15,10 @@ import {
 import { sendsSms, smsEligible } from './sending';
 // The reminder and review windows, from the job that selects on them — see the
 // note on `windows` for why the campaigns page must not compute its own.
-import { windows } from './sequence';
+// `stageFollows` for the same reason: which stages an automation has is the
+// sender's policy, and the page derives its switches from it rather than
+// keeping a mirror in sync by hand.
+import { stageFollows, windows } from './sequence';
 
 /**
  * The load function and actions behind one automation's own page.
@@ -63,11 +66,14 @@ export interface AutomationCopy {
   placeholder: string;
   canSwitchOff: boolean;
   /**
-   * Which follow-up stages this campaign's offers get, mirroring
-   * `STAGE_CAMPAIGN_TYPES` in sequence.ts: the flags decide which switches the
-   * page renders and which toggle posts it accepts, and the constant decides
-   * which offers the job selects. Both automations get the reminder; the
-   * review request is the welcome offer's alone.
+   * Which follow-up stages this campaign's offers get — derived from
+   * `STAGE_CAMPAIGN_TYPES` via `stageFollows`, never written by hand. The
+   * flags decide which switches the page renders and which toggle posts it
+   * accepts, and the constant decides which offers the job selects; computing
+   * one from the other is what keeps a policy change from leaving the page
+   * advertising a stage the sender no longer runs. They stay materialized
+   * here because the copy object is what the payload serializes to the
+   * component.
    */
   hasReminder: boolean;
   hasReview: boolean;
@@ -93,8 +99,8 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     canSwitchOff: false,
     // The reminder and the review request hang off this campaign rather than
     // owning one (decisions.md §6), which is why it has more text switches.
-    hasReminder: true,
-    hasReview: true,
+    hasReminder: stageFollows('reminder', 'welcome'),
+    hasReview: stageFollows('review-request', 'welcome'),
     emailAudience: 'Every guest who joins your VIP list is emailed this.'
   },
   birthday: {
@@ -102,8 +108,8 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     subtitle: "Sent on a guest's birthday, in the morning.",
     placeholder: 'A free dessert to celebrate your birthday',
     canSwitchOff: true,
-    hasReminder: true,
-    hasReview: false,
+    hasReminder: stageFollows('reminder', 'birthday'),
+    hasReview: stageFollows('review-request', 'birthday'),
     emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
   }
 };
