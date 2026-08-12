@@ -843,9 +843,12 @@ async function runLegs(
  * The old code ran a single page per stage per tick, which put a hard ceiling
  * of 24 x `SEQUENCE_PAGE` — 360 reminders — on a day, for the whole system.
  * That is fine for the trickle of organic signups it was written for and wrong
- * for a broadcast: an offer drop puts its whole list into the window at one
- * instant, and everything past the ceiling aged out unmailed — no row, no
- * failure, nothing on the retry worklist. See decisions.md §25.
+ * the first time a cohort enters the window together, and everything past the
+ * ceiling ages out unmailed — no row, no failure, nothing on the retry
+ * worklist. The cohort that taught this was a broadcast offer drop; broadcasts
+ * are since excluded from follow-ups entirely (§30), but a birthday morning
+ * still lands its whole day's offers in the window at one instant per
+ * timezone. See decisions.md §25.
  *
  * Looping is safe because of what the claim already guarantees. `claimMessage`
  * refuses a stage that has any row at all, and `stillOwed` drops settled rows
@@ -1057,21 +1060,25 @@ export async function runSequence(
   };
 
   // Review requests first, because the two stages share one budget and the
-  // reminder stage is the one that floods: a broadcast's whole list enters its
-  // window together, and going first it would spend the run before a single
-  // review request went out. Reviews are also the ones with less slack to lose
-  // — every one selected here is already a send that should have gone out at
-  // the redemption and did not, and it decays by the hour.
+  // reminder stage is the one that arrives in cohorts: a birthday morning puts
+  // a whole day's offers into the window at one instant per timezone (§30
+  // removed the larger broadcast flood, not this one), and going first it
+  // would spend the run before a single review request went out. Reviews are
+  // also the ones with less slack to lose — every one selected here is already
+  // a send that should have gone out at the redemption and did not, and it
+  // decays by the hour.
   //
   // But going first is not the same as taking everything, which is why a
   // quarter of the run is held back. Redemptions arrive spread out, so the
-  // review stage cannot flood the way a broadcast does; what it can do is take
-  // a *share* of every tick, and the reminder stage has no room for that. A
-  // cohort of 2,000 on both channels needs ~2,300 units' worth of the window to
-  // drain, against 168 x 72 available — a margin thin enough that a redemption
-  // wave skimming a tenth of each tick would push the tail of that cohort past
-  // day 7, unsent and unrecorded, which is the exact failure this loop exists
-  // to end.
+  // review stage cannot flood the way a cohort does; what it can do is take a
+  // *share* of every tick, and the reminder stage has no room for that. The
+  // sizing case: a cohort of 2,000 on both channels needs ~2,300 units' worth
+  // of the window to drain, against 168 x 72 available — a margin thin enough
+  // that a redemption wave skimming a tenth of each tick would push the tail
+  // of that cohort past day 7, unsent and unrecorded, which is the exact
+  // failure this loop exists to end. Today's cohorts are birthday-sized rather
+  // than blast-sized, so the margin is wider, but the reserve is what keeps
+  // that true under growth rather than a bet that it stays true.
   //
   // Held back in both currencies, or it is not held back at all: see
   // `REMINDER_RESERVE`. What the reminder stage is actually guaranteed is
