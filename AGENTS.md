@@ -95,8 +95,10 @@ place, applied in the due-queries, `countAgedOut`, and inside `sendReviewRequest
 `docs/decisions.md` §30 before widening either list.
 
 The **review request is sent by the redemption**, not by the clock: `sendReviewRequestNow` runs
-inline and awaited in the `redeem` action, and the hourly stage is a two-day backstop for the
-redemptions whose inline send wrote no ledger row at all. What stops the two sending twice is
+inline and awaited in both redemption actions — staff `/redeem` and the guest's `selfRedeem` on
+`/offer/[token]` — through the shared `redeemOffer` in `src/lib/server/redeem-offer.ts`, which
+owns the conditional UPDATE, the honest failure reason, and the inline send; the hourly stage is
+a two-day backstop for the redemptions whose inline send wrote no ledger row at all. What stops the two sending twice is
 `claimMessage`, never their timing — so the window may run right up to `now`, and a `failed` row
 deliberately blocks the backstop because that guest belongs to the admin retry worklist. Both paths
 call the same `deliver`/`deliverSms`; only the run lifecycle differs. Message arguments live in
@@ -208,8 +210,11 @@ code, never seeded, because the demo purge would eat backdated rows).
   `SMS_LIMIT`, `STOP_NOTICE`, `septets`, `segments`, `clamp`. It is shared because the broadcast
   composer counts a message's budget in the browser as the owner types and the send counts it again
   on the server; two implementations of "does this fit in one segment?" is how a composer promises
-  one and the bill says two. The message *templates* stay in `$lib/server/sms/templates/`. A
-  `meta.spec.ts` guard fails the suite if any of these three modules imports `$lib/server`.
+  one and the bill says two. The message *templates* stay in `$lib/server/sms/templates/`.
+- `src/lib/offer-live.ts` is the fourth: the offer page's live-confirmation window (`LIVE_WINDOW_MS`,
+  `isLive`, `liveElapsedMs`, `ago`) — pure so the two-minute boundary is unit-testable, since the
+  suite runs no component tests. See `docs/decisions.md` §32.
+- A `meta.spec.ts` guard fails the suite if any of these four modules imports `$lib/server`.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a

@@ -26,6 +26,7 @@ Reminder sent four days later (if not yet redeemed)
 Guest returns and shows their offer page
         ↓
 Staff scans the offer QR or enters the code, confirms redemption
+  — or the guest marks it redeemed themselves, in front of staff
         ↓
 Return visit recorded (with optional check amount)
         ↓
@@ -109,6 +110,8 @@ When the customer returns:
 6. A confirmation screen shows the offer has been used.
 
 The staff page must be extremely simple and work well on a phone — large touch targets, minimal typing. Mistaken redemptions are corrected by the CustomersFly admin (see §7), not by staff.
+
+**Guest self-redemption.** The guest can also mark their own offer redeemed, from the offer page itself — for when staff can't scan at that moment. It is available for every restaurant, with no toggle. There is no login: the unguessable offer token is the credential — delivered to the guest's inbox and phone, shown on-screen once to a genuinely new signup (see §1), and deliberately never shown on any owner or admin screen, which is what keeps "owners cannot redeem" true even here. That on-screen exposure means an unverified signup can self-redeem its own offer; the bounds of that and why it is accepted pre-launch are in [decisions.md](decisions.md), "The guest can redeem their own offer". The UI makes the constraint explicit before and after the tap: a confirmation dialog says to do it only **in front of a member of staff, so they can see it**, and the page shows a live, ticking "Redeemed N seconds ago" with the confirmed time while the redemption is under two minutes old, so staff can tell a redemption that just happened from a screenshot of an old one — a reload within that window keeps the live screen, and an old redemption can never bring it back. The safeguard is social, not technical (see [decisions.md](decisions.md), "The guest can redeem their own offer"). No check amount is entered on this path — revenue for the visit falls back to the average check (§6), though staff can still record one afterwards through their own page, which accepts a check amount for any redeemed offer. Mistakes are corrected by the admin, exactly as with staff redemptions.
 
 ## 4. Messaging Automation
 
@@ -262,7 +265,7 @@ The mechanism, the claim, and the arithmetic behind the pacing are in [decisions
 
 ## 5. Review Request
 
-The moment a redemption is confirmed, send the restaurant's Google review link — from the redemption request itself, awaited, while the guest is still at the table. Only when the restaurant has one: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the send is skipped rather than failed. And only for a **welcome-issued** offer: the ask belongs to the first visit, and a guest redeeming a birthday or one-time-campaign offer is a regular already — asking on every visit wears the ask out (see [decisions.md §30](decisions.md)).
+The moment a redemption is confirmed — by staff on their page or by the guest self-redeeming on theirs (§3) — send the restaurant's Google review link, from the redemption request itself, awaited, while the guest is still at the table. Only when the restaurant has one: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the send is skipped rather than failed. And only for a **welcome-issued** offer: the ask belongs to the first visit, and a guest redeeming a birthday or one-time-campaign offer is a regular already — asking on every visit wears the ask out (see [decisions.md §30](decisions.md)).
 
 A failure here never fails the redemption: that write has already landed, and the send is recorded as failed and offered to the admin's retry list (§7). The hourly job keeps a two-day backstop for the redemptions whose inline send left no ledger row at all — no provider configured, the day's texts spent, a review link or a texting switch turned on after the visit. It does not retry a send that was attempted and failed. Demo restaurants send nothing: anyone may redeem there (§8), so an inline send would mail strangers on request.
 
@@ -400,7 +403,7 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 
 | Role | Account | Signs in with | Capabilities |
 | --- | --- | --- | --- |
-| **Guest** | None | — | Signs up, receives and shows an offer. |
+| **Guest** | None | — | Signs up, receives and shows an offer; can mark their own offer redeemed in front of staff (§3). |
 | **Restaurant staff** | One shared login per restaurant | Assigned address + generated password | Validates and confirms redemptions only, for their own restaurant. |
 | **Restaurant owner** | Individual, created by admin; may hold several restaurants | Six-digit code emailed on request | Views the dashboard of any restaurant they hold, switching between them; rotates its staff password; edits its welcome offer and sends broadcasts to its VIP list. Cannot redeem. |
 | **CustomersFly administrator** | Individual | Six-digit code emailed on request | Manages every restaurant and account. |

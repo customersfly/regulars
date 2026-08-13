@@ -62,7 +62,12 @@ describe('the shared framework-free modules', () => {
     // the build, but only once someone imports the module from a component, so
     // the breakage lands on whoever adds the *next* consumer rather than on
     // whoever added the import.
-    const shared = ['src/lib/dashboard', 'src/lib/wall-clock.ts', 'src/lib/sms.ts'];
+    const shared = [
+      'src/lib/dashboard',
+      'src/lib/wall-clock.ts',
+      'src/lib/sms.ts',
+      'src/lib/offer-live.ts'
+    ];
     const offenders = shared
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))
       .filter((file) => /\$lib\/server/.test(withoutComments(readFileSync(file, 'utf8'))))

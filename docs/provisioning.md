@@ -157,12 +157,14 @@ On submit: a customer row, an offer with a unique code, and a welcome email. **O
 from the restaurant's local date**, not UTC — an offer issued at 20:27 on Jul 28 in New York with a
 30-day window expires at the end of Aug 27 local, not Aug 28.
 
-Redemption happens at `/redeem`, which is the only redemption page. It is login-free **only** for
-the demo restaurant; a real restaurant's code requires that restaurant's staff login or a
-CustomersFly admin. Staff type the code, see the guest's name and the offer, and confirm. An offer
-redeems exactly once — a second lookup reports *"Already redeemed"* with the date. Staff can
-optionally record the table's check amount, which is what turns the owner's revenue figure from
-estimated into recorded.
+Redemption has two paths. The staff one is `/redeem`: login-free **only** for the demo restaurant;
+a real restaurant's code requires that restaurant's staff login or a CustomersFly admin. Staff
+type the code, see the guest's name and the offer, and confirm. The guest one is on the offer page
+itself: the guest can mark their own offer redeemed, in front of staff — no login, the offer token
+is the credential (functional spec §3). Either way an offer redeems exactly once — a second lookup
+reports *"Already redeemed"* with the date. Staff can optionally record the table's check amount
+(on `/redeem`, whichever path redeemed the offer), which is what turns the owner's revenue figure
+from estimated into recorded.
 
 Confirming the code also sends the **review request**, in that same request — so the ask lands while
 the guest is still at the table. The hourly job takes over the rest of the sequence: a **reminder**
