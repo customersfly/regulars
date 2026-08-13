@@ -138,6 +138,14 @@
         <Card.Description class="text-base text-foreground">{data.description}</Card.Description>
       </Card.Header>
       <Card.Content class="flex flex-col items-center gap-5">
+        <!-- Always mounted so assistive tech reliably announces the text when
+             it appears — a live region created together with its content is
+             skipped by some screen readers. The message is stable on purpose:
+             the per-second counter below is a timer, not a status, and must
+             not be re-announced on every tick. -->
+        <p role="status" class="sr-only">
+          {liveAnchor ? 'Offer redeemed — show this screen to the member of staff serving you.' : ''}
+        </p>
         {#if status === 'active'}
           <Badge variant="secondary" class="rounded-full">Active</Badge>
         {:else if status === 'redeemed'}
@@ -233,12 +241,12 @@
           </div>
         {:else if status === 'redeemed'}
           {#if liveVisible}
-            <div
-              class="flex w-full flex-col items-center gap-2 rounded-2xl bg-primary/10 px-6 py-5"
-              role="status"
-            >
+            <div class="flex w-full flex-col items-center gap-2 rounded-2xl bg-primary/10 px-6 py-5">
               <CircleCheckIcon class="size-10 text-primary-ink" />
-              <p class="text-base font-semibold">
+              <!-- role="timer" is implicitly aria-live="off": the tick is for
+                   the eyes of staff, and screen readers already got the
+                   one-time announcement above. -->
+              <p role="timer" class="text-base font-semibold">
                 Redeemed {ago(elapsedMs)}
               </p>
               <p class="text-sm text-muted-foreground">
