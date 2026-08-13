@@ -58,10 +58,11 @@ export function redeemFailurePayload(reason: 'redeemed' | 'expired') {
 
 /**
  * The redemption itself, shared by the staff `/redeem` action and the guest's
- * self-redeem on `/offer/[token]`. Owns exactly the trio that must not drift
- * between the two: the atomic write, the honest failure reason, and the inline
- * review request. Lookup, rate limiting, authorization and response shaping
- * stay with each caller.
+ * self-redeem on `/offer/[token]`. This module owns everything that must not
+ * drift between the two — the lookup shape above, the atomic write, the honest
+ * failure reason, its user-facing wording, and the inline review request.
+ * Rate limiting, authorization and the response's final shape stay with each
+ * caller, which is where they genuinely differ.
  */
 export async function redeemOffer(row: RedeemableRow, origin: string): Promise<RedeemOutcome> {
   // One-time redemption enforced at the database level: a conditional
