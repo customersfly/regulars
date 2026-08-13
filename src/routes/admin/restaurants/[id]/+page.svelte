@@ -166,10 +166,20 @@
         <div class="w-40 bg-white p-3 [&_svg]:size-full">
           {@html data.qrSvg}
         </div>
-        <Button href="/admin/restaurants/{data.restaurant.id}/qr" download variant="outline">
-          <DownloadIcon />
-          Download SVG
-        </Button>
+        <div class="flex flex-wrap justify-center gap-2">
+          <Button href="/admin/restaurants/{data.restaurant.id}/qr" download variant="outline">
+            <DownloadIcon />
+            Download SVG
+          </Button>
+          <Button
+            href="/admin/restaurants/{data.restaurant.id}/qr?format=png"
+            download
+            variant="outline"
+          >
+            <DownloadIcon />
+            Download PNG
+          </Button>
+        </div>
       </Card.Content>
     </Card.Root>
 
