@@ -36,7 +36,7 @@
   // Both are writable deriveds rather than plain $state so they reset when the
   // device moves on to another offer — a staff phone redeems all night without
   // a full page load, and one table's half-typed amount must not follow it to
-  // the next table's freshly expanded form.
+  // the next table's freshly expanded form. See docs/decisions.md §34.
   let checkOpen = $derived.by(() => {
     void data.code;
     return false;
