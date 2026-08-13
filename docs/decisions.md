@@ -2803,3 +2803,81 @@ therefore correct behavior, not a bug to fix with `onConflictDoUpdate`.
 Automated sends to the demo number stay blocked by Twilio's own list; the exposure is human
 outreach. If lead follow-up ever becomes automated or high-volume, the answer is a consent
 timestamp copied onto the lead at capture — not deleting the phone, which sales exists to use.
+
+## 32. The guest can redeem their own offer, and the safeguard is social, not technical
+
+**Decision:** the offer page (`/offer/[token]`) carries a `selfRedeem` action: the guest can mark
+their own offer redeemed, for every restaurant, with no per-restaurant toggle and no login. The
+write and the inline review request run through `redeemOffer` in `src/lib/server/redeem-offer.ts`,
+shared with the staff `redeem` action, so the two triggers cannot drift: the same conditional
+UPDATE settles who redeemed, the same re-read reports why a redemption was refused, and the same
+awaited `sendReviewRequestNow` follows it (§29). The UI is where "in front of staff" lives — a
+confirmation dialog that says staff must be watching, and a live confirmation the page shows only
+while the redemption is recent.
+
+**Why no auth check:** the unguessable 24-byte token already *is* the guest's credential — it is
+minted at issue, delivered to their inbox and phone, and deliberately never selected onto any
+owner or admin surface (`redemptions.ts` and the CSV export both omit it). That last property is
+what keeps "owners cannot redeem" (§3 of the functional spec) intact: an owner has no path to any
+token, so a guest-side redeem button hands them nothing. Requiring anything more than the token
+would mean a guest account, which the system deliberately does not have.
+
+**The token also reaches the signup response, and that is an accepted hole — for now.** A
+genuinely new signup is handed its offer token on-screen ("Continue to your offer" on the
+confirmation page), before ownership of the submitted email or phone is proven — the demo
+walkthrough needs this, and it is the fallback when both welcome sends fail. Since this feature,
+that token is redemption authority, so an unauthenticated party can invent contact details on a
+real restaurant's public signup page and immediately self-redeem the resulting offer. What that
+buys them is metric pollution and nothing else: no food changes hands (staff act on what they see,
+and there is no one to see), the review request goes to an address they invented, and the fake
+customers were already creatable — unverified single-opt-in signup is a product decision (§1 of
+the functional spec), so the signup counts were never tamper-proof; redemptions merely stop being
+the exception. The damage is bounded by the signup rate limits, visible in the admin's customer
+list, and reversible through the admin's undo. **Accepted pre-launch** because no party has an
+incentive: inflated numbers help no competitor, no guest, and no owner. Revisit at launch, or on
+the first observed abuse — the fix is to stop returning the token to real-restaurant signups
+whenever a welcome channel delivered, leaving the on-screen link to the demo and the
+failed-delivery fallback, so the emailed and texted links become the only way to hold redemption
+authority.
+
+**Why the safeguard is copy, not code:** nothing technical can prove staff watched the tap. What
+the page can do is make the honest case easy to verify and the dishonest one unattractive: while a
+redemption is **under two minutes old** the page shows a per-second ticking "Redeemed N seconds
+ago" beside the confirmed time; past that it drops to the plain "Redeemed on {date}" badge — the
+panel expires on its own even in a tab left open, so the privileged panel always *means* recent. A
+screenshot of a past redemption shows a frozen counter; the live page counts. The window is keyed
+to the *stored* `redeemedAt` (the load returns the redemption's age), not to the action's
+transient form result — the threat model only requires that an **old** redemption can never claim
+to be fresh, and a threshold on the durable fact gives that while also letting a genuinely fresh
+confirmation survive the pull-to-refresh or tab reload that phones love to do at the exact
+handover moment. Two subtleties are load-bearing: the server sends an **age, not an instant**, and
+the client anchors it to its own clock (`Date.now()` at response time), so a phone clock minutes
+off the server still opens at "just now" and visibly ticks instead of opening stale or freezing;
+and the success screen renders off that anchor the moment the action responds, so it does not wait
+on the post-action load re-fetch that SvelteKit runs afterwards. A guest who taps the button alone
+at home simply spends their own one-time offer unwitnessed, which was already possible by handing
+the code to staff and walking out — the offer is theirs to waste.
+
+**Why replays and abuse stay bounded:** the conditional UPDATE turns any repeat into a 409 that
+reports the true state, and the ledger claim caps review requests at one per offer ever, so the
+action gives an attacker nothing to amplify. The rate limits are split by what each protects,
+which is deliberately **not** the redeem page's consume-before-lookup shape. That page throttles
+before looking anything up because its codes are six guessable characters and the pre-lookup
+limit is the enumeration brake. Here the token is 24 random bytes and enumeration is hopeless, so
+a pre-lookup limit would only create a denial hole: behind a venue's guest Wi-Fi one NAT'd IP is
+*every* guest in the building, and one person's bogus flood would exhaust the shared budget and
+disable self-redemption for the whole room for an hour. Instead the miss path consumes a per-IP
+budget (60/hour — junk traffic alone pays it) and the valid path consumes a per-offer budget
+(10/hour — a flaky-tap retry fits easily, hammering one token for conditional-UPDATE writes does
+not), so bogus tokens can never starve a legitimate guest. The keys also stay separate from the
+redeem page's, so the demo visitor playing both roles cannot have their staff-side plays starve
+their guest-side ones. The redeem page has since adopted the session half of the same split: a
+signed-in device draws a per-user budget (`redeem:user:`), so anonymous junk on the venue's IP
+cannot block the counter either — its per-IP pool remains the pre-lookup enumeration brake its
+guessable codes require.
+
+**The trade:** no check amount is recorded on this path, so the visit's revenue falls back to the
+average check (§28) unless staff later record one through their own page — `recordCheck` only
+requires the offer to be redeemed, not that staff redeemed it. And as with the staff path, the
+review mail is out before a mistaken tap can be undone (§29); the admin correction worklist is
+the recovery, not a recall.

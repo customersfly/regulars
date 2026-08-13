@@ -1,19 +1,16 @@
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { qrSvg } from '$lib/server/qr';
-import { db } from '$lib/server/db';
-import { customer, offer, restaurant } from '$lib/server/db/schema';
+import { offer } from '$lib/server/db/schema';
+import { consumeRateLimit } from '$lib/server/rate-limit';
+import { findRedeemableOffer, redeemFailurePayload, redeemOffer } from '$lib/server/redeem-offer';
 import { formatOfferDate } from '$lib/server/time';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+
+const lookupByToken = (token: string) => findRedeemableOffer(eq(offer.token, token));
 
 export const load: PageServerLoad = async ({ params, url }) => {
-  const [row] = await db
-    .select({ offer, restaurant, customer })
-    .from(offer)
-    .innerJoin(restaurant, eq(offer.restaurantId, restaurant.id))
-    .innerJoin(customer, eq(offer.customerId, customer.id))
-    .where(eq(offer.token, params.token))
-    .limit(1);
+  const row = await lookupByToken(params.token);
   if (!row) error(404, 'Offer not found');
 
   const status = row.offer.redeemedAt
@@ -35,9 +32,66 @@ export const load: PageServerLoad = async ({ params, url }) => {
     // matches the email and doesn't flip on hydration.
     expiresLabel: formatOfferDate(row.offer.expiresAt, tz),
     redeemedLabel: row.offer.redeemedAt ? formatOfferDate(row.offer.redeemedAt, tz) : null,
+    // How old the redemption was when this response was produced — an age, not
+    // an instant, so the client can anchor it to its own clock and a skewed
+    // phone clock cannot distort the live "Redeemed N seconds ago" screen. The
+    // page shows that screen only while this is under its short live window,
+    // which is what lets a fresh confirmation survive a reload while an old
+    // redemption can never claim to be recent.
+    redeemedAgoMs: row.offer.redeemedAt ? Date.now() - row.offer.redeemedAt.getTime() : null,
     firstName: row.customer.firstName,
     restaurantName: row.restaurant.name,
     isDemo: row.restaurant.isDemo,
     qrSvg: qrSvg(redeemUrl)
   };
+};
+
+export const actions: Actions = {
+  /**
+   * The guest marking their own offer redeemed, in front of staff. The
+   * unguessable token is the credential — delivered to the guest's inbox and
+   * phone, never an owner or admin surface — so there is no auth check, and
+   * the safeguard that staff actually witness it is the page's copy, not a
+   * technical gate. (A new signup also sees its token on-screen; what that
+   * exposes and why it is accepted is decisions.md §32.) The token comes from
+   * the URL, never the body (house pattern: unsubscribe).
+   */
+  selfRedeem: async (event) => {
+    // Two limits, split by what each actually protects — deliberately NOT the
+    // redeem page's consume-before-lookup shape. There, codes are six
+    // guessable characters and the pre-lookup limit is the enumeration brake;
+    // here the token is 24 random bytes and enumeration is hopeless, so a
+    // pre-lookup IP limit would only let one person's junk traffic exhaust the
+    // budget every guest on the venue's NAT'd Wi-Fi shares, disabling
+    // self-redemption for the whole building for an hour.
+    const row = await lookupByToken(event.params.token);
+
+    if (!row) {
+      // Junk bounded per IP, consumed only on a miss — a bogus flood 429s
+      // here and never touches the budget a valid token draws on.
+      if (!(await consumeRateLimit(`offer-redeem:ip:${event.getClientAddress()}`, 60, 3600))) {
+        return fail(429, { message: 'Too many attempts — please try again in a little while.' });
+      }
+      error(404, 'Offer not found');
+    }
+
+    // The valid path is bounded per offer instead: a guest retrying a flaky
+    // tap fits easily, hammering one token for DB writes does not. Replays
+    // are harmless regardless — the conditional UPDATE inside `redeemOffer`
+    // turns them into 409s, and the message claim caps sends at one per
+    // offer ever.
+    if (!(await consumeRateLimit(`offer-redeem:offer:${row.offer.id}`, 10, 3600))) {
+      return fail(429, { message: 'Too many attempts — please try again in a little while.' });
+    }
+
+    const result = await redeemOffer(row, event.url.origin);
+    if (!result.ok) return fail(409, redeemFailurePayload(result.reason));
+    // The age at response time, not zero: the awaited review-request send
+    // inside `redeemOffer` can take a provider round trip, and the live
+    // window is measured from the redemption, not from the response.
+    return {
+      selfRedeemed: true as const,
+      redeemedAgoMs: Date.now() - result.redeemedAt.getTime()
+    };
+  }
 };

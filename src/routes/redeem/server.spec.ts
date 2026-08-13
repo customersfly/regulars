@@ -179,6 +179,22 @@ describe('who may redeem an offer', () => {
 
     expect((await runLoad(off.code, undefined)).lookup).toMatchObject({ status: 'valid' });
   });
+
+  it('lets anonymous junk exhaust only its own budget, never the staff device behind the same NAT', async () => {
+    // The staff phone shares the venue's IP with every guest. A signed-in
+    // session draws a per-user budget, so probing bogus codes from the guest
+    // Wi-Fi 429s on the anonymous pool while the counter keeps redeeming.
+    const { rest, off } = await offerAt();
+    const staff = await makeUser({ role: 'staff' });
+    await makeMember(staff.id, rest.id);
+
+    for (let i = 0; i < 60; i++) {
+      expect(await runRedeem(`BOGUS-${i}`, undefined)).toMatchObject({ status: 404 });
+    }
+    expect(await runRedeem('BOGUS-FINAL', undefined)).toMatchObject({ status: 429 });
+
+    expect(await runRedeem(off.code, staff)).toMatchObject({ redeemed: true });
+  });
 });
 
 /**
