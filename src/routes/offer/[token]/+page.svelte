@@ -1,6 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
+  import { LIVE_WINDOW_MS, ago, isLive, liveElapsedMs, type LiveAnchor } from '$lib/offer-live';
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import { Badge } from '$lib/components/ui/badge';
@@ -23,17 +24,11 @@
 
   let failMessage = $derived(form && 'message' in form ? form.message : null);
 
-  // The live "Redeemed N seconds ago" screen only appears while the redemption
-  // is younger than this, so an old redemption can never claim to be recent —
-  // but a fresh one survives a reload at the handover moment.
-  const LIVE_WINDOW_MS = 2 * 60_000;
-
-  // The redemption instant mapped onto this device's clock: `clientMs` is when
-  // this device learned of the redemption, `ageMs` how old the server said it
-  // was at that moment. Elapsed time is computed entirely in device time from
-  // here on, so a phone clock minutes off the server still ticks from zero
-  // instead of opening on "3 minutes ago" or freezing at "just now".
-  let liveAnchor = $state<{ clientMs: number; ageMs: number } | null>(null);
+  // The redemption instant mapped onto this device's clock (see offer-live.ts
+  // for why an age and not an instant). Never cleared once set: the anchor is
+  // what keeps the page saying "redeemed" even if the post-action re-fetch
+  // failed — only the live *panel* expires, via `isLive` below.
+  let liveAnchor = $state<LiveAnchor | null>(null);
 
   // A recently-redeemed offer enters the live state from the load too — that
   // is what lets the confirmation survive a reload, and what shows the live
@@ -49,27 +44,20 @@
   // say so even if the post-action re-fetch is still in flight (or failed).
   let status = $derived(liveAnchor ? ('redeemed' as const) : data.status);
 
-  // Ticks every second while the confirmation is up, so staff see a counter
-  // that is visibly alive rather than a screenshot.
+  // Ticks every second while the live panel is up, so staff see a counter that
+  // is visibly alive rather than a screenshot. When the window closes,
+  // `liveVisible` flips false, the effect re-runs, and its cleanup stops the
+  // interval — the panel drops to the plain badge and nothing keeps ticking.
   let now = $state(Date.now());
+  let liveVisible = $derived(isLive(liveAnchor, now));
   $effect(() => {
-    if (!liveAnchor) return;
+    if (!liveVisible) return;
     now = Date.now();
     const id = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(id);
   });
 
-  let elapsedMs = $derived(liveAnchor ? liveAnchor.ageMs + (now - liveAnchor.clientMs) : 0);
-
-  function ago(sinceMs: number): string {
-    const s = Math.max(0, Math.floor(sinceMs / 1000));
-    if (s < 5) return 'just now';
-    if (s < 60) return `${s} seconds ago`;
-    const m = Math.floor(s / 60);
-    if (m < 60) return m === 1 ? 'a minute ago' : `${m} minutes ago`;
-    const h = Math.floor(m / 60);
-    return h === 1 ? 'an hour ago' : `${h} hours ago`;
-  }
+  let elapsedMs = $derived(liveAnchor ? liveElapsedMs(liveAnchor, now) : 0);
 
   // Device-local on purpose: staff and guest are in the same room, and this
   // renders only after hydration. Derived from the anchor, not the server's
@@ -91,17 +79,20 @@
       result,
       update
     }: {
-      result: { type: string };
+      result: { type: string; data?: Record<string, unknown> };
       update: () => Promise<void>;
     }) => {
       submitting = false;
       // The dialog no longer closes itself once its action submits a form, so
       // close it here on success. The anchor is set from the device clock at
       // the moment the response arrived — the success screen must not wait on
-      // the load re-fetch `update()` starts.
+      // the load re-fetch `update()` starts — and carries the server-computed
+      // age, so the awaited review-request send's latency shortens the
+      // remaining window instead of quietly extending it.
       if (result.type === 'success') {
         confirmOpen = false;
-        liveAnchor = { clientMs: Date.now(), ageMs: 0 };
+        const age = result.data?.redeemedAgoMs;
+        liveAnchor = { clientMs: Date.now(), ageMs: typeof age === 'number' ? age : 0 };
       }
       await update();
       // `update()` only re-fetches load data on success; after a refusal the
@@ -241,7 +232,7 @@
             </AlertDialog.Root>
           </div>
         {:else if status === 'redeemed'}
-          {#if liveAnchor}
+          {#if liveVisible}
             <div
               class="flex w-full flex-col items-center gap-2 rounded-2xl bg-primary/10 px-6 py-5"
               role="status"

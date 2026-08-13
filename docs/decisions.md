@@ -2825,7 +2825,8 @@ would mean a guest account, which the system deliberately does not have.
 **Why the safeguard is copy, not code:** nothing technical can prove staff watched the tap. What
 the page can do is make the honest case easy to verify and the dishonest one unattractive: while a
 redemption is **under two minutes old** the page shows a per-second ticking "Redeemed N seconds
-ago" beside the confirmed time; past that it drops to the plain "Redeemed on {date}" badge. A
+ago" beside the confirmed time; past that it drops to the plain "Redeemed on {date}" badge — the
+panel expires on its own even in a tab left open, so the privileged panel always *means* recent. A
 screenshot of a past redemption shows a frozen counter; the live page counts. The window is keyed
 to the *stored* `redeemedAt` (the load returns the redemption's age), not to the action's
 transient form result — the threat model only requires that an **old** redemption can never claim

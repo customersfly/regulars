@@ -110,6 +110,11 @@ describe('the guest marking their own offer redeemed', () => {
     const result = await runSelfRedeem(off.token);
 
     expect(result).toMatchObject({ selfRedeemed: true });
+    // An age, not an instant, measured from the redemption itself so the
+    // client's live window is not extended by the awaited send's latency.
+    const age = (result as { redeemedAgoMs: number }).redeemedAgoMs;
+    expect(age).toBeGreaterThanOrEqual(0);
+    expect(age).toBeLessThan(60_000);
     expect(await redeemedAtOf(off.id)).not.toBeNull();
     expect(await sentTo()).toEqual([cust.email]);
     expect(await reviewRows(off.id)).toMatchObject([
