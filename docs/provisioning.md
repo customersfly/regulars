@@ -137,8 +137,12 @@ the counter.
 
 ### 4. Print the QR code
 
-The restaurant's page has the signup QR, served as SVG from
-`/admin/restaurants/{id}/qr`. It points at `/{slug}/vip`.
+The restaurant's page has the signup QR, served from `/admin/restaurants/{id}/qr` — SVG by default,
+PNG with `?format=png`. It points at `/{slug}/vip`. Send the printer the SVG; the PNG is the one
+that goes into a design tool or a post.
+
+The owner has the same code on their own dashboard, as a print-ready PNG. They never need to ask us
+for a reprint — the slug cannot change, so an old code and a new one are the same code.
 
 ### 5. Hand over
 
@@ -146,7 +150,8 @@ The restaurant needs three things:
 
 1. The **owner's email address** — they sign in at `/login` under *Restaurant owner* and get a code.
 2. The **staff sign-in name and password** — `/login` under *Staff*.
-3. The **printed QR code** for the table.
+3. The **printed QR code** for the table — and a note that their dashboard has the file, so more
+   copies do not come through us.
 
 ## What the guest sees, and what it triggers
 

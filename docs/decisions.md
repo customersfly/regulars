@@ -2881,3 +2881,42 @@ average check (§28) unless staff later record one through their own page — `r
 requires the offer to be redeemed, not that staff redeemed it. And as with the staff path, the
 review mail is out before a mistaken tap can be undone (§29); the admin correction worklist is
 the recovery, not a recall.
+
+## 33. The downloadable QR is a PNG this repo encodes itself
+
+**Decision:** `src/lib/server/qr-png.ts` writes the PNG by hand — signature, `IHDR`, `pHYs`, one
+`IDAT`, `IEND`, CRC32 per chunk — over the boolean module matrix `uqr`'s `encode()` returns, with
+`CompressionStream('deflate')` as the entire compressor. No image dependency was added, and none
+should be.
+
+**Why not a library:** `uqr` renders SVG only, and every raster library that would do this in a line
+— sharp, node-canvas, resvg — is a native binary or a Node-only API. The app is a Cloudflare Worker.
+A dependency that cannot deploy is worse than 120 lines of byte plumbing, and the plumbing is
+covered by a spec that decodes the file back to a matrix and compares it cell-for-cell against
+uqr's, so a transposition or an off-by-one in the scaling fails the suite rather than a guest's
+phone. `CompressionStream('deflate')` emits a zlib-wrapped stream, which is precisely what `IDAT`
+is defined to hold — the part that looks like it needs a library is a one-liner.
+
+**Why PNG at all, when SVG already existed:** the SVG is for the sign printer, and we hand that to
+the printer ourselves. The download an owner reaches for goes into Canva, a phone, a post or a Word
+document, none of which take SVG. The admin route keeps SVG as its default (`?format=png` for the
+other) so the runbook and any bookmark still mean what they meant; the owner's route serves the PNG
+only, because that is the file their use for it needs.
+
+**Three deliberate differences from `qrSvg`,** which is the same code rendered for the screen:
+
+- **Quiet zone 4 modules, against uqr's default 1.** `qrSvg`'s own comment says callers render it on
+  a white backing, which supplies the zone. A downloaded file has no backing and lands on whatever
+  colour someone drops it onto, so the margin has to be inside the image. A spec asserts the outer
+  four modules are white on all four sides, precisely so a later "share the options between the two
+  renderers" edit fails instead of quietly shipping codes that stop scanning on a dark poster.
+- **Pure black, not `#0c0a09`.** Greyscale cannot express the near-black the UI uses, and on a
+  printed sticker maximum contrast is what a scanner wants anyway.
+- **A whole number of pixels per module, rounded up.** A module split across a fractional pixel is a
+  blurred edge, and a blurred edge at print size is a code a phone gives up on; rounding up means a
+  printer may downsample, which costs nothing, rather than upsample, which costs sharpness.
+
+**Why the size is a constant and not a query parameter:** the raw scanlines are `width²` bytes before
+deflate, so `?size=8192` is a 64 MB allocation reachable by anyone with a login. 1200px — about four
+inches at the 300 DPI the `pHYs` chunk declares — is the module constant, and a caller who needs
+another size passes it in code.
