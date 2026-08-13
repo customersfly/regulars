@@ -2871,7 +2871,10 @@ budget (60/hour — junk traffic alone pays it) and the valid path consumes a pe
 (10/hour — a flaky-tap retry fits easily, hammering one token for conditional-UPDATE writes does
 not), so bogus tokens can never starve a legitimate guest. The keys also stay separate from the
 redeem page's, so the demo visitor playing both roles cannot have their staff-side plays starve
-their guest-side ones.
+their guest-side ones. The redeem page has since adopted the session half of the same split: a
+signed-in device draws a per-user budget (`redeem:user:`), so anonymous junk on the venue's IP
+cannot block the counter either — its per-IP pool remains the pre-lookup enumeration brake its
+guessable codes require.
 
 **The trade:** no check amount is recorded on this path, so the visit's revenue falls back to the
 average check (§28) unless staff later record one through their own page — `recordCheck` only
