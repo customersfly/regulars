@@ -2920,3 +2920,31 @@ only, because that is the file their use for it needs.
 deflate, so `?size=8192` is a 64 MB allocation reachable by anyone with a login. 1200px — about four
 inches at the 300 DPI the `pHYs` chunk declares — is the module constant, and a caller who needs
 another size passes it in code.
+
+## 34. The redeem page's check-amount state is a writable derived, not `$state`
+
+**Decision:** on `/redeem`, the flag that expands the optional check-amount form and the amount the
+staff member has typed are writable deriveds keyed on `data.code` —
+`$derived.by(() => { void data.code; return … })` — assigned to freely while the device stays on one
+offer, reset by the derived re-running the moment it moves to another. Do not "simplify" either back
+to `$state(false)`, and do not move the value back into the DOM.
+
+**Why not the DOM:** on every enhanced action response — including `fail()`, where kit's own form
+reset never runs — SvelteKit's `applyAction` sets the `form` prop to `null` for one tick before the
+real value. The `{#if form?.redeemed}` chain flips away and back, the card remounts, and an
+uncontrolled input's value is gone. That is how a rejected save used to eat the amount the staff
+member had just typed.
+
+**Why not plain `$state`:** the fix above overshoots in the other direction. A staff phone redeems
+all night through client-side navigation, so the page component never remounts, and component state
+follows it from table to table. A failed save deliberately preserves the typed amount — so the next
+redemption rendered its form already expanded, pre-filled with the previous table's figure, and
+auto-focused: one tap on Save recorded it against the wrong visit, which first-write-wins (§ "Undoing
+a redemption clears the check amount too") turns into an admin-only correction. `{#key data.code}`
+would not help — keying remounts the markup, not script-level state — and an `$effect` that writes
+state to reset it is the documented anti-pattern the writable derived (Svelte ≥ 5.25) exists to
+replace.
+
+**What guards it:** nothing but this entry and the comment in the component — the suite runs no
+component tests, and both failures above shipped past `npm test` and were caught by hand, redeeming
+two codes in one browser session.
