@@ -2860,12 +2860,18 @@ the code to staff and walking out — the offer is theirs to waste.
 
 **Why replays and abuse stay bounded:** the conditional UPDATE turns any repeat into a 409 that
 reports the true state, and the ledger claim caps review requests at one per offer ever, so the
-action gives an attacker nothing to amplify. The per-IP rate limit (60/hour, consumed before the
-lookup, same shape as the redeem page's) bounds raw unauthenticated write volume and token
-guessing, which at 24 random bytes was already hopeless. The budget deliberately matches the
-staff page's rather than undercutting it, and stays a separate key: behind a venue's guest Wi-Fi
-one NAT'd IP is *every* guest in the building, and the demo visitor playing both roles should not
-have their staff-side plays starve their guest-side ones.
+action gives an attacker nothing to amplify. The rate limits are split by what each protects,
+which is deliberately **not** the redeem page's consume-before-lookup shape. That page throttles
+before looking anything up because its codes are six guessable characters and the pre-lookup
+limit is the enumeration brake. Here the token is 24 random bytes and enumeration is hopeless, so
+a pre-lookup limit would only create a denial hole: behind a venue's guest Wi-Fi one NAT'd IP is
+*every* guest in the building, and one person's bogus flood would exhaust the shared budget and
+disable self-redemption for the whole room for an hour. Instead the miss path consumes a per-IP
+budget (60/hour — junk traffic alone pays it) and the valid path consumes a per-offer budget
+(10/hour — a flaky-tap retry fits easily, hammering one token for conditional-UPDATE writes does
+not), so bogus tokens can never starve a legitimate guest. The keys also stay separate from the
+redeem page's, so the demo visitor playing both roles cannot have their staff-side plays starve
+their guest-side ones.
 
 **The trade:** no check amount is recorded on this path, so the visit's revenue falls back to the
 average check (§28) unless staff later record one through their own page — `recordCheck` only

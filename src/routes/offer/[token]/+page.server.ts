@@ -55,19 +55,32 @@ export const actions: Actions = {
    * token comes from the URL, never the body (house pattern: unsubscribe).
    */
   selfRedeem: async (event) => {
-    // This is the offer page's only unauthenticated write, so throttle it per
-    // IP like the redeem page throttles its own. The budget matches the staff
-    // page's rather than undercutting it: the population behind one IP here is
-    // every guest on the venue's Wi-Fi, not a single counter device. Replays
-    // past the limit are harmless anyway: the conditional UPDATE inside
-    // `redeemOffer` turns them into 409s, and the message claim caps sends at
-    // one per offer ever.
-    if (!(await consumeRateLimit(`offer-redeem:ip:${event.getClientAddress()}`, 60, 3600))) {
-      return fail(429, { message: 'Too many attempts — please try again in a little while.' });
+    // Two limits, split by what each actually protects — deliberately NOT the
+    // redeem page's consume-before-lookup shape. There, codes are six
+    // guessable characters and the pre-lookup limit is the enumeration brake;
+    // here the token is 24 random bytes and enumeration is hopeless, so a
+    // pre-lookup IP limit would only let one person's junk traffic exhaust the
+    // budget every guest on the venue's NAT'd Wi-Fi shares, disabling
+    // self-redemption for the whole building for an hour.
+    const row = await lookupByToken(event.params.token);
+
+    if (!row) {
+      // Junk bounded per IP, consumed only on a miss — a bogus flood 429s
+      // here and never touches the budget a valid token draws on.
+      if (!(await consumeRateLimit(`offer-redeem:ip:${event.getClientAddress()}`, 60, 3600))) {
+        return fail(429, { message: 'Too many attempts — please try again in a little while.' });
+      }
+      error(404, 'Offer not found');
     }
 
-    const row = await lookupByToken(event.params.token);
-    if (!row) error(404, 'Offer not found');
+    // The valid path is bounded per offer instead: a guest retrying a flaky
+    // tap fits easily, hammering one token for DB writes does not. Replays
+    // are harmless regardless — the conditional UPDATE inside `redeemOffer`
+    // turns them into 409s, and the message claim caps sends at one per
+    // offer ever.
+    if (!(await consumeRateLimit(`offer-redeem:offer:${row.offer.id}`, 10, 3600))) {
+      return fail(429, { message: 'Too many attempts — please try again in a little while.' });
+    }
 
     const result = await redeemOffer(row, event.url.origin);
     if (!result.ok) return fail(409, redeemFailurePayload(result.reason));

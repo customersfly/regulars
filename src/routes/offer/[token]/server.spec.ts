@@ -233,19 +233,37 @@ describe('the guest marking their own offer redeemed', () => {
     expect(await reviewRows(off.id)).toEqual([]);
   });
 
-  it('rate-limits by IP before it even looks the token up', async () => {
-    const { off } = await offerAt();
+  it('bounds bogus tokens per IP without starving valid ones behind the same NAT', async () => {
+    // The design expects every guest on the venue's Wi-Fi to share one IP, so
+    // the miss-path budget must be one bogus traffic alone can exhaust: after
+    // the flood 429s, a legitimate guest's valid token still redeems.
+    const { cust, off } = await offerAt();
 
-    // Burn the whole hourly budget on tokens that do not exist — each attempt
-    // 404s, which is exactly why the limit must be consumed first.
     for (let i = 0; i < 60; i++) {
       expect((await thrownBy(() => runSelfRedeem(`bogus-${i}`)))?.status).toBe(404);
     }
-    const result = await runSelfRedeem(off.token);
+    expect(await runSelfRedeem('bogus-final')).toMatchObject({ status: 429 });
 
-    expect(result).toMatchObject({ status: 429 });
-    expect(await redeemedAtOf(off.id)).toBeNull();
-    expect(await sentTo()).toEqual([]);
+    expect(await runSelfRedeem(off.token)).toMatchObject({ selfRedeemed: true });
+    expect(await redeemedAtOf(off.id)).not.toBeNull();
+    expect(await sentTo()).toEqual([cust.email]);
+  });
+
+  it('bounds attempts per offer on the valid path', async () => {
+    // A guest retrying a flaky tap fits well inside the budget; hammering one
+    // token for conditional-UPDATE writes does not. The first attempt redeems,
+    // the replays 409 honestly, and the budget's edge turns to 429.
+    const { off } = await offerAt();
+
+    expect(await runSelfRedeem(off.token)).toMatchObject({ selfRedeemed: true });
+    for (let i = 0; i < 9; i++) {
+      expect(await runSelfRedeem(off.token)).toMatchObject({
+        status: 409,
+        data: { failedStatus: 'redeemed' }
+      });
+    }
+    expect(await runSelfRedeem(off.token)).toMatchObject({ status: 429 });
+    expect(await sentTo()).toHaveLength(1);
   });
 
   it('still reports each status from the load with the campaign join in place', async () => {
