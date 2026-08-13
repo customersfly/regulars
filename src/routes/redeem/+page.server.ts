@@ -13,9 +13,17 @@ import { parseCheckAmountCents } from '$lib/server/validation';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 // The redeem page is login-free in demo mode, so throttle its writes per IP to
-// blunt code enumeration and stop unbounded unauthenticated updates.
+// blunt code enumeration and stop unbounded unauthenticated updates. A
+// signed-in device draws on its own budget instead: the staff phone shares the
+// venue's NAT with every guest, and the IP pool must not let one guest's junk
+// requests block real redemptions at the counter. The staff budget is wider
+// than the anonymous one because it is per restaurant (one shared login) and a
+// redemption with a check amount spends two units per table.
 function limitRedeem(event: RequestEvent): Promise<boolean> {
-  return consumeRateLimit(`redeem:ip:${event.getClientAddress()}`, 60, 3600);
+  const { user } = event.locals;
+  return user
+    ? consumeRateLimit(`redeem:user:${user.id}`, 240, 3600)
+    : consumeRateLimit(`redeem:ip:${event.getClientAddress()}`, 60, 3600);
 }
 
 const lookupByCode = (code: string) => findRedeemableOffer(eq(offer.code, code));
