@@ -71,6 +71,12 @@ export const actions: Actions = {
 
     const result = await redeemOffer(row, event.url.origin);
     if (!result.ok) return fail(409, redeemFailurePayload(result.reason));
-    return { selfRedeemed: true as const };
+    // The age at response time, not zero: the awaited review-request send
+    // inside `redeemOffer` can take a provider round trip, and the live
+    // window is measured from the redemption, not from the response.
+    return {
+      selfRedeemed: true as const,
+      redeemedAgoMs: Date.now() - result.redeemedAt.getTime()
+    };
   }
 };

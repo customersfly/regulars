@@ -210,8 +210,11 @@ code, never seeded, because the demo purge would eat backdated rows).
   `SMS_LIMIT`, `STOP_NOTICE`, `septets`, `segments`, `clamp`. It is shared because the broadcast
   composer counts a message's budget in the browser as the owner types and the send counts it again
   on the server; two implementations of "does this fit in one segment?" is how a composer promises
-  one and the bill says two. The message *templates* stay in `$lib/server/sms/templates/`. A
-  `meta.spec.ts` guard fails the suite if any of these three modules imports `$lib/server`.
+  one and the bill says two. The message *templates* stay in `$lib/server/sms/templates/`.
+- `src/lib/offer-live.ts` is the fourth: the offer page's live-confirmation window (`LIVE_WINDOW_MS`,
+  `isLive`, `liveElapsedMs`, `ago`) — pure so the two-minute boundary is unit-testable, since the
+  suite runs no component tests. See `docs/decisions.md` §32.
+- A `meta.spec.ts` guard fails the suite if any of these four modules imports `$lib/server`.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a
