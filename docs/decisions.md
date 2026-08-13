@@ -2812,15 +2812,33 @@ write and the inline review request run through `redeemOffer` in `src/lib/server
 shared with the staff `redeem` action, so the two triggers cannot drift: the same conditional
 UPDATE settles who redeemed, the same re-read reports why a redemption was refused, and the same
 awaited `sendReviewRequestNow` follows it (§29). The UI is where "in front of staff" lives — a
-confirmation dialog that says staff must be watching, and a success state that only the redeeming
-request ever sees.
+confirmation dialog that says staff must be watching, and a live confirmation the page shows only
+while the redemption is recent.
 
 **Why no auth check:** the unguessable 24-byte token already *is* the guest's credential — it is
-minted at issue, delivered only to their inbox and phone, and deliberately never selected onto any
+minted at issue, delivered to their inbox and phone, and deliberately never selected onto any
 owner or admin surface (`redemptions.ts` and the CSV export both omit it). That last property is
 what keeps "owners cannot redeem" (§3 of the functional spec) intact: an owner has no path to any
 token, so a guest-side redeem button hands them nothing. Requiring anything more than the token
 would mean a guest account, which the system deliberately does not have.
+
+**The token also reaches the signup response, and that is an accepted hole — for now.** A
+genuinely new signup is handed its offer token on-screen ("Continue to your offer" on the
+confirmation page), before ownership of the submitted email or phone is proven — the demo
+walkthrough needs this, and it is the fallback when both welcome sends fail. Since this feature,
+that token is redemption authority, so an unauthenticated party can invent contact details on a
+real restaurant's public signup page and immediately self-redeem the resulting offer. What that
+buys them is metric pollution and nothing else: no food changes hands (staff act on what they see,
+and there is no one to see), the review request goes to an address they invented, and the fake
+customers were already creatable — unverified single-opt-in signup is a product decision (§1 of
+the functional spec), so the signup counts were never tamper-proof; redemptions merely stop being
+the exception. The damage is bounded by the signup rate limits, visible in the admin's customer
+list, and reversible through the admin's undo. **Accepted pre-launch** because no party has an
+incentive: inflated numbers help no competitor, no guest, and no owner. Revisit at launch, or on
+the first observed abuse — the fix is to stop returning the token to real-restaurant signups
+whenever a welcome channel delivered, leaving the on-screen link to the demo and the
+failed-delivery fallback, so the emailed and texted links become the only way to hold redemption
+authority.
 
 **Why the safeguard is copy, not code:** nothing technical can prove staff watched the tap. What
 the page can do is make the honest case easy to verify and the dishonest one unattractive: while a
