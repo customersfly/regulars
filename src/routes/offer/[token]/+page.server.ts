@@ -1,35 +1,13 @@
 import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { qrSvg } from '$lib/server/qr';
-import { db } from '$lib/server/db';
-import { campaign, customer, offer, restaurant } from '$lib/server/db/schema';
+import { offer } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
-import { redeemOffer } from '$lib/server/redeem-offer';
+import { findRedeemableOffer, redeemFailurePayload, redeemOffer } from '$lib/server/redeem-offer';
 import { formatOfferDate } from '$lib/server/time';
 import type { Actions, PageServerLoad } from './$types';
 
-async function lookupByToken(token: string) {
-  const [row] = await db
-    .select({
-      offer,
-      restaurant,
-      customer,
-      // For the review request the self-redeem action sends, same as the staff
-      // redeem page: the stages hang off the campaign that issued the offer
-      // (decisions.md §6), and `sendReviewRequestNow` gates on the type and
-      // channels. The join cannot drop a row — `offer.campaign_id` is NOT NULL
-      // behind a foreign key — and costs no extra round trip.
-      stageChannels: campaign.reviewChannels,
-      campaignType: campaign.type
-    })
-    .from(offer)
-    .innerJoin(restaurant, eq(offer.restaurantId, restaurant.id))
-    .innerJoin(customer, eq(offer.customerId, customer.id))
-    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
-    .where(eq(offer.token, token))
-    .limit(1);
-  return row;
-}
+const lookupByToken = (token: string) => findRedeemableOffer(eq(offer.token, token));
 
 export const load: PageServerLoad = async ({ params, url }) => {
   const row = await lookupByToken(params.token);
@@ -54,6 +32,13 @@ export const load: PageServerLoad = async ({ params, url }) => {
     // matches the email and doesn't flip on hydration.
     expiresLabel: formatOfferDate(row.offer.expiresAt, tz),
     redeemedLabel: row.offer.redeemedAt ? formatOfferDate(row.offer.redeemedAt, tz) : null,
+    // How old the redemption was when this response was produced — an age, not
+    // an instant, so the client can anchor it to its own clock and a skewed
+    // phone clock cannot distort the live "Redeemed N seconds ago" screen. The
+    // page shows that screen only while this is under its short live window,
+    // which is what lets a fresh confirmation survive a reload while an old
+    // redemption can never claim to be recent.
+    redeemedAgoMs: row.offer.redeemedAt ? Date.now() - row.offer.redeemedAt.getTime() : null,
     firstName: row.customer.firstName,
     restaurantName: row.restaurant.name,
     isDemo: row.restaurant.isDemo,
@@ -71,10 +56,13 @@ export const actions: Actions = {
    */
   selfRedeem: async (event) => {
     // This is the offer page's only unauthenticated write, so throttle it per
-    // IP like the redeem page throttles its own. Replays past the limit are
-    // harmless anyway: the conditional UPDATE inside `redeemOffer` turns them
-    // into 409s, and the message claim caps sends at one per offer ever.
-    if (!(await consumeRateLimit(`offer-redeem:ip:${event.getClientAddress()}`, 30, 3600))) {
+    // IP like the redeem page throttles its own. The budget matches the staff
+    // page's rather than undercutting it: the population behind one IP here is
+    // every guest on the venue's Wi-Fi, not a single counter device. Replays
+    // past the limit are harmless anyway: the conditional UPDATE inside
+    // `redeemOffer` turns them into 409s, and the message claim caps sends at
+    // one per offer ever.
+    if (!(await consumeRateLimit(`offer-redeem:ip:${event.getClientAddress()}`, 60, 3600))) {
       return fail(429, { message: 'Too many attempts — please try again in a little while.' });
     }
 
@@ -82,15 +70,7 @@ export const actions: Actions = {
     if (!row) error(404, 'Offer not found');
 
     const result = await redeemOffer(row, event.url.origin);
-    if (!result.ok) {
-      return fail(409, {
-        failedStatus: result.reason,
-        message:
-          result.reason === 'redeemed'
-            ? 'This offer was already redeemed.'
-            : 'This offer has expired.'
-      });
-    }
-    return { selfRedeemed: true as const, redeemedAtMs: result.redeemedAt.getTime() };
+    if (!result.ok) return fail(409, redeemFailurePayload(result.reason));
+    return { selfRedeemed: true as const };
   }
 };

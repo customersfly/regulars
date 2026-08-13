@@ -110,7 +110,6 @@ describe('the guest marking their own offer redeemed', () => {
     const result = await runSelfRedeem(off.token);
 
     expect(result).toMatchObject({ selfRedeemed: true });
-    expect((result as { redeemedAtMs: number }).redeemedAtMs).toBeTypeOf('number');
     expect(await redeemedAtOf(off.id)).not.toBeNull();
     expect(await sentTo()).toEqual([cust.email]);
     expect(await reviewRows(off.id)).toMatchObject([
@@ -234,7 +233,7 @@ describe('the guest marking their own offer redeemed', () => {
 
     // Burn the whole hourly budget on tokens that do not exist — each attempt
     // 404s, which is exactly why the limit must be consumed first.
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       expect((await thrownBy(() => runSelfRedeem(`bogus-${i}`)))?.status).toBe(404);
     }
     const result = await runSelfRedeem(off.token);
@@ -246,10 +245,15 @@ describe('the guest marking their own offer redeemed', () => {
 
   it('still reports each status from the load with the campaign join in place', async () => {
     const active = await offerAt();
-    expect(await runLoad(active.off.token)).toMatchObject({ status: 'active' });
+    expect(await runLoad(active.off.token)).toMatchObject({ status: 'active', redeemedAgoMs: null });
 
     const redeemed = await offerAt({}, {}, { redeemedAt: new Date() });
-    expect(await runLoad(redeemed.off.token)).toMatchObject({ status: 'redeemed' });
+    const page = await runLoad(redeemed.off.token);
+    expect(page).toMatchObject({ status: 'redeemed' });
+    // An age, not an instant: the client anchors it to its own clock, so a
+    // skewed phone clock cannot distort the live confirmation screen.
+    expect(page.redeemedAgoMs).toBeGreaterThanOrEqual(0);
+    expect(page.redeemedAgoMs).toBeLessThan(60_000);
 
     const expired = await offerAt({}, {}, { expiresAt: new Date(Date.now() - 86_400_000) });
     expect(await runLoad(expired.off.token)).toMatchObject({ status: 'expired' });

@@ -1,6 +1,6 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, type SQL } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { offer } from '$lib/server/db/schema';
+import { campaign, customer, offer, restaurant } from '$lib/server/db/schema';
 import { sendReviewRequestNow } from '$lib/server/sequence';
 
 /**
@@ -11,9 +11,50 @@ import { sendReviewRequestNow } from '$lib/server/sequence';
  */
 type RedeemableRow = Parameters<typeof sendReviewRequestNow>[0];
 
+/**
+ * The one lookup that feeds `redeemOffer`, shared by both surfaces; each
+ * caller supplies only the predicate that names its credential — the staff
+ * page's typed code, the guest page's URL token. The select's shape is owned
+ * here because it exists for the review request this module sends: the stages
+ * hang off the campaign that issued the offer (decisions.md §6), and
+ * `sendReviewRequestNow` gates on the type and channels. The campaign join
+ * cannot drop a row — `offer.campaign_id` is NOT NULL behind a foreign key —
+ * and costs no extra round trip.
+ */
+export async function findRedeemableOffer(where: SQL) {
+  const [row] = await db
+    .select({
+      offer,
+      restaurant,
+      customer,
+      stageChannels: campaign.reviewChannels,
+      campaignType: campaign.type
+    })
+    .from(offer)
+    .innerJoin(restaurant, eq(offer.restaurantId, restaurant.id))
+    .innerJoin(customer, eq(offer.customerId, customer.id))
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+    .where(where)
+    .limit(1);
+  return row;
+}
+
 export type RedeemOutcome =
   | { ok: true; redeemedAt: Date }
   | { ok: false; reason: 'redeemed' | 'expired' };
+
+/**
+ * The user-facing shape of a refused redemption, worded once for both
+ * surfaces: a guest's phone and the staff phone beside it must explain the
+ * same state in the same words.
+ */
+export function redeemFailurePayload(reason: 'redeemed' | 'expired') {
+  return {
+    failedStatus: reason,
+    message:
+      reason === 'redeemed' ? 'This offer was already redeemed.' : 'This offer has expired.'
+  };
+}
 
 /**
  * The redemption itself, shared by the staff `/redeem` action and the guest's

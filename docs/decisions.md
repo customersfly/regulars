@@ -2823,19 +2823,30 @@ token, so a guest-side redeem button hands them nothing. Requiring anything more
 would mean a guest account, which the system deliberately does not have.
 
 **Why the safeguard is copy, not code:** nothing technical can prove staff watched the tap. What
-the page can do is make the honest case easy to verify and the dishonest one unattractive: the
-success state renders only off the action's own form result — a reload or a revisit drops back to
-the plain "Redeemed on {date}" badge — and while it is up it shows a per-second ticking "Redeemed
-N seconds ago" beside the confirmed time. A screenshot of a past redemption shows a frozen
-counter; the live page counts. A guest who taps the button alone at home simply spends their own
-one-time offer unwitnessed, which was already possible by handing the code to staff and walking
-out — the offer is theirs to waste.
+the page can do is make the honest case easy to verify and the dishonest one unattractive: while a
+redemption is **under two minutes old** the page shows a per-second ticking "Redeemed N seconds
+ago" beside the confirmed time; past that it drops to the plain "Redeemed on {date}" badge. A
+screenshot of a past redemption shows a frozen counter; the live page counts. The window is keyed
+to the *stored* `redeemedAt` (the load returns the redemption's age), not to the action's
+transient form result — the threat model only requires that an **old** redemption can never claim
+to be fresh, and a threshold on the durable fact gives that while also letting a genuinely fresh
+confirmation survive the pull-to-refresh or tab reload that phones love to do at the exact
+handover moment. Two subtleties are load-bearing: the server sends an **age, not an instant**, and
+the client anchors it to its own clock (`Date.now()` at response time), so a phone clock minutes
+off the server still opens at "just now" and visibly ticks instead of opening stale or freezing;
+and the success screen renders off that anchor the moment the action responds, so it does not wait
+on the post-action load re-fetch that SvelteKit runs afterwards. A guest who taps the button alone
+at home simply spends their own one-time offer unwitnessed, which was already possible by handing
+the code to staff and walking out — the offer is theirs to waste.
 
 **Why replays and abuse stay bounded:** the conditional UPDATE turns any repeat into a 409 that
 reports the true state, and the ledger claim caps review requests at one per offer ever, so the
-action gives an attacker nothing to amplify. The per-IP rate limit (30/hour, consumed before the
+action gives an attacker nothing to amplify. The per-IP rate limit (60/hour, consumed before the
 lookup, same shape as the redeem page's) bounds raw unauthenticated write volume and token
-guessing, which at 24 random bytes was already hopeless.
+guessing, which at 24 random bytes was already hopeless. The budget deliberately matches the
+staff page's rather than undercutting it, and stays a separate key: behind a venue's guest Wi-Fi
+one NAT'd IP is *every* guest in the building, and the demo visitor playing both roles should not
+have their staff-side plays starve their guest-side ones.
 
 **The trade:** no check amount is recorded on this path, so the visit's revenue falls back to the
 average check (§28) unless staff later record one through their own page — `recordCheck` only

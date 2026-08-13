@@ -2,11 +2,11 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import { isAdmin } from '$lib/server/auth';
 import { db } from '$lib/server/db';
-import { campaign, customer, offer, restaurant } from '$lib/server/db/schema';
+import { offer } from '$lib/server/db/schema';
 import { DEMO_OFFER_COOKIE } from '$lib/server/demo';
 import { isMember } from '$lib/server/membership';
 import { consumeRateLimit } from '$lib/server/rate-limit';
-import { redeemOffer } from '$lib/server/redeem-offer';
+import { findRedeemableOffer, redeemFailurePayload, redeemOffer } from '$lib/server/redeem-offer';
 import { loginUrlFor } from '$lib/server/redirect';
 import { formatOfferDate } from '$lib/server/time';
 import { parseCheckAmountCents } from '$lib/server/validation';
@@ -18,32 +18,7 @@ function limitRedeem(event: RequestEvent): Promise<boolean> {
   return consumeRateLimit(`redeem:ip:${event.getClientAddress()}`, 60, 3600);
 }
 
-async function lookupByCode(code: string) {
-  const [row] = await db
-    .select({
-      offer,
-      restaurant,
-      customer,
-      stageChannels: campaign.reviewChannels,
-      campaignType: campaign.type
-    })
-    .from(offer)
-    .innerJoin(restaurant, eq(offer.restaurantId, restaurant.id))
-    .innerJoin(customer, eq(offer.customerId, customer.id))
-    // For the review request this page now sends. The stages hang off the
-    // campaign that issued the offer, because `kind` is the stage and not the
-    // campaign (decisions.md §6), so this join is the only way to ask whether
-    // the stage runs — `sendReviewRequestNow` gates on the type, since the
-    // review request is welcome-only — and on which channels, the same answer
-    // `dueReviewRequests` reads. A join rather than a second lookup inside the
-    // action: `offer.campaign_id` is NOT NULL behind a foreign key so it cannot
-    // drop a row, and it costs no extra round trip on a request a staff phone
-    // is waiting on.
-    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
-    .where(eq(offer.code, code))
-    .limit(1);
-  return row;
-}
+const lookupByCode = (code: string) => findRedeemableOffer(eq(offer.code, code));
 
 function normalizeCode(raw: FormDataEntryValue | string | null): string {
   return (raw?.toString() ?? '').trim().toUpperCase();
@@ -140,15 +115,7 @@ export const actions: Actions = {
     // The atomic write, the honest failure reason and the inline review
     // request all live in `redeemOffer`, shared with the guest's self-redeem.
     const result = await redeemOffer(row, event.url.origin);
-    if (!result.ok) {
-      return fail(409, {
-        failedStatus: result.reason,
-        message:
-          result.reason === 'redeemed'
-            ? 'This offer was already redeemed.'
-            : 'This offer has expired.'
-      });
-    }
+    if (!result.ok) return fail(409, redeemFailurePayload(result.reason));
     return { redeemed: true as const };
   },
 
