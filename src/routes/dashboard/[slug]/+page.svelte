@@ -11,6 +11,7 @@
   import * as Card from '$lib/components/ui/card';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import DownloadIcon from '@lucide/svelte/icons/download';
   import KeyRoundIcon from '@lucide/svelte/icons/key-round';
   import type { ActionData, PageData } from './$types';
 
@@ -61,6 +62,36 @@
   </div>
 
   <Results stats={data.stats} />
+
+  <div use:reveal class="mt-6">
+    <Card.Root class="gap-2">
+      <Card.Header>
+        <Card.Title class="text-base">Signup QR code</Card.Title>
+        <Card.Description>
+          Guests scan this to join your VIP club. It points at your signup page and never changes,
+          so a code printed today keeps working — put it on the table, the counter, the window, a
+          post.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content class="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+        <!-- White backing, whatever the theme: the code is pinned dark-on-white
+             and many scanners reject an inverted one. -->
+        <div class="w-32 shrink-0 rounded-md bg-white p-3 [&_svg]:size-full">
+          {@html data.qrSvg}
+        </div>
+        <div class="flex flex-col items-start gap-3">
+          <p class="font-mono text-xs break-all text-muted-foreground">{data.signupUrl}</p>
+          <Button href="/dashboard/{data.slug}/qr" download variant="outline" size="sm">
+            <DownloadIcon />
+            Download PNG
+          </Button>
+          <p class="text-xs text-muted-foreground">
+            A large, print-ready image. Need a vector file for a sign printer? Ask us.
+          </p>
+        </div>
+      </Card.Content>
+    </Card.Root>
+  </div>
 
   <div use:reveal class="mt-6">
     <Card.Root class="gap-2">

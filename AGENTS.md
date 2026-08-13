@@ -268,6 +268,14 @@ is the part that legitimately differs and stays with each caller.
 **re-rasterize it whenever the SVG changes**, in the same commit; otherwise the two icons
 drift apart and only the SVG one updates.
 
+QR codes have two renderers and they are not interchangeable. `src/lib/server/qr.ts` (`qrSvg`) is
+the on-screen one, and leans on the white backing every caller gives it. `src/lib/server/qr-png.ts`
+(`qrPng`) is the **download**, encoded byte by byte over uqr's module matrix because no raster
+library runs on workerd — **do not "simplify" it by adding one**, and do not share options between
+the two: the file carries its own four-module quiet zone precisely because it has no card behind it.
+`docs/decisions.md` §33 has the rest. Both surfaces are served the same way, a real response with
+`Content-Disposition` rather than a `data:` URI, since Safari ignores `download` on those.
+
 ## Agent Tooling
 
 - You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.
