@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { invalidateAll } from '$app/navigation';
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import { Badge } from '$lib/components/ui/badge';
@@ -20,23 +21,45 @@
   let confirmOpen = $state(false);
   let submitting = $state(false);
 
-  // Only the request that just redeemed carries this — a reload or a revisit
-  // has no form result, so an old redemption can never claim "just now".
-  let justRedeemed = $derived(
-    form && 'selfRedeemed' in form && typeof form.redeemedAtMs === 'number'
-      ? { redeemedAtMs: form.redeemedAtMs }
-      : null
-  );
   let failMessage = $derived(form && 'message' in form ? form.message : null);
+
+  // The live "Redeemed N seconds ago" screen only appears while the redemption
+  // is younger than this, so an old redemption can never claim to be recent —
+  // but a fresh one survives a reload at the handover moment.
+  const LIVE_WINDOW_MS = 2 * 60_000;
+
+  // The redemption instant mapped onto this device's clock: `clientMs` is when
+  // this device learned of the redemption, `ageMs` how old the server said it
+  // was at that moment. Elapsed time is computed entirely in device time from
+  // here on, so a phone clock minutes off the server still ticks from zero
+  // instead of opening on "3 minutes ago" or freezing at "just now".
+  let liveAnchor = $state<{ clientMs: number; ageMs: number } | null>(null);
+
+  // A recently-redeemed offer enters the live state from the load too — that
+  // is what lets the confirmation survive a reload, and what shows the live
+  // screen when staff redeem the code while the guest is looking at the page.
+  $effect(() => {
+    if (liveAnchor === null && data.redeemedAgoMs !== null && data.redeemedAgoMs < LIVE_WINDOW_MS) {
+      liveAnchor = { clientMs: Date.now(), ageMs: data.redeemedAgoMs };
+    }
+  });
+
+  // The badge, QR and copy all follow this rather than data.status directly:
+  // the redemption is real the moment the action succeeds, and the page must
+  // say so even if the post-action re-fetch is still in flight (or failed).
+  let status = $derived(liveAnchor ? ('redeemed' as const) : data.status);
 
   // Ticks every second while the confirmation is up, so staff see a counter
   // that is visibly alive rather than a screenshot.
   let now = $state(Date.now());
   $effect(() => {
-    if (!justRedeemed) return;
+    if (!liveAnchor) return;
+    now = Date.now();
     const id = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(id);
   });
+
+  let elapsedMs = $derived(liveAnchor ? liveAnchor.ageMs + (now - liveAnchor.clientMs) : 0);
 
   function ago(sinceMs: number): string {
     const s = Math.max(0, Math.floor(sinceMs / 1000));
@@ -49,10 +72,18 @@
   }
 
   // Device-local on purpose: staff and guest are in the same room, and this
-  // renders only after a client-side action. Stored dates elsewhere on the
-  // page stay server-formatted in the restaurant's zone.
-  const confirmedTime = (ms: number) =>
-    new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // renders only after hydration. Derived from the anchor, not the server's
+  // epoch ms, so it agrees with the clock on the phone staff are looking at.
+  // Stored dates elsewhere on the page stay server-formatted in the
+  // restaurant's zone.
+  let confirmedTime = $derived(
+    liveAnchor
+      ? new Date(liveAnchor.clientMs - liveAnchor.ageMs).toLocaleTimeString([], {
+          hour: 'numeric',
+          minute: '2-digit'
+        })
+      : null
+  );
 
   function track() {
     submitting = true;
@@ -65,9 +96,20 @@
     }) => {
       submitting = false;
       // The dialog no longer closes itself once its action submits a form, so
-      // close it here on success; on failure it stays open showing the reason.
-      if (result.type === 'success') confirmOpen = false;
+      // close it here on success. The anchor is set from the device clock at
+      // the moment the response arrived — the success screen must not wait on
+      // the load re-fetch `update()` starts.
+      if (result.type === 'success') {
+        confirmOpen = false;
+        liveAnchor = { clientMs: Date.now(), ageMs: 0 };
+      }
       await update();
+      // `update()` only re-fetches load data on success; after a refusal the
+      // page must stop claiming the offer is active, so re-fetch here. If the
+      // fresh status closes the dialog's branch, the page now explains the
+      // state itself; on a 429 the offer is still active, so the dialog stays
+      // open showing the message.
+      if (result.type === 'failure') await invalidateAll();
     };
   }
 </script>
@@ -105,9 +147,9 @@
         <Card.Description class="text-base text-foreground">{data.description}</Card.Description>
       </Card.Header>
       <Card.Content class="flex flex-col items-center gap-5">
-        {#if data.status === 'active'}
+        {#if status === 'active'}
           <Badge variant="secondary" class="rounded-full">Active</Badge>
-        {:else if data.status === 'redeemed'}
+        {:else if status === 'redeemed'}
           <Badge variant="outline" class="rounded-full">
             Redeemed{data.redeemedLabel ? ` on ${data.redeemedLabel}` : ''}
           </Badge>
@@ -117,7 +159,7 @@
 
         <div
           class="mx-auto w-44 rounded-2xl border border-dashed border-primary-ink/35 bg-white p-4 [&_svg]:size-full"
-          class:opacity-40={data.status !== 'active'}
+          class:opacity-40={status !== 'active'}
         >
           <!-- Safe: SVG generated server-side by uqr from our own redeem URL, never user input -->
           {@html data.qrSvg}
@@ -132,7 +174,7 @@
 
         <Separator />
 
-        {#if data.status === 'active'}
+        {#if status === 'active'}
           {#if data.isDemo}
             <p class="text-sm text-muted-foreground">
               At the restaurant, a member of staff scans this QR code. In the demo,
@@ -198,19 +240,18 @@
               </AlertDialog.Content>
             </AlertDialog.Root>
           </div>
-        {:else if data.status === 'redeemed'}
-          {#if justRedeemed}
+        {:else if status === 'redeemed'}
+          {#if liveAnchor}
             <div
               class="flex w-full flex-col items-center gap-2 rounded-2xl bg-primary/10 px-6 py-5"
               role="status"
             >
               <CircleCheckIcon class="size-10 text-primary-ink" />
               <p class="text-base font-semibold">
-                Redeemed {ago(now - justRedeemed.redeemedAtMs)}
+                Redeemed {ago(elapsedMs)}
               </p>
               <p class="text-sm text-muted-foreground">
-                Confirmed at {confirmedTime(justRedeemed.redeemedAtMs)} — show this screen to the member
-                of staff serving you.
+                Confirmed at {confirmedTime} — show this screen to the member of staff serving you.
               </p>
             </div>
           {:else}
