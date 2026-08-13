@@ -49,10 +49,12 @@ export const load: PageServerLoad = async ({ params, url }) => {
 export const actions: Actions = {
   /**
    * The guest marking their own offer redeemed, in front of staff. The
-   * unguessable token is the credential — it reaches only the guest, never an
-   * owner or admin surface — so there is no auth check, and the safeguard that
-   * staff actually witness it is the page's copy, not a technical gate. The
-   * token comes from the URL, never the body (house pattern: unsubscribe).
+   * unguessable token is the credential — delivered to the guest's inbox and
+   * phone, never an owner or admin surface — so there is no auth check, and
+   * the safeguard that staff actually witness it is the page's copy, not a
+   * technical gate. (A new signup also sees its token on-screen; what that
+   * exposes and why it is accepted is decisions.md §32.) The token comes from
+   * the URL, never the body (house pattern: unsubscribe).
    */
   selfRedeem: async (event) => {
     // Two limits, split by what each actually protects — deliberately NOT the
