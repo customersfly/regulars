@@ -9,8 +9,8 @@ import { encode } from 'uqr';
  * is `encode()`, a boolean module matrix, and a PNG of a QR code is about the
  * easiest image there is to write by hand: no palette, no filtering worth the
  * name, and `CompressionStream('deflate')` is the whole compressor, since its
- * output is zlib-wrapped and that is exactly what IDAT holds. A 1184px code
- * comes to a few hundred bytes.
+ * output is zlib-wrapped and that is exactly what IDAT holds. A typical signup
+ * URL lands around 1220px and 20 KB.
  *
  * This is the download; `qrSvg` in `./qr.ts` is the on-page render. They differ
  * in one thing on purpose — the quiet zone, see below.
