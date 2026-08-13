@@ -33,8 +33,18 @@
   // done, not as one more required step. Component state, not the DOM, carries
   // the open flag and the typed amount across a failed save: applyAction sets
   // `form` to null for a tick before the real value, which remounts the card.
-  let checkOpen = $state(false);
-  let amountValue = $state('');
+  // Both are writable deriveds rather than plain $state so they reset when the
+  // device moves on to another offer — a staff phone redeems all night without
+  // a full page load, and one table's half-typed amount must not follow it to
+  // the next table's freshly expanded form.
+  let checkOpen = $derived.by(() => {
+    void data.code;
+    return false;
+  });
+  let amountValue = $derived.by(() => {
+    void data.code;
+    return '';
+  });
   let amountRef = $state<HTMLInputElement | null>(null);
   $effect(() => {
     if (checkOpen) amountRef?.focus();
