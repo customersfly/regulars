@@ -66,7 +66,8 @@ describe('the shared framework-free modules', () => {
       'src/lib/dashboard',
       'src/lib/wall-clock.ts',
       'src/lib/sms.ts',
-      'src/lib/offer-live.ts'
+      'src/lib/offer-live.ts',
+      'src/lib/monogram.ts'
     ];
     const offenders = shared
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))

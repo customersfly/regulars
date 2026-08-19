@@ -12,7 +12,7 @@
   import * as Field from '$lib/components/ui/field';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import UtensilsIcon from '@lucide/svelte/icons/utensils';
+  import { monogramLetter } from '$lib/monogram';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -95,17 +95,18 @@
             />
           {:else}
             <div
-              class="flex size-16 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
+              class="flex size-16 items-center justify-center rounded-full bg-primary/15 font-display text-2xl font-bold text-primary-ink"
               aria-hidden="true"
             >
-              <UtensilsIcon class="size-7" />
+              {monogramLetter(data.restaurantName)}
             </div>
           {/if}
           <div class="text-sm text-muted-foreground">
             {#if data.logoKey}
               This is your current logo.
             {:else}
-              No logo yet — your guests see this placeholder.
+              No logo yet — your guests see this initial instead, on the signup page and in
+              every email.
             {/if}
           </div>
         </div>
@@ -152,8 +153,8 @@
                 <AlertDialog.Title>Remove the logo?</AlertDialog.Title>
                 <AlertDialog.Description>
                   The file is deleted and there is no undo — bringing it back means uploading it
-                  again. Your signup page goes back to the generic icon, new emails show your
-                  restaurant's initial, and emails already sent show a blank where the logo was.
+                  again. Your signup page and new emails show your restaurant's initial instead,
+                  and emails already sent show a blank where the logo was.
                 </AlertDialog.Description>
               </AlertDialog.Header>
               <AlertDialog.Footer>
