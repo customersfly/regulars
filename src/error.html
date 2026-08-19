@@ -1,0 +1,261 @@
+<!doctype html>
+<!--
+  The fallback error page. SvelteKit renders this — not `+error.svelte` — for an
+  error raised inside `handle` or a `+server.ts` on a full-page request, so it is
+  what a signed-in owner sees on `/admin` (the hook's 403) and what anyone sees
+  when the hook itself fails. It has no access to the app bundle, which is why
+  the look of `src/routes/+error.svelte` is repeated here by hand: change one,
+  change both.
+  See docs/decisions.md, "A 403 from the hook renders src/error.html".
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>%sveltekit.status% · CustomersFly</title>
+    <script>
+      // mode-watcher's rule, with the app's defaultMode="light": only an explicit
+      // 'dark', or 'system' on a dark OS, darkens the page.
+      try {
+        var mode = localStorage.getItem('mode-watcher-mode');
+        if (
+          mode === 'dark' ||
+          (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        ) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
+    <style>
+      :root {
+        --background: oklch(0.9818 0.0089 78);
+        --foreground: oklch(0.2422 0.0181 44);
+        --primary: oklch(0.8 0.152 78);
+        --primary-foreground: oklch(0.2137 0.0212 62);
+        --primary-ink: oklch(0.5632 0.1206 66);
+        --accent: oklch(0.9401 0.0331 85);
+        --accent-glow: oklch(0.9401 0.0331 85 / 60%);
+        --muted-foreground: oklch(0.5057 0.0263 47);
+        --border: oklch(0.9024 0.0164 76);
+        --font-sans:
+          ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+          sans-serif;
+        --font-display: Georgia, 'Times New Roman', serif;
+      }
+      .dark {
+        --background: oklch(0.1684 0.0122 48);
+        --foreground: oklch(0.9505 0.0122 78);
+        --primary: oklch(0.8203 0.1397 82);
+        --primary-foreground: oklch(0.2137 0.0212 62);
+        --primary-ink: oklch(0.8203 0.1397 82);
+        --accent: oklch(0.2965 0.0221 51);
+        --accent-glow: oklch(0.2965 0.0221 51 / 25%);
+        --muted-foreground: oklch(0.7197 0.0217 60);
+        --border: oklch(1 0 0 / 10%);
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        min-height: 100%;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        position: relative;
+        display: flex;
+        flex: 1;
+        align-items: center;
+        overflow: hidden;
+      }
+      .ambient {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .ambient::before,
+      .ambient::after {
+        content: '';
+        position: absolute;
+        border-radius: 9999px;
+        filter: blur(64px);
+      }
+      .ambient::before {
+        top: -8rem;
+        right: -10rem;
+        width: 36rem;
+        height: 36rem;
+        background: color-mix(in oklch, var(--primary) 10%, transparent);
+      }
+      .ambient::after {
+        bottom: -10rem;
+        left: -12rem;
+        width: 28rem;
+        height: 28rem;
+        background: var(--accent-glow);
+      }
+      .dots {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(var(--border) 1px, transparent 1px);
+        background-size: 28px 28px;
+        opacity: 0.5;
+        mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black, transparent);
+        -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black, transparent);
+      }
+      .content {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1.5rem;
+        width: 100%;
+        max-width: 42rem;
+        margin: 0 auto;
+        padding: 5rem 1.5rem;
+        text-align: center;
+      }
+      .status {
+        font-family: var(--font-display);
+        font-size: clamp(5rem, 18vw, 9rem);
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.025em;
+        color: color-mix(in oklch, var(--primary-ink) 90%, transparent);
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: 1.875rem;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        text-wrap: balance;
+      }
+      @media (min-width: 640px) {
+        h1 {
+          font-size: 2.25rem;
+        }
+      }
+      .message {
+        max-width: 28rem;
+        font-size: 1.125rem;
+        line-height: 1.625;
+        color: var(--muted-foreground);
+        text-wrap: pretty;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        margin-top: 0.5rem;
+      }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        height: 3rem;
+        padding: 0 1.5rem;
+        border: 0;
+        border-radius: 9999px;
+        font: inherit;
+        font-size: 1rem;
+        font-weight: 500;
+        line-height: 1;
+        text-decoration: none;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          box-shadow 0.15s;
+      }
+      .button svg {
+        width: 1rem;
+        height: 1rem;
+        flex-shrink: 0;
+      }
+      .button-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        box-shadow: 0 10px 15px -3px color-mix(in oklch, var(--primary) 25%, transparent);
+      }
+      .button-primary:hover {
+        background: color-mix(in oklch, var(--primary) 80%, transparent);
+        box-shadow: 0 20px 25px -5px color-mix(in oklch, var(--primary) 30%, transparent);
+      }
+      .button-ghost {
+        padding: 0 1.25rem;
+        background: transparent;
+        color: var(--muted-foreground);
+      }
+      .button-ghost:hover {
+        background: var(--accent);
+        color: var(--foreground);
+      }
+      .button:focus-visible {
+        outline: 3px solid color-mix(in oklch, var(--primary) 50%, transparent);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="ambient" aria-hidden="true">
+        <div class="dots"></div>
+      </div>
+
+      <div class="content">
+        <p class="status">%sveltekit.status%</p>
+        <h1>Something went wrong</h1>
+        <p class="message">%sveltekit.error.message%</p>
+
+        <div class="actions">
+          <a class="button button-primary" href="/">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+              <path
+                d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+              />
+            </svg>
+            Back to home
+          </a>
+          <button class="button button-ghost" type="button" onclick="history.back()">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m12 19-7-7 7-7" />
+              <path d="M19 12H5" />
+            </svg>
+            Go back
+          </button>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
