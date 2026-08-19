@@ -2,7 +2,6 @@
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
   import { LIVE_WINDOW_MS, ago, isLive, liveElapsedMs, type LiveAnchor } from '$lib/offer-live';
-  import { firstName } from '$lib/guest-name';
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
@@ -133,7 +132,7 @@
         {data.restaurantName}
       </p>
       <h1 class="font-display text-2xl leading-tight text-balance sm:text-3xl">
-        {firstName(data.name)}'s welcome gift
+        {data.greeting}'s welcome gift
       </h1>
       <MenuRule class="mx-auto my-5 max-w-32" />
       <p class="font-display text-3xl leading-[1.1] text-balance text-primary-ink italic sm:text-4xl">
