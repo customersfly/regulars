@@ -222,10 +222,15 @@ code, never seeded, because the demo purge would eat backdated rows).
   `isLive`, `liveElapsedMs`, `ago`) — pure so the two-minute boundary is unit-testable, since the
   suite runs no component tests. See `docs/decisions.md` §32.
 - `src/lib/monogram.ts` is the fifth: `monogramLetter`, the initial a restaurant without a logo is
-  shown under — on the signup page (a component) and in every guest email (server templates). One
+  shown under — on the signup and offer pages (`src/lib/components/guest/brand-mark.svelte`, the
+  one component both render the mark through) and in every guest email (server templates). One
   module because the owner is told the two match, and two implementations of "which letter" is how
   they would stop matching.
-- A `meta.spec.ts` guard fails the suite if any of these five modules imports `$lib/server`.
+- `src/lib/guest-name.ts` is the sixth: `firstName`, the word a guest is *greeted* by. Signup
+  collects a full name and `customer.name` stores it as typed; every template and page that speaks
+  to the guest takes the first word through this one function, and every surface that speaks about
+  them (customer lists, exports, the staff redeem page) shows the whole name.
+- A `meta.spec.ts` guard fails the suite if any of these six modules imports `$lib/server`.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a

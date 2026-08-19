@@ -186,6 +186,13 @@ const FIRST_NAMES = [
   'Tomas', 'Isabel', 'Hugo', 'Leila', 'Owen', 'Ruth', 'Kenji', 'Mira',
   'Andre', 'Clara', 'Felix', 'Nadia', 'Ivan', 'Rosa', 'Samir', 'Talia'
 ];
+// Signup collects a full name, so the fixture carries one: a surname for most
+// guests, a second given name for some, and one word for the few who typed
+// only that — the shapes `firstName()` and the customer list have to cope with.
+const LAST_NAMES = [
+  'Rossi', 'Okafor', 'Nakamura', 'Haddad', 'Lindqvist', 'Moreau', 'Patel', 'Castillo',
+  'Novak', 'Mensah', 'Byrne', 'Almeida', 'Kowalski', 'Ferreira', 'Quinn', 'Adeyemi'
+];
 
 /* -------------------------------------------------------------------- wipe */
 
@@ -454,6 +461,14 @@ async function seed(): Promise<void> {
       const salt = `${n}:${seq}`;
       const joined = instantOn(day, `join:${salt}`, 11, 21);
       const first = FIRST_NAMES[seq % FIRST_NAMES.length];
+      const last = LAST_NAMES[(seq * 7) % LAST_NAMES.length];
+      const nameShape = hashDay(day, `name:${salt}`);
+      const name =
+        nameShape < 0.08
+          ? first
+          : nameShape < 0.2
+            ? `${first} ${FIRST_NAMES[(seq + 5) % FIRST_NAMES.length]} ${last}`
+            : `${first} ${last}`;
       const customerId = crypto.randomUUID();
 
       // ~60% agree to texts, ~35% give a birthday. Both month and day or
@@ -466,7 +481,7 @@ async function seed(): Promise<void> {
       customers.push({
         id: customerId,
         restaurantId: rest.id,
-        firstName: first,
+        name,
         email: `${first.toLowerCase()}.${seq}@example.test`,
         phone: `+1212555${String(1000 + (seq % 9000)).padStart(4, '0')}`,
         birthdayMonth: hasBirthday ? month : null,

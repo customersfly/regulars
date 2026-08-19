@@ -60,7 +60,7 @@ export interface PreviewStage {
 export interface AutomationPreview {
   stages: PreviewStage[];
   /** The sample guest's name, so the page can say whose messages these are. */
-  firstName: string;
+  name: string;
   restaurantName: string;
 }
 
@@ -112,7 +112,7 @@ export async function previewAutomation(
 
   const shared = {
     restaurantName: rest.name,
-    firstName: SAMPLE_NAME,
+    name: SAMPLE_NAME,
     offerDescription: found.description,
     timeZone: rest.timezone,
     expiresAt,
@@ -152,7 +152,7 @@ export async function previewAutomation(
   if (type === 'birthday') {
     const texts = sendsSms(found.channels);
     return {
-      firstName: SAMPLE_NAME,
+      name: SAMPLE_NAME,
       restaurantName: rest.name,
       stages: [
         {
@@ -164,7 +164,7 @@ export async function previewAutomation(
             ? withSms(
                 birthdaySms({
                   restaurantName: rest.name,
-                  firstName: SAMPLE_NAME,
+                  name: SAMPLE_NAME,
                   offerDescription: found.description,
                   code,
                   offerUrl: smsOfferUrl
@@ -188,7 +188,7 @@ export async function previewAutomation(
   const offerEmail = { ...shared, code, offerUrl: emailOfferUrl };
 
   return {
-    firstName: SAMPLE_NAME,
+    name: SAMPLE_NAME,
     restaurantName: rest.name,
     stages: [
       {
@@ -223,7 +223,7 @@ export async function previewAutomation(
               email: pick(
                 reviewRequestEmail({
                   restaurantName: rest.name,
-                  firstName: SAMPLE_NAME,
+                  name: SAMPLE_NAME,
                   // The email carries the raw Google URL, as the real send
                   // does; only the text uses the /review short link, which
                   // exists because a Google URL does not fit in a message

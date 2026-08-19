@@ -1,5 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
+import { firstName } from '$lib/guest-name';
 import { qrSvg } from '$lib/server/qr';
 import { offer } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
@@ -39,8 +40,15 @@ export const load: PageServerLoad = async ({ params, url }) => {
     // which is what lets a fresh confirmation survive a reload while an old
     // redemption can never claim to be recent.
     redeemedAgoMs: row.offer.redeemedAt ? Date.now() - row.offer.redeemedAt.getTime() : null,
-    firstName: row.customer.firstName,
+    // The greeting word only, derived here: everything a load returns is
+    // serialized into the response, and the offer URL is a bearer credential
+    // that link scanners prefetch — the guest's full name has no business in
+    // that payload when the page only ever greets by the first word.
+    greeting: firstName(row.customer.name),
     restaurantName: row.restaurant.name,
+    // The page shows the restaurant's mark the way the signup page and the
+    // emails do: the logo, or the monogram fallback when this is null.
+    logoKey: row.restaurant.logoKey,
     isDemo: row.restaurant.isDemo,
     qrSvg: qrSvg(redeemUrl)
   };

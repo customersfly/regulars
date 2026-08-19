@@ -1,5 +1,6 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
+import { firstName } from '$lib/guest-name';
 import {
   button,
   emailShell,
@@ -12,7 +13,7 @@ import {
 
 export interface BirthdayEmailData {
   restaurantName: string;
-  firstName: string;
+  name: string;
   offerDescription: string;
   offerCode: string;
   offerUrl: string;
@@ -48,14 +49,14 @@ export function birthdayEmail(data: BirthdayEmailData): EmailMessage {
     postalAddress: data.postalAddress,
     preheader: `A birthday treat from ${data.restaurantName}`,
     contentHtml: `
-${heading(`Happy birthday, ${data.firstName}!`)}
+${heading(`Happy birthday, ${firstName(data.name)}!`)}
 ${paragraph(`Everyone at ${escapeHtml(data.restaurantName)} hopes you have a wonderful day. Here is something from us to mark it.`)}
 ${offerTicket({ description: data.offerDescription, code: data.offerCode, expires })}
 ${paragraph('Show it to a member of staff on your next visit.', { muted: true })}
 ${button(data.offerUrl, 'View your offer')}`
   });
 
-  const text = `Happy birthday, ${data.firstName}!
+  const text = `Happy birthday, ${firstName(data.name)}!
 
 Everyone at ${data.restaurantName} hopes you have a wonderful day. Here is something from us to mark it.
 

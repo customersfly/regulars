@@ -44,10 +44,10 @@
     </h1>
     <p class="max-w-xl text-base leading-relaxed text-pretty text-muted-foreground">
       A text lands the moment your guest signs up, and CustomersFly keeps working on its own from
-      there. The demo doesn't make you wait four days — here's exactly what {data.firstName ===
+      there. The demo doesn't make you wait four days — here's exactly what {data.name ===
       'Sofia'
         ? 'a guest'
-        : data.firstName} would receive, rendered by the same templates that send the real thing.
+        : data.name} would receive, rendered by the same templates that send the real thing.
     </p>
   </div>
 

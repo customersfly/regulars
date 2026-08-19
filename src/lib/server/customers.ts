@@ -23,7 +23,7 @@ import { paged, type PageRequest, type Paged } from './paging';
 /** Everything the list and the export agree on, minus the aggregate. */
 const columns = {
   id: customer.id,
-  firstName: customer.firstName,
+  name: customer.name,
   email: customer.email,
   phone: customer.phone,
   birthdayMonth: customer.birthdayMonth,
@@ -37,7 +37,7 @@ const columns = {
 
 export interface CustomerRow {
   id: string;
-  firstName: string;
+  name: string;
   email: string;
   phone: string;
   birthdayMonth: number | null;
@@ -132,7 +132,7 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
 
   return [
     [
-      'First name',
+      'Name',
       'Email',
       'Phone',
       'Birthday',
@@ -147,7 +147,7 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
     // more than a familiar-looking day, and no column here is a calendar date
     // the owner picked. See decisions.md §22.
     ...rows.map((r) => [
-      r.firstName,
+      r.name,
       r.email,
       r.phone,
       birthday(r.birthdayMonth, r.birthdayDay),

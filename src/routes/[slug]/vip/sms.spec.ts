@@ -36,7 +36,7 @@ async function textingRestaurant(over: Parameters<typeof makeRestaurant>[0] = {}
 
 function signUp(slug: string, over: Record<string, string> = {}) {
   const form = new FormData();
-  form.set('firstName', 'Nadia');
+  form.set('name', 'Nadia');
   form.set('email', 'guest@example.test');
   form.set('phone', PHONE);
   form.set('consent', 'on');

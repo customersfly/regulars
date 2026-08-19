@@ -96,7 +96,7 @@ export const load: PageServerLoad = async (event) => {
     isDemo: row.restaurant.isDemo,
     lookup: {
       status: offerStatus(row),
-      firstName: row.customer.firstName,
+      name: row.customer.name,
       description: row.offer.description,
       restaurantName: row.restaurant.name,
       // Formatted in the restaurant's zone so the date is consistent everywhere.

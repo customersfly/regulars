@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { message, offer } from '$lib/server/db/schema';
+import { customer, message, offer } from '$lib/server/db/schema';
 import { runSequence } from '$lib/server/sequence';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { resetProviders, sentTo, smsSpy } from '../../../tests/support/providers';
@@ -280,5 +280,33 @@ describe('the guest marking their own offer redeemed', () => {
 
     const expired = await offerAt({}, {}, { expiresAt: new Date(Date.now() - 86_400_000) });
     expect(await runLoad(expired.off.token)).toMatchObject({ status: 'expired' });
+  });
+
+  it('serves the greeting word only — the full name never enters the page payload', async () => {
+    // Everything the load returns is serialized into the response, and the
+    // offer URL is a bearer credential that link scanners prefetch. The page
+    // greets by first word, so that word is all it is given.
+    const { rest, off } = await offerAt();
+    const db = await testDb();
+    await db
+      .update(customer)
+      .set({ name: 'Elena Rossi' })
+      .where(eq(customer.restaurantId, rest.id));
+
+    const page = await runLoad(off.token);
+
+    expect(page.greeting).toBe('Elena');
+    expect(page).not.toHaveProperty('name');
+    expect(JSON.stringify(page)).not.toContain('Rossi');
+  });
+
+  it('hands the page the restaurant mark, logo or none, so it can draw the same fallback', async () => {
+    // Null is the monogram branch, a key is the logo branch — the page renders
+    // whichever the signup page and the emails would for this restaurant.
+    const plain = await offerAt();
+    expect(await runLoad(plain.off.token)).toMatchObject({ logoKey: null });
+
+    const branded = await offerAt({ logoKey: 'logos/abc123.png' });
+    expect(await runLoad(branded.off.token)).toMatchObject({ logoKey: 'logos/abc123.png' });
   });
 });

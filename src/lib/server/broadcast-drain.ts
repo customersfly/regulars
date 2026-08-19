@@ -383,7 +383,7 @@ async function drainRun(
         ? (row, issued) =>
             broadcastEmail({
               restaurantName: ctx.r.name,
-              firstName: row.firstName,
+              name: row.name,
               subject: ctx.c.subject ?? '',
               body: ctx.c.body ?? '',
               unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,

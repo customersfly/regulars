@@ -1,5 +1,6 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
+import { firstName } from '$lib/guest-name';
 import {
   button,
   emailShell,
@@ -13,7 +14,7 @@ import {
 
 export interface OfferEmailData {
   restaurantName: string;
-  firstName: string;
+  name: string;
   offerDescription: string;
   code: string;
   offerUrl: string;
@@ -39,14 +40,14 @@ export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
     postalAddress: data.postalAddress,
     preheader: `${data.offerDescription} — valid until ${expires}`,
     contentHtml: `
-${heading(`You're officially a VIP, ${data.firstName}!`)}
+${heading(`You're officially a VIP, ${firstName(data.name)}!`)}
 ${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, here's something for your next visit:`)}
 ${offerTicket({ description: data.offerDescription, code: data.code, expires })}
 ${paragraph('Show this email — or the offer page below — to a member of staff on your next visit.', { muted: true })}
 ${button(data.offerUrl, 'View your offer')}
 ${note('See you soon!')}`
   });
-  const text = `You're officially a VIP, ${data.firstName}!
+  const text = `You're officially a VIP, ${firstName(data.name)}!
 
 Thanks for joining the ${data.restaurantName} VIP list. As a welcome gift:
 

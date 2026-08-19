@@ -28,7 +28,7 @@ import { reviewRequestSms } from './sms/templates/review-request';
 
 export interface ReviewRequestContext {
   restaurantName: string;
-  firstName: string;
+  name: string;
   /**
    * The restaurant's own review link. Callers prove this is set before they get
    * here — `canRequestReview` for the two send paths, `blockingReason` for the
@@ -49,7 +49,7 @@ export interface ReviewRequestContext {
 export function reviewRequestEmailFor(ctx: ReviewRequestContext): EmailMessage {
   return reviewRequestEmail({
     restaurantName: ctx.restaurantName,
-    firstName: ctx.firstName,
+    name: ctx.name,
     reviewUrl: ctx.googleReviewUrl,
     unsubscribeUrl: `${ctx.origin}/unsubscribe?token=${ctx.unsubscribeToken}`,
     contactEmail: ctx.contactEmail ?? undefined,

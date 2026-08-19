@@ -161,7 +161,7 @@ to us for it.
 
 ## What the guest sees, and what it triggers
 
-A guest scans the QR, lands on `/{slug}/vip`, and gives first name, email and **phone** — phone is
+A guest scans the QR, lands on `/{slug}/vip`, and gives their name, email and **phone** — phone is
 required, birthday is optional. They must tick the consent box.
 
 On submit: a customer row, an offer with a unique code, and a welcome email. **Offer expiry counts
