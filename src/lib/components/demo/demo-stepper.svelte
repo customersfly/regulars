@@ -4,11 +4,19 @@
 
   const steps = ['Sign up', 'Offer', 'Redeem', 'Dashboard'];
 
-  let { step }: { step: 1 | 2 | 3 | 4 } = $props();
+  // `paper` is the guest pages' look (see `guest-page.svelte`): the strip sits
+  // on their cream backdrop as a translucent bar instead of the app's banner.
+  let { step, tone = 'app' }: { step: 1 | 2 | 3 | 4; tone?: 'app' | 'paper' } = $props();
 </script>
 
 <!-- Guided-walkthrough banner shown on demo-restaurant pages only -->
-<div class="border-b bg-accent/50">
+<div
+  class={cn(
+    tone === 'paper'
+      ? 'bg-card/70 backdrop-blur supports-[backdrop-filter]:bg-card/60'
+      : 'border-b bg-accent/50'
+  )}
+>
   <div class="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-4 py-2.5">
     <a
       href="/demo"

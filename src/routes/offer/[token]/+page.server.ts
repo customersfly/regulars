@@ -39,8 +39,11 @@ export const load: PageServerLoad = async ({ params, url }) => {
     // which is what lets a fresh confirmation survive a reload while an old
     // redemption can never claim to be recent.
     redeemedAgoMs: row.offer.redeemedAt ? Date.now() - row.offer.redeemedAt.getTime() : null,
-    firstName: row.customer.firstName,
+    name: row.customer.name,
     restaurantName: row.restaurant.name,
+    // The page shows the restaurant's mark the way the signup page and the
+    // emails do: the logo, or the monogram fallback when this is null.
+    logoKey: row.restaurant.logoKey,
     isDemo: row.restaurant.isDemo,
     qrSvg: qrSvg(redeemUrl)
   };

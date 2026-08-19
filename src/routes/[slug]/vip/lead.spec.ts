@@ -42,7 +42,7 @@ async function demoRestaurant() {
 
 function signUp(slug: string, over: Record<string, string> = {}) {
   const form = new FormData();
-  form.set('firstName', 'Dana');
+  form.set('name', 'Dana');
   form.set('email', 'dana@restaurant.test');
   form.set('phone', RAW_PHONE);
   form.set('consent', 'on');

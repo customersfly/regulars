@@ -1873,7 +1873,7 @@ left to be re-proposed:
   link has always had, and the worst a stale link does is put an address back on a list it can
   leave again in one click. An expiring token costs a migration, a second credential per guest,
   and an expired-link state that needs its own way to request a fresh one.
-- **Locking `firstName` the way birthdays are locked.** Declined because the column is `notNull`
+- **Locking `name` the way birthdays are locked.** Declined because the column is `notNull`
   from signup, so fill-once would freeze it permanently: a guest who typed their name wrong would
   need an owner or an admin to fix it. The harm it leaves open is bounded to how that guest is
   addressed in their own mail, which is a different order of thing from a re-datable birthday
@@ -3142,8 +3142,8 @@ renders.
 ### A restaurant without a logo gets an HTML monogram, not a placeholder image
 
 The masthead falls back to the restaurant's initial in an amber circle — `monogram()` in
-`layout.ts`, the letter from the shared `$lib/monogram`, which the signup page's own fallback badge
-uses too, so the owner's Settings page can promise one fallback and be right — drawn with a table
+`layout.ts`, the letter from the shared `$lib/monogram`, which the signup and offer pages' fallback
+badge (`brand-mark.svelte`) uses too, so the owner's Settings page can promise one fallback and be right — drawn with a table
 cell and text, not an image. Hosting a generic placeholder PNG
 would be the tidier-looking code. It was rejected because email clients block images by default
 (Outlook, many corporate Gmail tenants), so a placeholder image is the one asset guaranteed to go

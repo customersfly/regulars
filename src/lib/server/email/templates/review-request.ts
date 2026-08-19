@@ -1,9 +1,10 @@
 import type { EmailMessage } from '../resend';
 import { button, emailShell, escapeHtml, heading, note, paragraph, textFooter } from './layout';
+import { firstName } from '$lib/guest-name';
 
 export interface ReviewRequestData {
   restaurantName: string;
-  firstName: string;
+  name: string;
   reviewUrl: string;
   unsubscribeUrl: string;
   /** Reply-To, so a guest who replies reaches the restaurant (spec §4). */
@@ -25,13 +26,13 @@ export function reviewRequestEmail(data: ReviewRequestData): EmailMessage {
     postalAddress: data.postalAddress,
     preheader: `We'd love to hear what you thought`,
     contentHtml: `
-${heading(`Thanks for coming back, ${data.firstName}!`)}
+${heading(`Thanks for coming back, ${firstName(data.name)}!`)}
 ${paragraph(`It was great to see you again at ${escapeHtml(data.restaurantName)}. If you enjoyed your visit, would you take 30 seconds to share it?`)}
 ${paragraph('A quick Google review makes a huge difference for a small independent restaurant.', { muted: true, margin: '0' })}
 ${button(data.reviewUrl, 'Leave a quick review')}
 ${note('Thank you — it means a lot.')}`
   });
-  const text = `Thanks for coming back, ${data.firstName}!
+  const text = `Thanks for coming back, ${firstName(data.name)}!
 
 It was great to see you again at ${data.restaurantName}. If you enjoyed your visit, would you take 30 seconds to share it? A quick Google review makes a huge difference for a small independent restaurant.
 

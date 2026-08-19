@@ -103,7 +103,7 @@ describe('reviewRequestSms', () => {
 describe('birthdaySms', () => {
   const base = {
     restaurantName: 'Testaurant',
-    firstName: 'Nadia',
+    name: 'Nadia',
     offerDescription: 'A free dessert to celebrate your birthday',
     code: 'TST-ABC234',
     offerUrl: PROD_URL
@@ -133,7 +133,7 @@ describe('birthdaySms', () => {
     const { body } = birthdaySms({
       ...base,
       restaurantName: 'Café Zoë — “Tiramisù”',
-      firstName: 'Zoë',
+      name: 'Zoë',
       offerDescription: 'A free tiramisù — on us! 🎂'
     });
     expect(segments(body)).toBe(1);

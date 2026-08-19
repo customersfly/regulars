@@ -122,7 +122,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
       .limit(1);
     if (row) {
       visitor = {
-        firstName: row.customer.firstName,
+        name: row.customer.name,
         redeemedAt: row.offer.redeemedAt,
         checkAmountCents: row.offer.checkAmountCents
       };

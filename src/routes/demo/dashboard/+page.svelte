@@ -63,7 +63,7 @@
               <li class="flex items-start gap-2.5">
                 <TicketCheckIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
                 <div class="flex-1 text-sm">
-                  {data.visitor.firstName} redeemed a welcome offer{data.visitor.checkAmountCents
+                  {data.visitor.name} redeemed a welcome offer{data.visitor.checkAmountCents
                     ? ` · ${money.format(data.visitor.checkAmountCents / 100)} check`
                     : ''}
                   <Badge class="ms-1 rounded-full">That's you</Badge>
@@ -80,7 +80,7 @@
             <li class="flex items-start gap-2.5">
               <UserPlusIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
               <p class="flex-1 text-sm">
-                New VIP signup — {data.visitor.firstName}
+                New VIP signup — {data.visitor.name}
                 <Badge class="ms-1 rounded-full">That's you</Badge>
               </p>
             </li>

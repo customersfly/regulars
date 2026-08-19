@@ -9,8 +9,13 @@
 
   let { children } = $props();
 
-  // The pitch deck is a chrome-free, full-viewport experience
-  const bare = $derived(page.route.id === '/pitch');
+  // Chrome-free routes: the pitch deck is a full-viewport experience, and the
+  // two guest-facing pages (the VIP signup a table QR opens, and the hosted
+  // offer the welcome message links to) belong to the restaurant, not to
+  // CustomersFly — they paint their own backdrop and carry only a small
+  // "Powered by" line. Matched on the route *pattern*, not the resolved path.
+  const BARE_ROUTES = new Set(['/pitch', '/[slug]/vip', '/offer/[token]']);
+  const bare = $derived(BARE_ROUTES.has(page.route.id ?? ''));
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>

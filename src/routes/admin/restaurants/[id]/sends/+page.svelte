@@ -115,7 +115,7 @@
               <Table.Row>
                 <Table.Cell>
                   <div class="flex flex-col">
-                    <span class="font-medium">{row.firstName}</span>
+                    <span class="font-medium">{row.name}</span>
                     <span class="text-xs text-muted-foreground">{row.recipient}</span>
                   </div>
                 </Table.Cell>

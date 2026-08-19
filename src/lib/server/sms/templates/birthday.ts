@@ -10,10 +10,11 @@ import {
   STOP_NOTICE
 } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { firstName } from '$lib/guest-name';
 
 export interface BirthdaySmsData {
   restaurantName: string;
-  firstName: string;
+  name: string;
   offerDescription: string;
   code: string;
   offerUrl: string;
@@ -22,7 +23,7 @@ export interface BirthdaySmsData {
 /**
  * The birthday text.
  *
- * The one automated message that uses the guest's first name, and the only one
+ * The one automated message that uses the guest's name (its first word), and the only one
  * where it earns its septets: "Happy birthday, Nadia" is the message, where a
  * name on a reminder would just be padding. It is still the first thing to go
  * when a long restaurant name and a long URL leave no room — a birthday wish
@@ -32,7 +33,7 @@ export function birthdaySms(data: BirthdaySmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
   const tail = `${offerTail(data.code, data.offerUrl)} ${STOP_NOTICE}`;
 
-  const named = `Happy birthday, ${clamp(gsm7(data.firstName), 16)}!`;
+  const named = `Happy birthday, ${clamp(gsm7(firstName(data.name)), 16)}!`;
   const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday!';
 
   const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;

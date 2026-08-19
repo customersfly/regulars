@@ -10,6 +10,7 @@ import {
   textFooter
 } from './layout';
 import type { OfferEmailData } from './welcome-offer';
+import { firstName } from '$lib/guest-name';
 
 // Sent 4 days after an offer is issued, if it is still unredeemed.
 // In the demo this is only previewed on-screen, never actually sent.
@@ -30,13 +31,13 @@ export function reminderEmail(data: OfferEmailData): EmailMessage {
     postalAddress: data.postalAddress,
     preheader: `Don't forget: ${data.offerDescription}`,
     contentHtml: `
-${heading(`Still saving it for you, ${data.firstName}`)}
+${heading(`Still saving it for you, ${firstName(data.name)}`)}
 ${paragraph(`Just a friendly reminder — your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
 ${offerTicket({ description: data.offerDescription, code: data.code, expires })}
 ${paragraph(`Show it to a member of staff on your next visit — after <strong>${escapeHtml(expires)}</strong> it's gone.`, { muted: true })}
 ${button(data.offerUrl, 'View your offer')}`
   });
-  const text = `Still saving it for you, ${data.firstName}.
+  const text = `Still saving it for you, ${firstName(data.name)}.
 
 Your gift from ${data.restaurantName} hasn't been used yet:
 

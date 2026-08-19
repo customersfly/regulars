@@ -1119,7 +1119,7 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
 
   return broadcastEmail({
     restaurantName: rest.name,
-    firstName: 'there',
+    name: 'there',
     subject: found.subject,
     body: found.body,
     unsubscribeUrl: `${origin}/unsubscribe?token=sample`,

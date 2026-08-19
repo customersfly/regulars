@@ -221,7 +221,7 @@ export const actions: Actions = {
     const sent = await sendEmail(
       email,
       ownerInviteEmail({
-        firstName: name.split(' ')[0],
+        name,
         restaurantName: row.name,
         loginUrl: `${event.url.origin}/login`
       })
