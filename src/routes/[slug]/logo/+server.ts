@@ -44,23 +44,29 @@ const TRANSPARENT_PNG = new Uint8Array([
 
 const CACHE = 'public, no-cache';
 
-export const GET: RequestHandler = async ({ params, platform, request }) => {
+const pixel = () =>
+  new Response(TRANSPARENT_PNG, {
+    headers: {
+      'content-type': 'image/png',
+      'cache-control': CACHE,
+      'x-content-type-options': 'nosniff'
+    }
+  });
+
+async function currentKey(slug: string): Promise<string | null | undefined> {
   const [row] = await db
     .select({ logoKey: restaurant.logoKey })
     .from(restaurant)
-    .where(eq(restaurant.slug, params.slug))
+    .where(eq(restaurant.slug, slug))
     .limit(1);
-  if (!row) error(404, 'Not found');
+  // undefined: no such restaurant; null: one with no logo.
+  return row ? row.logoKey : undefined;
+}
 
-  if (!row.logoKey) {
-    return new Response(TRANSPARENT_PNG, {
-      headers: {
-        'content-type': 'image/png',
-        'cache-control': CACHE,
-        'x-content-type-options': 'nosniff'
-      }
-    });
-  }
+export const GET: RequestHandler = async ({ params, platform, request }) => {
+  let key = await currentKey(params.slug);
+  if (key === undefined) error(404, 'Not found');
+  if (!key) return pixel();
 
   const bucket = platform?.env.UPLOADS;
   if (!bucket) error(500, 'Uploads are not configured.');
@@ -70,11 +76,26 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   // `httpEtag` is the quoted form browsers send back; `etagDoesNotMatch` wants
   // the bare one, and a weak validator's `W/` has to go too.
   const inm = request.headers.get('if-none-match');
-  const object = await bucket.get(
-    row.logoKey,
-    inm ? { onlyIf: { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') } } : undefined
-  );
-  if (!object) error(404, 'Not found');
+  const getOptions = inm
+    ? { onlyIf: { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') } }
+    : undefined;
+  let object = await bucket.get(key, getOptions);
+
+  if (!object) {
+    // The row and the object are read in two steps, and a replace or a remove
+    // (put new → point row → delete old) can land between them: the key read
+    // a moment ago then names an object that is already gone. That is the one
+    // case this URL exists to never 404 on, so re-read the row once and follow
+    // it — to the new object, or to the pixel if the logo was removed. Only a
+    // row still pointing at the missing key is a genuine 404.
+    const fresh = await currentKey(params.slug);
+    if (fresh === undefined) error(404, 'Not found');
+    if (!fresh) return pixel();
+    if (fresh === key) error(404, 'Not found');
+    key = fresh;
+    object = await bucket.get(key, getOptions);
+    if (!object) error(404, 'Not found');
+  }
 
   const headers = {
     'cache-control': CACHE,
