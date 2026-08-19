@@ -45,7 +45,7 @@ function signUp(
   opts: { consent?: boolean } = {}
 ) {
   const form = new FormData();
-  form.set('firstName', 'Nadia');
+  form.set('name', 'Nadia');
   form.set('email', 'guest@example.test');
   form.set('phone', '+12125551234');
   if (opts.consent !== false) form.set('consent', 'on');
@@ -82,7 +82,7 @@ describe('a re-submission for an address that unsubscribed', () => {
     const { rest } = await restaurantWith(over);
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
-      firstName: 'Nadia',
+      name: 'Nadia',
       emailOptedOutAt: OPTED_OUT,
       ...BIRTHDAY
     });
@@ -127,13 +127,13 @@ describe('a re-submission for an address that unsubscribed', () => {
     // mint an offer against it, whatever they type.
     const { rest, cust } = await optedOutGuest();
     await signUp(rest.slug, {
-      firstName: 'Attacker',
+      name: 'Attacker',
       birthdayMonth: '12',
       birthdayDay: '25'
     });
 
     const after = await row(cust.id);
-    expect(after.firstName).toBe('Nadia');
+    expect(after.name).toBe('Nadia');
     expect(after.birthdayMonth).toBe(BIRTHDAY.birthdayMonth);
     expect(after.birthdayDay).toBe(BIRTHDAY.birthdayDay);
     expect(after.emailConsentAt).toEqual(cust.emailConsentAt);
@@ -186,14 +186,14 @@ describe('a re-submission for a subscribed address', () => {
     const { rest } = await restaurantWith();
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
-      firstName: 'Nadia',
+      name: 'Nadia',
       smsOptedOutAt: new Date('2026-06-01T00:00:00Z')
     });
 
-    const result = await signUp(rest.slug, { firstName: 'Nadia Renamed' });
+    const result = await signUp(rest.slug, { name: 'Nadia Renamed' });
 
     const after = await row(cust.id);
-    expect(after.firstName).toBe('Nadia Renamed');
+    expect(after.name).toBe('Nadia Renamed');
     expect(after.smsOptedOutAt).toBeNull();
     expect(after.smsConsentAt).toBeInstanceOf(Date);
     expect(result).toMatchObject({ status: 'new' });
@@ -208,7 +208,7 @@ describe('a re-submission for a subscribed address', () => {
     const { rest, welcome } = await restaurantWith();
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
-      firstName: 'Nadia',
+      name: 'Nadia',
       smsOptedOutAt: new Date('2026-06-01T00:00:00Z'),
       ...BIRTHDAY
     });
@@ -218,14 +218,14 @@ describe('a re-submission for a subscribed address', () => {
     );
 
     const result = await signUp(rest.slug, {
-      firstName: 'Nadia Renamed',
+      name: 'Nadia Renamed',
       birthdayMonth: '12',
       birthdayDay: '25'
     });
 
     expect(result).toEqual({ status: 'already' });
     const after = await row(cust.id);
-    expect(after.firstName).toBe('Nadia Renamed');
+    expect(after.name).toBe('Nadia Renamed');
     expect(after.smsOptedOutAt).toBeNull();
     // Fill-once holds here too — the half of the rule a stranger could abuse.
     expect(after.birthdayMonth).toBe(BIRTHDAY.birthdayMonth);

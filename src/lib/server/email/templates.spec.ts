@@ -16,16 +16,21 @@ import { welcomeOfferEmail } from './templates/welcome-offer';
 const NY = 'America/New_York';
 const EXPIRES = new Date('2026-07-29T03:59:59.999Z');
 
-// A guest chooses their own first name at signup, and an owner writes their own
+// A guest chooses their own name at signup, and an owner writes their own
 // broadcast body. Both end up inside an HTML email.
 const HOSTILE = '<img src=x onerror="alert(1)">';
+// The name variant has no whitespace: greetings take the first word of the
+// name (`$lib/guest-name`), and a payload that splits at a space would be
+// truncated to `<img` before it ever met the escaper — proving nothing. Slashes
+// separate attributes just as well, so this is the same live payload.
+const HOSTILE_NAME = '<img/src=x/onerror="alert(1)">';
 const UNSUBSCRIBE = 'https://test.local/unsubscribe?token=abc';
 const LOGO = 'https://test.local/testaurant/logo';
 
 const welcome = (postalAddress?: string, logoUrl?: string) =>
   welcomeOfferEmail({
     restaurantName: 'Testaurant',
-    firstName: HOSTILE,
+    name: HOSTILE_NAME,
     offerDescription: HOSTILE,
     code: 'T-ABC234',
     offerUrl: 'https://test.local/offer/tok',
@@ -39,7 +44,7 @@ const welcome = (postalAddress?: string, logoUrl?: string) =>
 const reminder = (postalAddress?: string, logoUrl?: string) =>
   reminderEmail({
     restaurantName: 'Testaurant',
-    firstName: HOSTILE,
+    name: HOSTILE_NAME,
     offerDescription: HOSTILE,
     code: 'T-ABC234',
     offerUrl: 'https://test.local/offer/tok',
@@ -53,7 +58,7 @@ const reminder = (postalAddress?: string, logoUrl?: string) =>
 const review = (postalAddress?: string, logoUrl?: string) =>
   reviewRequestEmail({
     restaurantName: 'Testaurant',
-    firstName: HOSTILE,
+    name: HOSTILE_NAME,
     reviewUrl: 'https://g.page/r/test/review',
     unsubscribeUrl: UNSUBSCRIBE,
     postalAddress,
@@ -67,7 +72,7 @@ const broadcast = (
 ) =>
   broadcastEmail({
     restaurantName: 'Testaurant',
-    firstName: HOSTILE,
+    name: HOSTILE_NAME,
     subject: 'A word from us',
     body: HOSTILE,
     unsubscribeUrl: UNSUBSCRIBE,
@@ -79,7 +84,7 @@ const broadcast = (
 const birthday = (postalAddress?: string, logoUrl?: string) =>
   birthdayEmail({
     restaurantName: 'Testaurant',
-    firstName: HOSTILE,
+    name: HOSTILE_NAME,
     offerDescription: HOSTILE,
     offerCode: 'T-ABC234',
     offerUrl: 'https://test.local/offer/tok',
@@ -120,6 +125,7 @@ describe.each(GUEST_TEMPLATES)('%s email', (_name, build) => {
     // attribute. The substring `onerror=` survives escaping — neither
     // character is HTML-special — but sitting in a text node it is inert.
     expect(html).not.toContain(HOSTILE);
+    expect(html).not.toContain(HOSTILE_NAME);
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;img');
     expect(html).toContain('&quot;alert(1)&quot;');
@@ -192,7 +198,7 @@ describe('the restaurant logo', () => {
     expect(html).toContain(`<img src="${LOGO}"`);
     // With images blocked, the alt text is what stands in the masthead.
     expect(html).toContain('alt="Testaurant"');
-    // Exactly one image — the logo. The hostile first name is still text.
+    // Exactly one image — the logo. The hostile name is still text.
     expect(html.split('<img').length - 1).toBe(1);
     expect(html).toContain('&lt;img');
     // The plain-text part carries no image.
@@ -283,7 +289,7 @@ describe('broadcast email', () => {
   it('renders the owner’s line breaks as paragraphs without letting markup through', () => {
     const { html } = broadcastEmail({
       restaurantName: 'Testaurant',
-      firstName: 'Alice',
+      name: 'Alice',
       subject: 'Hi',
       body: 'First line.\n\n<b>Second</b> line.',
       unsubscribeUrl: UNSUBSCRIBE

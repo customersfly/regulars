@@ -16,7 +16,7 @@ describe('csvCell', () => {
   });
 
   it.each(['=1+1', '+1', '-1', '@SUM(A1)'])('defuses %s so a spreadsheet reads it as text', (raw) => {
-    // A guest can choose their own first name; without this, exporting the
+    // A guest can choose their own name; without this, exporting the
     // list and opening it is enough to execute what they typed.
     expect(csvCell(raw)).toBe(`"'${raw}"`);
   });

@@ -362,7 +362,7 @@ export async function runBirthdays(
             : (guest, issued) =>
                 birthdayEmail({
                   restaurantName: work.restaurant.name,
-                  firstName: guest.firstName,
+                  name: guest.name,
                   offerDescription: work.description,
                   offerCode: issued.code,
                   offerUrl: `${origin}/offer/${issued.token}`,
@@ -381,7 +381,7 @@ export async function runBirthdays(
             : (guest, issued) =>
                   birthdaySms({
                     restaurantName: work.restaurant.name,
-                    firstName: guest.firstName,
+                    name: guest.name,
                     offerDescription: work.description,
                     code: issued.code,
                     offerUrl: `${origin}/offer/${issued.token}`

@@ -70,7 +70,7 @@
           <Table.Body>
             {#each data.customers.rows as guest (guest.id)}
               <Table.Row>
-                <Table.Cell class="font-medium">{guest.firstName}</Table.Cell>
+                <Table.Cell class="font-medium">{guest.name}</Table.Cell>
                 <Table.Cell>
                   <div class="flex flex-col gap-1">
                     <span class="flex items-center gap-2">

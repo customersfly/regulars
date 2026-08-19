@@ -57,7 +57,7 @@ export interface IssuedOffer {
 export interface FanOutRecipient {
   id: string;
   email: string;
-  firstName: string;
+  name: string;
   unsubscribeToken: string;
   emailOptedOutAt: Date | null;
   /** As the guest typed it; the engine parses to E.164 before sending. */
@@ -75,7 +75,7 @@ export interface FanOutRecipient {
  */
 export const recipientColumns = {
   id: customer.id,
-  firstName: customer.firstName,
+  name: customer.name,
   email: customer.email,
   unsubscribeToken: customer.unsubscribeToken,
   emailOptedOutAt: customer.emailOptedOutAt,

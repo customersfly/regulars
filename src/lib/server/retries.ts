@@ -116,7 +116,7 @@ export interface FailedSendRow {
   createdAt: Date;
   sentAt: Date | null;
   customerId: string;
-  firstName: string;
+  name: string;
   campaignName: string;
   offerCode: string | null;
   /** Why Retry is greyed out, or null when it is offered. */
@@ -198,7 +198,7 @@ export async function listFailedSends(
         superseded: supersededSql,
         siblingSent: siblingSentSql,
         customerId: customer.id,
-        firstName: customer.firstName,
+        name: customer.name,
         email: customer.email,
         phone: customer.phone,
         emailOptedOutAt: customer.emailOptedOutAt,
@@ -245,7 +245,7 @@ export async function listFailedSends(
       createdAt: r.createdAt,
       sentAt: r.sentAt,
       customerId: r.customerId,
-      firstName: r.firstName,
+      name: r.name,
       campaignName: r.campaignName,
       offerCode: r.offerCode,
       // Worked out here rather than on click, so the button is only offered
@@ -395,7 +395,7 @@ export async function retryMessage(
       superseded: supersededSql,
       siblingSent: siblingSentSql,
       customerId: customer.id,
-      firstName: customer.firstName,
+      name: customer.name,
       email: customer.email,
       phone: customer.phone,
       unsubscribeToken: customer.unsubscribeToken,
@@ -682,7 +682,7 @@ interface BuildRow {
   kind: string;
   runId: string | null;
   offerId: string | null;
-  firstName: string;
+  name: string;
   unsubscribeToken: string;
   /** 'welcome' | 'birthday' | 'broadcast' — what to re-render, see `build`. */
   campaignType: string;
@@ -712,7 +712,7 @@ interface BuildRow {
 function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
   return {
     restaurantName: row.restaurantName,
-    firstName: row.firstName,
+    name: row.name,
     googleReviewUrl: row.googleReviewUrl!,
     unsubscribeToken: row.unsubscribeToken,
     offerToken: row.offerToken!,
@@ -747,7 +747,7 @@ function build(row: BuildRow, origin: string) {
   if (row.kind === 'reminder') {
     return reminderEmail({
       restaurantName: row.restaurantName,
-      firstName: row.firstName,
+      name: row.name,
       offerDescription: row.offerDescription!,
       code: row.offerCode!,
       offerUrl: `${origin}/offer/${row.offerToken}`,
@@ -775,7 +775,7 @@ function build(row: BuildRow, origin: string) {
   if (row.campaignType === 'birthday') {
     return birthdayEmail({
       restaurantName: row.restaurantName,
-      firstName: row.firstName,
+      name: row.name,
       offerDescription: row.offerDescription!,
       offerCode: row.offerCode!,
       offerUrl: `${origin}/offer/${row.offerToken}`,
@@ -791,7 +791,7 @@ function build(row: BuildRow, origin: string) {
   if (row.campaignType === 'broadcast') {
     return broadcastEmail({
       restaurantName: row.restaurantName,
-      firstName: row.firstName,
+      name: row.name,
       subject: row.campaignSubject ?? '',
       body: row.campaignBody ?? '',
       unsubscribeUrl,
@@ -812,7 +812,7 @@ function build(row: BuildRow, origin: string) {
 
   return welcomeOfferEmail({
     restaurantName: row.restaurantName,
-    firstName: row.firstName,
+    name: row.name,
     offerDescription: row.offerDescription!,
     code: row.offerCode!,
     offerUrl: `${origin}/offer/${row.offerToken}`,
@@ -855,7 +855,7 @@ function buildSms(row: BuildRow, origin: string) {
   if (row.campaignType === 'birthday') {
     return birthdaySms({
       restaurantName: row.restaurantName,
-      firstName: row.firstName,
+      name: row.name,
       offerDescription: row.offerDescription!,
       code: row.offerCode!,
       offerUrl: `${origin}/offer/${row.offerToken}`

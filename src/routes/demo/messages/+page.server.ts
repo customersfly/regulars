@@ -36,7 +36,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.customer.unsubscribeToken ?? 'sample'}`;
   const offerData = {
     restaurantName: rest.name,
-    firstName: visitor?.customer.firstName ?? 'Sofia',
+    name: visitor?.customer.name ?? 'Sofia',
     offerDescription: visitor?.offer.description ?? welcome?.description ?? '',
     code: visitor?.offer.code ?? 'SOL-7X42P9',
     offerUrl: visitor ? `${url.origin}/offer/${visitor.offer.token}` : `${url.origin}/demo`,
@@ -74,7 +74,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   const reminder = reminderEmail(offerData);
   const review = reviewRequestEmail({
     restaurantName: rest.name,
-    firstName: offerData.firstName,
+    name: offerData.name,
     reviewUrl: rest.googleReviewUrl ?? '',
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
@@ -83,7 +83,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   });
 
   return {
-    firstName: offerData.firstName,
+    name: offerData.name,
     restaurantName: rest.name,
     redeemed: Boolean(visitor?.offer.redeemedAt),
     welcomeSms: {

@@ -1,5 +1,6 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
+import { firstName } from '$lib/guest-name';
 import {
   button,
   emailShell,
@@ -20,7 +21,7 @@ export interface BroadcastOffer {
 
 export interface BroadcastEmailData {
   restaurantName: string;
-  firstName: string;
+  name: string;
   subject: string;
   /**
    * Composed by the restaurant, as **plain text**. Escaped and split on blank
@@ -81,7 +82,7 @@ ${button(data.offer.url, 'View your offer')}`
     // The subject is the writer's own words and already says what this is.
     preheader: data.subject,
     contentHtml: `
-${heading(`Hi ${data.firstName},`)}
+${heading(`Hi ${firstName(data.name)},`)}
 ${paragraphs(data.body)}${offerHtml}`
   });
 
@@ -96,7 +97,7 @@ View your offer: ${data.offer.url}
 Valid until ${formatOfferDate(data.offer.expiresAt, data.offer.timeZone)}.`
     : '';
 
-  const text = `Hi ${data.firstName},
+  const text = `Hi ${firstName(data.name)},
 
 ${data.body.trim()}${offerText}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
 

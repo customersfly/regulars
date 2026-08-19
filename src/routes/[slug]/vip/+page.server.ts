@@ -50,7 +50,7 @@ async function findRestaurant(slug: string): Promise<Restaurant | undefined> {
 // any signup path without blocking or duplicating. The notification is keyed
 // on notifiedAt, not row existence, so a lead whose first notification failed
 // is retried on a later capture instead of being lost.
-async function captureDemoLead(firstName: string, email: string, phone: string): Promise<void> {
+async function captureDemoLead(name: string, email: string, phone: string): Promise<void> {
   try {
     // Atomic insert-or-skip on the demo_lead.email unique index (race-safe).
     // On a fresh insert we get the new row; on conflict we read the existing
@@ -58,7 +58,7 @@ async function captureDemoLead(firstName: string, email: string, phone: string):
     // never backfills the phone — rows predating collection stay null.
     const inserted = await db
       .insert(demoLead)
-      .values({ name: firstName, email, phone: toE164(phone) })
+      .values({ name: name, email, phone: toE164(phone) })
       .onConflictDoNothing({ target: demoLead.email })
       .returning();
     const [row] = inserted.length
@@ -248,12 +248,12 @@ async function sendWelcomeSms(args: {
  */
 function resubmittedFields(
   existing: typeof customer.$inferSelect,
-  firstName: string,
+  name: string,
   birthdayMonth: number | null,
   birthdayDay: number | null
 ) {
   return {
-    firstName,
+    name,
     // Fill-once: a guest who skipped their birthday at signup can add it, but
     // no submission may re-date one that is already on record. A movable
     // birthday is a repeatable birthday offer, claimable by anyone who knows
@@ -308,7 +308,7 @@ export const actions: Actions = {
     if (!rest) error(404, 'Restaurant not found');
 
     const formData = await event.request.formData();
-    const firstName = (formData.get('firstName')?.toString() ?? '').trim();
+    const name = (formData.get('name')?.toString() ?? '').trim();
     const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
     const phone = (formData.get('phone')?.toString() ?? '').trim();
     const monthRaw = formData.get('birthdayMonth')?.toString() ?? '';
@@ -320,9 +320,9 @@ export const actions: Actions = {
     const consent = formData.get('consent') === 'on';
     const lead = formData.get('lead') === 'on';
 
-    const values = { firstName, email, phone, birthdayMonth: monthRaw, birthdayDay: dayRaw, lead };
+    const values = { name, email, phone, birthdayMonth: monthRaw, birthdayDay: dayRaw, lead };
 
-    if (!firstName) return fail(400, { values, message: 'Please enter your first name.' });
+    if (!name) return fail(400, { values, message: 'Please enter your name.' });
     if (!EMAIL_RE.test(email)) {
       return fail(400, { values, message: 'Please enter a valid email address.' });
     }
@@ -440,7 +440,7 @@ export const actions: Actions = {
       // the resulting mail goes to our own staff rather than to them. Demo
       // customers survive the purge window, so this path is genuinely
       // reachable and dropping the tick would lose a real sales lead.
-      if (rest.isDemo && lead) await captureDemoLead(firstName, email, phone);
+      if (rest.isDemo && lead) await captureDemoLead(name, email, phone);
       // The on-screen copy says "check your email", never "you unsubscribed" —
       // the reason belongs in the inbox, which is the one place only the owner
       // of the address can read. (This status still tells a submitter that the
@@ -469,11 +469,11 @@ export const actions: Actions = {
     if (existing && latestOffer && !existingActive) {
       await db
         .update(customer)
-        .set(resubmittedFields(existing, firstName, birthdayMonth, birthdayDay))
+        .set(resubmittedFields(existing, name, birthdayMonth, birthdayDay))
         .where(eq(customer.id, existing.id));
       // A returning prospect ticking the box on this path is the canonical
       // demo lead — capture it here too, not only on the new-signup path.
-      if (rest.isDemo && lead) await captureDemoLead(firstName, email, phone);
+      if (rest.isDemo && lead) await captureDemoLead(name, email, phone);
       return { status: 'already' as const };
     }
 
@@ -493,7 +493,7 @@ export const actions: Actions = {
       // now stands rather than as it was selected.
       [cust] = await db
         .update(customer)
-        .set(resubmittedFields(existing, firstName, birthdayMonth, birthdayDay))
+        .set(resubmittedFields(existing, name, birthdayMonth, birthdayDay))
         .where(eq(customer.id, existing.id))
         .returning();
     } else {
@@ -502,7 +502,7 @@ export const actions: Actions = {
           .insert(customer)
           .values({
             restaurantId: rest.id,
-            firstName,
+            name,
             email,
             phone,
             birthdayMonth,
@@ -601,7 +601,7 @@ export const actions: Actions = {
             email,
             welcomeOfferEmail({
               restaurantName: rest.name,
-              firstName,
+              name,
               offerDescription: activeOffer.description,
               code: activeOffer.code,
               offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
@@ -667,7 +667,7 @@ export const actions: Actions = {
     }
     await Promise.all(records);
 
-    if (rest.isDemo && lead) await captureDemoLead(firstName, email, phone);
+    if (rest.isDemo && lead) await captureDemoLead(name, email, phone);
 
     // Hand the offer token to the browser (cookie + response) only for a
     // genuinely new signup. For an email that already existed, the offer is

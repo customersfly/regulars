@@ -40,7 +40,7 @@ export interface OfferRow {
   redeemedAt: Date | null;
   checkAmountCents: number | null;
   customerId: string;
-  firstName: string;
+  name: string;
   email: string;
   campaignName: string;
 }
@@ -80,7 +80,7 @@ export async function listOffers(
         redeemedAt: offer.redeemedAt,
         checkAmountCents: offer.checkAmountCents,
         customerId: offer.customerId,
-        firstName: customer.firstName,
+        name: customer.name,
         email: customer.email,
         campaignName: campaign.name
       })
@@ -265,7 +265,7 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
     .select({
       code: offer.code,
       description: offer.description,
-      firstName: customer.firstName,
+      name: customer.name,
       email: customer.email,
       campaignName: campaign.name,
       issuedAt: offer.issuedAt,
@@ -295,7 +295,7 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
       r.code,
       r.description,
       r.campaignName,
-      r.firstName,
+      r.name,
       r.email,
       csvLocalDateTime(r.issuedAt, timezone),
       csvExpiry(r.expiresAt, timezone),

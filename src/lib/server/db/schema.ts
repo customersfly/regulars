@@ -73,7 +73,9 @@ export const customer = pgTable(
     restaurantId: text('restaurant_id')
       .notNull()
       .references(() => restaurant.id, { onDelete: 'cascade' }),
-    firstName: text('first_name').notNull(),
+    // The guest's full name, as typed at signup. Greetings take the first word
+    // of it through `$lib/guest-name`; lists and exports show the whole thing.
+    name: text('name').notNull(),
     // Always lowercased before insert/lookup
     email: text('email').notNull(),
     // Required at signup and validated to E.164 before insert (the raw text is
