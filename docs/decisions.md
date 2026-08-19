@@ -2948,3 +2948,71 @@ replace.
 **What guards it:** nothing but this entry and the comment in the component — the suite runs no
 component tests, and both failures above shipped past `npm test` and were caught by hand, redeeming
 two codes in one browser session.
+
+## 35. The database never sleeps, so the Neon project is on a paid plan
+
+The production Neon compute runs around the clock, and the project is on Neon's **Launch** plan
+(usage-billed) rather than Free. Do not "save money" by moving it back to Free: on 2026-08-18 the
+site was found returning 500 on every database-backed route, and that is what Free does when the
+month's compute allowance runs out.
+
+### What forces this
+
+Neon bills compute by the hour the Postgres server is *running*, not by the query, and its pricing
+assumes scale-to-zero: a compute suspends after about five minutes idle and costs nothing until the
+next connection. The Free plan's 100 CU-hours a month is generous for a database that sleeps most of
+the day and about half of what one needs to stay awake — the smallest compute is 0.25 CU, and
+0.25 × 24 × 30 is 180 CU-hours.
+
+Ours does not sleep, and it is the cron Worker that keeps it up. `* * * * *` posts to
+`/api/cron/broadcasts` every minute, and every call runs at least three queries whether or not a
+broadcast exists — the drain's due-select, the `job_run` heartbeat, and the ring's health check
+(§ "A job proves it is alive by writing a row"). Sixty seconds between hits is well inside the idle
+timeout, so the compute never suspends; the two hourly jobs alone would have let it sleep fifty
+minutes of every hour. The dev branch is a second compute in the same project and adds to the same
+meter, but only while someone is running the dev server, a migration or the seed — production's
+idle-awake time is nearly all of the bill.
+
+The Worker shipped on 2026-07-27, so August 2026 was its first full month, and the arithmetic says
+where it ends: 100 ÷ 6 CU-hours a day is 16.7 days. Neon began answering every connection with HTTP
+402 (`Your account or project has exceeded the compute time quota`) on about the 17th; the app
+turned that into SvelteKit's generic "Internal Error" page. `/` and `/login` stayed up because they
+touch no database, which is the tell to look for.
+
+**Both branches went down together.** Production and dev are branches of one project (README,
+"Database migrations"), and the quota is per project — so the outage was reproducible from a laptop
+against the *dev* connection string, which is how it was diagnosed without the production secret.
+
+### The blind spot it exposed
+
+Nothing alerted. The job-health ring (§ "A job proves it is alive by writing a row") cannot see this
+failure by construction: staleness is detected by a query and the alert is claimed by an `UPDATE`,
+and both need the database that is down. All three jobs failed at once, which is precisely the case
+that entry hands to the admin dashboard — and the dashboard is a database-backed page, so it was
+returning the same 500. The cron Worker saw every failed response — `post()` logged a 500 sixty
+times an hour — into a log nobody watches.
+
+§ 14 rejected an external uptime pinger for *schedule* health, and that reasoning stands: a green
+ping proves the app answers, not that the sequence ran. But "does the app answer, with its
+database?" is exactly the question that was open for a day here, and it is one a pinger — or the
+cron Worker, which is already outside the database and already sees every response — can answer.
+Whatever is added for it must live outside the thing it watches; a `job_run` row cannot report that
+`job_run` is unreachable.
+
+### What it costs
+
+A monthly Neon bill in the low tens of dollars at most — 0.25 CU around the clock, plus dev-branch
+minutes and a little storage — instead of zero. An always-awake Postgres is the ordinary cost of a
+live product; the free tier was only ever viable while nothing polled it.
+
+### What would change the answer
+
+Relaxing the every-minute drain — polling every ten minutes, or having the cron Worker poll only
+while a broadcast is actually running, which needs a signal it can read without a query (a KV flag
+set when a broadcast is scheduled, say) — would let the compute sleep between the hourly jobs, at
+roughly 60 CU-hours a month, under the Free line. That trades broadcast latency (a run would start
+up to ten minutes after the owner sent it, and every batch would pay a cold start) for the bill, and
+it is a *cost* lever, not a fix: the moment a real restaurant's guests are hitting signup and offer
+pages through the day, the compute is awake anyway. Reach for it if the bill matters, and read § 11
+and § 14 first — broadcast throughput is set by the drain's interval (6,000 an hour *because* it is
+every minute), and the sequence's health threshold assumes the drain watches it continuously.

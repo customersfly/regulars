@@ -12,6 +12,13 @@ The two hourly jobs are half an hour apart deliberately: they used to share one
 invocation, and splitting them is what let each have its own wall-clock budget
 (see `docs/decisions.md` §25).
 
+The every-minute schedule is what keeps the production database awake: each
+call runs a few queries whether or not a broadcast exists, and a minute is well
+inside Neon's idle-suspend timeout, so the compute runs 24/7 and the Neon
+project has to be on a paid plan. See [docs/decisions.md, "The database never
+sleeps, so the Neon project is on a paid plan"](../../docs/decisions.md) before
+changing the cadence in either direction.
+
 All the work happens behind those endpoints; this Worker only decides when. The
 cron expressions are matched literally in `src/index.ts`, so changing one in
 `wrangler.jsonc` means changing it in both places. An unrecognised expression
