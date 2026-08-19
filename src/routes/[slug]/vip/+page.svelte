@@ -10,7 +10,7 @@
   import * as NativeSelect from '$lib/components/ui/native-select';
   import * as Alert from '$lib/components/ui/alert';
   import * as Card from '$lib/components/ui/card';
-  import UtensilsIcon from '@lucide/svelte/icons/utensils';
+  import { monogramLetter } from '$lib/monogram';
   import MailCheckIcon from '@lucide/svelte/icons/mail-check';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -152,10 +152,13 @@
               class="mx-auto mb-2 size-12 rounded-full object-cover"
             />
           {:else}
+            <!-- The same initial badge the restaurant's emails open with, so
+                 the owner is promised one fallback and gets one. -->
             <div
-              class="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
+              class="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/15 font-display text-xl font-bold text-primary-ink"
+              aria-hidden="true"
             >
-              <UtensilsIcon class="size-6" />
+              {monogramLetter(data.restaurant.name)}
             </div>
           {/if}
           <Card.Title class="font-display text-3xl">{data.restaurant.name}</Card.Title>

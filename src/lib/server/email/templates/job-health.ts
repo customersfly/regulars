@@ -1,7 +1,7 @@
 import { SITE_URL } from '$lib/constants';
 import type { EmailMessage } from '../resend';
 import { formatAge, formatDuration, formatTimestamp } from '../../time';
-import { button, emailShell, escapeHtml } from './layout';
+import { button, detailRows, emailShell, escapeHtml, heading, paragraph } from './layout';
 
 export interface JobHealthData {
   /** Down and recovered are the same message with the verdict flipped. */
@@ -38,7 +38,7 @@ export function jobHealthEmail(data: JobHealthData): EmailMessage {
     ? `No successful run since ${escapeHtml(last)}. ${escapeHtml(data.consequence)}`
     : `It is running again. Nothing was sent between ${escapeHtml(last)} and now — anything that fell due in the gap was skipped rather than queued.`;
 
-  const rows = [
+  const rows: [string, string][] = [
     ['Job', escapeHtml(data.label)],
     ['Last success', escapeHtml(last)],
     [down ? 'Silent for' : 'Was silent for', escapeHtml(duration)]
@@ -46,14 +46,13 @@ export function jobHealthEmail(data: JobHealthData): EmailMessage {
 
   const html = emailShell({
     brandName: 'CustomersFly',
+    platform: true,
     preheader: down ? `Last success ${formatAge(data.ageSeconds)}` : `Recovered after ${duration}`,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">${down ? 'A scheduled job has stopped' : 'A scheduled job recovered'}</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 16px;">${lead}</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:15px;line-height:1.8;">
-${rows.map(([k, v]) => `<tr><td style="color:#78716c;padding-right:16px;">${k}</td><td style="font-weight:600;">${v}</td></tr>`).join('\n')}
-</table>
-${down ? `<p style="font-size:14px;line-height:1.6;margin:16px 0 0;color:#57534e;">Check that the <strong>customersfly-cron</strong> Worker is deployed, that its schedules are still attached, and that its <code>CRON_SECRET</code> still matches the app's.</p>` : ''}
+${heading(down ? 'A scheduled job has stopped' : 'A scheduled job recovered')}
+${paragraph(lead, { margin: '0 0 16px' })}
+${detailRows(rows)}
+${down ? paragraph("Check that the <strong>customersfly-cron</strong> Worker is deployed, that its schedules are still attached, and that its <code>CRON_SECRET</code> still matches the app's.", { muted: true, margin: '0' }) : ''}
 ${button(`${SITE_URL}/admin`, 'Open the dashboard')}`
   });
 

@@ -4,10 +4,12 @@ import type { RequestHandler } from './$types';
 /**
  * Serves an uploaded restaurant logo from R2.
  *
- * Deliberately public: these appear on the guest signup and offer pages and
- * inside guest emails, none of which carry a session. Keys are random UUIDs,
- * so a key is not guessable and is never reused — which is also what makes it
- * safe to cache immutably. Replacing a logo writes a new key.
+ * Deliberately public: these appear on the guest signup and offer pages, which
+ * carry no session. Keys are random UUIDs, so a key is not guessable and is
+ * never reused — which is also what makes it safe to cache immutably.
+ * Replacing a logo writes a new key and deletes the old object, which is why
+ * guest *emails* do not link here: they outlive the object, and use the stable
+ * `/{slug}/logo` instead (see that route).
  */
 export const GET: RequestHandler = async ({ params, platform }) => {
   const bucket = platform?.env.UPLOADS;

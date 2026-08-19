@@ -6,6 +6,7 @@ import { birthdayEmail } from './email/templates/birthday';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
+import { logoUrl } from './logos';
 import { offerExpiry, type AutomationCampaign, type AutomationType } from './offers';
 import { sendsSms } from './sending';
 // The sender's own stage policy: which follow-ups this automation's offers
@@ -117,7 +118,8 @@ export async function previewAutomation(
     expiresAt,
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
-    postalAddress: rest.address ?? undefined
+    postalAddress: rest.address ?? undefined,
+    logoUrl: logoUrl(origin, rest)
   };
 
   const withSms = (message: { body: string }) => ({
@@ -229,7 +231,8 @@ export async function previewAutomation(
                   reviewUrl: rest.googleReviewUrl ?? '',
                   unsubscribeUrl,
                   contactEmail: rest.contactEmail ?? undefined,
-                  postalAddress: rest.address ?? undefined
+                  postalAddress: rest.address ?? undefined,
+                  logoUrl: logoUrl(origin, rest)
                 })
               ),
               sms: reviewTexts

@@ -1,6 +1,14 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
-import { button, codeBlock, emailShell, escapeHtml, textFooter } from './layout';
+import {
+  button,
+  emailShell,
+  escapeHtml,
+  heading,
+  offerTicket,
+  paragraph,
+  textFooter
+} from './layout';
 
 export interface BroadcastOffer {
   description: string;
@@ -26,19 +34,21 @@ export interface BroadcastEmailData {
   contactEmail?: string;
   /** The restaurant's postal address for the compliance footer — see emailShell. */
   postalAddress?: string;
+  /** Absolute URL of the restaurant's logo, if it has one — see emailShell. */
+  logoUrl?: string;
   /** Absent for an announcement, which carries no offer. */
   offer?: BroadcastOffer;
 }
 
 /** Blank-line-separated plain text to escaped paragraphs. */
-function paragraphs(body: string, style: string): string {
+function paragraphs(body: string): string {
   return body
     .split(/\n\s*\n/)
     .map((block) => block.trim())
     .filter(Boolean)
     // A single newline inside a paragraph is a line break the writer typed and
     // expects to keep — an address, a list of times.
-    .map((block) => `<p style="${style}">${escapeHtml(block).replaceAll('\n', '<br />')}</p>`)
+    .map((block) => paragraph(escapeHtml(block).replaceAll('\n', '<br />')))
     .join('\n');
 }
 
@@ -52,24 +62,27 @@ function paragraphs(body: string, style: string): string {
  * compliance footer is not optional on either.
  */
 export function broadcastEmail(data: BroadcastEmailData): EmailMessage {
-  const bodyStyle = 'font-size:15px;line-height:1.6;margin:0 0 12px;';
   const offerHtml = data.offer
     ? `
-<p style="font-size:17px;font-weight:600;line-height:1.5;margin:20px 0 0;color:#1c1917;">${escapeHtml(data.offer.description)}</p>
-${codeBlock(data.offer.code)}
-<p style="font-size:14px;line-height:1.6;margin:0;color:#57534e;">Valid until <strong>${formatOfferDate(data.offer.expiresAt, data.offer.timeZone)}</strong>. Show it to a member of staff on your next visit.</p>
+${offerTicket({
+  description: data.offer.description,
+  code: data.offer.code,
+  expires: formatOfferDate(data.offer.expiresAt, data.offer.timeZone)
+})}
+${paragraph('Show it to a member of staff on your next visit.', { muted: true })}
 ${button(data.offer.url, 'View your offer')}`
     : '';
 
   const html = emailShell({
     brandName: data.restaurantName,
+    logoUrl: data.logoUrl,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
     // The subject is the writer's own words and already says what this is.
     preheader: data.subject,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 16px;color:#1c1917;">Hi ${escapeHtml(data.firstName)},</h1>
-${paragraphs(data.body, bodyStyle)}${offerHtml}`
+${heading(`Hi ${data.firstName},`)}
+${paragraphs(data.body)}${offerHtml}`
   });
 
   const offerText = data.offer

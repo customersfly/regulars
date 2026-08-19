@@ -16,6 +16,7 @@ import { sendEmail } from '$lib/server/email/resend';
 import { confirmResubscribeEmail } from '$lib/server/email/templates/confirm-resubscribe';
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
+import { logoUrl } from '$lib/server/logos';
 import { consumeSignupSmsBudget, refundSendSmsBudget } from '$lib/server/sms/limits';
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
@@ -415,7 +416,8 @@ export const actions: Actions = {
             restaurantName: rest.name,
             resubscribeUrl: `${event.url.origin}/resubscribe?token=${existing.unsubscribeToken}`,
             contactEmail: rest.contactEmail ?? undefined,
-            postalAddress: rest.address ?? undefined
+            postalAddress: rest.address ?? undefined,
+            logoUrl: logoUrl(event.url.origin, rest)
           })
         );
         // Deliberately not written to the `message` ledger: that table is
@@ -607,7 +609,8 @@ export const actions: Actions = {
               timeZone: rest.timezone,
               unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
               contactEmail: rest.contactEmail ?? undefined,
-              postalAddress: rest.address ?? undefined
+              postalAddress: rest.address ?? undefined,
+              logoUrl: logoUrl(event.url.origin, rest)
             })
           )
         : Promise.resolve<Awaited<ReturnType<typeof sendEmail>>>({ ok: false }),

@@ -1,5 +1,5 @@
 import type { EmailMessage } from '../resend';
-import { button, emailShell, escapeHtml, textFooter } from './layout';
+import { button, emailShell, escapeHtml, heading, note, paragraph, textFooter } from './layout';
 
 export interface ReviewRequestData {
   restaurantName: string;
@@ -10,6 +10,8 @@ export interface ReviewRequestData {
   contactEmail?: string;
   /** The restaurant's postal address for the compliance footer — see emailShell. */
   postalAddress?: string;
+  /** Absolute URL of the restaurant's logo, if it has one — see emailShell. */
+  logoUrl?: string;
 }
 
 // Sent the moment a redemption is confirmed.
@@ -18,15 +20,16 @@ export function reviewRequestEmail(data: ReviewRequestData): EmailMessage {
   const subject = `How was your visit to ${data.restaurantName}?`;
   const html = emailShell({
     brandName: data.restaurantName,
+    logoUrl: data.logoUrl,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
     preheader: `We'd love to hear what you thought`,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Thanks for coming back, ${escapeHtml(data.firstName)}!</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 8px;">It was great to see you again at ${escapeHtml(data.restaurantName)}. If you enjoyed your visit, would you take 30 seconds to share it?</p>
-<p style="font-size:15px;line-height:1.6;margin:0;color:#57534e;">A quick Google review makes a huge difference for a small independent restaurant.</p>
+${heading(`Thanks for coming back, ${data.firstName}!`)}
+${paragraph(`It was great to see you again at ${escapeHtml(data.restaurantName)}. If you enjoyed your visit, would you take 30 seconds to share it?`)}
+${paragraph('A quick Google review makes a huge difference for a small independent restaurant.', { muted: true, margin: '0' })}
 ${button(data.reviewUrl, 'Leave a quick review')}
-<p style="font-size:13px;line-height:1.6;margin:0;color:#a8a29e;">Thank you — it means a lot.</p>`
+${note('Thank you — it means a lot.')}`
   });
   const text = `Thanks for coming back, ${data.firstName}!
 

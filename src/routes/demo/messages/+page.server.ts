@@ -5,6 +5,7 @@ import { generateOfferToken } from '$lib/server/codes';
 import { DEMO_OFFER_COOKIE, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
+import { logoUrl } from '$lib/server/logos';
 import { segments } from '$lib/sms';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { findWelcomeCampaign, offerExpiry } from '$lib/server/offers';
@@ -48,7 +49,10 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     // Same reason. The demo restaurant is fictional and has none, so the footer
     // falls back to CustomersFly's own address — which is the honest one here,
     // since demo mail really is our marketing.
-    postalAddress: rest.address ?? undefined
+    postalAddress: rest.address ?? undefined,
+    // The demo restaurant has no logo either, so this is the monogram masthead
+    // on display — the fallback every unbranded restaurant gets.
+    logoUrl: logoUrl(url.origin, rest)
   };
 
   // The SMS gets its own URL rather than reusing offerData's. Without a visitor
@@ -74,7 +78,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     reviewUrl: rest.googleReviewUrl ?? '',
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
-    postalAddress: rest.address ?? undefined
+    postalAddress: rest.address ?? undefined,
+    logoUrl: logoUrl(url.origin, rest)
   });
 
   return {

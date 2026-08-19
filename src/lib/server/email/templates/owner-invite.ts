@@ -1,5 +1,5 @@
 import type { EmailMessage } from '../resend';
-import { button, emailShell, escapeHtml } from './layout';
+import { button, emailShell, escapeHtml, heading, note, paragraph } from './layout';
 
 export interface OwnerInviteData {
   firstName: string;
@@ -15,13 +15,14 @@ export function ownerInviteEmail(data: OwnerInviteData): EmailMessage {
   const subject = `Your ${data.restaurantName} dashboard is ready`;
   const html = emailShell({
     brandName: 'CustomersFly',
+    platform: true,
     preheader: `Sign in to see how the ${data.restaurantName} VIP club is doing`,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Welcome, ${escapeHtml(data.firstName)}!</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 8px;">Your CustomersFly dashboard for <strong>${escapeHtml(data.restaurantName)}</strong> is set up and ready. It shows your VIP signups, offers redeemed, repeat visits, and the reviews you've picked up along the way.</p>
-<p style="font-size:15px;line-height:1.6;margin:0;">There's no password to set. Enter your email on the sign-in page and we'll send you a six-digit code.</p>
+${heading(`Welcome, ${data.firstName}!`)}
+${paragraph(`Your CustomersFly dashboard for <strong>${escapeHtml(data.restaurantName)}</strong> is set up and ready. It shows your VIP signups, offers redeemed, repeat visits, and the reviews you've picked up along the way.`)}
+${paragraph("There's no password to set. Enter your email on the sign-in page and we'll send you a six-digit code.", { margin: '0' })}
 ${button(data.loginUrl, 'Sign in to your dashboard')}
-<p style="font-size:13px;line-height:1.6;margin:0;color:#a8a29e;">Questions about anything? Just reply to this email.</p>`
+${note('Questions about anything? Just reply to this email.')}`
   });
   const text = `Welcome, ${data.firstName}!
 
