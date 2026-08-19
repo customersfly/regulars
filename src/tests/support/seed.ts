@@ -90,7 +90,7 @@ export async function makeCustomer(restaurantId: string, over: Insert<typeof cus
     .insert(customer)
     .values({
       restaurantId,
-      firstName: `Guest${i}`,
+      name: `Guest${i}`,
       email: `guest${i}@example.test`,
       // A real NANP number, not just eleven digits: the area code and the
       // exchange must both start 2–9, and 555-01xx is the range reserved for

@@ -466,7 +466,7 @@ async function seed(): Promise<void> {
       customers.push({
         id: customerId,
         restaurantId: rest.id,
-        firstName: first,
+        name: first,
         email: `${first.toLowerCase()}.${seq}@example.test`,
         phone: `+1212555${String(1000 + (seq % 9000)).padStart(4, '0')}`,
         birthdayMonth: hasBirthday ? month : null,

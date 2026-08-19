@@ -545,7 +545,7 @@ type Row = Awaited<ReturnType<typeof dueReminders>>[number];
 function reviewContext(row: Row, origin: string): ReviewRequestContext {
   return {
     restaurantName: row.restaurant.name,
-    firstName: row.customer.firstName,
+    name: row.customer.name,
     googleReviewUrl: row.restaurant.googleReviewUrl!,
     unsubscribeToken: row.customer.unsubscribeToken,
     offerToken: row.offer.token,
@@ -995,7 +995,7 @@ export async function runSequence(
             (r) =>
               reminderEmail({
                 restaurantName: r.restaurant.name,
-                firstName: r.customer.firstName,
+                name: r.customer.name,
                 offerDescription: r.offer.description,
                 code: r.offer.code,
                 offerUrl: `${origin}/offer/${r.offer.token}`,

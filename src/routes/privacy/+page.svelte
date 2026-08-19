@@ -29,7 +29,7 @@
       <h2 class="text-xl font-semibold tracking-tight">What we collect</h2>
       <p>When you sign up for a restaurant's VIP club we collect:</p>
       <ul class="ml-5 flex list-disc flex-col gap-1.5">
-        <li>Your first name</li>
+        <li>Your name</li>
         <li>Your email address</li>
         <li>Your mobile phone number</li>
         <li>Your birthday month and day, if you choose to provide it</li>

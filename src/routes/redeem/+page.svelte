@@ -98,7 +98,7 @@
           <Card.Title class="font-display text-2xl text-balance">Redemption confirmed</Card.Title>
           <Card.Description class="text-base">
             {#if data.lookup && data.lookup.status !== 'not-found'}
-              {data.lookup.firstName}'s gift — {data.lookup.description.toLowerCase()} — is on the house.
+              {data.lookup.name}'s gift — {data.lookup.description.toLowerCase()} — is on the house.
             {:else}
               The offer has been marked as used.
             {/if}
@@ -253,7 +253,7 @@
           </Card.Description>
           <Card.Title class="font-display text-2xl text-balance">Valid offer</Card.Title>
           <Card.Description class="text-base text-foreground">
-            {data.lookup.firstName} &middot; {data.lookup.description}
+            {data.lookup.name} &middot; {data.lookup.description}
           </Card.Description>
         </Card.Header>
         <Card.Content class="flex flex-col items-center gap-4">

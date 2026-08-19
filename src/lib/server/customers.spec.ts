@@ -90,7 +90,7 @@ describe('customerCsvRows', () => {
     await makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 29 });
 
     const [header, row] = await customerCsvRows(rest.id);
-    expect(header[0]).toBe('First name');
+    expect(header[0]).toBe('Name');
     expect(row).toContain('02-29');
   });
 });

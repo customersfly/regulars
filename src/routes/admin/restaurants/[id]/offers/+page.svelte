@@ -126,7 +126,7 @@
                 <Table.Cell class="font-mono text-xs">{row.code}</Table.Cell>
                 <Table.Cell>
                   <div class="flex flex-col">
-                    <span class="font-medium">{row.firstName}</span>
+                    <span class="font-medium">{row.name}</span>
                     <span class="text-xs text-muted-foreground">{row.email}</span>
                   </div>
                 </Table.Cell>
@@ -177,7 +177,7 @@
       <Dialog.Header>
         <Dialog.Title>Correct {row.code}</Dialog.Title>
         <Dialog.Description>
-          {row.description} — {row.firstName}
+          {row.description} — {row.name}
         </Dialog.Description>
       </Dialog.Header>
 

@@ -1,8 +1,9 @@
 import type { EmailMessage } from '../resend';
 import { button, emailShell, escapeHtml, heading, note, paragraph } from './layout';
+import { firstName } from '$lib/guest-name';
 
 export interface OwnerInviteData {
-  firstName: string;
+  name: string;
   restaurantName: string;
   loginUrl: string;
 }
@@ -18,13 +19,13 @@ export function ownerInviteEmail(data: OwnerInviteData): EmailMessage {
     platform: true,
     preheader: `Sign in to see how the ${data.restaurantName} VIP club is doing`,
     contentHtml: `
-${heading(`Welcome, ${data.firstName}!`)}
+${heading(`Welcome, ${firstName(data.name)}!`)}
 ${paragraph(`Your CustomersFly dashboard for <strong>${escapeHtml(data.restaurantName)}</strong> is set up and ready. It shows your VIP signups, offers redeemed, repeat visits, and the reviews you've picked up along the way.`)}
 ${paragraph("There's no password to set. Enter your email on the sign-in page and we'll send you a six-digit code.", { margin: '0' })}
 ${button(data.loginUrl, 'Sign in to your dashboard')}
 ${note('Questions about anything? Just reply to this email.')}`
   });
-  const text = `Welcome, ${data.firstName}!
+  const text = `Welcome, ${firstName(data.name)}!
 
 Your CustomersFly dashboard for ${data.restaurantName} is set up and ready. It shows your VIP signups, offers redeemed, repeat visits, and the reviews you've picked up along the way.
 

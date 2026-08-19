@@ -16,7 +16,7 @@ const GOOGLE_URL =
 
 const ctx = {
   restaurantName: 'Testaurant',
-  firstName: 'Sam',
+  name: 'Sam',
   googleReviewUrl: GOOGLE_URL,
   unsubscribeToken: 'unsub-token-1',
   offerToken: 'a'.repeat(32),

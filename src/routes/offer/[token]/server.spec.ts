@@ -281,4 +281,14 @@ describe('the guest marking their own offer redeemed', () => {
     const expired = await offerAt({}, {}, { expiresAt: new Date(Date.now() - 86_400_000) });
     expect(await runLoad(expired.off.token)).toMatchObject({ status: 'expired' });
   });
+
+  it('hands the page the restaurant mark, logo or none, so it can draw the same fallback', async () => {
+    // Null is the monogram branch, a key is the logo branch — the page renders
+    // whichever the signup page and the emails would for this restaurant.
+    const plain = await offerAt();
+    expect(await runLoad(plain.off.token)).toMatchObject({ logoKey: null });
+
+    const branded = await offerAt({ logoKey: 'logos/abc123.png' });
+    expect(await runLoad(branded.off.token)).toMatchObject({ logoKey: 'logos/abc123.png' });
+  });
 });
