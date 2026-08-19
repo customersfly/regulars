@@ -9,7 +9,8 @@
   let base = $derived(`/dashboard/${data.restaurant.slug}`);
   let links = $derived([
     { href: base, label: 'Results' },
-    { href: `${base}/campaigns`, label: 'Campaigns' }
+    { href: `${base}/campaigns`, label: 'Campaigns' },
+    { href: `${base}/settings`, label: 'Settings' }
   ]);
 
   function isCurrent(href: string): boolean {

@@ -3098,3 +3098,67 @@ previously the same bare built-in.
 If SvelteKit ever lets `handle` render a route's error boundary, or exposes whether the matched
 route is a page or an endpoint, the hook could let page GETs fall through to the layout and this
 file could go. Until then, a change to the look of `+error.svelte` is a change here too.
+
+## 37. Guest emails carry the restaurant's logo from the request origin, with a text monogram fallback
+
+Every email a guest receives opens with the restaurant's logo, its name in a serif masthead, and
+the app's cream-and-amber palette, and every one of them is built by the helpers in
+`src/lib/server/email/templates/layout.ts` — `emailShell`, `heading`, `paragraph`, `offerTicket`,
+`button`. Four calls in there look like they could be done more simply. They cannot, and this
+entry is why.
+
+### The logo URL is built from the request origin, never `SITE_URL`
+
+The `<img src>` is `${origin}/logos/${logoKey}`, through `logoUrl()` in `src/lib/server/logos.ts`,
+with `origin` threaded from the request the same way every offer and unsubscribe link already is.
+The obvious simplification is the `SITE_URL` constant, which needs no threading. It was rejected
+because the object is in **the R2 bucket bound to the deployment that served the request**:
+production's bucket and the preview bucket are different (`wrangler.jsonc`), and local dev has a
+Miniflare-backed one of its own. A preview's email pointing at production would 404 for any logo
+uploaded on the preview, and a local send would do the same. The one caller whose restaurant
+select is column-picked (`retries.ts`) had to add `logoKey`; every other call site reads the whole
+row and simply passes it along. `ReviewRequestContext` carries `logoKey` rather than a URL for the
+same reason it carries `origin` — the context is built before anyone knows which channel renders.
+
+### A restaurant without a logo gets an HTML monogram, not a placeholder image
+
+The masthead falls back to the restaurant's initial in an amber circle — `monogram()` in
+`layout.ts` — drawn with a table cell and text, not an image. Hosting a generic placeholder PNG
+would be the tidier-looking code. It was rejected because email clients block images by default
+(Outlook, many corporate Gmail tenants), so a placeholder image is the one asset guaranteed to go
+missing exactly where a real logo does too; text survives. The same reasoning is why the
+restaurant's **name is always printed under the mark**, logo or not, and why the logo's `alt` is
+the name: with images off, that line is the whole masthead. Platform mail — sign-in codes, invites,
+internal alerts — passes `platform: true` and shows the wordmark alone, because a "C" badge would
+read as a restaurant called CustomersFly with no logo, and "Powered by CustomersFly" under a
+CustomersFly email is not a line worth printing.
+
+### Georgia, not Fraunces
+
+The app's display face is Fraunces; the emails use Georgia. Linking the webfont from Google Fonts
+in `<head>` costs one line and was rejected on purpose: Gmail, Outlook and Yahoo strip webfonts,
+only Apple Mail and some Android clients honour them, and the result would be two visibly
+different emails for one send — the preview in the composer would match neither reliably. Georgia
+is on every device and carries a serif masthead well enough. Revisit only if a client we care about
+starts loading fonts.
+
+### The palette is a recorded transcription, and the styles stay inline
+
+`PALETTE` in `layout.ts` is a hand-copied hex version of the oklch tokens in
+`src/routes/layout.css`, with each entry commented with the token it came from. Email clients do
+not understand oklch and do not load stylesheets, so there is no way for the two to share a source;
+writing the mapping down where it is used means the drift, when the app theme moves, is visible in
+one file rather than discovered in an inbox. Every style is inline and the layout is tables — the
+same constraint as before this entry, now with Outlook's particular blind spots worked around
+(widths as attributes, the amber rule as a cell, no `object-fit`, so the logo is fixed-height and
+un-cropped rather than the circle the signup page crops it to).
+
+### What it costs
+
+Outlook draws the pill button and the monogram square. The logo is shown un-cropped at a fixed
+height, so a restaurant whose logo is a wide wordmark gets a wide wordmark — which is what they
+uploaded — rather than the circle the signup page shows. And `templates.spec.ts` keeps its guest
+fixtures logo-less by default so that "no raw `<img`" remains a clean proof that a hostile first
+name is inert; the logo cases are their own describe. The owner can change the logo themselves
+from `/dashboard/{slug}/settings`, which reuses the admin form's store-new → point-row → delete-old
+order so a failure can never leave a row referencing an object that is already gone.

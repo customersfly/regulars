@@ -1,0 +1,136 @@
+<script lang="ts">
+  import { enhance } from '$app/forms';
+  import Seo from '$lib/components/seo.svelte';
+  import { reveal } from '$lib/actions/reveal';
+  import { Badge } from '$lib/components/ui/badge';
+  import { Button } from '$lib/components/ui/button';
+  import { Input } from '$lib/components/ui/input';
+  import { Spinner } from '$lib/components/ui/spinner';
+  import * as Alert from '$lib/components/ui/alert';
+  import * as Card from '$lib/components/ui/card';
+  import * as Field from '$lib/components/ui/field';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import UtensilsIcon from '@lucide/svelte/icons/utensils';
+  import type { ActionData, PageData } from './$types';
+
+  let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  let uploading = $state(false);
+  let removing = $state(false);
+
+  let message = $derived(form && 'message' in form ? form.message : null);
+  let saved = $derived(
+    form && 'uploaded' in form ? 'Logo updated.' : form && 'removed' in form ? 'Logo removed.' : null
+  );
+
+  function track(which: 'upload' | 'remove') {
+    if (which === 'upload') uploading = true;
+    else removing = true;
+    return async ({
+      result,
+      update
+    }: {
+      result: { type: string };
+      update: (opts?: { reset?: boolean }) => Promise<void>;
+    }) => {
+      uploading = false;
+      removing = false;
+      await update({ reset: result.type === 'success' });
+    };
+  }
+</script>
+
+<Seo title="Settings" description="Your restaurant's logo and branding." noindex />
+
+<div class="mx-auto w-full max-w-5xl px-4 py-10 sm:py-14">
+  <div use:reveal class="flex flex-col gap-2">
+    <div class="flex flex-wrap items-center gap-3">
+      <h1 class="font-display text-3xl font-semibold tracking-tight">{data.restaurantName}</h1>
+      <Badge variant="secondary" class="rounded-full">Settings</Badge>
+    </div>
+    <p class="text-sm text-muted-foreground">How your restaurant looks to your guests.</p>
+  </div>
+
+  <div use:reveal class="mt-8 max-w-2xl">
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Logo</Card.Title>
+        <Card.Description>
+          Shown at the top of your signup page and of every email your guests receive — the
+          welcome gift, reminders, birthday treats and anything you send them. Without one, guests
+          see your restaurant's initial instead.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content class="flex flex-col gap-6">
+        {#if message}
+          <Alert.Root variant="destructive">
+            <CircleAlertIcon />
+            <Alert.Description>{message}</Alert.Description>
+          </Alert.Root>
+        {:else if saved}
+          <Alert.Root>
+            <CircleCheckIcon />
+            <Alert.Description>{saved}</Alert.Description>
+          </Alert.Root>
+        {/if}
+
+        <div class="flex items-center gap-4">
+          {#if data.logoKey}
+            <img
+              src="/logos/{data.logoKey}"
+              alt="{data.restaurantName} logo"
+              class="size-16 rounded-full object-cover ring-1 ring-border"
+            />
+          {:else}
+            <div
+              class="flex size-16 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
+              aria-hidden="true"
+            >
+              <UtensilsIcon class="size-7" />
+            </div>
+          {/if}
+          <div class="text-sm text-muted-foreground">
+            {#if data.logoKey}
+              This is your current logo.
+            {:else}
+              No logo yet — your guests see this placeholder.
+            {/if}
+          </div>
+        </div>
+
+        <form
+          method="post"
+          action="?/uploadLogo"
+          enctype="multipart/form-data"
+          use:enhance={() => track('upload')}
+          class="flex flex-col gap-4"
+        >
+          <Field.Field>
+            <Field.FieldLabel for="logo">{data.logoKey ? 'Replace the logo' : 'Upload a logo'}</Field.FieldLabel>
+            <Input id="logo" name="logo" type="file" accept={data.logoAccept} required />
+            <Field.FieldDescription>
+              PNG, JPEG or WebP, up to 2 MB. A square mark or a wide wordmark both work — it is
+              shown at a fixed height, never cropped.
+            </Field.FieldDescription>
+          </Field.Field>
+          <div class="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={uploading || removing}>
+              {#if uploading}<Spinner />{/if}
+              {data.logoKey ? 'Replace logo' : 'Upload logo'}
+            </Button>
+          </div>
+        </form>
+
+        {#if data.logoKey}
+          <form method="post" action="?/removeLogo" use:enhance={() => track('remove')}>
+            <Button type="submit" variant="outline" disabled={uploading || removing}>
+              {#if removing}<Spinner />{/if}
+              Remove logo
+            </Button>
+          </form>
+        {/if}
+      </Card.Content>
+    </Card.Root>
+  </div>
+</div>

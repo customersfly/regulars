@@ -85,6 +85,7 @@ Then fill in by hand — the picker cannot know these:
 | Welcome offer | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on. |
 | Average check | Used to estimate revenue on the owner's dashboard. Optional but worth asking for: left blank, the dashboard estimates from the restaurant's own recorded checks once it has three of them, and reports recorded takings alone until then. The owner's own figure is the better one — it covers every cover, not just the ones staff typed in. |
 | Contact email | Where guest replies go. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. |
+| Logo | Optional. PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to guests; without one both show the restaurant's initial in a badge. The owner can upload or change it later themselves, from Settings. |
 
 Two things are fixed at creation and worth pausing on:
 
@@ -152,6 +153,11 @@ The restaurant needs three things:
 2. The **staff sign-in name and password** — `/login` under *Staff*.
 3. The **printed QR code** for the table — and a note that their dashboard has the file, so more
    copies do not come through us.
+
+Worth saying at the same time: the **logo** is theirs to change. Their dashboard's Settings page
+uploads, replaces or removes it, and it shows on the signup page and at the top of every email
+their guests get — so if the one we uploaded at creation is stale, they do not need to come back
+to us for it.
 
 ## What the guest sees, and what it triggers
 
