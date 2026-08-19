@@ -767,6 +767,36 @@ so every device signed in with the old password is signed out. That is the point
 prompted by staff turnover that left the departing person signed in would achieve nothing — but it
 means an owner rotating the password mid-service signs out the tablet at the till.
 
+### The contract did move once: 1.7 keys accounts on an issuer
+
+**August 2026.** The prediction above came true, in a minor. Better Auth 1.7 recognises an
+account by the pair `(issuer, accountId)` rather than `(providerId, accountId)` — the issuer being
+the authority that vouches for the identifier, so two provider configurations against one IdP
+share a key — and it added a required `account.issuer` column with a unique index over the pair.
+The typed interface did its job only halfway: `createUser` gained a required argument and failed
+`npm run check`, but `createAccount` takes a partial and accepted the missing field without a
+word, and `updatePassword`'s new `issuer` predicate reached the drizzle adapter as a column it had
+no name for and came out as `and  = $5`. The suite caught that one, in CI, and the deploy stopped —
+which is what the tests are in the deploy workflow for.
+
+Three things follow, and each is where a future reader will be tempted:
+
+- **The issuer is `createLocalAccountIssuer('credential')`, imported, never the literal.** It is
+  the value the sign-in route and `updatePassword` select on, and an account written with any
+  other value is created without complaint and then never matches — the login fails as "wrong
+  password" with nothing to say why. `staff.spec.ts` now signs in with the password it just
+  issued, precisely so the writer and the reader are checked against each other; a spelled-out
+  string would pass every test the moment both sides agreed on the wrong one.
+- **Migration 0026 backfills only `provider_id = 'credential'`, and only to `local:credential`.**
+  The upgrade guide is explicit that an issuer is *chosen* per provider, never derived, and this
+  app has never configured a provider other than the credential one (auth.ts enables no social
+  login). So the backfill names the one case it knows and lets `SET NOT NULL` fail loudly on any
+  row it does not — a `'local:' || provider_id` that "handles everything" would silently mint an
+  issuer for a row nobody has thought about.
+- **The `account` model is Better Auth's, and its columns move with the package.** A dependency
+  bump that crosses a Better Auth minor is a schema change until proven otherwise: read the
+  release's breaking-changes list before merging the lockfile, and expect a migration.
+
 ### What would change the answer
 
 Better Auth growing per-resource authorization, or the staff credential becoming per-person

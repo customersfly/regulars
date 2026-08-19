@@ -1,10 +1,18 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeRestaurant } from '../../tests/support/seed';
+import { auth } from './auth';
 import { restaurantMember, user } from './db/schema';
 import { isMember } from './membership';
 import { issueStaffCredential, staffEmailFor } from './staff';
+
+// `auth` carries the sveltekitCookies plugin, whose after-hook asks SvelteKit
+// for the current request to copy the session cookie onto — and outside a
+// request SvelteKit throws rather than answering "none". The plugin itself
+// treats no event as nothing to do, so that is what it is told here: the tests
+// below sign in through the API and read the result, and no cookie is wanted.
+vi.mock('$app/server', () => ({ getRequestEvent: () => undefined }));
 
 /**
  * The staff credential is three writes with no transaction to hold them
@@ -59,5 +67,27 @@ describe('issueStaffCredential', () => {
     await issueStaffCredential(rest);
 
     expect(await isMember(row.id, rest.id)).toBe(true);
+  });
+
+  it('issues a credential that signs in, and a rotation retires the old one', async () => {
+    // The one place the whole path is walked: what this function writes has to
+    // be what Better Auth's sign-in later looks for. Since 1.7 that lookup keys
+    // the account on `(issuer, accountId)` rather than the provider, so an
+    // account written without the issuer is created without complaint and then
+    // never matches — the login fails as "wrong password", with nothing to say
+    // why. Signing in with the freshly issued password is the check that the
+    // two agree.
+    const rest = await makeRestaurant();
+    const first = await issueStaffCredential(rest);
+
+    const signIn = (password: string) =>
+      auth.api.signInEmail({ body: { email: first.email, password } });
+
+    expect((await signIn(first.password)).user.email).toBe(first.email);
+
+    const second = await issueStaffCredential(rest);
+    // A rotation replaces the password rather than adding a second credential.
+    await expect(signIn(first.password)).rejects.toThrow();
+    expect((await signIn(second.password)).user.email).toBe(first.email);
   });
 });

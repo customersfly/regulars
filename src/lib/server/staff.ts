@@ -1,3 +1,4 @@
+import { createLocalAccountIssuer } from 'better-auth/db';
 import { auth } from './auth';
 import { generateStaffPassword } from './codes';
 import { db } from './db';
@@ -14,6 +15,15 @@ import { restaurantMember } from './db/schema';
 export function staffEmailFor(slug: string): string {
   return `${slug}@staff.customersfly.com`;
 }
+
+/**
+ * Who vouches for the staff credential's identifier. Better Auth 1.7 keys an
+ * account on `(issuer, accountId)`, and a password account's issuer is the
+ * synthetic `local:credential` — the same value `updatePassword` and the
+ * sign-in route select on, so it comes from their helper rather than being
+ * spelled here. Migration 0026 stamped every pre-1.7 row with it.
+ */
+const STAFF_ISSUER = createLocalAccountIssuer('credential');
 
 export interface StaffCredential {
   email: string;
@@ -92,6 +102,7 @@ export async function issueStaffCredential(rest: {
       await ctx.internalAdapter.createAccount({
         userId: existing.user.id,
         providerId: 'credential',
+        issuer: STAFF_ISSUER,
         accountId: existing.user.id,
         password: hashed
       });
@@ -110,11 +121,18 @@ export async function issueStaffCredential(rest: {
     return { email, password, rotated: Boolean(credential) };
   }
 
-  const created = await ctx.internalAdapter.createUser({
-    email,
-    name: `${rest.name} staff`,
-    role: 'staff'
-  });
+  const created = await ctx.internalAdapter.createUser(
+    {
+      email,
+      name: `${rest.name} staff`,
+      role: 'staff'
+    },
+    // The provisioning origin, for Better Auth's `user.validateUserInfo` gate.
+    // Not configured here, but the argument is required — and `admin` is true:
+    // this account exists because an administrator issued it, exactly as the
+    // admin plugin's own create-user endpoint reports itself.
+    { method: 'admin' }
+  );
   // Before the password, so an account that can be signed into can always
   // reach its restaurant. The reverse order would leave a working login that
   // redeems nothing; this one leaves a login nobody can sign into yet, which
@@ -123,6 +141,7 @@ export async function issueStaffCredential(rest: {
   await ctx.internalAdapter.createAccount({
     userId: created.id,
     providerId: 'credential',
+    issuer: STAFF_ISSUER,
     accountId: created.id,
     password: hashed
   });
