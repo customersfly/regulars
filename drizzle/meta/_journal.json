@@ -183,6 +183,13 @@
       "when": 1786559462097,
       "tag": "0025_add_demo_lead_phone",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1787109829212,
+      "tag": "0026_account_issuer",
+      "breakpoints": true
     }
   ]
 }
