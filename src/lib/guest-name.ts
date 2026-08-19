@@ -8,9 +8,11 @@
  * shows the full name. One function, so the welcome email, the birthday text and
  * the offer page cannot each pick a different word out of the same name.
  *
- * Framework-free and shared: the email and SMS templates call it on the server,
- * and the offer page calls it in the browser. The staff redeem page deliberately
- * does not — staff matching a guest in front of them want the whole name.
+ * Framework-free, though today every caller is server-side — the templates, and
+ * the offer page's load, which serves only the greeting word because everything
+ * a load returns is serialized into the page for whoever holds the bearer URL.
+ * The staff redeem page deliberately shows the whole name instead — staff
+ * matching a guest in front of them want all of it.
  */
 
 /** The first word of a full name, or the whole thing when it is one word. */
