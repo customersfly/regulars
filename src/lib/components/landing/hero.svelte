@@ -7,7 +7,6 @@
   import MailIcon from '@lucide/svelte/icons/mail';
   import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import UtensilsIcon from '@lucide/svelte/icons/utensils';
   import FakeQr from '$lib/components/landing/fake-qr.svelte';
 
   const marqueeItems = [
@@ -115,9 +114,10 @@
       >
         <div class="flex items-center gap-2.5">
           <div
-            class="flex size-9 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
+            class="flex size-9 items-center justify-center rounded-full bg-primary/15 font-display text-sm font-bold text-primary-ink"
+            aria-hidden="true"
           >
-            <UtensilsIcon class="size-4" />
+            T
           </div>
           <div>
             <p class="text-sm font-semibold">Trattoria Sole</p>

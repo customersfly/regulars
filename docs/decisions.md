@@ -3142,7 +3142,9 @@ renders.
 ### A restaurant without a logo gets an HTML monogram, not a placeholder image
 
 The masthead falls back to the restaurant's initial in an amber circle — `monogram()` in
-`layout.ts` — drawn with a table cell and text, not an image. Hosting a generic placeholder PNG
+`layout.ts`, the letter from the shared `$lib/monogram`, which the signup page's own fallback badge
+uses too, so the owner's Settings page can promise one fallback and be right — drawn with a table
+cell and text, not an image. Hosting a generic placeholder PNG
 would be the tidier-looking code. It was rejected because email clients block images by default
 (Outlook, many corporate Gmail tenants), so a placeholder image is the one asset guaranteed to go
 missing exactly where a real logo does too; text survives. The same reasoning is why the

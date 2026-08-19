@@ -23,6 +23,7 @@
 // See docs/decisions.md, "Guest emails carry the restaurant's logo".
 
 import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '$lib/constants';
+import { monogramLetter } from '$lib/monogram';
 
 /**
  * Hex transcriptions of the app's oklch tokens in src/routes/layout.css. Email
@@ -143,20 +144,10 @@ ${cells}
 }
 
 /**
- * The letter a restaurant without a logo is shown under: the first letter or
- * digit of its name, upper-cased. Iterates by code point so an accented or
- * non-Latin initial is kept whole; falls back to a bullet for a name with
- * neither, which the form does not allow but nothing else stops.
- */
-export function monogramLetter(name: string): string {
-  const first = Array.from(name.trim()).find((ch) => /[\p{L}\p{N}]/u.test(ch));
-  return first ? first.toLocaleUpperCase('en-US') : '•';
-}
-
-/**
- * The no-logo masthead badge: the monogram on an amber tint, the same shape as
- * the icon circle on the signup page. Pure HTML, so it survives image blocking
- * and needs no asset; Outlook draws it square, which is fine.
+ * The no-logo masthead badge: the monogram on an amber tint — the same badge,
+ * letter and all, that the signup page shows (`$lib/monogram` is the one
+ * source for the letter). Pure HTML, so it survives image blocking and needs
+ * no asset; Outlook draws it square, which is fine.
  */
 export function monogram(name: string): string {
   return `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 14px;"><tr>

@@ -67,8 +67,8 @@ export const actions: Actions = {
   },
 
   /**
-   * Back to no logo: the signup page shows its generic icon again, new emails
-   * their monogram, and emails already sent a blank where the logo was
+   * Back to no logo: the signup page and new emails show the monogram, and
+   * emails already sent a blank where the logo was
    * (`/{slug}/logo` serves a transparent pixel). Row first, object second,
    * for the same reason.
    */
