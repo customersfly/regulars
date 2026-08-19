@@ -7,6 +7,7 @@
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import MenuRule from '$lib/components/guest/menu-rule.svelte';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
@@ -17,6 +18,9 @@
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  // The ticket's letterspaced take on the shared Badge, not a second pill.
+  const stampBadge = 'h-auto rounded-full px-3 py-1 font-semibold tracking-[0.18em] uppercase';
 
   let confirmOpen = $state(false);
   let submitting = $state(false);
@@ -153,24 +157,16 @@
       </p>
 
       {#if status === 'active'}
-        <span
-          class="inline-flex items-center gap-1.5 rounded-full border border-primary-ink/25 bg-primary/15 px-3 py-1 text-xs font-semibold tracking-[0.18em] text-primary-ink uppercase"
-        >
+        <Badge variant="secondary" class="{stampBadge} border-primary-ink/25 bg-primary/15 text-primary-ink">
           <span class="size-1.5 rounded-full bg-primary-ink" aria-hidden="true"></span>
           Active
-        </span>
+        </Badge>
       {:else if status === 'redeemed'}
-        <span
-          class="inline-flex items-center rounded-full border border-foreground/15 px-3 py-1 text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase"
-        >
+        <Badge variant="outline" class="{stampBadge} text-muted-foreground">
           Redeemed{data.redeemedLabel ? ` on ${data.redeemedLabel}` : ''}
-        </span>
+        </Badge>
       {:else}
-        <span
-          class="inline-flex items-center rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1 text-xs font-semibold tracking-[0.18em] text-destructive uppercase"
-        >
-          Expired
-        </span>
+        <Badge variant="destructive" class="{stampBadge} border-destructive/30">Expired</Badge>
       {/if}
 
       <div class="relative">
