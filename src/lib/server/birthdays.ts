@@ -4,6 +4,7 @@ import { fanOutRun, recipientColumns } from './fan-out';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { birthdayEmail } from './email/templates/birthday';
+import { logoUrl } from './logos';
 import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { birthdaySms } from './sms/templates/birthday';
 import { isSmsConfigured } from './sms/twilio';
@@ -369,7 +370,8 @@ export async function runBirthdays(
                   timeZone: work.restaurant.timezone,
                   unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
                   contactEmail: work.restaurant.contactEmail ?? undefined,
-                  postalAddress: work.restaurant.address ?? undefined
+                  postalAddress: work.restaurant.address ?? undefined,
+                  logoUrl: logoUrl(origin, work.restaurant.logoKey)
                 }),
           // The owner's switch. A birthday text is a second, unprompted
           // message on a channel the guest has heard from once, so the

@@ -5,7 +5,7 @@ import { birthdayEmail } from './templates/birthday';
 import { broadcastEmail } from './templates/broadcast';
 import { confirmResubscribeEmail } from './templates/confirm-resubscribe';
 import { jobHealthEmail } from './templates/job-health';
-import { escapeHtml } from './templates/layout';
+import { escapeHtml, monogram, monogramLetter } from './templates/layout';
 import { leadNotificationEmail } from './templates/lead-notification';
 import { reminderEmail } from './templates/reminder';
 import { reviewRequestEmail } from './templates/review-request';
@@ -19,8 +19,9 @@ const EXPIRES = new Date('2026-07-29T03:59:59.999Z');
 // broadcast body. Both end up inside an HTML email.
 const HOSTILE = '<img src=x onerror="alert(1)">';
 const UNSUBSCRIBE = 'https://test.local/unsubscribe?token=abc';
+const LOGO = 'https://test.local/logos/abc.png';
 
-const welcome = (postalAddress?: string) =>
+const welcome = (postalAddress?: string, logoUrl?: string) =>
   welcomeOfferEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
@@ -30,10 +31,11 @@ const welcome = (postalAddress?: string) =>
     expiresAt: EXPIRES,
     timeZone: NY,
     unsubscribeUrl: UNSUBSCRIBE,
-    postalAddress
+    postalAddress,
+    logoUrl
   });
 
-const reminder = (postalAddress?: string) =>
+const reminder = (postalAddress?: string, logoUrl?: string) =>
   reminderEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
@@ -43,19 +45,25 @@ const reminder = (postalAddress?: string) =>
     expiresAt: EXPIRES,
     timeZone: NY,
     unsubscribeUrl: UNSUBSCRIBE,
-    postalAddress
+    postalAddress,
+    logoUrl
   });
 
-const review = (postalAddress?: string) =>
+const review = (postalAddress?: string, logoUrl?: string) =>
   reviewRequestEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
     reviewUrl: 'https://g.page/r/test/review',
     unsubscribeUrl: UNSUBSCRIBE,
-    postalAddress
+    postalAddress,
+    logoUrl
   });
 
-const broadcast = (offer?: Parameters<typeof broadcastEmail>[0]['offer'], postalAddress?: string) =>
+const broadcast = (
+  offer?: Parameters<typeof broadcastEmail>[0]['offer'],
+  postalAddress?: string,
+  logoUrl?: string
+) =>
   broadcastEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
@@ -63,10 +71,11 @@ const broadcast = (offer?: Parameters<typeof broadcastEmail>[0]['offer'], postal
     body: HOSTILE,
     unsubscribeUrl: UNSUBSCRIBE,
     postalAddress,
+    logoUrl,
     offer
   });
 
-const birthday = (postalAddress?: string) =>
+const birthday = (postalAddress?: string, logoUrl?: string) =>
   birthdayEmail({
     restaurantName: 'Testaurant',
     firstName: HOSTILE,
@@ -76,16 +85,21 @@ const birthday = (postalAddress?: string) =>
     expiresAt: EXPIRES,
     timeZone: NY,
     unsubscribeUrl: UNSUBSCRIBE,
-    postalAddress
+    postalAddress,
+    logoUrl
   });
 
-/** Every template a guest can receive, each built with an optional address. */
-const GUEST_TEMPLATES: [string, (postalAddress?: string) => EmailMessage][] = [
+/**
+ * Every template a guest can receive, each built with an optional address and
+ * an optional logo URL. Built with neither by default, so the "no raw `<img`"
+ * assertion below stays a clean proof that the hostile payload is inert.
+ */
+const GUEST_TEMPLATES: [string, (postalAddress?: string, logoUrl?: string) => EmailMessage][] = [
   ['welcome offer', welcome],
   ['reminder', reminder],
   ['review request', review],
   ['birthday', birthday],
-  ['broadcast', (postalAddress) => broadcast(undefined, postalAddress)]
+  ['broadcast', (postalAddress, logoUrl) => broadcast(undefined, postalAddress, logoUrl)]
 ];
 
 describe('escapeHtml', () => {
@@ -168,6 +182,66 @@ describe('the compliance footer', () => {
     // purpose rather than by omission.
     const { html } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
     expect(html).toContain(COMPANY_ADDRESS);
+  });
+});
+
+describe('the restaurant logo', () => {
+  it.each(GUEST_TEMPLATES)('%s shows it, named for the restaurant, when there is one', (_n, build) => {
+    const { html, text } = build(undefined, LOGO);
+    expect(html).toContain(`<img src="${LOGO}"`);
+    // With images blocked, the alt text is what stands in the masthead.
+    expect(html).toContain('alt="Testaurant"');
+    // Exactly one image — the logo. The hostile first name is still text.
+    expect(html.split('<img').length - 1).toBe(1);
+    expect(html).toContain('&lt;img');
+    // The plain-text part carries no image.
+    expect(text).not.toContain('/logos/');
+  });
+
+  it.each(GUEST_TEMPLATES)('%s falls back to a monogram, not an image', (_n, build) => {
+    const { html } = build();
+    expect(html).not.toContain('<img');
+    expect(html).toContain(monogram('Testaurant'));
+  });
+
+  it('escapes the URL, which came out of a database column', () => {
+    const { html } = welcome(undefined, 'https://test.local/x.png" onerror="alert(1)');
+    expect(html).not.toContain('" onerror="');
+    expect(html).toContain('&quot; onerror=&quot;');
+  });
+
+  it('always prints the name under the mark, since images are blocked by default', () => {
+    const { html } = welcome(undefined, LOGO);
+    expect(html).toContain('>Testaurant</div>');
+  });
+
+  it('takes the monogram from the first letter or digit, whatever comes first', () => {
+    expect(monogramLetter('Testaurant')).toBe('T');
+    expect(monogramLetter('  the fork')).toBe('T');
+    expect(monogramLetter('élan')).toBe('É');
+    expect(monogramLetter('"Quoted" Grill')).toBe('Q');
+    expect(monogramLetter('99 Ranch')).toBe('9');
+    expect(monogramLetter('')).toBe('•');
+    expect(monogramLetter('!!!')).toBe('•');
+  });
+});
+
+describe('platform mail', () => {
+  it('is the wordmark alone — no logo, no monogram, no "Powered by"', () => {
+    // A "C" badge would read as a restaurant with no logo, and CustomersFly
+    // powering CustomersFly is not a line worth printing.
+    const { html } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain(monogram('CustomersFly'));
+    expect(html).not.toContain('Powered by');
+    expect(html).not.toContain('on behalf of');
+    expect(html).toContain('>CustomersFly</div>');
+  });
+
+  it('while every restaurant email says who powers it', () => {
+    for (const [, build] of GUEST_TEMPLATES) {
+      expect(build().html).toContain('Powered by');
+    }
   });
 });
 
