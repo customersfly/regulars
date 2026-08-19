@@ -3098,3 +3098,100 @@ previously the same bare built-in.
 If SvelteKit ever lets `handle` render a route's error boundary, or exposes whether the matched
 route is a page or an endpoint, the hook could let page GETs fall through to the layout and this
 file could go. Until then, a change to the look of `+error.svelte` is a change here too.
+
+## 37. Guest emails carry the restaurant's logo at a slug-named URL, with a text monogram fallback
+
+Every email a guest receives opens with the restaurant's logo, its name in a serif masthead, and
+the app's cream-and-amber palette, and every one of them is built by the helpers in
+`src/lib/server/email/templates/layout.ts` — `emailShell`, `heading`, `paragraph`, `offerTicket`,
+`button`. Five calls in there look like they could be done more simply. They cannot, and this
+entry is why.
+
+### The logo URL names the restaurant, not the object, and is built from the request origin
+
+The `<img src>` is `${origin}/${slug}/logo`, through `logoUrl()` in `src/lib/server/logos.ts`,
+served by `src/routes/[slug]/logo/+server.ts`. The pages use `/logos/<key>` — the random R2 key,
+cached immutably — and the first version of this email did too. That was a real bug: an email is
+delivered once and kept for years, and replacing a logo writes a new key **and deletes the old
+object**, so every message already in an inbox turned into a broken image the moment an owner
+uploaded a new mark. Named by slug, the same `<img>` shows whatever the logo is *today* — a swap
+updates old mail, and a removal serves a 68-byte transparent PNG (hand-encoded; no raster library
+runs on workerd, §33) so the masthead goes blank over the still-printed name rather than showing
+a broken-image icon. The pages keep the key URL on purpose: they re-render with the new key at
+once, so they get the immutable cache, while the slug URL is `no-cache`: kept by clients but
+revalidated on every use, answered with a bodiless 304 from R2's own `onlyIf` whenever nothing
+changed. An hour of `max-age` was tried first and failed in the first minute of use — the owner
+uploaded a new logo and their own automation preview, which renders the real template, kept
+showing the old one from the browser cache. Gmail's image proxy may still hold a copy for a while;
+that is a delay, not a break. The route reads the row and then the object, and a replace or remove
+can land between the two, so on a missing object it re-reads the row once and follows it — to the
+new object, or to the pixel — and only 404s when the row still names the missing key; the
+interleaving is written out in its spec, since PGlite cannot race.
+
+`origin` is threaded from the request the same way every offer and unsubscribe link already is.
+The obvious simplification is the `SITE_URL` constant, which needs no threading. It was rejected
+because the object is in **the R2 bucket bound to the deployment that served the request**:
+production's bucket and the preview bucket are different (`wrangler.jsonc`), and local dev has a
+Miniflare-backed one of its own. A preview's email pointing at production would 404 for any logo
+uploaded on the preview, and a local send would do the same. The one caller whose restaurant
+select is column-picked (`retries.ts`) had to add `slug` and `logoKey`; every other call site reads
+the whole row and simply passes it along. `ReviewRequestContext` carries both rather than a URL
+for the same reason it carries `origin` — the context is built before anyone knows which channel
+renders.
+
+### A restaurant without a logo gets an HTML monogram, not a placeholder image
+
+The masthead falls back to the restaurant's initial in an amber circle — `monogram()` in
+`layout.ts`, the letter from the shared `$lib/monogram`, which the signup page's own fallback badge
+uses too, so the owner's Settings page can promise one fallback and be right — drawn with a table
+cell and text, not an image. Hosting a generic placeholder PNG
+would be the tidier-looking code. It was rejected because email clients block images by default
+(Outlook, many corporate Gmail tenants), so a placeholder image is the one asset guaranteed to go
+missing exactly where a real logo does too; text survives. The same reasoning is why the
+restaurant's **name is always printed under the mark**, logo or not, and why the logo's `alt` is
+the name: with images off, that line is the whole masthead. Platform mail — sign-in codes, invites,
+internal alerts — passes `platform: true` and shows the wordmark alone, because a "C" badge would
+read as a restaurant called CustomersFly with no logo, and "Powered by CustomersFly" under a
+CustomersFly email is not a line worth printing.
+
+### Georgia, not Fraunces
+
+The app's display face is Fraunces; the emails use Georgia. Linking the webfont from Google Fonts
+in `<head>` costs one line and was rejected on purpose: Gmail, Outlook and Yahoo strip webfonts,
+only Apple Mail and some Android clients honour them, and the result would be two visibly
+different emails for one send — the preview in the composer would match neither reliably. Georgia
+is on every device and carries a serif masthead well enough. Revisit only if a client we care about
+starts loading fonts.
+
+### The palette is a recorded transcription, and the styles stay inline
+
+`PALETTE` in `layout.ts` is a hand-copied hex version of the oklch tokens in
+`src/routes/layout.css`, with each entry commented with the token it came from. Email clients do
+not understand oklch and do not load stylesheets, so there is no way for the two to share a source;
+writing the mapping down where it is used means the drift, when the app theme moves, is visible in
+one file rather than discovered in an inbox. Every style is inline and the layout is tables — the
+same constraint as before this entry, now with Outlook's particular blind spots worked around
+(widths as attributes, the amber rule as a cell, and no `object-fit` — see the next paragraph).
+
+### The logo is `width:auto; height:auto` with both maxima, not a fixed height
+
+Email has no `object-fit`, so there is exactly one way to fit an image of unknown proportions into
+a box without cropping or distorting it: leave both dimensions `auto` and set `max-width` *and*
+`max-height`, which CSS 2.1 §10.4 resolves for a replaced element while keeping its ratio. The
+first attempt fixed `height:64px` and capped `max-width:200px`, which reads the same and is not:
+any mark wider than about 3:1 — every wordmark — was squashed to 200×64. The `height="64"`
+attribute stays on the tag as Outlook's fallback: its Word engine ignores `max-*` but keeps the
+ratio when given a height alone. The dimensions could instead be read from the file at upload and
+written into the tag; that would make Outlook exact too, and is the upgrade if it ever matters.
+
+### What it costs
+
+Outlook draws the pill button and the monogram square. The logo is shown un-cropped inside a
+240×64 box, so a restaurant whose logo is a wide wordmark gets a wide wordmark — which is what they
+uploaded — rather than the circle the signup page shows. Every open of an old email is a request
+to the Worker and a slug lookup, where the key URL was a CDN hit; the bodiless 304 is the
+mitigation. And `templates.spec.ts` keeps its guest
+fixtures logo-less by default so that "no raw `<img`" remains a clean proof that a hostile first
+name is inert; the logo cases are their own describe. The owner can change the logo themselves
+from `/dashboard/{slug}/settings`, which reuses the admin form's store-new → point-row → delete-old
+order so a failure can never leave a row referencing an object that is already gone.

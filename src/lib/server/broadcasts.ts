@@ -3,6 +3,7 @@ import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
+import { logoUrl } from './logos';
 import { offerExpiry } from './offers';
 import { emailEligible, isPaused, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { consumeRateLimit } from './rate-limit';
@@ -1124,6 +1125,7 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
     unsubscribeUrl: `${origin}/unsubscribe?token=sample`,
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,
+    logoUrl: logoUrl(origin, rest),
     offer: template
       ? {
           description: template.description,

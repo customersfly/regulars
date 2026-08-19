@@ -1,6 +1,14 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
-import { button, codeBlock, emailShell, escapeHtml, textFooter } from './layout';
+import {
+  button,
+  emailShell,
+  escapeHtml,
+  heading,
+  offerTicket,
+  paragraph,
+  textFooter
+} from './layout';
 
 export interface BirthdayEmailData {
   restaurantName: string;
@@ -14,6 +22,8 @@ export interface BirthdayEmailData {
   contactEmail?: string;
   /** The restaurant's postal address for the compliance footer — see emailShell. */
   postalAddress?: string;
+  /** Absolute URL of the restaurant's logo, if it has one — see emailShell. */
+  logoUrl?: string;
 }
 
 /**
@@ -30,17 +40,18 @@ export interface BirthdayEmailData {
  * to guess, and guessing wrong is worse than staying quiet.
  */
 export function birthdayEmail(data: BirthdayEmailData): EmailMessage {
+  const expires = formatOfferDate(data.expiresAt, data.timeZone);
   const html = emailShell({
     brandName: data.restaurantName,
+    logoUrl: data.logoUrl,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
     preheader: `A birthday treat from ${data.restaurantName}`,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 16px;color:#1c1917;">Happy birthday, ${escapeHtml(data.firstName)}!</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 12px;">Everyone at ${escapeHtml(data.restaurantName)} hopes you have a wonderful day. Here is something from us to mark it.</p>
-<p style="font-size:17px;font-weight:600;line-height:1.5;margin:20px 0 0;color:#1c1917;">${escapeHtml(data.offerDescription)}</p>
-${codeBlock(data.offerCode)}
-<p style="font-size:14px;line-height:1.6;margin:0;color:#57534e;">Valid until <strong>${formatOfferDate(data.expiresAt, data.timeZone)}</strong>. Show it to a member of staff on your next visit.</p>
+${heading(`Happy birthday, ${data.firstName}!`)}
+${paragraph(`Everyone at ${escapeHtml(data.restaurantName)} hopes you have a wonderful day. Here is something from us to mark it.`)}
+${offerTicket({ description: data.offerDescription, code: data.offerCode, expires })}
+${paragraph('Show it to a member of staff on your next visit.', { muted: true })}
 ${button(data.offerUrl, 'View your offer')}`
   });
 
@@ -53,7 +64,7 @@ ${data.offerDescription}
 Your offer code: ${data.offerCode}
 View your offer: ${data.offerUrl}
 
-Valid until ${formatOfferDate(data.expiresAt, data.timeZone)}.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
+Valid until ${expires}.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
 
   return {
     subject: `Happy birthday from ${data.restaurantName}`,

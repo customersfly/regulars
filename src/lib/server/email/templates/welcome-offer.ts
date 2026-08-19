@@ -1,6 +1,15 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
-import { button, codeBlock, emailShell, escapeHtml, textFooter } from './layout';
+import {
+  button,
+  emailShell,
+  escapeHtml,
+  heading,
+  note,
+  offerTicket,
+  paragraph,
+  textFooter
+} from './layout';
 
 export interface OfferEmailData {
   restaurantName: string;
@@ -16,6 +25,8 @@ export interface OfferEmailData {
   contactEmail?: string;
   /** The restaurant's postal address for the compliance footer — see emailShell. */
   postalAddress?: string;
+  /** Absolute URL of the restaurant's logo, if it has one — see emailShell. */
+  logoUrl?: string;
 }
 
 export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
@@ -23,17 +34,17 @@ export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
   const expires = formatOfferDate(data.expiresAt, data.timeZone);
   const html = emailShell({
     brandName: data.restaurantName,
+    logoUrl: data.logoUrl,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
     preheader: `${data.offerDescription} — valid until ${expires}`,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">You're officially a VIP, ${escapeHtml(data.firstName)}!</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 8px;">Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, here's something for your next visit:</p>
-<p style="font-size:17px;font-weight:600;line-height:1.5;margin:16px 0;color:#1c1917;">${escapeHtml(data.offerDescription)}</p>
-${codeBlock(data.code)}
-<p style="font-size:14px;line-height:1.6;margin:0;color:#57534e;">Show this email — or the offer page below — to a member of staff on your next visit. Valid until <strong>${expires}</strong>. One-time use.</p>
+${heading(`You're officially a VIP, ${data.firstName}!`)}
+${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, here's something for your next visit:`)}
+${offerTicket({ description: data.offerDescription, code: data.code, expires })}
+${paragraph('Show this email — or the offer page below — to a member of staff on your next visit.', { muted: true })}
 ${button(data.offerUrl, 'View your offer')}
-<p style="font-size:13px;line-height:1.6;margin:0;color:#a8a29e;">See you soon!</p>`
+${note('See you soon!')}`
   });
   const text = `You're officially a VIP, ${data.firstName}!
 

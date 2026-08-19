@@ -221,7 +221,11 @@ code, never seeded, because the demo purge would eat backdated rows).
 - `src/lib/offer-live.ts` is the fourth: the offer page's live-confirmation window (`LIVE_WINDOW_MS`,
   `isLive`, `liveElapsedMs`, `ago`) — pure so the two-minute boundary is unit-testable, since the
   suite runs no component tests. See `docs/decisions.md` §32.
-- A `meta.spec.ts` guard fails the suite if any of these four modules imports `$lib/server`.
+- `src/lib/monogram.ts` is the fifth: `monogramLetter`, the initial a restaurant without a logo is
+  shown under — on the signup page (a component) and in every guest email (server templates). One
+  module because the owner is told the two match, and two implementations of "which letter" is how
+  they would stop matching.
+- A `meta.spec.ts` guard fails the suite if any of these five modules imports `$lib/server`.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a
@@ -266,6 +270,22 @@ unusable numbers settled `skipped`).
 hand.** The birthday job was written that way first and reproduced five bugs the drain had already
 solved, every one of them in the run lifecycle; `docs/decisions.md` §18 lists them. Run *selection*
 is the part that legitimately differs and stays with each caller.
+
+## Email templates
+
+Every email is built from the helpers in `src/lib/server/email/templates/layout.ts` — `emailShell`
+plus `heading`, `paragraph`, `note`, `offerTicket`, `codeBlock`, `button`, `detailRows` — and a
+template should not carry its own `style=` strings: the shell is inline styles and tables because
+that is all mail clients honour, and `PALETTE` there is a hand-copied hex version of the app's oklch
+tokens, so the look lives in one file. `paragraph`/`detailRows` take **already-escaped** markup;
+everything else escapes its text. Guest templates take an optional `logoUrl` and pass it to the
+shell; it is built by `logoUrl(origin, { slug, logoKey })` in `src/lib/server/logos.ts` as
+`/{slug}/logo` on the **request origin** — never `SITE_URL`, and never the `/logos/<key>` URL the
+pages use, because mail outlives the object and that route serves the *current* logo — and a
+restaurant without a logo gets an HTML monogram rather than a placeholder image. Platform mail
+passes `platform: true` (wordmark only, no "Powered by"). The
+reasons are in `docs/decisions.md` §37; `templates.spec.ts` keeps its guest fixtures logo-less so
+the "no raw `<img`" escaping proof stays clean, with the logo cases in their own describe.
 
 ## Assets
 

@@ -17,6 +17,7 @@ import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { isEmailConfigured, sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
+import { logoUrl } from './logos';
 import { claimMessage, releaseClaim, settleMessage } from './offers';
 import {
   reviewRequestEmailFor,
@@ -550,6 +551,8 @@ function reviewContext(row: Row, origin: string): ReviewRequestContext {
     offerToken: row.offer.token,
     contactEmail: row.restaurant.contactEmail,
     postalAddress: row.restaurant.address,
+    slug: row.restaurant.slug,
+    logoKey: row.restaurant.logoKey,
     origin
   };
 }
@@ -1000,7 +1003,8 @@ export async function runSequence(
                 timeZone: r.restaurant.timezone,
                 unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
                 contactEmail: r.restaurant.contactEmail ?? undefined,
-                postalAddress: r.restaurant.address ?? undefined
+                postalAddress: r.restaurant.address ?? undefined,
+                logoUrl: logoUrl(origin, r.restaurant)
               }),
             reminders,
             now

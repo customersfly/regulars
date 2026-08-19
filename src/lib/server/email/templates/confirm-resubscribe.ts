@@ -1,5 +1,5 @@
 import type { EmailMessage } from '../resend';
-import { button, emailShell, escapeHtml, textFooter } from './layout';
+import { button, emailShell, escapeHtml, heading, paragraph, textFooter } from './layout';
 
 export interface ConfirmResubscribeData {
   restaurantName: string;
@@ -8,6 +8,8 @@ export interface ConfirmResubscribeData {
   contactEmail?: string;
   /** The restaurant's postal address for the compliance footer — see emailShell. */
   postalAddress?: string;
+  /** Absolute URL of the restaurant's logo, if it has one — see emailShell. */
+  logoUrl?: string;
 }
 
 /**
@@ -28,13 +30,14 @@ export function confirmResubscribeEmail(data: ConfirmResubscribeData): EmailMess
   const subject = `Confirm your subscription to ${data.restaurantName}`;
   const html = emailShell({
     brandName: data.restaurantName,
+    logoUrl: data.logoUrl,
     postalAddress: data.postalAddress,
     preheader: `Confirm you'd like to rejoin the ${data.restaurantName} VIP list`,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">One quick confirmation</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 8px;">You — or someone using your email address — asked to rejoin the ${escapeHtml(data.restaurantName)} VIP list. You'd previously unsubscribed, so we won't email you again until you say it's you.</p>
+${heading('One quick confirmation')}
+${paragraph(`You — or someone using your email address — asked to rejoin the ${escapeHtml(data.restaurantName)} VIP list. You'd previously unsubscribed, so we won't email you again until you say it's you.`)}
 ${button(data.resubscribeUrl, 'Yes, resubscribe me')}
-<p style="font-size:14px;line-height:1.6;margin:0;color:#57534e;">If this wasn't you, just ignore this email — nothing changes and you'll stay unsubscribed.</p>`
+${paragraph("If this wasn't you, just ignore this email — nothing changes and you'll stay unsubscribed.", { muted: true, margin: '0' })}`
   });
   const text = `One quick confirmation
 

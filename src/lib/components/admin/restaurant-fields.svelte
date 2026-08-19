@@ -254,7 +254,8 @@
   {/if}
   <Input id="logo" name="logo" type="file" accept={logoAccept} />
   <Field.FieldDescription>
-    PNG, JPEG or WebP, up to 2 MB. Shown on the signup page.{currentLogoKey
+    PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to
+    guests; the owner can change it from their dashboard's Settings.{currentLogoKey
       ? ' Choosing a new file replaces the current one.'
       : ''}
   </Field.FieldDescription>
