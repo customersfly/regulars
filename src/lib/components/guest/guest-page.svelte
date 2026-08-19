@@ -8,6 +8,43 @@
   let { stepper, children }: { stepper?: Snippet; children: Snippet } = $props();
 </script>
 
+<!-- A guest scanning a table QR gets the printed-menu look every time, whatever
+     mode the device or the app is in. The palette is pinned on <html> rather than
+     on a wrapper div because the confirmation dialog on the offer page is
+     portalled to <body>, outside any wrapper — pinned lower, the page stayed
+     cream while the dialog went dark. `:root.dark` outranks the `.dark` block in
+     layout.css; the plain `:root` values there are already these. mode-watcher
+     writes `color-scheme` inline, hence the !important. Mount-scoped: the rule
+     leaves the document with this component. -->
+<svelte:head>
+  <style>
+    :root {
+      color-scheme: light !important;
+    }
+    :root.dark {
+      --background: oklch(0.9818 0.0089 78);
+      --foreground: oklch(0.2422 0.0181 44);
+      --card: oklch(0.995 0.006 80);
+      --card-foreground: oklch(0.2422 0.0181 44);
+      --popover: oklch(0.995 0.006 80);
+      --popover-foreground: oklch(0.2422 0.0181 44);
+      --primary: oklch(0.8 0.152 78);
+      --primary-foreground: oklch(0.2137 0.0212 62);
+      --primary-ink: oklch(0.5632 0.1206 66);
+      --secondary: oklch(0.9351 0.0187 80);
+      --secondary-foreground: oklch(0.3096 0.0223 44);
+      --muted: oklch(0.9451 0.0129 76);
+      --muted-foreground: oklch(0.5057 0.0263 47);
+      --accent: oklch(0.9401 0.0331 85);
+      --accent-foreground: oklch(0.3096 0.0223 44);
+      --destructive: oklch(0.577 0.245 27.325);
+      --border: oklch(0.9024 0.0164 76);
+      --input: oklch(0.9024 0.0164 76);
+      --ring: oklch(0.8 0.152 78);
+    }
+  </style>
+</svelte:head>
+
 <div class="guest-page flex min-h-svh flex-col text-foreground">
   {#if stepper}
     {@render stepper()}
@@ -28,33 +65,7 @@
 </div>
 
 <style>
-  /* A guest scanning a table QR gets the printed-menu look every time, whatever
-     mode the device or the app is in — so the page pins the light palette on
-     itself rather than inheriting whatever `.dark` put on <html>. These are the
-     `:root` values from layout.css; the chart and sidebar tokens are not needed
-     here. */
   .guest-page {
-    --background: oklch(0.9818 0.0089 78);
-    --foreground: oklch(0.2422 0.0181 44);
-    --card: oklch(0.995 0.006 80);
-    --card-foreground: oklch(0.2422 0.0181 44);
-    --popover: oklch(0.995 0.006 80);
-    --popover-foreground: oklch(0.2422 0.0181 44);
-    --primary: oklch(0.8 0.152 78);
-    --primary-foreground: oklch(0.2137 0.0212 62);
-    --primary-ink: oklch(0.5632 0.1206 66);
-    --secondary: oklch(0.9351 0.0187 80);
-    --secondary-foreground: oklch(0.3096 0.0223 44);
-    --muted: oklch(0.9451 0.0129 76);
-    --muted-foreground: oklch(0.5057 0.0263 47);
-    --accent: oklch(0.9401 0.0331 85);
-    --accent-foreground: oklch(0.3096 0.0223 44);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.9024 0.0164 76);
-    --input: oklch(0.9024 0.0164 76);
-    --ring: oklch(0.8 0.152 78);
-    color-scheme: light;
-
     /* Paper: a warm cream ground, a faint amber wash from the top, a soft
        vignette at the edges, and a fine linen weave — all gradients, no image. */
     background-color: var(--background);
