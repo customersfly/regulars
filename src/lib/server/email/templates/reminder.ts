@@ -1,6 +1,14 @@
 import type { EmailMessage } from '../resend';
 import { formatOfferDate } from '../../time';
-import { button, codeBlock, emailShell, escapeHtml, textFooter } from './layout';
+import {
+  button,
+  emailShell,
+  escapeHtml,
+  heading,
+  offerTicket,
+  paragraph,
+  textFooter
+} from './layout';
 import type { OfferEmailData } from './welcome-offer';
 
 // Sent 4 days after an offer is issued, if it is still unredeemed.
@@ -17,15 +25,15 @@ export function reminderEmail(data: OfferEmailData): EmailMessage {
   const expires = formatOfferDate(data.expiresAt, data.timeZone);
   const html = emailShell({
     brandName: data.restaurantName,
+    logoUrl: data.logoUrl,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
     preheader: `Don't forget: ${data.offerDescription}`,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Still saving it for you, ${escapeHtml(data.firstName)}</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 8px;">Just a friendly reminder — your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:</p>
-<p style="font-size:17px;font-weight:600;line-height:1.5;margin:16px 0;color:#1c1917;">${escapeHtml(data.offerDescription)}</p>
-${codeBlock(data.code)}
-<p style="font-size:14px;line-height:1.6;margin:0;color:#57534e;">It's valid until <strong>${expires}</strong> — after that it's gone. Show it to a member of staff on your next visit.</p>
+${heading(`Still saving it for you, ${data.firstName}`)}
+${paragraph(`Just a friendly reminder — your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
+${offerTicket({ description: data.offerDescription, code: data.code, expires })}
+${paragraph(`Show it to a member of staff on your next visit — after <strong>${escapeHtml(expires)}</strong> it's gone.`, { muted: true })}
 ${button(data.offerUrl, 'View your offer')}`
   });
   const text = `Still saving it for you, ${data.firstName}.

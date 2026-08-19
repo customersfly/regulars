@@ -1,6 +1,6 @@
 import { SITE_URL } from '$lib/constants';
 import type { EmailMessage } from '../resend';
-import { button, emailShell, escapeHtml } from './layout';
+import { button, detailRows, emailShell, escapeHtml, heading, paragraph } from './layout';
 
 export interface AgedOutData {
   /** Reminders that left their window still owed, over the band below. */
@@ -41,7 +41,7 @@ export function agedOutEmail(data: AgedOutData): EmailMessage {
     `In the last ${data.bandHours} hours, ${escapeHtml(what)} reached the end of the sending ` +
     `window without going out. Offers are entering the window faster than the sequence drains it.`;
 
-  const rows = [
+  const rows: [string, string][] = [
     ['Reminders lost', String(data.reminders)],
     ['Review requests lost', String(data.reviewRequests)],
     ['Counted over', `the last ${data.bandHours} hours`]
@@ -58,15 +58,14 @@ export function agedOutEmail(data: AgedOutData): EmailMessage {
 
   const html = emailShell({
     brandName: 'CustomersFly',
+    platform: true,
     preheader: `${total} in the last ${data.bandHours} hours`,
     contentHtml: `
-<h1 style="font-size:22px;margin:0 0 12px;color:#1c1917;">Guests are ageing out of the sequence</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 16px;">${lead}</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:15px;line-height:1.8;">
-${rows.map(([k, v]) => `<tr><td style="color:#78716c;padding-right:16px;">${k}</td><td style="font-weight:600;">${escapeHtml(v)}</td></tr>`).join('\n')}
-</table>
-<p style="font-size:14px;line-height:1.6;margin:16px 0 0;color:#57534e;">${escapeHtml(caveat)}</p>
-<p style="font-size:14px;line-height:1.6;margin:12px 0 0;color:#57534e;">${escapeHtml(remedy)}</p>
+${heading('Guests are ageing out of the sequence')}
+${paragraph(lead, { margin: '0 0 16px' })}
+${detailRows(rows.map(([k, v]): [string, string] => [k, escapeHtml(v)]))}
+${paragraph(escapeHtml(caveat), { muted: true })}
+${paragraph(escapeHtml(remedy), { muted: true, margin: '0' })}
 ${button(`${SITE_URL}/admin`, 'Open the dashboard')}`
   });
 

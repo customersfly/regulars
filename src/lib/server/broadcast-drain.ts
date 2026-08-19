@@ -17,6 +17,7 @@ import { db } from './db';
 import { fanOutRun, recipientColumns } from './fan-out';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { broadcastEmail } from './email/templates/broadcast';
+import { logoUrl } from './logos';
 import { offerExpiry } from './offers';
 import { sendsEmail, sendsSms } from './sending';
 import { broadcastSms } from './sms/templates/broadcast';
@@ -388,6 +389,7 @@ async function drainRun(
               unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
               contactEmail: ctx.r.contactEmail ?? undefined,
               postalAddress: ctx.r.address ?? undefined,
+              logoUrl: logoUrl(origin, ctx.r.logoKey),
               offer:
                 issued && ctx.t
                   ? {

@@ -22,6 +22,7 @@
  */
 import type { EmailMessage } from './email/resend';
 import { reviewRequestEmail } from './email/templates/review-request';
+import { logoUrl } from './logos';
 import type { SmsMessage } from './sms/twilio';
 import { reviewRequestSms } from './sms/templates/review-request';
 
@@ -39,6 +40,8 @@ export interface ReviewRequestContext {
   offerToken: string;
   contactEmail: string | null;
   postalAddress: string | null;
+  /** `restaurant.logoKey`; the email builds its `<img>` from it and `origin`. */
+  logoKey: string | null;
   origin: string;
 }
 
@@ -49,7 +52,8 @@ export function reviewRequestEmailFor(ctx: ReviewRequestContext): EmailMessage {
     reviewUrl: ctx.googleReviewUrl,
     unsubscribeUrl: `${ctx.origin}/unsubscribe?token=${ctx.unsubscribeToken}`,
     contactEmail: ctx.contactEmail ?? undefined,
-    postalAddress: ctx.postalAddress ?? undefined
+    postalAddress: ctx.postalAddress ?? undefined,
+    logoUrl: logoUrl(ctx.origin, ctx.logoKey)
   });
 }
 

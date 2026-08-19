@@ -22,6 +22,7 @@ import { birthdayEmail } from './email/templates/birthday';
 import { broadcastEmail } from './email/templates/broadcast';
 import { reminderEmail } from './email/templates/reminder';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
+import { logoUrl } from './logos';
 import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
 import {
@@ -418,6 +419,7 @@ export async function retryMessage(
       contactEmail: restaurant.contactEmail,
       googleReviewUrl: restaurant.googleReviewUrl,
       address: restaurant.address,
+      logoKey: restaurant.logoKey,
       pausedAt: restaurant.pausedAt,
       // The demo runs a tighter SMS spend cap, and a retried text answers to
       // the same ceiling the original send did.
@@ -695,6 +697,7 @@ interface BuildRow {
   contactEmail: string | null;
   googleReviewUrl: string | null;
   address: string | null;
+  logoKey: string | null;
 }
 
 /**
@@ -713,6 +716,7 @@ function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
     offerToken: row.offerToken!,
     contactEmail: row.contactEmail,
     postalAddress: row.address,
+    logoKey: row.logoKey,
     origin
   };
 }
@@ -735,6 +739,7 @@ function build(row: BuildRow, origin: string) {
   const unsubscribeUrl = `${origin}/unsubscribe?token=${row.unsubscribeToken}`;
   const contactEmail = row.contactEmail ?? undefined;
   const postalAddress = row.address ?? undefined;
+  const logo = logoUrl(origin, row.logoKey);
 
   if (row.kind === 'reminder') {
     return reminderEmail({
@@ -747,7 +752,8 @@ function build(row: BuildRow, origin: string) {
       timeZone: row.timezone,
       unsubscribeUrl,
       contactEmail,
-      postalAddress
+      postalAddress,
+      logoUrl: logo
     });
   }
 
@@ -774,7 +780,8 @@ function build(row: BuildRow, origin: string) {
       timeZone: row.timezone,
       unsubscribeUrl,
       contactEmail,
-      postalAddress
+      postalAddress,
+      logoUrl: logo
     });
   }
 
@@ -787,6 +794,7 @@ function build(row: BuildRow, origin: string) {
       unsubscribeUrl,
       contactEmail,
       postalAddress,
+      logoUrl: logo,
       offer: row.offerId
         ? {
             description: row.offerDescription!,
@@ -809,7 +817,8 @@ function build(row: BuildRow, origin: string) {
     timeZone: row.timezone,
     unsubscribeUrl,
     contactEmail,
-    postalAddress
+    postalAddress,
+    logoUrl: logo
   });
 }
 

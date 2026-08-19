@@ -22,6 +22,7 @@ const ctx = {
   offerToken: 'a'.repeat(32),
   contactEmail: 'hello@testaurant.example',
   postalAddress: '1 High Street, Testville',
+  logoKey: null,
   origin: 'https://customersfly.com'
 };
 
@@ -59,6 +60,19 @@ describe('the review-request message pair', () => {
     });
 
     expect(segments(sms.body)).toBe(1);
+  });
+
+  it('builds the logo from the same origin as every other link', () => {
+    // A preview deployment holds its own R2 objects; a logo URL pointing at
+    // production would 404 there, and one pointing at a preview would do the
+    // same from production.
+    const email = reviewRequestEmailFor({
+      ...ctx,
+      logoKey: 'abc.png',
+      origin: 'https://pr-142-customersfly-com.pages.dev'
+    });
+    expect(email.html).toContain('<img src="https://pr-142-customersfly-com.pages.dev/logos/abc.png"');
+    expect(reviewRequestEmailFor(ctx).html).not.toContain('<img');
   });
 
   it('leaves the compliance footer out of neither channel', () => {

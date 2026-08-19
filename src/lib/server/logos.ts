@@ -2,8 +2,20 @@ import type { R2Bucket } from '@cloudflare/workers-types';
 
 /**
  * Logo uploads. Stored in R2 under a random flat key and served publicly from
- * /logos/<key>, because guest-facing pages and emails both need the image.
+ * /logos/<key>, because guest-facing pages and emails both need the image —
+ * the pages link it relatively, the emails through `logoUrl()` below.
  */
+
+/**
+ * The absolute URL an email puts in its `<img>`, or undefined when the
+ * restaurant has no logo (the shell shows a monogram then). Built from the
+ * request origin like every other link in mail — never `SITE_URL` — so a
+ * preview or a local send points at the deployment that actually holds the
+ * R2 object, not at production.
+ */
+export function logoUrl(origin: string, logoKey: string | null | undefined): string | undefined {
+  return logoKey ? `${origin}/logos/${logoKey}` : undefined;
+}
 
 // Raster only. An SVG is a document that can carry script, and these are
 // served from our own origin to guests — the risk isn't worth the sharper
