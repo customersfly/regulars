@@ -9,7 +9,8 @@
  * the offer page cannot each pick a different word out of the same name.
  *
  * Framework-free and shared: the email and SMS templates call it on the server,
- * and the offer and redeem pages call it in the browser.
+ * and the offer page calls it in the browser. The staff redeem page deliberately
+ * does not — staff matching a guest in front of them want the whole name.
  */
 
 /** The first word of a full name, or the whole thing when it is one word. */

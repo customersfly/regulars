@@ -13,9 +13,12 @@
   // two guest-facing pages (the VIP signup a table QR opens, and the hosted
   // offer the welcome message links to) belong to the restaurant, not to
   // CustomersFly — they paint their own backdrop and carry only a small
-  // "Powered by" line. Matched on the route *pattern*, not the resolved path.
+  // "Powered by" line. Matched on the route *pattern*, not the resolved path —
+  // and only while the route's own page is what renders: an error on one of
+  // them (a retired offer link, an unknown slug) shows the app's error page,
+  // which wants its header and footer back.
   const BARE_ROUTES = new Set(['/pitch', '/[slug]/vip', '/offer/[token]']);
-  const bare = $derived(BARE_ROUTES.has(page.route.id ?? ''));
+  const bare = $derived(!page.error && BARE_ROUTES.has(page.route.id ?? ''));
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
