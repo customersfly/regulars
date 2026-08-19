@@ -31,8 +31,10 @@ export const actions: Actions = {
    * Upload or replace the logo. The same three steps, in the same order, as
    * the admin `save` action: store the new object, point the row at it, and
    * only then delete the old one — so a failure part-way can never leave the
-   * restaurant referencing a logo that is already gone. Each action re-checks
-   * the membership named in the URL; a POST runs no parent load.
+   * restaurant referencing a logo that is already gone. Deleting the old
+   * object is safe for mail already sent, because emails link `/{slug}/logo`,
+   * not the object — they show the new logo from here on. Each action
+   * re-checks the membership named in the URL; a POST runs no parent load.
    */
   uploadLogo: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
@@ -65,8 +67,10 @@ export const actions: Actions = {
   },
 
   /**
-   * Back to no logo: the signup page shows its generic icon again and the
-   * emails their monogram. Row first, object second, for the same reason.
+   * Back to no logo: the signup page shows its generic icon again, new emails
+   * their monogram, and emails already sent a blank where the logo was
+   * (`/{slug}/logo` serves a transparent pixel). Row first, object second,
+   * for the same reason.
    */
   removeLogo: async (event) => {
     const rest = await requireMembership(event, event.params.slug);

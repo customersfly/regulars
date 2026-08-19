@@ -119,7 +119,7 @@ export async function previewAutomation(
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,
-    logoUrl: logoUrl(origin, rest.logoKey)
+    logoUrl: logoUrl(origin, rest)
   };
 
   const withSms = (message: { body: string }) => ({
@@ -232,7 +232,7 @@ export async function previewAutomation(
                   unsubscribeUrl,
                   contactEmail: rest.contactEmail ?? undefined,
                   postalAddress: rest.address ?? undefined,
-                  logoUrl: logoUrl(origin, rest.logoKey)
+                  logoUrl: logoUrl(origin, rest)
                 })
               ),
               sms: reviewTexts

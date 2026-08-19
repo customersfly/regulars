@@ -275,9 +275,11 @@ template should not carry its own `style=` strings: the shell is inline styles a
 that is all mail clients honour, and `PALETTE` there is a hand-copied hex version of the app's oklch
 tokens, so the look lives in one file. `paragraph`/`detailRows` take **already-escaped** markup;
 everything else escapes its text. Guest templates take an optional `logoUrl` and pass it to the
-shell; it is built by `logoUrl(origin, logoKey)` in `src/lib/server/logos.ts` from the **request
-origin**, never `SITE_URL`, and a restaurant without a logo gets an HTML monogram rather than a
-placeholder image. Platform mail passes `platform: true` (wordmark only, no "Powered by"). The
+shell; it is built by `logoUrl(origin, { slug, logoKey })` in `src/lib/server/logos.ts` as
+`/{slug}/logo` on the **request origin** — never `SITE_URL`, and never the `/logos/<key>` URL the
+pages use, because mail outlives the object and that route serves the *current* logo — and a
+restaurant without a logo gets an HTML monogram rather than a placeholder image. Platform mail
+passes `platform: true` (wordmark only, no "Powered by"). The
 reasons are in `docs/decisions.md` §37; `templates.spec.ts` keeps its guest fixtures logo-less so
 the "no raw `<img`" escaping proof stays clean, with the logo cases in their own describe.
 

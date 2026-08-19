@@ -371,7 +371,7 @@ export async function runBirthdays(
                   unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
                   contactEmail: work.restaurant.contactEmail ?? undefined,
                   postalAddress: work.restaurant.address ?? undefined,
-                  logoUrl: logoUrl(origin, work.restaurant.logoKey)
+                  logoUrl: logoUrl(origin, work.restaurant)
                 }),
           // The owner's switch. A birthday text is a second, unprompted
           // message on a channel the guest has heard from once, so the

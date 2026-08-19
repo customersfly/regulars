@@ -551,6 +551,7 @@ function reviewContext(row: Row, origin: string): ReviewRequestContext {
     offerToken: row.offer.token,
     contactEmail: row.restaurant.contactEmail,
     postalAddress: row.restaurant.address,
+    slug: row.restaurant.slug,
     logoKey: row.restaurant.logoKey,
     origin
   };
@@ -1003,7 +1004,7 @@ export async function runSequence(
                 unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
                 contactEmail: r.restaurant.contactEmail ?? undefined,
                 postalAddress: r.restaurant.address ?? undefined,
-                logoUrl: logoUrl(origin, r.restaurant.logoKey)
+                logoUrl: logoUrl(origin, r.restaurant)
               }),
             reminders,
             now

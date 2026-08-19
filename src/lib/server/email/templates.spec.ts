@@ -19,7 +19,7 @@ const EXPIRES = new Date('2026-07-29T03:59:59.999Z');
 // broadcast body. Both end up inside an HTML email.
 const HOSTILE = '<img src=x onerror="alert(1)">';
 const UNSUBSCRIBE = 'https://test.local/unsubscribe?token=abc';
-const LOGO = 'https://test.local/logos/abc.png';
+const LOGO = 'https://test.local/testaurant/logo';
 
 const welcome = (postalAddress?: string, logoUrl?: string) =>
   welcomeOfferEmail({
@@ -213,6 +213,17 @@ describe('the restaurant logo', () => {
   it('always prints the name under the mark, since images are blocked by default', () => {
     const { html } = welcome(undefined, LOGO);
     expect(html).toContain('>Testaurant</div>');
+  });
+
+  it('fits the mark to a box without distorting it', () => {
+    // A fixed height with a capped width squashed any wordmark wider than
+    // about 3:1, because email has no `object-fit`. Both dimensions auto with
+    // both maxima is what CSS resolves aspect-preserving.
+    const img = welcome(undefined, LOGO).html.match(/<img [^>]*>/)?.[0] ?? '';
+    expect(img).toContain('width:auto;height:auto;max-width:240px;max-height:64px');
+    expect(img).not.toMatch(/style="[^"]*;height:64px/);
+    // Outlook ignores max-*; the attribute is its ratio-keeping fallback.
+    expect(img).toContain('height="64"');
   });
 
   it('takes the monogram from the first letter or digit, whatever comes first', () => {
