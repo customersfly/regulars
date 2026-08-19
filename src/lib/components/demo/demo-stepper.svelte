@@ -43,7 +43,10 @@
             aria-current={i + 1 === step ? 'step' : undefined}
           >
             <span>{i + 1}</span>
-            <span class={cn(i + 1 === step ? 'inline' : 'hidden sm:inline')}>{label}</span>
+            <!-- Visually collapsed to the number on phones, but never removed
+                 from the accessibility tree: a screen reader should hear the
+                 stage names, not "2, 3, 4". -->
+            <span class={cn(i + 1 === step ? 'inline' : 'sr-only sm:not-sr-only')}>{label}</span>
           </span>
         </li>
       {/each}
