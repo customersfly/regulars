@@ -32,6 +32,13 @@ is down together. Alerts are gated on the production origin, so previews never m
 `docs/decisions.md`, "A job proves it is alive by writing a row" before changing the thresholds or
 adding a schedule.
 
+The every-minute drain also means the production Neon compute **never suspends** — it runs 24/7,
+which is roughly 180 CU-hours a month, and is why the Neon project is on the paid **Launch** plan,
+not Free. Free's allowance ran out mid-August 2026 and every database-backed page returned 500 for
+a day while nothing alerted (the health ring and the admin dashboard both need the database). Do not
+move it back; see `docs/decisions.md`, "The database never sleeps, so the Neon project is on a paid
+plan".
+
 ## Project Docs
 
 Product documentation lives in `docs/`:

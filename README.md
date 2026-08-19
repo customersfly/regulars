@@ -31,6 +31,8 @@ The Postgres database is a [Neon](https://neon.com) project with two branches:
 - **`dev`** — for local development. Your local `.env` sets `DATABASE_URL` to the `dev` branch's connection string.
 - **`production`** — the live database. Its connection string lives only in the `DATABASE_URL` GitHub Actions secret (used by CI to migrate) and on the deployed Worker — you never need it locally.
 
+The project is on Neon's paid **Launch** plan on purpose: the cron Worker polls the app every minute, so the production compute never suspends and uses more compute-hours than the Free plan allows. See `docs/decisions.md`, "The database never sleeps, so the Neon project is on a paid plan".
+
 `drizzle-kit` reads `DATABASE_URL` from `.env` automatically, so every `db:*` script targets the `dev` branch unless you override the variable.
 
 ### Making a schema change
