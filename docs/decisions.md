@@ -3058,8 +3058,12 @@ can render the Svelte page.
 ### What forces this
 
 SvelteKit renders `+error.svelte` only for an error raised in a `load`. An `error()` thrown inside
-`handle` — or a `+server.ts` — never enters the route tree, and is answered with the **fallback
-error page**: `src/error.html` if the project has one, otherwise the framework's bare built-in.
+`handle` — or a `+server.ts` — never enters the route tree: on a full-page request it is answered
+with the **fallback error page** — `src/error.html` if the project has one, otherwise the
+framework's bare built-in — and on a data request (a client-side navigation, or any client that
+accepts JSON) it is answered as JSON, which the client then shows through `+error.svelte`. So
+`+error.svelte` *can* display a hook 403, when an in-app link leads to one; the static page is
+what the browser's address bar and every bookmark get.
 Until this entry the project had none, which is why `/admin` showed "403 This area is for
 CustomersFly administrators." in unstyled black-on-white while a 404 showed the branded page with
 its "Back to home" button. The repeat of the same check in `admin/+layout.server.ts` never runs for
