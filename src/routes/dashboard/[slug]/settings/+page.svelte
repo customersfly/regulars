@@ -7,6 +7,7 @@
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
+  import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -18,15 +19,25 @@
 
   let uploading = $state(false);
   let removing = $state(false);
+  let removeOpen = $state(false);
 
   let message = $derived(form && 'message' in form ? form.message : null);
   let saved = $derived(
     form && 'uploaded' in form ? 'Logo updated.' : form && 'removed' in form ? 'Logo removed.' : null
   );
 
+  /**
+   * The remove confirmation is closed from here, as the request goes out:
+   * `AlertDialog.Action` only dismisses the dialog while it *is* the button,
+   * and given `type="submit"` inside the form it becomes the form's submitter
+   * and that behaviour goes with it (see the automation page's `announce`).
+   */
   function track(which: 'upload' | 'remove') {
     if (which === 'upload') uploading = true;
-    else removing = true;
+    else {
+      removing = true;
+      removeOpen = false;
+    }
     return async ({
       result,
       update
@@ -123,12 +134,36 @@
         </form>
 
         {#if data.logoKey}
-          <form method="post" action="?/removeLogo" use:enhance={() => track('remove')}>
-            <Button type="submit" variant="outline" disabled={uploading || removing}>
-              {#if removing}<Spinner />{/if}
-              Remove logo
-            </Button>
-          </form>
+          <!-- Removing deletes the file; it cannot be undone from here, so it
+               asks first. The form lives inside the dialog's content: that is
+               portalled to the end of the document, so a button in there is
+               in no form that wraps the dialog. -->
+          <AlertDialog.Root bind:open={removeOpen}>
+            <AlertDialog.Trigger>
+              {#snippet child({ props })}
+                <Button {...props} variant="outline" class="w-fit" disabled={uploading || removing}>
+                  {#if removing}<Spinner />{/if}
+                  Remove logo
+                </Button>
+              {/snippet}
+            </AlertDialog.Trigger>
+            <AlertDialog.Content>
+              <AlertDialog.Header>
+                <AlertDialog.Title>Remove the logo?</AlertDialog.Title>
+                <AlertDialog.Description>
+                  The file is deleted and there is no undo — bringing it back means uploading it
+                  again. Your signup page goes back to the generic icon, new emails show your
+                  restaurant's initial, and emails already sent show a blank where the logo was.
+                </AlertDialog.Description>
+              </AlertDialog.Header>
+              <AlertDialog.Footer>
+                <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
+                <form method="post" action="?/removeLogo" use:enhance={() => track('remove')}>
+                  <AlertDialog.Action type="submit" variant="destructive">Remove logo</AlertDialog.Action>
+                </form>
+              </AlertDialog.Footer>
+            </AlertDialog.Content>
+          </AlertDialog.Root>
         {/if}
       </Card.Content>
     </Card.Root>
