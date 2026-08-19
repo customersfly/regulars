@@ -3046,3 +3046,51 @@ it is a *cost* lever, not a fix: the moment a real restaurant's guests are hitti
 pages through the day, the compute is awake anyway. Reach for it if the bill matters, and read § 11
 and § 14 first — broadcast throughput is set by the drain's interval (6,000 an hour *because* it is
 every minute), and the sequence's health threshold assumes the drain watches it continuously.
+
+## 36. A 403 from the hook renders `src/error.html`, not `+error.svelte`
+
+An owner who is signed in and opens `/admin` is answered by `handleGuards` in `hooks.server.ts`
+with `error(403, …)`, and what they see is `src/error.html` — a static template that repeats the
+look of `src/routes/+error.svelte` by hand. The two are a knowing duplicate: change one, change
+both. Do not "fix" the duplication by making the hook let the page through so the layout's own 403
+can render the Svelte page.
+
+### What forces this
+
+SvelteKit renders `+error.svelte` only for an error raised in a `load`. An `error()` thrown inside
+`handle` — or a `+server.ts` — never enters the route tree, and is answered with the **fallback
+error page**: `src/error.html` if the project has one, otherwise the framework's bare built-in.
+Until this entry the project had none, which is why `/admin` showed "403 This area is for
+CustomersFly administrators." in unstyled black-on-white while a 404 showed the branded page with
+its "Back to home" button. The repeat of the same check in `admin/+layout.server.ts` never runs for
+a non-admin, because the hook has already answered.
+
+The obvious fix is to narrow the hook — let a page GET through so the layout's 403 renders
+`+error.svelte`, and keep the hook's 403 for everything else. It was rejected because the hook is
+the **only** role guard for the six `+server.ts` endpoints under `/admin` (the customer, offer and
+lead CSV exports, the QR PNG, the Places API) and for every form action there; none of them calls
+`isAdmin` itself, by design — the hook is the coarse net so that a handler which forgets is not one
+typo from public. And `handle` cannot tell a page GET from an endpoint GET: they share the shape of
+`route.id`, and an `<a download>` of an export sends the same `Accept: text/html` as a navigation.
+Any narrowing either lets an owner download every restaurant's customers, or means adding a check
+to each endpoint and demoting the net the hook's comment defends. A static template that looks
+right costs nothing in security.
+
+### What it costs
+
+`error.html` cannot reach the app bundle — no components, no Tailwind, no bundled fonts — so its
+CSS is inlined, its colours are copied from the tokens in `src/routes/layout.css`, and it renders in
+Georgia and the system sans rather than Fraunces and Inter. It follows the app's dark mode by
+reading mode-watcher's `localStorage` key with a few lines of inline script. The only dynamic
+values it has are `%sveltekit.status%` and `%sveltekit.error.message%`, and SvelteKit says nothing
+if either is misspelled, so `src/tests/meta.spec.ts` guards that both are present.
+
+The same page now answers the `/dashboard` 403 for a staff account and any error raised by the
+hook itself — a session lookup failing because the database is down, as in § 35 — which were
+previously the same bare built-in.
+
+### What would change the answer
+
+If SvelteKit ever lets `handle` render a route's error boundary, or exposes whether the matched
+route is a page or an endpoint, the hook could let page GETs fall through to the layout and this
+file could go. Until then, a change to the look of `+error.svelte` is a change here too.

@@ -212,3 +212,19 @@ describe('the migrations', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('the fallback error page', () => {
+  it('still carries both placeholders and a way home', () => {
+    // `src/error.html` is what SvelteKit serves for an error raised inside
+    // `handle` — the hook's 403 on /admin and /dashboard among them — and it is
+    // a static template: the status and message arrive only through these two
+    // placeholders, and SvelteKit says nothing if one goes missing. A page that
+    // read "Something went wrong" over a literal `%sveltekit.error.message%`
+    // would ship quietly, so this is the check the framework does not do.
+    const html = readFileSync('src/error.html', 'utf8');
+
+    expect(html).toContain('%sveltekit.status%');
+    expect(html).toContain('%sveltekit.error.message%');
+    expect(html).toMatch(/<a\b[^>]*\bhref="\/"/);
+  });
+});

@@ -1,4 +1,7 @@
 <script lang="ts">
+  // An error raised inside `handle` (the hook's 403 on /admin, for one) never
+  // reaches this component: SvelteKit answers it with `src/error.html`, which
+  // repeats this look by hand. Change one, change both (decisions.md §36).
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
   import { Button } from '$lib/components/ui/button';
