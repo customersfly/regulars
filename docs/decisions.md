@@ -3123,7 +3123,10 @@ revalidated on every use, answered with a bodiless 304 from R2's own `onlyIf` wh
 changed. An hour of `max-age` was tried first and failed in the first minute of use — the owner
 uploaded a new logo and their own automation preview, which renders the real template, kept
 showing the old one from the browser cache. Gmail's image proxy may still hold a copy for a while;
-that is a delay, not a break.
+that is a delay, not a break. The route reads the row and then the object, and a replace or remove
+can land between the two, so on a missing object it re-reads the row once and follows it — to the
+new object, or to the pixel — and only 404s when the row still names the missing key; the
+interleaving is written out in its spec, since PGlite cannot race.
 
 `origin` is threaded from the request the same way every offer and unsubscribe link already is.
 The obvious simplification is the `SITE_URL` constant, which needs no threading. It was rejected

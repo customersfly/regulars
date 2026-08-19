@@ -134,5 +134,95 @@ describe('GET /[slug]/logo', () => {
     const bucket = { get: vi.fn(async () => null) };
     const thrown = await thrownBy(() => GET(eventFor(rest.slug, { bucket })));
     expect(thrown?.status).toBe(404);
+    // Re-read once, found the same key, and did not try the bucket twice.
+    expect(bucket.get).toHaveBeenCalledTimes(1);
+  });
+
+  // The row and the object are read in two steps, and a replace or remove can
+  // land between them. PGlite is single-connection, so the race cannot be run
+  // for real; the interleaving is written out instead — the action's effect
+  // is applied from inside the first `bucket.get`, i.e. after the route read
+  // the row and before it reached the object.
+  describe('a replace or remove landing mid-request', () => {
+    const setKey = (id: string, logoKey: string | null) =>
+      db.update(restaurant).set({ logoKey }).where(eq(restaurant.id, id));
+
+    it('follows a replace to the new object instead of a transient 404', async () => {
+      const rest = await makeRestaurant({ logoKey: 'old.png' });
+      const bucket = {
+        get: vi.fn(async (key: string) => {
+          if (key === 'old.png') {
+            // The owner's replace completes now: row → new.png, old.png deleted.
+            await setKey(rest.id, 'new.png');
+            return null;
+          }
+          return fakeObject(`bytes-of-${key}`, 'new-etag');
+        })
+      };
+
+      const res = await GET(eventFor(rest.slug, { bucket }));
+
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('bytes-of-new.png');
+      expect(res.headers.get('etag')).toBe('"new-etag"');
+      expect(bucket.get.mock.calls.map((c) => c[0])).toEqual(['old.png', 'new.png']);
+    });
+
+    it('serves the pixel when the logo was removed mid-request', async () => {
+      const rest = await makeRestaurant({ logoKey: 'old.png' });
+      const bucket = {
+        get: vi.fn(async () => {
+          await setKey(rest.id, null);
+          return null;
+        })
+      };
+
+      const res = await GET(eventFor(rest.slug, { bucket }));
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('image/png');
+      expect((await res.arrayBuffer()).byteLength).toBe(68);
+      expect(bucket.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('carries the conditional request through to the retry', async () => {
+      const rest = await makeRestaurant({ logoKey: 'old.png' });
+      const bucket = {
+        get: vi.fn(async (key: string, opts?: { onlyIf?: { etagDoesNotMatch?: string } }) => {
+          if (key === 'old.png') {
+            await setKey(rest.id, 'new.png');
+            return null;
+          }
+          // The client's copy is of the *old* logo, so its etag cannot match
+          // the new object: R2 returns a body, and the guest sees the swap.
+          expect(opts?.onlyIf?.etagDoesNotMatch).toBe('old-etag');
+          return fakeObject('bytes-of-new.png', 'new-etag');
+        })
+      };
+
+      const res = await GET(
+        eventFor(rest.slug, { bucket, headers: { 'if-none-match': '"old-etag"' } })
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get('etag')).toBe('"new-etag"');
+    });
+
+    it('retries at most once — a key that changes twice is still a 404, not a loop', async () => {
+      const rest = await makeRestaurant({ logoKey: 'k1.png' });
+      let n = 0;
+      const bucket = {
+        get: vi.fn(async () => {
+          n += 1;
+          await setKey(rest.id, `k${n + 1}.png`);
+          return null;
+        })
+      };
+
+      const thrown = await thrownBy(() => GET(eventFor(rest.slug, { bucket })));
+
+      expect(thrown?.status).toBe(404);
+      expect(bucket.get).toHaveBeenCalledTimes(2);
+    });
   });
 });
