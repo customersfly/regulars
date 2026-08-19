@@ -267,6 +267,20 @@ hand.** The birthday job was written that way first and reproduced five bugs the
 solved, every one of them in the run lifecycle; `docs/decisions.md` §18 lists them. Run *selection*
 is the part that legitimately differs and stays with each caller.
 
+## Email templates
+
+Every email is built from the helpers in `src/lib/server/email/templates/layout.ts` — `emailShell`
+plus `heading`, `paragraph`, `note`, `offerTicket`, `codeBlock`, `button`, `detailRows` — and a
+template should not carry its own `style=` strings: the shell is inline styles and tables because
+that is all mail clients honour, and `PALETTE` there is a hand-copied hex version of the app's oklch
+tokens, so the look lives in one file. `paragraph`/`detailRows` take **already-escaped** markup;
+everything else escapes its text. Guest templates take an optional `logoUrl` and pass it to the
+shell; it is built by `logoUrl(origin, logoKey)` in `src/lib/server/logos.ts` from the **request
+origin**, never `SITE_URL`, and a restaurant without a logo gets an HTML monogram rather than a
+placeholder image. Platform mail passes `platform: true` (wordmark only, no "Powered by"). The
+reasons are in `docs/decisions.md` §37; `templates.spec.ts` keeps its guest fixtures logo-less so
+the "no raw `<img`" escaping proof stays clean, with the logo cases in their own describe.
+
 ## Assets
 
 `static/favicon.ico` is rasterized from `src/lib/assets/favicon.svg` — the SVG is the source, the
