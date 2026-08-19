@@ -1125,7 +1125,7 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
     unsubscribeUrl: `${origin}/unsubscribe?token=sample`,
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,
-    logoUrl: logoUrl(origin, rest.logoKey),
+    logoUrl: logoUrl(origin, rest),
     offer: template
       ? {
           description: template.description,

@@ -40,7 +40,8 @@ export interface ReviewRequestContext {
   offerToken: string;
   contactEmail: string | null;
   postalAddress: string | null;
-  /** `restaurant.logoKey`; the email builds its `<img>` from it and `origin`. */
+  /** `restaurant.slug` and `.logoKey`: the email's `<img>` is `/{slug}/logo`, when there is one. */
+  slug: string;
   logoKey: string | null;
   origin: string;
 }
@@ -53,7 +54,7 @@ export function reviewRequestEmailFor(ctx: ReviewRequestContext): EmailMessage {
     unsubscribeUrl: `${ctx.origin}/unsubscribe?token=${ctx.unsubscribeToken}`,
     contactEmail: ctx.contactEmail ?? undefined,
     postalAddress: ctx.postalAddress ?? undefined,
-    logoUrl: logoUrl(ctx.origin, ctx.logoKey)
+    logoUrl: logoUrl(ctx.origin, ctx)
   });
 }
 

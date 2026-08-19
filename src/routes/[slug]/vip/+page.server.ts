@@ -417,7 +417,7 @@ export const actions: Actions = {
             resubscribeUrl: `${event.url.origin}/resubscribe?token=${existing.unsubscribeToken}`,
             contactEmail: rest.contactEmail ?? undefined,
             postalAddress: rest.address ?? undefined,
-            logoUrl: logoUrl(event.url.origin, rest.logoKey)
+            logoUrl: logoUrl(event.url.origin, rest)
           })
         );
         // Deliberately not written to the `message` ledger: that table is
@@ -610,7 +610,7 @@ export const actions: Actions = {
               unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
               contactEmail: rest.contactEmail ?? undefined,
               postalAddress: rest.address ?? undefined,
-              logoUrl: logoUrl(event.url.origin, rest.logoKey)
+              logoUrl: logoUrl(event.url.origin, rest)
             })
           )
         : Promise.resolve<Awaited<ReturnType<typeof sendEmail>>>({ ok: false }),

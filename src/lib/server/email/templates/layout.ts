@@ -13,8 +13,9 @@
 // - Outlook's Word engine ignores border-radius and max-width on divs: widths
 //   are attributes on tables, the amber rule is a table cell, and a square
 //   badge or button is the accepted degradation.
-// - There is no `object-fit`, so the logo is fixed-height and un-cropped — a
-//   wide wordmark must not be mangled into a circle.
+// - There is no `object-fit`, so the logo is never cropped or stretched: it
+//   fits a 240×64 box with its ratio kept (see `masthead`), not the circle the
+//   signup page crops it to.
 // - Webfonts (Fraunces in the app) are stripped by Gmail, Outlook and Yahoo;
 //   Georgia carries the serif masthead so every client shows the same email.
 // - Dark-mode clients recolour: the color-scheme metas ask Apple Mail not to,
@@ -164,11 +165,17 @@ export function monogram(name: string): string {
 }
 
 function masthead(brandName: string, logoUrl: string | undefined, platform: boolean): string {
-  // Fixed height, width auto, no crop: a square mark and a wide wordmark both
-  // come out right, and there is no `object-fit` to lean on. The name is always
-  // printed underneath — with images blocked, it is all the reader gets.
+  // The mark fits a 240×64 box with its aspect ratio kept: `width:auto` and
+  // `height:auto` with *both* maxima is the one combination CSS resolves on a
+  // replaced element without distorting it (CSS 2.1 §10.4), which matters
+  // because there is no `object-fit` in email and a wordmark can be 8:1. Fixing
+  // the height and capping the width — the first attempt — squashed exactly
+  // those. Outlook's Word engine ignores `max-*`, so the `height` attribute is
+  // left as its fallback: it keeps the ratio when given a height alone. The
+  // name is always printed underneath — with images blocked, it is all the
+  // reader gets.
   const mark = logoUrl
-    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(brandName)}" height="64" style="display:block;margin:0 auto 14px;height:64px;width:auto;max-width:200px;border:0;outline:none;text-decoration:none;" />`
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(brandName)}" height="64" style="display:block;margin:0 auto 14px;width:auto;height:auto;max-width:240px;max-height:64px;border:0;outline:none;text-decoration:none;" />`
     : platform
       ? ''
       : monogram(brandName);
@@ -190,8 +197,9 @@ export function emailShell(opts: {
    */
   postalAddress?: string;
   /**
-   * Absolute URL of the restaurant's logo, built by `logoUrl()` in
-   * `$lib/server/logos` from the request origin. Omitted, the masthead shows
+   * Absolute URL of the restaurant's logo — `/{slug}/logo` on the request
+   * origin, built by `logoUrl()` in `$lib/server/logos`, and stable across
+   * replacements because mail outlives the object. Omitted, the masthead shows
    * the monogram instead.
    */
   logoUrl?: string;

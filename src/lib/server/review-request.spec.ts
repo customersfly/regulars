@@ -22,6 +22,7 @@ const ctx = {
   offerToken: 'a'.repeat(32),
   contactEmail: 'hello@testaurant.example',
   postalAddress: '1 High Street, Testville',
+  slug: 'testaurant',
   logoKey: null,
   origin: 'https://customersfly.com'
 };
@@ -62,16 +63,17 @@ describe('the review-request message pair', () => {
     expect(segments(sms.body)).toBe(1);
   });
 
-  it('builds the logo from the same origin as every other link', () => {
-    // A preview deployment holds its own R2 objects; a logo URL pointing at
-    // production would 404 there, and one pointing at a preview would do the
-    // same from production.
+  it('names the logo by slug, from the same origin as every other link', () => {
+    // By slug and not by object key: the email outlives the object, which a
+    // later replace deletes. And a preview deployment holds its own R2
+    // objects, so a URL pointing at production would 404 from there.
     const email = reviewRequestEmailFor({
       ...ctx,
       logoKey: 'abc.png',
       origin: 'https://pr-142-customersfly-com.pages.dev'
     });
-    expect(email.html).toContain('<img src="https://pr-142-customersfly-com.pages.dev/logos/abc.png"');
+    expect(email.html).toContain('<img src="https://pr-142-customersfly-com.pages.dev/testaurant/logo"');
+    expect(email.html).not.toContain('abc.png');
     expect(reviewRequestEmailFor(ctx).html).not.toContain('<img');
   });
 

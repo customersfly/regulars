@@ -389,7 +389,7 @@ async function drainRun(
               unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
               contactEmail: ctx.r.contactEmail ?? undefined,
               postalAddress: ctx.r.address ?? undefined,
-              logoUrl: logoUrl(origin, ctx.r.logoKey),
+              logoUrl: logoUrl(origin, ctx.r),
               offer:
                 issued && ctx.t
                   ? {

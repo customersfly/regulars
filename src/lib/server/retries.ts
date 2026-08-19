@@ -415,6 +415,7 @@ export async function retryMessage(
       offerExpiresAt: offer.expiresAt,
       offerRedeemedAt: offer.redeemedAt,
       restaurantName: restaurant.name,
+      slug: restaurant.slug,
       timezone: restaurant.timezone,
       contactEmail: restaurant.contactEmail,
       googleReviewUrl: restaurant.googleReviewUrl,
@@ -693,6 +694,7 @@ interface BuildRow {
   offerToken: string | null;
   offerExpiresAt: Date | null;
   restaurantName: string;
+  slug: string;
   timezone: string;
   contactEmail: string | null;
   googleReviewUrl: string | null;
@@ -716,6 +718,7 @@ function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
     offerToken: row.offerToken!,
     contactEmail: row.contactEmail,
     postalAddress: row.address,
+    slug: row.slug,
     logoKey: row.logoKey,
     origin
   };
@@ -739,7 +742,7 @@ function build(row: BuildRow, origin: string) {
   const unsubscribeUrl = `${origin}/unsubscribe?token=${row.unsubscribeToken}`;
   const contactEmail = row.contactEmail ?? undefined;
   const postalAddress = row.address ?? undefined;
-  const logo = logoUrl(origin, row.logoKey);
+  const logo = logoUrl(origin, row);
 
   if (row.kind === 'reminder') {
     return reminderEmail({

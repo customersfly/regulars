@@ -52,7 +52,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     postalAddress: rest.address ?? undefined,
     // The demo restaurant has no logo either, so this is the monogram masthead
     // on display — the fallback every unbranded restaurant gets.
-    logoUrl: logoUrl(url.origin, rest.logoKey)
+    logoUrl: logoUrl(url.origin, rest)
   };
 
   // The SMS gets its own URL rather than reusing offerData's. Without a visitor
@@ -79,7 +79,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,
-    logoUrl: logoUrl(url.origin, rest.logoKey)
+    logoUrl: logoUrl(url.origin, rest)
   });
 
   return {

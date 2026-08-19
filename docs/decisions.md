@@ -3099,26 +3099,42 @@ If SvelteKit ever lets `handle` render a route's error boundary, or exposes whet
 route is a page or an endpoint, the hook could let page GETs fall through to the layout and this
 file could go. Until then, a change to the look of `+error.svelte` is a change here too.
 
-## 37. Guest emails carry the restaurant's logo from the request origin, with a text monogram fallback
+## 37. Guest emails carry the restaurant's logo at a slug-named URL, with a text monogram fallback
 
 Every email a guest receives opens with the restaurant's logo, its name in a serif masthead, and
 the app's cream-and-amber palette, and every one of them is built by the helpers in
 `src/lib/server/email/templates/layout.ts` — `emailShell`, `heading`, `paragraph`, `offerTicket`,
-`button`. Four calls in there look like they could be done more simply. They cannot, and this
+`button`. Five calls in there look like they could be done more simply. They cannot, and this
 entry is why.
 
-### The logo URL is built from the request origin, never `SITE_URL`
+### The logo URL names the restaurant, not the object, and is built from the request origin
 
-The `<img src>` is `${origin}/logos/${logoKey}`, through `logoUrl()` in `src/lib/server/logos.ts`,
-with `origin` threaded from the request the same way every offer and unsubscribe link already is.
+The `<img src>` is `${origin}/${slug}/logo`, through `logoUrl()` in `src/lib/server/logos.ts`,
+served by `src/routes/[slug]/logo/+server.ts`. The pages use `/logos/<key>` — the random R2 key,
+cached immutably — and the first version of this email did too. That was a real bug: an email is
+delivered once and kept for years, and replacing a logo writes a new key **and deletes the old
+object**, so every message already in an inbox turned into a broken image the moment an owner
+uploaded a new mark. Named by slug, the same `<img>` shows whatever the logo is *today* — a swap
+updates old mail, and a removal serves a 68-byte transparent PNG (hand-encoded; no raster library
+runs on workerd, §33) so the masthead goes blank over the still-printed name rather than showing
+a broken-image icon. The pages keep the key URL on purpose: they re-render with the new key at
+once, so they get the immutable cache, while the slug URL is `no-cache`: kept by clients but
+revalidated on every use, answered with a bodiless 304 from R2's own `onlyIf` whenever nothing
+changed. An hour of `max-age` was tried first and failed in the first minute of use — the owner
+uploaded a new logo and their own automation preview, which renders the real template, kept
+showing the old one from the browser cache. Gmail's image proxy may still hold a copy for a while;
+that is a delay, not a break.
+
+`origin` is threaded from the request the same way every offer and unsubscribe link already is.
 The obvious simplification is the `SITE_URL` constant, which needs no threading. It was rejected
 because the object is in **the R2 bucket bound to the deployment that served the request**:
 production's bucket and the preview bucket are different (`wrangler.jsonc`), and local dev has a
 Miniflare-backed one of its own. A preview's email pointing at production would 404 for any logo
 uploaded on the preview, and a local send would do the same. The one caller whose restaurant
-select is column-picked (`retries.ts`) had to add `logoKey`; every other call site reads the whole
-row and simply passes it along. `ReviewRequestContext` carries `logoKey` rather than a URL for the
-same reason it carries `origin` — the context is built before anyone knows which channel renders.
+select is column-picked (`retries.ts`) had to add `slug` and `logoKey`; every other call site reads
+the whole row and simply passes it along. `ReviewRequestContext` carries both rather than a URL
+for the same reason it carries `origin` — the context is built before anyone knows which channel
+renders.
 
 ### A restaurant without a logo gets an HTML monogram, not a placeholder image
 
@@ -3150,14 +3166,26 @@ not understand oklch and do not load stylesheets, so there is no way for the two
 writing the mapping down where it is used means the drift, when the app theme moves, is visible in
 one file rather than discovered in an inbox. Every style is inline and the layout is tables — the
 same constraint as before this entry, now with Outlook's particular blind spots worked around
-(widths as attributes, the amber rule as a cell, no `object-fit`, so the logo is fixed-height and
-un-cropped rather than the circle the signup page crops it to).
+(widths as attributes, the amber rule as a cell, and no `object-fit` — see the next paragraph).
+
+### The logo is `width:auto; height:auto` with both maxima, not a fixed height
+
+Email has no `object-fit`, so there is exactly one way to fit an image of unknown proportions into
+a box without cropping or distorting it: leave both dimensions `auto` and set `max-width` *and*
+`max-height`, which CSS 2.1 §10.4 resolves for a replaced element while keeping its ratio. The
+first attempt fixed `height:64px` and capped `max-width:200px`, which reads the same and is not:
+any mark wider than about 3:1 — every wordmark — was squashed to 200×64. The `height="64"`
+attribute stays on the tag as Outlook's fallback: its Word engine ignores `max-*` but keeps the
+ratio when given a height alone. The dimensions could instead be read from the file at upload and
+written into the tag; that would make Outlook exact too, and is the upgrade if it ever matters.
 
 ### What it costs
 
-Outlook draws the pill button and the monogram square. The logo is shown un-cropped at a fixed
-height, so a restaurant whose logo is a wide wordmark gets a wide wordmark — which is what they
-uploaded — rather than the circle the signup page shows. And `templates.spec.ts` keeps its guest
+Outlook draws the pill button and the monogram square. The logo is shown un-cropped inside a
+240×64 box, so a restaurant whose logo is a wide wordmark gets a wide wordmark — which is what they
+uploaded — rather than the circle the signup page shows. Every open of an old email is a request
+to the Worker and a slug lookup, where the key URL was a CDN hit; the bodiless 304 is the
+mitigation. And `templates.spec.ts` keeps its guest
 fixtures logo-less by default so that "no raw `<img`" remains a clean proof that a hostile first
 name is inert; the logo cases are their own describe. The owner can change the logo themselves
 from `/dashboard/{slug}/settings`, which reuses the admin form's store-new → point-row → delete-old
