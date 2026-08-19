@@ -27,9 +27,11 @@ const handleGuards: Handle = async ({ event, resolve }) => {
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     if (!user) redirect(302, loginUrlFor(event.url));
     // Signed in as the wrong role: 403 rather than a redirect to login, which
-    // would loop for an owner who is already signed in perfectly well. An error
-    // from here is rendered by `src/error.html`, not `+error.svelte` — the
-    // `admin/+layout.server.ts` repeat never runs because this answers first.
+    // would loop for an owner who is already signed in perfectly well. On a
+    // full-page request an error from here is rendered by `src/error.html`, not
+    // `+error.svelte` (a data request gets it as JSON and the client renders
+    // `+error.svelte`) — the `admin/+layout.server.ts` repeat never runs
+    // because this answers first.
     // Do not narrow this to let the layout render it: this is the only guard
     // the admin endpoints and actions have (decisions.md §36).
     if (!isAdmin(user)) error(403, 'This area is for CustomersFly administrators.');

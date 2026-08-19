@@ -1,10 +1,11 @@
 <!doctype html>
 <!--
-  The fallback error page. SvelteKit renders this — never `+error.svelte` — for an
-  error raised inside `handle` or a `+server.ts`, so it is what a signed-in owner
-  sees on `/admin` (the hook's 403) and what anyone sees when the hook itself
-  fails. It has no access to the app bundle, which is why the look of
-  `src/routes/+error.svelte` is repeated here by hand: change one, change both.
+  The fallback error page. SvelteKit renders this — not `+error.svelte` — for an
+  error raised inside `handle` or a `+server.ts` on a full-page request, so it is
+  what a signed-in owner sees on `/admin` (the hook's 403) and what anyone sees
+  when the hook itself fails. It has no access to the app bundle, which is why
+  the look of `src/routes/+error.svelte` is repeated here by hand: change one,
+  change both.
   See docs/decisions.md, "A 403 from the hook renders src/error.html".
 -->
 <html lang="en">
