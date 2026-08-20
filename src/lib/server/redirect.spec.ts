@@ -1,12 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { landingPath, loginUrlFor, safeRedirect } from './redirect';
-
-// redirect.ts imports isAdmin from ./auth, which drags better-auth and the
-// database in at module scope. The mock keeps this a pure unit test — no
-// Postgres, no request event.
-vi.mock('./auth', () => ({
-  isAdmin: (user: { role?: string | null } | undefined) => user?.role === 'admin'
-}));
 
 describe('safeRedirect', () => {
   it('passes a same-origin absolute path through', () => {
