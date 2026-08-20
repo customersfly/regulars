@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { enhance } from '$app/forms';
+  import { applyAction, enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import { Badge } from '$lib/components/ui/badge';
@@ -177,6 +177,10 @@
         toast.success('Offer added and attached — save to keep it.');
       } else if (result.type === 'failure') {
         offerError = (result.data?.message as string | undefined) ?? 'Something went wrong.';
+      } else if (result.type === 'redirect') {
+        // A signed-out session answers with a redirect to the login page —
+        // follow it rather than reporting it as an error.
+        await applyAction(result);
       } else {
         offerError = 'Something went wrong.';
       }
