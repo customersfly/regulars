@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { enhance } from '$app/forms';
+  import { applyAction, enhance } from '$app/forms';
+  import { invalidateAll } from '$app/navigation';
+  import { toast } from 'svelte-sonner';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -9,6 +11,7 @@
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
+  import * as Dialog from '$lib/components/ui/dialog';
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -25,6 +28,7 @@
     sendsSms as sendsSmsOn,
     STOP_NOTICE
   } from '$lib/sms';
+  import type { ActionResult } from '@sveltejs/kit';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   interface Template {
@@ -73,6 +77,13 @@
   let submitting = $state(false);
   let sendOpen = $state(false);
   let stopOpen = $state(false);
+
+  // The inline "new offer" dialog keeps its whole lifecycle out of the save
+  // form's hands: its own submitting flag, and its errors held here rather
+  // than in `form`, so a failed create never raises the page-level alert.
+  let offerOpen = $state(false);
+  let offerSubmitting = $state(false);
+  let offerError = $state<string | null>(null);
 
   // Seeded once and then owned by the form, so a re-render can't clobber what
   // is being typed. `untrack` is what the restaurant edit page does for the
@@ -147,6 +158,32 @@
       sendOpen = false;
       stopOpen = false;
       await update({ reset: false });
+    };
+  }
+
+  // Deliberately never calls `update()`: applyAction would replace the `form`
+  // prop, clearing whatever page-level alert is showing. Success refreshes the
+  // page data instead, and only then selects the new offer — a native select
+  // bound to a value with no matching option yet renders blank.
+  function trackNewOffer() {
+    offerSubmitting = true;
+    offerError = null;
+    return async ({ result }: { result: ActionResult }) => {
+      offerSubmitting = false;
+      if (result.type === 'success' && typeof result.data?.templateId === 'string') {
+        offerOpen = false;
+        await invalidateAll();
+        values.templateId = result.data.templateId;
+        toast.success('Offer added and attached — save to keep it.');
+      } else if (result.type === 'failure') {
+        offerError = (result.data?.message as string | undefined) ?? 'Something went wrong.';
+      } else if (result.type === 'redirect') {
+        // A signed-out session answers with a redirect to the login page —
+        // follow it rather than reporting it as an error.
+        await applyAction(result);
+      } else {
+        offerError = 'Something went wrong.';
+      }
     };
   }
 </script>
@@ -314,6 +351,103 @@
                 With an offer, every guest gets their own code. Without one, this is an
                 announcement.
               </Field.FieldDescription>
+
+              {#if editable}
+                <Dialog.Root
+                  bind:open={offerOpen}
+                  onOpenChange={(open) => {
+                    if (open) offerError = null;
+                  }}
+                >
+                  <Dialog.Trigger>
+                    {#snippet child({ props })}
+                      <!-- type="button": this trigger sits inside the save
+                           form, and a bare <button> in there submits it. -->
+                      <Button {...props} type="button" variant="outline" size="sm" class="w-fit">
+                        New offer
+                      </Button>
+                    {/snippet}
+                  </Dialog.Trigger>
+                  <!--
+                    The form lives inside the dialog's own content —
+                    `Dialog.Content` is portalled to the end of the document,
+                    so it is not nested in the save form that surrounds the
+                    trigger.
+                  -->
+                  <Dialog.Content>
+                    <Dialog.Header>
+                      <Dialog.Title>New offer</Dialog.Title>
+                      <Dialog.Description>
+                        Goes into your offer library too, so any one-time campaign can attach it.
+                      </Dialog.Description>
+                    </Dialog.Header>
+                    <form method="post" action="?/addTemplate" use:enhance={trackNewOffer}>
+                      <Field.FieldGroup>
+                        {#if offerError}
+                          <Alert.Root variant="destructive">
+                            <CircleAlertIcon />
+                            <Alert.Description>{offerError}</Alert.Description>
+                          </Alert.Root>
+                        {/if}
+                        <div class="grid gap-4 sm:grid-cols-2">
+                          <Field.Field>
+                            <Field.FieldLabel for="newTemplateName">Name</Field.FieldLabel>
+                            <Input
+                              id="newTemplateName"
+                              name="templateName"
+                              placeholder="Slow Tuesday"
+                              required
+                            />
+                            <Field.FieldDescription>
+                              Your label, never shown to guests.
+                            </Field.FieldDescription>
+                          </Field.Field>
+                          <Field.Field>
+                            <Field.FieldLabel for="newTemplateExpiryDays">
+                              Expires after
+                            </Field.FieldLabel>
+                            <Input
+                              id="newTemplateExpiryDays"
+                              name="templateExpiryDays"
+                              type="number"
+                              min="1"
+                              max="365"
+                              placeholder="14"
+                            />
+                            <Field.FieldDescription>
+                              Days. Blank uses the restaurant default.
+                            </Field.FieldDescription>
+                          </Field.Field>
+                        </div>
+                        <Field.Field>
+                          <Field.FieldLabel for="newTemplateDescription">Offer</Field.FieldLabel>
+                          <Textarea
+                            id="newTemplateDescription"
+                            name="templateDescription"
+                            rows={2}
+                            placeholder="A free starter on your next visit"
+                            required
+                          />
+                          <Field.FieldDescription>
+                            Shown to guests exactly as written.
+                          </Field.FieldDescription>
+                        </Field.Field>
+                      </Field.FieldGroup>
+                      <Dialog.Footer class="mt-6">
+                        <Dialog.Close>
+                          {#snippet child({ props })}
+                            <Button {...props} type="button" variant="outline">Cancel</Button>
+                          {/snippet}
+                        </Dialog.Close>
+                        <Button type="submit" disabled={offerSubmitting}>
+                          {#if offerSubmitting}<Spinner />{/if}
+                          Add offer
+                        </Button>
+                      </Dialog.Footer>
+                    </form>
+                  </Dialog.Content>
+                </Dialog.Root>
+              {/if}
             </Field.Field>
 
             {#if values.templateId}

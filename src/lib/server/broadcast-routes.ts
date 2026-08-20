@@ -410,8 +410,8 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
         return fail(400, { message: 'Offer expiry must be between 1 and 365 days.' });
       }
 
-      await createTemplate(rest.id, { name, description, expiryDays });
-      return { templateAdded: true as const };
+      const templateId = await createTemplate(rest.id, { name, description, expiryDays });
+      return { templateAdded: true as const, templateId };
     },
 
     removeTemplate: async (event) => {

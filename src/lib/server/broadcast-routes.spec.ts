@@ -11,7 +11,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { broadcastActions, listPageData } from './broadcast-routes';
-import { campaign } from './db/schema';
+import { campaign, offerTemplate } from './db/schema';
 
 /**
  * The campaigns list and the broadcast composer's actions.
@@ -147,6 +147,77 @@ describe('the wall clocks the composer posts', () => {
     // 23:59:59.999 EDT — the instant redemption honours and the email renders
     // as "August 15", not midnight UTC the previous evening.
     expect(row.offerEndsAt?.toISOString()).toBe('2030-08-16T03:59:59.999Z');
+  });
+});
+
+describe('adding an offer to the library', () => {
+  beforeEach(resetDb);
+
+  it('returns the new id, so the composer can select what it just created', async () => {
+    const rest = await makeRestaurant();
+
+    const result = await actionsFor(async () => rest).addTemplate(
+      eventPosting({
+        templateName: 'Slow Tuesday',
+        templateDescription: 'A free starter on your next visit',
+        templateExpiryDays: '14'
+      })
+    );
+
+    expect(result).toEqual({ templateAdded: true, templateId: expect.any(String) });
+    const db = await testDb();
+    const [row] = await db
+      .select()
+      .from(offerTemplate)
+      .where(eq(offerTemplate.id, (result as { templateId: string }).templateId));
+    expect(row).toMatchObject({
+      restaurantId: rest.id,
+      name: 'Slow Tuesday',
+      description: 'A free starter on your next visit',
+      expiryDays: 14
+    });
+  });
+
+  it('stores a blank expiry as null — the restaurant default', async () => {
+    const rest = await makeRestaurant();
+
+    const result = await actionsFor(async () => rest).addTemplate(
+      eventPosting({
+        templateName: 'Slow Tuesday',
+        templateDescription: 'A free starter on your next visit',
+        templateExpiryDays: ''
+      })
+    );
+
+    const db = await testDb();
+    const [row] = await db
+      .select()
+      .from(offerTemplate)
+      .where(eq(offerTemplate.id, (result as { templateId: string }).templateId));
+    expect(row.expiryDays).toBeNull();
+  });
+
+  it('rejects a nameless, descriptionless, or out-of-range post', async () => {
+    const rest = await makeRestaurant();
+    const actions = actionsFor(async () => rest);
+    const valid = {
+      templateName: 'Slow Tuesday',
+      templateDescription: 'A free starter on your next visit',
+      templateExpiryDays: '14'
+    };
+
+    for (const [fields, message] of [
+      [{ ...valid, templateName: '  ' }, 'Please name the offer.'],
+      [{ ...valid, templateDescription: '' }, 'Please describe the offer.'],
+      [{ ...valid, templateExpiryDays: '0' }, 'Offer expiry must be between 1 and 365 days.'],
+      [{ ...valid, templateExpiryDays: '1.5' }, 'Offer expiry must be between 1 and 365 days.']
+    ] as const) {
+      const result = await actions.addTemplate(eventPosting(fields));
+      expect(result).toMatchObject({ status: 400, data: { message } });
+    }
+
+    const db = await testDb();
+    expect(await db.select().from(offerTemplate)).toEqual([]);
   });
 });
 
