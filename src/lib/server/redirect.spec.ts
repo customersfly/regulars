@@ -18,6 +18,25 @@ describe('safeRedirect', () => {
     expect(safeRedirect('//evil.example')).toBeNull();
     expect(safeRedirect('/\\evil.example')).toBeNull();
   });
+
+  it('rejects whitespace the URL parser deletes before resolving', () => {
+    // The WHATWG parser strips tabs and newlines first, so these are all
+    // "//evil.example" to a browser while starting with neither "//" nor
+    // "/\" — and a tab rides a Location header intact.
+    expect(safeRedirect('/\t/evil.example')).toBeNull();
+    expect(safeRedirect('/\n/evil.example')).toBeNull();
+    expect(safeRedirect('/\r/evil.example')).toBeNull();
+    expect(safeRedirect('/\t\\evil.example')).toBeNull();
+    // As it arrives in real traffic: percent-encoded in the query string.
+    expect(safeRedirect(new URLSearchParams('redirect=%2F%09%2Fevil.example').get('redirect'))).toBeNull();
+  });
+
+  it('still passes ordinary paths through the parser check', () => {
+    expect(safeRedirect('/dashboard/s/campaigns/new?draft=7')).toBe(
+      '/dashboard/s/campaigns/new?draft=7'
+    );
+    expect(safeRedirect('/redeem?code=ABC123#top')).toBe('/redeem?code=ABC123#top');
+  });
 });
 
 describe('landingPath', () => {

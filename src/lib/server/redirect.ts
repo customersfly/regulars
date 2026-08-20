@@ -1,15 +1,34 @@
 import { isAdmin } from './auth';
 
+// A throwaway base for parsing candidate targets. Only its origin matters:
+// a target that stays on this origin under a real URL parser stays on ours.
+const PARSE_BASE = new URL('https://safe-redirect.invalid');
+
 /**
  * Sanitizes a `?redirect=` value before we send a browser to it. Only
  * same-origin absolute paths are allowed: anything protocol-relative ("//evil")
  * or backslash-prefixed (which some browsers normalize to "//") would turn our
  * login page into an open redirect. Returns null when the target isn't safe, so
  * callers fall back to their own default.
+ *
+ * The prefix checks alone are not enough, because browsers do not read the
+ * string the way `startsWith` does: the WHATWG parser deletes tabs and
+ * newlines before parsing, so "/\t/evil.example" — which starts with neither
+ * "//" nor "/\" — is resolved as "//evil.example". A tab also survives in a
+ * Location header. So the final say goes to the parser itself: resolve the
+ * target against a fixed base and require it to still be on that base's
+ * origin.
  */
 export function safeRedirect(target: string | null | undefined): string | null {
   if (!target || !target.startsWith('/')) return null;
   if (target.startsWith('//') || target.startsWith('/\\')) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(target, PARSE_BASE);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== PARSE_BASE.origin) return null;
   return target;
 }
 
