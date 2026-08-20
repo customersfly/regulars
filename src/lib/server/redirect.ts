@@ -28,13 +28,26 @@ export function landingPath(user: { role?: string | null } | undefined): string 
 /**
  * Builds the login URL that returns to `target` once signed in.
  *
- * Pass a URL only from a `load`, where it is the page the browser is actually
- * on. Inside a form action it is not: submitting to `action="?/redeem"`
- * replaces the whole query string, so `event.url` there is `/redeem?/redeem`
- * with the real parameters gone. Actions should pass the path they want to
- * come back to as a string.
+ * A URL is fine from a `load`, and tolerable from the hook guards, which see
+ * form-action POSTs too: submitting to `action="?/redeem"` puts the action
+ * marker in the query string, and sending someone back to `/redeem?/redeem`
+ * after login would wear that marker as an ordinary GET query. Marker keys
+ * (they start with `/`) are stripped here; any other parameter is kept.
+ * Inside a form action itself still pass a string — the submission replaced
+ * the query, so the page's real parameters are already gone from `event.url`
+ * and stripping cannot bring them back.
  */
 export function loginUrlFor(target: URL | string): string {
-  const path = typeof target === 'string' ? target : `${target.pathname}${target.search}`;
+  const path = typeof target === 'string' ? target : pageHref(target);
   return path === '/' ? '/login' : `/login?redirect=${encodeURIComponent(path)}`;
+}
+
+/** The path-and-query worth returning to, with any action marker removed. */
+function pageHref(url: URL): string {
+  const params = new URLSearchParams(url.search);
+  for (const key of [...params.keys()]) {
+    if (key.startsWith('/')) params.delete(key);
+  }
+  const search = params.toString();
+  return search ? `${url.pathname}?${search}` : url.pathname;
 }
