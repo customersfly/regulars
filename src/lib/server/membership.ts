@@ -59,8 +59,10 @@ export async function isMember(userId: string, restaurantId: string): Promise<bo
  */
 export async function requireMembership(event: RequestEvent, slug: string) {
   const { user: signedIn } = event.locals;
-  // `pathname`, not the whole URL: inside a form action `event.url` carries the
-  // action in its query string, which is not somewhere to send anyone back to.
+  // `pathname`, not the whole URL: inside a form action the submission has
+  // already replaced the page's real query string (with the action marker,
+  // which `loginUrlFor` strips itself), so the URL form has nothing worth
+  // keeping and the path is the most that can honestly be sent back to.
   if (!signedIn) redirect(302, loginUrlFor(event.url.pathname));
   // Admins have their own area and reach every restaurant through it.
   if (isAdmin(signedIn)) redirect(302, '/admin');
