@@ -55,6 +55,12 @@ export interface Offer {
 export interface Prospect {
   /** The `?for=` key: lowercase, `[a-z0-9-]`. */
   slug: string;
+  /**
+   * The provisioned restaurant's slug — `/{restaurantSlug}/vip` is the signup
+   * page the pieces' QR codes point at, so the deck's examples scan for real.
+   * Not the `?for=` key: that names a profile, this names a restaurant.
+   */
+  restaurantSlug: string;
   name: string;
   /** Fits on a box sticker. */
   shortName: string;
@@ -76,9 +82,12 @@ export const DEFAULT_OFFER: Offer = {
  * demo restaurant rather than "your restaurant", so the generic deck is one
  * consistent restaurant from the guest slide through to the pieces.
  */
-export const GENERIC: Pick<Prospect, 'name' | 'shortName' | 'offer'> = {
+export const GENERIC: Pick<Prospect, 'name' | 'shortName' | 'offer' | 'restaurantSlug'> = {
   name: 'Trattoria Sole',
   shortName: 'Trattoria Sole',
+  // DEMO_SLUG in $lib/server/demo.ts, which a client module cannot import. The
+  // generic deck's codes open the live demo's signup page.
+  restaurantSlug: 'trattoria-sole',
   offer: DEFAULT_OFFER
 };
 
@@ -164,6 +173,7 @@ export const GENERIC_PLACEMENTS: Placement[] = [
  */
 const LISAS: Prospect = {
   slug: 'lisas',
+  restaurantSlug: 'lisa-s-family-pizzeria',
   name: "Lisa's Family Pizzeria",
   shortName: "Lisa's",
   town: 'Belmont, MA',

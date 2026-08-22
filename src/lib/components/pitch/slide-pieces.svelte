@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { renderSVG } from 'uqr';
   import { reveal } from '$lib/actions/reveal';
-  import FakeQr from '$lib/components/landing/fake-qr.svelte';
+  import { SITE_URL } from '$lib/constants';
   import { GENERIC, GENERIC_PLACEMENTS, type Placement } from './prospects';
   import type { SlideProps } from './slides';
 
@@ -27,6 +28,19 @@
       .map((p, i) => ({ shape: SHAPES[i], placement: p as Placement }))
   );
   const hookOf = (p: Placement) => p.hook ?? 'First time here?';
+
+  // The codes are real. Same renderer and colours as the app's own QR codes
+  // (`$lib/server/qr.ts`, which a client component cannot import), pointed at
+  // the restaurant's signup page — so an owner can scan the slide and land on
+  // their own VIP page. Safe to {@html}: uqr's SVG from a URL we built from a
+  // slug the profile file fixes, never user input.
+  const qr = $derived(
+    renderSVG(`${SITE_URL}/${who.restaurantSlug}/vip`, {
+      border: 0,
+      blackColor: '#0c0a09',
+      whiteColor: '#ffffff'
+    })
+  );
 
   // The demo restaurant's code prefix from the guest slide; a prospect gets the
   // first three letters of its name, as provisioning would.
@@ -68,7 +82,7 @@
 {#snippet scan(size: string, caption = 'Scan me')}
   <div class="flex flex-col items-center">
     <div class="relative rounded-sm bg-white p-[6%]">
-      <FakeQr class="{size} text-[#141210]" />
+      <div class="{size} [&_svg]:size-full">{@html qr}</div>
       <span class="absolute top-0 left-0 size-2 border-t-2 border-l-2 border-[#c8322b]"></span>
       <span class="absolute top-0 right-0 size-2 border-t-2 border-r-2 border-[#c8322b]"></span>
       <span class="absolute bottom-0 left-0 size-2 border-b-2 border-l-2 border-[#c8322b]"></span>
@@ -166,7 +180,7 @@
               Buy one, get one free
             </p>
             <div class="mt-1.5 rounded-sm bg-white p-1">
-              <FakeQr class="size-10 text-[#141210]" />
+              <div class="size-10 [&_svg]:size-full">{@html qr}</div>
             </div>
             <p class="mt-1 text-[0.5rem] font-bold tracking-[0.2em] uppercase">Scan me</p>
           </div>
