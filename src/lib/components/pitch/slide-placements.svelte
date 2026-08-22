@@ -44,15 +44,15 @@
     </p>
   </div>
 
-  <div class="mt-10 grid gap-5 lg:grid-cols-3">
+  <div class="mt-8 grid gap-4 lg:grid-cols-3">
     {#each sections as { key, title, items }, g (key)}
-      <div use:reveal={240 + g * 100} class="rounded-3xl border bg-card p-5">
+      <div use:reveal={240 + g * 100} class="rounded-3xl border bg-card p-4">
         <p class="text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase">
           {title(who.shortName)}
         </p>
         <ol class="mt-4 flex flex-col divide-y">
           {#each items as p (p.tier)}
-            <li class="flex gap-3.5 py-3.5 first:pt-0 last:pb-0">
+            <li class="flex gap-3.5 py-2.5 first:pt-0 last:pb-0">
               <span
                 class="w-7 shrink-0 font-display text-2xl leading-none font-semibold text-border tabular-nums"
               >
@@ -64,11 +64,10 @@
                   <p class="mt-0.5 text-xs leading-snug text-primary-ink">{p.traffic}</p>
                 {/if}
                 <p class="mt-0.5 text-xs leading-snug text-muted-foreground">{p.audience}</p>
-                <p
-                  class="mt-2 inline-block rounded-lg border border-dashed border-primary-ink/35 bg-primary/10 px-2.5 py-1 text-xs leading-snug"
-                >
-                  “{p.wording}”
-                </p>
+                {#if !p.hook}
+                  <!-- The restaurant's own placements show their line on the pieces slide. -->
+                  <p class="mt-1 text-xs leading-snug text-foreground/80 italic">“{p.wording}”</p>
+                {/if}
               </div>
             </li>
           {/each}

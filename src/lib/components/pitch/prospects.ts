@@ -39,6 +39,12 @@ export interface Placement {
   audience: string;
   /** What the printed piece says. */
   wording: string;
+  /**
+   * The short line printed above the offer on the piece itself ("Waiting for
+   * the 73?"). Only the prospect's own placements get printed, so only they
+   * carry one.
+   */
+  hook?: string;
 }
 
 export interface Offer {
@@ -85,35 +91,40 @@ export const GENERIC_PLACEMENTS: Placement[] = [
     group: 'yours',
     place: 'Front window, at eye level',
     audience: 'Everyone who walks or waits outside',
-    wording: `First time here? ${DEFAULT_OFFER.headline}. ${SCAN}`
+    wording: `First time here? ${DEFAULT_OFFER.headline}. ${SCAN}`,
+    hook: 'First time here?'
   },
   {
     tier: 2,
     group: 'yours',
     place: 'Counter, by the register',
     audience: 'Takeout guests with two minutes to kill',
-    wording: `While you wait: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
+    wording: `While you wait: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
+    hook: 'While you wait'
   },
   {
     tier: 3,
     group: 'yours',
     place: 'Delivery bag / box sticker',
     audience: 'Delivery guests who never see your counter',
-    wording: `Next one's on us — ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
+    wording: `Next one's on us — ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
+    hook: "Next one's on us"
   },
   {
     tier: 4,
     group: 'yours',
     place: 'Catering tray card',
     audience: 'A room full of people who just ate your food',
-    wording: `Liked lunch? ${DEFAULT_OFFER.headline}. ${SCAN}`
+    wording: `Liked lunch? ${DEFAULT_OFFER.headline}. ${SCAN}`,
+    hook: 'Liked lunch?'
   },
   {
     tier: 5,
     group: 'yours',
     place: 'Table tent',
     audience: 'Guests already seated',
-    wording: `Before you leave: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
+    wording: `Before you leave: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
+    hook: 'Before you leave'
   },
   {
     tier: 6,
@@ -173,7 +184,8 @@ const LISAS: Prospect = {
       traffic:
         'Route 73 stops at the door every 15 minutes — about 6,400 riders a weekday before COVID. Trapelo Rd carries 2,500+ vehicles an hour at peak, queuing at the Lexington St light.',
       audience: 'Commuters waiting at the stop; drivers stopped at the light',
-      wording: `Waiting for the 73? ${DEFAULT_OFFER.headline}. ${SCAN}`
+      wording: `Waiting for the 73? ${DEFAULT_OFFER.headline}. ${SCAN}`,
+      hook: 'Waiting for the 73?'
     },
     {
       tier: 2,
@@ -181,7 +193,8 @@ const LISAS: Prospect = {
       place: 'Counter, by the register',
       traffic: 'Every pickup and walk-in',
       audience: 'Takeout guests with two minutes to kill',
-      wording: `While you wait: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
+      wording: `While you wait: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
+      hook: 'While you wait'
     },
     {
       tier: 3,
@@ -189,7 +202,8 @@ const LISAS: Prospect = {
       place: 'Delivery bag / box sticker',
       traffic: 'Every delivery, including Slice, DoorDash and Grubhub orders',
       audience: 'Delivery guests who never see your counter',
-      wording: `Next one's on us — ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
+      wording: `Next one's on us — ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
+      hook: "Next one's on us"
     },
     {
       tier: 4,
@@ -197,7 +211,8 @@ const LISAS: Prospect = {
       place: 'Catering tray card',
       traffic: 'Office and McLean staff lunches',
       audience: 'A room full of people who just ate your food',
-      wording: `Liked lunch? ${DEFAULT_OFFER.headline} at Lisa's. ${SCAN}`
+      wording: `Liked lunch? ${DEFAULT_OFFER.headline} at Lisa's. ${SCAN}`,
+      hook: 'Liked lunch?'
     },
     {
       tier: 5,
@@ -205,7 +220,8 @@ const LISAS: Prospect = {
       place: 'Party room sign',
       traffic: 'Birthdays, teams, family parties',
       audience: 'Parents and guests who came for someone else',
-      wording: `Bring the party home: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
+      wording: `Bring the party home: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
+      hook: 'Bring the party home'
     },
     {
       tier: 6,

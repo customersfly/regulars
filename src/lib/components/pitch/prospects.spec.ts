@@ -24,6 +24,10 @@ function expectWellFormed(placements: Placement[]) {
     expect(p.place.trim()).not.toBe('');
     expect(p.audience.trim()).not.toBe('');
     expect(p.wording.trim()).not.toBe('');
+    // The pieces slide prints the restaurant's own placements, with the hook
+    // as the line above the offer — a missing one would print a fallback that
+    // contradicts the wording the owner just read on the placements slide.
+    if (p.group === 'yours') expect(p.hook?.trim()).toBeTruthy();
   }
 }
 
