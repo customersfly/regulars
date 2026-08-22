@@ -10,7 +10,7 @@
     },
     {
       title: 'Campaigns written, sent & monitored',
-      copy: 'Welcome offers, reminders, and review requests go out automatically — we watch every send.'
+      copy: 'Welcome offers, reminders, review requests, and birthday treats go out automatically by email and text — we watch every send.'
     },
     {
       title: 'Redemptions handled at the table',
@@ -52,8 +52,8 @@
     </ul>
 
     <p use:reveal={520} class="mt-8 text-sm text-muted-foreground">
-      Coming next: SMS, birthday offers, win-back campaigns, and multi-location support — your list
-      is already collecting the data for them.
+      Coming next: win-back campaigns and multi-location support — your list is already
+      collecting the data for them.
     </p>
   </div>
 

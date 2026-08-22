@@ -38,8 +38,9 @@
       {/if}
     </h2>
     <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-      Same offer, same code, same signup page — put where people already stand still. Ranked by
-      how many eyes pass it. We print and place these for you; the pieces are at the end.
+      One offer, one signup page, one QR code — printed wherever people already stand still.
+      Ranked by how many eyes pass it. We print and place these for you; the pieces are at the
+      end.
     </p>
   </div>
 

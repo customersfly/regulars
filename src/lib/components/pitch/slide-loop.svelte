@@ -19,7 +19,7 @@
     {
       icon: ScanLineIcon,
       title: 'Return & redeem',
-      copy: 'They come back. Staff scan the code on any phone, the visit and check amount are recorded. No double-dips.'
+      copy: 'They come back. Staff scan the code on any phone; the visit is recorded — and the check amount too, if they type it in. No double-dips.'
     },
     {
       icon: StarIcon,
