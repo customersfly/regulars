@@ -6,7 +6,7 @@
   const included = [
     {
       title: 'Branded signup page & QR materials',
-      copy: 'We build your VIP club page and handle the printed table cards.'
+      copy: 'We build your VIP club page and print the window cling, box stickers, tray cards and table tents.'
     },
     {
       title: 'Campaigns written, sent & monitored',

@@ -194,6 +194,16 @@
   }
 }
 
+/* Print shows every page at once, so nothing is ever "scrolled into view" —
+   without this, slides below the fold print as blank boxes. */
+@media print {
+  .reveal.js-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reveal.js-reveal {
     opacity: 1;

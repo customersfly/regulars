@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { page } from '$app/state';
   import { reveal } from '$lib/actions/reveal';
   import { Badge } from '$lib/components/ui/badge';
   import Logo from '$lib/assets/logo.svelte';
+  import type { SlideProps } from './slides';
 
-  // /pitch?for=Trattoria+Sole personalizes the opening slide
-  const preparedFor = $derived(page.url.searchParams.get('for'));
+  // /pitch?for=lisas names a prospect; /pitch?for=Trattoria+Sole is shown as typed.
+  let { prospect = null, preparedFor = null }: SlideProps = $props();
+  const badge = $derived(prospect?.name ?? preparedFor);
 </script>
 
 <!-- warm ambient background, borrowed from the landing hero -->
@@ -29,13 +30,13 @@
     CustomersFly
   </a>
 
-  {#if preparedFor}
+  {#if badge}
     <div use:reveal={60}>
       <Badge
         variant="secondary"
         class="h-auto rounded-full px-3.5 py-1.5 text-[0.8rem] font-medium whitespace-normal"
       >
-        Prepared for {preparedFor}
+        Prepared for {badge}
       </Badge>
     </div>
   {/if}
