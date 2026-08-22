@@ -45,13 +45,12 @@
     use:reveal={120}
     class="font-display text-[clamp(2.75rem,8vw,5.5rem)] leading-[1.02] font-semibold tracking-tight text-balance"
   >
-    Turn first-time guests into
-    <em class="text-primary-ink italic">regulars</em>.
+    Get <em class="text-primary-ink italic">new guests</em> through the door — and back again.
   </h1>
 
   <p use:reveal={200} class="max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
-    The done-for-you repeat-customer system for independent restaurants — we capture your guests
-    at the table and on the sidewalk, give them a reason to come back, and show you what it
-    earned.
+    The done-for-you system for independent restaurants — an exclusive offer wherever new people
+    already stand, a gift that brings them back, and the Google reviews that win your block. We
+    run it and show you every guest it produced.
   </p>
 </div>
