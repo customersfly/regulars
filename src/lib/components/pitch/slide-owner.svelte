@@ -29,8 +29,9 @@
     </h2>
     <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
       Every signup, offer, redemption, and dollar — live on one dashboard, with a monthly summary
-      in your inbox. Recorded revenue is measured at the till; estimated revenue is clearly
-      labeled, never blended in.
+      in your inbox. Recorded revenue is the check amount staff type in when they redeem a code;
+      the rest is estimated from your average check, clearly labeled, never blended in. No POS
+      connection needed.
     </p>
     <ul use:reveal={240} class="mt-8 flex flex-col gap-3 text-muted-foreground">
       <li class="flex items-center gap-3">
