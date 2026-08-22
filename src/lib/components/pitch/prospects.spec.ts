@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GENERIC_PLACEMENTS, PROSPECTS, resolveProspect, type Placement } from './prospects';
+import { GENERIC, GENERIC_PLACEMENTS, PROSPECTS, resolveProspect, type Placement } from './prospects';
 
 /**
  * The profiles are data the slides trust blindly — a duplicate tier draws two
@@ -36,6 +36,14 @@ describe('prospect profiles', () => {
     for (const [key, prospect] of Object.entries(PROSPECTS)) {
       expect(prospect.slug).toBe(key);
       expect(key).toMatch(/^[a-z0-9-]+$/);
+    }
+  });
+
+  it('name a restaurant slug the pieces can build a signup URL from', () => {
+    // The QR codes on the pieces slide are real — `/{restaurantSlug}/vip` —
+    // so a slug with a stray character prints a code that opens a 404.
+    for (const p of [...Object.values(PROSPECTS), GENERIC]) {
+      expect(p.restaurantSlug).toMatch(/^[a-z0-9-]+$/);
     }
   });
 

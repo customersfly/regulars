@@ -302,6 +302,10 @@ without a component a type error. Two rules from getting it wrong: slide **label
 source in a code comment beside the number — vendor figures with no traceable study stay out.
 Prospect-aware slides declare their props as *optional*; a required prop makes the component
 unassignable to the plain `Component` type the registry uses.
+The QR codes on the pieces slide are real: `uqr` renders `/{restaurantSlug}/vip` in the browser
+with the same colours as `$lib/server/qr.ts` (which a client component cannot import), so a profile
+carries the **provisioned restaurant slug** as well as its `?for=` key — the two are different
+things, and a wrong one prints a code that opens a 404.
 
 ## Assets
 
