@@ -20,7 +20,11 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
 // Route-prefix guards. Individual +layout.server.ts / +page.server.ts files
 // repeat the check they care about — this is the coarse net, not the only one,
 // because a load function that forgets it shouldn't be one typo from public.
-const handleGuards: Handle = async ({ event, resolve }) => {
+//
+// Exported for `hooks.server.spec.ts`, which is the only guard several /admin
+// form actions have (decisions.md §36) — narrowing this must fail the suite,
+// not just the next person who tries it in production.
+export const handleGuards: Handle = async ({ event, resolve }) => {
   const { pathname } = event.url;
   const { user } = event.locals;
 

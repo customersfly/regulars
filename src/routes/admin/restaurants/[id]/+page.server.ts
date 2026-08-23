@@ -205,8 +205,13 @@ export const actions: Actions = {
     // Already gone is the outcome asked for, not a failure — a stale page
     // whose owner another admin removed first should not say it went wrong.
     if (!member) return { removed: true as const };
+    // `removeMessage`, not `message`: the page renders `message` inside the
+    // settings form, where a failure from this action would read as a failed
+    // save. This one gets its own alert beside the Access card's outcome.
     if (member.role !== 'owner') {
-      return fail(400, { message: 'Only owners can be removed here; the staff login is the restaurant itself.' });
+      return fail(400, {
+        removeMessage: 'Only owners can be removed here; the staff login is the restaurant itself.'
+      });
     }
 
     await db
