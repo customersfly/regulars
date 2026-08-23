@@ -13,6 +13,7 @@
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+  import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import DownloadIcon from '@lucide/svelte/icons/download';
@@ -22,6 +23,9 @@
 
   let submitting = $state(false);
   let pauseDialogOpen = $state(false);
+  // The owner whose removal is being confirmed; null closes the dialog. One
+  // dialog for the whole list rather than one per row, keyed by the row.
+  let removing: { id: string; email: string } | null = $state(null);
   const justCreated = page.url.searchParams.has('created');
 
   // Seeded from the saved restaurant once, then owned by the form: re-deriving
@@ -50,6 +54,7 @@
     return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
       submitting = false;
       pauseDialogOpen = false;
+      removing = null;
       await update({ reset: false });
     };
   }
@@ -86,6 +91,24 @@
   <Alert.Root class="mb-6">
     <CircleCheckIcon />
     <Alert.Description>Changes saved.</Alert.Description>
+  </Alert.Root>
+{/if}
+
+{#if form && 'removed' in form}
+  <Alert.Root class="mb-6">
+    <CircleCheckIcon />
+    <Alert.Description>
+      {#if form.email}{form.email} no longer has access to this restaurant.{:else}That owner was already removed.{/if}
+    </Alert.Description>
+  </Alert.Root>
+{/if}
+
+{#if form && 'removeMessage' in form}
+  <!-- Not the `message` slot inside the settings form: an owner-removal
+       failure rendered under the timezone field reads as a failed save. -->
+  <Alert.Root variant="destructive" class="mb-6">
+    <CircleAlertIcon />
+    <Alert.Description>{form.removeMessage}</Alert.Description>
   </Alert.Root>
 {/if}
 
@@ -156,6 +179,21 @@
         </Card.Content>
       </Card.Root>
     {/if}
+
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Dashboard</Card.Title>
+        <Card.Description>
+          What the owner sees: results, campaigns and settings.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content>
+        <Button href="/dashboard/{data.restaurant.slug}" variant="outline">
+          <ChartNoAxesColumnIcon />
+          Open dashboard
+        </Button>
+      </Card.Content>
+    </Card.Root>
 
     <Card.Root>
       <Card.Header>
@@ -256,9 +294,24 @@
         <div>
           <p class="text-muted-foreground">Owners</p>
           {#if data.owners.length}
-            <ul>
+            <ul class="flex flex-col gap-1">
               {#each data.owners as owner (owner.id)}
-                <li>{owner.email}</li>
+                <li class="flex items-center justify-between gap-2">
+                  <span class="min-w-0 truncate">{owner.email}</span>
+                  <!-- Named per owner: sighted users read the email beside the
+                       button, but it is a sibling, so a reader tabbing the
+                       list would otherwise hear "Remove" several times with
+                       nothing to tell them apart. -->
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="shrink-0 text-muted-foreground hover:text-destructive"
+                    aria-label="Remove {owner.email}"
+                    onclick={() => (removing = { id: owner.id, email: owner.email })}
+                  >
+                    Remove
+                  </Button>
+                </li>
               {/each}
             </ul>
           {:else}
@@ -281,6 +334,28 @@
     </Card.Root>
   </div>
 </div>
+
+<AlertDialog.Root open={removing !== null} onOpenChange={(open) => !open && (removing = null)}>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>Remove {removing?.email}?</AlertDialog.Title>
+      <AlertDialog.Description>
+        They lose access to {data.restaurant.name} straight away — the dashboard, its campaigns
+        and its settings. Their account stays, along with any other restaurant it holds, and
+        inviting them again gives this one back.
+      </AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+      <!-- The form lives inside Content: the dialog is portalled to the end of
+           the document, so a form wrapping the dialog would not contain it. -->
+      <form method="post" action="?/removeOwner" use:enhance={track}>
+        <input type="hidden" name="userId" value={removing?.id ?? ''} />
+        <AlertDialog.Action type="submit">Remove owner</AlertDialog.Action>
+      </form>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>
 
 <AlertDialog.Root bind:open={pauseDialogOpen}>
   <AlertDialog.Content>

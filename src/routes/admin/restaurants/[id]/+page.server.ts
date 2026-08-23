@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
@@ -174,5 +174,49 @@ export const actions: Actions = {
     const pausedAt = row.pausedAt ? null : new Date();
     await db.update(restaurant).set({ pausedAt }).where(eq(restaurant.id, row.id));
     return { paused: pausedAt !== null };
+  },
+
+  /**
+   * Take a restaurant away from an owner. The inverse of `inviteOwner` on the
+   * list page, and exactly as narrow: it deletes the one `restaurant_member`
+   * row and nothing else. The account stays — an owner may hold other
+   * restaurants, and even one left with none is simply an owner with nothing
+   * to look at, which inviting them again repairs. Their sessions are not
+   * touched either, because they do not need to be: `requireMembership`
+   * re-checks the pair on every load and action, so a tab they have open loses
+   * the restaurant on its next request.
+   *
+   * Owners only. A staff login's membership is its identity (the slug is its
+   * sign-in name), so "remove" for staff would be an account deletion wearing
+   * a smaller name; that stays a by-hand operation.
+   */
+  removeOwner: async (event) => {
+    const row = await findRestaurant(event.params.id);
+    if (!row) error(404, 'Restaurant not found');
+
+    const userId = (await event.request.formData()).get('userId')?.toString() ?? '';
+    const [member] = await db
+      .select({ role: user.role, email: user.email })
+      .from(restaurantMember)
+      .innerJoin(user, eq(user.id, restaurantMember.userId))
+      .where(and(eq(restaurantMember.userId, userId), eq(restaurantMember.restaurantId, row.id)))
+      .limit(1);
+
+    // Already gone is the outcome asked for, not a failure — a stale page
+    // whose owner another admin removed first should not say it went wrong.
+    if (!member) return { removed: true as const };
+    // `removeMessage`, not `message`: the page renders `message` inside the
+    // settings form, where a failure from this action would read as a failed
+    // save. This one gets its own alert beside the Access card's outcome.
+    if (member.role !== 'owner') {
+      return fail(400, {
+        removeMessage: 'Only owners can be removed here; the staff login is the restaurant itself.'
+      });
+    }
+
+    await db
+      .delete(restaurantMember)
+      .where(and(eq(restaurantMember.userId, userId), eq(restaurantMember.restaurantId, row.id)));
+    return { removed: true as const, email: member.email };
   }
 };
