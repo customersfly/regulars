@@ -83,9 +83,14 @@ describe('removeOwner', () => {
 
     const result = (await actions.removeOwner(eventFor(rest.id, { userId: staff.id }))) as {
       status: number;
+      data: Record<string, string>;
     };
 
     expect(result.status).toBe(400);
+    // `removeMessage`, not `message` — the page shows `message` inside the
+    // settings form, where this failure would read as a failed save.
+    expect(result.data.removeMessage).toContain('staff login');
+    expect(result.data.message).toBeUndefined();
     expect(await membershipsOf(staff.id)).toHaveLength(1);
   });
 

@@ -103,6 +103,15 @@
   </Alert.Root>
 {/if}
 
+{#if form && 'removeMessage' in form}
+  <!-- Not the `message` slot inside the settings form: an owner-removal
+       failure rendered under the timezone field reads as a failed save. -->
+  <Alert.Root variant="destructive" class="mb-6">
+    <CircleAlertIcon />
+    <Alert.Description>{form.removeMessage}</Alert.Description>
+  </Alert.Root>
+{/if}
+
 <div class="grid gap-6 lg:grid-cols-[1fr_20rem]">
   <Card.Root>
     <Card.Header>
