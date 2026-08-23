@@ -20,7 +20,11 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
 // Route-prefix guards. Individual +layout.server.ts / +page.server.ts files
 // repeat the check they care about — this is the coarse net, not the only one,
 // because a load function that forgets it shouldn't be one typo from public.
-const handleGuards: Handle = async ({ event, resolve }) => {
+//
+// Exported for `hooks.server.spec.ts`, which is the only guard several /admin
+// form actions have (decisions.md §36) — narrowing this must fail the suite,
+// not just the next person who tries it in production.
+export const handleGuards: Handle = async ({ event, resolve }) => {
   const { pathname } = event.url;
   const { user } = event.locals;
 
@@ -51,10 +55,11 @@ const handleGuards: Handle = async ({ event, resolve }) => {
   // a POST runs no parent layout load, so nothing above it will have checked.
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
     if (!user) redirect(302, loginUrlFor(event.url));
-    // Admins have their own area and no restaurant of their own. A 403 would be
-    // wrong for the one account that can legitimately see every restaurant.
-    if (isAdmin(user)) redirect(302, '/admin');
-    if (user.role !== 'owner') error(403, 'This area is for restaurant owners.');
+    // Admins are owners of every restaurant here (decisions.md §38); which one
+    // is still `requireMembership`'s question, answered by the slug alone.
+    if (!isAdmin(user) && user.role !== 'owner') {
+      error(403, 'This area is for restaurant owners.');
+    }
   }
 
   return resolve(event);

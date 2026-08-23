@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import { resetDb } from '../../tests/support/db';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
-import { isMember, membershipsFor, requireMembership } from './membership';
+import { isMember, membershipsFor, requireMembership, restaurantsFor } from './membership';
 
 /**
  * The owner surface used to be safe because the restaurant came from the
@@ -89,14 +89,32 @@ describe('requireMembership', () => {
     expect((await thrownBy(() => requireMembership(eventFor(stranger), rest.slug)))?.status).toBe(404);
   });
 
-  it('sends an admin to their own area rather than answering', async () => {
+  it('answers an admin for a restaurant they hold no membership in', async () => {
+    // An admin is an owner of every restaurant on this surface (decisions.md
+    // §38), and holds no membership rows at all — the role is the authorization.
     const rest = await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
-    const thrown = await thrownBy(() => requireMembership(eventFor(admin), rest.slug));
+    const got = await requireMembership(eventFor(admin), rest.slug);
 
-    expect(thrown?.status).toBe(302);
-    expect(thrown?.location).toBe('/admin');
+    expect(got.id).toBe(rest.id);
+    expect(got.slug).toBe(rest.slug);
+  });
+
+  it('still tells an admin a restaurant that does not exist is not found', async () => {
+    const admin = await makeUser({ role: 'admin' });
+
+    expect((await thrownBy(() => requireMembership(eventFor(admin), 'no-such-slug')))?.status).toBe(
+      404
+    );
+  });
+
+  it('still refuses an admin the restaurant id in the slug position', async () => {
+    // The role widens *who*, not *how the URL is shaped*.
+    const rest = await makeRestaurant();
+    const admin = await makeUser({ role: 'admin' });
+
+    expect((await thrownBy(() => requireMembership(eventFor(admin), rest.id)))?.status).toBe(404);
   });
 
   it('refuses a staff account, which has no business on the owner surface', async () => {
@@ -146,6 +164,41 @@ describe('membershipsFor', () => {
     await makeMember(them.id, theirs.id);
 
     expect((await membershipsFor(me.id)).map((r) => r.id)).toEqual([mine.id]);
+  });
+});
+
+describe('restaurantsFor', () => {
+  beforeEach(resetDb);
+
+  it('gives an owner exactly their memberships', async () => {
+    const mine = await makeRestaurant();
+    await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, mine.id);
+
+    expect((await restaurantsFor(owner)).map((r) => r.id)).toEqual([mine.id]);
+  });
+
+  it('gives an admin every restaurant, by name, without a single membership', async () => {
+    // The switcher and the chooser list these; for an admin that is the
+    // whole table, since they are an owner of each (decisions.md §38).
+    const zulu = await makeRestaurant({ name: 'Zulu' });
+    const alpha = await makeRestaurant({ name: 'Alpha' });
+    const admin = await makeUser({ role: 'admin' });
+
+    const got = await restaurantsFor(admin);
+
+    expect(got.map((r) => r.name)).toEqual(['Alpha', 'Zulu']);
+    expect(got.map((r) => r.id)).toEqual([alpha.id, zulu.id]);
+  });
+
+  it('does not widen a staff account the same way', async () => {
+    const rest = await makeRestaurant();
+    await makeRestaurant();
+    const staff = await makeUser({ role: 'staff' });
+    await makeMember(staff.id, rest.id);
+
+    expect((await restaurantsFor(staff)).map((r) => r.id)).toEqual([rest.id]);
   });
 });
 

@@ -125,6 +125,14 @@ something already true, and nothing changes.
 The owner gets an email with a sign-in link. There is no password: they get a code by email each
 time they sign in.
 
+**Taking a restaurant away from an owner** — a sold restaurant, a partner who left, a test owner
+you are done with — is the restaurant's own page → **Access** → **Remove** beside their email.
+It removes that one link and nothing else: the account stays, any other restaurant it holds
+stays, and an owner left with none simply has nothing to look at until they are invited
+somewhere. Nothing is sent to them. A dashboard they have open loses the restaurant on its next
+click, since every page re-checks the membership. The staff login has no Remove — its name *is*
+the restaurant — and deleting an account outright is still a by-hand operation.
+
 ### 3. Create the staff login
 
 From the restaurant list → **Create staff**.

@@ -43,7 +43,10 @@
   // revisited.
   let user = $derived(page.data.user);
   let isAdmin = $derived(user?.role === 'admin');
-  let isOwner = $derived(user?.role === 'owner');
+  // Admins reach the owner dashboard of every restaurant, so the entry is
+  // theirs too — under a name that does not call the results "yours".
+  let isOwner = $derived(user?.role === 'owner' || isAdmin);
+  let dashboardLabel = $derived(isAdmin ? 'Restaurant dashboards' : 'Your results');
 
   const initial = (name: string) => name.charAt(0).toUpperCase();
 
@@ -192,7 +195,7 @@
                   {#snippet child({ props })}
                     <a href="/dashboard" {...props}>
                       <ChartNoAxesColumnIcon />
-                      Your results
+                      {dashboardLabel}
                     </a>
                   {/snippet}
                 </DropdownMenu.Item>
@@ -315,7 +318,7 @@
                         <ChartNoAxesColumnIcon />
                       </Item.Media>
                       <Item.Content>
-                        <Item.Title>Your results</Item.Title>
+                        <Item.Title>{dashboardLabel}</Item.Title>
                       </Item.Content>
                       <ChevronRightIcon class="size-4 text-muted-foreground" />
                     </a>
