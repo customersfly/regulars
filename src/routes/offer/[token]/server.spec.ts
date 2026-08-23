@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { customer, message, offer } from '$lib/server/db/schema';
 import { runSequence } from '$lib/server/sequence';
 import { resetDb, testDb } from '../../../tests/support/db';
@@ -12,13 +12,6 @@ import {
   makeWelcome
 } from '../../../tests/support/seed';
 import { actions, load } from './+page.server';
-
-vi.mock('$lib/server/email/resend', async () =>
-  (await import('../../../tests/support/providers')).emailMock()
-);
-vi.mock('$lib/server/sms/twilio', async () =>
-  (await import('../../../tests/support/providers')).smsMock()
-);
 
 /**
  * The guest marking their own offer redeemed, in front of staff.

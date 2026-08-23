@@ -6,10 +6,6 @@ import { makeCustomer, makeMessage, makeOffer, makeWelcomedGuest } from '../../t
 import { message, offer } from './db/schema';
 import { AGE_OUT_BAND_MS, GAP_MS, SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
 
-vi.mock('$lib/server/email/resend', async () =>
-  (await import('../../tests/support/providers')).emailMock()
-);
-
 const ORIGIN = 'https://test.local';
 const NOW = new Date('2026-07-22T12:00:00Z');
 const HOURS = 3_600_000;

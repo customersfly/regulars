@@ -2,30 +2,21 @@ import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SITE_URL } from '$lib/constants';
 import { resetDb, testDb } from '../../tests/support/db';
+import { setEnv } from '../../tests/support/env';
 import { emailSpy, resetProviders } from '../../tests/support/providers';
 import { jobRun } from './db/schema';
 import { JOBS, WATCHES, alertAgedOut, checkJobHealth, jobHealth, recordJobSuccess } from './job-health';
 
-vi.mock('$lib/server/email/resend', async () =>
-  (await import('../../tests/support/providers')).emailMock()
-);
-
-// vi.stubEnv cannot reach $env/dynamic/private — it is a virtual module, so the
-// module itself is mocked. `notify` is reassigned per test to cover the
-// nobody-to-tell case, and restored by `reset` below: a spec that left it blank
-// silently turned every later assertion into "nobody to mail".
+// Two addresses so the comma-split is exercised; set through the suite-wide
+// env mock (tests/support/env.ts), which restores the baseline before every
+// test — the nobody-to-tell cases blank it per test without a restore of
+// their own.
 const NOTIFY = 'ops@customersfly.test,second@customersfly.test';
-let notify = NOTIFY;
-vi.mock('$env/dynamic/private', () => ({
-  get env() {
-    return { LEAD_NOTIFY_EMAIL: notify };
-  }
-}));
 
 async function reset() {
   await resetDb();
   await resetProviders();
-  notify = NOTIFY;
+  setEnv({ LEAD_NOTIFY_EMAIL: NOTIFY });
 }
 
 /** The origin the alert gate accepts. Anything else is a preview. */
@@ -220,7 +211,7 @@ describe('checkJobHealth', () => {
   });
 
   it('stays silent, and unclaimed, when there is nobody to tell', async () => {
-    notify = '';
+    setEnv({ LEAD_NOTIFY_EMAIL: '' });
     await recordJobSuccess('sequence', PROD);
     await ageJob('sequence', '3 hours');
 
@@ -329,7 +320,7 @@ describe('the age-out alert', () => {
   });
 
   it('stays quiet when there is nobody to tell', async () => {
-    notify = '';
+    setEnv({ LEAD_NOTIFY_EMAIL: '' });
     const { sendEmail } = await emailSpy();
     await alertAgedOut(LOSS, PROD);
     expect(sendEmail).not.toHaveBeenCalled();

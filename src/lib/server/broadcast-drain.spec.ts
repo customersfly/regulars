@@ -17,10 +17,6 @@ import { runDueBroadcasts, STALE_PENDING_MINUTES } from './broadcast-drain';
 import { cancelBroadcast } from './broadcasts';
 import { campaign, campaignRun, message, offer } from './db/schema';
 
-vi.mock('$lib/server/email/resend', async () =>
-  (await import('../../tests/support/providers')).emailMock()
-);
-
 const ORIGIN = 'https://test.local';
 
 /**

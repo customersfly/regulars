@@ -9,21 +9,35 @@ import { vi } from 'vitest';
  * while the rest succeed, which is awkward to arrange over the wire.
  *
  * The adapters' own behaviour (error mapping, auth headers, the `rateLimited`
- * flag) is tested for real against msw in resend.spec.ts and twilio.spec.ts.
+ * flag) is tested for real against msw in resend.spec.ts and twilio.spec.ts —
+ * they run in the `isolated` project, where nothing mocks them.
  *
- * Used as:
- *   vi.mock('$lib/server/email/resend', async () =>
- *     (await import('../../tests/support/providers')).emailMock());
+ * Registered once for the whole `server` project in ./server-mocks.ts; specs
+ * must not register their own copies (the comment there says why).
  */
 
-export function emailMock() {
+// One instance each per worker, behind global symbols like the PGlite in
+// ./db.ts: the mock factories can be re-run by the runtime (module-registry
+// invalidation between files, `vi.resetModules` in the isolated project), and
+// every re-run must hand back the same spies — an app module that captured
+// last epoch's `sendEmail` and a spec reading this epoch's would otherwise
+// watch two different call logs.
+const EMAIL = Symbol.for('customersfly.tests.emailMock');
+const SMS = Symbol.for('customersfly.tests.smsMock');
+
+interface Singletons {
+  [EMAIL]?: ReturnType<typeof buildEmailMock>;
+  [SMS]?: ReturnType<typeof buildSmsMock>;
+}
+
+function buildEmailMock() {
   return {
     isEmailConfigured: vi.fn(() => true),
     sendEmail: vi.fn(async () => ({ ok: true as const, id: `re_${crypto.randomUUID()}` }))
   };
 }
 
-export function smsMock() {
+function buildSmsMock() {
   return {
     isSmsConfigured: vi.fn(() => true),
     sendSms: vi.fn(async () => ({
@@ -33,6 +47,16 @@ export function smsMock() {
     })),
     SMS_ERROR_OPTED_OUT: 21610
   };
+}
+
+export function emailMock() {
+  const cache = globalThis as Singletons;
+  return (cache[EMAIL] ??= buildEmailMock());
+}
+
+export function smsMock() {
+  const cache = globalThis as Singletons;
+  return (cache[SMS] ??= buildSmsMock());
 }
 
 /** The mocked email module, typed so specs can assert on and re-program it. */
