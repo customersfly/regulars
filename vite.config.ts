@@ -32,6 +32,15 @@ export default defineConfig({
         test: {
           name: 'server',
           environment: 'node',
+          // Threads, not the default forks: spawning a worker_thread is far
+          // cheaper than forking a process, and the suite's cost is dominated
+          // by re-importing the server module graph per spec file (~3x the
+          // time spent in the tests themselves). Same per-file isolation
+          // either way. Do NOT go further to `isolate: false` — specs mock
+          // the same modules differently (job-health.spec.ts replaces
+          // `$env/dynamic/private` wholesale) and the shared registry leaks
+          // one file's mock into the next.
+          pool: 'threads',
           // Loads .env.test and swaps the database for an in-process PGlite.
           // See src/tests/support/setup.ts.
           setupFiles: ['./src/tests/support/setup.ts'],
