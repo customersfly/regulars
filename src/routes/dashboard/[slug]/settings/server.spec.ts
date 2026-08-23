@@ -85,6 +85,17 @@ describe('/dashboard/[slug]/settings', () => {
       expect((await thrownBy(() => load(eventFor(owner, theirs.slug))))?.status).toBe(404);
     });
 
+    it('hands an admin any restaurant, membership or not', async () => {
+      // An admin is an owner of every restaurant on this surface (decisions.md §38).
+      const rest = await makeRestaurant({ logoKey: 'old.png' });
+      const admin = await makeUser({ role: 'admin' });
+
+      const data = (await load(eventFor(admin, rest.slug))) as { slug: string; logoKey: string | null };
+
+      expect(data.slug).toBe(rest.slug);
+      expect(data.logoKey).toBe('old.png');
+    });
+
     it('sends a signed-out visitor to the login page', async () => {
       const rest = await makeRestaurant();
       const thrown = await thrownBy(() => load(eventFor(undefined, rest.slug)));

@@ -1488,6 +1488,9 @@ Per-person staff accounts instead of one shared counter login, which would want 
 membership after all. Or Better Auth growing per-resource authorization, at which point the guard
 could lean on the library rather than on our own lookup.
 
+Administrators hold no membership rows and never will; they reach the owner surface through the
+same guard by role alone — see §38.
+
 ## 16. The chart palette is shadcn's `amber`, re-anchored per mode, and the review chart plots the gain
 
 `--chart-1` through `--chart-5` are the Tailwind amber ramp shipped by shadcn-svelte's `amber`
@@ -3195,3 +3198,54 @@ fixtures logo-less by default so that "no raw `<img`" remains a clean proof that
 name is inert; the logo cases are their own describe. The owner can change the logo themselves
 from `/dashboard/{slug}/settings`, which reuses the admin form's store-new → point-row → delete-old
 order so a failure can never leave a row referencing an object that is already gone.
+
+## 38. Admins use the owner dashboard through the same guard, not a copy of it
+
+An administrator can open `/dashboard/{slug}` for any restaurant — results, campaigns, settings,
+the switcher listing every restaurant — and `requireMembership` answers them by the slug alone.
+They are not given membership rows, and the admin area did not grow a Results page of its own.
+
+### What forces this
+
+The admin area had pages for campaigns, customers, offers and sends, but not the one page the
+product is sold on: the owner's results dashboard with its tiles and charts. The account that may
+see every restaurant was the only account that could not see any restaurant's dashboard, because
+three places — the hook, `requireMembership`, and the `/dashboard` chooser — sent an admin to
+`/admin` on sight. That was the right answer while `/admin` had everything; it stopped being one
+the day the dashboard existed.
+
+### Why not a Results page under `/admin`
+
+The campaigns surface already proved the shape (AGENTS.md, "Campaigns"): one implementation behind
+two URLs, the routes being wiring and the only difference the `resolve` that names the restaurant.
+A second dashboard would need a second `resolve` per page and a second layout, and every owner
+page added later would have to be added twice or quietly not be. The owner surface is addressed by
+a public slug and already re-checks `requireMembership` on every load and every action (§15), so
+it is a single chokepoint: widen *that* and the admin has the whole surface, including pages that
+do not exist yet.
+
+### Why not membership rows for admins
+
+§15 settled that the role says what kind of account this is and membership says which restaurants.
+An admin's answer to "which" is *all of them*, and a row per restaurant would be a second copy of
+that answer to keep right on every create and delete — drift in a table that is the authorization.
+So `requireMembership` looks the slug up directly for an admin and through the join for an owner;
+the same 404 for a missing slug, and the restaurant id in the slug position is still a miss, since
+the role widens who may ask and not what the URL is. `restaurantsFor` is the matching list for the
+chooser and the switcher: the whole table for an admin, `membershipsFor` for everyone else, in one
+shape so nothing downstream knows which it got.
+
+### What it costs
+
+An admin on the dashboard is indistinguishable from the owner to every page there, including the
+logo upload and the staff-password rotation — both things the admin could already do from
+`/admin`, through the same helpers. The switcher lists every restaurant, which is fine at the
+scale the product has and becomes a dropdown when it is not. `landingPath` still sends admins to
+`/admin` after sign-in; the dashboard is reached from a restaurant's admin page, and the header's
+menu entry, and carries an "Admin" tab back.
+
+### What would change the answer
+
+A page on the owner surface that an admin must *not* be able to use — none exists, and the
+functional spec lists nothing of the kind. Or an admin who should see some restaurants and not
+others, which is a different role and would want rows after all.

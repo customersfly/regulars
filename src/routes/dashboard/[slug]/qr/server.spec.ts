@@ -74,6 +74,19 @@ describe('GET /dashboard/[slug]/qr', () => {
     expect(thrown?.status).toBe(404);
   });
 
+  it('serves an admin any restaurant, membership or not', async () => {
+    // An admin is an owner of every restaurant on this surface (decisions.md §38).
+    const rest = await makeRestaurant();
+    const admin = await makeUser({ role: 'admin' });
+
+    const res = await GET(eventFor(admin, rest.slug));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      `attachment; filename="${rest.slug}-signup-qr.png"`
+    );
+  });
+
   it('sends a signed-out visitor to the login page', async () => {
     const rest = await makeRestaurant();
 
