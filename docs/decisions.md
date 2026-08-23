@@ -3081,7 +3081,9 @@ typo from public. And `handle` cannot tell a page GET from an endpoint GET: they
 `route.id`, and an `<a download>` of an export sends the same `Accept: text/html` as a navigation.
 Any narrowing either lets an owner download every restaurant's customers, or means adding a check
 to each endpoint and demoting the net the hook's comment defends. A static template that looks
-right costs nothing in security.
+right costs nothing in security. Since admins can remove owners (§38), `hooks.server.spec.ts`
+pins this: narrowing the guard on an action path now fails the suite instead of waiting to be
+noticed in production.
 
 ### What it costs
 
@@ -3239,8 +3241,9 @@ shape so nothing downstream knows which it got.
 
 An admin on the dashboard is indistinguishable from the owner to every page there, including the
 logo upload and the staff-password rotation — both things the admin could already do from
-`/admin`, through the same helpers. The switcher lists every restaurant, which is fine at the
-scale the product has and becomes a dropdown when it is not. `landingPath` still sends admins to
+`/admin`, through the same helpers. The switcher and the `/dashboard` chooser list every
+restaurant — which is why the switcher is a searchable combobox rather than a row of pills, and
+the chooser grows a search box past six entries. `landingPath` still sends admins to
 `/admin` after sign-in; the dashboard is reached from a restaurant's admin page, and the header's
 menu entry, and carries an "Admin" tab back.
 
