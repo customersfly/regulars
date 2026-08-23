@@ -4,8 +4,8 @@
   const gaps = [
     {
       number: '01',
-      title: 'No list',
-      copy: 'Your guests belong to the delivery apps and the algorithm. When they leave, you have no way to reach them again.'
+      title: 'No hook',
+      copy: 'People walk past your window and order from an app. Nothing ever puts a reason to try you in front of them — and when they do come, they belong to the app, not to you.'
     },
     {
       number: '02',
@@ -29,15 +29,16 @@
       use:reveal={80}
       class="mt-4 font-display text-[clamp(2.2rem,5.5vw,3.8rem)] leading-[1.06] font-semibold tracking-tight text-balance"
     >
-      They loved dinner.<br />
-      <span class="text-muted-foreground">Then they forgot you.</span>
+      They walk right past.<br />
+      <span class="text-muted-foreground">The ones who come in forget you.</span>
     </h2>
     <p
       use:reveal={160}
       class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground"
     >
-      You serve hundreds of guests a month. Most never come back — not because the food failed
-      them, but because nothing invited them back.
+      Thousands of people pass your door every week and most never come in. Of those who do,
+      most never come back — not because the food failed them, but because nothing invited
+      them.
     </p>
   </div>
 

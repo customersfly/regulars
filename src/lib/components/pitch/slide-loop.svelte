@@ -9,7 +9,7 @@
     {
       icon: QrCodeIcon,
       title: 'Scan & join',
-      copy: 'A guest scans the QR on the table and joins your VIP club in twenty seconds — name, email, birthday.'
+      copy: 'A guest scans the code on the window, the box or the table and joins your VIP club in twenty seconds — name, email, birthday.'
     },
     {
       icon: MailOpenIcon,
@@ -19,7 +19,7 @@
     {
       icon: ScanLineIcon,
       title: 'Return & redeem',
-      copy: 'They come back. Staff scan the code on any phone, the visit and check amount are recorded. No double-dips.'
+      copy: 'They come back. Staff scan the code on any phone; the visit is recorded — and the check amount too, if they type it in. No double-dips.'
     },
     {
       icon: StarIcon,
@@ -41,7 +41,7 @@
       One loop, four moments.
     </h2>
     <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-      From the QR code on the table to the review on Google — a single continuous loop, set up and
+      From the code on the window to the review on Google — a single continuous loop, set up and
       run for you.
     </p>
   </div>

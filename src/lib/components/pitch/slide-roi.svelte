@@ -105,8 +105,8 @@
         </p>
         <p class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
           An estimate from your numbers and a 40% offer-redemption assumption — not a guarantee.
-          Your dashboard reports actual recorded revenue, and repeat guests keep coming back after
-          the first return visit.
+          Your dashboard reports the check amounts staff record at redemption, and repeat guests
+          keep coming back after the first return visit.
         </p>
       </div>
     </div>
