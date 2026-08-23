@@ -360,6 +360,7 @@ The CustomersFly administrator can:
 - The **URL slug is fixed once the restaurant exists**, because it is printed on the table QR codes; the offer code prefix locks the same way as soon as any offer carries it. Both are enforced server-side, not merely disabled in the form
 - Logos are PNG, JPEG or WebP up to 2 MB. SVG is rejected: it is a scriptable document, and these are served from our own origin to guests. The logo appears on the signup page and in every guest email (§4); the owner can change it themselves from their dashboard's Settings (§6)
 - Invite the restaurant owner by email — creates their account and emails them the sign-in link (no token to accept; see [User Roles](#user-roles))
+- Remove an owner from a restaurant. Only the link is removed: the account stays, along with any other restaurant it holds, and any session the owner has open loses the restaurant on its next request, since every dashboard load re-checks the membership. Inviting the same owner again gives the restaurant back. The staff login cannot be removed this way — its membership is its identity
 - Create and rotate the restaurant's shared staff credential — the generated password is displayed once, and rotating revokes every session signed in with the old one
 - Create or change the VIP offer — as can the owner, from their own Campaigns page (§4) — and keep a library of further offers a broadcast can attach
 - Compose, schedule and send a **broadcast** to a restaurant's VIP list, and stop one partway (§4)
