@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeRestaurant } from '../../tests/support/seed';
 import { auth } from './auth';
@@ -9,10 +9,10 @@ import { issueStaffCredential, staffEmailFor } from './staff';
 
 // `auth` carries the sveltekitCookies plugin, whose after-hook asks SvelteKit
 // for the current request to copy the session cookie onto — and outside a
-// request SvelteKit throws rather than answering "none". The plugin itself
-// treats no event as nothing to do, so that is what it is told here: the tests
-// below sign in through the API and read the result, and no cookie is wanted.
-vi.mock('$app/server', () => ({ getRequestEvent: () => undefined }));
+// request SvelteKit throws rather than answering "none". The suite-wide
+// `$app/server` mock in tests/support/server-mocks.ts answers `undefined`
+// instead, which the plugin treats as nothing to do: the tests below sign in
+// through the API and read the result, and no cookie is wanted.
 
 /**
  * The staff credential is three writes with no transaction to hold them

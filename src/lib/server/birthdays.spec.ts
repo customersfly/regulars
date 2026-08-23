@@ -15,13 +15,6 @@ import { runBirthdays } from './birthdays';
  */
 const BATCH = 6;
 
-vi.mock('$lib/server/email/resend', async () =>
-  (await import('../../tests/support/providers')).emailMock()
-);
-vi.mock('$lib/server/sms/twilio', async () =>
-  (await import('../../tests/support/providers')).smsMock()
-);
-
 /**
  * The birthday automation.
  *

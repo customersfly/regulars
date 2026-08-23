@@ -1,17 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders } from '../../../tests/support/providers';
 import { makeRestaurant, makeWelcome } from '../../../tests/support/seed';
 import type { EmailMessage } from '$lib/server/email/resend';
 import { demoLead } from '$lib/server/db/schema';
 import { actions } from './+page.server';
-
-vi.mock('$lib/server/email/resend', async () =>
-  (await import('../../../tests/support/providers')).emailMock()
-);
-vi.mock('$lib/server/sms/twilio', async () =>
-  (await import('../../../tests/support/providers')).smsMock()
-);
 
 /**
  * Sales-lead capture off the demo signup ("I run a restaurant — tell me about
@@ -23,8 +16,8 @@ vi.mock('$lib/server/sms/twilio', async () =>
  * `notifiedAt`, so a lead whose first notification failed is retried from the
  * *stored* row, which may carry no phone.
  *
- * No `$env/dynamic/private` mock: it proxies process.env under Vitest, and
- * .env.test already sets LEAD_NOTIFY_EMAIL.
+ * No env overrides: the suite-wide env mock (tests/support/env.ts) carries
+ * LEAD_NOTIFY_EMAIL from .env.test.
  */
 
 /** The notify address from .env.test. */

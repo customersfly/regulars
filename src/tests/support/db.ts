@@ -18,9 +18,10 @@ import * as schema from '$lib/server/db/schema';
  */
 export type TestDb = PgliteDatabase<typeof schema>;
 
-// Vitest gives each *file* a fresh module registry but reuses worker
-// processes, so module scope is not a safe cache. A global symbol is: one
-// PGlite per worker, migrated once, shared by every file that worker runs.
+// Module scope is not a safe cache: the adapter specs call `vi.resetModules()`,
+// which tears this module's scope out from under the workers the suite shares
+// (`isolate: false`). A global symbol survives all of it: one PGlite per
+// worker, migrated once, shared by every file that worker runs.
 const INSTANCE = Symbol.for('customersfly.tests.db');
 
 interface Cache {
