@@ -298,10 +298,15 @@
               {#each data.owners as owner (owner.id)}
                 <li class="flex items-center justify-between gap-2">
                   <span class="min-w-0 truncate">{owner.email}</span>
+                  <!-- Named per owner: sighted users read the email beside the
+                       button, but it is a sibling, so a reader tabbing the
+                       list would otherwise hear "Remove" several times with
+                       nothing to tell them apart. -->
                   <Button
                     variant="ghost"
                     size="sm"
                     class="shrink-0 text-muted-foreground hover:text-destructive"
+                    aria-label="Remove {owner.email}"
                     onclick={() => (removing = { id: owner.id, email: owner.email })}
                   >
                     Remove
