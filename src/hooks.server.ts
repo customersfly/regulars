@@ -51,10 +51,11 @@ const handleGuards: Handle = async ({ event, resolve }) => {
   // a POST runs no parent layout load, so nothing above it will have checked.
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
     if (!user) redirect(302, loginUrlFor(event.url));
-    // Admins have their own area and no restaurant of their own. A 403 would be
-    // wrong for the one account that can legitimately see every restaurant.
-    if (isAdmin(user)) redirect(302, '/admin');
-    if (user.role !== 'owner') error(403, 'This area is for restaurant owners.');
+    // Admins are owners of every restaurant here (decisions.md §38); which one
+    // is still `requireMembership`'s question, answered by the slug alone.
+    if (!isAdmin(user) && user.role !== 'owner') {
+      error(403, 'This area is for restaurant owners.');
+    }
   }
 
   return resolve(event);

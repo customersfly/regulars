@@ -6,11 +6,14 @@
 
   // Hand-rolled underline nav, matching the admin layout's. Every href carries
   // the restaurant, so switching is just the same path under a different slug.
+  // An admin gets one more tab: the same restaurant's admin page, which is
+  // where they came from and where the rest of the record lives.
   let base = $derived(`/dashboard/${data.restaurant.slug}`);
   let links = $derived([
     { href: base, label: 'Results' },
     { href: `${base}/campaigns`, label: 'Campaigns' },
-    { href: `${base}/settings`, label: 'Settings' }
+    { href: `${base}/settings`, label: 'Settings' },
+    ...(data.admin ? [{ href: `/admin/restaurants/${data.restaurant.id}`, label: 'Admin' }] : [])
   ]);
 
   function isCurrent(href: string): boolean {

@@ -13,6 +13,7 @@
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+  import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import DownloadIcon from '@lucide/svelte/icons/download';
@@ -156,6 +157,21 @@
         </Card.Content>
       </Card.Root>
     {/if}
+
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Dashboard</Card.Title>
+        <Card.Description>
+          What the owner sees: results, campaigns and settings.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content>
+        <Button href="/dashboard/{data.restaurant.slug}" variant="outline">
+          <ChartNoAxesColumnIcon />
+          Open dashboard
+        </Button>
+      </Card.Content>
+    </Card.Root>
 
     <Card.Root>
       <Card.Header>

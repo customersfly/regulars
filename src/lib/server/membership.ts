@@ -33,6 +33,24 @@ export async function membershipsFor(userId: string) {
     .orderBy(asc(restaurant.name));
 }
 
+/**
+ * The restaurants an account reaches on the owner surface — for the `/dashboard`
+ * chooser and the layout's switcher.
+ *
+ * An admin is an owner of every restaurant there, so the answer is the whole
+ * table rather than a join on rows that do not exist: admins hold no
+ * memberships, and writing one per restaurant would be a second copy of "all of
+ * them" to keep right on every create and delete (decisions.md §38). Same shape
+ * as `membershipsFor`, so nothing downstream knows which it got.
+ */
+export async function restaurantsFor(account: { id: string; role?: string | null }) {
+  if (!isAdmin(account)) return membershipsFor(account.id);
+  return db
+    .select({ id: restaurant.id, name: restaurant.name, slug: restaurant.slug })
+    .from(restaurant)
+    .orderBy(asc(restaurant.name));
+}
+
 /** Whether this account may act on this restaurant. One indexed lookup. */
 export async function isMember(userId: string, restaurantId: string): Promise<boolean> {
   const [row] = await db
@@ -48,8 +66,10 @@ export async function isMember(userId: string, restaurantId: string): Promise<bo
 /**
  * The restaurant an owner-facing route is looking at, verified.
  *
- * `slug` comes from the route parameter, so it is attacker-controlled; the
- * membership lookup below is the whole authorization. Returns the full row so
+ * `slug` comes from the route parameter, so it is attacker-controlled; for an
+ * owner the membership lookup below is the whole authorization, and for an
+ * admin the role is — they are an owner of every restaurant on this surface,
+ * so the slug only has to exist (decisions.md §38). Returns the full row so
  * callers read exactly as they did when this was the session's own id.
  *
  * Keyed on the slug rather than the id because the owner surface is addressed
@@ -64,16 +84,23 @@ export async function requireMembership(event: RequestEvent, slug: string) {
   // which `loginUrlFor` strips itself), so the URL form has nothing worth
   // keeping and the path is the most that can honestly be sent back to.
   if (!signedIn) redirect(302, loginUrlFor(event.url.pathname));
-  // Admins have their own area and reach every restaurant through it.
-  if (isAdmin(signedIn)) redirect(302, '/admin');
-  if (signedIn.role !== 'owner') error(403, 'This area is for restaurant owners.');
+  const admin = isAdmin(signedIn);
+  if (!admin && signedIn.role !== 'owner') error(403, 'This area is for restaurant owners.');
 
-  const [row] = await db
-    .select({ rest: restaurant })
-    .from(restaurantMember)
-    .innerJoin(restaurant, eq(restaurant.id, restaurantMember.restaurantId))
-    .where(and(eq(restaurantMember.userId, signedIn.id), eq(restaurant.slug, slug)))
-    .limit(1);
+  // Same shape either way — the join is what an owner's answer depends on and
+  // an admin's does not; it is skipped rather than given rows to match.
+  const [row] = admin
+    ? await db
+        .select({ rest: restaurant })
+        .from(restaurant)
+        .where(eq(restaurant.slug, slug))
+        .limit(1)
+    : await db
+        .select({ rest: restaurant })
+        .from(restaurantMember)
+        .innerJoin(restaurant, eq(restaurant.id, restaurantMember.restaurantId))
+        .where(and(eq(restaurantMember.userId, signedIn.id), eq(restaurant.slug, slug)))
+        .limit(1);
 
   // Deliberately the same 404 whether the restaurant does not exist or simply
   // is not theirs — not to conceal which restaurants exist, which slugs cannot
