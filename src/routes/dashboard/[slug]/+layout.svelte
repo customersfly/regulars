@@ -58,6 +58,12 @@
     <div class="pb-4">
       <Popover.Root bind:open={switcherOpen}>
         <Popover.Trigger>
+          <!-- The label carries the current restaurant because aria-label
+               replaces the button's text in the accessible *name*; the text
+               is still exposed as the combobox's *value*, but not every
+               browser/reader pair announces that, and a derived label cannot
+               go stale. A bare "Switch restaurant" hides the value from some
+               readers; no label at all (stock shadcn) hides the purpose. -->
           {#snippet child({ props })}
             <Button
               {...props}
@@ -66,7 +72,7 @@
               class="max-w-full justify-between gap-2 sm:w-72"
               role="combobox"
               aria-expanded={switcherOpen}
-              aria-label="Switch restaurant"
+              aria-label="Switch restaurant, currently {data.restaurant.name}"
             >
               <span class="truncate">{data.restaurant.name}</span>
               <ChevronsUpDownIcon data-icon="inline-end" class="opacity-50" />
