@@ -2,7 +2,13 @@
   import { replaceState } from '$app/navigation';
   import Seo from '$lib/components/seo.svelte';
   import PitchControls from '$lib/components/pitch/pitch-controls.svelte';
-  import { slides } from '$lib/components/pitch/slides';
+  import { slidesFor } from '$lib/components/pitch/slides';
+
+  let { data } = $props();
+
+  // Which slides exist depends on the prospect: a known one unlocks the
+  // comparison slide. Resolved once in the load, derived once here.
+  const slides = $derived(slidesFor(data.prospect));
 
   let current = $state(0);
   let navigated = $state(false);
@@ -30,12 +36,15 @@
   // The most-visible slide is `current` — one source of truth for keyboard,
   // swipe, scrollbar, and hash-anchor entry. Multiple thresholds keep this
   // correct even when a slide is taller than the viewport on small screens.
+  // Reads `slides` so a different deck (a client-side `?for=` change) gets a
+  // fresh observer over its own sections rather than the previous deck's.
   $effect(() => {
+    const count = slides.length;
     const ratios = new Map<Element, number>();
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) ratios.set(entry.target, entry.intersectionRatio);
-        let best = current;
+        let best = Math.min(current, count - 1);
         let bestRatio = 0;
         for (const [el, ratio] of ratios) {
           if (ratio > bestRatio) {
@@ -48,7 +57,7 @@
       },
       { threshold: [0.15, 0.35, 0.55, 0.75] }
     );
-    for (const el of sections) io.observe(el);
+    for (const el of sections.slice(0, count)) if (el) io.observe(el);
     return () => io.disconnect();
   });
 
@@ -58,7 +67,7 @@
   // deep-linked hash before the observer has caught up.
   let hashSyncReady = false;
   $effect(() => {
-    const hash = `#${slides[current].id}`;
+    const hash = `#${slides[Math.min(current, slides.length - 1)].id}`;
     if (!hashSyncReady) {
       hashSyncReady = true;
       return;
@@ -68,8 +77,8 @@
 </script>
 
 <Seo
-  title="Pitch"
-  description="How CustomersFly turns your first-time guests into regulars."
+  title={data.prospect ? `Pitch for ${data.prospect.name}` : 'Pitch'}
+  description="How CustomersFly brings new guests through your door — and back again."
   noindex
 />
 
@@ -86,7 +95,7 @@
         slide.class
       ]}
     >
-      <slide.component />
+      <slide.component prospect={data.prospect} preparedFor={data.preparedFor} />
     </section>
   {/each}
 </div>

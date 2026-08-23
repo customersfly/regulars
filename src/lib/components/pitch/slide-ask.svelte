@@ -21,7 +21,7 @@
     class="font-display text-[clamp(2.4rem,6.5vw,4.6rem)] leading-[1.04] font-semibold tracking-tight text-balance"
   >
     Let's fill your tables with
-    <em class="text-primary-ink italic">familiar faces</em>.
+    <em class="text-primary-ink italic">new faces</em> — and keep them.
   </h2>
 
   <p use:reveal={100} class="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">

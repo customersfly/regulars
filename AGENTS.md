@@ -292,6 +292,26 @@ passes `platform: true` (wordmark only, no "Powered by"). The
 reasons are in `docs/decisions.md` §37; `templates.spec.ts` keeps its guest fixtures logo-less so
 the "no raw `<img`" escaping proof stays clean, with the logo cases in their own describe.
 
+## Pitch deck
+
+`/pitch` is a static deck (no server load) personalised by `?for=<slug>`. Three files divide the
+work: `src/lib/components/pitch/prospects.ts` holds the prospect profiles — static, client-safe,
+**public business facts only** (ratings, review counts, what is on the street); nothing a prospect
+told us in confidence and no contact details, because the page is reachable by link.
+`deck.ts` is the slide list and the one conditional (`when`) — it imports no component, which is
+what lets `deck.spec.ts` pin the order and `prospects.spec.ts` pin the data's shape in a suite that
+never renders a `.svelte` file. `slides.ts` is the only module that imports slide components and
+attaches them by id; the `Record<SlideId, Component>` there is what makes a slide added to `DECK`
+without a component a type error. Two rules from getting it wrong: slide **labels must be unique**
+(`pitch-controls.svelte` keys its dots by label), and every statistic on a slide carries its
+source in a code comment beside the number — vendor figures with no traceable study stay out.
+Prospect-aware slides declare their props as *optional*; a required prop makes the component
+unassignable to the plain `Component` type the registry uses.
+The QR codes on the pieces slide are real: `uqr` renders `/{restaurantSlug}/vip` in the browser
+with the same colours as `$lib/server/qr.ts` (which a client component cannot import), so a profile
+carries the **provisioned restaurant slug** as well as its `?for=` key — the two are different
+things, and a wrong one prints a code that opens a 404.
+
 ## Assets
 
 `static/favicon.ico` is rasterized from `src/lib/assets/favicon.svg` — the SVG is the source, the
