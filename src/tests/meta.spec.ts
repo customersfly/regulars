@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { customerCsvRows, listCustomers } from '$lib/server/customers';
 import { listOffers, offerCsvRows } from '$lib/server/redemptions';
 
-import { ISOLATED_SPECS } from './isolated';
+import { ISOLATED_SPECS, TEST_FILE } from './isolated';
 import { resetDb } from './support/db';
 import { FIRST_PAGE, makeCustomer, makeOffer, makeRestaurant, makeWelcome } from './support/seed';
 
@@ -16,16 +16,21 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) sourceFiles(path, out);
-    else if (/\.(ts|svelte)$/.test(entry) && !/\.spec\.ts$/.test(entry)) out.push(path);
+    else if (/\.(ts|svelte)$/.test(entry) && !TEST_FILE.test(entry)) out.push(path);
   }
   return out;
 }
 
+// Every filename vitest collects, not just the `*.spec.ts` the suite happens
+// to use today: the registry guards below cover the files the runner
+// *executes*, and a `foo.test.ts` the walker cannot see is a file that runs
+// with `isolate: false` unguarded. `TEST_FILE` is defined next to the include
+// glob in ./isolated.ts so the two sets cannot drift apart silently.
 function specFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) specFiles(path, out);
-    else if (/\.spec\.ts$/.test(entry)) out.push(path);
+    else if (TEST_FILE.test(entry)) out.push(path);
   }
   return out;
 }
@@ -306,6 +311,16 @@ describe('the shared module registry', () => {
     expect(SHARED_MOCK.test(relative)).toBe(true);
     expect(SHARED_MOCK.test(envMock)).toBe(true);
     expect(SHARED_MOCK.test('vi' + ".mock('$lib/server/db', () => ({}))")).toBe(false);
+
+    // The walker's own reach: every spelling the include glob collects. A
+    // filename the runner executes but the walker skips is a file that runs
+    // with `isolate: false` unguarded — which is how this guard started, on
+    // `*.spec.ts` alone.
+    expect(TEST_FILE.test('offers.spec.ts')).toBe(true);
+    expect(TEST_FILE.test('offers.test.ts')).toBe(true);
+    expect(TEST_FILE.test('offers.spec.js')).toBe(true);
+    expect(TEST_FILE.test('offers.test.js')).toBe(true);
+    expect(TEST_FILE.test('offers.ts')).toBe(false);
   });
 });
 
