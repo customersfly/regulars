@@ -16,3 +16,15 @@ export const ISOLATED_SPECS = [
   'src/lib/server/email/resend.spec.ts',
   'src/lib/server/sms/twilio.spec.ts'
 ];
+
+/**
+ * Every filename vitest collects, in the two forms the two consumers need:
+ * vite.config.ts includes files by the glob, meta.spec.ts scans them by the
+ * regex. They MUST describe the same set — the guards cover exactly the files
+ * the runner executes, and a spelling the glob accepts but the regex misses
+ * (this started as `*.spec.ts` alone) is a file that runs with
+ * `isolate: false` while being invisible to every rule above. The guard's
+ * pattern sanity check probes each spelling for that reason.
+ */
+export const TEST_FILE_GLOB = 'src/**/*.{test,spec}.{js,ts}';
+export const TEST_FILE = /\.(test|spec)\.(js|ts)$/;

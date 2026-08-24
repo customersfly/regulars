@@ -6,7 +6,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 // The specs that call `vi.resetModules()` run in the `isolated` project with
 // vitest's default per-file isolation — see the `server` project's comment and
 // src/tests/isolated.ts. A meta.spec guard holds the list to reality.
-import { ISOLATED_SPECS as ISOLATED } from './src/tests/isolated';
+import { ISOLATED_SPECS as ISOLATED, TEST_FILE_GLOB } from './src/tests/isolated';
 
 export default defineConfig({
   plugins: [
@@ -65,7 +65,7 @@ export default defineConfig({
           // was already close, and adding a migration tipped it into failing
           // the first spec in a worker at random. Raise this, not the test.
           hookTimeout: 30_000,
-          include: ['src/**/*.{test,spec}.{js,ts}'],
+          include: [TEST_FILE_GLOB],
           exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', ...ISOLATED]
         }
       },
