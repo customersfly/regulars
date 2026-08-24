@@ -192,8 +192,8 @@ deliberately start *before* that window so `reviewBaseline` is non-null.
   `msw.ts`, `svix-sign.ts`. Specs live next to the module they cover, except
   `src/tests/meta.spec.ts`.
 - Two vitest projects: `server` runs nearly everything with `isolate: false` and a shared module
-  registry per worker — which is why **specs never register their own `vi.mock` for a module the
-  rest of the suite uses** (providers, `$env/dynamic/private`, `$app/server`): those mocks live
+  registry per worker — which is why **specs in it never touch the mock registry at all** (no
+  `vi.mock`/`doMock`/`unmock`/`doUnmock`): the suite's mocks live
   once in `server-mocks.ts`/`setup.ts`, and per-file copies mint per-file spy instances that cached
   app modules do not share, so assertions watch a spy nothing calls. `isolated` runs the few specs
   that call `vi.resetModules()` (the two provider adapters and the demo memo) under default

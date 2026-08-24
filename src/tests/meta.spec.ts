@@ -247,9 +247,15 @@ describe('the shared module registry', () => {
     }));
 
   const RESET_MODULES = /vi\.resetModules\s*\(/;
-  // Any mock of the modules the whole suite shares, however the specifier is
-  // spelled — aliased or relative, both resolve to the same module id.
-  const SHARED_MOCK = /vi\.mock\(\s*['"][^'"]*(?:resend|twilio|dynamic\/private|app\/server)[^'"]*['"]/;
+  // Every call that mutates the module-mock registry, in any of vitest's
+  // spellings. Matched by API name rather than by specifier, so the guard does
+  // not need to enumerate specifier shapes (string, `import('…')`, aliased,
+  // relative) and cannot be slipped past by a new one.
+  const MOCK_API = /vi\.(mock|doMock|unmock|doUnmock)\s*\(/;
+  // The same APIs aimed at a module the whole suite shares, however the
+  // specifier is spelled — aliased, relative, or the typed `import('…')` form.
+  const SHARED_MOCK =
+    /vi\.(mock|doMock|unmock|doUnmock)\s*\(\s*(?:import\s*\(\s*)?['"][^'"]*(?:resend|twilio|dynamic\/private|app\/server)[^'"]*['"]/;
 
   it('confines vi.resetModules to the isolated project', () => {
     // A reset in the shared registry discards the mocked modules while cached
@@ -278,16 +284,32 @@ describe('the shared module registry', () => {
     expect(stale).toEqual([]);
   });
 
-  it('lets no spec register its own mock of a suite-shared module', () => {
-    // The providers, `$env/dynamic/private` and `$app/server` are mocked once,
-    // as per-worker singletons, in tests/support/server-mocks.ts and setup.ts.
-    // A per-file registration mints a fresh spy per file, so an app module
-    // cached during an earlier file records its calls on an instance the
-    // current file never reads — the assertions watch a spy nothing calls.
-    // Vary the environment with `setEnv` and program the provider singletons
-    // through `emailSpy`/`smsSpy` instead. This applies to the isolated specs
-    // too: the adapters must stay real there for msw, and their env comes from
-    // the same setup.ts mock as everyone else's.
+  it('keeps the mock registry out of server-project specs entirely', () => {
+    // In the shared-registry project, the only module mocks that exist are the
+    // suite-wide singletons from tests/support/server-mocks.ts and setup.ts —
+    // so any registry call in a spec is one of two mistakes. `mock`/`doMock`
+    // mints a per-file instance, and an app module cached during an earlier
+    // file records its calls on an instance the current file never reads —
+    // the assertions watch a spy nothing calls. `unmock`/`doUnmock` strips a
+    // suite-wide mock, stranding real modules (the database, the providers) in
+    // the cache for every file the worker runs afterwards. Vary the
+    // environment with `setEnv`, program the provider singletons through
+    // `emailSpy`/`smsSpy`, and move a spec that genuinely needs its own module
+    // mock into the isolated project.
+    const listed = new Set(ISOLATED_SPECS);
+    const offenders = specs()
+      .filter(({ file, code }) => MOCK_API.test(code) && !listed.has(file))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('lets no spec, isolated included, re-mock a suite-shared module', () => {
+    // The isolated project contains per-file mocks safely, with one exception:
+    // the modules the shared setup itself mocks. The adapters must stay real
+    // there for msw, and the environment must keep coming from the same
+    // setup.ts mock as everywhere else — a private `$env/dynamic/private`
+    // factory is how the pre-refactor adapter specs drifted from `setEnv`.
     const offenders = specs()
       .filter(({ code }) => SHARED_MOCK.test(code))
       .map(({ file }) => file);
@@ -305,12 +327,18 @@ describe('the shared module registry', () => {
     const mock = 'vi' + ".mock('$lib/server/email/resend', () => ({}))";
     const relative = 'vi' + ".mock('./twilio', () => ({}))";
     const envMock = 'vi' + ".mock('$env/dynamic/private', () => ({}))";
+    const doMock = 'vi' + ".doMock('$lib/server/sms/twilio', () => ({}))";
+    const unmock = 'vi' + ".unmock('$lib/server/email/resend')";
+    const doUnmock = 'vi' + ".doUnmock('$app/server')";
+    const typed = 'vi' + ".mock(import('$lib/server/email/resend'), () => ({}))";
 
     expect(RESET_MODULES.test(reset)).toBe(true);
-    expect(SHARED_MOCK.test(mock)).toBe(true);
-    expect(SHARED_MOCK.test(relative)).toBe(true);
-    expect(SHARED_MOCK.test(envMock)).toBe(true);
+    for (const call of [mock, relative, envMock, doMock, unmock, doUnmock, typed]) {
+      expect(MOCK_API.test(call)).toBe(true);
+      expect(SHARED_MOCK.test(call)).toBe(true);
+    }
     expect(SHARED_MOCK.test('vi' + ".mock('$lib/server/db', () => ({}))")).toBe(false);
+    expect(MOCK_API.test('vi' + ".mock('$lib/server/db', () => ({}))")).toBe(true);
 
     // The walker's own reach: every spelling the include glob collects. A
     // filename the runner executes but the walker skips is a file that runs
