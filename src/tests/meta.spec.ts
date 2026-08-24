@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { customerCsvRows, listCustomers } from '$lib/server/customers';
 import { listOffers, offerCsvRows } from '$lib/server/redemptions';
 
+import { ISOLATED_SPECS, TEST_FILE } from './isolated';
 import { resetDb } from './support/db';
 import { FIRST_PAGE, makeCustomer, makeOffer, makeRestaurant, makeWelcome } from './support/seed';
 
@@ -15,7 +16,21 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) sourceFiles(path, out);
-    else if (/\.(ts|svelte)$/.test(entry) && !/\.spec\.ts$/.test(entry)) out.push(path);
+    else if (/\.(ts|svelte)$/.test(entry) && !TEST_FILE.test(entry)) out.push(path);
+  }
+  return out;
+}
+
+// Every filename vitest collects, not just the `*.spec.ts` the suite happens
+// to use today: the registry guards below cover the files the runner
+// *executes*, and a `foo.test.ts` the walker cannot see is a file that runs
+// with `isolate: false` unguarded. `TEST_FILE` is defined next to the include
+// glob in ./isolated.ts so the two sets cannot drift apart silently.
+function specFiles(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    const path = join(dir, entry);
+    if (statSync(path).isDirectory()) specFiles(path, out);
+    else if (TEST_FILE.test(entry)) out.push(path);
   }
   return out;
 }
@@ -212,6 +227,128 @@ describe('the migrations', () => {
       .map(({ file }) => file);
 
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('the shared module registry', () => {
+  // The `server` project runs with `isolate: false`: one module registry per
+  // worker, shared by every spec file it runs. Two spec-level habits are
+  // poison in that arrangement, and both fail *elsewhere* — cached app modules
+  // stay bound to a stale or duplicate instance, and the assertions that break
+  // are in whichever unrelated file the worker picks up next, under file
+  // orders the default run never produces. (The proving incident: one shuffled
+  // seed failed 63 tests across five files that had nothing wrong with them.)
+  // AGENTS.md states the rules; this is what enforces them at the offending
+  // file, in the pull request that adds it.
+  const specs = () =>
+    specFiles('src').map((file) => ({
+      file: file.replaceAll('\\', '/'),
+      code: withoutComments(readFileSync(file, 'utf8'))
+    }));
+
+  const RESET_MODULES = /vi\.resetModules\s*\(/;
+  // Every call that mutates the module-mock registry, in any of vitest's
+  // spellings. Matched by API name rather than by specifier, so the guard does
+  // not need to enumerate specifier shapes (string, `import('…')`, aliased,
+  // relative) and cannot be slipped past by a new one.
+  const MOCK_API = /vi\.(mock|doMock|unmock|doUnmock)\s*\(/;
+  // The same APIs aimed at a module the whole suite shares, however the
+  // specifier is spelled — aliased, relative, or the typed `import('…')` form.
+  const SHARED_MOCK =
+    /vi\.(mock|doMock|unmock|doUnmock)\s*\(\s*(?:import\s*\(\s*)?['"][^'"]*(?:resend|twilio|dynamic\/private|app\/server)[^'"]*['"]/;
+
+  it('confines vi.resetModules to the isolated project', () => {
+    // A reset in the shared registry discards the mocked modules while cached
+    // app modules keep their captured imports; re-imports after it are *real*
+    // modules, stranded in the cache for every later file — one such run
+    // dialed the actual Twilio API from inside the suite. Files that need a
+    // reset run under per-file isolation instead: add the file to
+    // ISOLATED_SPECS in src/tests/isolated.ts, where the cost is explained.
+    const listed = new Set(ISOLATED_SPECS);
+    const offenders = specs()
+      .filter(({ file, code }) => RESET_MODULES.test(code) && !listed.has(file))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('keeps every isolated entry real', () => {
+    // The list is a per-file isolation tax; an entry that no longer resets
+    // modules is paying it for nothing, and a renamed file would leave its
+    // stale entry matching nothing while the renamed spec runs unisolated.
+    const byFile = new Map(specs().map(({ file, code }) => [file, code]));
+    const stale = ISOLATED_SPECS.filter(
+      (entry) => !RESET_MODULES.test(byFile.get(entry) ?? '')
+    );
+
+    expect(stale).toEqual([]);
+  });
+
+  it('keeps the mock registry out of server-project specs entirely', () => {
+    // In the shared-registry project, the only module mocks that exist are the
+    // suite-wide singletons from tests/support/server-mocks.ts and setup.ts —
+    // so any registry call in a spec is one of two mistakes. `mock`/`doMock`
+    // mints a per-file instance, and an app module cached during an earlier
+    // file records its calls on an instance the current file never reads —
+    // the assertions watch a spy nothing calls. `unmock`/`doUnmock` strips a
+    // suite-wide mock, stranding real modules (the database, the providers) in
+    // the cache for every file the worker runs afterwards. Vary the
+    // environment with `setEnv`, program the provider singletons through
+    // `emailSpy`/`smsSpy`, and move a spec that genuinely needs its own module
+    // mock into the isolated project.
+    const listed = new Set(ISOLATED_SPECS);
+    const offenders = specs()
+      .filter(({ file, code }) => MOCK_API.test(code) && !listed.has(file))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('lets no spec, isolated included, re-mock a suite-shared module', () => {
+    // The isolated project contains per-file mocks safely, with one exception:
+    // the modules the shared setup itself mocks. The adapters must stay real
+    // there for msw, and the environment must keep coming from the same
+    // setup.ts mock as everywhere else — a private `$env/dynamic/private`
+    // factory is how the pre-refactor adapter specs drifted from `setEnv`.
+    const offenders = specs()
+      .filter(({ code }) => SHARED_MOCK.test(code))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('has patterns that can still match', () => {
+    // Negative assertions pass when their pattern matches nothing at all, so
+    // probe both regexes with the spellings they exist to catch. The probes
+    // are concatenated because this file scans itself: a verbatim
+    // `vi.resetModules()` in a string literal here would be the guard's first
+    // offender.
+    const reset = 'vi' + '.resetModules()';
+    const mock = 'vi' + ".mock('$lib/server/email/resend', () => ({}))";
+    const relative = 'vi' + ".mock('./twilio', () => ({}))";
+    const envMock = 'vi' + ".mock('$env/dynamic/private', () => ({}))";
+    const doMock = 'vi' + ".doMock('$lib/server/sms/twilio', () => ({}))";
+    const unmock = 'vi' + ".unmock('$lib/server/email/resend')";
+    const doUnmock = 'vi' + ".doUnmock('$app/server')";
+    const typed = 'vi' + ".mock(import('$lib/server/email/resend'), () => ({}))";
+
+    expect(RESET_MODULES.test(reset)).toBe(true);
+    for (const call of [mock, relative, envMock, doMock, unmock, doUnmock, typed]) {
+      expect(MOCK_API.test(call)).toBe(true);
+      expect(SHARED_MOCK.test(call)).toBe(true);
+    }
+    expect(SHARED_MOCK.test('vi' + ".mock('$lib/server/db', () => ({}))")).toBe(false);
+    expect(MOCK_API.test('vi' + ".mock('$lib/server/db', () => ({}))")).toBe(true);
+
+    // The walker's own reach: every spelling the include glob collects. A
+    // filename the runner executes but the walker skips is a file that runs
+    // with `isolate: false` unguarded — which is how this guard started, on
+    // `*.spec.ts` alone.
+    expect(TEST_FILE.test('offers.spec.ts')).toBe(true);
+    expect(TEST_FILE.test('offers.test.ts')).toBe(true);
+    expect(TEST_FILE.test('offers.spec.js')).toBe(true);
+    expect(TEST_FILE.test('offers.test.js')).toBe(true);
+    expect(TEST_FILE.test('offers.ts')).toBe(false);
   });
 });
 

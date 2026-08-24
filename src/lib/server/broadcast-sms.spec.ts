@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
@@ -20,13 +20,6 @@ import {
   sendTestBroadcast
 } from './broadcasts';
 import { customer, message, offer } from './db/schema';
-
-vi.mock('$lib/server/email/resend', async () =>
-  (await import('../../tests/support/providers')).emailMock()
-);
-vi.mock('$lib/server/sms/twilio', async () =>
-  (await import('../../tests/support/providers')).smsMock()
-);
 
 /**
  * Broadcasts that text as well as mail.
