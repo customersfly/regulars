@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { customerCsvRows, listCustomers } from '$lib/server/customers';
 import { listOffers, offerCsvRows } from '$lib/server/redemptions';
 
+import { ISOLATED_SPECS } from './isolated';
 import { resetDb } from './support/db';
 import { FIRST_PAGE, makeCustomer, makeOffer, makeRestaurant, makeWelcome } from './support/seed';
 
@@ -16,6 +17,15 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) sourceFiles(path, out);
     else if (/\.(ts|svelte)$/.test(entry) && !/\.spec\.ts$/.test(entry)) out.push(path);
+  }
+  return out;
+}
+
+function specFiles(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    const path = join(dir, entry);
+    if (statSync(path).isDirectory()) specFiles(path, out);
+    else if (/\.spec\.ts$/.test(entry)) out.push(path);
   }
   return out;
 }
@@ -212,6 +222,90 @@ describe('the migrations', () => {
       .map(({ file }) => file);
 
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('the shared module registry', () => {
+  // The `server` project runs with `isolate: false`: one module registry per
+  // worker, shared by every spec file it runs. Two spec-level habits are
+  // poison in that arrangement, and both fail *elsewhere* — cached app modules
+  // stay bound to a stale or duplicate instance, and the assertions that break
+  // are in whichever unrelated file the worker picks up next, under file
+  // orders the default run never produces. (The proving incident: one shuffled
+  // seed failed 63 tests across five files that had nothing wrong with them.)
+  // AGENTS.md states the rules; this is what enforces them at the offending
+  // file, in the pull request that adds it.
+  const specs = () =>
+    specFiles('src').map((file) => ({
+      file: file.replaceAll('\\', '/'),
+      code: withoutComments(readFileSync(file, 'utf8'))
+    }));
+
+  const RESET_MODULES = /vi\.resetModules\s*\(/;
+  // Any mock of the modules the whole suite shares, however the specifier is
+  // spelled — aliased or relative, both resolve to the same module id.
+  const SHARED_MOCK = /vi\.mock\(\s*['"][^'"]*(?:resend|twilio|dynamic\/private|app\/server)[^'"]*['"]/;
+
+  it('confines vi.resetModules to the isolated project', () => {
+    // A reset in the shared registry discards the mocked modules while cached
+    // app modules keep their captured imports; re-imports after it are *real*
+    // modules, stranded in the cache for every later file — one such run
+    // dialed the actual Twilio API from inside the suite. Files that need a
+    // reset run under per-file isolation instead: add the file to
+    // ISOLATED_SPECS in src/tests/isolated.ts, where the cost is explained.
+    const listed = new Set(ISOLATED_SPECS);
+    const offenders = specs()
+      .filter(({ file, code }) => RESET_MODULES.test(code) && !listed.has(file))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('keeps every isolated entry real', () => {
+    // The list is a per-file isolation tax; an entry that no longer resets
+    // modules is paying it for nothing, and a renamed file would leave its
+    // stale entry matching nothing while the renamed spec runs unisolated.
+    const byFile = new Map(specs().map(({ file, code }) => [file, code]));
+    const stale = ISOLATED_SPECS.filter(
+      (entry) => !RESET_MODULES.test(byFile.get(entry) ?? '')
+    );
+
+    expect(stale).toEqual([]);
+  });
+
+  it('lets no spec register its own mock of a suite-shared module', () => {
+    // The providers, `$env/dynamic/private` and `$app/server` are mocked once,
+    // as per-worker singletons, in tests/support/server-mocks.ts and setup.ts.
+    // A per-file registration mints a fresh spy per file, so an app module
+    // cached during an earlier file records its calls on an instance the
+    // current file never reads — the assertions watch a spy nothing calls.
+    // Vary the environment with `setEnv` and program the provider singletons
+    // through `emailSpy`/`smsSpy` instead. This applies to the isolated specs
+    // too: the adapters must stay real there for msw, and their env comes from
+    // the same setup.ts mock as everyone else's.
+    const offenders = specs()
+      .filter(({ code }) => SHARED_MOCK.test(code))
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('has patterns that can still match', () => {
+    // Negative assertions pass when their pattern matches nothing at all, so
+    // probe both regexes with the spellings they exist to catch. The probes
+    // are concatenated because this file scans itself: a verbatim
+    // `vi.resetModules()` in a string literal here would be the guard's first
+    // offender.
+    const reset = 'vi' + '.resetModules()';
+    const mock = 'vi' + ".mock('$lib/server/email/resend', () => ({}))";
+    const relative = 'vi' + ".mock('./twilio', () => ({}))";
+    const envMock = 'vi' + ".mock('$env/dynamic/private', () => ({}))";
+
+    expect(RESET_MODULES.test(reset)).toBe(true);
+    expect(SHARED_MOCK.test(mock)).toBe(true);
+    expect(SHARED_MOCK.test(relative)).toBe(true);
+    expect(SHARED_MOCK.test(envMock)).toBe(true);
+    expect(SHARED_MOCK.test('vi' + ".mock('$lib/server/db', () => ({}))")).toBe(false);
   });
 });
 

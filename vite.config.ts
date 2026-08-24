@@ -3,16 +3,10 @@ import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
-// The specs that call `vi.resetModules()` to re-read module-scope state (an
-// adapter's cached client, the demo memo). They run in the `isolated` project
-// with vitest's default per-file isolation, because a reset in a shared module
-// registry leaves freshly re-imported *real* modules in the cache for every
-// file the worker runs afterwards — see the `server` project's comment.
-const ISOLATED = [
-  'src/lib/server/demo.spec.ts',
-  'src/lib/server/email/resend.spec.ts',
-  'src/lib/server/sms/twilio.spec.ts'
-];
+// The specs that call `vi.resetModules()` run in the `isolated` project with
+// vitest's default per-file isolation — see the `server` project's comment and
+// src/tests/isolated.ts. A meta.spec guard holds the list to reality.
+import { ISOLATED_SPECS as ISOLATED } from './src/tests/isolated';
 
 export default defineConfig({
   plugins: [

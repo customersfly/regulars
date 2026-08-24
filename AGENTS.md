@@ -197,7 +197,8 @@ deliberately start *before* that window so `reviewBaseline` is non-null.
   once in `server-mocks.ts`/`setup.ts`, and per-file copies mint per-file spy instances that cached
   app modules do not share, so assertions watch a spy nothing calls. `isolated` runs the few specs
   that call `vi.resetModules()` (the two provider adapters and the demo memo) under default
-  per-file isolation, where the real modules stay real.
+  per-file isolation, where the real modules stay real. Both rules are enforced by a
+  `meta.spec.ts` guard against the membership list in `src/tests/isolated.ts`.
 - DB-backed specs opt in with `beforeEach(resetDb)`; there is no global one, so a pure unit test
   never starts Postgres.
 - Two things that will bite: `vi.clearAllMocks()` keeps implementations, so use `resetProviders()`
