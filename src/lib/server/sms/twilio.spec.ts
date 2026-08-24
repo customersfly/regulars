@@ -1,29 +1,26 @@
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setEnv } from '../../../tests/support/env';
 import { server, TWILIO_SEND_URL } from '../../../tests/support/msw';
 
 /**
  * The Twilio adapter against a fake Twilio. Same reasoning as resend.spec.ts:
  * the request shape and the error mapping *are* the subject here.
  *
- * `$env/dynamic/private` is a virtual module, so it is mocked rather than
- * stubbed — see the note in resend.spec.ts.
+ * Configuration is varied through the suite-wide env mock (see
+ * tests/support/env.ts). `configure` sets every variable the adapter reads,
+ * so the .env.test baseline never decides a case: `''` is how a variable is
+ * turned off, which is also what the adapter treats as unconfigured.
  */
-const env: Record<string, string> = {};
-vi.mock('$env/dynamic/private', () => ({ env }));
-
 function configure(over: Record<string, string> = {}) {
-  for (const key of Object.keys(env)) delete env[key];
-  Object.assign(
-    env,
-    {
-      TWILIO_ACCOUNT_SID: 'ACtest0000000000000000000000000000',
-      TWILIO_API_KEY_SID: 'SKtest0000000000000000000000000000',
-      TWILIO_API_KEY_SECRET: 'test-twilio-api-key-secret',
-      TWILIO_MESSAGING_SERVICE_SID: 'MGtest0000000000000000000000000000'
-    },
-    over
-  );
+  setEnv({
+    TWILIO_ACCOUNT_SID: 'ACtest0000000000000000000000000000',
+    TWILIO_API_KEY_SID: 'SKtest0000000000000000000000000000',
+    TWILIO_API_KEY_SECRET: 'test-twilio-api-key-secret',
+    TWILIO_MESSAGING_SERVICE_SID: 'MGtest0000000000000000000000000000',
+    TWILIO_FROM_NUMBER: '',
+    ...over
+  });
 }
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -54,7 +51,7 @@ function captureSend(respond: () => Response) {
 }
 
 describe('sendSms', () => {
-  beforeEach(configure);
+  beforeEach(() => configure());
 
   it('returns the message sid on success', async () => {
     captureSend(() => HttpResponse.json({ sid: 'SM123', status: 'queued' }));
@@ -205,7 +202,7 @@ describe('sendSms', () => {
 });
 
 describe('isSmsConfigured', () => {
-  beforeEach(configure);
+  beforeEach(() => configure());
 
   it('needs an account, a key pair, and somewhere to send from', async () => {
     expect((await freshTwilio()).isSmsConfigured()).toBe(true);

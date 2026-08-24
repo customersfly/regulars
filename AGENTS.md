@@ -187,13 +187,24 @@ deliberately start *before* that window so `reviewBaseline` is non-null.
   migrated from the same `drizzle/` folder production uses, and the providers are mocked. Values
   come from the committed `.env.test`.
 - The harness is `src/tests/support/` — `db.ts` (the PGlite instance and `resetDb`), `seed.ts` (row
-  builders), `providers.ts` (email/SMS mocks and `resetProviders`), `msw.ts`, `svix-sign.ts`. Specs
-  live next to the module they cover, except `src/tests/meta.spec.ts`.
+  builders), `providers.ts` (email/SMS mocks and `resetProviders`), `env.ts` (`setEnv` for varying
+  environment variables), `server-mocks.ts` (the `server` project's suite-wide module mocks),
+  `msw.ts`, `svix-sign.ts`. Specs live next to the module they cover, except
+  `src/tests/meta.spec.ts`.
+- Two vitest projects: `server` runs nearly everything with `isolate: false` and a shared module
+  registry per worker — which is why **specs in it never touch the mock registry at all** (no
+  `vi.mock`/`doMock`/`unmock`/`doUnmock`): the suite's mocks live
+  once in `server-mocks.ts`/`setup.ts`, and per-file copies mint per-file spy instances that cached
+  app modules do not share, so assertions watch a spy nothing calls. `isolated` runs the few specs
+  that call `vi.resetModules()` (the two provider adapters and the demo memo) under default
+  per-file isolation, where the real modules stay real. Both rules are enforced by a
+  `meta.spec.ts` guard against the membership list in `src/tests/isolated.ts`.
 - DB-backed specs opt in with `beforeEach(resetDb)`; there is no global one, so a pure unit test
   never starts Postgres.
 - Two things that will bite: `vi.clearAllMocks()` keeps implementations, so use `resetProviders()`
-  in `beforeEach`; and `vi.stubEnv` cannot reach `$env/dynamic/private` (a virtual module), so mock
-  that module directly when a test needs a different environment.
+  in `beforeEach`; and a test that needs a different environment uses `setEnv` from
+  `src/tests/support/env.ts` — never its own `vi.mock('$env/dynamic/private', …)` (see the
+  projects bullet above) and never `vi.stubEnv`, which cannot reach a virtual module.
 - PGlite is single-connection, so a genuine race cannot be reproduced. Write the interleaving out
   instead — claim A, claim B, settle A — and say so in the test.
 

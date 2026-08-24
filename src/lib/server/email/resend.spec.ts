@@ -1,18 +1,11 @@
 import { http, HttpResponse } from 'msw';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setEnv } from '../../../tests/support/env';
 import { RESEND_SEND_URL, server } from '../../../tests/support/msw';
 
-/**
- * `$env/dynamic/private` is a virtual module the SvelteKit plugin builds, so
- * `vi.stubEnv` cannot reach it — the values are already captured by the time
- * this module reads them. Mocking it outright gives the unconfigured cases a
- * handle they can actually turn.
- */
-const env: Record<string, string> = {
-  RESEND_API_KEY: process.env.RESEND_API_KEY ?? '',
-  EMAIL_FROM: process.env.EMAIL_FROM ?? ''
-};
-vi.mock('$env/dynamic/private', () => ({ env }));
+// The unconfigured cases turn variables off through the suite-wide env mock —
+// see tests/support/env.ts for why this spec must not mock
+// `$env/dynamic/private` itself.
 
 /**
  * The adapter itself, against a fake Resend rather than a mocked module —
@@ -53,11 +46,6 @@ function captureSend(respond: () => Response) {
 }
 
 describe('sendEmail', () => {
-  beforeEach(() => {
-    env.RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
-    env.EMAIL_FROM = process.env.EMAIL_FROM ?? '';
-  });
-
   it('returns the provider id on success', async () => {
     captureSend(() => HttpResponse.json({ id: 're_12345' }));
     const { sendEmail } = await freshSendEmail();
@@ -168,7 +156,7 @@ describe('sendEmail', () => {
   it('does not call out at all when the key is missing', async () => {
     // The unconfigured case has to short-circuit: previews run without a key,
     // and a request that cannot succeed should not be made.
-    env.RESEND_API_KEY = '';
+    setEnv({ RESEND_API_KEY: '' });
     server.use(
       http.post(RESEND_SEND_URL, () => {
         throw new Error('should not have been called');
@@ -182,20 +170,14 @@ describe('sendEmail', () => {
 });
 
 describe('isEmailConfigured', () => {
-  beforeEach(() => {
-    env.RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
-    env.EMAIL_FROM = process.env.EMAIL_FROM ?? '';
-  });
-
   it('needs both a key and a sender', async () => {
     const { isEmailConfigured } = await freshSendEmail();
     expect(isEmailConfigured()).toBe(true);
 
-    env.RESEND_API_KEY = '';
+    setEnv({ RESEND_API_KEY: '' });
     expect((await freshSendEmail()).isEmailConfigured()).toBe(false);
 
-    env.RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
-    env.EMAIL_FROM = '';
+    setEnv({ RESEND_API_KEY: process.env.RESEND_API_KEY ?? '', EMAIL_FROM: '' });
     expect((await freshSendEmail()).isEmailConfigured()).toBe(false);
   });
 });
