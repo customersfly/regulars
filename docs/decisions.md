@@ -3252,3 +3252,38 @@ menu entry, and carries an "Admin" tab back.
 A page on the owner surface that an admin must *not* be able to use — none exists, and the
 functional spec lists nothing of the kind. Or an admin who should see some restaurants and not
 others, which is a different role and would want rows after all.
+
+## 39. The test suite shares one module registry per worker, and no spec touches the mock registry
+
+The vitest `server` project runs on the `threads` pool with `isolate: false`. Every module mock
+the suite uses — the PGlite database swap, `$env/dynamic/private`, the two providers,
+`$app/server` — is registered exactly once, in `src/tests/support/setup.ts` and
+`server-mocks.ts`, with the mock instances held behind `globalThis` symbols. Specs vary the
+environment through `setEnv` and program the provider singletons through `emailSpy`/`smsSpy`;
+none registers a mock of its own. The three specs that call `vi.resetModules()` run in a second
+`isolated` project under default per-file isolation, listed in `src/tests/isolated.ts`.
+
+### What forces this
+
+Per-file isolation made the suite spend three times as long re-importing the server module graph
+as running tests — 2m42s of a ~4-minute CI redeploy, on every push. Sharing the registry cut the
+suite from 42s to ~17s locally and the CI test step to 60s. But a shared registry keeps every
+evaluated module, with whatever imports it captured, alive across all the files a worker runs —
+which is precisely what per-file mocks silently assume is not happening. Each file's
+`vi.mock` factory minted fresh spies, so a flow module cached during an earlier file recorded
+its sends on an instance the current file never read; a file that mocked fewer modules than its
+neighbours left *real* providers in the cache, and one shuffled-order run dialed the actual
+Twilio API from inside the suite. The runtime can also re-run a registered factory after
+invalidating its cache mid-suite, which is why the instances are `globalThis` singletons rather
+than factory-scoped — same reasoning as the PGlite handle.
+
+### What this is not
+
+License to trust the default file order. The leaks above pass a plain `npm test` and appear only
+under orderings CI never produces; the proving incident failed 63 tests across five innocent
+files on one shuffle seed and passed the next. Reproduce suspected order-dependence with
+`npm test -- --sequence.shuffle.files`, and do not "fix" such a failure by reverting
+`isolate: false` — that trades the diagnosis for a 2.4x slowdown. The rules are enforced, not
+remembered: `meta.spec.ts` fails any spec that calls a mock-registry API
+(`vi.mock`/`doMock`/`unmock`/`doUnmock`) outside the isolated list, any re-mock of a
+suite-shared module anywhere, and any stale entry in `ISOLATED_SPECS`.
