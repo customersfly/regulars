@@ -10,8 +10,7 @@ import {
   countRecipients,
   ensureRun,
   owedOn,
-  promoteScheduled,
-  retireCancelledRuns
+  promoteScheduled
 } from './broadcasts';
 import { db } from './db';
 import { fanOutRun, recipientColumns } from './fan-out';
@@ -184,23 +183,8 @@ export interface BroadcastTickSummary {
    * A repaired campaign drains nothing, so it has no `runs` entry to appear in.
    */
   repaired: number;
-  /**
-   * Offers retired from recently cancelled runs — deleted orphans plus expired
-   * failed sends. The cancel's own sweep is a snapshot; rows it spares keep
-   * settling afterwards, and this pass is what reconciles them. Counted for
-   * the same reason `repaired` is: a non-zero here is the evidence those late
-   * transitions actually happen.
-   */
-  retired: number;
   runs: DrainSummary[];
 }
-
-/**
- * Cancelled runs the tick re-retires per pass. Rarely more than one run is in
- * the window at all — cancels are owner actions against a 10-a-day send limit
- * — so the cap only bounds the tick's subrequest cost, not its coverage.
- */
-const MAX_RETIRES_PER_TICK = 3;
 
 /**
  * Settles claims left behind by an invocation that died between claiming and
@@ -240,18 +224,16 @@ async function sweepStale(now: Date): Promise<number> {
  * cannot keep returning the same head of the queue the way a purely
  * age-ordered batch would.
  *
- * `exemptRunId` is what makes the anti-join the *only* thing that drops a
- * recipient. An offer drop mints before it claims, so this run's own offers
- * would otherwise exclude the guests it just minted them for — and a recipient
- * whose claim came back (a 429 refund, a crash) would never be re-selected to
- * adopt it. See `ensureOffer`.
+ * The claim anti-join is the *only* thing that drops a recipient — offer state
+ * never does. An offer drop mints before it claims, so a recipient whose claim
+ * came back (a 429 refund, a crash) is re-selected here still holding this
+ * run's offer, which `ensureOffer` then adopts rather than re-minting.
  */
 function dueRecipients(
   restaurantId: string,
   runId: string,
   startedAt: Date,
   limit: number,
-  isOfferDrop: boolean,
   channels: string
 ) {
   // Due on a channel means: this run sends on it, this guest is reachable on
@@ -264,15 +246,7 @@ function dueRecipients(
     .select(recipientColumns)
     .from(customer)
     .where(
-      and(
-        audienceWhere(restaurantId, {
-          before: startedAt,
-          isOfferDrop,
-          exemptRunId: runId,
-          channels
-        }),
-        owedOn(runId, channels)
-      )
+      and(audienceWhere(restaurantId, { before: startedAt, channels }), owedOn(runId, channels))
     )
     .orderBy(asc(customer.createdAt))
     .limit(limit);
@@ -354,8 +328,7 @@ async function drainRun(
   // the tick: a pause or a cancel between then and now means stop.
   if (!(await stillSending(work.campaignId, work.runId))) return empty;
 
-  const isOfferDrop = Boolean(ctx.t);
-  const expiresAt = ctx.t ? (ctx.c.offerEndsAt ?? offerExpiry(ctx.t.expiryDays, ctx.r)) : null;
+  const expiresAt = ctx.t ? offerExpiry(ctx.t.expiryDays, ctx.r) : null;
   const channels = ctx.c.channels;
 
   const result = await fanOutRun(
@@ -366,14 +339,7 @@ async function drainRun(
       codePrefix: ctx.r.codePrefix,
       label: 'broadcast',
       due: (limit) =>
-        dueRecipients(
-          work.restaurantId,
-          work.runId,
-          work.startedAt,
-          limit,
-          isOfferDrop,
-          channels
-        ),
+        dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, channels),
       // An announcement issues nothing; the presence of a template IS the
       // distinction between the two shapes of broadcast.
       offer:
@@ -444,17 +410,12 @@ export async function runDueBroadcasts(
   origin: string,
   now = new Date()
 ): Promise<BroadcastTickSummary> {
-  const summary: BroadcastTickSummary = { promoted: 0, swept: 0, repaired: 0, retired: 0, runs: [] };
+  const summary: BroadcastTickSummary = { promoted: 0, swept: 0, repaired: 0, runs: [] };
   const deadline = Date.now() + DRAIN_DEADLINE_MS;
 
   try {
     summary.swept = await sweepStale(now);
     summary.promoted = await promoteScheduled(now);
-
-    // After the stale sweep on purpose: a pending claim abandoned on a
-    // cancelled run has just been settled `failed` above, so this same tick
-    // can already retire its offer instead of waiting for the next one.
-    summary.retired = await retireCancelledRuns(now, MAX_RETIRES_PER_TICK);
 
     const work = await campaignsNeedingDrain(MAX_RUNS_PER_TICK);
     for (const item of work) {
@@ -495,10 +456,7 @@ export async function runDueBroadcasts(
             item.campaignId,
             // Counted by the same rule the drain sends by, so the progress
             // denominator matches the audience rather than the whole list.
-            await countRecipients(item.restaurantId, {
-              isOfferDrop: Boolean(item.templateId),
-              channels: item.channels
-            })
+            await countRecipients(item.restaurantId, { channels: item.channels })
           );
         }
         const startedAt =

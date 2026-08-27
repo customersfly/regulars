@@ -33,7 +33,6 @@ function form(over: Record<string, string> = {}) {
     smsBody: '',
     templateId: '',
     scheduledFor: '',
-    offerEndsAt: '',
     ...over
   };
   for (const [key, value] of Object.entries(values)) data.set(key, value);
@@ -71,37 +70,6 @@ describe('parseBroadcastForm', () => {
     expect(message).toBe('Please enter a valid send time.');
   });
 
-  it('makes an offer end date good through the end of that day where the restaurant is', () => {
-    const { message, parsed } = parseBroadcastForm(
-      form({ templateId: 't1', offerEndsAt: '2026-08-15' }),
-      ctx()
-    );
-    expect(message).toBeNull();
-    expect(parsed.offerEndsAt?.toISOString()).toBe('2026-08-16T03:59:59.999Z');
-  });
-
-  it('accepts today as an end date — the offer still has the evening to live', () => {
-    // The old UTC-midnight parse made "today" already past by the afternoon.
-    const { message, parsed } = parseBroadcastForm(
-      form({ templateId: 't1', offerEndsAt: '2026-07-30' }),
-      ctx()
-    );
-    expect(message).toBeNull();
-    expect(parsed.offerEndsAt!.getTime()).toBeGreaterThan(NOON.getTime());
-  });
-
-  it('rejects yesterday as already passed', () => {
-    const { message } = parseBroadcastForm(
-      form({ templateId: 't1', offerEndsAt: '2026-07-29' }),
-      ctx()
-    );
-    expect(message).toBe('The offer end date has already passed.');
-  });
-
-  it('still refuses an end date without an offer to end', () => {
-    const { message } = parseBroadcastForm(form({ offerEndsAt: '2026-08-15' }), ctx());
-    expect(message).toBe('An offer end date only applies when the campaign includes an offer.');
-  });
 });
 
 describe('the channels a broadcast sends on', () => {

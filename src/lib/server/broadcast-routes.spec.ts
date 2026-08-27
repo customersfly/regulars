@@ -7,7 +7,6 @@ import {
   makeCustomer,
   makeOffer,
   makeRestaurant,
-  makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
 import { broadcastActions, listPageData } from './broadcast-routes';
@@ -126,28 +125,6 @@ describe('the wall clocks the composer posts', () => {
     expect(row.scheduledFor?.toISOString()).toBe('2030-08-15T22:00:00.000Z');
   });
 
-  it('save stores an offer end date as the end of that day in the restaurant zone', async () => {
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id);
-
-    const result = await actionsFor(async () => rest, broadcast.id).save(
-      eventPosting({
-        name: 'Summer special',
-        subject: 'A treat for you',
-        body: 'Come by this week.',
-        templateId: template.id,
-        scheduledFor: '',
-        offerEndsAt: '2030-08-15'
-      })
-    );
-
-    expect(result).toEqual({ saved: true });
-    const row = await rowFor(broadcast.id);
-    // 23:59:59.999 EDT — the instant redemption honours and the email renders
-    // as "August 15", not midnight UTC the previous evening.
-    expect(row.offerEndsAt?.toISOString()).toBe('2030-08-16T03:59:59.999Z');
-  });
 });
 
 describe('adding an offer to the library', () => {

@@ -133,13 +133,10 @@ async function activeBirthdayCampaigns() {
  * who may be emailed. Shared by the count, the batch and the completeness
  * check, so all three agree on who the day is about.
  *
- * Deliberately **does not** skip a guest already holding a live offer, which is
- * where this parts company with an offer-drop broadcast. `audienceWhere`'s
- * anti-join exists because a second promotional code is waste — somebody with
- * an unredeemed offer already has a reason to come in. A birthday is not a
- * promotion: the date is the point, it comes once a year, and skipping it
- * because the guest happens to be holding a welcome offer would mean a guest
- * who signed up last week gets nothing on their birthday.
+ * Offers a guest already holds play no part here — the same rule as the
+ * broadcast audience. An offer is a tracked ordering link that never lapses,
+ * so a guest who signed up last week still gets their birthday offer beside
+ * their welcome one.
  *
  * Nothing in the schema objects: `offer_customer_active_uq` keys on
  * `coalesce(run_id, campaign_id)`, and a birthday offer carries today's run
