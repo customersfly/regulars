@@ -46,6 +46,7 @@ export async function makeRestaurant(over: Insert<typeof restaurant> = {}) {
       timezone: 'America/New_York',
       isDemo: false,
       googleReviewUrl: 'https://g.page/r/test/review',
+      orderingUrl: `https://order.test.local/testaurant-${i}`,
       contactEmail: 'hello@test.local',
       ...over
     })
