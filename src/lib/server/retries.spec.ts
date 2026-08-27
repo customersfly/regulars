@@ -419,7 +419,7 @@ describe('retryMessage', () => {
 
     const { sendEmail } = await emailSpy();
     const [, payload] = sendEmail.mock.calls[0];
-    expect(payload.html).toContain(off.code);
+    expect(payload.html).toContain(`${ORIGIN}/go/${off.token}`);
     expect(payload.html.toLowerCase()).not.toContain('welcome gift');
   });
 
@@ -489,7 +489,7 @@ describe('retryMessage', () => {
     expect(payload.subject).toContain('Happy birthday');
     expect(payload.subject).not.toBe('');
     expect(payload.html).toContain('Happy birthday');
-    expect(payload.html).toContain(off.code);
+    expect(payload.html).toContain(`${ORIGIN}/go/${off.token}`);
   });
 
   it('texts through Twilio and records the message sid', async () => {

@@ -13,7 +13,6 @@ import { reviewRequestEmail } from './templates/review-request';
 import { signInOtpEmail } from './templates/sign-in-otp';
 import { welcomeOfferEmail } from './templates/welcome-offer';
 
-const NY = 'America/New_York';
 const EXPIRES = new Date('2026-07-29T03:59:59.999Z');
 
 // A guest chooses their own name at signup, and an owner writes their own
@@ -32,10 +31,8 @@ const welcome = (postalAddress?: string, logoUrl?: string) =>
     restaurantName: 'Testaurant',
     name: HOSTILE_NAME,
     offerDescription: HOSTILE,
-    code: 'T-ABC234',
-    offerUrl: 'https://test.local/offer/tok',
-    expiresAt: EXPIRES,
-    timeZone: NY,
+    promoCode: 'BOGOPIZZA',
+    offerUrl: 'https://test.local/go/tok',
     unsubscribeUrl: UNSUBSCRIBE,
     postalAddress,
     logoUrl
@@ -46,10 +43,8 @@ const reminder = (postalAddress?: string, logoUrl?: string) =>
     restaurantName: 'Testaurant',
     name: HOSTILE_NAME,
     offerDescription: HOSTILE,
-    code: 'T-ABC234',
-    offerUrl: 'https://test.local/offer/tok',
-    expiresAt: EXPIRES,
-    timeZone: NY,
+    promoCode: 'BOGOPIZZA',
+    offerUrl: 'https://test.local/go/tok',
     unsubscribeUrl: UNSUBSCRIBE,
     postalAddress,
     logoUrl
@@ -86,10 +81,8 @@ const birthday = (postalAddress?: string, logoUrl?: string) =>
     restaurantName: 'Testaurant',
     name: HOSTILE_NAME,
     offerDescription: HOSTILE,
-    offerCode: 'T-ABC234',
-    offerUrl: 'https://test.local/offer/tok',
-    expiresAt: EXPIRES,
-    timeZone: NY,
+    promoCode: 'BDAYTREAT',
+    offerUrl: 'https://test.local/go/tok',
     unsubscribeUrl: UNSUBSCRIBE,
     postalAddress,
     logoUrl
@@ -264,13 +257,39 @@ describe('platform mail', () => {
 });
 
 describe('offer-bearing emails', () => {
-  it('show the code and the expiry as seen in the restaurant', () => {
+  it('show the promo code and the tracked ordering link', () => {
+    for (const build of [welcome, reminder]) {
+      const { html, text } = build();
+      expect(html).toContain('BOGOPIZZA');
+      expect(text).toContain('BOGOPIZZA');
+      expect(html).toContain('https://test.local/go/tok');
+      expect(text).toContain('Order here: https://test.local/go/tok');
+    }
+    const b = birthday();
+    expect(b.html).toContain('BDAYTREAT');
+    expect(b.text).toContain('BDAYTREAT');
+  });
+
+  it('omit the code block entirely when the campaign has none', () => {
+    const { html, text } = welcomeOfferEmail({
+      restaurantName: 'Testaurant',
+      name: 'Alice',
+      offerDescription: 'A free starter',
+      promoCode: null,
+      offerUrl: 'https://test.local/go/tok',
+      unsubscribeUrl: UNSUBSCRIBE
+    });
+    expect(html).not.toContain('Use code at checkout');
+    expect(text).not.toContain('Use code at checkout');
+    // The link is still the message.
+    expect(html).toContain('https://test.local/go/tok');
+  });
+
+  it('carry no expiry date — validity lives in the offer text itself', () => {
     for (const build of [welcome, reminder, birthday]) {
       const { html, text } = build();
-      expect(html).toContain('T-ABC234');
-      expect(text).toContain('T-ABC234');
-      // 03:59:59Z on the 29th is still the 28th in New York.
-      expect(html).toContain('July 28, 2026');
+      expect(html).not.toContain('Valid until');
+      expect(text).not.toContain('Valid until');
     }
   });
 });
@@ -301,20 +320,19 @@ describe('broadcast email', () => {
 
   it('omits the offer block entirely for an announcement', () => {
     const { html } = broadcast();
-    expect(html).not.toContain('View your offer');
+    expect(html).not.toContain('Order now');
   });
 
   it('includes the offer block when one is attached', () => {
     const { html, text } = broadcast({
       description: 'A free starter',
-      code: 'T-XYZ789',
-      url: 'https://test.local/offer/tok',
-      expiresAt: EXPIRES,
-      timeZone: NY
+      promoCode: 'STARTER',
+      url: 'https://test.local/go/tok'
     });
-    expect(html).toContain('T-XYZ789');
+    expect(html).toContain('STARTER');
     expect(html).toContain('A free starter');
-    expect(text).toContain('T-XYZ789');
+    expect(html).toContain('Order now');
+    expect(text).toContain('STARTER');
   });
 
   it('uses the owner’s own subject rather than inventing one', () => {
@@ -446,8 +464,8 @@ describe('confirm resubscribe email', () => {
 
   it('carries no offer, since an opted-out address gets no marketing', () => {
     const { html } = confirm();
-    expect(html).not.toContain('View your offer');
-    expect(html).not.toContain('Your offer code');
+    expect(html).not.toContain('Order now');
+    expect(html).not.toContain('Use code at checkout');
   });
 });
 

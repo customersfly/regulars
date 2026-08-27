@@ -178,8 +178,8 @@ async function sendWelcomeSms(args: {
       welcomeOfferSms({
         restaurantName: rest.name,
         offerDescription: off.description,
-        code: off.code,
-        offerUrl: `${origin}/offer/${off.token}`
+        promoCode: off.promoCode,
+        offerUrl: `${origin}/go/${off.token}`
       })
     );
     if (result.ok) return { ok: true, attempted: true, sid: result.sid, recipient: to };
@@ -540,6 +540,9 @@ export const actions: Actions = {
             campaignId: welcome.campaignId,
             code: generateOfferCode(rest.codePrefix),
             description: welcome.description,
+            // Snapshotted like the description, so a later template edit never
+            // changes the code a guest was already promised.
+            promoCode: welcome.promoCode,
             // End of day in the restaurant's zone, so the displayed date is
             // honest and the email and offer page agree.
             expiresAt: offerExpiry(welcome.expiryDays, rest)
@@ -603,10 +606,8 @@ export const actions: Actions = {
               restaurantName: rest.name,
               name,
               offerDescription: activeOffer.description,
-              code: activeOffer.code,
-              offerUrl: `${event.url.origin}/offer/${activeOffer.token}`,
-              expiresAt: activeOffer.expiresAt,
-              timeZone: rest.timezone,
+              promoCode: activeOffer.promoCode,
+              offerUrl: `${event.url.origin}/go/${activeOffer.token}`,
               unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
               contactEmail: rest.contactEmail ?? undefined,
               postalAddress: rest.address ?? undefined,

@@ -7,7 +7,7 @@ import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { logoUrl } from './logos';
-import { offerExpiry, type AutomationCampaign, type AutomationType } from './offers';
+import type { AutomationCampaign, AutomationType } from './offers';
 import { sendsSms } from './sending';
 // The sender's own stage policy: which follow-ups this automation's offers
 // get is decided by `STAGE_CAMPAIGN_TYPES`, and the preview derives its stage
@@ -96,26 +96,25 @@ export async function previewAutomation(
   if (!rest) return null;
 
   const unsubscribeUrl = `${origin}/unsubscribe?token=sample`;
-  const code = `${rest.codePrefix}-SAMPLE`;
-  const expiresAt = offerExpiry(found.expiryDays, rest);
+  // The template's real promo code, not a stand-in: codes vary in length and
+  // the SMS budget is measured against the one this campaign actually sends.
+  const promoCode = found.promoCode;
 
   // The email link is a readable placeholder; the text link is a real token.
   //
   // A text is assembled against a 160-septet budget, so the length of the URL
-  // decides how much of the offer description survives. `/offer/sample` is
-  // roughly half the length of a real offer link, which would leave room the
+  // decides how much of the offer description survives. `/go/sample` is a
+  // fraction of the length of a real tracked link, which would leave room the
   // send has to clamp and report a segment count no real message has.
   // /demo/messages carries the same split for the same reason.
-  const emailOfferUrl = `${origin}/offer/sample`;
-  const smsOfferUrl = `${origin}/offer/${generateOfferToken()}`;
+  const emailOfferUrl = `${origin}/go/sample`;
+  const smsOfferUrl = `${origin}/go/${generateOfferToken()}`;
   const smsReviewUrl = `${origin}/review/${generateOfferToken()}`;
 
   const shared = {
     restaurantName: rest.name,
     name: SAMPLE_NAME,
     offerDescription: found.description,
-    timeZone: rest.timezone,
-    expiresAt,
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,
@@ -134,7 +133,7 @@ export async function previewAutomation(
   // showed it anyway would be promising a message the job never selects.
   const reminderStage = (offerEmail: Parameters<typeof reminderEmail>[0]): PreviewStage => ({
     label: 'Reminder',
-    when: 'A few days later, if the offer has not been used',
+    when: 'A few days later, if their ordering link has not been used',
     blocked: null,
     email: pick(reminderEmail(offerEmail)),
     sms: sendsSms(found.reminderChannels)
@@ -142,7 +141,7 @@ export async function previewAutomation(
           reminderSms({
             restaurantName: rest.name,
             offerDescription: found.description,
-            code,
+            promoCode,
             offerUrl: smsOfferUrl
           })
         )
@@ -159,21 +158,21 @@ export async function previewAutomation(
           label: 'Birthday offer',
           when: "On the guest's birthday, in the morning",
           blocked: null,
-          email: pick(birthdayEmail({ ...shared, offerCode: code, offerUrl: emailOfferUrl })),
+          email: pick(birthdayEmail({ ...shared, promoCode, offerUrl: emailOfferUrl })),
           sms: texts
             ? withSms(
                 birthdaySms({
                   restaurantName: rest.name,
                   name: SAMPLE_NAME,
                   offerDescription: found.description,
-                  code,
+                  promoCode,
                   offerUrl: smsOfferUrl
                 })
               )
             : null
         },
         ...(stageFollows('reminder', type)
-          ? [reminderStage({ ...shared, code, offerUrl: emailOfferUrl })]
+          ? [reminderStage({ ...shared, promoCode, offerUrl: emailOfferUrl })]
           : [])
       ]
     };
@@ -185,7 +184,7 @@ export async function previewAutomation(
   // mean something on screen.
   const texts = sendsSms(found.channels);
   const reviewTexts = sendsSms(found.reviewChannels);
-  const offerEmail = { ...shared, code, offerUrl: emailOfferUrl };
+  const offerEmail = { ...shared, promoCode, offerUrl: emailOfferUrl };
 
   return {
     name: SAMPLE_NAME,
@@ -201,7 +200,7 @@ export async function previewAutomation(
               welcomeOfferSms({
                 restaurantName: rest.name,
                 offerDescription: found.description,
-                code,
+                promoCode,
                 offerUrl: smsOfferUrl
               })
             )
@@ -212,7 +211,7 @@ export async function previewAutomation(
         ? [
             {
               label: 'Review request',
-              when: 'The moment their offer is redeemed',
+              when: 'A day or two after they use their ordering link',
               // `canRequestReview` refuses without somewhere to send the
               // guest, so for a restaurant with no review link this stage
               // renders but never sends — and its button would point at

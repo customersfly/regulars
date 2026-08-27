@@ -604,8 +604,8 @@ describe('what an automation page is given', () => {
   });
 
   it('counts a text preview against a real offer link, not a placeholder', async () => {
-    // /demo/messages learned this the hard way. `/offer/sample` is about half
-    // the length of a real offer link, so a preview built on it keeps
+    // /demo/messages learned this the hard way. `/go/sample` is a fraction of
+    // the length of a real tracked link, so a preview built on it keeps
     // description text the send has to clamp and reports a segment count no
     // real message has.
     const rest = await makeRestaurant();
@@ -614,7 +614,7 @@ describe('what an automation page is given', () => {
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
     const body = data.preview!.stages[0].sms!.body;
-    expect(body).not.toContain('/offer/sample');
-    expect(body).toMatch(/\/offer\/[A-Za-z0-9_-]{8,}/);
+    expect(body).not.toContain('/go/sample');
+    expect(body).toMatch(/\/go\/[A-Za-z0-9_-]{8,}/);
   });
 });

@@ -505,6 +505,7 @@ export async function listTemplates(restaurantId: string) {
       id: offerTemplate.id,
       name: offerTemplate.name,
       description: offerTemplate.description,
+      promoCode: offerTemplate.promoCode,
       expiryDays: offerTemplate.expiryDays
     })
     .from(offerTemplate)
@@ -515,7 +516,7 @@ export async function listTemplates(restaurantId: string) {
 /** Creates a template. The welcome one is managed by `ensureWelcomeCampaign`. */
 export async function createTemplate(
   restaurantId: string,
-  values: { name: string; description: string; expiryDays: number | null }
+  values: { name: string; description: string; promoCode: string | null }
 ): Promise<string> {
   const [row] = await db
     .insert(offerTemplate)
@@ -1129,10 +1130,8 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
     offer: template
       ? {
           description: template.description,
-          code: `${rest.codePrefix}-SAMPLE`,
-          url: `${origin}/offer/sample`,
-          expiresAt: found.offerEndsAt ?? offerExpiry(template.expiryDays, rest),
-          timeZone: rest.timezone
+          promoCode: template.promoCode,
+          url: `${origin}/go/sample`
         }
       : undefined
   });

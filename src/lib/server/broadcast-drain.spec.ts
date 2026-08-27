@@ -15,7 +15,7 @@ import {
 } from '../../tests/support/seed';
 import { runDueBroadcasts, STALE_PENDING_MINUTES } from './broadcast-drain';
 import { cancelBroadcast } from './broadcasts';
-import { campaign, campaignRun, message, offer } from './db/schema';
+import { campaign, campaignRun, message, offer, offerTemplate } from './db/schema';
 
 const ORIGIN = 'https://test.local';
 
@@ -80,17 +80,24 @@ describe('runDueBroadcasts', () => {
     expect(rows.every((r) => r.offerId === null)).toBe(true);
   });
 
-  it('puts the guest’s own code in the email it sends them', async () => {
-    const { customers } = await sending(1, { offerDrop: true });
+  it('puts the guest’s own tracked link, and the template’s code, in their email', async () => {
+    const { customers, template } = await sending(1, { offerDrop: true });
+    const db = await testDb();
+    await db
+      .update(offerTemplate)
+      .set({ promoCode: 'WINGS50' })
+      .where(eq(offerTemplate.id, template!.id));
+
     await runDueBroadcasts(ORIGIN);
 
-    const db = await testDb();
     const [issued] = await db.select().from(offer);
     const { sendEmail } = await emailSpy();
     const [to, payload] = sendEmail.mock.calls[0];
     expect(to).toBe(customers[0].email);
-    expect(payload.html).toContain(issued.code);
-    expect(payload.html).toContain(`${ORIGIN}/offer/${issued.token}`);
+    expect(payload.html).toContain('WINGS50');
+    expect(payload.html).toContain(`${ORIGIN}/go/${issued.token}`);
+    // Snapshotted onto the offer, so a retry re-renders the same promise.
+    expect(issued.promoCode).toBe('WINGS50');
   });
 
   it('leaves out a guest who signed up after the run started', async () => {

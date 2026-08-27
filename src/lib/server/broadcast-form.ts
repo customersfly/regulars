@@ -66,8 +66,14 @@ export interface BroadcastFormContext {
   timeZone: string;
   /** Leads every text, so it is part of the budget. */
   restaurantName: string;
-  /** Varies per restaurant, and every offer code carries it. */
-  codePrefix: string;
+  /**
+   * The restaurant's offer templates, so the budget can be measured against
+   * the *selected* template's promo code — codes vary in length between
+   * templates, so the budget varies per template. An unknown or absent
+   * selection is measured code-less, which `saveBroadcast`'s own template
+   * check backstops.
+   */
+  templates: Array<{ id: string; promoCode: string | null }>;
   /** The offer URL's host — ~35 septets longer on a preview than in production. */
   origin: string;
   now?: Date;
@@ -117,10 +123,11 @@ export function parseBroadcastForm(
   const offerEndsAt = endOfDayInZone(values.offerEndsAt, timeZone);
 
   // Measured against the shape this broadcast will actually send: an offer drop
-  // spends its code and link out of the same 160.
+  // spends its link — and its template's promo code, if it has one — out of the
+  // same 160.
   const smsBudget = smsBodyBudget({
     restaurantName: ctx.restaurantName,
-    codePrefix: ctx.codePrefix,
+    promoCode: ctx.templates.find((t) => t.id === values.templateId)?.promoCode ?? null,
     origin: ctx.origin,
     hasOffer: Boolean(values.templateId)
   });
@@ -144,7 +151,7 @@ export function parseBroadcastForm(
     // The number, not just "too long": the owner is trying to fit a sentence
     // into a budget they cannot see the arithmetic of, and "17 too many" is
     // actionable where "too long" is a guessing game.
-    message = `The text message is ${smsUsed - smsBudget} characters too long — it has to fit one message, including your name, the link and the STOP notice.`;
+    message = `The text message is ${smsUsed - smsBudget} characters too long — it has to fit one message, including your name, the offer link and code, and the STOP notice.`;
   } else if (schedule.message) {
     message = schedule.message;
   } else if (scheduledFor && scheduledFor <= now) {

@@ -107,6 +107,7 @@ async function activeBirthdayCampaigns() {
       campaignId: campaign.id,
       channels: campaign.channels,
       description: offerTemplate.description,
+      promoCode: offerTemplate.promoCode,
       expiryDays: offerTemplate.expiryDays
     })
     .from(campaign)
@@ -355,6 +356,7 @@ export async function runBirthdays(
           // than one it has to null-check and could never see null.
           offer: {
             description: work.description,
+            promoCode: work.promoCode,
             expiresAt: offerExpiry(work.expiryDays, work.restaurant)
           },
           email: !sendsEmail(work.channels)
@@ -364,10 +366,8 @@ export async function runBirthdays(
                   restaurantName: work.restaurant.name,
                   name: guest.name,
                   offerDescription: work.description,
-                  offerCode: issued.code,
-                  offerUrl: `${origin}/offer/${issued.token}`,
-                  expiresAt: issued.expiresAt,
-                  timeZone: work.restaurant.timezone,
+                  promoCode: issued.promoCode,
+                  offerUrl: `${origin}/go/${issued.token}`,
                   unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
                   contactEmail: work.restaurant.contactEmail ?? undefined,
                   postalAddress: work.restaurant.address ?? undefined,
@@ -383,8 +383,8 @@ export async function runBirthdays(
                     restaurantName: work.restaurant.name,
                     name: guest.name,
                     offerDescription: work.description,
-                    code: issued.code,
-                    offerUrl: `${origin}/offer/${issued.token}`
+                    promoCode: issued.promoCode,
+                    offerUrl: `${origin}/go/${issued.token}`
                   })
           // No `stillRunning`: a birthday batch is a handful of guests, and
           // there is nothing to revoke mid-flight — turning the automation off

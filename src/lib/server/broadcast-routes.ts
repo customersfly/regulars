@@ -24,7 +24,7 @@ import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
 import { AUTOMATION_TYPES, type AutomationType } from './offers';
-import { EMAIL_RE } from './validation';
+import { EMAIL_RE, parsePromoCode } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
 /**
@@ -45,11 +45,11 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 // Both resolvers return full restaurant rows; the fields named here are the
 // ones the actions need. `timezone` because the composer's wall clocks belong
-// to the restaurant, `name` and `codePrefix` because both are spent out of the
-// SMS body's 160-character budget and the validator has to know their length.
+// to the restaurant, `name` because it is spent out of the SMS body's
+// 160-character budget and the validator has to know its length.
 type Resolve = (
   event: RequestEvent
-) => Promise<{ id: string; name: string; timezone: string; codePrefix: string }>;
+) => Promise<{ id: string; name: string; timezone: string }>;
 
 /**
  * The restaurant's always-on campaigns — which template each owns, and whether
@@ -231,31 +231,27 @@ function emptyBroadcast(): BroadcastSummary {
  * the three-query batch and throw the result away.
  */
 export async function editorPageData(
-  rest: { id: string; name: string; timezone: string; codePrefix: string },
+  rest: { id: string; name: string; timezone: string },
   campaignId: string,
   origin: string
 ) {
   const restaurantId = rest.id;
   const timezone = rest.timezone;
-  // Both shapes, because attaching an offer costs the text its code and link —
-  // roughly 45 septets — and the counter under the field has to follow the
-  // picker without a round trip. Computed on the server so the browser never
-  // needs the restaurant's code prefix or the deployment's origin.
-  const smsBudget = {
-    withOffer: smsBodyBudget({
-      restaurantName: rest.name,
-      codePrefix: rest.codePrefix,
-      origin,
-      hasOffer: true
-    }),
-    withoutOffer: smsBodyBudget({
-      restaurantName: rest.name,
-      codePrefix: rest.codePrefix,
-      origin,
-      hasOffer: false
-    })
-  };
-  const shared = { timezone, smsBudget, restaurantName: rest.name };
+  // The budget varies by *template*, because attaching an offer costs the text
+  // its link — and its template's promo code, whose length differs between
+  // templates — out of the same 160. One figure per template plus the
+  // announcement shape, so the counter under the field can follow the picker
+  // without a round trip. Computed on the server so the browser never needs
+  // the deployment's origin.
+  const budgetsFor = (templates: Array<{ id: string; promoCode: string | null }>) => ({
+    withoutOffer: smsBodyBudget({ restaurantName: rest.name, origin, hasOffer: false }),
+    byTemplate: Object.fromEntries(
+      templates.map((t) => [
+        t.id,
+        smsBodyBudget({ restaurantName: rest.name, origin, hasOffer: true, promoCode: t.promoCode })
+      ])
+    ) as Record<string, number>
+  });
 
   if (campaignId === NEW) {
     const [templates, recipients] = await Promise.all([
@@ -264,7 +260,15 @@ export async function editorPageData(
       // is picked; the count re-measures on save.
       countRecipients(restaurantId)
     ]);
-    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '', ...shared };
+    return {
+      broadcast: emptyBroadcast(),
+      templates,
+      recipients,
+      previewHtml: '',
+      timezone,
+      restaurantName: rest.name,
+      smsBudget: budgetsFor(templates)
+    };
   }
 
   const found = await getBroadcast(restaurantId, campaignId);
@@ -283,7 +287,15 @@ export async function editorPageData(
     }),
     previewBroadcast(restaurantId, found, origin)
   ]);
-  return { broadcast: found, templates, recipients, previewHtml, ...shared };
+  return {
+    broadcast: found,
+    templates,
+    recipients,
+    previewHtml,
+    timezone,
+    restaurantName: rest.name,
+    smsBudget: budgetsFor(templates)
+  };
 }
 
 const SAVE_MESSAGES: Record<SaveFailure, string> = {
@@ -326,7 +338,9 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const form = parseBroadcastForm(await event.request.formData(), {
         timeZone: rest.timezone,
         restaurantName: rest.name,
-        codePrefix: rest.codePrefix,
+        // The validator measures the SMS budget against the selected
+        // template's own promo code, so it needs the list.
+        templates: await listTemplates(rest.id),
         origin: event.url.origin
       });
       if (form.message) return fail(400, { values: form.values, message: form.message });
@@ -401,16 +415,13 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const formData = await event.request.formData();
       const name = (formData.get('templateName')?.toString() ?? '').trim();
       const description = (formData.get('templateDescription')?.toString() ?? '').trim();
-      const daysRaw = (formData.get('templateExpiryDays')?.toString() ?? '').trim();
-      const expiryDays = daysRaw ? Number(daysRaw) : null;
+      const promo = parsePromoCode(formData.get('templatePromoCode')?.toString() ?? '');
 
       if (!name) return fail(400, { message: 'Please name the offer.' });
       if (!description) return fail(400, { message: 'Please describe the offer.' });
-      if (expiryDays !== null && (!Number.isInteger(expiryDays) || expiryDays < 1 || expiryDays > 365)) {
-        return fail(400, { message: 'Offer expiry must be between 1 and 365 days.' });
-      }
+      if (promo.message) return fail(400, { message: promo.message });
 
-      const templateId = await createTemplate(rest.id, { name, description, expiryDays });
+      const templateId = await createTemplate(rest.id, { name, description, promoCode: promo.code });
       return { templateAdded: true as const, templateId };
     },
 

@@ -140,9 +140,14 @@ describe('brandLead', () => {
 
 describe('offerTail', () => {
   it('folds the code and the URL', () => {
-    expect(offerTail('T-ABC234', 'https://x.test/offer/abc')).toBe(
-      'Code: T-ABC234 https://x.test/offer/abc'
+    expect(offerTail('https://x.test/go/abc', 'BOGOPIZZA')).toBe(
+      'Code: BOGOPIZZA https://x.test/go/abc'
     );
+  });
+
+  it('is the URL alone when the campaign has no promo code', () => {
+    expect(offerTail('https://x.test/go/abc', null)).toBe('https://x.test/go/abc');
+    expect(offerTail('https://x.test/go/abc')).toBe('https://x.test/go/abc');
   });
 });
 

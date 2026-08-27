@@ -376,7 +376,10 @@ async function drainRun(
         ),
       // An announcement issues nothing; the presence of a template IS the
       // distinction between the two shapes of broadcast.
-      offer: ctx.t && expiresAt ? { description: ctx.t.description, expiresAt } : null,
+      offer:
+        ctx.t && expiresAt
+          ? { description: ctx.t.description, promoCode: ctx.t.promoCode, expiresAt }
+          : null,
       // Handing the engine a builder is what turns a channel on, so the
       // campaign's `channels` is consulted here and nowhere else in this file.
       email: sendsEmail(channels)
@@ -394,10 +397,8 @@ async function drainRun(
                 issued && ctx.t
                   ? {
                       description: ctx.t.description,
-                      code: issued.code,
-                      url: `${origin}/offer/${issued.token}`,
-                      expiresAt: issued.expiresAt,
-                      timeZone: ctx.r.timezone
+                      promoCode: issued.promoCode,
+                      url: `${origin}/go/${issued.token}`
                     }
                   : undefined
             })
@@ -408,7 +409,7 @@ async function drainRun(
               restaurantName: ctx.r.name,
               body: ctx.c.smsBody ?? '',
               offer: issued
-                ? { code: issued.code, url: `${origin}/offer/${issued.token}` }
+                ? { promoCode: issued.promoCode, url: `${origin}/go/${issued.token}` }
                 : undefined
             })
         : undefined,
