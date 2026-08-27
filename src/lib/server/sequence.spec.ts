@@ -23,7 +23,6 @@ async function offerAged(
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
     {
       issuedAt: new Date(NOW.getTime() - daysAgo * DAYS),
-      expiresAt: new Date(NOW.getTime() + 10 * DAYS),
       ...over
     }
   );
@@ -42,7 +41,7 @@ async function cohort(size: number, daysAgo = 4.5) {
     const cust = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { issuedAt, expiresAt: new Date(NOW.getTime() + 10 * DAYS) }
+      { issuedAt }
     );
   }
   return { rest, welcome };

@@ -421,9 +421,9 @@ describe('cancelBroadcast', () => {
 
     const db = await testDb();
     const [keptMailed] = await db.select().from(offer).where(eq(offer.id, mailedOffer.id));
-    expect(keptMailed.expiresAt.getTime()).toBe(mailedOffer.expiresAt.getTime());
+    expect(keptMailed).toEqual(mailedOffer);
     const [keptOrphan] = await db.select().from(offer).where(eq(offer.id, orphan.id));
-    expect(keptOrphan.expiresAt.getTime()).toBe(orphan.expiresAt.getTime());
+    expect(keptOrphan).toEqual(orphan);
   });
 
   it('refuses to cancel one that has already finished', async () => {

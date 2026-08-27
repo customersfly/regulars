@@ -1,7 +1,7 @@
-// Timezone-aware date helpers for offers. Every Intl call passes an explicit
-// timeZone, so results are identical on the Node dev server and on workerd
-// (whose default zone is UTC) — the email and offer/redeem pages then all show
-// the same date instead of diverging by the viewer's or server's zone.
+// Timezone-aware date helpers. Every Intl call passes an explicit timeZone,
+// so results are identical on the Node dev server and on workerd (whose
+// default zone is UTC) — emails, exports and admin pages then all show the
+// same date instead of diverging by the viewer's or server's zone.
 
 import { partsInZone, zonedDateFormat } from '$lib/wall-clock';
 
@@ -68,11 +68,9 @@ export function formatAge(seconds: number): string {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
- * The calendar date an instant falls on in a timezone, as ISO `YYYY-MM-DD`.
- *
- * This is the rendering for columns that *mean* a date — an offer expiry is
- * stored as the last millisecond of a local day, so printing the UTC instant
- * would show the day after the one the owner picked.
+ * The calendar date an instant falls on in a timezone, as ISO `YYYY-MM-DD` —
+ * the rendering for values that *mean* a date to their reader, where printing
+ * the UTC instant could show the day either side of the one they lived.
  */
 export function dateInZone(date: Date, timeZone: string): string {
   const p = partsInZone(date, timeZone);
@@ -158,35 +156,6 @@ function zonedTimeToUtc(
   return wall - before; // in a gap: forward by the gap's width, never skipped
 }
 
-// The last representable moment of a local calendar day — the single
-// definition of "end of day" that a counted expiry (`offerExpiresAt`) and a
-// picked one (`endOfDayInZone`) both mean. If these ever diverged, redemption
-// would honour one rule while the email states the other.
-//
-// Defined as the first instant of the NEXT local day minus a millisecond, not
-// as 23:59:59.999, because DST can deform a day's final hour: Greenland
-// springs forward straight over midnight (23:59:59 never happens — naming it
-// would land an hour into the next date), and Chile falls back at midnight
-// (23:59:59 happens twice — naming it would drop the replayed hour). "Just
-// before tomorrow starts" is right in every case where a wall clock is not.
-// `day` may be overflowed (e.g. `day + 7`); the UTC calendar normalizes it.
-function endOfDayInstant(year: number, month: number, day: number, timeZone: string): number {
-  const next = new Date(Date.UTC(year, month - 1, day + 1));
-  return (
-    zonedTimeToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, 0, timeZone) - 1
-  );
-}
-
-/**
- * UTC instant of the last moment of the local date `days` after `from`'s
- * local date in `timeZone`. So a 7-day offer issued any time on Jul 22
- * (local) is valid through the end of Jul 29 (local).
- */
-export function offerExpiresAt(from: Date, days: number, timeZone: string): Date {
-  const p = partsInZone(from, timeZone);
-  return new Date(endOfDayInstant(p.year, p.month, p.day + days, timeZone));
-}
-
 // A calendar date that actually exists — rejects 2026-02-31 instead of letting
 // Date.UTC roll it into March.
 function realDate(year: number, month: number, day: number): boolean {
@@ -209,18 +178,4 @@ export function parseDateTimeLocalInZone(value: string, timeZone: string): Date 
   const [year, month, day, hour, minute] = m.slice(1).map(Number);
   if (!realDate(year, month, day) || hour > 23 || minute > 59) return null;
   return new Date(zonedTimeToUtc(year, month, day, hour, minute, 0, timeZone));
-}
-
-/**
- * A `date` value ("YYYY-MM-DD") as the last moment of that day in `timeZone`
- * — `endOfDayInstant`, the rule `offerExpiresAt` shares, so a fixed broadcast
- * end date and a counted one expire by the same definition. Null for blank,
- * malformed, or non-calendar values.
- */
-export function endOfDayInZone(value: string, timeZone: string): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!m) return null;
-  const [year, month, day] = m.slice(1).map(Number);
-  if (!realDate(year, month, day)) return null;
-  return new Date(endOfDayInstant(year, month, day, timeZone));
 }

@@ -448,8 +448,7 @@ export async function listTemplates(restaurantId: string) {
       id: offerTemplate.id,
       name: offerTemplate.name,
       description: offerTemplate.description,
-      promoCode: offerTemplate.promoCode,
-      expiryDays: offerTemplate.expiryDays
+      promoCode: offerTemplate.promoCode
     })
     .from(offerTemplate)
     .where(eq(offerTemplate.restaurantId, restaurantId))

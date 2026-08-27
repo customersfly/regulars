@@ -1,9 +1,9 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from './db';
 import { campaignRun, customer, message, offer } from './db/schema';
 import { sendEmail, type EmailMessage } from './email/resend';
 import { claimBroadcastMessage, releaseClaim, settleMessage } from './offers';
-import { generateOfferCode, generateOfferToken } from './codes';
+import { generateOfferToken } from './codes';
 import { cacheSmsOptOut, emailEligibleRow, smsEligibleRow } from './sending';
 import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
 import { toE164 } from './sms/phone';
@@ -39,11 +39,9 @@ import { uniqueViolationConstraint } from './validation';
 
 export interface IssuedOffer {
   id: string;
-  code: string;
   token: string;
   /** Snapshot of the campaign's ordering-site promo code, when it has one. */
   promoCode: string | null;
-  expiresAt: Date;
 }
 
 /**
@@ -90,7 +88,6 @@ export interface PlannedOffer {
   description: string;
   /** The campaign's ordering-site promo code, snapshotted onto each offer. */
   promoCode: string | null;
-  expiresAt: Date;
 }
 
 /**
@@ -113,23 +110,19 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
   runId: string;
   campaignId: string;
   restaurantId: string;
-  codePrefix: string;
   /**
    * Recipients this run has **not** reached, oldest first, at most `limit`.
    *
    * Must exclude anyone already holding a message row for this run, or the run
    * restarts from the top every tick — wasted work that grows with what is
-   * already done, and, because `offer_customer_active_uq` is partial on
-   * `redeemed_at is null`, a second live offer for anyone who redeemed in
-   * between.
+   * already done.
    */
   due(limit: number): Promise<FanOutRecipient[]>;
   /**
    * What this run issues each recipient, or null for a send carrying none.
    *
-   * Computed once, so every offer in a run shares an expiry. A batch that
-   * spans local midnight would otherwise hand two guests different dates for
-   * the same send.
+   * Computed once from the campaign, not per recipient: a run either carries
+   * an offer or it does not.
    */
   offer: Offer;
   /**
@@ -148,8 +141,8 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
    * The text, on the same terms as `email`.
    *
    * Both channels cite the **same** offer — it is issued once per recipient,
-   * before either send — so a guest on 'both' gets one code delivered twice
-   * rather than two codes to redeem.
+   * before either send — so a guest on 'both' gets one tracked link delivered
+   * twice rather than two links to click.
    */
   sms?(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): SmsMessage;
   /**
@@ -237,8 +230,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * always re-selected and adopted.
  *
  * The adopt is scoped to this run and unconditional: an offer is a tracked
- * ordering link with no window to close, so whatever the row's stamped
- * `expiresAt` says, it is the same link a fresh mint would carry.
+ * ordering link that never lapses, and `offer_customer_active_uq` is a full
+ * unique index on (customer, send) now — at most one row can exist for this
+ * pair, and whatever its state, it is the same link a fresh mint would carry.
  */
 export async function ensureOffer(args: {
   restaurantId: string;
@@ -247,18 +241,14 @@ export async function ensureOffer(args: {
   runId: string;
   description: string;
   promoCode: string | null;
-  expiresAt: Date;
-  codePrefix: string;
 }): Promise<IssuedOffer> {
-  // Returns everything the email needs, so the per-recipient path stays at one
-  // query here. Re-reading the row for its code or token would put a batch over
+  // Returns everything the message needs, so the per-recipient path stays at
+  // one query here. Re-reading the row for its token would put a batch over
   // the subrequest budget its size is derived from.
   const columns = {
     id: offer.id,
-    code: offer.code,
     token: offer.token,
-    promoCode: offer.promoCode,
-    expiresAt: offer.expiresAt
+    promoCode: offer.promoCode
   };
 
   for (let attempt = 1; ; attempt++) {
@@ -271,10 +261,8 @@ export async function ensureOffer(args: {
           customerId: args.customerId,
           campaignId: args.campaignId,
           runId: args.runId,
-          code: generateOfferCode(args.codePrefix),
           description: args.description,
-          promoCode: args.promoCode,
-          expiresAt: args.expiresAt
+          promoCode: args.promoCode
         })
         .returning(columns);
       return created;
@@ -282,24 +270,20 @@ export async function ensureOffer(args: {
       const constraint = uniqueViolationConstraint(e);
       if (constraint === null) throw e;
       if (constraint.includes('offer_customer_active')) {
+        // The full unique index guarantees at most one row per (customer,
+        // send), so customer + run names it exactly.
         const [existing] = await db
           .select(columns)
           .from(offer)
-          .where(
-            and(
-              eq(offer.customerId, args.customerId),
-              eq(offer.runId, args.runId),
-              isNull(offer.redeemedAt)
-            )
-          )
+          .where(and(eq(offer.customerId, args.customerId), eq(offer.runId, args.runId)))
           .limit(1);
         if (existing) return existing;
-        // Redeemed in the gap between the insert and this read — the seat is
-        // free again. This throw costs one counted error; the next tick's
+        // A row that conflicted a moment ago and is gone now — deleted out
+        // from under us. This throw costs one counted error; the next tick's
         // insert goes through cleanly.
         throw e;
       }
-      // A code or token collision — vanishingly rare, retry with fresh values.
+      // A token collision — vanishingly rare, retry with fresh values.
       if (attempt >= 3) throw e;
     }
   }
@@ -460,9 +444,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
           campaignId: spec.campaignId,
           runId: spec.runId,
           description: spec.offer.description,
-          promoCode: spec.offer.promoCode,
-          expiresAt: spec.offer.expiresAt,
-          codePrefix: spec.codePrefix
+          promoCode: spec.offer.promoCode
         });
       }
 

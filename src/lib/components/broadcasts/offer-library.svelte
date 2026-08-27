@@ -14,7 +14,6 @@
     name: string;
     description: string;
     promoCode: string | null;
-    expiryDays: number | null;
   }
 
   let { templates }: { templates: Template[] } = $props();

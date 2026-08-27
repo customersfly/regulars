@@ -117,7 +117,6 @@ export interface FailedSendRow {
   customerId: string;
   name: string;
   campaignName: string;
-  offerCode: string | null;
   /** Why Retry is greyed out, or null when it is offered. */
   blockedReason: RetryFailure | null;
 }
@@ -208,7 +207,6 @@ export async function listFailedSends(
         campaignStatus: campaign.status,
         runStatus: campaignRun.status,
         offerId: offer.id,
-        offerCode: offer.code,
         offerClickedAt: offer.clickedAt,
         pausedAt: restaurant.pausedAt,
         googleReviewUrl: restaurant.googleReviewUrl
@@ -245,7 +243,6 @@ export async function listFailedSends(
       customerId: r.customerId,
       name: r.name,
       campaignName: r.campaignName,
-      offerCode: r.offerCode,
       // Worked out here rather than on click, so the button is only offered
       // when it would do something. A Retry that can only fail is worse than
       // one that isn't there.
@@ -404,7 +401,6 @@ export async function retryMessage(
       campaignStatus: campaign.status,
       runStatus: campaignRun.status,
       offerDescription: offer.description,
-      offerCode: offer.code,
       offerPromoCode: offer.promoCode,
       offerToken: offer.token,
       offerClickedAt: offer.clickedAt,
@@ -684,7 +680,6 @@ interface BuildRow {
   campaignBody: string | null;
   campaignSmsBody: string | null;
   offerDescription: string | null;
-  offerCode: string | null;
   offerPromoCode: string | null;
   offerToken: string | null;
   restaurantName: string;

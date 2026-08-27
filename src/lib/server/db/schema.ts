@@ -18,8 +18,8 @@ const uuid = () => crypto.randomUUID();
 
 // Store instants as timestamptz so they round-trip exactly regardless of the
 // process's local zone. Plain `timestamp` (without tz) is parsed in local time
-// on read, which shifts the instant by the server's offset and corrupts
-// end-of-day offer expiry dates.
+// on read, which shifts every stored moment — a signup, a click, a send — by
+// the server's offset.
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 export const restaurant = pgTable('restaurant', {
@@ -28,14 +28,10 @@ export const restaurant = pgTable('restaurant', {
   // Immutable once set — it is printed on the table QR codes. Reserved values
   // live in RESERVED_SLUGS (src/lib/server/validation.ts), the single list.
   slug: text('slug').notNull().unique(),
-  codePrefix: text('code_prefix').notNull(),
   // The welcome offer's text lives on its offer_template, reached through this
   // restaurant's `welcome` campaign — see offerTemplate/campaign below.
-  // Default validity when a template doesn't set its own expiryDays.
-  offerExpiryDays: integer('offer_expiry_days').notNull().default(30),
-  avgCheckCents: integer('avg_check_cents').notNull().default(0),
-  // IANA timezone; offers expire at end of day here and every offer date is
-  // rendered in it.
+  // IANA timezone; every date this restaurant sees is rendered in it, and the
+  // birthday automation fires by its local clock.
   timezone: text('timezone').notNull().default('UTC'),
   // R2 object key for the uploaded logo, served from /logos/<key>. Null falls
   // back to a generic icon on the guest-facing pages.
@@ -190,8 +186,6 @@ export const offerTemplate = pgTable(
     // it. Uppercase A–Z/0–9/dash, capped at 16 characters because it spends the
     // SMS septet budget. Null means the message carries the link alone.
     promoCode: text('promo_code'),
-    // Null falls back to restaurant.offerExpiryDays.
-    expiryDays: integer('expiry_days'),
     createdAt: ts('created_at').defaultNow().notNull()
   },
   (table) => [index('offer_template_restaurant_idx').on(table.restaurantId)]
@@ -270,8 +264,6 @@ export const campaign = pgTable(
     status: text('status').notNull().default('draft'),
     scheduledFor: ts('scheduled_for'),
     sentAt: ts('sent_at'),
-    // Broadcast override: a fixed end date instead of days-from-send.
-    offerEndsAt: ts('offer_ends_at'),
     createdAt: ts('created_at').defaultNow().notNull()
   },
   (table) => [
@@ -376,8 +368,6 @@ export const offer = pgTable(
      * yearly automation can ever work.
      */
     runId: text('run_id'),
-    // Globally unique: the redemption page looks up by bare code
-    code: text('code').notNull().unique(),
     // Snapshot of the template's description at issue time
     description: text('description').notNull(),
     // Snapshot of the template's promoCode at issue time, for the same reason
@@ -390,15 +380,10 @@ export const offer = pgTable(
     // (unclicked only) and the review request triggers from (1–2 days after).
     // Distinct from message.clicked_at, which is Resend's email-click webhook.
     clickedAt: ts('clicked_at'),
-    issuedAt: ts('issued_at').defaultNow().notNull(),
-    expiresAt: ts('expires_at').notNull(),
+    issuedAt: ts('issued_at').defaultNow().notNull()
     // Delivery lives in `message`, one row per channel per attempt — an offer
     // can be delivered by email and text, retried, or re-sent, and each of
     // those is a fact with its own timestamp rather than a column here.
-    // null = not yet redeemed; one-time redemption is enforced by a
-    // conditional UPDATE ... WHERE redeemed_at IS NULL
-    redeemedAt: ts('redeemed_at'),
-    checkAmountCents: integer('check_amount_cents')
   },
   (table) => [
     index('offer_customerId_idx').on(table.customerId),
@@ -423,19 +408,23 @@ export const offer = pgTable(
      * seek and no sort.
      *
      * Partial on the state each query already requires, which is also what
-     * keeps them cheap: reminders only ever look at unredeemed offers, and
-     * review requests only at redeemed ones — a minority of the table, and one
-     * that stops growing per offer once it is redeemed.
+     * keeps them cheap: the reminder only ever looks at unclicked offers, and
+     * the review request only at clicked ones — and a clicked offer leaves the
+     * first index for good the moment the guest uses the link, so neither
+     * grows with the table's whole history.
      */
-    index('offer_unredeemed_issued_idx')
+    index('offer_unclicked_issued_idx')
       .on(table.issuedAt)
-      .where(sql`redeemed_at is null`),
-    index('offer_redeemed_idx')
-      .on(table.redeemedAt)
-      .where(sql`redeemed_at is not null`),
+      .where(sql`clicked_at is null`),
+    index('offer_clicked_idx')
+      .on(table.clickedAt)
+      .where(sql`clicked_at is not null`),
     /**
-     * One unredeemed offer per customer **per send**, enforced in the database.
-     * Redeemed offers drop out, freeing the slot.
+     * One offer per customer **per send**, enforced in the database — forever.
+     * An offer is a tracked ordering link with no state that could free the
+     * slot: clicking does not spend it, and nothing expires. A future campaign
+     * that wants to re-drop to the same audience therefore needs a new *run*,
+     * never a second offer on an old one.
      *
      * Keyed on `coalesce(run_id, campaign_id)`, not on the campaign, and the
      * difference is what decides whether a yearly automation can exist at all.
@@ -443,24 +432,18 @@ export const offer = pgTable(
      * would collide with its own 2026 offer and the guest would silently get
      * nothing. A run names one execution, so each send gets its own slot. The
      * welcome offer has no run and falls back to the campaign, which is the
-     * same guarantee it has always had.
-     *
-     * The predicate stays `redeemed_at is null` and deliberately says nothing
-     * about expiry, because it cannot: a partial index predicate must be
-     * IMMUTABLE and `now()` is not, so `expires_at > now()` is rejected
-     * outright (42P17). *Whether a guest holding a live offer should receive
-     * another* is therefore a question for the audience query, where it can be
-     * answered with nuance, rather than for this index, which can only ever
-     * answer it with a hard failure. See `broadcasts.ts`.
+     * same guarantee it has always had — one welcome link per guest, ever.
      *
      * The NAME is load-bearing: the signup flow tells this race apart from a
-     * code/token collision with `constraint.includes('offer_customer_active')`
-     * (src/routes/[slug]/vip/+page.server.ts). Renaming it silently turns the
-     * adopt-concurrent-offer path into three wasted retries and a 500.
+     * token collision with `constraint.includes('offer_customer_active')`
+     * (src/routes/[slug]/vip/+page.server.ts, and fan-out.ts's `ensureOffer`).
+     * Renaming it silently turns the adopt-concurrent-offer path into three
+     * wasted retries and a 500.
      */
-    uniqueIndex('offer_customer_active_uq')
-      .on(table.customerId, sql`coalesce(${table.runId}, ${table.campaignId})`)
-      .where(sql`redeemed_at is null`),
+    uniqueIndex('offer_customer_active_uq').on(
+      table.customerId,
+      sql`coalesce(${table.runId}, ${table.campaignId})`
+    ),
     /**
      * The same composite key `message` uses, and for the same reason: an offer
      * can never cite a run belonging to a different campaign.
@@ -476,11 +459,7 @@ export const offer = pgTable(
       columns: [table.runId, table.campaignId],
       foreignColumns: [campaignRun.id, campaignRun.campaignId],
       name: 'offer_run_campaign_fk'
-    }).onDelete('restrict'),
-    // The redeem page validates the amount it accepts, but it is no longer the
-    // only writer — an admin can correct one. Rather than asking each writer to
-    // remember, keep the floor here.
-    check('offer_check_amount_nonneg', sql`check_amount_cents is null or check_amount_cents >= 0`)
+    }).onDelete('restrict')
   ]
 );
 

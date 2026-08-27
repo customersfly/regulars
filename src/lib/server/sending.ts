@@ -18,8 +18,7 @@ import { customer } from './db/schema';
  * ends up texting a guest the others consider opted out.
  *
  * Structurally typed rather than importing `Restaurant` from demo.ts, which
- * would put this module in that file's import cycle — the same reason
- * `offerExpiry` in offers.ts takes a shape instead of a row.
+ * would put this module in that file's import cycle.
  */
 
 /**

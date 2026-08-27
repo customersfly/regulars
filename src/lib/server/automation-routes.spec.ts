@@ -115,19 +115,6 @@ describe('editing an automation offer', () => {
     );
   });
 
-  it('leaves the offer expiry alone', async () => {
-    // The regression this test exists for. `ensureCampaign` treats an absent
-    // `expiryDays` as "don't touch it"; passing an explicit null here would
-    // silently reset how long every future welcome offer lasts, and nothing
-    // else in the app would notice until an offer expired early.
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id); // seeds expiryDays: 14
-
-    await save(rest.id, 'Something else entirely');
-
-    expect((await findWelcomeCampaign(rest.id))?.expiryDays).toBe(14);
-  });
-
   it('refuses an empty offer and changes nothing', async () => {
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id);
@@ -485,7 +472,7 @@ describe('what an automation page is given', () => {
     // Five days ago: inside the four-to-seven-day reminder window, unredeemed.
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-5), expiresAt: daysFromNow(20) }
+      { issuedAt: daysFromNow(-5) }
     );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
@@ -510,7 +497,7 @@ describe('what an automation page is given', () => {
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), clickedAt: daysFromNow(-1.5) }
+      { issuedAt: daysFromNow(-6), clickedAt: daysFromNow(-1.5) }
     );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
@@ -532,7 +519,7 @@ describe('what an automation page is given', () => {
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), clickedAt: daysFromNow(-1.5) }
+      { issuedAt: daysFromNow(-6), clickedAt: daysFromNow(-1.5) }
     );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);

@@ -193,11 +193,10 @@ describe('a re-submission for a subscribed address', () => {
     expect(await sentTo()).toEqual(['guest@example.test']);
   });
 
-  it('applies the same rules on the branch where the offer is already spent', async () => {
-    // The other call site of resubmittedFields(). Its own docstring says a rule
-    // living in two .set() calls ends up true in only one of them — which is
-    // just as easy to reintroduce by testing one call site and not the other.
-    // This is the redeemed-or-expired branch: it updates, and issues nothing.
+  it('always re-sends an existing guest their offer, clicked or not', async () => {
+    // An offer is a tracked ordering link that never lapses, so there is no
+    // "already used or expired" branch any more: the guest adopts the offer
+    // they hold and it is re-sent to the inbox — the same link, still working.
     const { rest, welcome } = await restaurantWith();
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
@@ -205,9 +204,9 @@ describe('a re-submission for a subscribed address', () => {
       smsOptedOutAt: new Date('2026-06-01T00:00:00Z'),
       ...BIRTHDAY
     });
-    await makeOffer(
+    const held = await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date('2026-07-02T00:00:00Z') }
+      { clickedAt: new Date('2026-07-02T00:00:00Z') }
     );
 
     const result = await signUp(rest.slug, {
@@ -216,16 +215,22 @@ describe('a re-submission for a subscribed address', () => {
       birthdayDay: '25'
     });
 
-    expect(result).toEqual({ status: 'already' });
+    expect(result).toMatchObject({ status: 'resent', emailSent: true });
+    // The token never reaches the screen for an existing address — only the
+    // inbox proves ownership.
+    expect(result && 'token' in (result as object)).toBe(false);
     const after = await row(cust.id);
     expect(after.name).toBe('Nadia Renamed');
     expect(after.smsOptedOutAt).toBeNull();
     // Fill-once holds here too — the half of the rule a stranger could abuse.
     expect(after.birthdayMonth).toBe(BIRTHDAY.birthdayMonth);
     expect(after.birthdayDay).toBe(BIRTHDAY.birthdayDay);
-    // A spent offer buys no second one, and no mail goes out (spec §1).
+    // Adopted, never re-minted: still the one offer, re-sent to the inbox.
     expect(await offerCount(cust.id)).toBe(1);
-    expect(await sentTo()).toEqual([]);
+    expect(await sentTo()).toEqual(['guest@example.test']);
+    const { sendEmail } = await emailSpy();
+    const [, message] = sendEmail.mock.calls[0];
+    expect(message.html).toContain(`/go/${held.token}`);
   });
 
   it('never accepts a new phone number, which is a messaging destination', async () => {

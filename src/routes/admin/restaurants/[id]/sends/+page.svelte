@@ -125,7 +125,7 @@
                       <Badge variant="outline" class="rounded-full">{row.channel}</Badge>
                     </span>
                     <span class="text-xs text-muted-foreground">
-                      {row.campaignName}{row.offerCode ? ` · ${row.offerCode}` : ''}
+                      {row.campaignName}
                     </span>
                   </div>
                 </Table.Cell>

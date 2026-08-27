@@ -9,7 +9,7 @@ import {
   restaurantMember,
   user
 } from '$lib/server/db/schema';
-import { generateOfferCode, generateOfferToken } from '$lib/server/codes';
+import { generateOfferToken } from '$lib/server/codes';
 import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/paging';
 import { testDb } from './db';
 
@@ -18,7 +18,7 @@ import { testDb } from './db';
  *
  * Each one inserts and returns the real row, takes only what it genuinely
  * cannot invent, and accepts overrides last. A test should say what it is
- * about — "this customer opted out", "this offer expired yesterday" — and
+ * about — "this customer opted out", "this link was clicked yesterday" — and
  * nothing else, so the interesting column is the only one written down.
  *
  * Every timestamp is an ordinary column, so backdating is an override rather
@@ -40,9 +40,6 @@ export async function makeRestaurant(over: Insert<typeof restaurant> = {}) {
     .values({
       name: `Testaurant ${i}`,
       slug: `testaurant-${i}`,
-      codePrefix: `T${i}`,
-      offerExpiryDays: 30,
-      avgCheckCents: 4200,
       timezone: 'America/New_York',
       isDemo: false,
       googleReviewUrl: 'https://g.page/r/test/review',
@@ -114,7 +111,6 @@ export async function makeTemplate(restaurantId: string, over: Insert<typeof off
       restaurantId,
       name: 'Welcome gift',
       description: 'A free starter on your next visit',
-      expiryDays: 14,
       ...over
     })
     .returning();
@@ -192,9 +188,7 @@ export async function makeOffer(
       campaignId: where.campaignId,
       runId: where.runId ?? null,
       token: generateOfferToken(),
-      code: `${generateOfferCode('T')}-${uniq()}`,
       description: 'A free starter on your next visit',
-      expiresAt: new Date(Date.now() + 7 * 86_400_000),
       ...over
     })
     .returning();

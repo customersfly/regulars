@@ -42,9 +42,9 @@ export const actions: Actions = {
       }
     }
 
-    // The welcome text belongs to the restaurant's welcome campaign, not to the
-    // restaurant row.
-    const { offerDescription, ...restaurantColumns } = form.parsed;
+    // The welcome text and its promo code belong to the restaurant's welcome
+    // campaign, not to the restaurant row.
+    const { offerDescription, welcomePromoCode, ...restaurantColumns } = form.parsed;
 
     let created;
     try {
@@ -69,7 +69,10 @@ export const actions: Actions = {
     }
 
     try {
-      await ensureWelcomeCampaign(created.id, { description: offerDescription });
+      await ensureWelcomeCampaign(created.id, {
+        description: offerDescription,
+        promoCode: welcomePromoCode
+      });
     } catch (e) {
       // A restaurant that can't issue its welcome offer is worse than no
       // restaurant: its signup page would 500 for every guest. There are no

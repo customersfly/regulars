@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { offer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
+import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
 import {
   BIRTHDAY_OFFER_DEFAULT,
@@ -26,16 +26,13 @@ export const load: PageServerLoad = async (event) => {
   const row = await findRestaurant(event.params.id);
   if (!row) error(404, 'Restaurant not found');
 
-  const [members, [issued], welcome, failedSends] = await Promise.all([
+  const [members, welcome, failedSends] = await Promise.all([
     db
       .select({ id: user.id, email: user.email, name: user.name, role: user.role })
       .from(restaurantMember)
       .innerJoin(user, eq(user.id, restaurantMember.userId))
       .where(eq(restaurantMember.restaurantId, row.id))
       .orderBy(asc(user.email)),
-    // The code prefix is baked into every code already issued, so changing it
-    // afterwards would leave existing codes unexplainable.
-    db.select({ id: offer.id }).from(offer).where(eq(offer.restaurantId, row.id)).limit(1),
     findWelcomeCampaign(row.id),
     countFailedSends(row.id)
   ]);
@@ -44,14 +41,17 @@ export const load: PageServerLoad = async (event) => {
   const owners = members.filter((m) => m.role === 'owner');
 
   return {
-    // The form edits the welcome text as though it were a restaurant field;
-    // it lives on the welcome campaign's template.
-    restaurant: { ...row, offerDescription: welcome?.description ?? '' },
+    // The form edits the welcome text and its promo code as though they were
+    // restaurant fields; both live on the welcome campaign's template.
+    restaurant: {
+      ...row,
+      offerDescription: welcome?.description ?? '',
+      welcomePromoCode: welcome?.promoCode ?? ''
+    },
     owners,
     // The same call the list makes, so the two pages can never reach different
     // verdicts about whether this restaurant is ready.
     setup: setupGaps({ ...row, hasOwner: owners.length > 0 }),
-    hasIssuedOffers: Boolean(issued),
     signupUrl,
     qrSvg: qrSvg(signupUrl),
     failedSends,
@@ -66,19 +66,10 @@ export const actions: Actions = {
     const row = await findRestaurant(event.params.id);
     if (!row) error(404, 'Restaurant not found');
 
-    // Whether the prefix is locked has to be known before parsing, since the
-    // form omits a disabled input entirely.
-    const [issued] = await db
-      .select({ id: offer.id })
-      .from(offer)
-      .where(eq(offer.restaurantId, row.id))
-      .limit(1);
-
     const formData = await event.request.formData();
     const form = parseRestaurantForm(formData, {
       includeSlug: false,
-      existingSlug: row.slug,
-      lockedCodePrefix: issued ? row.codePrefix : undefined
+      existingSlug: row.slug
     });
     if (form.message) return fail(400, { values: form.values, message: form.message });
 
@@ -97,8 +88,9 @@ export const actions: Actions = {
       }
     }
 
-    // The welcome text is stored on the welcome campaign's template.
-    const { offerDescription, ...restaurantColumns } = form.parsed;
+    // The welcome text and its promo code are stored on the welcome
+    // campaign's template.
+    const { offerDescription, welcomePromoCode, ...restaurantColumns } = form.parsed;
 
     try {
       await db
@@ -119,8 +111,13 @@ export const actions: Actions = {
     try {
       // Upsert rather than update: it also repairs a restaurant that somehow
       // lost its welcome campaign, which is the difference between a broken
-      // signup page and a fixed one.
-      await ensureWelcomeCampaign(row.id, { description: offerDescription });
+      // signup page and a fixed one. The promo code is passed explicitly,
+      // cleared included — this form shows the field, so an emptied box means
+      // "remove the code", never "leave it".
+      await ensureWelcomeCampaign(row.id, {
+        description: offerDescription,
+        promoCode: welcomePromoCode
+      });
     } catch (e) {
       // The restaurant row is already committed and there is no transaction to
       // roll it back (neon-http has none). Undoing it here would be worse than

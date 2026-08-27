@@ -300,12 +300,11 @@ describe('ensureWelcomeCampaign', () => {
     expect((await findWelcomeCampaign(rest.id))?.description).toBe('Second');
   });
 
-  it('keeps the expiry override when the caller does not mention it', async () => {
-    // The admin form never submits this field, so `expiryDays ?? null` would
-    // silently reset how long the welcome offer lasts every time somebody
-    // edited the restaurant's name.
+  it('keeps the promo code when the caller does not mention it', async () => {
+    // A caller that only edits the description must not clear the code —
+    // `promoCode ?? null` would wipe it on every save that omits the field.
     const rest = await makeRestaurant();
-    await ensureWelcomeCampaign(rest.id, { description: 'First', expiryDays: 21 });
+    await ensureWelcomeCampaign(rest.id, { description: 'First', promoCode: 'WELCOME10' });
     await ensureWelcomeCampaign(rest.id, { description: 'Second' });
 
     const db = await testDb();
@@ -313,20 +312,20 @@ describe('ensureWelcomeCampaign', () => {
       .select()
       .from(offerTemplate)
       .where(eq(offerTemplate.restaurantId, rest.id));
-    expect(template.expiryDays).toBe(21);
+    expect(template.promoCode).toBe('WELCOME10');
   });
 
-  it('clears the override when the caller explicitly passes null', async () => {
+  it('clears the promo code when the caller explicitly passes null', async () => {
     const rest = await makeRestaurant();
-    await ensureWelcomeCampaign(rest.id, { description: 'First', expiryDays: 21 });
-    await ensureWelcomeCampaign(rest.id, { description: 'First', expiryDays: null });
+    await ensureWelcomeCampaign(rest.id, { description: 'First', promoCode: 'WELCOME10' });
+    await ensureWelcomeCampaign(rest.id, { description: 'First', promoCode: null });
 
     const db = await testDb();
     const [template] = await db
       .select()
       .from(offerTemplate)
       .where(eq(offerTemplate.restaurantId, rest.id));
-    expect(template.expiryDays).toBeNull();
+    expect(template.promoCode).toBeNull();
   });
 
   it('leaves no orphaned template when it loses the race to create', async () => {

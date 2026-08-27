@@ -168,21 +168,18 @@ describe('runDueBroadcasts', () => {
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(1);
   });
 
-  it('adopts the run’s own offer whatever its stamped expiry says', async () => {
-    // The `expiresAt` column is a leftover the app no longer reads for
-    // behavior — an offer is a tracked link that cannot die. A row minted by
-    // an earlier tick is adopted as-is, however it is stamped, rather than
-    // colliding with `offer_customer_active_uq` on a re-mint.
+  it('adopts the run’s own offer minted by an earlier tick', async () => {
+    // An offer is a tracked link that cannot die, and the full unique index
+    // means at most one row per (customer, send) can ever exist. A row minted
+    // by an earlier tick — a crash, a 429 refund — is adopted as-is rather
+    // than colliding with `offer_customer_active_uq` on a re-mint.
     const { rest, broadcast, run, customers } = await sending(2, { offerDrop: true });
-    const stamped = await makeOffer(
-      {
-        restaurantId: rest.id,
-        customerId: customers[0].id,
-        campaignId: broadcast.id,
-        runId: run.id
-      },
-      { expiresAt: daysFromNow(-1) }
-    );
+    const stamped = await makeOffer({
+      restaurantId: rest.id,
+      customerId: customers[0].id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
 
     const tick = await runDueBroadcasts(ORIGIN);
 
