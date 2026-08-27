@@ -26,8 +26,7 @@ import { campaign, offerTemplate } from './db/schema';
 const REST = {
   id: '',
   name: 'Testaurant',
-  timezone: 'America/New_York',
-  codePrefix: 'TST'
+  timezone: 'America/New_York'
 };
 
 // `resolve` stays a closure rather than a plain rest object because one test

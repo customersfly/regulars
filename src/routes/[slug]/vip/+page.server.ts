@@ -1,8 +1,8 @@
 import { error, fail } from '@sveltejs/kit';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { customer, demoLead, offer, restaurant } from '$lib/server/db/schema';
-import { generateOfferCode, generateOfferToken } from '$lib/server/codes';
+import { generateOfferToken } from '$lib/server/codes';
 import {
   DEMO_COOKIE_MAX_AGE,
   DEMO_OFFER_COOKIE,
@@ -21,7 +21,7 @@ import { consumeSignupSmsBudget, refundSendSmsBudget } from '$lib/server/sms/lim
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
-import { findWelcomeCampaign, offerExpiry, recordMessage } from '$lib/server/offers';
+import { findWelcomeCampaign, recordMessage } from '$lib/server/offers';
 import {
   cacheSmsOptOut,
   canEmail,
@@ -453,28 +453,16 @@ export const actions: Actions = {
     if (existing) {
       // Scoped to the welcome campaign: a broadcast or birthday offer the guest
       // is holding is a different offer, and must not stand in for — or be
-      // re-sent as — their welcome one.
+      // re-sent as — their welcome one. An offer is a tracked ordering link
+      // that never lapses, so whatever this row's state, it is the one the
+      // guest is re-sent — a guest who already used their link is simply sent
+      // the same working link again.
       [latestOffer] = await db
         .select()
         .from(offer)
         .where(and(eq(offer.customerId, existing.id), eq(offer.campaignId, welcome.campaignId)))
         .orderBy(desc(offer.issuedAt))
         .limit(1);
-    }
-    const existingActive =
-      latestOffer && !latestOffer.redeemedAt && latestOffer.expiresAt > new Date();
-
-    // Existing customer whose offer was already redeemed or expired: update
-    // their details, but no new offer and no email (functional spec §1)
-    if (existing && latestOffer && !existingActive) {
-      await db
-        .update(customer)
-        .set(resubmittedFields(existing, name, birthdayMonth, birthdayDay))
-        .where(eq(customer.id, existing.id));
-      // A returning prospect ticking the box on this path is the canonical
-      // demo lead — capture it here too, not only on the new-signup path.
-      if (rest.isDemo && lead) await captureDemoLead(name, email, phone);
-      return { status: 'already' as const };
     }
 
     // Every remaining path sends an email, so rate-limit before doing any work
@@ -524,10 +512,11 @@ export const actions: Actions = {
       }
     }
 
-    // Issue an offer unless the customer already holds an active one. An
+    // Issue an offer unless the customer already holds their welcome one — an
+    // existing guest always adopts their existing offer and gets a re-send. An
     // existing customer with no offer at all (partial earlier failure) is
     // treated as new and gets one.
-    let activeOffer = existingActive ? latestOffer : undefined;
+    let activeOffer = latestOffer;
     let status = activeOffer ? ('resent' as const) : ('new' as const);
     for (let attempt = 1; !activeOffer; attempt++) {
       try {
@@ -538,14 +527,10 @@ export const actions: Actions = {
             restaurantId: rest.id,
             customerId: cust!.id,
             campaignId: welcome.campaignId,
-            code: generateOfferCode(rest.codePrefix),
             description: welcome.description,
             // Snapshotted like the description, so a later template edit never
             // changes the code a guest was already promised.
-            promoCode: welcome.promoCode,
-            // End of day in the restaurant's zone, so the displayed date is
-            // honest and the email and offer page agree.
-            expiresAt: offerExpiry(welcome.expiryDays, rest)
+            promoCode: welcome.promoCode
           })
           .returning();
       } catch (e) {
@@ -554,18 +539,14 @@ export const actions: Actions = {
         // Matched by name, which is why offer_customer_active_uq keeps that
         // name across schema changes (see the index comment in db/schema.ts).
         if (constraint.includes('offer_customer_active')) {
-          // A concurrent request already issued this customer's one live
-          // offer — adopt it rather than creating a duplicate.
+          // A concurrent request already issued this customer's one welcome
+          // offer — adopt it rather than creating a duplicate. The index is a
+          // full unique on (customer, send), so this select names exactly it.
           [activeOffer] = await db
             .select()
             .from(offer)
             .where(
-              and(
-                eq(offer.customerId, cust!.id),
-                eq(offer.campaignId, welcome.campaignId),
-                isNull(offer.redeemedAt),
-                gt(offer.expiresAt, new Date())
-              )
+              and(eq(offer.customerId, cust!.id), eq(offer.campaignId, welcome.campaignId))
             )
             .orderBy(desc(offer.issuedAt))
             .limit(1);
@@ -573,7 +554,7 @@ export const actions: Actions = {
           status = 'resent';
           break;
         }
-        // Code/token collision — retry with fresh values a few times.
+        // Token collision — retry with fresh values a few times.
         if (attempt >= 3) throw e;
       }
     }

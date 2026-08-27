@@ -8,7 +8,6 @@ import { logoUrl } from './logos';
 import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { birthdaySms } from './sms/templates/birthday';
 import { isSmsConfigured } from './sms/twilio';
-import { offerExpiry } from './offers';
 import { todayInZone } from './time';
 
 /**
@@ -107,8 +106,7 @@ async function activeBirthdayCampaigns() {
       campaignId: campaign.id,
       channels: campaign.channels,
       description: offerTemplate.description,
-      promoCode: offerTemplate.promoCode,
-      expiryDays: offerTemplate.expiryDays
+      promoCode: offerTemplate.promoCode
     })
     .from(campaign)
     .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
@@ -199,10 +197,9 @@ interface BirthdayScope {
  *
  * It still does everything the per-run check did, because today's run is in
  * this year: a resumed run advances instead of starting over, so a long day
- * cannot walk into Cloudflare's subrequest cap, and a guest who redeemed
- * between ticks is not re-selected — which matters because
- * `offer_customer_active_uq` is partial on `redeemed_at is null`, so they drop
- * out of that index and `ensureOffer` would issue them a second live code.
+ * cannot walk into Cloudflare's subrequest cap, and a guest already reached is
+ * never re-selected — their offer stays put, since `offer_customer_active_uq`
+ * is a full unique index and `ensureOffer` adopts rather than re-mints.
  *
  * Keyed on the message rather than the offer, because the message is the record
  * of having reached someone; the offer is only what they were reached with.
@@ -345,7 +342,6 @@ export async function runBirthdays(
           runId,
           campaignId: work.campaignId,
           restaurantId: work.restaurant.id,
-          codePrefix: work.restaurant.codePrefix,
           label: 'birthdays',
           due: (limit) => dueBirthdayGuests(scope, limit),
           // Always an offer: the offer is the birthday present. A value, not a
@@ -353,8 +349,7 @@ export async function runBirthdays(
           // than one it has to null-check and could never see null.
           offer: {
             description: work.description,
-            promoCode: work.promoCode,
-            expiresAt: offerExpiry(work.expiryDays, work.restaurant)
+            promoCode: work.promoCode
           },
           email: !sendsEmail(work.channels)
             ? undefined

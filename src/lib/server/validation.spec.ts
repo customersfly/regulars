@@ -3,7 +3,6 @@ import {
   EMAIL_RE,
   isReservedSlug,
   isValidTimeZone,
-  parseCheckAmountCents,
   slugProblem,
   uniqueViolationConstraint
 } from './validation';
@@ -54,31 +53,6 @@ describe('slugProblem', () => {
     expect(isReservedSlug('ADMIN')).toBe(true);
     expect(isReservedSlug('Demo')).toBe(true);
     expect(isReservedSlug('fioritaly')).toBe(false);
-  });
-});
-
-describe('parseCheckAmountCents', () => {
-  it.each([
-    ['12.34', 1234],
-    ['0.01', 1],
-    ['100', 10_000],
-    ['99999.99', 9_999_999],
-    // Floating point: 8.115 * 100 is 811.4999... and must not truncate down.
-    ['8.115', 812]
-  ])('parses %s to %i cents', (raw, cents) => {
-    expect(parseCheckAmountCents(raw)).toBe(cents);
-  });
-
-  it.each(['', '0', '-5', '100000', '1000000', 'abc', 'NaN', 'Infinity', '  '])(
-    'refuses %s',
-    (raw) => {
-      expect(parseCheckAmountCents(raw)).toBeNull();
-    }
-  );
-
-  it('refuses the ceiling itself, so the bound is exclusive at both ends', () => {
-    expect(parseCheckAmountCents('99999.999')).toBeTypeOf('number');
-    expect(parseCheckAmountCents('100000')).toBeNull();
   });
 });
 

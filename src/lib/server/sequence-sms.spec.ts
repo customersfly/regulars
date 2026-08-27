@@ -40,8 +40,7 @@ async function reminderDue(
   const off = await makeOffer(
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
     {
-      issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-      expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+      issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
     }
   );
   return { rest, welcome, cust, off };
@@ -58,7 +57,6 @@ async function reviewDue(opts: { reviewChannels?: string } = {}) {
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
     {
       issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-      expiresAt: new Date(NOW.getTime() + 10 * DAYS),
       clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
     }
   );
@@ -305,8 +303,7 @@ describe('the reminder stage by text', () => {
           await makeOffer(
             { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
             {
-              issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-              expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+              issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
             }
           )
         );
@@ -351,8 +348,7 @@ describe('the reminder stage by text', () => {
         await makeOffer(
           { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
           {
-            issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+            issuedAt: new Date(NOW.getTime() - 6 * DAYS)
           }
         );
       }
@@ -361,8 +357,7 @@ describe('the reminder stage by text', () => {
       await makeOffer(
         { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
         {
-          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
         }
       );
 
@@ -403,8 +398,7 @@ describe('the reminder stage by text', () => {
           { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
           {
             // Older than the email-only offer below, so they fill the page.
-            issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+            issuedAt: new Date(NOW.getTime() - 6 * DAYS)
           }
         );
       }
@@ -413,8 +407,7 @@ describe('the reminder stage by text', () => {
       await makeOffer(
         { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
         {
-          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
         }
       );
 
@@ -449,8 +442,7 @@ describe('the reminder stage by text', () => {
       await makeOffer(
         { restaurantId: texter.rest.id, customerId: texter.cust.id, campaignId: texter.welcome.id },
         {
-          issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          issuedAt: new Date(NOW.getTime() - 6 * DAYS)
         }
       );
 
@@ -461,8 +453,7 @@ describe('the reminder stage by text', () => {
         await makeOffer(
           { restaurantId: mailer.rest.id, customerId: cust.id, campaignId: mailer.welcome.id },
           {
-            issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-            expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+            issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
           }
         );
       }
@@ -538,8 +529,7 @@ describe('which campaigns get follow-ups at all', () => {
     // nobody composed. This offer sits squarely inside the reminder window
     // and is still never selected.
     const { off } = await broadcastOffer({
-      issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-      expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+      issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
     });
 
     const { reminders } = await runSequence(ORIGIN, NOW);
@@ -555,7 +545,6 @@ describe('which campaigns get follow-ups at all', () => {
     // could be reached on both channels — the type is what excludes.
     const { off } = await broadcastOffer({
       issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-      expiresAt: new Date(NOW.getTime() + 10 * DAYS),
       clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
     });
 
@@ -583,8 +572,7 @@ describe('which campaigns get follow-ups at all', () => {
       await makeOffer(
         { restaurantId: rest.id, customerId: cust.id, campaignId: bday.id },
         {
-          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
         }
       );
       return cust;
@@ -617,7 +605,6 @@ describe('which campaigns get follow-ups at all', () => {
       { restaurantId: rest.id, customerId: cust.id, campaignId: bday.id },
       {
         issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-        expiresAt: new Date(NOW.getTime() + 10 * DAYS),
         clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
       }
     );
@@ -632,8 +619,7 @@ describe('which campaigns get follow-ups at all', () => {
     // The counter answers with the sender's own rule: an offer the job would
     // never select is deliberately unsent, not a loss to warn about.
     await broadcastOffer({
-      issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS),
-      expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+      issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS)
     });
 
     expect(await countAgedOut('reminder', NOW)).toBe(0);
@@ -668,8 +654,7 @@ describe('counting age-out when the run could not text', () => {
       await makeOffer(
         { restaurantId: rest.id, customerId: due.id, campaignId: welcome.id },
         {
-          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS),
-          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
         }
       );
 
@@ -678,8 +663,7 @@ describe('counting age-out when the run could not text', () => {
       await makeOffer(
         { restaurantId: rest.id, customerId: lost.id, campaignId: welcome.id },
         {
-          issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS),
-          expiresAt: new Date(NOW.getTime() + 10 * DAYS)
+          issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS)
         }
       );
 

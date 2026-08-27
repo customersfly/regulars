@@ -42,7 +42,7 @@ async function violation(fn: () => Promise<unknown>): Promise<string> {
 describe('offer_customer_active_uq', () => {
   beforeEach(resetDb);
 
-  it('allows only one unredeemed offer per customer per send', async () => {
+  it('allows only one offer per customer per send', async () => {
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
@@ -52,27 +52,27 @@ describe('offer_customer_active_uq', () => {
       makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id })
     );
     // The NAME is load-bearing: the signup flow tells this race apart from a
-    // code/token collision by matching on it, and renaming the index would
-    // turn the adopt path into three wasted retries and a 500.
+    // token collision by matching on it, and renaming the index would turn
+    // the adopt path into three wasted retries and a 500.
     expect(constraint).toContain('offer_customer_active');
   });
 
-  it('frees the slot once the offer is redeemed', async () => {
+  it('keeps the slot taken after the link is clicked — nothing ever frees it', async () => {
+    // A tracked ordering link has no state that could open the slot again: a
+    // click does not spend it and nothing expires. Re-dropping to the same
+    // audience takes a new run, never a second offer on an old one.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
+      { clickedAt: new Date() }
     );
 
-    // A guest who used their gift can be given another one.
-    const second = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id
-    });
-    expect(second.id).toBeTypeOf('string');
+    const constraint = await violation(() =>
+      makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id })
+    );
+    expect(constraint).toContain('offer_customer_active');
   });
 
   it('keys on the run, so two sends of one campaign do not collide', async () => {
@@ -428,23 +428,6 @@ describe('check constraints', () => {
     expect(welcome.status).toBe('active');
   });
 
-  it('refuses a negative check amount', async () => {
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const cust = await makeCustomer(rest.id);
-    await expect(
-      makeOffer(
-        { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-        { redeemedAt: new Date(), checkAmountCents: -1 }
-      )
-    ).rejects.toThrow();
-    // Zero is a real check total for a fully comped visit.
-    const free = await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: 0 }
-    );
-    expect(free.checkAmountCents).toBe(0);
-  });
 });
 
 describe('per-restaurant uniqueness', () => {
@@ -471,9 +454,8 @@ describe('per-restaurant uniqueness', () => {
     expect(elsewhere.id).toBeTypeOf('string');
   });
 
-  it('keeps offer codes and tokens globally unique', async () => {
-    // The redeem page looks up by bare code, and the offer page by bare token,
-    // so neither can be per-restaurant.
+  it('keeps offer tokens globally unique', async () => {
+    // The /go redirect looks up by bare token, so it cannot be per-restaurant.
     const a = await makeRestaurant();
     const b = await makeRestaurant();
     const { campaign: wa } = await makeWelcome(a.id);
@@ -482,9 +464,6 @@ describe('per-restaurant uniqueness', () => {
     const cb = await makeCustomer(b.id);
     const first = await makeOffer({ restaurantId: a.id, customerId: ca.id, campaignId: wa.id });
 
-    await expect(
-      makeOffer({ restaurantId: b.id, customerId: cb.id, campaignId: wb.id }, { code: first.code })
-    ).rejects.toThrow();
     await expect(
       makeOffer({ restaurantId: b.id, customerId: cb.id, campaignId: wb.id }, { token: first.token })
     ).rejects.toThrow();
@@ -623,19 +602,19 @@ describe('the indexes the hourly sequence drains through', () => {
 
   it('reads the reminder window from an index, in order', async () => {
     const plan = await planFor(
-      sql`redeemed_at is null and issued_at > now() - interval '7 days' and issued_at <= now() - interval '4 days'`,
+      sql`clicked_at is null and issued_at > now() - interval '7 days' and issued_at <= now() - interval '4 days'`,
       'issued_at'
     );
-    expect(plan).toContain('offer_unredeemed_issued_idx');
+    expect(plan).toContain('offer_unclicked_issued_idx');
     expect(plan).not.toContain('Sort');
   });
 
   it('reads the review window from an index, in order', async () => {
     const plan = await planFor(
-      sql`redeemed_at is not null and redeemed_at > now() - interval '2 days' and redeemed_at <= now()`,
-      'redeemed_at'
+      sql`clicked_at is not null and clicked_at > now() - interval '3 days' and clicked_at <= now() - interval '1 day'`,
+      'clicked_at'
     );
-    expect(plan).toContain('offer_redeemed_idx');
+    expect(plan).toContain('offer_clicked_idx');
     expect(plan).not.toContain('Sort');
   });
 });

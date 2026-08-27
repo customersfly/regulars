@@ -14,9 +14,8 @@ export const DEMO_OFFER_COOKIE = 'cf_demo_offer';
 // RESERVED_SLUGS moved to $lib/server/validation, next to the slug rules that
 // enforce it.
 
-// Demo offer validity. End-of-day expiry can push an offer up to ~24h past
-// createdAt + DEMO_OFFER_DAYS, so the purge (and cookie) run one day later to
-// avoid deleting an offer before its stated expiry.
+// How long a demo visitor's data lives. Offers never expire any more; this is
+// purely the retention window the purge (and the cookie) run on.
 export const DEMO_OFFER_DAYS = 7;
 const DEMO_PURGE_DAYS = DEMO_OFFER_DAYS + 1;
 export const DEMO_COOKIE_MAX_AGE = DEMO_PURGE_DAYS * 86_400;
@@ -24,10 +23,6 @@ export const DEMO_COOKIE_MAX_AGE = DEMO_PURGE_DAYS * 86_400;
 const DEMO_RESTAURANT = {
   name: 'Trattoria Sole',
   slug: DEMO_SLUG,
-  // Matches the landing-page vignette: Trattoria Sole, SOL-XXXXXX, free tiramisù
-  codePrefix: 'SOL',
-  offerExpiryDays: DEMO_OFFER_DAYS,
-  avgCheckCents: 6200,
   // Fictional restaurant; Eastern is a plausible US default.
   timezone: 'America/New_York',
   // Fictional, so there is nothing real to review — this only has to look
@@ -53,7 +48,6 @@ const DEMO_WELCOME = {
   // ordering link *and* a literal code, exactly what a restaurant whose POS
   // takes codes would send.
   promoCode: 'TIRAMISU',
-  expiryDays: DEMO_OFFER_DAYS,
   channels: 'both'
 };
 
@@ -62,8 +56,7 @@ const DEMO_WELCOME = {
 // meets it. The demo never sends on a schedule anyway: `runBirthdays` skips
 // demo restaurants, the same way the reminder sequence does.
 const DEMO_BIRTHDAY = {
-  description: 'A complimentary dessert to celebrate your birthday',
-  expiryDays: DEMO_OFFER_DAYS
+  description: 'A complimentary dessert to celebrate your birthday'
 };
 
 export type Restaurant = typeof restaurant.$inferSelect;

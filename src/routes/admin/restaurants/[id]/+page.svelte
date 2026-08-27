@@ -35,10 +35,9 @@
     untrack(() => ({
       name: data.restaurant.name,
       slug: data.restaurant.slug,
-      codePrefix: data.restaurant.codePrefix,
       offerDescription: data.restaurant.offerDescription,
-      offerExpiryDays: String(data.restaurant.offerExpiryDays),
-      avgCheck: (data.restaurant.avgCheckCents / 100).toFixed(2),
+      welcomePromoCode: data.restaurant.welcomePromoCode,
+      orderingUrl: data.restaurant.orderingUrl ?? '',
       timezone: data.restaurant.timezone,
       contactEmail: data.restaurant.contactEmail ?? '',
       googleReviewUrl: data.restaurant.googleReviewUrl ?? '',
@@ -130,17 +129,9 @@
             timezones={data.timezones}
             placesEnabled={data.placesEnabled}
             editingSlug
-            lockCodePrefix={data.hasIssuedOffers}
             currentLogoKey={data.restaurant.logoKey}
             logoAccept={data.logoAccept}
           />
-
-          {#if data.hasIssuedOffers}
-            <p class="text-sm text-muted-foreground">
-              The offer code prefix is fixed now that offers have been issued — existing codes
-              carry it.
-            </p>
-          {/if}
 
           {#if form?.message}
             <Alert.Root variant="destructive">
