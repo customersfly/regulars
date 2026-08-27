@@ -12,7 +12,7 @@
   const marqueeItems = [
     'VIP signups',
     'Welcome offers',
-    'QR redemptions',
+    'Tracked ordering links',
     'Review requests',
     'Birthday clubs',
     'Win-back campaigns',
@@ -63,9 +63,9 @@
         use:reveal={160}
         class="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground"
       >
-        CustomersFly captures your guests at the table, gives them a reason to come back, and shows
-        you exactly what it earned — signups, redemptions, reviews, and revenue. No apps to install,
-        no ads to buy, no agency retainer.
+        CustomersFly captures your guests at the table, gives them a reason to order again, and
+        shows you exactly what it earned — signups, clicks on your ordering links, and reviews. No
+        apps to install, no ads to buy, no agency retainer.
       </p>
 
       <div use:reveal={240} class="flex flex-wrap items-center gap-3">
@@ -87,7 +87,7 @@
       </div>
 
       <p use:reveal={320} class="text-sm text-muted-foreground/80">
-        Self-guided &middot; about 3 minutes &middot; you play guest, staff, and owner
+        Self-guided &middot; about 3 minutes &middot; you play guest and owner
       </p>
     </div>
 
@@ -147,29 +147,30 @@
           <MailIcon class="size-3.5 text-primary-ink" />
           Welcome to the family, Sofia
         </div>
-        <p class="mt-2.5 text-sm font-semibold">Your gift: free tiramisu on your next visit</p>
+        <p class="mt-2.5 text-sm font-semibold">Your gift: free tiramisu on your next order</p>
         <div
           class="mt-3 flex items-center gap-3 rounded-xl border border-dashed border-primary-ink/35 bg-primary/10 p-2.5"
         >
           <FakeQr class="size-14 shrink-0 text-foreground" />
           <div>
-            <p class="font-mono text-sm font-semibold tracking-wider">SOL-7X42P9</p>
+            <p class="text-xs font-semibold">Order &amp; claim your gift &rarr;</p>
             <p class="mt-0.5 text-[0.65rem] text-muted-foreground">
-              Valid for 30 days &middot; one use
+              Use code <span class="font-mono font-semibold tracking-wider">TIRAMISU</span> at
+              checkout
             </p>
           </div>
         </div>
       </div>
 
-      <!-- redemption toast -->
+      <!-- click toast -->
       <div
         class="absolute bottom-16 left-2 flex animate-float items-center gap-2.5 rounded-full border bg-card py-2 pr-4 pl-2.5 shadow-lg shadow-foreground/8 [--float-rotate:-1.5deg]"
         style="animation-delay: -3s"
       >
         <CircleCheckIcon class="size-5 text-primary-ink" />
         <div>
-          <p class="text-xs font-semibold">Offer redeemed</p>
-          <p class="text-[0.65rem] text-muted-foreground">Table 12 &middot; $86 check recorded</p>
+          <p class="text-xs font-semibold">Ordering link used</p>
+          <p class="text-[0.65rem] text-muted-foreground">Sofia &middot; code TIRAMISU at checkout</p>
         </div>
       </div>
 

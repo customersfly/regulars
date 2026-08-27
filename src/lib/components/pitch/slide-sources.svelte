@@ -49,8 +49,8 @@
     </h2>
     <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
       Most of your next guests walk past or hear about you — and then check your reviews before
-      they open the door. An exclusive offer on the window gets them in; a review request when
-      they redeem it keeps the next one coming.
+      they open the door. An exclusive offer on the window gets them in; a review request after
+      they use it keeps the next one coming.
     </p>
   </div>
 

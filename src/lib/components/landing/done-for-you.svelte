@@ -13,8 +13,8 @@
       copy: 'Welcome offers, reminders, and review requests go out automatically — we watch every send.'
     },
     {
-      title: 'Redemptions handled at the table',
-      copy: 'Staff scan a code on any phone. No new hardware, no POS integration, no training day.'
+      title: 'Ordering links that route to you',
+      copy: 'Every offer links straight to your own ordering site. No new hardware, no POS integration, no training day.'
     },
     {
       title: 'A monthly summary you can read in a minute',
@@ -63,8 +63,8 @@
       <div
         class="absolute -top-6 -right-4 rotate-3 animate-float rounded-2xl border bg-card px-4 py-3 shadow-lg shadow-foreground/8 [--float-rotate:3deg]"
       >
-        <p class="text-xs text-muted-foreground">Redemption rate</p>
-        <p class="font-display text-2xl font-semibold text-primary-ink">47%</p>
+        <p class="text-xs text-muted-foreground">Click-through rate</p>
+        <p class="font-display text-2xl font-semibold text-primary-ink">48%</p>
       </div>
 
       <div class="rounded-3xl border bg-card p-6 shadow-xl shadow-foreground/8">
@@ -89,20 +89,20 @@
             <span class="font-semibold">128</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-muted-foreground">Offers redeemed</span>
-            <span class="font-semibold">61</span>
+            <span class="text-muted-foreground">Reminders sent</span>
+            <span class="font-semibold">44</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-muted-foreground">Returning customers</span>
-            <span class="font-semibold">54</span>
+            <span class="text-muted-foreground">Review requests sent</span>
+            <span class="font-semibold">58</span>
           </div>
           <div class="flex items-center justify-between">
             <span class="text-muted-foreground">Net new Google reviews</span>
             <span class="font-semibold">+25</span>
           </div>
           <div class="mt-1 flex items-center justify-between rounded-xl bg-primary/12 px-3.5 py-3">
-            <span class="font-medium">Revenue influenced</span>
-            <span class="font-display text-lg font-semibold text-primary-ink">$4,890</span>
+            <span class="font-medium">Ordering links used</span>
+            <span class="font-display text-lg font-semibold text-primary-ink">61</span>
           </div>
         </div>
       </div>

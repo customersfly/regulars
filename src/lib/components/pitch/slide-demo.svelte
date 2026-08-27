@@ -7,7 +7,7 @@
 
   const roles = [
     { icon: UserIcon, label: 'Guest', copy: 'sign up & get the offer' },
-    { icon: ScanLineIcon, label: 'Staff', copy: 'redeem your own code' },
+    { icon: ScanLineIcon, label: 'The link', copy: 'order like a returning guest' },
     { icon: ChartColumnIcon, label: 'Owner', copy: 'watch it hit the dashboard' }
   ];
 </script>
@@ -41,8 +41,8 @@
         Try it yourself, right now.
       </h2>
       <p class="mt-6 max-w-xl text-lg leading-relaxed text-pretty opacity-85">
-        Sign up as a guest, redeem your own offer as staff, and watch it land on the owner's
-        dashboard. Real emails, real QR codes — about three minutes.
+        Sign up as a guest, use your own tracked ordering link, and watch the click land on the
+        owner's dashboard. Real emails, real texts — about three minutes.
       </p>
 
       <div class="mt-10 grid w-full gap-3 sm:grid-cols-3">
