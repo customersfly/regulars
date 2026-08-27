@@ -41,8 +41,6 @@ export const handleGuards: Handle = async ({ event, resolve }) => {
     if (!isAdmin(user)) error(403, 'This area is for CustomersFly administrators.');
   }
 
-  if (pathname === '/account' && !user) redirect(302, loginUrlFor(event.url));
-
   // Prefix-matched like /admin, so a route added under /dashboard later
   // inherits the role check instead of depending on its author to repeat it.
   //

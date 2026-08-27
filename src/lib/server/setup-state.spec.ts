@@ -7,11 +7,11 @@ import { SETUP_CHECKS, restaurantActivity, setupGaps } from './setup-state';
 /** Everything present, so each test can knock out exactly one thing. */
 const COMPLETE = {
   isDemo: false,
+  orderingUrl: 'https://order.oleana.test',
   address: '134 Hampshire St, Cambridge, MA 02139',
   googleReviewUrl: 'https://g.page/r/test/review',
   contactEmail: 'hello@oleana.test',
-  hasOwner: true,
-  hasStaffCredential: true
+  hasOwner: true
 };
 
 describe('setupGaps', () => {
@@ -20,11 +20,11 @@ describe('setupGaps', () => {
   });
 
   it.each([
+    ['ordering-url', { orderingUrl: null }],
     ['address', { address: null }],
     ['review-link', { googleReviewUrl: null }],
     ['contact-email', { contactEmail: null }],
-    ['owner', { hasOwner: false }],
-    ['staff-login', { hasStaffCredential: false }]
+    ['owner', { hasOwner: false }]
   ])('flags %s on its own', (key, missing) => {
     const state = setupGaps({ ...COMPLETE, ...missing });
 
@@ -47,11 +47,11 @@ describe('setupGaps', () => {
   it('lists every gap in the declared order, not the order they were checked', () => {
     const state = setupGaps({
       isDemo: false,
+      orderingUrl: null,
       address: null,
       googleReviewUrl: null,
       contactEmail: null,
-      hasOwner: false,
-      hasStaffCredential: false
+      hasOwner: false
     });
 
     expect(state.kind === 'gaps' && state.gaps.map((g) => g.key)).toEqual(
@@ -60,12 +60,10 @@ describe('setupGaps', () => {
   });
 
   it('says "demo" rather than "ready" for the demo restaurant', () => {
-    // The one that matters. The demo genuinely has no owner and no staff
-    // login — its redemption page is login-free on purpose — so an empty gap
-    // list would render as Ready and assert something untrue. Two of the five
-    // checks really are inapplicable; the other three it simply passes.
-    expect(setupGaps({ ...COMPLETE, isDemo: true, hasOwner: false, hasStaffCredential: false }))
-      .toEqual({ kind: 'demo' });
+    // The one that matters. The demo genuinely has no owner — on purpose — so
+    // an empty gap list would render as Ready and assert something untrue. One
+    // check really is inapplicable; the others it simply passes.
+    expect(setupGaps({ ...COMPLETE, isDemo: true, hasOwner: false })).toEqual({ kind: 'demo' });
   });
 
   it('gives every check a label and a consequence', () => {

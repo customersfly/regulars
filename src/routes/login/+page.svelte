@@ -8,7 +8,6 @@
   import * as Field from '$lib/components/ui/field';
   import * as Alert from '$lib/components/ui/alert';
   import * as Card from '$lib/components/ui/card';
-  import * as Tabs from '$lib/components/ui/tabs';
   import * as InputOTP from '$lib/components/ui/input-otp';
   import Seo from '$lib/components/seo.svelte';
   import Logo from '$lib/assets/logo.svelte';
@@ -115,93 +114,38 @@
     {:else}
       <Card.Root>
         <Card.Content class="pt-6">
-          <Tabs.Root value={form?.step === 'staff' ? 'staff' : 'owner'}>
-            <Tabs.List class="grid w-full grid-cols-2">
-              <Tabs.Trigger value="owner">Restaurant owner</Tabs.Trigger>
-              <Tabs.Trigger value="staff">Staff</Tabs.Trigger>
-            </Tabs.List>
+          <form method="post" action="?/sendOtp" use:enhance={track}>
+            <Field.FieldGroup>
+              <Field.Field>
+                <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
+                <Input
+                  id="owner-email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  required
+                  value={form?.email ?? ''}
+                />
+                <Field.FieldDescription>
+                  We'll email you a six-digit code — there's no password to remember.
+                </Field.FieldDescription>
+              </Field.Field>
 
-            <Tabs.Content value="owner" class="pt-6">
-              <form method="post" action="?/sendOtp" use:enhance={track}>
-                <Field.FieldGroup>
-                  <Field.Field>
-                    <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
-                    <Input
-                      id="owner-email"
-                      name="email"
-                      type="email"
-                      autocomplete="email"
-                      required
-                      value={form?.email ?? ''}
-                    />
-                    <Field.FieldDescription>
-                      We'll email you a six-digit code — there's no password to remember.
-                    </Field.FieldDescription>
-                  </Field.Field>
+              {#if form?.message}
+                <Alert.Root variant="destructive">
+                  <CircleAlertIcon />
+                  <Alert.Description>{form.message}</Alert.Description>
+                </Alert.Root>
+              {/if}
 
-                  {#if form?.message && form.step !== 'staff'}
-                    <Alert.Root variant="destructive">
-                      <CircleAlertIcon />
-                      <Alert.Description>{form.message}</Alert.Description>
-                    </Alert.Root>
-                  {/if}
-
-                  <Button type="submit" size="lg" class="w-full rounded-full" disabled={submitting}>
-                    {#if submitting}
-                      <Spinner />
-                    {/if}
-                    Email me a sign-in code
-                  </Button>
-                </Field.FieldGroup>
-              </form>
-            </Tabs.Content>
-
-            <Tabs.Content value="staff" class="pt-6">
-              <form method="post" action="?/signInStaff" use:enhance={track}>
-                <input type="hidden" name="redirect" value={redirectTo} />
-                <Field.FieldGroup>
-                  <Field.Field>
-                    <Field.FieldLabel for="staff-email">Staff login</Field.FieldLabel>
-                    <Input
-                      id="staff-email"
-                      name="email"
-                      type="email"
-                      autocomplete="username"
-                      required
-                      value={form?.step === 'staff' ? (form?.email ?? '') : ''}
-                    />
-                  </Field.Field>
-                  <Field.Field>
-                    <Field.FieldLabel for="staff-password">Password</Field.FieldLabel>
-                    <Input
-                      id="staff-password"
-                      name="password"
-                      type="password"
-                      autocomplete="current-password"
-                      required
-                    />
-                    <Field.FieldDescription>
-                      Your manager has these. Stay signed in on the restaurant's phone.
-                    </Field.FieldDescription>
-                  </Field.Field>
-
-                  {#if form?.message && form.step === 'staff'}
-                    <Alert.Root variant="destructive">
-                      <CircleAlertIcon />
-                      <Alert.Description>{form.message}</Alert.Description>
-                    </Alert.Root>
-                  {/if}
-
-                  <Button type="submit" size="lg" class="w-full rounded-full" disabled={submitting}>
-                    {#if submitting}
-                      <Spinner />
-                    {/if}
-                    Sign in
-                  </Button>
-                </Field.FieldGroup>
-              </form>
-            </Tabs.Content>
-          </Tabs.Root>
+              <Button type="submit" size="lg" class="w-full rounded-full" disabled={submitting}>
+                {#if submitting}
+                  <Spinner />
+                {/if}
+                Email me a sign-in code
+              </Button>
+            </Field.FieldGroup>
+          </form>
         </Card.Content>
       </Card.Root>
     {/if}

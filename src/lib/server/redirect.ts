@@ -39,9 +39,7 @@ export function landingPath(user: { role?: string | null } | undefined): string 
   // restaurant — straight through when there is one, a chooser when there are
   // several, and a plain 403 when there are none. That decision needs a query,
   // so it belongs there rather than in a pure function over the session.
-  // Staff keep /account, which is where their "Redeem an offer" link lives.
-  if (user?.role === 'owner') return '/dashboard';
-  return '/account';
+  return '/dashboard';
 }
 
 /**

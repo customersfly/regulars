@@ -14,7 +14,6 @@
   import SunIcon from '@lucide/svelte/icons/sun';
   import MoonIcon from '@lucide/svelte/icons/moon';
   import MonitorIcon from '@lucide/svelte/icons/monitor';
-  import UserIcon from '@lucide/svelte/icons/user';
   import LogOutIcon from '@lucide/svelte/icons/log-out';
   import ShieldIcon from '@lucide/svelte/icons/shield';
   import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
@@ -200,14 +199,6 @@
                   {/snippet}
                 </DropdownMenu.Item>
               {/if}
-              <DropdownMenu.Item>
-                {#snippet child({ props })}
-                  <a href="/account" {...props}>
-                    <UserIcon />
-                    Account
-                  </a>
-                {/snippet}
-              </DropdownMenu.Item>
               <DropdownMenu.Item variant="destructive" onSelect={() => (signOutDialogOpen = true)}>
                 <LogOutIcon />
                 Sign out
@@ -325,19 +316,6 @@
                   {/snippet}
                 </Item.Root>
               {/if}
-              <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
-                {#snippet child({ props })}
-                  <a href="/account" onclick={() => (mobileMenuOpen = false)} {...props}>
-                    <Item.Media variant="icon">
-                      <UserIcon />
-                    </Item.Media>
-                    <Item.Content>
-                      <Item.Title>Account</Item.Title>
-                    </Item.Content>
-                    <ChevronRightIcon class="size-4 text-muted-foreground" />
-                  </a>
-                {/snippet}
-              </Item.Root>
               <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
                 {#snippet child({ props })}
                   <button

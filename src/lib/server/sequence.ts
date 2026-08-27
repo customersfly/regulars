@@ -15,7 +15,7 @@ import {
 } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
-import { isEmailConfigured, sendEmail } from './email/resend';
+import { sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { logoUrl } from './logos';
 import { claimMessage, releaseClaim, settleMessage } from './offers';
@@ -1140,103 +1140,4 @@ export async function runSequence(
   }
 
   return { reminders, reviewRequests };
-}
-
-/**
- * The review request, sent from the redemption that earned it.
- *
- * This is the stage's real trigger; the hourly window above is its backstop.
- * Staff confirming a code is the one moment the system learns a visit happened,
- * at the instant it happens, and a review is worth most while the guest is
- * still at the table — see decisions.md §29.
- *
- * It runs the *same* legs the hourly pass runs rather than a send of its own.
- * `deliver` and `deliverSms` are already free of the run lifecycle — budget,
- * pacing and the drain loop live in `runLegs` and `drainStage` — and what they
- * hold is the part no second caller may re-derive: claim, re-check, send,
- * settle, and the three rules texting needed that mail did not (§18). The
- * birthday job is what writing that out by hand costs.
- *
- * Two differences from a pass, both deliberate:
- *
- * - **The legs run concurrently, unpaced.** `GAP_MS` protects Resend's per-team
- *   rate from a fifteen-row batch; there is one guest here and a staff phone
- *   waiting on the response, so the two channels go together exactly as the
- *   signup action sends the welcome pair.
- * - **`isEmailConfigured()` is checked here.** `deliver` does not check it, and
- *   the cron gets away with that because `/api/cron/messages` refuses to run at
- *   all without a provider. Nothing refuses this request, and a preview
- *   deployment has no Resend key — so without the guard every preview
- *   redemption would settle a `failed` row, and a `failed` row is a claim: it
- *   would block the backstop from ever sending that guest their request.
- *
- * Never throws. The redemption is already written and already succeeded by the
- * time this is called; a message is not worth 500ing it over.
- */
-export async function sendReviewRequestNow(row: Row, origin: string): Promise<void> {
-  // Anyone at all may redeem on the demo restaurant — that is the walkthrough
-  // (spec §8) — so an inline send there is a button for mailing strangers.
-  // Decided here rather than at the call site, so there is one answer, and it
-  // matches `dueReviewRequests` excluding demo restaurants from the window.
-  if (row.restaurant.isDemo) return;
-  // The stage is welcome-only (`STAGE_CAMPAIGN_TYPES`): a birthday or broadcast
-  // redemption is a regular already, not the first-visit loop the ask belongs
-  // to. Decided here rather than at the call site, so there is one answer, and
-  // it matches `dueReviewRequests` filtering on the same types — gating only
-  // one of the two paths would let the other reintroduce these sends.
-  if (!stageFollows('review-request', row.campaignType)) return;
-  if (!canRequestReview(row.restaurant)) return;
-
-  // Nothing reads it, but the legs report into one and the counters are how
-  // they say what they did. Discarded with the request.
-  const summary = empty();
-  const sms: SmsPassState = { exhausted: new Set(), throttled: false };
-  // Only `stillEligible` reads this, and for a review request `offerBlocksSend`
-  // asks one question of it — whether the offer is redeemed — which no clock
-  // decides. It is here to satisfy the shared signature, not to rule on expiry.
-  const now = new Date();
-
-  const legs: Array<() => Promise<unknown>> = [];
-  const emailOn =
-    sendsEmail(row.stageChannels) &&
-    canEmail(row.restaurant, row.customer) &&
-    isEmailConfigured();
-  if (emailOn) {
-    legs.push(() =>
-      deliver(
-        row,
-        'review-request',
-        (r) => reviewRequestEmailFor(reviewContext(r, origin)),
-        summary,
-        now
-      )
-    );
-  }
-  if (sendsSms(row.stageChannels)) {
-    // `deliverSms` re-checks consent, configuration, the number and the budget.
-    legs.push(() =>
-      deliverSms(
-        row,
-        'review-request',
-        (r) => reviewRequestSmsFor(reviewContext(r, origin)),
-        summary,
-        now,
-        sms
-      )
-    );
-  }
-
-  await Promise.all(
-    legs.map(async (leg) => {
-      try {
-        await leg();
-      } catch (e) {
-        // `claimMessage` throws on purpose — a claim we could not write is a
-        // send we must not make — and `attempt()` swallows it for the same
-        // reason a batch does not abandon fourteen guests over one. Here the
-        // row simply goes unclaimed, and the hourly backstop picks it up.
-        console.error(`review request at redemption: ${e instanceof Error ? e.message : e}`);
-      }
-    })
-  );
 }

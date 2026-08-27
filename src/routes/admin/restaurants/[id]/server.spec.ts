@@ -76,12 +76,15 @@ describe('removeOwner', () => {
     expect(result).toEqual({ removed: true });
   });
 
-  it('refuses the staff login, whose membership is its identity', async () => {
+  it('refuses a member that is not an owner', async () => {
+    // Membership rows are only created for owners today, but the guard is on
+    // the role, not the assumption — a future non-owner member must not be
+    // deletable through a button labelled for owners.
     const rest = await makeRestaurant();
-    const staff = await makeUser({ role: 'staff' });
-    await makeMember(staff.id, rest.id);
+    const other = await makeUser({ role: 'admin' });
+    await makeMember(other.id, rest.id);
 
-    const result = (await actions.removeOwner(eventFor(rest.id, { userId: staff.id }))) as {
+    const result = (await actions.removeOwner(eventFor(rest.id, { userId: other.id }))) as {
       status: number;
       data: Record<string, string>;
     };
@@ -89,9 +92,9 @@ describe('removeOwner', () => {
     expect(result.status).toBe(400);
     // `removeMessage`, not `message` — the page shows `message` inside the
     // settings form, where this failure would read as a failed save.
-    expect(result.data.removeMessage).toContain('staff login');
+    expect(result.data.removeMessage).toContain('Only owners');
     expect(result.data.message).toBeUndefined();
-    expect(await membershipsOf(staff.id)).toHaveLength(1);
+    expect(await membershipsOf(other.id)).toHaveLength(1);
   });
 
   it('404s for a restaurant that does not exist', async () => {

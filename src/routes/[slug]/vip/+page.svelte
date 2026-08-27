@@ -143,8 +143,10 @@
               continue right here.
             </p>
           {/if}
-          <Button href="/offer/{continueToken}" size="lg" class="rounded-full px-7">
-            Continue to your offer
+          <!-- The same tracked link the message carries, so continuing here
+               counts as the click exactly as opening the text would. -->
+          <Button href="/go/{continueToken}" size="lg" class="rounded-full px-7">
+            Use your offer now
             <ArrowRightIcon />
           </Button>
         {:else if succeeded.status === 'resent' && anySent}
