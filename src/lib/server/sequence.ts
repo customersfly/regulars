@@ -43,14 +43,13 @@ import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from '
 /**
  * The later stages of the message sequence (functional spec §4).
  *
- * Two of them, and they no longer answer to the same trigger:
+ * Two of them, both driven by this hourly job, both keyed on the guest's
+ * click of their tracked ordering link:
  *
- * - the **reminder**, four days after an offer is issued and still unredeemed,
- *   which nothing but a clock can notice;
- * - the **review request**, which `sendReviewRequestNow` at the foot of this
- *   file sends from the redemption that earned it. The hourly window here is
- *   its backstop, for the redemptions whose inline send never wrote a row
- *   (decisions.md §29).
+ * - the **reminder**, four days after an offer is issued whose link is still
+ *   unclicked;
+ * - the **review request**, a day or two after the click — the closest signal
+ *   the system has to "this guest ordered" (decisions.md §29).
  *
  * The welcome send is immediate and lives in the signup action.
  *
@@ -140,13 +139,12 @@ const UNIT_SMS = 2;
  * sat nominally reserved, and the reminder stage opened on an expired deadline
  * and sent nothing. The shape survives the retune; only the numbers moved.
  *
- * Kept at a quarter now that redemptions send their own review requests
- * (decisions.md §29), for a stronger reason than before rather than a weaker
- * one. In the ordinary case the review stage selects nothing at all, so the
- * reserve costs the run nothing. The case it exists for is the first tick after
- * a provider outage, when up to two days of unclaimed review requests arrive at
- * this job at once — which is precisely the burst it was sized against, and the
- * moment the reminder stage can least afford to be starved.
+ * Kept at a quarter: in the ordinary hour the review stage selects only the
+ * clicks that entered its window since the last tick, so the reserve costs the
+ * run little. The case it exists for is the first tick after a provider
+ * outage, when up to two days of unclaimed review requests arrive at this job
+ * at once — precisely the burst it was sized against, and the moment the
+ * reminder stage can least afford to be starved.
  */
 const REMINDER_RESERVE = 0.25;
 
@@ -290,12 +288,13 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
 /**
  * Windows are plain UTC, with no timezone conversion, because each one is
  * anchored to something the guest themselves did at a human local hour — a
- * signup, a redemption. Adding 96 or 24 hours lands at that same local hour by
- * construction. Converting to the restaurant's zone would actually be worse: it
- * would bunch every restaurant's sends into one local moment.
+ * signup, a click on their ordering link. Adding 96 or 24 hours lands at that
+ * same local hour by construction. Converting to the restaurant's zone would
+ * actually be worse: it would bunch every restaurant's sends into one local
+ * moment.
  *
  * Both windows are bounded *below* as well as above. Without that, the first
- * run after deploy would mail every unredeemed offer ever issued, and a run
+ * run after deploy would mail every unclicked offer ever issued, and a run
  * after downtime would do the same. The cost is honest and worth knowing: an
  * offer that falls past the lower bound never gets that stage. It shows up as
  * an absent row, not as an error — nothing to see on the retry worklist, which
@@ -309,14 +308,11 @@ function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
  * tick per timezone — and the budget-and-deadline logic is what bounds every
  * run regardless of who is in it. See decisions.md §25.
  *
- * The review window runs right up to `now`, because this stage no longer
- * discovers its own work: the redemption sends it, and the window is what
- * catches a send that never happened (decisions.md §29). It reaches two days
- * back so an outage has ~48 passes to recover in, and it stops at the present
- * rather than a settling delay behind it — a redemption at 12:00:30 and a tick
- * at 12:07 do not race, because the *claim* is what stops a double send and not
- * the clock. If the inline send claimed, the offer is excluded here; if it
- * never claimed, this tick is exactly when it should go out.
+ * The review window opens a day after the guest clicks their ordering link —
+ * the click is the closest signal there is to "they ordered", and the ask
+ * lands after the food rather than while the cart is still open. It reaches
+ * a further two days back so the stage has ~48 hourly passes to drain and an
+ * outage recovers on its own.
  *
  * Exported because the campaigns page has to answer "who does this switch
  * text?" with the same window this job selects on. Switching a stage's channel
@@ -330,8 +326,8 @@ export function windows(now: Date) {
   return {
     reminderFrom: new Date(now.getTime() - 7 * DAY_MS),
     reminderTo: new Date(now.getTime() - 4 * DAY_MS),
-    reviewFrom: new Date(now.getTime() - 2 * DAY_MS),
-    reviewTo: now
+    reviewFrom: new Date(now.getTime() - 3 * DAY_MS),
+    reviewTo: new Date(now.getTime() - 1 * DAY_MS)
   };
 }
 
@@ -367,7 +363,8 @@ export function stageFollows(kind: keyof typeof STAGE_CAMPAIGN_TYPES, type: stri
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Offers issued four to seven days ago whose guest still hasn't redeemed.
+ * Offers issued four to seven days ago whose guest still hasn't used their
+ * ordering link.
  *
  * Demo restaurants are excluded: spec §8 says the reminder and review-request
  * emails are not sent on their real multi-day schedule during the demo, which
@@ -393,8 +390,7 @@ async function dueReminders(now: Date, sms: SmsPassState) {
     .where(
       and(
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES.reminder]),
-        isNull(offer.redeemedAt),
-        gt(offer.expiresAt, now),
+        isNull(offer.clickedAt),
         gt(offer.issuedAt, reminderFrom),
         lte(offer.issuedAt, reminderTo),
         eq(restaurant.isDemo, false),
@@ -407,14 +403,12 @@ async function dueReminders(now: Date, sms: SmsPassState) {
 }
 
 /**
- * Redemptions from the last two days whose review request never got written.
+ * Clicks from one to three days ago whose review request never got written.
  *
- * The backstop, not the trigger: `sendReviewRequestNow` sends this stage from
- * the redemption itself, and everything that reaches here is a case where that
- * send left no ledger row at all — no provider configured, the restaurant's SMS
- * budget spent, a review link or a texting switch turned on after the visit, a
- * restaurant unpaused since, or a request that died before it could claim.
- * `stillOwed` selects on exactly that absence.
+ * The click on the tracked ordering link is the trigger: it is the closest
+ * signal the system has to "this guest ordered", and the day's delay is what
+ * puts the ask after the food rather than beside the open cart. `stillOwed`
+ * selects on the absence of any ledger row for the stage.
  *
  * What it must never be asked to do is retry a row that *was* written and
  * failed. A `failed` row is a claim, so it blocks this query by design — that
@@ -438,16 +432,16 @@ async function dueReviewRequests(now: Date, sms: SmsPassState) {
     .where(
       and(
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES['review-request']]),
-        isNotNull(offer.redeemedAt),
-        gt(offer.redeemedAt, reviewFrom),
-        lte(offer.redeemedAt, reviewTo),
+        isNotNull(offer.clickedAt),
+        gt(offer.clickedAt, reviewFrom),
+        lte(offer.clickedAt, reviewTo),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         isNotNull(restaurant.googleReviewUrl),
         stillOwed('review-request', sms)
       )
     )
-    .orderBy(asc(offer.redeemedAt))
+    .orderBy(asc(offer.clickedAt))
     .limit(SEQUENCE_PAGE);
 }
 
@@ -484,10 +478,6 @@ export const AGE_OUT_BAND_MS = 3 * 3_600_000;
  * one offer can be counted by up to three of them. It says "offers are ageing
  * out", never how many.
  *
- * For review requests the bar it reports against is now much higher, and the
- * number should be read accordingly: since the redemption itself sends that
- * stage, a review request that ages out is one that got neither an inline send
- * *nor* forty-eight backstop passes — a double failure, not a busy hour.
  */
 export async function countAgedOut(
   kind: 'reminder' | 'review-request',
@@ -497,7 +487,7 @@ export async function countAgedOut(
   const { reminderFrom, reviewFrom } = windows(now);
   const reminders = kind === 'reminder';
   const bound = reminders ? reminderFrom : reviewFrom;
-  const anchor = reminders ? offer.issuedAt : offer.redeemedAt;
+  const anchor = reminders ? offer.issuedAt : offer.clickedAt;
 
   // Deliberately a *pristine* pass state, not the run's — the one place this
   // parts company with the sender. `stillOwed` drops the SMS arm once a run has
@@ -519,8 +509,7 @@ export async function countAgedOut(
         // The sender's own rule again: an offer from a campaign whose type the
         // stage never follows up on is deliberately unsent, not a loss.
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES[kind]]),
-        reminders ? isNull(offer.redeemedAt) : isNotNull(offer.redeemedAt),
-        reminders ? gt(offer.expiresAt, now) : undefined,
+        reminders ? isNull(offer.clickedAt) : isNotNull(offer.clickedAt),
         reminders ? undefined : isNotNull(restaurant.googleReviewUrl),
         gt(anchor, new Date(bound.getTime() - bandMs)),
         lte(anchor, bound),
@@ -561,25 +550,21 @@ function reviewContext(row: Row, origin: string): ReviewRequestContext {
  * Whether the offer still deserves this stage, read fresh.
  *
  * The batch was selected seconds ago and is worked through one row at a time,
- * so an offer can be redeemed — or a redemption undone by an admin — in the
- * gap. Without this a guest who redeems mid-batch is told their gift is still
- * waiting. The row-level re-check above only covers the guest's own consent
- * and the restaurant's pause; this covers the offer itself.
+ * so a guest can click their link in the gap. Without this a guest who just
+ * ordered is told their gift is still waiting. The row-level re-check above
+ * only covers the guest's own consent and the restaurant's pause; this covers
+ * the offer itself.
  */
-async function stillEligible(offerId: string, kind: 'reminder' | 'review-request', now: Date) {
+async function stillEligible(offerId: string, kind: 'reminder' | 'review-request') {
   const [fresh] = await db
-    .select({ redeemedAt: offer.redeemedAt, expiresAt: offer.expiresAt })
+    .select({ clickedAt: offer.clickedAt })
     .from(offer)
     .where(eq(offer.id, offerId))
     .limit(1);
   if (!fresh) return false;
   // The rule itself lives in sending.ts, because the admin retry path asks the
   // same question of a row it already holds. Only the fresh re-read is local.
-  // `now` is the run's clock, not `new Date()`: the due queries already
-  // answered as of that instant, and a second clock here re-decides expiry
-  // mid-batch — invisible in production, where the two are milliseconds
-  // apart, but it makes the run's outcome a function of two times, not one.
-  return offerBlocksSend(kind, fresh, now) === null;
+  return offerBlocksSend(kind, fresh) === null;
 }
 
 /**
@@ -622,7 +607,7 @@ async function deliver(
   if (!id) return FREE;
   summary.claimed++;
 
-  if (!(await stillEligible(row.offer.id, kind, now))) {
+  if (!(await stillEligible(row.offer.id, kind))) {
     // Settled rather than deleted: the row is the record that this stage was
     // considered and consciously not sent, and leaving it in place stops a
     // later run reconsidering an offer whose moment has passed.
@@ -749,7 +734,7 @@ async function deliverSms(
     if (!id) return { units: UNIT_SMS, providerCalled: false };
     summary.claimed++;
 
-    if (!(await stillEligible(row.offer.id, kind, now))) {
+    if (!(await stillEligible(row.offer.id, kind))) {
       await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
       summary.skipped++;
       return { units: UNIT_SMS, providerCalled: false };

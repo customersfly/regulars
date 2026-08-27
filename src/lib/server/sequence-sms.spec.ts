@@ -59,7 +59,7 @@ async function reviewDue(opts: { reviewChannels?: string } = {}) {
     {
       issuedAt: new Date(NOW.getTime() - 6 * DAYS),
       expiresAt: new Date(NOW.getTime() + 10 * DAYS),
-      redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
     }
   );
   return { rest, welcome, cust, off };
@@ -551,12 +551,12 @@ describe('which campaigns get follow-ups at all', () => {
 
   it('sends no review request for a broadcast-issued redemption', async () => {
     // The backstop half of the welcome-only rule; the inline half is pinned in
-    // redeem/server.spec.ts. The redemption is inside the review window and
-    // the guest could be reached on both channels — the type is what excludes.
+    // the type filter. The click is inside the review window and the guest
+    // could be reached on both channels — the type is what excludes.
     const { off } = await broadcastOffer({
       issuedAt: new Date(NOW.getTime() - 6 * DAYS),
       expiresAt: new Date(NOW.getTime() + 10 * DAYS),
-      redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
     });
 
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
@@ -618,7 +618,7 @@ describe('which campaigns get follow-ups at all', () => {
       {
         issuedAt: new Date(NOW.getTime() - 6 * DAYS),
         expiresAt: new Date(NOW.getTime() + 10 * DAYS),
-        redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+        clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
       }
     );
 

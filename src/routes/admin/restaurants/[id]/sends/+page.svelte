@@ -48,9 +48,8 @@
     'not-configured': 'Sending not configured',
     'bad-number': 'Unusable phone number',
     'offer-missing': 'Offer no longer exists',
-    'offer-expired': 'Offer expired',
-    'offer-redeemed': 'Offer already redeemed',
-    'offer-not-redeemed': 'Offer not redeemed',
+    'offer-clicked': 'Link already used',
+    'offer-not-clicked': 'Link not used yet',
     'no-review-url': 'No review link set',
     'rate-limited': 'Daily retry limit reached',
     'send-failed': 'Failed again'

@@ -55,41 +55,21 @@ describe('canRequestReview', () => {
 });
 
 describe('offerBlocksSend', () => {
-  const now = new Date('2026-07-22T12:00:00Z');
-  const live = { redeemedAt: null, expiresAt: new Date('2026-07-29T12:00:00Z') };
-  const expired = { redeemedAt: null, expiresAt: new Date('2026-07-21T12:00:00Z') };
-  const redeemed = { redeemedAt: new Date('2026-07-20T12:00:00Z'), expiresAt: live.expiresAt };
+  const unclicked = { clickedAt: null };
+  const clicked = { clickedAt: new Date('2026-07-20T12:00:00Z') };
 
-  it('lets a reminder through only for an offer the guest still holds', () => {
-    expect(offerBlocksSend('reminder', live, now)).toBeNull();
-    expect(offerBlocksSend('reminder', redeemed, now)).toBe('offer-redeemed');
-    expect(offerBlocksSend('reminder', expired, now)).toBe('offer-expired');
+  it('lets a reminder through only while the guest has not used their link', () => {
+    expect(offerBlocksSend('reminder', unclicked)).toBeNull();
+    expect(offerBlocksSend('reminder', clicked)).toBe('offer-clicked');
   });
 
-  it('is the mirror image for a review request, which needs the visit to have happened', () => {
-    expect(offerBlocksSend('review-request', redeemed, now)).toBeNull();
-    expect(offerBlocksSend('review-request', live, now)).toBe('offer-not-redeemed');
-    // An expired-but-unredeemed offer means no visit, so still no review to ask
-    // about — and expiry is not the reason to give.
-    expect(offerBlocksSend('review-request', expired, now)).toBe('offer-not-redeemed');
+  it('is the mirror image for a review request, which needs the order to have happened', () => {
+    expect(offerBlocksSend('review-request', clicked)).toBeNull();
+    expect(offerBlocksSend('review-request', unclicked)).toBe('offer-not-clicked');
   });
 
   it('treats a welcome or broadcast send like a reminder', () => {
-    expect(offerBlocksSend('initial', live, now)).toBeNull();
-    expect(offerBlocksSend('initial', redeemed, now)).toBe('offer-redeemed');
-    expect(offerBlocksSend('initial', expired, now)).toBe('offer-expired');
-  });
-
-  it('treats the expiry instant itself as expired', () => {
-    // The offer promises "valid until" that moment inclusive, and the stored
-    // value is 23:59:59.999 — so equality means the moment has arrived.
-    expect(offerBlocksSend('reminder', { redeemedAt: null, expiresAt: now }, now)).toBe(
-      'offer-expired'
-    );
-  });
-
-  it('checks redemption before expiry, so a redeemed offer never reads as expired', () => {
-    const both = { redeemedAt: new Date('2026-07-19T12:00:00Z'), expiresAt: expired.expiresAt };
-    expect(offerBlocksSend('reminder', both, now)).toBe('offer-redeemed');
+    expect(offerBlocksSend('initial', unclicked)).toBeNull();
+    expect(offerBlocksSend('initial', clicked)).toBe('offer-clicked');
   });
 });

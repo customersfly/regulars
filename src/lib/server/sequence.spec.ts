@@ -11,7 +11,7 @@ const NOW = new Date('2026-07-22T12:00:00Z');
 const HOURS = 3_600_000;
 const DAYS = 86_400_000;
 
-/** An offer issued `daysAgo` days before NOW, unredeemed unless told otherwise. */
+/** An offer issued `daysAgo` days before NOW, unclicked unless told otherwise. */
 async function offerAged(
   daysAgo: number,
   over: Parameters<typeof makeOffer>[1] = {},
@@ -123,16 +123,17 @@ describe('the reminder stage', () => {
 
   it('gives up rather than sending a week and a half late', async () => {
     // The window is bounded below as well as above, so the first run after an
-    // outage sends at most three days' worth instead of every unredeemed offer
+    // outage sends at most three days' worth instead of every unclicked offer
     // ever issued. The cost is that anything older is skipped.
     await offerAged(7 + 1 / 24);
     const { reminders } = await runSequence(ORIGIN, NOW);
     expect(reminders.due).toBe(0);
   });
 
-  it('leaves an offer alone once it has been redeemed or has expired', async () => {
-    await offerAged(4.5, { redeemedAt: new Date(NOW.getTime() - 1 * DAYS) });
-    await offerAged(4.5, { expiresAt: new Date(NOW.getTime() - 1 * HOURS) });
+  it('leaves an offer alone once the guest has used their link', async () => {
+    // Clicked half a day ago — recent enough that the review stage is not yet
+    // owed either, so this run selects nothing at all.
+    await offerAged(4.5, { clickedAt: new Date(NOW.getTime() - 12 * HOURS) });
 
     const { reminders } = await runSequence(ORIGIN, NOW);
     expect(reminders.due).toBe(0);
@@ -155,10 +156,9 @@ describe('the reminder stage', () => {
 });
 
 /**
- * The backstop, not the trigger. A review request is sent by the redemption
- * itself (`sendReviewRequestNow`, exercised in routes/redeem/server.spec.ts);
- * everything selected here is a redemption whose inline send left no ledger row
- * — see decisions.md §29 for the list of ways that happens.
+ * Triggered by the guest's click on their tracked ordering link — the closest
+ * signal the system has to "they ordered" — and deliberately a day behind it,
+ * so the ask lands after the food rather than beside the open cart.
  */
 describe('the review-request stage', () => {
   beforeEach(async () => {
@@ -166,9 +166,9 @@ describe('the review-request stage', () => {
     await resetProviders();
   });
 
-  it('sends for a redemption the inline send missed', async () => {
+  it('sends a day or two after the guest uses their link', async () => {
     const { cust } = await offerAged(6, {
-      redeemedAt: new Date(NOW.getTime() - (1 * DAYS + 1 * HOURS))
+      clickedAt: new Date(NOW.getTime() - (1 * DAYS + 1 * HOURS))
     });
 
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
@@ -177,29 +177,28 @@ describe('the review-request stage', () => {
     expect(await sentTo()).toEqual([cust.email]);
   });
 
-  it('picks one up on the very next tick, not a day later', async () => {
-    // The window runs right up to `now` on purpose: a redemption whose inline
-    // send never claimed is owed its request immediately, and waiting out a
-    // settling delay would only be guarding a race the claim already decides.
-    const { cust } = await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 2 * HOURS) });
+  it('waits a day after the click before asking', async () => {
+    // A click two hours old is an order still on its way. The ask follows the
+    // meal, not the checkout.
+    await offerAged(6, { clickedAt: new Date(NOW.getTime() - 2 * HOURS) });
 
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
 
-    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
-    expect(await sentTo()).toEqual([cust.email]);
+    expect(reviewRequests.due).toBe(0);
+    expect(await sentTo()).toEqual([]);
   });
 
-  it('gives up once the visit is old news', async () => {
-    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - (2 * DAYS + 1 * HOURS)) });
+  it('gives up once the order is old news', async () => {
+    await offerAged(6, { clickedAt: new Date(NOW.getTime() - (3 * DAYS + 1 * HOURS)) });
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
     expect(reviewRequests.due).toBe(0);
   });
 
-  it('leaves alone a redemption whose request already went out', async () => {
-    // What stops the backstop double-sending after an inline send: the row,
-    // not the clock. Any row blocks — this one is the success case.
+  it('leaves alone a click whose request already went out', async () => {
+    // What stops a repeated run double-sending: the row, not the clock. Any
+    // row blocks — this one is the success case.
     const { rest, welcome, cust, off } = await offerAged(6, {
-      redeemedAt: new Date(NOW.getTime() - 2 * HOURS)
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
     });
     await makeMessage(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
@@ -217,7 +216,7 @@ describe('the review-request stage', () => {
     // guest belongs to the admin retry worklist, not to forty-eight more
     // attempts at a dead address.
     const { rest, welcome, cust, off } = await offerAged(6, {
-      redeemedAt: new Date(NOW.getTime() - 2 * HOURS)
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
     });
     await makeMessage(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
@@ -231,7 +230,7 @@ describe('the review-request stage', () => {
   });
 
   it('skips a restaurant with no review link, which is not an error', async () => {
-    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) }, {
+    await offerAged(6, { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) }, {
       googleReviewUrl: null
     });
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
@@ -275,20 +274,20 @@ describe('claiming', () => {
 
   it('settles a stage as skipped when the offer changes under it mid-batch', async () => {
     // The batch is selected once and worked one row at a time, with a pause
-    // between sends. A guest who redeems in that gap must not then be told
-    // their gift is still waiting — and the row stays as the record that the
-    // stage was considered and consciously dropped.
+    // between sends. A guest who uses their link in that gap must not then be
+    // told their gift is still waiting — and the row stays as the record that
+    // the stage was considered and consciously dropped.
     //
     // The batch is ordered oldest-first, so the 4.6-day-old offer is sent
     // first and the 4.4-day-old one is still queued behind it. That is the one
-    // whose guest walks in.
+    // whose guest orders.
     const earlier = await offerAged(4.6);
     const queued = await offerAged(4.4);
 
     const db = await testDb();
     const { sendEmail } = await emailSpy();
     sendEmail.mockImplementation(async () => {
-      await db.update(offer).set({ redeemedAt: NOW }).where(eq(offer.id, queued.off.id));
+      await db.update(offer).set({ clickedAt: NOW }).where(eq(offer.id, queued.off.id));
       return { ok: true, id: 're_first' };
     });
 
@@ -400,7 +399,7 @@ describe('draining the window', () => {
     // survives a change to the pacing.
     virtuallyPaced();
     for (let i = 0; i < 10; i++) {
-      await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+      await offerAged(6, { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
     }
     await cohort(5);
 
@@ -421,7 +420,7 @@ describe('draining the window', () => {
     unpaced();
     await cohort(5);
     for (let i = 0; i < 10; i++) {
-      await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+      await offerAged(6, { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
     }
 
     // A quarter of 8 is 2, so reviews may spend 6 and reminders keep the rest.
@@ -437,7 +436,7 @@ describe('draining the window', () => {
     // review requests — whose window is a day, not three — unsent.
     unpaced();
     await cohort(4);
-    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
+    await offerAged(6, { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) });
 
     const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
 
@@ -494,14 +493,13 @@ describe('counting what left the window unsent', () => {
     await offerAged(JUST_LOST, {}, { isDemo: true });
     await offerAged(JUST_LOST, {}, { pausedAt: NOW });
     await offerAged(JUST_LOST, {}, {}, { emailOptedOutAt: NOW });
-    await offerAged(JUST_LOST, { expiresAt: new Date(NOW.getTime() - HOUR) });
-    await offerAged(JUST_LOST, { redeemedAt: new Date(NOW.getTime() - 2 * DAYS) });
+    await offerAged(JUST_LOST, { clickedAt: new Date(NOW.getTime() - 4 * DAYS) });
 
     expect(await countAgedOut('reminder', NOW)).toBe(0);
   });
 
   it('counts a review request that fell out of its own window', async () => {
-    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - (2 * DAYS + HOUR)) });
+    await offerAged(6, { clickedAt: new Date(NOW.getTime() - (3 * DAYS + HOUR)) });
     expect(await countAgedOut('review-request', NOW)).toBe(1);
     // ...and not against the other stage, whose window it never entered.
     expect(await countAgedOut('reminder', NOW)).toBe(0);

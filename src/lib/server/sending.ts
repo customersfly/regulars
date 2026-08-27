@@ -152,15 +152,16 @@ export function canRequestReview(rest: {
 }
 
 /** Why an offer's own state disqualifies a send. Null means it doesn't. */
-export type OfferBlock = 'offer-redeemed' | 'offer-expired' | 'offer-not-redeemed';
+export type OfferBlock = 'offer-clicked' | 'offer-not-clicked';
 
 /**
  * Whether the offer still deserves this stage.
  *
- * The one rule, in one place. A reminder is for an offer the guest still holds,
- * so a redemption or an expiry kills it; a review request is the mirror image
- * and needs the visit to have happened. The welcome send behaves like the
- * reminder — mailing a dead code helps nobody.
+ * The one rule, in one place, and it turns on the click — the tracked link is
+ * the only engagement signal there is. A reminder is for a guest who has not
+ * used their link yet, so a click kills it; a review request is the mirror
+ * image and needs the click to have happened. The welcome send behaves like
+ * the reminder: a guest who already ordered does not need their offer resent.
  *
  * Both callers need this and neither can share the other's query: the cron
  * re-reads the offer mid-batch because rows go stale between the select and the
@@ -170,12 +171,10 @@ export type OfferBlock = 'offer-redeemed' | 'offer-expired' | 'offer-not-redeeme
  */
 export function offerBlocksSend(
   kind: string,
-  offer: { redeemedAt: Date | null; expiresAt: Date },
-  now: Date
+  offer: { clickedAt: Date | null }
 ): OfferBlock | null {
   if (kind === 'review-request') {
-    return offer.redeemedAt === null ? 'offer-not-redeemed' : null;
+    return offer.clickedAt === null ? 'offer-not-clicked' : null;
   }
-  if (offer.redeemedAt !== null) return 'offer-redeemed';
-  return offer.expiresAt <= now ? 'offer-expired' : null;
+  return offer.clickedAt !== null ? 'offer-clicked' : null;
 }
