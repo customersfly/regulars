@@ -30,6 +30,8 @@ export interface AutomationCampaign {
   campaignId: string;
   templateId: string;
   description: string;
+  /** Optional literal code the guest uses at the restaurant's ordering site. */
+  promoCode: string | null;
   /** Null means "use the restaurant's default validity". */
   expiryDays: number | null;
   channels: string;
@@ -58,6 +60,7 @@ export async function findCampaign(
       campaignId: campaign.id,
       templateId: offerTemplate.id,
       description: offerTemplate.description,
+      promoCode: offerTemplate.promoCode,
       expiryDays: offerTemplate.expiryDays,
       channels: campaign.channels,
       reminderChannels: campaign.reminderChannels,
@@ -140,7 +143,13 @@ const AUTOMATION_DEFAULTS: Record<
 export async function ensureCampaign(
   restaurantId: string,
   type: AutomationType,
-  values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
+  values: {
+    name?: string;
+    description: string;
+    promoCode?: string | null;
+    expiryDays?: number | null;
+    channels?: string;
+  }
 ): Promise<void> {
   const defaults = AUTOMATION_DEFAULTS[type];
   const name = values.name ?? defaults.name;
@@ -149,10 +158,12 @@ export async function ensureCampaign(
   // Only what the caller actually asked to change. `expiryDays ?? null` would
   // clear a template's override on every save that doesn't mention it — and
   // the admin form never mentions it, so editing a restaurant's name would
-  // quietly reset how long its welcome offer lasts.
+  // quietly reset how long its welcome offer lasts. `promoCode` follows the
+  // same rule: undefined leaves it alone, an explicit null clears it.
   const templateValues = {
     name,
     description: values.description,
+    ...(values.promoCode === undefined ? {} : { promoCode: values.promoCode }),
     ...(values.expiryDays === undefined ? {} : { expiryDays: values.expiryDays })
   };
 
@@ -176,6 +187,7 @@ export async function ensureCampaign(
       restaurantId,
       name,
       description: values.description,
+      promoCode: values.promoCode ?? null,
       expiryDays: values.expiryDays ?? null
     })
     .returning({ id: offerTemplate.id });
@@ -234,7 +246,13 @@ export async function ensureCampaign(
 /** The welcome campaign, which every restaurant must have to take signups. */
 export function ensureWelcomeCampaign(
   restaurantId: string,
-  values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
+  values: {
+    name?: string;
+    description: string;
+    promoCode?: string | null;
+    expiryDays?: number | null;
+    channels?: string;
+  }
 ): Promise<void> {
   return ensureCampaign(restaurantId, 'welcome', values);
 }
@@ -246,7 +264,13 @@ export function ensureWelcomeCampaign(
  */
 export function ensureBirthdayCampaign(
   restaurantId: string,
-  values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
+  values: {
+    name?: string;
+    description: string;
+    promoCode?: string | null;
+    expiryDays?: number | null;
+    channels?: string;
+  }
 ): Promise<void> {
   return ensureCampaign(restaurantId, 'birthday', values);
 }

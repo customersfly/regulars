@@ -43,6 +43,12 @@ export const restaurant = pgTable('restaurant', {
   // Where review requests send the guest. Built from googlePlaceId at
   // provisioning time, but editable — a restaurant may prefer its own link.
   googleReviewUrl: text('google_review_url'),
+  // The restaurant's own online-ordering site — where every guest offer link
+  // lands, via the tracked /go/{token} redirect. Absolute http(s), validated at
+  // the form. Nullable in the schema, but required on the create form and a
+  // setup gap when missing: a restaurant without it has nowhere to send guests,
+  // and /go answers 404.
+  orderingUrl: text('ordering_url'),
   // Reply-To on guest-facing email, so a guest who replies reaches the
   // restaurant rather than the send-only sending address.
   contactEmail: text('contact_email'),
@@ -179,6 +185,11 @@ export const offerTemplate = pgTable(
     name: text('name').notNull(),
     // Guest-facing text, snapshotted into offer.description at issue time.
     description: text('description').notNull(),
+    // Optional literal promo code the guest types at the restaurant's own
+    // ordering site ("use code BOGOPIZZA") — the POS enforces it, we only print
+    // it. Uppercase A–Z/0–9/dash, capped at 16 characters because it spends the
+    // SMS septet budget. Null means the message carries the link alone.
+    promoCode: text('promo_code'),
     // Null falls back to restaurant.offerExpiryDays.
     expiryDays: integer('expiry_days'),
     createdAt: ts('created_at').defaultNow().notNull()
@@ -369,6 +380,16 @@ export const offer = pgTable(
     code: text('code').notNull().unique(),
     // Snapshot of the template's description at issue time
     description: text('description').notNull(),
+    // Snapshot of the template's promoCode at issue time, for the same reason
+    // as description: retries re-render the message from this row, and the
+    // guest must get the code they were originally promised even if the
+    // template has since changed.
+    promoCode: text('promo_code'),
+    // First click on this offer's /go/{token} link — first click wins, later
+    // ones only redirect. This is the engagement signal the reminder gates on
+    // (unclicked only) and the review request triggers from (1–2 days after).
+    // Distinct from message.clicked_at, which is Resend's email-click webhook.
+    clickedAt: ts('clicked_at'),
     issuedAt: ts('issued_at').defaultNow().notNull(),
     expiresAt: ts('expires_at').notNull(),
     // Delivery lives in `message`, one row per channel per attempt — an offer

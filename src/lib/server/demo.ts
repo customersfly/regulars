@@ -33,6 +33,11 @@ const DEMO_RESTAURANT = {
   // Fictional, so there is nothing real to review — this only has to look
   // plausible in the review-request preview at /demo/messages.
   googleReviewUrl: 'https://maps.google.com/?q=Trattoria+Sole+reviews',
+  // A fictional restaurant has no real ordering site, so the demo's tracked
+  // links land on our own placeholder page — which is the walkthrough's "this
+  // is where your ordering site opens" beat. Relative on purpose: it must work
+  // on previews and localhost alike, and redirect() accepts a path.
+  orderingUrl: '/demo/ordering',
   // A demo visitor who replies to a guest email is a prospect, so their reply
   // should reach us rather than a fictional restaurant (functional spec §4).
   contactEmail: 'will@customersfly.com',
@@ -44,6 +49,10 @@ const DEMO_RESTAURANT = {
 // because the demo really does text the offer it emails.
 const DEMO_WELCOME = {
   description: 'A free tiramisù on your next visit',
+  // The demo shows the promo-code feature too: the message carries the tracked
+  // ordering link *and* a literal code, exactly what a restaurant whose POS
+  // takes codes would send.
+  promoCode: 'TIRAMISU',
   expiryDays: DEMO_OFFER_DAYS,
   channels: 'both'
 };
