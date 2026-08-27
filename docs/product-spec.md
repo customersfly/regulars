@@ -21,19 +21,18 @@ Give the restaurant a simple system for:
 
 1. **Sign-up** — A guest visits the restaurant and scans a QR code to join the restaurant's VIP or birthday club. They enter basic information such as their name, email address, phone number, and birthday.
 2. **Welcome offer** — After signing up, the guest receives a welcome message with a special offer by email and by text, such as a complimentary appetizer, dessert, or drink on their next visit.
-3. **Return visit** — The offer gives the customer a reason to return. When the customer comes back, the redemption is recorded — staff scan the offer's code, or the guest marks it redeemed themselves in front of staff — so the same offer cannot be used repeatedly.
-4. **Ongoing engagement** — After the visit, the customer receives a request to leave a Google review. In later phases, the restaurant can also send birthday offers, slow-night promotions, new menu announcements, and offers designed to bring inactive customers back via other automation emails.
+3. **Return order** — The offer gives the customer a reason to come back. Its message carries a tracked ordering link to the restaurant's own online-ordering site (with a promo code for checkout, when the offer has one); the click is recorded on the way through, so the restaurant sees exactly who came back.
+4. **Ongoing engagement** — A day or two after the customer uses their link, they receive a request to leave a Google review. In later phases, the restaurant can also send birthday offers, slow-night promotions, new menu announcements, and offers designed to bring inactive customers back via other automation emails.
 
 ## Owner Dashboard
 
 The restaurant owner logs in to a simple dashboard — and receives a monthly email summary — showing results such as:
 
 - New VIP members
-- Offers sent and redeemed
-- Returning customers
+- Offers sent, and how many of their ordering links were used
+- Click-through rate
 - Reviews generated
 - Campaign performance
-- Revenue influenced: check amounts recorded at redemption, plus an estimate for redemptions where no amount was recorded
 
 ## Positioning
 
@@ -48,9 +47,9 @@ In simple terms, CustomersFly helps restaurants:
 
 ## Scope & Phasing
 
-**Phase 1 — the public demo.** The first thing built is not a client system but the pitch: a homepage with a "Try the live demo" CTA leading to a self-guided walkthrough of the full loop for a fictional restaurant. The visitor signs up as a guest, receives the real welcome email, redeems their own offer playing the staff role, and sees the result land in a sample owner dashboard. Demo visitors who run a restaurant can opt in to be contacted, making the demo the sales-lead channel used to land the first clients — and building it forces the core guest-facing pages to exist before any real restaurant is onboarded.
+**Phase 1 — the public demo.** The first thing built is not a client system but the pitch: a homepage with a "Try the live demo" CTA leading to a self-guided walkthrough of the full loop for a fictional restaurant. The visitor signs up as a guest, receives the real welcome email, uses their own tracked ordering link, and sees the click land in a sample owner dashboard. Demo visitors who run a restaurant can opt in to be contacted, making the demo the sales-lead channel used to land the first clients — and building it forces the core guest-facing pages to exist before any real restaurant is onboarded.
 
-**Phase 2 — the core loop.** Signup, welcome offer, four-day reminder, in-restaurant redemption, review request at redemption, owner dashboard, and admin dashboard for real restaurant clients. Messaging runs on both channels: every restaurant's welcome text sends from the shared verified toll-free number, broadcasts can go by email, text, or both, and the follow-up sequence and birthday offers can text where the owner turns it on (they default to email). One location per restaurant.
+**Phase 2 — the core loop.** Signup, welcome offer with its tracked ordering link, four-day reminder for unclicked links, review request after the click, owner dashboard, and admin dashboard for real restaurant clients. Messaging runs on both channels: every restaurant's welcome text sends from the shared verified toll-free number, broadcasts can go by email, text, or both, and the follow-up sequence and birthday offers can text where the owner turns it on (they default to email). One location per restaurant.
 
 **Phase 3.** Per-restaurant sender numbers (each restaurant registered as its own brand), a guest preference centre, SMS delivery-status ingestion, win-back campaigns for inactive customers, and multi-location support.
 
@@ -62,4 +61,4 @@ CustomersFly initially provides this as a **managed service**, meaning the resta
 
 ## Our Differentiator
 
-CustomersFly is the **done-for-you repeat-customer system for independent restaurants**. We collect guest information, create reasons for them to return, track redemptions, and show owners what worked.
+CustomersFly is the **done-for-you repeat-customer system for independent restaurants**. We collect guest information, create reasons for them to return, track when they use their offers, and show owners what worked.

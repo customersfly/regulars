@@ -1,11 +1,11 @@
 /**
  * The arguments a review-request message is built from, in one place.
  *
- * Three callers now render this stage — the hourly backstop in `sequence.ts`,
- * the inline send at redemption, and the admin retry worklist — and each holds
- * the guest's row in a different shape. What they must not each decide for
- * themselves is the pair of rules below, which are not symmetric and look
- * arbitrary from either side alone:
+ * Two callers render this stage — the hourly click-triggered stage in
+ * `sequence.ts` and the admin retry worklist — and each holds the guest's row
+ * in a different shape. What they must not each decide for themselves is the
+ * pair of rules below, which are not symmetric and look arbitrary from either
+ * side alone:
  *
  * - the **email** carries the restaurant's raw `googleReviewUrl`;
  * - the **text** carries our own `/review/{token}` redirect, never that URL.
@@ -31,7 +31,7 @@ export interface ReviewRequestContext {
   name: string;
   /**
    * The restaurant's own review link. Callers prove this is set before they get
-   * here — `canRequestReview` for the two send paths, `blockingReason` for the
+   * here — `canRequestReview` for the hourly stage, `blockingReason` for the
    * retry worklist — because a review request with nowhere to send is not a
    * message to render, it is a send to skip.
    */

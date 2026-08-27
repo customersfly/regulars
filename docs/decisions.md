@@ -243,6 +243,8 @@ button that fails 100% of the time, and only in production.
 
 ## 4. Passwordless sign-in is an emailed code, not a magic link
 
+*Superseded in part by §40, the tracked-ordering-links entry (2026-08): the staff role and its shared password are gone, so no account has a password at all and the emailed code is the only sign-in — the code-not-link reasoning stands.*
+
 **Decided:** July 2026, with the first real accounts (roles, owner invitations, staff logins).
 
 Owners and CustomersFly admins sign in by entering their email, receiving a six-digit code, and
@@ -695,6 +697,8 @@ enough to pay per view. Neither is close.
 
 ## 10. Staff passwords are set through Better Auth's internals, not its admin plugin
 
+*Superseded by §40, the tracked-ordering-links entry (2026-08): staff redemption and the shared staff login were removed outright, and with them `issueStaffCredential` and Better Auth's password sign-in.*
+
 **Decided:** July 2026, when owners gained the ability to rotate their own staff password.
 
 `issueStaffCredential` in `src/lib/server/staff.ts` creates and rotates the shared staff login by
@@ -805,6 +809,8 @@ accounts rather than one shared login, at which point none of this shape survive
 ---
 
 ## 11. A broadcast is a run, and the run names the claim
+
+*Superseded in part by §40, the tracked-ordering-links entry (2026-08): offers no longer expire or exclude their holders — `offer_customer_active_uq` is now a full unique index on `(customer_id, coalesce(run_id, campaign_id))` and the audience query's live-offer exclusion is gone; the run-names-the-claim machinery stands.*
 
 **Decided:** July 2026, building broadcast campaigns — the fan-out §6 deferred.
 
@@ -1121,6 +1127,8 @@ retry trivially. So the batch endpoint is reachable for announcements first, and
 once code generation is made collision-proof.
 
 ## 12. A retry is the same row, and it never stops being failed
+
+*Superseded in part by §40, the tracked-ordering-links entry (2026-08): redemption is gone, and with it the undo, the check amount and the expiry-extension control the later subsections here describe; the retry mechanics stand.*
 
 **Decided:** July 2026, with the admin operations that spec §7 asks for.
 
@@ -1913,6 +1921,8 @@ unverified submission, for the same reason as everything above.
 
 ## 20. Cancelling a run retires its undelivered offers
 
+*Superseded by §40, the tracked-ordering-links entry (2026-08): nothing retires offers any more — a tracked ordering link never dies and excludes nobody from later drops, so cancelling a broadcast now only stops its sends.*
+
 **Decided:** August 2026, reviewing the cancel path after the run-exemption fix.
 
 `cancelBroadcast` retires the stopped run's offers that never reached their guest, with the ledger
@@ -2053,6 +2063,8 @@ What remains open, on purpose:
 
 ## 21. Broadcast wall clocks belong to the restaurant, and the server converts them
 
+*Superseded in part by §40, the tracked-ordering-links entry (2026-08): offers no longer expire, so the fixed end date and everything about writing one are gone; the send-time scheduling in the restaurant's zone and the DST policy stand.*
+
 **Decided:** August 2026, fixing the composer's timezone parsing.
 
 The composer's two pickers — a `datetime-local` send time and a `date` offer end — post plain
@@ -2130,6 +2142,8 @@ into an instant, and the `start` action shares `save`'s field parser (`parseSche
 the two buttons cannot drift on what counts as a valid send time.
 
 ## 22. CSV date columns are rendered per what they mean, not per how they are stored
+
+*Superseded in part by §40, the tracked-ordering-links entry (2026-08): the offers export lost its `Expires` and `Redeemed` columns along with expiry and redemption themselves; the per-column rendering rule stands, and `Issued` and `Clicked` print as local wall clocks.*
 
 **Decision:** In the offers export, every date is rendered in the restaurant's timezone —
 `Expires` as a bare `YYYY-MM-DD`, `Issued` and `Redeemed` as local wall-clock
@@ -2291,6 +2305,8 @@ but a link shortener that we already run for other reasons would — this route 
 exactly one entry in it.
 
 ## 25. The reminder window is three days wide, and the sequence drains it under a budget
+
+*Superseded in part by §40, the tracked-ordering-links entry (2026-08): the reminder now selects unclicked rather than unredeemed offers, and the review stage selects first clicks one to three days old rather than redemptions; the window widths, the drain loop and the budget stand.*
 
 **Decision:** the reminder stage selects offers issued four to *seven* days ago rather than four to
 five, and both stages now page through their window until it is empty or the run's budget is spent
@@ -2595,6 +2611,8 @@ one reader.
 
 ## 28. An unset average check falls back to the restaurant's own recorded checks
 
+*Superseded by §40, the tracked-ordering-links entry (2026-08): check amounts, revenue reporting and the average check left the product with redemption — no surface prices anything any more.*
+
 Revenue on the dashboard is the recorded checks plus every *other* redemption priced at the
 restaurant's average check (functional spec §6). That average is an ordinary column an admin fills
 in at provisioning, it defaults to `0`, and nothing requires it.
@@ -2660,6 +2678,8 @@ undoing a redemption clears the amount with it). A writer that broke that invari
 phantom checks into the average.
 
 ## 29. The review request is sent at redemption, and the hourly window is its backstop
+
+*Superseded by §40, the tracked-ordering-links entry (2026-08): the review request now follows the guest's first click on their ordering link by one to three days, sent by the hourly job alone — there is no redemption and no inline send anywhere.*
 
 **Decision:** `sendReviewRequestNow` runs inline in the `redeem` action
 (`src/routes/redeem/+page.server.ts`), awaited, before the response. The hourly stage in
@@ -2760,6 +2780,8 @@ two call sites before this change added a third.
 
 ## 30. Each follow-up stage has its own channel column, and each follows only some campaigns
 
+*Superseded in part by §40, the tracked-ordering-links entry (2026-08): the review request now triggers off the guest's link click, one to three days later, with no inline path — the per-stage columns and `STAGE_CAMPAIGN_TYPES` stand exactly as decided here.*
+
 **Decision:** `campaign.sequence_channels` split into `reminder_channels` (default `'email'`) and
 `review_channels` (default `'both'`), one per stage. And the stages stopped following every
 campaign whose offers land in their windows: reminders follow the welcome and birthday automations,
@@ -2838,6 +2860,8 @@ outreach. If lead follow-up ever becomes automated or high-volume, the answer is
 timestamp copied onto the lead at capture — not deleting the phone, which sales exists to use.
 
 ## 32. The guest can redeem their own offer, and the safeguard is social, not technical
+
+*Superseded by §40, the tracked-ordering-links entry (2026-08): self-redemption and the hosted offer page are gone — the guest's only act is tapping the tracked ordering link, which `/go/{token}` records.*
 
 **Decision:** the offer page (`/offer/[token]`) carries a `selfRedeem` action: the guest can mark
 their own offer redeemed, for every restaurant, with no per-restaurant toggle and no login. The
@@ -2955,6 +2979,8 @@ inches at the 300 DPI the `pHYs` chunk declares — is the module constant, and 
 another size passes it in code.
 
 ## 34. The redeem page's check-amount state is a writable derived, not `$state`
+
+*Superseded by §40, the tracked-ordering-links entry (2026-08): the `/redeem` page and check amounts were removed with redemption itself.*
 
 **Decision:** on `/redeem`, the flag that expands the optional check-amount form and the amount the
 staff member has typed are writable deriveds keyed on `data.code` —
@@ -3287,3 +3313,114 @@ files on one shuffle seed and passed the next. Reproduce suspected order-depende
 remembered: `meta.spec.ts` fails any spec that calls a mock-registry API
 (`vi.mock`/`doMock`/`unmock`/`doUnmock`) outside the isolated list, any re-mock of a
 suite-shared module anywhere, and any stale entry in `ISOLATED_SPECS`.
+
+## 40. An offer is a tracked ordering link, and the click replaced redemption
+
+**Decided:** August 2026, before launch. This is the pivot several earlier entries carry a
+superseded note for: §§10, 20, 28, 29, 32 and 34 fell entirely, and §§4, 11, 12, 21, 22, 25 and
+30 in part.
+
+Every guest still gets a unique `offer` row at signup, on their birthday, or from a broadcast
+drop — but what it *means* changed. Messages no longer carry a redeemable code and a hosted
+offer page; they carry `{origin}/go/{token}`, which 302s to the restaurant's own online-ordering
+site (`restaurant.orderingUrl`, a new required onboarding field, owner-editable in Settings) and
+stamps `offer.clickedAt` on the way through, first-click-wins. Campaigns can attach an optional
+literal **promo code** (A–Z/0–9/dash, 2–16, uppercased, snapshotted onto each offer like the
+description); the message says "use code X at checkout" and the restaurant's POS is what honors
+it. Removed outright: offer expiry, offer codes and the code prefix, `/offer/{token}`, staff
+redemption at `/redeem`, guest self-redemption, the staff role and its shared password (Better
+Auth's `emailAndPassword` is off; `/login` is one emailed-code form), check amounts, recorded
+and estimated revenue and the average check, and the admin's redemption corrections. The
+`/review/{token}` SMS redirect (§24) survives unchanged.
+
+### What forced it
+
+Both launch clients already run online ordering through their POS. For guests who order at a
+screen rather than a counter, the redemption ceremony was pure theater — and it was also the
+system's weakest link: it asked staff to participate in our bookkeeping mid-service, and where
+they couldn't, the fallback was self-redemption, whose safeguard was openly social rather than
+technical (§32). Every downstream feature — the review request, the dashboard, the pitch — stood
+on a measurement that depended on strangers performing a ritual correctly. A click on a link we
+minted is the signal the system can actually observe on its own: weaker as proof of a sale, far
+stronger as a fact.
+
+### The `/go` design
+
+The same shape as §24's `/review`, for the same reasons: the offer token is already minted,
+already unguessable, and already the guest's, so the route reuses it rather than minting a
+second credential; the redirect is a **302** because `orderingUrl` is editable and a cached 301
+would outlive an edit; and the fixed ~61-character length is what the SMS septet budget is
+assembled against. The destination is only ever the stored column — nothing from the request —
+so the redirect cannot be steered.
+
+The stamp is `set clicked_at = now() where clicked_at is null`, and it never blocks the
+redirect: the guest is on their way to place an order, and our bookkeeping losing a race is not
+their problem. `HEAD` requests and `Sec-Purpose`/`Purpose: prefetch` requests skip the stamp —
+mail clients and browsers fetch links nobody tapped. A security scanner that issues a plain
+`GET` is indistinguishable from a guest and **counts**. That is accepted pre-launch rather than
+engineered away, and its distortions are known and named: a false click suppresses that guest's
+reminder, triggers a review request for an order that never happened, and inflates the
+click-through rate. The alternatives — an interstitial "tap to continue" page, JS-fired
+beacons — cost every real guest a step to filter a minority of scanners, and at launch scale a
+human reading the offers list can spot a click storm. Revisit on the first observed distortion
+that misleads an owner.
+
+A paused restaurant still redirects — pausing suppresses sends, not links already in inboxes. An
+unknown token, or a restaurant whose `orderingUrl` was never set, answers 404: there is nowhere
+to send that person. The missing field is **flagged, not gated** — it leads the admin setup
+checklist as "every offer link answers 404 without it", but signup keeps working, because a
+restaurant mid-provisioning taking signups is better than a dead form.
+
+### Offers never die
+
+Expiry existed to bound a *liability*: a redeemable code is a promise of free food, and the
+counter needed to know when to stop honoring it. A link to the restaurant's own ordering site
+promises nothing the restaurant doesn't control at its POS, so the whole expiry apparatus —
+the "valid for" window, end-of-local-day arithmetic on offers, broadcast end dates, offer
+retirement on cancel (§20) — came out rather than being carried as dead weight. Two structural
+consequences:
+
+- **`offer_customer_active_uq` kept its name and lost its predicate.** It is now a full unique
+  index on `(customer_id, coalesce(run_id, campaign_id))`: one offer per guest per send,
+  forever. The partial form existed so a redeemed offer freed its slot; with nothing ever
+  leaving the index, re-dropping an offer to the same audience means starting a **new run**,
+  which is the honest shape anyway — each send keeps its own numbers (§11's rule, reached from
+  the other side).
+- **Broadcast drops stopped skipping offer holders.** The old exclusion skipped guests holding
+  a live offer; with offers immortal, "holding one" is a state no guest ever leaves, so the
+  exclusion would have shrunk every audience monotonically toward zero. The run's message claim
+  is the dedup, and the daily broadcast limit is the spam bound. Cancelling a broadcast now
+  just stops its sends — there are no undelivered codes to retire, only links that were never
+  sent.
+
+### The sequence re-anchored on the click
+
+The reminder still fires four to seven days after issue, now to guests whose link is
+**unclicked** (welcome and birthday campaigns only — §30's scoping is untouched). The review
+request moved from the redemption (§29) to **one to three days after the first click**, welcome
+campaigns only, still requiring `googleReviewUrl`. The click is the closest signal there is to
+"they ordered", and the day's delay puts the ask after the food rather than while the cart is
+open. With no redemption event there is no inline send anywhere any more: the hourly job is the
+only sender of both stages, `claimMessage` still arbitrates, a failed row still blocks the stage
+and lands on the admin retry worklist, and §29's inline-vs-backstop machinery reduces to the one
+scheduled path.
+
+### What it costs
+
+A click is not an order. The old system, honestly worked, measured food handed over; this one
+measures intent a step earlier, and the restaurant's POS — not us — sees the sale. That is why
+revenue reporting left the product entirely rather than surviving as a model: with no check
+amounts and no redemption there is nothing measured to anchor an estimate to, and a purely
+modeled dollar figure under a "results" heading is a promise the dashboard cannot keep. The
+dashboards report signups, clicks, click-through rate and reviews, and the pitch's ROI slider is
+labeled as a sales model. Add to that the scanner distortion above, and the soft spot both
+share: the numbers are honest about engagement, silent about food.
+
+### What would change the answer
+
+A client whose guests genuinely order at the counter, not online — they would need something
+redemption-shaped again, and it should be rebuilt from this ledger rather than by reviving the
+old pages. Resend-side click tracking becoming per-message (not domain-level, §5 of the spec)
+would let email clicks corroborate `/go` clicks. And if scanner GETs ever visibly distort an
+owner's numbers, the fix on file is a lightweight bot filter at `/go` (user-agent and timing
+heuristics) before any interstitial is considered.
