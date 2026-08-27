@@ -85,9 +85,8 @@ export type RetryFailure =
   | 'not-configured'
   | 'bad-number'
   | 'offer-missing'
-  | 'offer-expired'
-  | 'offer-redeemed'
-  | 'offer-not-redeemed'
+  | 'offer-clicked'
+  | 'offer-not-clicked'
   | 'no-review-url'
   | 'rate-limited'
   | 'send-failed';
@@ -210,8 +209,7 @@ export async function listFailedSends(
         runStatus: campaignRun.status,
         offerId: offer.id,
         offerCode: offer.code,
-        offerExpiresAt: offer.expiresAt,
-        offerRedeemedAt: offer.redeemedAt,
+        offerClickedAt: offer.clickedAt,
         pausedAt: restaurant.pausedAt,
         googleReviewUrl: restaurant.googleReviewUrl
       })
@@ -280,8 +278,7 @@ type Joined = {
   smsOptedOutAt: Date | null;
   campaignTemplateId: string | null;
   offerId: string | null;
-  offerExpiresAt: Date | null;
-  offerRedeemedAt: Date | null;
+  offerClickedAt: Date | null;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
   /** Whether a sibling row already sent this, or outranks it — see `supersededSql`. */
@@ -348,14 +345,11 @@ function blockingReason(row: Joined, now: Date): RetryFailure | null {
   }
 
   if (needsOffer(row)) {
-    if (!row.offerId || !row.offerExpiresAt) return 'offer-missing';
+    if (!row.offerId) return 'offer-missing';
     // The rule itself is shared with the cron sequence, which asks the same
-    // question of a freshly re-read offer. Mailing a dead code is what
-    // `ensureOffer` already refuses to do in the drain.
-    const blocked = offerBlocksSend(row.kind,
-      { redeemedAt: row.offerRedeemedAt, expiresAt: row.offerExpiresAt },
-      now
-    );
+    // question of a freshly re-read offer: a reminder is dead once the guest
+    // clicked, and a review request needs the click to have happened.
+    const blocked = offerBlocksSend(row.kind, { clickedAt: row.offerClickedAt });
     if (blocked) return blocked;
   }
 
@@ -413,8 +407,7 @@ export async function retryMessage(
       offerCode: offer.code,
       offerPromoCode: offer.promoCode,
       offerToken: offer.token,
-      offerExpiresAt: offer.expiresAt,
-      offerRedeemedAt: offer.redeemedAt,
+      offerClickedAt: offer.clickedAt,
       restaurantName: restaurant.name,
       slug: restaurant.slug,
       timezone: restaurant.timezone,
@@ -694,7 +687,6 @@ interface BuildRow {
   offerCode: string | null;
   offerPromoCode: string | null;
   offerToken: string | null;
-  offerExpiresAt: Date | null;
   restaurantName: string;
   slug: string;
   timezone: string;

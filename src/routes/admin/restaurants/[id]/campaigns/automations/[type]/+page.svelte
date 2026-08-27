@@ -13,6 +13,7 @@
   backLabel="Campaigns"
   copy={data.copy}
   description={data.description}
+  promoCode={data.promoCode}
   status={data.status}
   paused={data.paused}
   channels={data.channels}

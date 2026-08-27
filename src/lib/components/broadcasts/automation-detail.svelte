@@ -3,6 +3,7 @@
   import { toast } from 'svelte-sonner';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
+  import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -48,6 +49,8 @@
     backLabel: string;
     copy: AutomationCopy;
     description: string;
+    /** The optional checkout promo code the messages carry beside the link. */
+    promoCode: string | null;
     status: string;
     /** The restaurant is paused, so nothing here is sending whatever it says. */
     paused: boolean;
@@ -91,6 +94,7 @@
     backLabel,
     copy,
     description,
+    promoCode,
     status,
     paused,
     channels,
@@ -394,6 +398,21 @@
             <Field.FieldDescription>
               Shown to guests exactly as written. Changing it changes what <em>new</em> guests
               receive — offers already sent keep the wording they were sent with.
+            </Field.FieldDescription>
+          </Field.Field>
+          <Field.Field>
+            <Field.FieldLabel for="promoCode">Promo code</Field.FieldLabel>
+            <Input
+              id="promoCode"
+              name="promoCode"
+              value={promoCode ?? ''}
+              maxlength={16}
+              placeholder="BOGOPIZZA"
+              class="w-48 uppercase"
+            />
+            <Field.FieldDescription>
+              Optional — the code guests enter at your ordering checkout. Printed in the message
+              beside the ordering link; leave it empty to send the link alone.
             </Field.FieldDescription>
           </Field.Field>
           <Button type="submit" variant="outline" size="sm" class="w-fit">Save offer</Button>

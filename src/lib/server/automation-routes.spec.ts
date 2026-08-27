@@ -506,24 +506,23 @@ describe('what an automation page is given', () => {
     expect(data.reviewAudience).toMatch(/Nobody is currently owed a review text/i);
   });
 
-  it('counts a guest who redeemed this morning against the review switch alone', async () => {
-    // Six hours ago: inside the review window only since it was widened to run
-    // right up to now. That is the case the widening is for — with texts off,
-    // the inline send at redemption writes no SMS row at all, so this guest
-    // really is owed one the moment the column flips, and the backstop sends it.
+  it('counts a guest whose click is in the review window against that switch alone', async () => {
+    // A click a day and a half old sits inside the review window. With texts
+    // off, no SMS row was written, so this guest really is owed one the moment
+    // the column flips, and the next hourly pass sends it.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), redeemedAt: daysFromNow(-0.25) }
+      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), clickedAt: daysFromNow(-1.5) }
     );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
-    expect(data.reviewAudience).toMatch(/redeemed in the last two days/i);
+    expect(data.reviewAudience).toMatch(/used their ordering link/i);
     expect(data.reviewAudience).toMatch(/\b1 guest has\b/);
-    // A redeemed offer is out of the reminder window by definition.
+    // A clicked offer is out of the reminder window by definition.
     expect(data.reminderAudience).toMatch(/Nobody is currently inside the reminder window/i);
   });
 
@@ -531,20 +530,20 @@ describe('what an automation page is given', () => {
     // `canRequestReview` refuses every send without a Google review link, so
     // the dialog must not promise that texts start the moment a guest redeems
     // — the preview already marks the stage unsendable, and the two surfaces
-    // have to agree. This guest redeemed six hours ago and would otherwise be
-    // counted.
+    // have to agree. This guest's click is inside the window and would
+    // otherwise be counted.
     const rest = await makeRestaurant({ googleReviewUrl: null });
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), redeemedAt: daysFromNow(-0.25) }
+      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), clickedAt: daysFromNow(-1.5) }
     );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
     expect(data.reviewAudience).toMatch(/no Google review link/i);
-    expect(data.reviewAudience).not.toMatch(/goes out the moment a guest redeems/i);
+    expect(data.reviewAudience).not.toMatch(/would be texted on the next hourly run/i);
   });
 
   it('says nothing goes out immediately when the windows are empty', async () => {
