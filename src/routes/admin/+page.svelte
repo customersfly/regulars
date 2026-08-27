@@ -236,7 +236,7 @@
                 {:else}
                   <div class="text-sm">
                     {r.activity.vips}
-                    {r.activity.vips === 1 ? 'VIP' : 'VIPs'} · {r.activity.redemptions} redeemed
+                    {r.activity.vips === 1 ? 'VIP' : 'VIPs'} · {r.activity.clicks} clicked
                   </div>
                   {#if r.activity.lastSignup}
                     <!-- Recency, not just volume: a restaurant with 400 VIPs and

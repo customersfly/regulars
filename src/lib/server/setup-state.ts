@@ -126,7 +126,8 @@ export function setupGaps(input: SetupInput): SetupState {
 
 export interface RestaurantActivity {
   vips: number;
-  redemptions: number;
+  /** Offers whose tracked ordering link was clicked at least once. */
+  clicks: number;
   /**
    * Seconds since the most recent signup, or null if nobody has ever signed
    * up. Derived in SQL rather than by comparing a fetched timestamp against
@@ -138,12 +139,12 @@ export interface RestaurantActivity {
 
 export const EMPTY_ACTIVITY: RestaurantActivity = {
   vips: 0,
-  redemptions: 0,
+  clicks: 0,
   lastSignupAgeSeconds: null
 };
 
 /**
- * Signups and redemptions for every restaurant, keyed by id.
+ * Signups and link clicks for every restaurant, keyed by id.
  *
  * Two grouped scans rather than one join: `customer` joined to `offer` fans
  * out per offer, so a guest holding three would be counted three times and the
@@ -178,20 +179,20 @@ export async function restaurantActivity(): Promise<Map<string, RestaurantActivi
     db
       .select({
         restaurantId: offer.restaurantId,
-        redemptions: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)`
+        clicks: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`
       })
       .from(offer)
       .groupBy(offer.restaurantId)
   ]);
 
-  const redemptionsBy = new Map(offers.map((row) => [row.restaurantId, Number(row.redemptions)]));
+  const clicksBy = new Map(offers.map((row) => [row.restaurantId, Number(row.clicks)]));
 
   return new Map(
     signups.map((row) => [
       row.restaurantId,
       {
         vips: Number(row.vips),
-        redemptions: redemptionsBy.get(row.restaurantId) ?? 0,
+        clicks: clicksBy.get(row.restaurantId) ?? 0,
         lastSignupAgeSeconds: Number(row.lastSignupAgeSeconds)
       }
     ])

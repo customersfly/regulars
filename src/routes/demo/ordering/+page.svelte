@@ -1,5 +1,6 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
+  import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import MenuRule from '$lib/components/guest/menu-rule.svelte';
@@ -16,6 +17,10 @@
 <Seo title="Trattoria Sole — order online" description="The demo's stand-in ordering site." />
 
 <GuestPage>
+  {#snippet stepper()}
+    <DemoStepper step={3} tone="paper" />
+  {/snippet}
+
   <p class="mb-6 text-center text-sm text-muted-foreground">
     This is where your own online-ordering site opens. Trattoria Sole is fictional, so this page
     stands in for it.

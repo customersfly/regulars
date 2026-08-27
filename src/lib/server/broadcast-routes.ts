@@ -19,7 +19,6 @@ import {
   type SaveFailure,
   type StartFailure
 } from './broadcasts';
-import { effectiveAvgCheck } from './avg-check';
 import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
@@ -95,21 +94,16 @@ async function libraryTemplates(restaurantId: string) {
 export async function listPageData(rest: {
   id: string;
   timezone: string;
-  avgCheckCents: number;
 }) {
   const restaurantId = rest.id;
-  const [broadcasts, allTemplates, recipients, automations, avgCheck] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
     // The whole opted-in list, which is what "your VIP list" means on a page
     // that is not about one particular broadcast. The editor counts differently
     // — see editorPageData.
     countRecipients(restaurantId),
-    automationCampaigns(restaurantId),
-    // What the rows' revenue is priced at. Not always the restaurant's column —
-    // see `effectiveAvgCheck` — and it must be whatever the automation's own
-    // page prices with, or the row and the page it opens disagree.
-    effectiveAvgCheck(rest)
+    automationCampaigns(restaurantId)
   ]);
 
   // The counts on the automation rows. Fetched after the batch above rather
@@ -129,8 +123,7 @@ export async function listPageData(rest: {
             a.type,
             await automationTotals({
               campaignId: a.campaignId,
-              timezone: rest.timezone,
-              avgCheckCents: avgCheck.cents
+              timezone: rest.timezone
             })
           ] as const
       )
@@ -164,10 +157,10 @@ export async function listPageData(rest: {
           channels: row!.channels,
           // What the row says about how it is going. The full series is on the
           // automation's own page; the list wants the numbers an owner scans
-          // for — how many came back, and what it earned.
+          // for — how many offers went out, and how many links got used.
           issued: counts.get(type)?.issued ?? 0,
-          redeemed: counts.get(type)?.redeemed ?? 0,
-          estimatedCents: counts.get(type)?.estimatedCents ?? 0
+          clicked: counts.get(type)?.clicked ?? 0,
+          rate: counts.get(type)?.rate ?? null
         }
       : undefined;
   };

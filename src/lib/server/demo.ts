@@ -126,18 +126,13 @@ export async function purgeDemoData(): Promise<void> {
 
 // Baseline sample numbers for the demo dashboard. Kept as code constants
 // (not DB rows) so the purge can't eat them; the dashboard layers live demo
-// activity on top. Values are self-consistent: 118 of 214 signups redeemed
-// (55%), 56 of those with a recorded check.
-//
-// Welcome-emails-sent, review-requests-sent and review-link-clicks used to live
-// here too, and are gone with the tiles that showed them — see functional spec
-// §6 for what the dashboard reports now.
+// activity on top. Values are self-consistent: every signup gets a welcome
+// offer, and 131 of 214 ordering links were clicked (≈61% — a strong but
+// believable click-through for a gift the guest asked for).
 export const DEMO_BASELINE = {
   totalSignups: 214,
   signupsThisWeek: 9,
-  offersRedeemed: 118,
-  checksRecorded: 56,
-  recordedRevenueCents: 348_700,
+  offersClicked: 131,
   googleReviewsStart: 87,
   googleReviewsCurrent: 114
 };
@@ -158,7 +153,7 @@ export const DEMO_BASELINE = {
  * stable for as long as the day is, and slides forward by exactly one bucket
  * when it turns over.
  */
-export function demoHistory(today: string, avgCheckCents: number): DashboardHistory {
+export function demoHistory(today: string): DashboardHistory {
   // `HISTORY_DAYS + 1`, not `HISTORY_DAYS`: the series must cover
   // `today - HISTORY_DAYS` *inclusive*, because that is the day the 90-day
   // range's previous window opens on. One day short and the demo's review tile
@@ -168,9 +163,7 @@ export function demoHistory(today: string, avgCheckCents: number): DashboardHist
   const last = days.length - 1;
 
   const signups: DayPoint[] = [];
-  const redemptions: DayPoint[] = [];
-  const recordedCents: DayPoint[] = [];
-  const estimatedCents: DayPoint[] = [];
+  const clicks: DayPoint[] = [];
   const reviews: DayPoint[] = [];
 
   const reviewsGained = DEMO_BASELINE.googleReviewsCurrent - DEMO_BASELINE.googleReviewsStart;
@@ -188,23 +181,10 @@ export function demoHistory(today: string, avgCheckCents: number): DashboardHist
     const joined = Math.round(growth * busy * (0.6 + 1.4 * hashDay(day, 1)));
     signups.push({ day, value: joined });
 
-    const redeemed = Math.round(growth * busy * (0.4 + 1.2 * hashDay(day, 2)));
-    redemptions.push({ day, value: redeemed });
-
-    // Roughly half of redemptions get a check amount typed in — the same split
-    // the baseline totals describe, and the reason estimated revenue exists.
-    let recorded = 0;
-    let noCheck = 0;
-    for (let n = 0; n < redeemed; n++) {
-      if (hashDay(`${day}:${n}`, 3) < 0.47) {
-        // A plausible spread around the demo restaurant's average check.
-        recorded += Math.round(avgCheckCents * (0.6 + 0.9 * hashDay(`${day}:${n}`, 4)));
-      } else {
-        noCheck++;
-      }
-    }
-    recordedCents.push({ day, value: recorded });
-    estimatedCents.push({ day, value: recorded + noCheck * avgCheckCents });
+    // Roughly half to two-thirds of a day's signups use their ordering link —
+    // the same click-through the baseline totals describe. Derived from the
+    // day's own signups so the two charts tell one story.
+    clicks.push({ day, value: Math.round(joined * (0.5 + 0.2 * hashDay(day, 2))) });
 
     // One reading a day, climbing from the baseline's starting count to its
     // current one. Monotonic by construction: `round` of a rising line.
@@ -216,7 +196,7 @@ export function demoHistory(today: string, avgCheckCents: number): DashboardHist
 
   // Null on purpose: the window's own first day is the opening level, so the
   // review chart has a floor without inventing a reading from before it.
-  return { signups, redemptions, recordedCents, estimatedCents, reviews, reviewBaseline: null };
+  return { signups, clicks, reviews, reviewBaseline: null };
 }
 
 /**

@@ -248,15 +248,14 @@ code, never seeded, because the demo purge would eat backdated rows).
   `DashboardHistory` owes **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` *inclusive*, the day
   the longest comparison opens on. One day short and a tile silently loses its percentage, which is
   exactly how it shipped once (decisions.md §16).
-- Revenue is recorded checks plus every other redemption priced at an average check, and that
-  average comes from `src/lib/server/avg-check.ts` — **never from `restaurant.avgCheckCents`
-  directly**. That column is optional and defaults to 0, which used to mean the tile silently
-  reported the recorded half; `effectiveAvgCheck` falls back to the average of the restaurant's own
-  recorded checks (at least three of them, restaurant-wide) and returns a `source` so the copy can
-  tell "your average check" from one we inferred. Every revenue surface takes the same value — the
-  tile, its chart, the campaigns list, each automation's results panel — because the tile is the sum
-  of the chart's bars and the list must agree with the page each row opens. See `docs/decisions.md`
-  §28.
+- The dashboard reports **signups, link clicks, click-through rate and Google reviews** — nothing
+  else. Redemption counts, check amounts and estimated revenue left with the tracked-ordering-link
+  pivot (`src/lib/server/avg-check.ts` went with them, superseding `docs/decisions.md` §28): the
+  only engagement signal is `offer.clickedAt`, first click wins. The click tile is the sum of the
+  click chart's bars, and the campaigns list's `issued`/`clicked`/`rate` must agree with the page
+  each row opens — all of them come from `campaign-stats.ts`, scoped to one campaign.
+  `restaurant.avgCheckCents` is still written by the admin form but read by no reporting surface;
+  it drops with the other redemption columns in a later phase.
 - Charts are **shadcn-svelte `chart`** over **`layerchart`**. `d3-scale` is deliberately not imported
   — `BarChart` builds its own band scale — and it is only a transitive dependency, with no types.
 - **Read `docs/decisions.md` §16 before touching chart colours.** `--chart-1`..`--chart-5` are

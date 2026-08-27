@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { offerExpiresAt } from '$lib/server/time';
 import { resetDb } from '../../../../../../tests/support/db';
 import {
   makeCustomer,
@@ -25,15 +24,17 @@ describe('GET /admin/restaurants/[id]/offers/export', () => {
     const rest = await makeRestaurant({ timezone: 'America/New_York' });
     const { campaign } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
-    const issued = new Date('2026-08-08T16:00:00Z'); // noon Aug 8 in New York
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: campaign.id },
-      { issuedAt: issued, expiresAt: offerExpiresAt(issued, 7, rest.timezone) }
+      {
+        issuedAt: new Date('2026-08-08T16:00:00Z'), // noon Aug 8 in New York
+        clickedAt: new Date('2026-08-16T03:30:00Z') // 23:30 on Aug 15 in New York
+      }
     );
 
     const body = await (await GET(eventFor(rest.id))).text();
-    // End of Aug 15, New York — stored as ~04:00Z Aug 16, which must not leak.
-    expect(body).toContain('"2026-08-15"');
+    // A late-evening click is stored past midnight UTC, which must not leak.
+    expect(body).toContain('2026-08-15 23:30:00');
     expect(body).not.toContain('2026-08-16');
   });
 

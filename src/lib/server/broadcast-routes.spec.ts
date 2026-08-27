@@ -72,7 +72,7 @@ describe('what the campaigns page is given', () => {
   });
 
   it('carries the counts the row shows, scoped to that campaign', async () => {
-    // The row says "N of M redeemed", and M must be this automation's offers
+    // The row says "N of M clicked", and M must be this automation's offers
     // rather than the restaurant's. A broadcast mints offers against the same
     // restaurant, so an unscoped count reads high on a page about welcomes.
     const rest = await makeRestaurant();
@@ -84,14 +84,14 @@ describe('what the campaigns page is given', () => {
     const c = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: a.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
+      { clickedAt: new Date() }
     );
     await makeOffer({ restaurantId: rest.id, customerId: b.id, campaignId: welcome.id });
     await makeOffer({ restaurantId: rest.id, customerId: c.id, campaignId: broadcast.id });
 
     const data = await listPageData(rest);
 
-    expect(data.welcome).toMatchObject({ issued: 2, redeemed: 1 });
+    expect(data.welcome).toMatchObject({ issued: 2, clicked: 1, rate: 0.5 });
   });
 });
 

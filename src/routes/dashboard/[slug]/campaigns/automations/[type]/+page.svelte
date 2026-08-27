@@ -22,7 +22,6 @@
     reviewChannels={data.reviewChannels}
     preview={data.preview}
     stats={data.stats}
-    avgCheck={data.avgCheck}
     smsAudience={data.smsAudience}
     reminderAudience={data.reminderAudience}
     reviewAudience={data.reviewAudience}

@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../tests/support/db';
 import {
   daysFromNow,
+  makeBroadcast,
   makeCustomer,
   makeOffer,
   makeRestaurant,
+  makeRun,
   makeWelcome
 } from '../../tests/support/seed';
 import { customerCsvRows, listCustomers } from './customers';
@@ -28,26 +30,34 @@ describe('listCustomers', () => {
     const { campaign: welcome } = await makeWelcome(rest.id);
     const regular = await makeCustomer(rest.id);
     const newcomer = await makeCustomer(rest.id);
-    // The regular used one offer with a recorded check, holds another.
+    // The regular used their welcome offer's ordering link and holds an
+    // untouched broadcast offer. Two campaigns, not two welcome offers:
+    // `offer_customer_active_uq` allows one live offer per customer per send,
+    // and a click no longer frees the slot the way a redemption once did.
+    const broadcast = await makeBroadcast(rest.id, { status: 'sent' });
+    const run = await makeRun(broadcast.id, { status: 'done' });
     await makeOffer(
       { restaurantId: rest.id, customerId: regular.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: 4200 }
+      { clickedAt: new Date() }
     );
-    await makeOffer({ restaurantId: rest.id, customerId: regular.id, campaignId: welcome.id });
+    await makeOffer({
+      restaurantId: rest.id,
+      customerId: regular.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
 
     const { rows } = await listCustomers(rest.id, page());
     const byId = new Map(rows.map((r) => [r.id, r]));
 
     expect(byId.get(regular.id)).toMatchObject({
       offersIssued: 2,
-      offersRedeemed: 1,
-      recordedCents: 4200
+      offersClicked: 1
     });
     // A guest with no offers reads as zeros, not as a missing row.
     expect(byId.get(newcomer.id)).toMatchObject({
       offersIssued: 0,
-      offersRedeemed: 0,
-      recordedCents: 0
+      offersClicked: 0
     });
   });
 
