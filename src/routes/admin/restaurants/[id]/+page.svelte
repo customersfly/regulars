@@ -318,16 +318,8 @@
             <p class="text-muted-foreground">None yet</p>
           {/if}
         </div>
-        <div>
-          <p class="text-muted-foreground">Staff login</p>
-          {#if data.hasStaffCredential}
-            <p class="font-mono text-xs break-all">{data.staffEmail}</p>
-          {:else}
-            <p class="text-muted-foreground">Not set up</p>
-          {/if}
-        </div>
         <p class="text-muted-foreground">
-          Invite an owner or rotate the staff password from the
+          Invite an owner from the
           <a href="/admin" class="underline underline-offset-2">restaurant list</a>.
         </p>
       </Card.Content>

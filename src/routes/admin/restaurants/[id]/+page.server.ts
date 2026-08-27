@@ -15,7 +15,6 @@ import { qrSvg } from '$lib/server/qr';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { countFailedSends } from '$lib/server/retries';
 import { setupGaps } from '$lib/server/setup-state';
-import { staffEmailFor } from '$lib/server/staff';
 import type { Actions, PageServerLoad } from './$types';
 
 async function findRestaurant(id: string) {
@@ -43,18 +42,15 @@ export const load: PageServerLoad = async (event) => {
 
   const signupUrl = `${event.url.origin}/${row.slug}/vip`;
   const owners = members.filter((m) => m.role === 'owner');
-  const hasStaffCredential = members.some((m) => m.role === 'staff');
 
   return {
     // The form edits the welcome text as though it were a restaurant field;
     // it lives on the welcome campaign's template.
     restaurant: { ...row, offerDescription: welcome?.description ?? '' },
     owners,
-    staffEmail: staffEmailFor(row.slug),
-    hasStaffCredential,
     // The same call the list makes, so the two pages can never reach different
     // verdicts about whether this restaurant is ready.
-    setup: setupGaps({ ...row, hasOwner: owners.length > 0, hasStaffCredential }),
+    setup: setupGaps({ ...row, hasOwner: owners.length > 0 }),
     hasIssuedOffers: Boolean(issued),
     signupUrl,
     qrSvg: qrSvg(signupUrl),
@@ -186,9 +182,9 @@ export const actions: Actions = {
    * re-checks the pair on every load and action, so a tab they have open loses
    * the restaurant on its next request.
    *
-   * Owners only. A staff login's membership is its identity (the slug is its
-   * sign-in name), so "remove" for staff would be an account deletion wearing
-   * a smaller name; that stays a by-hand operation.
+   * Owners only, guarded on the role rather than assumed: membership rows are
+   * only ever created for owners today, but a future non-owner member must not
+   * be silently deletable through a button labelled for owners.
    */
   removeOwner: async (event) => {
     const row = await findRestaurant(event.params.id);
@@ -210,7 +206,7 @@ export const actions: Actions = {
     // save. This one gets its own alert beside the Access card's outcome.
     if (member.role !== 'owner') {
       return fail(400, {
-        removeMessage: 'Only owners can be removed here; the staff login is the restaurant itself.'
+        removeMessage: 'Only owners can be removed here.'
       });
     }
 

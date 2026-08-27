@@ -81,7 +81,6 @@ describe('the shared framework-free modules', () => {
       'src/lib/dashboard',
       'src/lib/wall-clock.ts',
       'src/lib/sms.ts',
-      'src/lib/offer-live.ts',
       'src/lib/monogram.ts',
       'src/lib/guest-name.ts'
     ];

@@ -13,7 +13,6 @@
   import * as Table from '$lib/components/ui/table';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import KeyRoundIcon from '@lucide/svelte/icons/key-round';
   import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import type { ActionData, PageData } from './$types';
@@ -24,7 +23,6 @@
 
   let submitting = $state(false);
   let inviteOpen = $state(false);
-  let credentialOpen = $state(false);
   let target = $state<Restaurant | null>(null);
 
   let anyStale = $derived(data.jobs.some((job) => job.status === 'stale'));
@@ -49,12 +47,10 @@
 
   let message = $derived(form && 'message' in form ? form.message : null);
   let invited = $derived(form && 'invited' in form ? form : null);
-  let credential = $derived(form && 'credential' in form ? form : null);
 
-  function openDialog(restaurant: Restaurant, kind: 'invite' | 'credential') {
+  function openDialog(restaurant: Restaurant) {
     target = restaurant;
-    inviteOpen = kind === 'invite';
-    credentialOpen = kind === 'credential';
+    inviteOpen = true;
   }
 
   function track() {
@@ -69,9 +65,8 @@
       submitting = false;
       // The dialog is deliberately never closed from here, and the result is
       // rendered inside it. A failure keeps what was typed so one field can be
-      // corrected instead of retyping everything; a success shows the new staff
-      // password, which is displayed once and would be lost to an auto-close.
-      // The admin dismisses the dialog themselves.
+      // corrected instead of retyping everything. The admin dismisses the
+      // dialog themselves.
       await update({ reset: result.type === 'success' });
     };
   }
@@ -81,7 +76,7 @@
 
 <!-- Only when no dialog is open; an open dialog shows the same message inside
      itself, next to the field that needs fixing. -->
-{#if message && !inviteOpen && !credentialOpen}
+{#if message && !inviteOpen}
   <Alert.Root variant="destructive" class="mb-6">
     <CircleAlertIcon />
     <Alert.Description>{message}</Alert.Description>
@@ -100,31 +95,6 @@
       {/if}
     </Alert.Description>
   </Alert.Root>
-{/if}
-
-{#if credential}
-  <Card.Root class="mb-6 border-primary/40">
-    <Card.Header>
-      <Card.Title>Staff password {credential.rotated ? 'rotated' : 'created'}</Card.Title>
-      <Card.Description>
-        This is the only time it's shown. Write it down before leaving this page — if it's lost,
-        rotate it again.
-        {#if credential.rotated}
-          Anyone signed in with the old password has been signed out.
-        {/if}
-      </Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-2">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span class="text-sm text-muted-foreground">Login</span>
-        <span class="font-mono text-sm">{credential.email}</span>
-      </div>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span class="text-sm text-muted-foreground">Password</span>
-        <span class="font-mono text-lg font-bold tracking-[0.1em]">{credential.password}</span>
-      </div>
-    </Card.Content>
-  </Card.Root>
 {/if}
 
 <Card.Root class="mb-6 {anyStale ? 'border-destructive/40' : ''}">
@@ -279,13 +249,9 @@
                 {/if}
               </Table.Cell>
               <Table.Cell class="align-top text-right whitespace-nowrap">
-                <Button variant="outline" size="sm" onclick={() => openDialog(r, 'invite')}>
+                <Button variant="outline" size="sm" onclick={() => openDialog(r)}>
                   <MailPlusIcon />
                   Invite owner
-                </Button>
-                <Button variant="outline" size="sm" onclick={() => openDialog(r, 'credential')}>
-                  <KeyRoundIcon />
-                  {r.hasStaffCredential ? 'Rotate staff' : 'Create staff'}
                 </Button>
               </Table.Cell>
             </Table.Row>
@@ -355,49 +321,6 @@
           Create account and send invite
         </Button>
       </Field.FieldGroup>
-    </form>
-  </Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root bind:open={credentialOpen}>
-  <Dialog.Content>
-    <Dialog.Header>
-      <Dialog.Title>
-        {target?.hasStaffCredential ? 'Rotate' : 'Create'} the staff login for {target?.name}
-      </Dialog.Title>
-      <Dialog.Description>
-        {#if target?.hasStaffCredential}
-          A new password is generated and shown once. Everyone currently signed in with the old one
-          is signed out — plan this around a shift change.
-        {:else}
-          Staff sign in as <span class="font-mono">{target?.staffEmail}</span> with a generated
-          password, shown once here.
-        {/if}
-      </Dialog.Description>
-    </Dialog.Header>
-    <form method="post" action="?/staffCredential" use:enhance={track} class="flex flex-col gap-4">
-      <input type="hidden" name="restaurantId" value={target?.id} />
-      {#if message}
-        <Alert.Root variant="destructive">
-          <CircleAlertIcon />
-          <Alert.Description>{message}</Alert.Description>
-        </Alert.Root>
-      {:else if credential}
-        <Alert.Root>
-          <CircleCheckIcon />
-          <Alert.Description>
-            Password {credential.rotated ? 'rotated' : 'created'}. Write it down — this is the only
-            time it's shown.
-            <span class="mt-1 block font-mono text-base font-bold tracking-[0.1em]">
-              {credential.password}
-            </span>
-          </Alert.Description>
-        </Alert.Root>
-      {/if}
-      <Button type="submit" disabled={submitting}>
-        {#if submitting}<Spinner />{/if}
-        {target?.hasStaffCredential ? 'Rotate password' : 'Create staff login'}
-      </Button>
     </form>
   </Dialog.Content>
 </Dialog.Root>
