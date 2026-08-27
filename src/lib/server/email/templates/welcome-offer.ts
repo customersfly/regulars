@@ -1,5 +1,4 @@
 import type { EmailMessage } from '../resend';
-import { formatOfferDate } from '../../time';
 import { firstName } from '$lib/guest-name';
 import {
   button,
@@ -16,10 +15,10 @@ export interface OfferEmailData {
   restaurantName: string;
   name: string;
   offerDescription: string;
-  code: string;
+  /** The literal code the guest uses at the ordering checkout, when there is one. */
+  promoCode: string | null;
+  /** The tracked /go/{token} link to the restaurant's own ordering site. */
   offerUrl: string;
-  expiresAt: Date;
-  timeZone: string;
   unsubscribeUrl: string;
   // The restaurant's own address, so a guest replying to this email ("can I
   // book a table?") reaches them rather than the send-only sender.
@@ -30,21 +29,30 @@ export interface OfferEmailData {
   logoUrl?: string;
 }
 
+/** The plain-text offer block the templates share: code line (if any) + link. */
+export function offerTextLines(data: { promoCode: string | null; offerUrl: string }): string {
+  return `${data.promoCode ? `Use code at checkout: ${data.promoCode}\n` : ''}Order here: ${data.offerUrl}`;
+}
+
 export function welcomeOfferEmail(data: OfferEmailData): EmailMessage {
   const subject = `Welcome to ${data.restaurantName} — your gift is inside`;
-  const expires = formatOfferDate(data.expiresAt, data.timeZone);
   const html = emailShell({
     brandName: data.restaurantName,
     logoUrl: data.logoUrl,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
-    preheader: `${data.offerDescription} — valid until ${expires}`,
+    preheader: data.offerDescription,
     contentHtml: `
 ${heading(`You're officially a VIP, ${firstName(data.name)}!`)}
-${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, here's something for your next visit:`)}
-${offerTicket({ description: data.offerDescription, code: data.code, expires })}
-${paragraph('Show this email — or the offer page below — to a member of staff on your next visit.', { muted: true })}
-${button(data.offerUrl, 'View your offer')}
+${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, here's something for your next order:`)}
+${offerTicket({ description: data.offerDescription, promoCode: data.promoCode })}
+${paragraph(
+  data.promoCode
+    ? 'Use the link below to order and enter the code at checkout.'
+    : 'Use the link below to order — your gift comes with it.',
+  { muted: true }
+)}
+${button(data.offerUrl, 'Order now')}
 ${note('See you soon!')}`
   });
   const text = `You're officially a VIP, ${firstName(data.name)}!
@@ -53,10 +61,7 @@ Thanks for joining the ${data.restaurantName} VIP list. As a welcome gift:
 
 ${data.offerDescription}
 
-Your offer code: ${data.code}
-View your offer: ${data.offerUrl}
-
-Show this to a member of staff on your next visit. Valid until ${expires}. One-time use.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
+${offerTextLines(data)}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
   return {
     subject,
     html,

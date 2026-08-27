@@ -997,10 +997,8 @@ export async function runSequence(
                 restaurantName: r.restaurant.name,
                 name: r.customer.name,
                 offerDescription: r.offer.description,
-                code: r.offer.code,
-                offerUrl: `${origin}/offer/${r.offer.token}`,
-                expiresAt: r.offer.expiresAt,
-                timeZone: r.restaurant.timezone,
+                promoCode: r.offer.promoCode,
+                offerUrl: `${origin}/go/${r.offer.token}`,
                 unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
                 contactEmail: r.restaurant.contactEmail ?? undefined,
                 postalAddress: r.restaurant.address ?? undefined,
@@ -1027,8 +1025,8 @@ export async function runSequence(
               reminderSms({
                 restaurantName: r.restaurant.name,
                 offerDescription: r.offer.description,
-                code: r.offer.code,
-                offerUrl: `${origin}/offer/${r.offer.token}`
+                promoCode: r.offer.promoCode,
+                offerUrl: `${origin}/go/${r.offer.token}`
               }),
             reminders,
             now,

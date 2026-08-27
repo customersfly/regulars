@@ -42,6 +42,8 @@ export interface IssuedOffer {
   id: string;
   code: string;
   token: string;
+  /** Snapshot of the campaign's ordering-site promo code, when it has one. */
+  promoCode: string | null;
   expiresAt: Date;
 }
 
@@ -87,6 +89,8 @@ export const recipientColumns = {
 /** What to issue this recipient, when the send carries an offer. */
 export interface PlannedOffer {
   description: string;
+  /** The campaign's ordering-site promo code, snapshotted onto each offer. */
+  promoCode: string | null;
   expiresAt: Date;
 }
 
@@ -265,6 +269,7 @@ export async function ensureOffer(args: {
   campaignId: string;
   runId: string;
   description: string;
+  promoCode: string | null;
   expiresAt: Date;
   codePrefix: string;
 }): Promise<IssuedOffer> {
@@ -275,6 +280,7 @@ export async function ensureOffer(args: {
     id: offer.id,
     code: offer.code,
     token: offer.token,
+    promoCode: offer.promoCode,
     expiresAt: offer.expiresAt
   };
 
@@ -294,6 +300,7 @@ export async function ensureOffer(args: {
           runId: args.runId,
           code: generateOfferCode(args.codePrefix),
           description: args.description,
+          promoCode: args.promoCode,
           expiresAt: args.expiresAt
         })
         .returning(columns);
@@ -507,6 +514,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
             campaignId: spec.campaignId,
             runId: spec.runId,
             description: spec.offer.description,
+            promoCode: spec.offer.promoCode,
             expiresAt: spec.offer.expiresAt,
             codePrefix: spec.codePrefix
           });

@@ -88,7 +88,7 @@ describe('the reminder stage by text', () => {
     const [to, sms] = sendSms.mock.calls[0];
     expect(to).toBe(cust.phone);
     expect(sms.body).toContain(rest.name);
-    expect(sms.body).toContain(off.code);
+    expect(sms.body).toContain(`${ORIGIN}/go/${off.token}`);
 
     const rows = await rowsFor(off.id);
     expect(rows.map((r) => r.channel).sort()).toEqual(['email', 'sms']);

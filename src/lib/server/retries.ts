@@ -411,6 +411,7 @@ export async function retryMessage(
       runStatus: campaignRun.status,
       offerDescription: offer.description,
       offerCode: offer.code,
+      offerPromoCode: offer.promoCode,
       offerToken: offer.token,
       offerExpiresAt: offer.expiresAt,
       offerRedeemedAt: offer.redeemedAt,
@@ -691,6 +692,7 @@ interface BuildRow {
   campaignSmsBody: string | null;
   offerDescription: string | null;
   offerCode: string | null;
+  offerPromoCode: string | null;
   offerToken: string | null;
   offerExpiresAt: Date | null;
   restaurantName: string;
@@ -749,10 +751,8 @@ function build(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       name: row.name,
       offerDescription: row.offerDescription!,
-      code: row.offerCode!,
-      offerUrl: `${origin}/offer/${row.offerToken}`,
-      expiresAt: row.offerExpiresAt!,
-      timeZone: row.timezone,
+      promoCode: row.offerPromoCode,
+      offerUrl: `${origin}/go/${row.offerToken}`,
       unsubscribeUrl,
       contactEmail,
       postalAddress,
@@ -777,10 +777,8 @@ function build(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       name: row.name,
       offerDescription: row.offerDescription!,
-      offerCode: row.offerCode!,
-      offerUrl: `${origin}/offer/${row.offerToken}`,
-      expiresAt: row.offerExpiresAt!,
-      timeZone: row.timezone,
+      promoCode: row.offerPromoCode,
+      offerUrl: `${origin}/go/${row.offerToken}`,
       unsubscribeUrl,
       contactEmail,
       postalAddress,
@@ -801,10 +799,8 @@ function build(row: BuildRow, origin: string) {
       offer: row.offerId
         ? {
             description: row.offerDescription!,
-            code: row.offerCode!,
-            url: `${origin}/offer/${row.offerToken}`,
-            expiresAt: row.offerExpiresAt!,
-            timeZone: row.timezone
+            promoCode: row.offerPromoCode,
+            url: `${origin}/go/${row.offerToken}`
           }
         : undefined
     });
@@ -814,10 +810,8 @@ function build(row: BuildRow, origin: string) {
     restaurantName: row.restaurantName,
     name: row.name,
     offerDescription: row.offerDescription!,
-    code: row.offerCode!,
-    offerUrl: `${origin}/offer/${row.offerToken}`,
-    expiresAt: row.offerExpiresAt!,
-    timeZone: row.timezone,
+    promoCode: row.offerPromoCode,
+    offerUrl: `${origin}/go/${row.offerToken}`,
     unsubscribeUrl,
     contactEmail,
     postalAddress,
@@ -843,8 +837,8 @@ function buildSms(row: BuildRow, origin: string) {
     return reminderSms({
       restaurantName: row.restaurantName,
       offerDescription: row.offerDescription!,
-      code: row.offerCode!,
-      offerUrl: `${origin}/offer/${row.offerToken}`
+      promoCode: row.offerPromoCode,
+      offerUrl: `${origin}/go/${row.offerToken}`
     });
   }
 
@@ -857,8 +851,8 @@ function buildSms(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       name: row.name,
       offerDescription: row.offerDescription!,
-      code: row.offerCode!,
-      offerUrl: `${origin}/offer/${row.offerToken}`
+      promoCode: row.offerPromoCode,
+      offerUrl: `${origin}/go/${row.offerToken}`
     });
   }
 
@@ -867,7 +861,7 @@ function buildSms(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       body: row.campaignSmsBody ?? '',
       offer: row.offerId
-        ? { code: row.offerCode!, url: `${origin}/offer/${row.offerToken}` }
+        ? { promoCode: row.offerPromoCode, url: `${origin}/go/${row.offerToken}` }
         : undefined
     });
   }
@@ -875,7 +869,7 @@ function buildSms(row: BuildRow, origin: string) {
   return welcomeOfferSms({
     restaurantName: row.restaurantName,
     offerDescription: row.offerDescription!,
-    code: row.offerCode!,
-    offerUrl: `${origin}/offer/${row.offerToken}`
+    promoCode: row.offerPromoCode,
+    offerUrl: `${origin}/go/${row.offerToken}`
   });
 }

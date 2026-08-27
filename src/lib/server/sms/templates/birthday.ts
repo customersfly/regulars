@@ -16,7 +16,9 @@ export interface BirthdaySmsData {
   restaurantName: string;
   name: string;
   offerDescription: string;
-  code: string;
+  /** The literal ordering-site promo code, when the campaign has one. */
+  promoCode: string | null;
+  /** The tracked /go/{token} link to the restaurant's own ordering site. */
   offerUrl: string;
 }
 
@@ -31,7 +33,7 @@ export interface BirthdaySmsData {
  */
 export function birthdaySms(data: BirthdaySmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = `${offerTail(data.code, data.offerUrl)} ${STOP_NOTICE}`;
+  const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
 
   const named = `Happy birthday, ${clamp(gsm7(firstName(data.name)), 16)}!`;
   const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday!';

@@ -160,7 +160,7 @@ describe('adding an offer to the library', () => {
       eventPosting({
         templateName: 'Slow Tuesday',
         templateDescription: 'A free starter on your next visit',
-        templateExpiryDays: '14'
+        templatePromoCode: 'tuesday10'
       })
     );
 
@@ -174,18 +174,20 @@ describe('adding an offer to the library', () => {
       restaurantId: rest.id,
       name: 'Slow Tuesday',
       description: 'A free starter on your next visit',
-      expiryDays: 14
+      // Uppercased on the way in: the code is shown uppercase everywhere, and
+      // a mixed-case copy must not read as a different code.
+      promoCode: 'TUESDAY10'
     });
   });
 
-  it('stores a blank expiry as null — the restaurant default', async () => {
+  it('stores a blank promo code as null — the message carries the link alone', async () => {
     const rest = await makeRestaurant();
 
     const result = await actionsFor(async () => rest).addTemplate(
       eventPosting({
         templateName: 'Slow Tuesday',
         templateDescription: 'A free starter on your next visit',
-        templateExpiryDays: ''
+        templatePromoCode: ''
       })
     );
 
@@ -194,23 +196,33 @@ describe('adding an offer to the library', () => {
       .select()
       .from(offerTemplate)
       .where(eq(offerTemplate.id, (result as { templateId: string }).templateId));
-    expect(row.expiryDays).toBeNull();
+    expect(row.promoCode).toBeNull();
   });
 
-  it('rejects a nameless, descriptionless, or out-of-range post', async () => {
+  it('rejects a nameless, descriptionless, or invalid-code post', async () => {
     const rest = await makeRestaurant();
     const actions = actionsFor(async () => rest);
     const valid = {
       templateName: 'Slow Tuesday',
       templateDescription: 'A free starter on your next visit',
-      templateExpiryDays: '14'
+      templatePromoCode: 'TUESDAY10'
     };
 
     for (const [fields, message] of [
       [{ ...valid, templateName: '  ' }, 'Please name the offer.'],
       [{ ...valid, templateDescription: '' }, 'Please describe the offer.'],
-      [{ ...valid, templateExpiryDays: '0' }, 'Offer expiry must be between 1 and 365 days.'],
-      [{ ...valid, templateExpiryDays: '1.5' }, 'Offer expiry must be between 1 and 365 days.']
+      [
+        { ...valid, templatePromoCode: 'X' },
+        'Promo codes are 2–16 letters, numbers or dashes.'
+      ],
+      [
+        { ...valid, templatePromoCode: 'THIS-CODE-IS-FAR-TOO-LONG' },
+        'Promo codes are 2–16 letters, numbers or dashes.'
+      ],
+      [
+        { ...valid, templatePromoCode: 'NO SPACES' },
+        'Promo codes are 2–16 letters, numbers or dashes.'
+      ]
     ] as const) {
       const result = await actions.addTemplate(eventPosting(fields));
       expect(result).toMatchObject({ status: 400, data: { message } });

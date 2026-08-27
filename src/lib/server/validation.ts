@@ -38,6 +38,32 @@ export const SLUG_MIN_LENGTH = 2;
 export const SLUG_MAX_LENGTH = 40;
 
 /**
+ * A promo code as the restaurant's own ordering system takes it: letters,
+ * digits and dashes, 2–16 characters. Uppercase-only because `promoCodeProblem`
+ * uppercases before testing — codes are shown uppercase everywhere, and a
+ * mixed-case copy of the same code should not read as a different one. The cap
+ * is tight on purpose: the code is spent out of the SMS septet budget, and
+ * every character here is one the owner's message loses.
+ */
+export const PROMO_CODE_RE = /^[A-Z0-9-]{2,16}$/;
+
+/**
+ * Normalizes and validates a promo code as typed. Empty means "no code"
+ * (`{ code: null }`); anything invalid returns a message for the form.
+ */
+export function parsePromoCode(raw: string): { code: string | null; message: string | null } {
+  const code = raw.trim().toUpperCase();
+  if (!code) return { code: null, message: null };
+  if (!PROMO_CODE_RE.test(code)) {
+    return {
+      code: null,
+      message: 'Promo codes are 2–16 letters, numbers or dashes.'
+    };
+  }
+  return { code, message: null };
+}
+
+/**
  * Route segments that can never be restaurant slugs, because `/<slug>/vip`
  * would otherwise collide with a real top-level route. Keep in step with the
  * top level of src/routes — including non-page routes like /logos.

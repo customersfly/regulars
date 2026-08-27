@@ -8,15 +8,15 @@ const NY = 'America/New_York';
 const NOON = new Date('2026-07-30T16:00:00Z');
 
 /**
- * What the parser needs beyond the form itself. The restaurant's name, code
- * prefix and origin are all spent out of an SMS body's 160-character budget, so
- * the validator cannot answer without them.
+ * What the parser needs beyond the form itself. The restaurant's name, the
+ * selected template's promo code and the origin are all spent out of an SMS
+ * body's 160-character budget, so the validator cannot answer without them.
  */
 function ctx(over: Record<string, unknown> = {}) {
   return {
     timeZone: NY,
     restaurantName: 'Testaurant',
-    codePrefix: 'TST',
+    templates: [{ id: 't1', promoCode: 'WINGS50' }],
     origin: 'https://customersfly.com',
     now: NOON,
     ...over
