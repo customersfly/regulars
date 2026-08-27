@@ -7,7 +7,7 @@
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import UserIcon from '@lucide/svelte/icons/user';
   import GiftIcon from '@lucide/svelte/icons/gift';
-  import ScanLineIcon from '@lucide/svelte/icons/scan-line';
+  import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
   import MailIcon from '@lucide/svelte/icons/mail';
   import CheckIcon from '@lucide/svelte/icons/check';
@@ -27,41 +27,41 @@
     {
       icon: GiftIcon,
       role: 'Still the guest',
-      title: 'Open your offer',
-      copy: 'A unique one-time code with its own QR, hosted on a page only you can reach.',
-      href: data.offerToken ? `/offer/${data.offerToken}` : null,
-      done: data.progress === 'redeemed'
+      title: 'Check your welcome message',
+      copy: 'The text and email you just got carry your own tracked ordering link, plus the promo code for checkout. Peek at the follow-ups that come later, too.',
+      href: data.offerToken ? '/demo/messages' : null,
+      done: data.progress === 'clicked'
     },
     {
-      icon: ScanLineIcon,
-      role: 'Now play the staff',
-      title: 'Redeem your own code',
-      copy: 'Scan the offer QR with a second device, or just continue on this one. One tap to confirm — each code works exactly once.',
-      href: data.offerCode ? `/redeem?code=${data.offerCode}` : null,
-      done: data.progress === 'redeemed'
+      icon: MousePointerClickIcon,
+      role: 'Still the guest',
+      title: 'Use the ordering link',
+      copy: "Tap your link like a guest ordering dinner. It records the click, then opens the restaurant's ordering site — a stand-in page, since Trattoria Sole isn't real.",
+      href: data.offerToken ? `/go/${data.offerToken}` : null,
+      done: data.progress === 'clicked'
     },
     {
       icon: ChartColumnIcon,
       role: 'Finally, the owner',
       title: 'Watch it hit the dashboard',
-      copy: 'Your signup and redemption land on the owner dashboard, on top of realistic sample numbers.',
+      copy: 'Your signup and your click land on the owner dashboard, on top of realistic sample numbers.',
       href: '/demo/dashboard',
       done: false
     }
   ]);
 
   let primary = $derived(
-    data.progress === 'redeemed'
+    data.progress === 'clicked'
       ? { href: '/demo/dashboard', label: 'See the owner dashboard' }
       : data.progress === 'offer'
-        ? { href: `/offer/${data.offerToken}`, label: 'Continue to your offer' }
+        ? { href: `/go/${data.offerToken}`, label: 'Use your ordering link' }
         : { href: `/${data.demoSlug}/vip`, label: 'Start as the guest' }
   );
 </script>
 
 <Seo
   title="Live demo"
-  description="Play guest, staff, and owner — the full CustomersFly loop for a fictional restaurant, in about three minutes."
+  description="Play guest and owner — the full CustomersFly loop for a fictional restaurant, in about three minutes."
 />
 
 <div class="mx-auto w-full max-w-3xl px-4 py-12 sm:py-16">
@@ -75,9 +75,9 @@
       Welcome to <em class="text-primary-ink italic">Trattoria Sole</em>.
     </h1>
     <p class="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">
-      Trattoria Sole isn't real — everything else is. In the next three minutes you'll play all
-      three roles in the CustomersFly loop: the guest who signs up, the staff who redeems, and the
-      owner who sees the results.
+      Trattoria Sole isn't real — everything else is. In the next three minutes you'll play both
+      sides of the CustomersFly loop: the guest who signs up and orders, and the owner who sees
+      the results.
     </p>
     <Button
       href={primary.href}

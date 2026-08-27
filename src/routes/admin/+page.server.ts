@@ -113,7 +113,7 @@ export const load: PageServerLoad = async ({ url }) => {
         // clock — the same reason `jobHealth` hands over a finished string.
         activity: {
           vips: seen.vips,
-          redemptions: seen.redemptions,
+          clicks: seen.clicks,
           lastSignup:
             seen.lastSignupAgeSeconds === null ? null : formatAge(seen.lastSignupAgeSeconds)
         }

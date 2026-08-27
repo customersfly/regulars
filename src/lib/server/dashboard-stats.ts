@@ -1,7 +1,6 @@
-import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import { asc, count, desc, eq, sql, and } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
-import { effectiveAvgCheck } from './avg-check';
 import { dashboardHistory, localToday } from './dashboard-history';
 import { findWelcomeCampaign } from './offers';
 import type { DashboardStats } from '$lib/dashboard/stats';
@@ -25,7 +24,6 @@ import type { DashboardStats } from '$lib/dashboard/stats';
 export interface StatsRestaurant {
   id: string;
   timezone: string;
-  avgCheckCents: number;
   googlePlaceId: string | null;
 }
 
@@ -34,12 +32,8 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
   // it up front would have put a whole round trip in front of queries that never
   // look at the result.
   const welcomeCampaign = findWelcomeCampaign(rest.id);
-  // Resolves without a query unless the restaurant has no average check set, and
-  // runs alongside `welcomeCampaign` when it does — the history already waits on
-  // one depth-1 query, so waiting on two costs it nothing.
-  const avgCheck = effectiveAvgCheck(rest);
 
-  const [[signups], [offers], [firstReading], [latestReading], history, avg] = await Promise.all([
+  const [[signups], [offers], [firstReading], [latestReading], history] = await Promise.all([
     // Both signup figures in one pass; customer_restaurant_created_idx serves
     // the filter.
     db
@@ -51,14 +45,13 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
       .where(eq(customer.restaurantId, rest.id)),
 
     // Scoped to the welcome campaign, like the demo dashboard, so these stay a
-    // welcome-funnel story once broadcasts can issue offers too.
+    // welcome-funnel story once broadcasts can issue offers too. `clicked_at`
+    // is first-click-wins, so this counts guests who used their link, not taps.
     welcomeCampaign.then((welcome) =>
       db
         .select({
           issued: count(),
-          redeemed: count(offer.redeemedAt),
-          recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)`,
-          redeemedNoCheck: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null and ${offer.checkAmountCents} is null)`
+          clicked: count(offer.clickedAt)
         })
         .from(offer)
         .where(
@@ -89,25 +82,18 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
 
     // The daily series behind the charts and the period deltas, scoped to the
     // same welcome campaign as the aggregate above — a chart that counted
-    // redemptions the total over it excluded would read as a bug in one of them.
-    // Valued at the same average for the same reason: the tile is the sum of
-    // these bars, so a chart estimating at a different rate would not add up to
-    // the number above it.
-    Promise.all([welcomeCampaign, avgCheck]).then(([welcome, effective]) =>
+    // clicks the total over it excluded would read as a bug in one of them.
+    welcomeCampaign.then((welcome) =>
       dashboardHistory({
         restaurantId: rest.id,
         timezone: rest.timezone,
-        avgCheckCents: effective.cents,
         campaignId: welcome?.campaignId
       })
-    ),
-
-    avgCheck
+    )
   ]);
 
   const issued = Number(offers.issued);
-  const redeemed = Number(offers.redeemed);
-  const recordedCents = Number(offers.recordedCents);
+  const clicked = Number(offers.clicked);
 
   return {
     // The restaurant's day, not the server's and not the viewer's — every bucket
@@ -117,16 +103,10 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
     signups: Number(signups.total),
     signupsThisWeek: Number(signups.thisWeek),
     issued,
-    redeemed,
+    clicked,
     // Null rather than 0/0. A restaurant that has issued nothing has no rate,
     // and NaN renders as "NaN%".
-    redemptionRate: issued > 0 ? redeemed / issued : null,
-    recordedCents,
-    // Functional spec §6: recorded + (redemptions without a check × average
-    // check). The average is `avg.cents`, not the restaurant's column — see
-    // `effectiveAvgCheck` for what stands in when that column is unset.
-    estimatedCents: recordedCents + Number(offers.redeemedNoCheck) * avg.cents,
-    avgCheck: avg,
+    clickRate: issued > 0 ? clicked / issued : null,
     hasPlaceId: Boolean(rest.googlePlaceId),
     reviews: latestReading
       ? {

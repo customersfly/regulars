@@ -86,7 +86,7 @@ describe('restaurantActivity', () => {
     expect((await restaurantActivity()).size).toBe(0);
   });
 
-  it('counts signups and redemptions, and dates the newest signup', async () => {
+  it('counts signups and link clicks, and dates the newest signup', async () => {
     const rest = await makeRestaurant();
     const { campaign } = await makeWelcome(rest.id);
     const first = await makeCustomer(rest.id);
@@ -94,13 +94,13 @@ describe('restaurantActivity', () => {
 
     await makeOffer(
       { restaurantId: rest.id, customerId: first.id, campaignId: campaign.id },
-      { redeemedAt: new Date() }
+      { clickedAt: new Date() }
     );
     await makeOffer({ restaurantId: rest.id, customerId: second.id, campaignId: campaign.id });
 
     const activity = (await restaurantActivity()).get(rest.id);
 
-    expect(activity).toMatchObject({ vips: 2, redemptions: 1 });
+    expect(activity).toMatchObject({ vips: 2, clicks: 1 });
     // Seconds since the newest signup, straight from SQL — just made, so ~0.
     expect(activity?.lastSignupAgeSeconds).toBeLessThan(60);
   });
@@ -112,39 +112,39 @@ describe('restaurantActivity', () => {
     const guest = await makeCustomer(busy.id);
     await makeOffer(
       { restaurantId: busy.id, customerId: guest.id, campaignId: campaign.id },
-      { redeemedAt: new Date() }
+      { clickedAt: new Date() }
     );
     await makeCustomer(quiet.id);
 
     const activity = await restaurantActivity();
 
-    expect(activity.get(busy.id)).toMatchObject({ vips: 1, redemptions: 1 });
-    expect(activity.get(quiet.id)).toMatchObject({ vips: 1, redemptions: 0 });
+    expect(activity.get(busy.id)).toMatchObject({ vips: 1, clicks: 1 });
+    expect(activity.get(quiet.id)).toMatchObject({ vips: 1, clicks: 0 });
   });
 
-  it('does not count an offer that was never redeemed', async () => {
+  it('does not count an offer whose link was never used', async () => {
     const rest = await makeRestaurant();
     const { campaign } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id);
     await makeOffer({ restaurantId: rest.id, customerId: guest.id, campaignId: campaign.id });
 
-    expect((await restaurantActivity()).get(rest.id)).toMatchObject({ vips: 1, redemptions: 0 });
+    expect((await restaurantActivity()).get(rest.id)).toMatchObject({ vips: 1, clicks: 0 });
   });
 
   it('drops a restaurant entirely once its guests are deleted', async () => {
     // Why walking the signup rows alone is complete: `offer.customerId` is NOT
     // NULL and cascades, so deleting a guest takes their offers with them —
     // even the demo purge, which deletes guests wholesale. There is no such
-    // thing as a restaurant holding redemptions but no guests, which is what
-    // makes a reconciling second pass over the offer totals unreachable.
+    // thing as a restaurant holding clicks but no guests, which is what makes
+    // a reconciling second pass over the offer totals unreachable.
     const rest = await makeRestaurant();
     const { campaign } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: campaign.id },
-      { redeemedAt: new Date() }
+      { clickedAt: new Date() }
     );
-    expect((await restaurantActivity()).get(rest.id)).toMatchObject({ redemptions: 1 });
+    expect((await restaurantActivity()).get(rest.id)).toMatchObject({ clicks: 1 });
 
     const db = await testDb();
     await db.delete(customer);

@@ -17,8 +17,6 @@
   let dateFormat = $derived(
     zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
-  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-
   function birthday(month: number | null, day: number | null): string | null {
     if (month === null || day === null) return null;
     // Any non-leap year works — the label never shows one.
@@ -63,8 +61,7 @@
               <Table.Head>Contact</Table.Head>
               <Table.Head>Birthday</Table.Head>
               <Table.Head>Joined</Table.Head>
-              <Table.Head class="text-right">Offers</Table.Head>
-              <Table.Head class="text-right">Recorded</Table.Head>
+              <Table.Head class="text-right">Offers clicked</Table.Head>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -96,15 +93,12 @@
                 </Table.Cell>
                 <Table.Cell>{dateFormat.format(guest.createdAt)}</Table.Cell>
                 <Table.Cell class="text-right tabular-nums">
-                  {guest.offersRedeemed} / {guest.offersIssued}
-                </Table.Cell>
-                <Table.Cell class="text-right tabular-nums">
-                  {guest.recordedCents ? money.format(guest.recordedCents / 100) : '—'}
+                  {guest.offersClicked} / {guest.offersIssued}
                 </Table.Cell>
               </Table.Row>
             {:else}
               <Table.Row>
-                <Table.Cell colspan={6} class="text-center text-muted-foreground">
+                <Table.Cell colspan={5} class="text-center text-muted-foreground">
                   <!-- An out-of-range ?page= is an empty page, not an empty
                        restaurant, and saying otherwise reads as data loss. -->
                   {data.customers.total ? 'No guests on this page.' : 'No guests yet.'}

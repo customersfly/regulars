@@ -83,7 +83,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   return {
     name: offerData.name,
     restaurantName: rest.name,
-    redeemed: Boolean(visitor?.offer.redeemedAt),
+    clicked: Boolean(visitor?.offer.clickedAt),
     welcomeSms: {
       body: welcomeSms.body,
       segments: segments(welcomeSms.body),

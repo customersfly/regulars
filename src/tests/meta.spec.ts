@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { customerCsvRows, listCustomers } from '$lib/server/customers';
-import { listOffers, offerCsvRows } from '$lib/server/redemptions';
+import { listOffers, offerCsvRows } from '$lib/server/offer-list';
 
 import { ISOLATED_SPECS, TEST_FILE } from './isolated';
 import { resetDb } from './support/db';
@@ -125,7 +125,7 @@ describe('secrets never reach a payload', () => {
     // Meanwhile the things that are meant to be there, are — otherwise this
     // test would pass just as well against empty output.
     expect(payloads).toContain(cust.email);
-    expect(payloads).toContain(off.code);
+    expect(payloads).toContain(off.description);
   });
 });
 

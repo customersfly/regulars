@@ -3,10 +3,10 @@
   import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import StatTile from './stat-tile.svelte';
   import TrendCard from './trend-card.svelte';
+  import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
+  import PercentIcon from '@lucide/svelte/icons/percent';
   import StarIcon from '@lucide/svelte/icons/star';
-  import TicketCheckIcon from '@lucide/svelte/icons/ticket-check';
   import UsersIcon from '@lucide/svelte/icons/users';
-  import WalletIcon from '@lucide/svelte/icons/wallet';
   import {
     bucketSum,
     buildBuckets,
@@ -44,20 +44,8 @@
   let range = $derived(rangeFor(rangeKey));
   let buckets = $derived(buildBuckets(stats.today, range));
 
-  const money = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0
-  });
-  // Axis ticks get the compact form — "$1.2K" — because five of them at full
-  // width would collide, and a tick is a landmark rather than a figure to quote.
-  const compactMoney = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    notation: 'compact',
-    maximumFractionDigits: 1
-  });
   const num = new Intl.NumberFormat('en-US');
+  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
   /**
    * Pinned to the restaurant's zone, like every other date on this page.
    *
@@ -74,52 +62,13 @@
   let history = $derived(stats.history);
 
   let signupDelta = $derived(flowDelta(history.signups, stats.today, range));
-  let redeemedDelta = $derived(flowDelta(history.redemptions, stats.today, range));
-  let revenueDelta = $derived(flowDelta(history.estimatedCents, stats.today, range));
+  let clickDelta = $derived(flowDelta(history.clicks, stats.today, range));
   let reviewDelta = $derived(
     levelDelta(history.reviews, stats.today, range, history.reviewBaseline)
   );
 
-  /** Estimated revenue per bucket, in dollars — cents would make the axis unreadable. */
-  let revenueBuckets = $derived(
-    bucketSum(history.estimatedCents, buckets).map((b) => ({ ...b, value: b.value / 100 }))
-  );
-
-  /**
-   * How the revenue figure describes itself, in three states.
-   *
-   * The middle one is the whole reason `avgCheck` carries its source: a
-   * restaurant with no average check set still gets an estimate, derived from
-   * the checks its own staff recorded, and saying "your average check" about a
-   * number the owner never gave us would put words in their mouth. The tile
-   * names the sample; the card below spells out the arithmetic.
-   */
-  let avgCheck = $derived(stats.avgCheck);
-  let checkCount = $derived(
-    `${num.format(avgCheck.sampleSize)} recorded check${avgCheck.sampleSize === 1 ? '' : 's'}`
-  );
-  let revenueSub = $derived.by(() => {
-    const recorded = money.format(stats.recordedCents / 100);
-    switch (avgCheck.source) {
-      case 'configured':
-        return `Estimated · ${recorded} of it recorded from checks`;
-      case 'recorded':
-        return `Estimated from your ${checkCount} · ${recorded} of it recorded`;
-      default:
-        return 'Recorded from check amounts entered at redemption';
-    }
-  });
-  let revenueDescription = $derived.by(() => {
-    const avg = money.format(avgCheck.cents / 100);
-    switch (avgCheck.source) {
-      case 'configured':
-        return `Estimated: recorded checks, plus redemptions without one at your ${avg} average check.`;
-      case 'recorded':
-        return `Estimated: recorded checks, plus redemptions without one at ${avg} — the average of your ${checkCount}.`;
-      default:
-        return 'Recorded check amounts entered at redemption.';
-    }
-  });
+  /** Link clicks per bucket, for the flow chart beside the reviews. */
+  let clickBuckets = $derived(bucketSum(history.clicks, buckets));
 
   /**
    * The review chart plots **new reviews accumulated across the window**, not the
@@ -157,7 +106,7 @@
           buckets: [],
           emptyTitle: `No new reviews in the last ${range.days} days`,
           emptyDescription: stats.reviews
-            ? `You're holding at ${num.format(stats.reviews.current)}. Every redeemed offer sends a review request straight away.`
+            ? `You're holding at ${num.format(stats.reviews.current)}. A review request follows a day or two after a guest uses their ordering link.`
             : ''
         };
       default:
@@ -186,26 +135,23 @@
   </div>
   <div use:reveal={60}>
     <StatTile
-      icon={TicketCheckIcon}
-      label="Offers redeemed"
-      value={num.format(stats.redeemed)}
-      delta={redeemedDelta}
+      icon={MousePointerClickIcon}
+      label="Link clicks"
+      value={num.format(stats.clicked)}
+      delta={clickDelta}
       previousLabel={range.previousLabel}
       deltaFormat={(n) => num.format(n)}
-      sub={stats.redemptionRate === null
-        ? 'No offers issued yet'
-        : `${Math.round(stats.redemptionRate * 100)}% of ${num.format(stats.issued)} offers redeemed`}
+      sub="Guests who opened their tracked ordering link"
     />
   </div>
   <div use:reveal>
     <StatTile
-      icon={WalletIcon}
-      label="Revenue from returning VIPs"
-      value={money.format(stats.estimatedCents / 100)}
-      delta={revenueDelta}
-      previousLabel={range.previousLabel}
-      deltaFormat={(n) => money.format(n / 100)}
-      sub={revenueSub}
+      icon={PercentIcon}
+      label="Click-through rate"
+      value={stats.clickRate === null ? '—' : pct.format(stats.clickRate)}
+      sub={stats.clickRate === null
+        ? 'No welcome offers sent yet'
+        : `${num.format(stats.clicked)} of ${num.format(stats.issued)} welcome offers sent`}
     />
   </div>
   <div use:reveal={60}>
@@ -259,40 +205,24 @@
 <div class="mt-3 grid gap-4 lg:grid-cols-2">
   <div use:reveal>
     <TrendCard
-      title="Revenue from returning VIPs"
-      description={revenueDescription}
+      title="Link clicks"
+      description="Guests opening the tracked ordering link in their messages."
       form="bar"
-      buckets={revenueBuckets}
+      buckets={clickBuckets}
       grain={range.grain}
       color="var(--chart-1)"
-      seriesLabel="Revenue"
-      format={(v) => money.format(v)}
-      axisFormat={(v) => compactMoney.format(v)}
-      minMax={20}
-      empty={stats.redeemed === 0}
-      emptyTitle="No redemptions yet"
-      emptyDescription="Revenue appears here as soon as your first VIP redeems an offer."
-    >
-      {#snippet footer()}
-        <p class="text-xs text-muted-foreground">
-          Recorded to date: <span class="font-medium text-foreground"
-            >{money.format(stats.recordedCents / 100)}</span
-          >
-          {#if avgCheck.source === 'none'}
-            &middot; ask CustomersFly to set your average check and we'll estimate the rest.
-          {:else if avgCheck.source === 'recorded'}
-            &middot; ask CustomersFly to set your average check and we'll use that instead of
-            estimating one from your receipts.
-          {/if}
-        </p>
-      {/snippet}
-    </TrendCard>
+      seriesLabel="Clicks"
+      format={(v) => num.format(v)}
+      empty={stats.clicked === 0}
+      emptyTitle="No link clicks yet"
+      emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
+    />
   </div>
 
   <div use:reveal={60}>
     <TrendCard
       title="New Google reviews"
-      description="Reviews gained since this window opened. Every redemption sends a review request straight away."
+      description="Reviews gained since this window opened. A review request follows a day or two after a guest uses their ordering link."
       form="area"
       buckets={reviewChart.buckets}
       grain={range.grain}

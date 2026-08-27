@@ -32,7 +32,6 @@ import { findWelcomeCampaign, type AutomationType } from './offers';
 const REST = {
   id: '',
   timezone: 'America/New_York',
-  avgCheckCents: 4200,
   pausedAt: null as Date | null,
   googleReviewUrl: null as string | null
 };
@@ -328,34 +327,30 @@ describe('what an automation page is given', () => {
     });
   });
 
-  it('prices revenue at the same average the dashboard tile does', async () => {
-    // Both pages belong to one dashboard, so both price a redemption with no
-    // check at `effectiveAvgCheck`. Reading `restaurant.avg_check_cents` here
-    // instead would put two revenue figures on two pages of one product for
-    // every restaurant that has no average configured — which is all of them
-    // until an admin sets one.
-    const rest = await makeRestaurant({ avgCheckCents: 0 });
+  it('reports the same click figures the dashboard tile does', async () => {
+    // Both pages belong to one dashboard, so the welcome automation's panel and
+    // the owner dashboard's click-through tile must be counting the same rows —
+    // two answers to "how many links got used?" on two pages of one product is
+    // a bug report, whichever is right.
+    const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
-    for (const cents of [2000, 4000, 6000]) {
+    for (const clicked of [true, true, false]) {
       const cust = await makeCustomer(rest.id);
       await makeOffer(
         { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-        { redeemedAt: new Date(), checkAmountCents: cents }
+        clicked ? { clickedAt: new Date() } : {}
       );
     }
-    const unrecorded = await makeCustomer(rest.id);
-    await makeOffer(
-      { restaurantId: rest.id, customerId: unrecorded.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: null }
-    );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
     const dashboard = await ownerStats(rest);
 
-    expect(data.avgCheck).toEqual({ cents: 4000, source: 'recorded', sampleSize: 3 });
-    expect(data.avgCheck).toEqual(dashboard.avgCheck);
-    expect(data.stats.estimatedCents).toBe(12_000 + 4000);
-    expect(data.stats.estimatedCents).toBe(dashboard.estimatedCents);
+    expect(data.stats.issued).toBe(3);
+    expect(data.stats.clicked).toBe(2);
+    expect(data.stats.rate).toBe(2 / 3);
+    expect(data.stats.issued).toBe(dashboard.issued);
+    expect(data.stats.clicked).toBe(dashboard.clicked);
+    expect(data.stats.rate).toBe(dashboard.clickRate);
   });
 
   it('renders every stage of the welcome sequence', async () => {

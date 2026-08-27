@@ -48,8 +48,7 @@ export interface CustomerRow {
   smsOptedOutAt: Date | null;
   createdAt: Date;
   offersIssued: number;
-  offersRedeemed: number;
-  recordedCents: number;
+  offersClicked: number;
 }
 
 /**
@@ -85,7 +84,7 @@ export async function listCustomers(
   );
 }
 
-const EMPTY_STATS = { offersIssued: 0, offersRedeemed: 0, recordedCents: 0 };
+const EMPTY_STATS = { offersIssued: 0, offersClicked: 0 };
 
 /** Offer counts for a page of guests, in one grouped query. */
 async function offerStats(customerIds: string[]) {
@@ -94,8 +93,7 @@ async function offerStats(customerIds: string[]) {
     .select({
       customerId: offer.customerId,
       issued: count(),
-      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)`,
-      cents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)`
+      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`
     })
     .from(offer)
     .where(inArray(offer.customerId, customerIds))
@@ -105,8 +103,7 @@ async function offerStats(customerIds: string[]) {
       r.customerId,
       {
         offersIssued: Number(r.issued),
-        offersRedeemed: Number(r.redeemed),
-        recordedCents: Number(r.cents)
+        offersClicked: Number(r.clicked)
       }
     ])
   );

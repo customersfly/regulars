@@ -12,9 +12,10 @@
     /** `campaign.channels` verbatim — 'email' | 'sms' | 'both'. */
     channels: string;
     issued: number;
-    redeemed: number;
-    /** Recorded checks plus the rest priced at the average — see automationStats. */
-    estimatedCents: number;
+    /** How many of those offers had their ordering link clicked. */
+    clicked: number;
+    /** `clicked / issued`, null before anything has been issued. */
+    rate: number | null;
   }
 
   // Both optional: a restaurant provisioned before an automation existed has
@@ -32,13 +33,9 @@
   } = $props();
 
   const num = new Intl.NumberFormat('en-US');
-  // Whole dollars, matching the dashboard's tiles — a campaign's takings are a
-  // figure to compare, not to reconcile, and the cents are noise at this size.
-  const money = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0
-  });
+  // Whole percentages, matching the dashboard's click-through tile — a
+  // campaign's rate is a figure to compare, not to reconcile.
+  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
   // A row states, a page edits. Everything an automation can be changed to —
   // its wording, its channels, whether it runs at all — lives on its own page
@@ -88,20 +85,21 @@
         {/snippet}
         {#snippet right()}
           <!--
-            Revenue leads, and the redemption count explains it. An owner scanning
-            this list is asking which automation is worth having, and "$8,900" is
+            The click rate leads, and the counts explain it. An owner scanning
+            this list is asking which automation is worth having, and "61%" is
             that answer where "228 of 439" is the working.
 
             Which is also why only the working is dropped on a narrow screen. The
             figure itself stays: hiding the answer and keeping the arithmetic
-            would be exactly the wrong half.
+            would be exactly the wrong half. "—", not "0%", before anything has
+            been sent: no rate is not a bad rate.
           -->
           <div class="shrink-0 text-right">
             <p class="text-sm font-medium tabular-nums">
-              {money.format(row.a.estimatedCents / 100)}
+              {row.a.rate === null ? '—' : pct.format(row.a.rate)}
             </p>
             <p class="hidden text-xs text-muted-foreground tabular-nums sm:block">
-              {num.format(row.a.redeemed)} of {num.format(row.a.issued)} redeemed &middot;
+              {num.format(row.a.clicked)} of {num.format(row.a.issued)} clicked &middot;
               {channelLabel(row.a.channels)}
             </p>
           </div>

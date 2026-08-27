@@ -21,7 +21,7 @@ import { dashboardHistory, localToday } from './dashboard-history';
 beforeEach(resetDb);
 
 /** A restaurant in Eastern time, where UTC is 4–5 hours ahead of local. */
-const eastern = () => makeRestaurant({ timezone: 'America/New_York', avgCheckCents: 5000 });
+const eastern = () => makeRestaurant({ timezone: 'America/New_York' });
 
 async function addReading(
   restaurantId: string,
@@ -58,8 +58,7 @@ describe('signups', () => {
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: rest.avgCheckCents
+      timezone: rest.timezone
     });
 
     expect(history.signups).toEqual([
@@ -77,8 +76,7 @@ describe('signups', () => {
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: 0
+      timezone: rest.timezone
     });
     expect(history.signups).toEqual([{ day: localToday(rest.timezone, at), value: 2 }]);
   });
@@ -90,8 +88,7 @@ describe('signups', () => {
 
     const history = await dashboardHistory({
       restaurantId: mine.id,
-      timezone: mine.timezone,
-      avgCheckCents: 0
+      timezone: mine.timezone
     });
     expect(history.signups).toEqual([]);
   });
@@ -102,77 +99,49 @@ describe('signups', () => {
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: 0
+      timezone: rest.timezone
     });
     expect(history.signups).toEqual([]);
   });
 });
 
-describe('redemptions and revenue', () => {
-  it('estimates a day at recorded checks plus the average for those without', async () => {
-    const { rest, welcome, cust } = await makeWelcomedGuest({
-      timezone: 'America/New_York',
-      avgCheckCents: 5000
-    });
+describe('link clicks', () => {
+  it('counts a day’s clicks as one point', async () => {
+    const { rest, welcome, cust } = await makeWelcomedGuest({ timezone: 'America/New_York' });
     const second = await makeCustomer(rest.id);
-    const redeemedAt = new Date();
+    const clickedAt = new Date();
 
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt, checkAmountCents: 7300 }
+      { clickedAt }
     );
     await makeOffer(
       { restaurantId: rest.id, customerId: second.id, campaignId: welcome.id },
-      { redeemedAt, checkAmountCents: null }
+      { clickedAt }
     );
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      avgCheckCents: rest.avgCheckCents,
       campaignId: welcome.id
     });
 
-    const day = localToday(rest.timezone, redeemedAt);
-    expect(history.redemptions).toEqual([{ day, value: 2 }]);
-    // Recorded is only what staff typed in; estimated adds the modelled half.
-    expect(history.recordedCents).toEqual([{ day, value: 7300 }]);
-    expect(history.estimatedCents).toEqual([{ day, value: 7300 + 5000 }]);
+    expect(history.clicks).toEqual([{ day: localToday(rest.timezone, clickedAt), value: 2 }]);
   });
 
-  it('leaves estimated equal to recorded when no average check is set', async () => {
-    const { rest, welcome, cust } = await makeWelcomedGuest({ avgCheckCents: 0 });
-    const redeemedAt = new Date();
-    await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt, checkAmountCents: null }
-    );
-
-    const history = await dashboardHistory({
-      restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: 0,
-      campaignId: welcome.id
-    });
-    expect(history.estimatedCents).toEqual(history.recordedCents);
-  });
-
-  it('ignores an issued-but-unredeemed offer — revenue starts at the counter', async () => {
+  it('ignores an offer whose link was never used — a click is a guest, not a send', async () => {
     const { rest, welcome, cust } = await makeWelcomedGuest();
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      avgCheckCents: rest.avgCheckCents,
       campaignId: welcome.id
     });
-    expect(history.redemptions).toEqual([]);
-    expect(history.estimatedCents).toEqual([]);
+    expect(history.clicks).toEqual([]);
   });
 
-  it('buckets a late-night redemption into the shift it belongs to', async () => {
+  it('buckets a late-night click into the shift it belongs to', async () => {
     const rest = await eastern();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
@@ -183,50 +152,47 @@ describe('redemptions and revenue', () => {
     );
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: lateShift, checkAmountCents: 4000 }
+      { clickedAt: lateShift }
     );
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      avgCheckCents: rest.avgCheckCents,
       campaignId: welcome.id
     });
-    expect(history.redemptions[0].day).toBe(localToday('America/New_York', lateShift));
-    expect(history.redemptions[0].day).not.toBe(lateShift.toISOString().slice(0, 10));
+    expect(history.clicks[0].day).toBe(localToday('America/New_York', lateShift));
+    expect(history.clicks[0].day).not.toBe(lateShift.toISOString().slice(0, 10));
   });
 
   it('scopes to the welcome campaign, so the chart matches the total above it', async () => {
     const { rest, welcome, cust } = await makeWelcomedGuest();
     const other = await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id);
-    const redeemedAt = new Date();
+    const clickedAt = new Date();
 
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt, checkAmountCents: 1000 }
+      { clickedAt }
     );
     await makeOffer(
       { restaurantId: rest.id, customerId: other.id, campaignId: broadcast.id },
-      { redeemedAt, checkAmountCents: 9999 }
+      { clickedAt }
     );
 
     const scoped = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      avgCheckCents: 0,
       campaignId: welcome.id
     });
-    expect(scoped.recordedCents).toEqual([{ day: localToday(rest.timezone, redeemedAt), value: 1000 }]);
+    expect(scoped.clicks).toEqual([{ day: localToday(rest.timezone, clickedAt), value: 1 }]);
 
-    // Without a welcome campaign to scope to, every campaign's redemptions count
-    // — the same fallback the dashboard's headline figures use.
+    // Without a welcome campaign to scope to, every campaign's clicks count —
+    // the same fallback the dashboard's headline figures use.
     const all = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: 0
+      timezone: rest.timezone
     });
-    expect(all.recordedCents[0].value).toBe(10_999);
+    expect(all.clicks[0].value).toBe(2);
   });
 });
 
@@ -240,8 +206,7 @@ describe('review readings', () => {
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: 0
+      timezone: rest.timezone
     });
     const today = localToday(rest.timezone, now);
     // Both readings fall on the same local day, so only the newer survives.
@@ -258,8 +223,7 @@ describe('review readings', () => {
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: 0
+      timezone: rest.timezone
     });
     expect(history.reviews.at(-1)!.value).toBe(113);
   });
@@ -272,8 +236,7 @@ describe('review readings', () => {
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: 0
+      timezone: rest.timezone
     });
     // The newest of the out-of-window readings, not the oldest: it is the level
     // the chart's left edge starts from.
@@ -287,8 +250,7 @@ describe('review readings', () => {
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: 0
+      timezone: rest.timezone
     });
     expect(history.reviewBaseline).toBeNull();
   });
@@ -300,8 +262,7 @@ describe('review readings', () => {
 
     const history = await dashboardHistory({
       restaurantId: mine.id,
-      timezone: mine.timezone,
-      avgCheckCents: 0
+      timezone: mine.timezone
     });
     expect(history.reviews).toEqual([]);
     expect(history.reviewBaseline).toBeNull();
@@ -313,14 +274,11 @@ describe('a restaurant with no history at all', () => {
     const rest = await eastern();
     const history = await dashboardHistory({
       restaurantId: rest.id,
-      timezone: rest.timezone,
-      avgCheckCents: rest.avgCheckCents
+      timezone: rest.timezone
     });
     expect(history).toEqual({
       signups: [],
-      redemptions: [],
-      recordedCents: [],
-      estimatedCents: [],
+      clicks: [],
       reviews: [],
       reviewBaseline: null
     });
