@@ -202,7 +202,6 @@ function emptyBroadcast(): BroadcastSummary {
     body: '',
     status: 'draft',
     templateId: null,
-    offerEndsAt: null,
     scheduledFor: null,
     sentAt: null,
     createdAt: new Date(),
@@ -216,15 +215,9 @@ function emptyBroadcast(): BroadcastSummary {
  *
  * The recipient count here is measured **for this broadcast** rather than for
  * the restaurant, because the number is about to appear in a confirmation
- * dialog the sender presses a button under. An offer drop skips guests already
- * holding a live offer, so counting the whole list would show a figure larger
- * than what `startBroadcast` goes on to send — the owner confirms 500 and then
- * watches the progress stop at 420, which reads as lost mail.
- *
- * For the same reason the count exempts this broadcast's own run once one
- * exists: the drain sends by that rule, and without the exemption the number
- * shrinks as the run mints its own offers — the owner watches their list
- * apparently empty itself while the send is going well.
+ * dialog the sender presses a button under: the saved channels decide who is
+ * reachable, so the figure has to be counted by the same rule `startBroadcast`
+ * goes on to send by.
  *
  * Deliberately does not call `listPageData`: it needs the templates, not the
  * history, and pulling the full broadcast list on every editor open would run
@@ -256,8 +249,7 @@ export async function editorPageData(
   if (campaignId === NEW) {
     const [templates, recipients] = await Promise.all([
       libraryTemplates(restaurantId),
-      // A blank draft has no template yet, so it is an announcement until one
-      // is picked; the count re-measures on save.
+      // A blank draft starts on email; the count re-measures on save.
       countRecipients(restaurantId)
     ]);
     return {
@@ -279,8 +271,6 @@ export async function editorPageData(
   const [templates, recipients, previewHtml] = await Promise.all([
     libraryTemplates(restaurantId),
     countRecipients(restaurantId, {
-      isOfferDrop: Boolean(found.templateId),
-      exemptRunId: found.run?.id,
       // The saved channels, not the ones being picked: this is the audience the
       // send would reach if it started now, and it re-measures on save.
       channels: found.channels
@@ -299,9 +289,7 @@ export async function editorPageData(
 }
 
 const SAVE_MESSAGES: Record<SaveFailure, string> = {
-  'not-editable': 'That campaign can no longer be edited.',
-  'offer-ends-before-send':
-    'The offer would end before this campaign is scheduled to send. Pick a later end date, or bring the send time forward.'
+  'not-editable': 'That campaign can no longer be edited.'
 };
 
 const START_MESSAGES: Record<StartFailure, string> = {
@@ -313,7 +301,6 @@ const START_MESSAGES: Record<StartFailure, string> = {
   'not-startable': 'This campaign has already been sent or cancelled.',
   paused: 'This restaurant is paused, so no automated mail is going out.',
   'past-schedule': 'Please choose a send time in the future.',
-  'offer-ended': "The offer's end date will have passed by then. Pick a new end date, then send.",
   demo: 'The demo restaurant never sends one-time campaigns — its signups are real people from the marketing site.'
 };
 

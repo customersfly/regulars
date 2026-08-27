@@ -2,7 +2,7 @@ import { gsm7, septets } from '$lib/sms';
 import { BROADCAST_CHANNELS, type BroadcastChannels, type BroadcastInput } from './broadcasts';
 import { sendsEmail, sendsSms } from './sending';
 import { smsBodyBudget } from './sms/templates/broadcast';
-import { endOfDayInZone, parseDateTimeLocalInZone } from './time';
+import { parseDateTimeLocalInZone } from './time';
 
 /**
  * Parsing and validation for the broadcast composer, shared by the admin and
@@ -23,8 +23,6 @@ export interface BroadcastFormValues {
   templateId: string;
   /** datetime-local, or '' to send now. */
   scheduledFor: string;
-  /** date, or '' to fall back to the template's expiry. */
-  offerEndsAt: string;
 }
 
 export interface ParsedBroadcastForm {
@@ -62,7 +60,7 @@ export function parseScheduledFor(
 
 /** What the SMS budget needs to know, none of which the form itself carries. */
 export interface BroadcastFormContext {
-  /** The restaurant's zone, which anchors both wall-clock pickers. */
+  /** The restaurant's zone, which anchors the wall-clock schedule picker. */
   timeZone: string;
   /** Leads every text, so it is part of the budget. */
   restaurantName: string;
@@ -80,11 +78,8 @@ export interface BroadcastFormContext {
 }
 
 /**
- * Both pickers are wall clocks in the restaurant's zone — `timeZone` is what
- * anchors them, never the server's zone (UTC on workerd) or the browser's.
- * The end date becomes end-of-day there, the same instant a counted expiry
- * (`offerExpiresAt`) would produce, which is also what lets "today" pass the
- * has-already-passed check below.
+ * The schedule picker is a wall clock in the restaurant's zone — `timeZone` is
+ * what anchors it, never the server's zone (UTC on workerd) or the browser's.
  *
  * The SMS body is checked against the real send-time budget rather than a round
  * number, which is why this needs the restaurant and the origin: the same body
@@ -104,8 +99,7 @@ export function parseBroadcastForm(
     subject: str(formData, 'subject'),
     body: str(formData, 'body'),
     templateId: str(formData, 'templateId'),
-    scheduledFor: str(formData, 'scheduledFor'),
-    offerEndsAt: str(formData, 'offerEndsAt')
+    scheduledFor: str(formData, 'scheduledFor')
   };
 
   // Anything unrecognised reads as email — the conservative direction. A typo
@@ -120,7 +114,6 @@ export function parseBroadcastForm(
 
   const schedule = parseScheduledFor(values.scheduledFor, timeZone);
   const scheduledFor = schedule.scheduledFor;
-  const offerEndsAt = endOfDayInZone(values.offerEndsAt, timeZone);
 
   // Measured against the shape this broadcast will actually send: an offer drop
   // spends its link — and its template's promo code, if it has one — out of the
@@ -156,14 +149,6 @@ export function parseBroadcastForm(
     message = schedule.message;
   } else if (scheduledFor && scheduledFor <= now) {
     message = 'Please choose a send time in the future.';
-  } else if (values.offerEndsAt && !offerEndsAt) {
-    message = 'Please enter a valid offer end date.';
-  } else if (offerEndsAt && offerEndsAt <= now) {
-    message = 'The offer end date has already passed.';
-  } else if (offerEndsAt && !values.templateId) {
-    // Otherwise the form silently keeps an end date for an offer it isn't
-    // sending, and re-attaching a template later resurrects it.
-    message = 'An offer end date only applies when the campaign includes an offer.';
   }
 
   return {
@@ -176,7 +161,6 @@ export function parseBroadcastForm(
       subject: values.subject,
       body: values.body,
       templateId: values.templateId || null,
-      offerEndsAt,
       scheduledFor
     }
   };

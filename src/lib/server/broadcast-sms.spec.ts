@@ -12,13 +12,7 @@ import {
   makeTemplate
 } from '../../tests/support/seed';
 import { runDueBroadcasts } from './broadcast-drain';
-import {
-  countRecipients,
-  getBroadcast,
-  listBroadcasts,
-  retireUndeliveredOffers,
-  sendTestBroadcast
-} from './broadcasts';
+import { countRecipients, getBroadcast, listBroadcasts, sendTestBroadcast } from './broadcasts';
 import { customer, message, offer } from './db/schema';
 
 /**
@@ -281,9 +275,9 @@ describe('when a text cannot be sent', () => {
   it('mints no offer for a recipient with no open channel', async () => {
     // The budget refusal flips wantsSms off for the rest of the pass; on a
     // text-only run that leaves recipients with no channel at all, and minting
-    // for them would create a live offer cited by no message row — one that
-    // blocks the guest from other offer drops, that only a cancel retires, and
-    // that a date-keyed run can be closed at midnight never having delivered.
+    // for them would create an offer cited by no message row — a tracked link
+    // nobody was ever told about, which a date-keyed run can close out at
+    // midnight never having delivered.
     const rest = await makeRestaurant();
     const template = await makeTemplate(rest.id);
     const broadcast = await makeBroadcast(rest.id, {
@@ -394,109 +388,6 @@ describe('a Twilio throttle mid-run', () => {
 
     expect(second.runs[0]).toMatchObject({ sentSms: 1, finished: true });
     expect(await sentTo()).toHaveLength(1);
-  });
-});
-
-describe('retiring a run with skipped texts', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  it('expires a skipped-only offer when the run completes normally', async () => {
-    // The skipped row is exactly what lets the run drain without delivering,
-    // so completion is the moment the offer becomes permanently undelivered.
-    // Without cleanup here the guest holds a live code they were never told
-    // about, and the live-offer anti-join blocks them from every future offer
-    // drop until it lapses — cancellation was the only path that cleaned up.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      channels: 'sms',
-      smsBody: 'Tonight only.',
-      templateId: template.id
-    });
-    const undialable = await makeCustomer(rest.id, consented({ phone: '12345' }));
-    const reachable = await makeCustomer(rest.id, consented());
-    const run = await makeRun(broadcast.id, { plannedRecipients: 2 });
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.runs[0]).toMatchObject({ sentSms: 1, finished: true });
-    const db = await testDb();
-    const offers = await db.select().from(offer).where(eq(offer.runId, run.id));
-    const byCustomer = new Map(offers.map((o) => [o.customerId, o]));
-    // The guest who was texted keeps their live code...
-    expect(byCustomer.get(reachable.id)!.expiresAt > new Date()).toBe(true);
-    // ...and the guest who could not be reached is freed of theirs.
-    expect(byCustomer.get(undialable.id)!.expiresAt <= new Date()).toBe(true);
-  });
-
-  it('leaves a failed-only offer alive on a completed run — it is still retryable', async () => {
-    // The deliberate asymmetry with the cancel path: a failed send on a live
-    // campaign sits on the admin retry worklist, and expiring its offer would
-    // grey the one button that can still deliver it. Only a cancel withdraws
-    // that promise.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      channels: 'sms',
-      smsBody: 'Tonight only.',
-      templateId: template.id
-    });
-    await makeCustomer(rest.id, consented());
-    const run = await makeRun(broadcast.id, { plannedRecipients: 1 });
-    const { sendSms } = await smsSpy();
-    sendSms.mockResolvedValue({ ok: false, error: 'carrier rejected', code: 30007 });
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.runs[0]).toMatchObject({ failedSms: 1, finished: true });
-    const db = await testDb();
-    const [minted] = await db.select().from(offer).where(eq(offer.runId, run.id));
-    expect(minted.expiresAt > new Date()).toBe(true);
-  });
-
-  it('cancel-path retirement also treats a skipped citation as undelivered', async () => {
-    // A run cancelled mid-flight never reaches the completion cleanup, so the
-    // cancel path has to know the same thing: a skipped text is a send that
-    // never happened, and its offer must not be spared as if delivered. Seeded
-    // directly — a completed run would already have been cleaned by
-    // `retireSkippedOnlyOffers`.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      channels: 'sms',
-      smsBody: 'Tonight only.',
-      templateId: template.id
-    });
-    const guest = await makeCustomer(rest.id, consented({ phone: '12345' }));
-    const run = await makeRun(broadcast.id, { plannedRecipients: 1 });
-    const minted = await makeOffer(
-      { restaurantId: rest.id, customerId: guest.id, campaignId: broadcast.id, runId: run.id },
-      { expiresAt: new Date(Date.now() + 14 * 86_400_000) }
-    );
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: guest.id,
-        campaignId: broadcast.id,
-        offerId: minted.id,
-        runId: run.id,
-        recipient: guest.phone
-      },
-      { channel: 'sms', status: 'skipped', error: 'unusable phone number' }
-    );
-
-    const counts = await retireUndeliveredOffers(run.id);
-
-    expect(counts).toEqual({ deleted: 0, expired: 1 });
-    const db = await testDb();
-    const [after] = await db.select().from(offer).where(eq(offer.runId, run.id));
-    expect(after.expiresAt <= new Date()).toBe(true);
   });
 });
 

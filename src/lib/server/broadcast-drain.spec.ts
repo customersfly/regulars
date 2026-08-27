@@ -144,13 +144,13 @@ describe('runDueBroadcasts', () => {
     expect(await sentTo()).toEqual([customers[1].email]);
   });
 
-  it('never mints a second offer for a guest already holding a live one', async () => {
-    // Held from the welcome sequence, so `run_id` is null — the case that
-    // forces the exemption onto `is distinct from`. A bare `<>` answers NULL
-    // here, SQL reads that as "no match", and the guest would be mailed a
-    // second live code. An offer from *this* run is a different case entirely:
-    // see the rate-limit test below, where it must not exclude them.
-    const { rest, customers } = await sending(1, { offerDrop: true });
+  it('reaches a guest already holding an offer, and mints them this run’s own', async () => {
+    // Offers never die, so there is no "live offer" state to skip a guest on —
+    // the welcome link they already hold keeps working, and the drop simply
+    // issues them this campaign's link beside it (`offer_customer_active_uq`
+    // keys on `coalesce(run_id, campaign_id)`, so the two coexist). Nobody is
+    // double-mailed: the run's message claim is the dedup.
+    const { rest, run, customers } = await sending(1, { offerDrop: true });
     const { campaign: welcome } = await makeWelcome(rest.id);
     await makeOffer({
       restaurantId: rest.id,
@@ -161,21 +161,20 @@ describe('runDueBroadcasts', () => {
 
     const tick = await runDueBroadcasts(ORIGIN);
 
-    expect(tick.runs[0].due).toBe(0);
-    expect(await sentTo()).toEqual([]);
+    expect(tick.runs[0]).toMatchObject({ due: 1, sent: 1, finished: true });
+    expect(await sentTo()).toEqual([customers[0].email]);
     const db = await testDb();
-    expect(await db.select().from(offer)).toHaveLength(1);
+    expect(await db.select().from(offer)).toHaveLength(2);
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(1);
   });
 
-  it('settles a guest whose offer died before the send, and still finishes', async () => {
-    // A nastier corner: the expired offer no longer excludes them from the
-    // audience, but `offer_customer_active_uq` knows nothing about expiry, so
-    // minting the replacement violates it — and adopting a dead code is off
-    // the table. The outcome must be a `failed` row, not an error: an error
-    // writes nothing, so the guest would stay due on every tick and hold the
-    // run in `sending` forever.
+  it('adopts the run’s own offer whatever its stamped expiry says', async () => {
+    // The `expiresAt` column is a leftover the app no longer reads for
+    // behavior — an offer is a tracked link that cannot die. A row minted by
+    // an earlier tick is adopted as-is, however it is stamped, rather than
+    // colliding with `offer_customer_active_uq` on a re-mint.
     const { rest, broadcast, run, customers } = await sending(2, { offerDrop: true });
-    const dead = await makeOffer(
+    const stamped = await makeOffer(
       {
         restaurantId: rest.id,
         customerId: customers[0].id,
@@ -187,19 +186,16 @@ describe('runDueBroadcasts', () => {
 
     const tick = await runDueBroadcasts(ORIGIN);
 
-    expect(tick.runs[0]).toMatchObject({ sent: 1, failed: 1, errors: 0, finished: true });
-    expect(await sentTo()).toEqual([customers[1].email]);
-
-    // The failed row cites the code that died, so the retry worklist can show
-    // why the button is grey instead of resending it.
+    expect(tick.runs[0]).toMatchObject({ sent: 2, failed: 0, errors: 0, finished: true });
     const db = await testDb();
-    const [settled] = await db
+    const [row] = await db
       .select()
       .from(message)
       .where(and(eq(message.runId, run.id), eq(message.customerId, customers[0].id)));
-    expect(settled.status).toBe('failed');
-    expect(settled.error).toBe('offer window closed before send');
-    expect(settled.offerId).toBe(dead.id);
+    expect(row.status).toBe('sent');
+    expect(row.offerId).toBe(stamped.id);
+    // Adopted, not replaced: still one offer per guest on this run.
+    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
   });
 
   it('gives the claim back when the provider declines on its own limits', async () => {
@@ -234,13 +230,11 @@ describe('runDueBroadcasts', () => {
   });
 
   it('adopts the offer it already minted for a guest the limit refused', async () => {
-    // The offer drop's version of the test above, and the harder one: the drop
-    // mints before it claims, so the refund gives back the claim but leaves a
-    // live offer behind. Without the run's own offers exempted from the
-    // audience, that orphan excludes its own holder — the run would close a
-    // recipient short *on this very tick*, the guest would never hear about the
-    // code they hold, and it would block them from offer drops until it
-    // expired.
+    // The offer drop's version of the test above: the drop mints before it
+    // claims, so the refund gives back the claim but leaves an orphan offer
+    // behind. The refused guest must come back holding it and be handed the
+    // very same link — a re-mint would collide with
+    // `offer_customer_active_uq`, and a second link would split the tracking.
     const { run, customers } = await sending(2, { offerDrop: true });
     const { sendEmail } = await emailSpy();
     sendEmail
@@ -279,67 +273,6 @@ describe('runDueBroadcasts', () => {
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
     const [mailed] = settled.filter((r) => r.recipient === refused);
     expect(mailed.offerId).toBe(orphan!.id);
-  });
-
-  it('fails a refused guest whose window closes before the retry, instead of wedging', async () => {
-    // The worst composition of the two tests above: a 429 leaves an orphan,
-    // and the offer window closes before the limit does. The orphan can be
-    // neither adopted (dead) nor replaced (`offer_customer_active_uq` ignores
-    // expiry), so without a terminal path the guest is due on every tick and
-    // the run never leaves `sending`.
-    const { run, customers } = await sending(2, { offerDrop: true });
-    const { sendEmail } = await emailSpy();
-    sendEmail
-      .mockResolvedValueOnce({ ok: true, id: 're_1' })
-      .mockResolvedValueOnce({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
-
-    const first = await runDueBroadcasts(ORIGIN);
-    expect(first.runs[0]).toMatchObject({ rateLimited: true, finished: false });
-
-    const refused = sendEmail.mock.calls[1][0];
-    const refusedId = customers.find((c) => c.email === refused)!.id;
-
-    // The window closes between ticks.
-    const db = await testDb();
-    await db
-      .update(offer)
-      .set({ expiresAt: daysFromNow(-1) })
-      .where(eq(offer.customerId, refusedId));
-
-    sendEmail.mockResolvedValue({ ok: true, id: 're_2' });
-    const second = await runDueBroadcasts(ORIGIN);
-    expect(second.runs[0]).toMatchObject({ sent: 0, failed: 1, errors: 0, finished: true });
-
-    // No third code was minted, and the failed row cites the one that died.
-    expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
-    const [failedRow] = await db
-      .select()
-      .from(message)
-      .where(and(eq(message.runId, run.id), eq(message.customerId, refusedId)));
-    expect(failedRow.status).toBe('failed');
-    expect(failedRow.error).toBe('offer window closed before send');
-  });
-
-  it('fails the recipients a passed offerEndsAt leaves unreached, and finishes', async () => {
-    // A fixed window can close mid-run with guests still unreached. They were
-    // never minted a code, and minting one now would mail something dead on
-    // arrival — the honest outcome is a failed row and a run that completes.
-    const { broadcast, run } = await sending(1, { offerDrop: true });
-    const db = await testDb();
-    await db
-      .update(campaign)
-      .set({ offerEndsAt: daysFromNow(-1) })
-      .where(eq(campaign.id, broadcast.id));
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.runs[0]).toMatchObject({ sent: 0, failed: 1, errors: 0, finished: true });
-    expect(await sentTo()).toEqual([]);
-    // Nothing was minted; there is no dead code for the row to cite.
-    expect(await db.select().from(offer)).toHaveLength(0);
-    const [row] = await db.select().from(message).where(eq(message.runId, run.id));
-    expect(row.status).toBe('failed');
-    expect(row.offerId).toBeNull();
   });
 
   it('records a send that failed on its merits, and still finishes', async () => {
@@ -643,210 +576,5 @@ describe('the stale-claim sweep', () => {
     expect(tick.swept).toBe(0);
     const [row] = await db.select().from(message);
     expect(row.status).toBe('pending');
-  });
-});
-
-describe('retiring cancelled runs', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  /** A cancelled offer drop with one guest — the state after "Stop sending". */
-  async function cancelled(finishedAt = new Date()) {
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'cancelled',
-      templateId: template.id
-    });
-    const run = await makeRun(broadcast.id, { status: 'cancelled', finishedAt });
-    const cust = await makeCustomer(rest.id);
-    return { rest, broadcast, run, cust };
-  }
-
-  it('retires an offer whose claim settles failed only after the cancel', async () => {
-    // The cancel's own sweep is a snapshot, and it rightly spares a `pending`
-    // claim — the mail may land. This is the tail of that decision: the claim
-    // was actually abandoned, the stale sweep settles it `failed` fifteen
-    // minutes later, and the guest is back to holding a code that can never be
-    // resent. One tick reconciles both halves in order — sweep first, then the
-    // retire pass — so the offer is freed in the same invocation.
-    const { run, cust, rest } = await cancelled();
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: run.campaignId,
-      runId: run.id
-    });
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: cust.id,
-        campaignId: run.campaignId,
-        offerId: off.id,
-        runId: run.id,
-        recipient: cust.email
-      },
-      {
-        status: 'pending',
-        createdAt: new Date(Date.now() - (STALE_PENDING_MINUTES + 1) * 60_000)
-      }
-    );
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.swept).toBe(1);
-    expect(tick.retired).toBe(1);
-    const db = await testDb();
-    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
-    expect(after.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
-  });
-
-  it('deletes an orphan left after the cancel snapshot, e.g. by a 429 refund', async () => {
-    // releaseClaim deletes the claim row; if that happens after the cancel's
-    // sweep already ran, the offer is uncited again with nothing left to adopt
-    // it. The next tick's pass picks it up.
-    const { run, cust, rest } = await cancelled();
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: run.campaignId,
-      runId: run.id
-    });
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.retired).toBe(1);
-    const db = await testDb();
-    expect(await db.select().from(offer).where(eq(offer.id, off.id))).toHaveLength(0);
-  });
-
-  it('keeps a delivered offer intact even when the bounce-shaped flip lands late', async () => {
-    // The webhook can fail a spared `sent` row hours after the cancel. When
-    // that row carries evidence of receipt — here a complaint, which
-    // presupposes delivery — the guest has the code, and the re-run must be
-    // exactly as careful as the original sweep.
-    const { run, cust, rest } = await cancelled();
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: run.campaignId,
-      runId: run.id
-    });
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: cust.id,
-        campaignId: run.campaignId,
-        offerId: off.id,
-        runId: run.id,
-        recipient: cust.email
-      },
-      {
-        status: 'failed',
-        error: 'email.complained',
-        sentAt: new Date(),
-        deliveredAt: new Date()
-      }
-    );
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.retired).toBe(0);
-    const db = await testDb();
-    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
-    expect(after.expiresAt.getTime()).toBe(off.expiresAt.getTime());
-  });
-
-  it('retires a run a drain closed done just as its campaign was cancelled', async () => {
-    // The losing side of the close race, written as its interleaving: the
-    // cancel flips the campaign, a drain wins finishIfDrained (running→done)
-    // before the cancel's run update lands, and the drain's own flip to `sent`
-    // is then correctly rejected. Result: cancelled campaign, done run — a
-    // state neither statement's winner ever swept. The pass keys on the
-    // campaign, so the bounced guest is still freed.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'cancelled',
-      templateId: template.id
-    });
-    const run = await makeRun(broadcast.id, { status: 'done', finishedAt: new Date() });
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: broadcast.id,
-      runId: run.id
-    });
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: cust.id,
-        campaignId: broadcast.id,
-        offerId: off.id,
-        runId: run.id,
-        recipient: cust.email
-      },
-      { status: 'failed', error: 'email.bounced: Permanent/General', sentAt: new Date() }
-    );
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.retired).toBe(1);
-    const db = await testDb();
-    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
-    expect(after.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
-  });
-
-  it('completes a cancel that crashed between its two updates, then retires', async () => {
-    // Campaign cancelled, run still running, finishedAt null: the cancel died
-    // between its statements. No drain ever selects this run again — the drain
-    // wants a `sending` campaign — so without this repair it would sit
-    // `running` forever and its orphans with it. The missing `finishedAt` is
-    // also why the freshness window cannot apply: broken has no age.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'cancelled',
-      templateId: template.id
-    });
-    const run = await makeRun(broadcast.id, { status: 'running' });
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: broadcast.id,
-      runId: run.id
-    });
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.retired).toBe(1);
-    const db = await testDb();
-    const [runAfter] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
-    expect(runAfter.status).toBe('cancelled');
-    expect(runAfter.finishedAt).toBeInstanceOf(Date);
-    expect(await db.select().from(offer).where(eq(offer.id, off.id))).toHaveLength(0);
-  });
-
-  it('leaves runs cancelled beyond the window to natural expiry', async () => {
-    // The pass is bounded on purpose: past RETIRE_CANCELLED_HOURS every late
-    // transition has long since settled, and whatever slips through keeps the
-    // backstop the system always had — the offer lapses on its own schedule.
-    const { run, cust, rest } = await cancelled(daysFromNow(-2));
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: run.campaignId,
-      runId: run.id
-    });
-
-    const tick = await runDueBroadcasts(ORIGIN);
-
-    expect(tick.retired).toBe(0);
-    const db = await testDb();
-    expect(await db.select().from(offer).where(eq(offer.id, off.id))).toHaveLength(1);
   });
 });

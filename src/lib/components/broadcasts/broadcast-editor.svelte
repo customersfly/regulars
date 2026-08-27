@@ -99,10 +99,7 @@
       body: broadcast.body,
       templateId: broadcast.templateId ?? '',
       // Rendered on the restaurant's clock — the exact inverse of how the
-      // server parsed them, so a saved value reloads as the string picked.
-      offerEndsAt: broadcast.offerEndsAt
-        ? dateTimeLocalInZone(new Date(broadcast.offerEndsAt), timezone).slice(0, 10)
-        : '',
+      // server parsed it, so a saved value reloads as the string picked.
       scheduledFor: broadcast.scheduledFor
         ? dateTimeLocalInZone(new Date(broadcast.scheduledFor), timezone)
         : ''
@@ -463,23 +460,6 @@
                 </Dialog.Root>
               {/if}
             </Field.Field>
-
-            {#if values.templateId}
-              <Field.Field>
-                <Field.FieldLabel for="offerEndsAt">Offer ends</Field.FieldLabel>
-                <Input
-                  id="offerEndsAt"
-                  name="offerEndsAt"
-                  type="date"
-                  bind:value={values.offerEndsAt}
-                  disabled={!editable}
-                />
-                <Field.FieldDescription>
-                  Optional. A fixed date for everyone, instead of counting days from when each
-                  guest receives it. Valid through the end of that day in {timezone}.
-                </Field.FieldDescription>
-              </Field.Field>
-            {/if}
 
             {#if editable}
               <Button type="submit" disabled={submitting} class="w-fit">

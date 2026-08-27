@@ -1,7 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from './db';
 import { campaignRun, customer, message, offer } from './db/schema';
-import { retireSkippedOnlyOffers } from './broadcasts';
 import { sendEmail, type EmailMessage } from './email/resend';
 import { claimBroadcastMessage, releaseClaim, settleMessage } from './offers';
 import { generateOfferCode, generateOfferToken } from './codes';
@@ -223,24 +222,6 @@ export interface FanOutResult {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * This recipient's offer window closed before the send — minting would stamp a
- * code dead on arrival, and the only adoptable row is already dead.
- *
- * Terminal by design. The engine settles the recipient `failed` rather than
- * counting an error, because an error writes no ledger row, a recipient with
- * no row stays due, and a run with a permanently-due recipient never closes —
- * it would sit in `sending` erroring once a minute until someone noticed.
- */
-export class OfferWindowClosed extends Error {
-  constructor(
-    /** The dead orphan, when one exists — the failed row cites it. */
-    readonly offerId: string | null = null
-  ) {
-    super('offer window closed before send');
-  }
-}
-
-/**
  * This recipient's offer for this run, creating it if it isn't there.
  *
  * Runs *before* the claim on purpose. A crash between the two leaves an offer
@@ -250,18 +231,14 @@ export class OfferWindowClosed extends Error {
  * racing on the same recipient.
  *
  * That recovery is only as good as the caller's `due` query: it depends on a
- * recipient holding one of *this run's* offers still being selectable. The
- * birthday job excludes no offer holders at all; the broadcast drain, which
- * does exclude them, exempts its own run (`audienceWhere`'s `exemptRunId`).
- * A caller that skips both strands its rate-limited recipients silently.
+ * recipient holding one of *this run's* offers still being selectable. Neither
+ * caller excludes offer holders from its audience — a recipient drops out only
+ * on the message-claim anti-join — so a rate-limited recipient's orphan is
+ * always re-selected and adopted.
  *
- * The adopt is scoped to this run and **never hands out a dead code**, minted
- * or adopted. A window can genuinely close mid-run — a fixed `offerEndsAt`
- * passes while a rate limit or a pause holds the batch — and a recipient on
- * the wrong side of it has no good outcome left: the dead orphan blocks every
- * re-mint, because `offer_customer_active_uq` cannot see expiry, and a fresh
- * mint would be stamped just as dead. That is `OfferWindowClosed`, and it is
- * the one failure here the engine settles rather than counts.
+ * The adopt is scoped to this run and unconditional: an offer is a tracked
+ * ordering link with no window to close, so whatever the row's stamped
+ * `expiresAt` says, it is the same link a fresh mint would carry.
  */
 export async function ensureOffer(args: {
   restaurantId: string;
@@ -283,10 +260,6 @@ export async function ensureOffer(args: {
     promoCode: offer.promoCode,
     expiresAt: offer.expiresAt
   };
-
-  // A window that has already closed fails the recipient outright rather than
-  // minting a code that is dead on arrival.
-  if (args.expiresAt <= new Date()) throw new OfferWindowClosed();
 
   for (let attempt = 1; ; attempt++) {
     try {
@@ -320,12 +293,7 @@ export async function ensureOffer(args: {
             )
           )
           .limit(1);
-        if (existing) {
-          if (existing.expiresAt > new Date()) return existing;
-          // Died between the mint and this retry, and nothing can replace it:
-          // the constraint holds the seat without knowing the code is dead.
-          throw new OfferWindowClosed(existing.id);
-        }
+        if (existing) return existing;
         // Redeemed in the gap between the insert and this read — the seat is
         // free again. This throw costs one counted error; the next tick's
         // insert goes through cleanly.
@@ -365,26 +333,7 @@ async function finishIfDrained(spec: FanOutSpec<PlannedOffer | null>): Promise<b
     .set({ status: 'done', finishedAt: new Date() })
     .where(and(eq(campaignRun.id, spec.runId), eq(campaignRun.status, 'running')))
     .returning({ id: campaignRun.id });
-  if (won.length === 0) return false;
-
-  // The close is what proves no more sends are coming, which is the moment an
-  // offer cited only by `skipped` rows becomes permanently undelivered — a
-  // skipped row is exactly what let the run drain without delivering. Expire
-  // those now, or their guests sit behind the live-offer anti-join holding a
-  // code they were never told about. Winner-only, so it runs once per run;
-  // failed rows are deliberately spared — they stay retryable (§12). A
-  // cleanup failure must not un-finish a run that genuinely finished: the
-  // offers then simply lapse on their own schedule, which was the status quo.
-  if (spec.offer) {
-    try {
-      await retireSkippedOnlyOffers(spec.runId);
-    } catch (e) {
-      console.error(
-        `${spec.label}: retiring skipped-only offers for ${spec.runId} failed: ${e instanceof Error ? e.message : e}`
-      );
-    }
-  }
-  return true;
+  return won.length > 0;
 }
 
 /**
@@ -415,9 +364,8 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
 
   if (!spec.email && !spec.sms) {
     // A run with no channel would claim nothing, send nothing, and stay due
-    // forever — the failure `OfferWindowClosed` exists to prevent, arrived at by
-    // a different road. Loud, because the caller built this spec from a
-    // `channels` value it did not understand.
+    // forever. Loud, because the caller built this spec from a `channels`
+    // value it did not understand.
     throw new Error(`${spec.label}: a fan-out needs at least one channel builder`);
   }
 
@@ -471,20 +419,19 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
 
     // The text's budget, consumed before the offer is minted. Order is the
     // point: a refusal on a recipient whose only channel is the text must
-    // leave *nothing* behind — a mint first would create a live offer cited by
-    // no message row, which blocks the guest from other offer drops via the
-    // live-offer anti-join, is retired only by a cancel, and on a date-keyed
-    // birthday run can be closed out at midnight without ever being delivered.
-    // A refused recipient stays due (no row was written) and the pass-local
-    // flag stops the remaining recipients re-asking.
+    // leave *nothing* behind — a mint first would create an offer cited by no
+    // message row, a tracked link nobody was ever told about, and on a
+    // date-keyed birthday run the day can close at midnight without it ever
+    // being delivered. A refused recipient stays due (no row was written) and
+    // the pass-local flag stops the remaining recipients re-asking.
     //
     // From here to the end of the iteration, `smsBudgetHeld` means "these
     // tokens are still refundable". The SMS leg flips it to false at the one
     // moment the tokens are genuinely spent — a Twilio call that was billed —
     // and the `finally` below is the single refund point for every other way
-    // out of the iteration: the email leg's rate-limit break, an
-    // OfferWindowClosed continue, a lost claim, a throw. Refunding at each
-    // exit individually is how two of those exits shipped without one.
+    // out of the iteration: the email leg's rate-limit break, a lost claim, a
+    // throw. Refunding at each exit individually is how two of those exits
+    // shipped without one.
     let smsBudgetHeld = false;
     if (wantsSms && smsTo) {
       smsBudgetHeld = await consumeSendSmsBudget(spec.restaurantId);
@@ -507,69 +454,16 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     try {
       let issued: IssuedOffer | null = null;
       if (spec.offer) {
-        try {
-          issued = await ensureOffer({
-            restaurantId: spec.restaurantId,
-            customerId: row.id,
-            campaignId: spec.campaignId,
-            runId: spec.runId,
-            description: spec.offer.description,
-            promoCode: spec.offer.promoCode,
-            expiresAt: spec.offer.expiresAt,
-            codePrefix: spec.codePrefix
-          });
-        } catch (e) {
-          if (!(e instanceof OfferWindowClosed)) throw e;
-          // Settled `failed`, not counted as an error: the failed row is what
-          // lets the run drain and what puts this guest on the admin retry
-          // worklist, where the dead offer greys the button. An error writes
-          // nothing, and a recipient with no row is due again next tick,
-          // forever. On every channel the recipient was owed, for that same
-          // reason — a channel left without a row keeps the run open.
-          if (wantsEmail) {
-            const claimId = await claimBroadcastMessage({
-              channel: 'email',
-              kind: 'initial',
-              recipient: row.email,
-              restaurantId: spec.restaurantId,
-              customerId: row.id,
-              campaignId: spec.campaignId,
-              runId: spec.runId,
-              offerId: e.offerId
-            });
-            if (claimId) {
-              await settleMessage(claimId, {
-                status: 'failed',
-                providerId: null,
-                error: e.message
-              });
-              result.failed++;
-            }
-          }
-          if (smsLegOpen) {
-            const claimId = await claimBroadcastMessage({
-              channel: 'sms',
-              kind: 'initial',
-              recipient: smsTo ?? row.phone,
-              restaurantId: spec.restaurantId,
-              customerId: row.id,
-              campaignId: spec.campaignId,
-              runId: spec.runId,
-              offerId: e.offerId
-            });
-            if (claimId) {
-              await settleMessage(claimId, {
-                status: 'failed',
-                providerId: null,
-                error: e.message
-              });
-              result.failedSms++;
-            }
-          }
-          // The window closed before anything could send; the tokens the text
-          // held are still refundable, and the `finally` returns them.
-          continue;
-        }
+        issued = await ensureOffer({
+          restaurantId: spec.restaurantId,
+          customerId: row.id,
+          campaignId: spec.campaignId,
+          runId: spec.runId,
+          description: spec.offer.description,
+          promoCode: spec.offer.promoCode,
+          expiresAt: spec.offer.expiresAt,
+          codePrefix: spec.codePrefix
+        });
       }
 
       // The one cast in the file, and it is the engine's to carry: `issued`
@@ -722,10 +616,10 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     } finally {
       // The one refund point. Every exit from this iteration that did not
       // spend the tokens on a billed Twilio call passes through here: the
-      // email leg's rate-limit `break`, an OfferWindowClosed `continue`, a
-      // claim lost to a concurrent sender, a config skip, a throw the catch
-      // above absorbed. Two of those exits shipped without their inline
-      // refund; a single point cannot be skipped by the next new exit.
+      // email leg's rate-limit `break`, a claim lost to a concurrent sender,
+      // a config skip, a throw the catch above absorbed. Two of those exits
+      // shipped without their inline refund; a single point cannot be skipped
+      // by the next new exit.
       if (smsBudgetHeld) await refundSendSmsBudget(spec.restaurantId);
     }
   }
