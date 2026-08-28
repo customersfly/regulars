@@ -2273,6 +2273,11 @@ webhook work worth doing first.
 
 ## 24. A review-request text links through our own redirect, not to Google
 
+*Amended by §40, the tracked-ordering-links entry (2026-08): `/go/{token}` is a second redirect
+built on this one's pattern — same token reuse, same 302 — so "a shortener with exactly one entry"
+below is no longer literally true. Unlike this route, `/go` also writes (the click stamp); the
+reasoning here otherwise stands.*
+
 **Decision:** The review-request **text** carries `{origin}/review/{offer token}`, a route that
 302s to the restaurant's `googleReviewUrl`. The review-request **email** still links straight to
 Google.
