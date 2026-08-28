@@ -173,7 +173,7 @@ export const GENERIC_PLACEMENTS: Placement[] = [
  */
 const LISAS: Prospect = {
   slug: 'lisas',
-  restaurantSlug: 'lisa-s-family-pizzeria',
+  restaurantSlug: 'lisas-family-pizzeria',
   name: "Lisa's Family Pizzeria",
   shortName: "Lisa's",
   town: 'Belmont, MA',
