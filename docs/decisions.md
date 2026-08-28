@@ -3429,3 +3429,34 @@ old pages. Resend-side click tracking becoming per-message (not domain-level, §
 would let email clicks corroborate `/go` clicks. And if scanner GETs ever visibly distort an
 owner's numbers, the fix on file is a lightweight bot filter at `/go` (user-agent and timing
 heuristics) before any interstitial is considered.
+
+## 41. The printable QR PDF is designed outside the app
+
+**Decided:** August 2026.
+
+The admin QR page (`/admin/restaurants/[id]/qr`) turns the signup code into a half-Letter
+(5.5 × 8.5 in) table card — but the app does not generate the PDF. No PDF or raster library runs
+on workerd (the constraint that already shaped `qr-png.ts`, §33), and a layout engine is a much
+bigger dependency than a PNG encoder. So the app's contribution is a *prompt*: `qrPdfPrompt` in
+`src/lib/server/qr-pdf.ts` bakes the restaurant's name, its exact signup URL, the welcome offer
+text and the VIP page's design language (via the email `PALETTE` — the one hand-copied hex
+transcription of the app's oklch tokens, §37's file) into instructions an admin hands to whatever
+AI agent they use, together with the QR PNG downloaded from the same page. The finished PDF comes
+back as an upload.
+
+The upload lands in the `UPLOADS` bucket under a random flat `qr-pdf-*.pdf` key, with the
+logo-save discipline (store-new → point-row → delete-old) and validation by the `%PDF-` magic
+bytes rather than the client-supplied MIME type. Two serving facts a future reader might
+otherwise "fix":
+
+- The download endpoint (`/admin/restaurants/[id]/qr/pdf`) is `cache-control: no-store`, unlike
+  `/logos/[key]`'s immutable year. The addresses differ in kind: a logo URL names an object whose
+  key is never reused, this one names the *restaurant*, whose PDF gets replaced. Caching it would
+  serve the old card after a replace.
+- Like every object in the bucket, the PDF is also incidentally fetchable at `/logos/<key>`.
+  Accepted rather than engineered around: the key is an unguessable UUID, the same exposure class
+  as the logos themselves, and the content is a thing designed to be printed and left on tables.
+
+The admin QR *downloads* moved to `/admin/restaurants/[id]/qr/download` when the page took the
+`qr/` URL — a clicked download link sends `accept: text/html`, which a sibling `+server.ts`
+loses to the page in content negotiation.

@@ -36,6 +36,13 @@ export const restaurant = pgTable('restaurant', {
   // R2 object key for the uploaded logo, served from /logos/<key>. Null falls
   // back to a generic icon on the guest-facing pages.
   logoKey: text('logo_key'),
+  // R2 object key for the printable QR PDF an admin uploaded — designed
+  // outside the app (no PDF library runs on workerd) and served only through
+  // the admin QR page. Null means none has been made yet.
+  qrPdfKey: text('qr_pdf_key'),
+  // When the current PDF was uploaded, so an admin replacing it can tell a
+  // stale file from a fresh one.
+  qrPdfUploadedAt: ts('qr_pdf_uploaded_at'),
   // Where review requests send the guest. Built from googlePlaceId at
   // provisioning time, but editable — a restaurant may prefer its own link.
   googleReviewUrl: text('google_review_url'),

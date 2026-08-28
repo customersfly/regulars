@@ -16,7 +16,7 @@
   import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import DownloadIcon from '@lucide/svelte/icons/download';
+  import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -81,7 +81,8 @@
     <CircleCheckIcon />
     <Alert.Title>Restaurant created</Alert.Title>
     <Alert.Description>
-      Print the signup QR code below, then invite the owner from the restaurant list.
+      Open the signup QR code page to print the code, then invite the owner from the restaurant
+      list.
     </Alert.Description>
   </Alert.Root>
 {/if}
@@ -189,26 +190,15 @@
     <Card.Root>
       <Card.Header>
         <Card.Title>Signup QR code</Card.Title>
-        <Card.Description class="font-mono text-xs break-all">{data.signupUrl}</Card.Description>
+        <Card.Description>
+          The code guests scan to join, and the printable PDF for the tables.
+        </Card.Description>
       </Card.Header>
-      <Card.Content class="flex flex-col items-center gap-3">
-        <div class="w-40 bg-white p-3 [&_svg]:size-full">
-          {@html data.qrSvg}
-        </div>
-        <div class="flex flex-wrap justify-center gap-2">
-          <Button href="/admin/restaurants/{data.restaurant.id}/qr" download variant="outline">
-            <DownloadIcon />
-            Download SVG
-          </Button>
-          <Button
-            href="/admin/restaurants/{data.restaurant.id}/qr?format=png"
-            download
-            variant="outline"
-          >
-            <DownloadIcon />
-            Download PNG
-          </Button>
-        </div>
+      <Card.Content>
+        <Button href="/admin/restaurants/{data.restaurant.id}/qr" variant="outline">
+          <QrCodeIcon />
+          QR code &amp; print PDF
+        </Button>
       </Card.Content>
     </Card.Root>
 

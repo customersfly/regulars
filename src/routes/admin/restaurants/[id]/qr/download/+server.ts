@@ -18,6 +18,10 @@ import type { RequestHandler } from './$types';
  * `?format=png` for the raster version — the one that goes into a design tool
  * or a post, where SVG is refused. SVG stays the default so the existing button,
  * the runbook and anyone's bookmark keep meaning what they meant.
+ *
+ * Lives under `qr/download` because the parent `qr/` route is the page that
+ * owns the buttons — a clicked download link sends `accept: text/html`, which
+ * a sibling +server.ts would lose to the page in content negotiation.
  */
 export const GET: RequestHandler = async ({ params, url }) => {
   const [row] = await db
