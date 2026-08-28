@@ -87,7 +87,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
   // rather than the ~12 a full page each time would cost.
   //
   // Which is also why those two queries have indexes of their own
-  // (`offer_unredeemed_issued_idx`, `offer_redeemed_idx`). They are global —
+  // (`offer_unclicked_issued_idx`, `offer_clicked_idx`). They are global —
   // no restaurant named — so nothing keyed on `restaurant_id` serves them, and
   // unindexed they were a scan and a sort of the whole offer history *per
   // pass*, taken out of the same 60 seconds the sends need. A subrequest is

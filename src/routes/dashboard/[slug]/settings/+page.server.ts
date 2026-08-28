@@ -4,6 +4,7 @@ import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
+import { isHttpUrl } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -26,16 +27,6 @@ export const load: PageServerLoad = async (event) => {
     logoAccept: LOGO_ACCEPT_ATTR
   };
 };
-
-/** An absolute http(s) URL — the same rule the admin form applies. */
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 export const actions: Actions = {
   /**

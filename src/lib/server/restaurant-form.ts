@@ -1,4 +1,4 @@
-import { EMAIL_RE, isValidTimeZone, parsePromoCode, slugProblem } from './validation';
+import { EMAIL_RE, isHttpUrl, isValidTimeZone, parsePromoCode, slugProblem } from './validation';
 import { readLogoUpload, type LogoUpload } from './logos';
 
 /**
@@ -41,16 +41,6 @@ export interface ParsedRestaurantForm {
 
 function str(formData: FormData, key: string): string {
   return (formData.get(key)?.toString() ?? '').trim();
-}
-
-/** An absolute http(s) URL, which is the only thing /go can redirect to. */
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 /**

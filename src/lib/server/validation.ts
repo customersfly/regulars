@@ -42,14 +42,38 @@ export function parsePromoCode(raw: string): { code: string | null; message: str
 }
 
 /**
- * Route segments that can never be restaurant slugs, because `/<slug>/vip`
- * would otherwise collide with a real top-level route. Keep in step with the
- * top level of src/routes — including non-page routes like /logos.
+ * An absolute http(s) URL — the only thing /go can redirect a guest to.
+ *
+ * One predicate for both writers of `restaurant.orderingUrl` (the admin
+ * restaurant form and the owner's settings page), so the rule cannot be
+ * tightened in one and forgotten in the other.
+ */
+export function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Route segments that can never be restaurant slugs. A static first segment
+ * outranks `[slug]` in SvelteKit's routing, so a restaurant slugged after a
+ * top-level route would have its `/<slug>/vip` page shadowed — with a printed
+ * QR code pointing at the wrong handler forever. Keep in step with the top
+ * level of src/routes, including non-page routes like /logos; a guard in
+ * `src/tests/meta.spec.ts` fails the suite when a new route is missing here.
+ * Retired routes (offer, redeem, account) stay reserved: their links are in
+ * old messages, and a restaurant squatting one would catch that traffic.
  */
 export const RESERVED_SLUGS = [
   'demo',
+  'go',
   'offer',
   'redeem',
+  'review',
+  'resubscribe',
   'login',
   'account',
   'admin',
@@ -57,6 +81,8 @@ export const RESERVED_SLUGS = [
   'api',
   'auth',
   'pitch',
+  'privacy',
+  'terms',
   'unsubscribe',
   'logos'
 ] as const;

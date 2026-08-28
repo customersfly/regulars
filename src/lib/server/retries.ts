@@ -125,8 +125,8 @@ export interface FailedSendRow {
  * One restaurant's failed sends, newest first.
  *
  * Only `status = 'failed'`. `skipped` rows are deliberate non-sends — a guest
- * who redeemed before their reminder went out — and retrying one would undo the
- * decision that produced it. Stale `pending` rows are not missing either: the
+ * who used their link before their reminder went out — and retrying one would
+ * undo the decision that produced it. Stale `pending` rows are not missing either: the
  * sweep settles every one of them `failed` within fifteen minutes, which is
  * what puts abandoned claims here rather than nowhere.
  */
@@ -176,8 +176,7 @@ const siblingSentSql = sql<boolean>`exists (
 
 export async function listFailedSends(
   restaurantId: string,
-  req: PageRequest,
-  now: Date = new Date()
+  req: PageRequest
 ): Promise<Paged<FailedSendRow>> {
   const where = and(eq(message.restaurantId, restaurantId), eq(message.status, 'failed'));
 
@@ -246,7 +245,7 @@ export async function listFailedSends(
       // Worked out here rather than on click, so the button is only offered
       // when it would do something. A Retry that can only fail is worse than
       // one that isn't there.
-      blockedReason: blockingReason(r, now)
+      blockedReason: blockingReason(r)
     })),
     Number(totals?.total ?? 0),
     req
@@ -310,7 +309,7 @@ function needsOffer(row: Joined): boolean {
  * claim UPDATE, so passing here is a reason to offer the button, not a licence
  * to send. See `claimGuards`.
  */
-function blockingReason(row: Joined, now: Date): RetryFailure | null {
+function blockingReason(row: Joined): RetryFailure | null {
   // Somebody stopped this broadcast, and the dialog they clicked through
   // promised nobody else would be emailed. The drain honours that in
   // `stillSending`; a Retry button that didn't would be the same hole through a
@@ -370,8 +369,7 @@ function blockingReason(row: Joined, now: Date): RetryFailure | null {
 export async function retryMessage(
   restaurantId: string,
   messageId: string,
-  origin: string,
-  now: Date = new Date()
+  origin: string
 ): Promise<RetryResult> {
   const [row] = await db
     .select({
@@ -435,7 +433,7 @@ export async function retryMessage(
   if (!row) return { ok: false, reason: 'not-failed' };
   if (row.status !== 'failed') return { ok: false, reason: 'not-failed' };
 
-  const blocked = blockingReason(row, now);
+  const blocked = blockingReason(row);
   if (blocked) return { ok: false, reason: blocked };
 
   const to = row.channel === 'sms' ? toE164(row.phone) : row.email;
@@ -695,8 +693,8 @@ interface BuildRow {
  * This row in the shape the review-request templates are built from.
  *
  * Both assertions are `blockingReason`'s: it refuses a review-request row whose
- * restaurant has no review link, and `offerBlocksSend` refuses one with no
- * offer to have been redeemed.
+ * restaurant has no review link, and `offerBlocksSend` refuses one whose link
+ * was never clicked.
  */
 function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
   return {

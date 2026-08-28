@@ -232,7 +232,8 @@ nothing.
    name and a different definition also satisfies the migration.
 
    ```sql
-   select indexdef from pg_indexes where indexname in ('offer_unclicked_issued_idx', 'offer_clicked_idx');
+   select indexdef from pg_indexes
+   where indexname in ('offer_unclicked_issued_idx', 'offer_clicked_idx', 'offer_customer_active_uq');
    ```
 
    Diff that against the migration text. The suite's plan tests (`schema.spec.ts`) cannot catch this

@@ -231,6 +231,18 @@ export async function editorPageData(
   // the deployment's origin.
   const budgetsFor = (templates: Array<{ id: string; promoCode: string | null }>) => ({
     withoutOffer: smsBodyBudget({ restaurantName: rest.name, origin, hasOffer: false }),
+    // What the composer falls back to for a template id it has no figure for
+    // (the library list and a saved draft can disagree for a beat around a
+    // delete). Priced at the longest promo code the form accepts, so the
+    // fallback can only ever under-promise — the server's own re-check is the
+    // real gate, and a counter that promised more room than the send has would
+    // be the two-segment bill this arithmetic exists to prevent.
+    withOfferFloor: smsBodyBudget({
+      restaurantName: rest.name,
+      origin,
+      hasOffer: true,
+      promoCode: 'X'.repeat(16)
+    }),
     byTemplate: Object.fromEntries(
       templates.map((t) => [
         t.id,

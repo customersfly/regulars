@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { customerCsvRows, listCustomers } from '$lib/server/customers';
 import { listOffers, offerCsvRows } from '$lib/server/offer-list';
+import { isReservedSlug } from '$lib/server/validation';
 
 import { ISOLATED_SPECS, TEST_FILE } from './isolated';
 import { resetDb } from './support/db';
@@ -90,6 +91,23 @@ describe('the shared framework-free modules', () => {
       .map((file) => file.replaceAll('\\', '/'));
 
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('reserved slugs', () => {
+  it('cover every top-level route, so no restaurant can shadow one', () => {
+    // A static first segment outranks `[slug]`, so a restaurant slugged after
+    // a top-level route would have its /<slug>/vip page silently taken over by
+    // that route — with printed QR codes pointing at the wrong handler
+    // forever. RESERVED_SLUGS is the blocklist the signup form checks; this is
+    // what keeps it in step with src/routes when the next route is added.
+    const routes = readdirSync('src/routes').filter(
+      (entry) =>
+        statSync(join('src/routes', entry)).isDirectory() && !entry.startsWith('[')
+    );
+
+    const missing = routes.filter((route) => !isReservedSlug(route));
+    expect(missing).toEqual([]);
   });
 });
 

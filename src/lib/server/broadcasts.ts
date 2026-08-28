@@ -787,6 +787,44 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
 }
 
 /**
+ * Completes a cancel that crashed between `cancelBroadcast`'s two updates.
+ *
+ * The campaign flip and the run flip are separate statements with no
+ * transaction behind them (neon-http has none), so a Worker dying between the
+ * two leaves a run `running` forever under a `cancelled` campaign. That state
+ * is inert today — the drain only selects `sending` campaigns — but it is a
+ * lie every reader inherits: `campaign_run_live_uq` permanently blocks any
+ * future run for the campaign, and anything asking "what is in flight?" counts
+ * a send that ended weeks ago. The drain runs this every tick, mirroring its
+ * crashed-flip repair for the `sent` side of the same gap.
+ *
+ * Returns how many runs it completed — normally zero, and the warning is what
+ * says the crash window was actually hit.
+ */
+export async function repairCrashedCancels(): Promise<number> {
+  const stuck = await db
+    .select({ id: campaignRun.id })
+    .from(campaignRun)
+    .innerJoin(campaign, eq(campaign.id, campaignRun.campaignId))
+    .where(
+      and(
+        eq(campaign.type, 'broadcast'),
+        eq(campaign.status, 'cancelled'),
+        eq(campaignRun.status, 'running')
+      )
+    );
+
+  for (const run of stuck) {
+    await db
+      .update(campaignRun)
+      .set({ status: 'cancelled', finishedAt: new Date() })
+      .where(and(eq(campaignRun.id, run.id), eq(campaignRun.status, 'running')));
+    console.warn(`broadcast: completed a crashed cancel for run ${run.id}`);
+  }
+  return stuck.length;
+}
+
+/**
  * The composed message as a guest would receive it, built by the same function
  * that sends it — so a preview can never drift from the real thing. Sample
  * values stand in for the per-recipient parts.
