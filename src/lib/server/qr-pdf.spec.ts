@@ -58,22 +58,23 @@ describe('qrPdfPrompt', () => {
     // The exact URL, so the agent never re-encodes a different one.
     expect(prompt).toContain('https://test.local/bella-vista-kitchen/vip');
     expect(prompt).toContain('Bella Vista Kitchen');
-    // Lowercased the way the VIP page renders it mid-sentence.
-    expect(prompt).toContain('get a free tiramisù on your next visit');
+    // The offer is the headline, handed over lowercased the way the VIP page
+    // renders it mid-sentence.
+    expect(prompt).toContain('"a free tiramisù on your next visit"');
     // The physical spec and the palette anchor.
     expect(prompt).toContain('5.5 × 8.5 inches');
     expect(prompt).toContain('#f3b033');
     expect(prompt).toContain('Powered by CustomersFly');
-    expect(prompt).toContain('Scan me');
+    expect(prompt).toContain('SCAN ME');
   });
 
   it('falls back to generic offer wording when there is no welcome campaign', () => {
     const prompt = qrPdfPrompt({ ...opts, offerDescription: null });
-    expect(prompt).toContain(`get ${OFFER_FALLBACK}`);
+    expect(prompt).toContain(`"${OFFER_FALLBACK}"`);
   });
 
   it('treats an empty description like a missing one', () => {
     const prompt = qrPdfPrompt({ ...opts, offerDescription: '' });
-    expect(prompt).toContain(`get ${OFFER_FALLBACK}`);
+    expect(prompt).toContain(`"${OFFER_FALLBACK}"`);
   });
 });
