@@ -1,10 +1,9 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notExists, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, lte, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
-import { campaign, campaignRun, customer, message, offer, offerTemplate, restaurant } from './db/schema';
+import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { broadcastEmail } from './email/templates/broadcast';
 import { logoUrl } from './logos';
-import { offerExpiry } from './offers';
 import { emailEligible, isPaused, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { consumeRateLimit } from './rate-limit';
 
@@ -78,8 +77,6 @@ export interface BroadcastInput {
   body: string;
   /** Set = offer drop, null = announcement. Presence IS the distinction. */
   templateId: string | null;
-  /** Broadcast override for the offer's expiry; null falls back to the template. */
-  offerEndsAt: Date | null;
 }
 
 /**
@@ -132,7 +129,6 @@ export interface BroadcastSummary {
   body: string;
   status: BroadcastStatus;
   templateId: string | null;
-  offerEndsAt: Date | null;
   scheduledFor: Date | null;
   sentAt: Date | null;
   createdAt: Date;
@@ -147,8 +143,7 @@ export type StartFailure =
   | 'not-startable'
   | 'paused'
   | 'demo'
-  | 'past-schedule'
-  | 'offer-ended';
+  | 'past-schedule';
 
 export type StartResult = { ok: true; scheduled: boolean } | { ok: false; reason: StartFailure };
 
@@ -167,36 +162,18 @@ function isEditable(status: string): boolean {
  * signs up mid-drain gets the welcome sequence instead, which is the right
  * message for someone who joined ten minutes ago.
  *
- * `isOfferDrop` is the answer to "may a guest hold several codes at once?", and
- * it lives here rather than in a database constraint on purpose.
- * `offer_customer_active_uq` cannot express it — a partial index predicate must
- * be IMMUTABLE, so it can never know what "expired" means — and even if it
- * could, its only available answer is a hard failure. Here the question can be
- * answered the way it should be: somebody already holding an unredeemed,
- * unexpired offer has a reason to come in already, so a second code is waste;
- * once that offer expires unused they become reachable again.
+ * Offers a guest already holds are deliberately no part of this. An offer is a
+ * tracked ordering link that never expires, so "already holding a live offer"
+ * is not a state a guest can leave — skipping on it would exclude anyone ever
+ * sent one, permanently. What keeps a guest from being reached twice by the
+ * same run is the message-claim anti-join in the drain's due query, never
+ * offer state.
  *
- * It applies to offer drops only. An announcement issues nothing, so there is
- * nothing to stack and no reason to narrow who hears the news.
- *
- * `exemptRunId` carves out the one case where that rule eats its own tail: an
- * offer a run minted must not exclude its holder from the run that minted it.
- * The drain mints before it claims, so a 429 refund or a crash in between
- * leaves a live offer nobody was told about — and without the exemption the
- * holder drops out of the very audience that would have adopted it, the run
- * closes a recipient short, and the orphan blocks them from offer drops until
- * it expires. See decisions.md, "A 429 refunds the claim".
- *
- * Served by `customer_restaurant_created_idx`, with the anti-join on
- * `offer_customerId_idx`.
+ * Served by `customer_restaurant_created_idx`.
  */
 export interface AudienceOptions {
   /** Freeze the audience at this instant. Omitted means "as of now".*/
   before?: Date;
-  /** Offer drops only: skip anyone already holding a live offer. */
-  isOfferDrop?: boolean;
-  /** Offers this run minted do not exclude their holder from this run. */
-  exemptRunId?: string;
   /**
    * The campaign's `channels`. Defaults to email, which is what every caller
    * meant before broadcasts could text.
@@ -205,36 +182,11 @@ export interface AudienceOptions {
 }
 
 export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
-  const { before, isOfferDrop = false, exemptRunId, channels = 'email' } = opts;
+  const { before, channels = 'email' } = opts;
   return and(
     eq(customer.restaurantId, restaurantId),
     reachableOn(channels),
-    before ? lte(customer.createdAt, before) : undefined,
-    isOfferDrop
-      ? notExists(
-          db
-            .select({ one: sql`1` })
-            .from(offer)
-            .where(
-              and(
-                eq(offer.customerId, customer.id),
-                isNull(offer.redeemedAt),
-                // Measured against the freeze, not the clock. With `now()` here
-                // an offer expiring mid-drain would quietly add its holder to a
-                // run already in progress, so the audience would grow while it
-                // sent and `plannedRecipients` would understate it. Anchoring
-                // to `before` keeps the whole audience a pure function of the
-                // run's start, which is the property the freeze exists for.
-                gt(offer.expiresAt, before ?? sql`now()`),
-                // `is distinct from`, never `<>`: `run_id` is null on every
-                // welcome and VIP-signup offer, and `<>` answers NULL for
-                // those rows — which SQL reads as "no match", quietly letting
-                // a run mail a guest who is holding a live welcome code.
-                exemptRunId ? sql`${offer.runId} is distinct from ${exemptRunId}` : undefined
-              )
-            )
-        )
-      : undefined
+    before ? lte(customer.createdAt, before) : undefined
   );
 }
 
@@ -298,7 +250,6 @@ export function owedOn(runId: string, channels: string) {
 export async function countRemainingRecipients(
   restaurantId: string,
   run: { id: string; startedAt: Date },
-  isOfferDrop: boolean,
   channels: string
 ): Promise<number> {
   const [row] = await db
@@ -306,12 +257,7 @@ export async function countRemainingRecipients(
     .from(customer)
     .where(
       and(
-        audienceWhere(restaurantId, {
-          before: run.startedAt,
-          isOfferDrop,
-          exemptRunId: run.id,
-          channels
-        }),
+        audienceWhere(restaurantId, { before: run.startedAt, channels }),
         owedOn(run.id, channels)
       )
     );
@@ -429,7 +375,6 @@ export async function listBroadcasts(restaurantId: string): Promise<BroadcastSum
     progress.remaining = await countRemainingRecipients(
       restaurantId,
       { id: run.id, startedAt: run.startedAt },
-      Boolean(c.templateId),
       c.channels
     );
     progressByRun.set(run.id, progress);
@@ -468,7 +413,6 @@ export async function getBroadcast(
     progress.remaining = await countRemainingRecipients(
       restaurantId,
       { id: run.id, startedAt: run.startedAt },
-      Boolean(row.c.templateId),
       row.c.channels
     );
   }
@@ -489,7 +433,6 @@ function shape(
     body: c.body ?? '',
     status: c.status as BroadcastStatus,
     templateId: c.templateId,
-    offerEndsAt: c.offerEndsAt,
     scheduledFor: c.scheduledFor,
     sentAt: c.sentAt,
     createdAt: c.createdAt,
@@ -505,7 +448,7 @@ export async function listTemplates(restaurantId: string) {
       id: offerTemplate.id,
       name: offerTemplate.name,
       description: offerTemplate.description,
-      expiryDays: offerTemplate.expiryDays
+      promoCode: offerTemplate.promoCode
     })
     .from(offerTemplate)
     .where(eq(offerTemplate.restaurantId, restaurantId))
@@ -515,7 +458,7 @@ export async function listTemplates(restaurantId: string) {
 /** Creates a template. The welcome one is managed by `ensureWelcomeCampaign`. */
 export async function createTemplate(
   restaurantId: string,
-  values: { name: string; description: string; expiryDays: number | null }
+  values: { name: string; description: string; promoCode: string | null }
 ): Promise<string> {
   const [row] = await db
     .insert(offerTemplate)
@@ -541,7 +484,7 @@ export async function deleteTemplate(restaurantId: string, templateId: string): 
   }
 }
 
-export type SaveFailure = 'not-editable' | 'offer-ends-before-send';
+export type SaveFailure = 'not-editable';
 
 export type SaveResult = { ok: true; id: string } | { ok: false; reason: SaveFailure };
 
@@ -568,18 +511,6 @@ export async function saveBroadcast(
     // Editing a send that has already gone out would rewrite history: the
     // ledger says what was sent, and the campaign row is where that text lives.
     if (!existing || !isEditable(existing.status)) return { ok: false, reason: 'not-editable' };
-    // A scheduled campaign stays editable, which makes this the second writer
-    // able to break "the offer outlives the send" — `startBroadcast` is the
-    // other, and it re-checks on every (re)schedule. Guarding both writers is
-    // what lets `promoteScheduled` promote on time alone, with no re-check.
-    if (
-      existing.scheduledFor &&
-      input.templateId &&
-      input.offerEndsAt &&
-      input.offerEndsAt <= existing.scheduledFor
-    ) {
-      return { ok: false, reason: 'offer-ends-before-send' };
-    }
     await db
       .update(campaign)
       .set({
@@ -588,8 +519,7 @@ export async function saveBroadcast(
         smsBody: input.smsBody,
         subject: input.subject,
         body: input.body,
-        templateId: input.templateId,
-        offerEndsAt: input.offerEndsAt
+        templateId: input.templateId
       })
       .where(and(eq(campaign.id, campaignId), eq(campaign.restaurantId, restaurantId)));
     return { ok: true, id: campaignId };
@@ -605,7 +535,6 @@ export async function saveBroadcast(
       subject: input.subject,
       body: input.body,
       templateId: input.templateId,
-      offerEndsAt: input.offerEndsAt,
       channels: input.channels,
       smsBody: input.smsBody
     })
@@ -776,19 +705,7 @@ export async function startBroadcast(args: {
   // now" without saying so.
   if (scheduledFor && scheduledFor <= new Date()) return { ok: false, reason: 'past-schedule' };
 
-  // A fixed end date was validated as future when the draft was *saved*, which
-  // may be weeks ago — and nothing else compares it to the send time. Without
-  // this, a stale draft (or a schedule beyond the end date) mails every guest
-  // an offer that is expired on arrival.
-  const sendsAt = scheduledFor ?? new Date();
-  if (existing.templateId && existing.offerEndsAt && existing.offerEndsAt <= sendsAt) {
-    return { ok: false, reason: 'offer-ended' };
-  }
-
-  const recipients = await countRecipients(restaurantId, {
-    isOfferDrop: Boolean(existing.templateId),
-    channels: existing.channels
-  });
+  const recipients = await countRecipients(restaurantId, { channels: existing.channels });
   if (recipients === 0) return { ok: false, reason: 'no-recipients' };
   if (recipients > MAX_RECIPIENTS_PER_RUN) return { ok: false, reason: 'too-many-recipients' };
 
@@ -842,32 +759,10 @@ export async function startBroadcast(args: {
  * Stops a broadcast. Recipients already mailed stay mailed — this only prevents
  * further sends, which is the most anyone can offer once mail is moving.
  *
- * It also retires the stopped run's undelivered offers, because a cancelled
- * run has no next tick to recover them and a cancelled campaign is not
- * retryable — a code that has not reached its guest by now never will, and a
- * live offer excludes its holder from every future offer drop until it
- * expires. Two remedies, decided by the ledger:
- *
- * - **No message row at all** (a crash between mint and claim, a 429 refund
- *   the run never retried — the state `exemptRunId` would have let the next
- *   tick adopt): the offer is **deleted**. Never communicated, so it is not
- *   history. This is also why the guard is load-bearing — `message.offer_id`
- *   cascades, so deleting a cited offer would take its ledger row with it.
- * - **Cited only by `failed` rows that never reached the inbox** (the address
- *   bounced, and the cancel closed the retry door for good): the offer is
- *   **expired**, not deleted. The failed row is the record and must keep
- *   citing a real offer; expiry frees the guest just the same. "Never
- *   reached" is checked, not assumed: the Resend webhook flips a delivered
- *   send to `failed` on a complaint, so delivery, a click, or a complaint on
- *   the row all mean the guest has the code and the offer stays.
- *
- * Anything else — a `sent` row, or a `pending` send possibly landing this
- * second — leaves the offer untouched. And because those spared rows can keep
- * moving after this snapshot — a `pending` settling `failed`, a `sent` row
- * flipped by a late bounce webhook — the drain re-runs the same retirement on
- * recently cancelled runs (`retireUndeliveredOffers` is idempotent, and the
- * tick is the reconciler). See decisions.md, "Cancelling a run retires its
- * undelivered offers".
+ * The stopped run's offers are simply left where they are. An offer is a
+ * tracked ordering link that never expires and blocks nothing, so an offer the
+ * cancel stranded mid-flight — minted but never claimed, or cited only by a
+ * failed send — costs the guest nothing and needs no cleanup.
  */
 export async function cancelBroadcast(restaurantId: string, campaignId: string): Promise<boolean> {
   const updated = await db
@@ -888,220 +783,45 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
     .update(campaignRun)
     .set({ status: 'cancelled', finishedAt: new Date() })
     .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')));
-
-  // Every run this campaign has, selected fresh — deliberately NOT the rows
-  // the update above won. A concurrent drain can close the run `done` between
-  // the campaign flip and that update: its own flip to `sent` then loses to
-  // our `cancelled`, so the campaign IS cancelled, but the update here matched
-  // nothing — and keying the sweep on its returning() would skip exactly the
-  // failed recipients this exists to free. The campaign's status is the
-  // policy; which statement won the run is an implementation detail. A
-  // broadcast is one-shot, so this is one run in practice.
-  const runs = await db
-    .select({ id: campaignRun.id })
-    .from(campaignRun)
-    .where(eq(campaignRun.campaignId, campaignId));
-  for (const run of runs) await retireUndeliveredOffers(run.id);
   return true;
 }
 
 /**
- * Retires a cancelled run's undelivered offers: deletes the uncited, expires
- * the cited-but-never-received. The rules and their reasons are on
- * `cancelBroadcast`, which owns the policy; this is the mechanism, separated
- * so the drain can run it again.
+ * Completes a cancel that crashed between `cancelBroadcast`'s two updates.
  *
- * Idempotent on purpose. The cancel's own call is a snapshot, and the rows it
- * spares keep moving: a `pending` send it left alone settles `failed` seconds
- * or minutes later (its own drain, or the stale-claim sweep), a 429 refund
- * deletes a claim after the snapshot ran, and a bounce webhook can flip a
- * `sent` row hours after the mail went out. Each of those recreates exactly
- * the stranded state this exists to clear, so the drain re-runs it on runs
- * cancelled within `RETIRE_CANCELLED_HOURS`.
+ * The campaign flip and the run flip are separate statements with no
+ * transaction behind them (neon-http has none), so a Worker dying between the
+ * two leaves a run `running` forever under a `cancelled` campaign. That state
+ * is inert today — the drain only selects `sending` campaigns — but it is a
+ * lie every reader inherits: `campaign_run_live_uq` permanently blocks any
+ * future run for the campaign, and anything asking "what is in flight?" counts
+ * a send that ended weeks ago. The drain runs this every tick, mirroring its
+ * crashed-flip repair for the `sent` side of the same gap.
+ *
+ * Returns how many runs it completed — normally zero, and the warning is what
+ * says the crash window was actually hit.
  */
-export async function retireUndeliveredOffers(
-  runId: string
-): Promise<{ deleted: number; expired: number }> {
-  const deleted = await db
-    .delete(offer)
-    .where(
-      and(
-        eq(offer.runId, runId),
-        isNull(offer.redeemedAt),
-        notExists(db.select({ one: sql`1` }).from(message).where(eq(message.offerId, offer.id)))
-      )
-    )
-    .returning({ id: offer.id });
-
-  // After the delete, every unredeemed offer left on the run is cited, so
-  // the anti-join reads: no citing row says the guest got it, and none
-  // shows evidence the mail reached the inbox. `failed` alone is not that
-  // evidence — the Resend webhook flips a delivered-then-complained send to
-  // `failed` while keeping `deliveredAt`, because the mailbox's verdict is
-  // the later, truer fact — and expiring a code that is sitting in the
-  // guest's inbox would break a promise they can see. Neither is `skipped`:
-  // it settles a claim whose send never happened at all — an unusable
-  // number, a 21610 opt-out, SMS unconfigured — so a guest whose only
-  // citing row is `skipped` never received their code, and sparing the
-  // offer on its account would strand them holding a live offer that
-  // blocks every future offer drop. Delivery, a click on the offer link,
-  // or a complaint (which presupposes receipt, should the delivered event
-  // have been lost) all protect the offer; a bounce leaves `deliveredAt`
-  // null and frees the guest, which is the point. The `gt` guard keeps
-  // this from re-dating an offer that had already expired on its own —
-  // when it lapsed is a fact worth not rewriting, and it is also what
-  // makes the re-run cheap: an offer expired by an earlier pass no longer
-  // matches.
-  const now = new Date();
-  const expired = await db
-    .update(offer)
-    .set({ expiresAt: now })
-    .where(
-      and(
-        eq(offer.runId, runId),
-        isNull(offer.redeemedAt),
-        gt(offer.expiresAt, now),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(message)
-            .where(
-              and(
-                eq(message.offerId, offer.id),
-                or(
-                  notInArray(message.status, ['failed', 'skipped']),
-                  isNotNull(message.deliveredAt),
-                  isNotNull(message.clickedAt),
-                  like(message.error, 'email.complained%')
-                )
-              )
-            )
-        )
-      )
-    )
-    .returning({ id: offer.id });
-
-  return { deleted: deleted.length, expired: expired.length };
-}
-
-/**
- * Retires the offers a *completed* run minted but never delivered — the ones
- * cited solely by `skipped` rows.
- *
- * The narrow sibling of `retireUndeliveredOffers`, and the narrowness is the
- * point. A skipped text is the one settlement that is both terminal and
- * undelivered by construction: an unusable number, a cached STOP, a 21610 —
- * none of them ever reach the guest, none of them appear on the admin retry
- * worklist, and the skipped row is precisely what let the run close without
- * delivering. Left alone, that guest holds a live offer they were never told
- * about, and the live-offer anti-join blocks them from every future offer
- * drop until it lapses.
- *
- * `failed` rows are deliberately NOT in scope here, though the cancel path
- * expires them: on a completed run a failed send stays retryable from the
- * admin worklist (§12), and expiring its offer would grey the one button that
- * can still deliver it. A run being *cancelled* is what withdraws that
- * promise; completion is not.
- *
- * Called by the fan-out engine when it wins the close, so it runs exactly once
- * per run, for every caller of the engine — a broadcast and a birthday strand
- * guests identically.
- */
-export async function retireSkippedOnlyOffers(runId: string): Promise<number> {
-  const now = new Date();
-  const expired = await db
-    .update(offer)
-    .set({ expiresAt: now })
-    .where(
-      and(
-        eq(offer.runId, runId),
-        isNull(offer.redeemedAt),
-        gt(offer.expiresAt, now),
-        // At least one skipped citation — an uncited orphan is the cancel
-        // path's business, not completion's...
-        sql`exists (select 1 from ${message} where ${message.offerId} = ${offer.id} and ${message.status} = 'skipped')`,
-        // ...and nothing but skipped citations: a sent row is delivery, a
-        // pending row may become it, and a failed row is still retryable.
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(message)
-            .where(and(eq(message.offerId, offer.id), ne(message.status, 'skipped')))
-        )
-      )
-    )
-    .returning({ id: offer.id });
-  return expired.length;
-}
-
-/**
- * How long after a cancel the drain keeps re-retiring the run's offers.
- *
- * Sized against the slowest late transition: an in-flight `pending` settles
- * within seconds, the stale-claim sweep fails an abandoned one inside
- * `STALE_PENDING_MINUTES`, and a bounce webhook lands within minutes — with
- * Svix retrying delivery for hours if the endpoint is down. A day covers all
- * of them with a wide margin at the cost of a couple of no-op statements per
- * tick, and whatever slips past the window still has the original backstop:
- * the offer expires on its own schedule.
- */
-export const RETIRE_CANCELLED_HOURS = 24;
-
-/**
- * The drain's reconcile pass: re-retires the runs of recently cancelled
- * broadcasts, and returns how many offers it retired.
- *
- * Keyed on the **campaign** being cancelled, never on the run's own status,
- * because the run's status is whichever statement happened to win. Two shapes
- * only the campaign can reveal:
- *
- * - a **`done` run under a cancelled campaign** — a drain won its close
- *   between `cancelBroadcast`'s two updates, and the campaign flip to `sent`
- *   then correctly lost to `cancelled`;
- * - a **`running` run under a cancelled campaign** — the cancel crashed
- *   between its two updates. No drain will ever touch it again
- *   (`campaignsNeedingDrain` wants `sending`), so this pass completes the
- *   crashed cancel first and then retires, mirroring the crashed-flip repair.
- *
- * The freshness window is on `finishedAt`, so a stuck `running` run — which
- * has none — is selected regardless of age: it is broken until repaired, and
- * repairing it gives it a `finishedAt` that starts its window.
- */
-export async function retireCancelledRuns(now: Date, limit: number): Promise<number> {
-  const cutoff = new Date(now.getTime() - RETIRE_CANCELLED_HOURS * 3_600_000);
-  const runs = await db
-    .select({ id: campaignRun.id, status: campaignRun.status })
+export async function repairCrashedCancels(): Promise<number> {
+  const stuck = await db
+    .select({ id: campaignRun.id })
     .from(campaignRun)
     .innerJoin(campaign, eq(campaign.id, campaignRun.campaignId))
     .where(
       and(
         eq(campaign.type, 'broadcast'),
         eq(campaign.status, 'cancelled'),
-        or(gt(campaignRun.finishedAt, cutoff), eq(campaignRun.status, 'running'))
+        eq(campaignRun.status, 'running')
       )
-    )
-    // Newest first, and DESC puts the NULL `finishedAt` of a stuck running
-    // run ahead of everything — the most broken state gets the first slot.
-    // A cancelled run starts at the top and gets its densest coverage in the
-    // minutes after the cancel, which is when the late transitions actually
-    // happen; one pushed past `limit` by a fresher cancel has already had
-    // hundreds of passes.
-    .orderBy(desc(campaignRun.finishedAt))
-    .limit(limit);
+    );
 
-  let retired = 0;
-  for (const run of runs) {
-    if (run.status === 'running') {
-      await db
-        .update(campaignRun)
-        .set({ status: 'cancelled', finishedAt: new Date() })
-        .where(and(eq(campaignRun.id, run.id), eq(campaignRun.status, 'running')));
-      console.warn(`broadcast: completed a crashed cancel for run ${run.id}`);
-    }
-    const counts = await retireUndeliveredOffers(run.id);
-    retired += counts.deleted + counts.expired;
+  for (const run of stuck) {
+    await db
+      .update(campaignRun)
+      .set({ status: 'cancelled', finishedAt: new Date() })
+      .where(and(eq(campaignRun.id, run.id), eq(campaignRun.status, 'running')));
+    console.warn(`broadcast: completed a crashed cancel for run ${run.id}`);
   }
-  return retired;
+  return stuck.length;
 }
 
 /**
@@ -1129,10 +849,8 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
     offer: template
       ? {
           description: template.description,
-          code: `${rest.codePrefix}-SAMPLE`,
-          url: `${origin}/offer/sample`,
-          expiresAt: found.offerEndsAt ?? offerExpiry(template.expiryDays, rest),
-          timeZone: rest.timezone
+          promoCode: template.promoCode,
+          url: `${origin}/go/sample`
         }
       : undefined
   });
@@ -1184,11 +902,10 @@ export async function campaignsNeedingDrain(limit: number) {
     .select({
       campaignId: campaign.id,
       restaurantId: campaign.restaurantId,
-      // Both needed before the run exists: the planned count has to be measured
-      // by the same rule the drain will send by, or the denominator is a lie —
+      // Needed before the run exists: the planned count has to be measured by
+      // the same rule the drain will send by, or the denominator is a lie —
       // and since the audience widened to "reachable on either channel", the
-      // channels are half of that rule.
-      templateId: campaign.templateId,
+      // channels are that rule.
       channels: campaign.channels,
       runId: campaignRun.id,
       startedAt: campaignRun.startedAt

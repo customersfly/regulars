@@ -14,8 +14,8 @@ import { reviewRequestSms } from './review-request';
  * characters longer than production's, so "it fitted locally" proves nothing.
  */
 
-const PROD_URL = `https://customersfly.com/offer/${'a'.repeat(32)}`;
-const PREVIEW_URL = `https://pr-142-customersfly-com.pages.dev/offer/${'a'.repeat(32)}`;
+const PROD_URL = `https://customersfly.com/go/${'a'.repeat(32)}`;
+const PREVIEW_URL = `https://pr-142-customersfly-com.pages.dev/go/${'a'.repeat(32)}`;
 const LONG_NAME = 'The Extraordinarily Long Restaurant Name Company Limited';
 const LONG_OFFER = 'A completely free three course dinner for two including a bottle of wine';
 
@@ -23,14 +23,21 @@ describe('reminderSms', () => {
   const base = {
     restaurantName: 'Testaurant',
     offerDescription: 'A free starter on your next visit',
-    code: 'TST-ABC234',
+    promoCode: 'BOGOPIZZA',
     offerUrl: PROD_URL
   };
 
   it('fits one segment and carries the code, the link and STOP', () => {
     const { body } = reminderSms(base);
     expect(segments(body)).toBe(1);
-    expect(body).toContain('TST-ABC234');
+    expect(body).toContain('Code: BOGOPIZZA');
+    expect(body).toContain(PROD_URL);
+    expect(body).toContain(STOP_NOTICE);
+  });
+
+  it('carries the link alone when the campaign has no promo code', () => {
+    const { body } = reminderSms({ ...base, promoCode: null });
+    expect(body).not.toContain('Code:');
     expect(body).toContain(PROD_URL);
     expect(body).toContain(STOP_NOTICE);
   });
@@ -47,14 +54,14 @@ describe('reminderSms', () => {
     });
     expect(septets(body)).toBeLessThanOrEqual(SMS_LIMIT);
     // The description gives way; the code, the link and STOP never do.
-    expect(body).toContain('TST-ABC234');
+    expect(body).toContain('Code: BOGOPIZZA');
     expect(body).toContain(PROD_URL);
     expect(body).toContain(STOP_NOTICE);
   });
 
   it('drops the offer description first when the link is a preview one', () => {
-    // A preview deployment's offer URL is ~16 septets longer than production's,
-    // which is enough on its own to cost the description.
+    // A preview deployment's offer URL is ~17 septets longer than production's,
+    // which with the promo code is enough to cost the description.
     const { body } = reminderSms({ ...base, offerUrl: PREVIEW_URL });
     expect(segments(body)).toBe(1);
     expect(body).toContain('still waiting');
@@ -67,6 +74,7 @@ describe('reminderSms', () => {
     const { body } = reminderSms({
       ...base,
       restaurantName: LONG_NAME,
+      promoCode: 'LONGWEEKEND-2026',
       offerUrl: PREVIEW_URL
     });
     expect(segments(body)).toBe(1);
@@ -105,7 +113,7 @@ describe('birthdaySms', () => {
     restaurantName: 'Testaurant',
     name: 'Nadia',
     offerDescription: 'A free dessert to celebrate your birthday',
-    code: 'TST-ABC234',
+    promoCode: 'BDAYTREAT',
     offerUrl: PROD_URL
   };
 
@@ -113,7 +121,7 @@ describe('birthdaySms', () => {
     const { body } = birthdaySms(base);
     expect(segments(body)).toBe(1);
     expect(body).toContain('Happy birthday, Nadia!');
-    expect(body).toContain('TST-ABC234');
+    expect(body).toContain('Code: BDAYTREAT');
     expect(body).toContain(STOP_NOTICE);
   });
 
@@ -122,6 +130,7 @@ describe('birthdaySms', () => {
     const { body } = birthdaySms({
       ...base,
       restaurantName: LONG_NAME,
+      promoCode: 'LONGWEEKEND-2026',
       offerUrl: PREVIEW_URL
     });
     expect(segments(body)).toBe(1);

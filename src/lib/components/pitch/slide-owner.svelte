@@ -6,9 +6,9 @@
 
   const metrics = [
     { label: 'New VIP members', value: '128', delta: '+18% this month' },
-    { label: 'Offers redeemed', value: '61', delta: '47% redemption rate' },
-    { label: 'Repeat visits', value: '54', delta: 'confirmed at the table' },
-    { label: 'Revenue influenced', value: '$4,890', delta: '$3,240 recorded + $1,650 estimated' }
+    { label: 'Ordering links used', value: '61', delta: 'first clicks, counted once' },
+    { label: 'Click-through rate', value: '48%', delta: '61 of 128 welcome offers sent' },
+    { label: 'Review requests sent', value: '58', delta: 'a day after each order' }
   ];
 
   // Weekly signups for the mock bar chart
@@ -28,23 +28,22 @@
       Proof, not promises.
     </h2>
     <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-      Every signup, offer, redemption, and dollar — live on one dashboard, with a monthly summary
-      in your inbox. Recorded revenue is the check amount staff type in when they redeem a code;
-      the rest is estimated from your average check, clearly labeled, never blended in. No POS
-      connection needed.
+      Every signup, offer, and ordering-link click — live on one dashboard, with a monthly summary
+      in your inbox. A click is counted once, the first time a guest uses their link — measured,
+      never modeled. No POS connection needed.
     </p>
     <ul use:reveal={240} class="mt-8 flex flex-col gap-3 text-muted-foreground">
       <li class="flex items-center gap-3">
         <span class="size-1.5 shrink-0 rounded-full bg-primary"></span>
-        Signups, redemptions, and repeat visits — timestamped
+        Signups and ordering-link clicks — timestamped
       </li>
       <li class="flex items-center gap-3">
         <span class="size-1.5 shrink-0 rounded-full bg-primary"></span>
-        Recorded vs. estimated revenue, always labeled apart
+        Click-through rate on every offer you send
       </li>
       <li class="flex items-center gap-3">
         <span class="size-1.5 shrink-0 rounded-full bg-primary"></span>
-        Review requests sent and net new Google reviews
+        Review requests after the order, and net new Google reviews
       </li>
     </ul>
   </div>

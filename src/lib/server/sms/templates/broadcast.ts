@@ -29,7 +29,7 @@ export interface BroadcastSmsData {
   /** The owner's SMS copy — already short, and budget-checked at compose time. */
   body: string;
   /** Present for an offer drop, absent for an announcement. */
-  offer?: { code: string; url: string };
+  offer?: { promoCode: string | null; url: string };
 }
 
 /**
@@ -40,22 +40,24 @@ export interface BroadcastSmsData {
  * consumers — a composer that promised more room than the send has would
  * silently produce two-segment messages, billed per part.
  *
- * The offer arm measures a *representative* code and token rather than a real
- * one: both are fixed-length by construction (`generateOfferCode` is a prefix
- * plus a dash plus six characters, `generateOfferToken` is 24 base64url bytes =
- * 32 characters), so the budget is exact for every offer the run will mint,
- * which is what lets the composer answer before any of them exist.
+ * The offer arm measures a *representative* token rather than a real one: the
+ * token is fixed-length by construction (`generateOfferToken` is 24 base64url
+ * bytes = 32 characters), so the budget is exact for every offer the run will
+ * mint, which is what lets the composer answer before any of them exist. The
+ * promo code, though, is the *template's own* — codes vary in length between
+ * templates, so the budget varies per template and the composer must re-derive
+ * it when the selection changes.
  */
 export function smsBodyBudget(opts: {
   restaurantName: string;
   origin: string;
   hasOffer: boolean;
-  /** The restaurant's code prefix, which varies in length between clients. */
-  codePrefix?: string;
+  /** The selected template's promo code, when it has one. */
+  promoCode?: string | null;
 }): number {
   const lead = brandLead(opts.restaurantName);
   const tail = opts.hasOffer
-    ? `${offerTail(`${opts.codePrefix ?? 'XXX'}-XXXXXX`, `${opts.origin}/offer/${'x'.repeat(32)}`)} ${STOP_NOTICE}`
+    ? `${offerTail(`${opts.origin}/go/${'x'.repeat(32)}`, opts.promoCode)} ${STOP_NOTICE}`
     : STOP_NOTICE;
   // Two separating spaces: lead|body and body|tail.
   return SMS_LIMIT - septets(lead) - septets(tail) - 2;
@@ -69,7 +71,7 @@ export function smsBodyBudget(opts: {
 export function broadcastSms(data: BroadcastSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
   const tail = data.offer
-    ? `${offerTail(data.offer.code, data.offer.url)} ${STOP_NOTICE}`
+    ? `${offerTail(data.offer.url, data.offer.promoCode)} ${STOP_NOTICE}`
     : STOP_NOTICE;
 
   // Clamped as a last resort rather than as the plan. The composer refused

@@ -162,7 +162,7 @@ function instantOn(day: string, salt: string, fromHour = 11, toHour = 21): Date 
   // across midnight either way.
   const at = Date.parse(`${day}T00:00:00.000Z`) + (hour + 4) * 3_600_000 + minute * 60_000;
   // Never in the future: a signup dated tomorrow is a row no query will find
-  // where it expects to, and a redemption dated tomorrow has not happened.
+  // where it expects to, and a click dated tomorrow has not happened.
   return new Date(Math.min(at, Date.now() - 60_000));
 }
 
@@ -328,10 +328,10 @@ async function seed(): Promise<void> {
     .values({
       name: 'Bella Vista Kitchen',
       slug: SLUG,
-      codePrefix: 'BVK',
-      offerExpiryDays: 30,
-      avgCheckCents: 4200,
       timezone: 'America/New_York',
+      // Every seeded offer's /go link lands here — a .test host, so a clicked
+      // link in dev fails loudly rather than reaching somebody's real site.
+      orderingUrl: 'https://order.bellavista.test',
       // Set so `hasPlaceId` is true and the review tile offers to refresh.
       googlePlaceId: 'ChIJseed0000000000000000000',
       googleReviewUrl: 'https://search.google.com/local/writereview?placeid=ChIJseed0000000000000000000',
@@ -370,25 +370,23 @@ async function seed(): Promise<void> {
         restaurantId: rest.id,
         name: 'Welcome offer',
         description: 'A free tiramisù on your next visit',
-        expiryDays: 30
+        // The message previews then show the promo-code shape too.
+        promoCode: 'WELCOME10'
       },
       {
         restaurantId: rest.id,
         name: 'Birthday offer',
-        description: 'A free dessert to celebrate your birthday',
-        expiryDays: 14
+        description: 'A free dessert to celebrate your birthday'
       },
       {
         restaurantId: rest.id,
         name: 'Slow Tuesday',
-        description: 'A complimentary glass of house wine with any main',
-        expiryDays: 14
+        description: 'A complimentary glass of house wine with any main'
       },
       {
         restaurantId: rest.id,
         name: 'Bring a friend',
-        description: 'Two starters for the price of one',
-        expiryDays: 21
+        description: 'Two starters for the price of one'
       }
     ])
     .returning({ id: offerTemplate.id, name: offerTemplate.name });
@@ -493,21 +491,19 @@ async function seed(): Promise<void> {
         updatedAt: joined
       });
 
-      // The welcome offer, issued at signup. ~55% get redeemed a few days
-      // later; about half of those have a check rung up against them, which is
-      // what makes recorded and estimated revenue two different lines.
+      // The welcome offer, issued at signup. ~55% of guests use their tracked
+      // ordering link a few days later, which is what fills the clicks chart.
       const offerId = crypto.randomUUID();
       const afterDays = 1 + Math.floor(hashDay(day, `lag:${salt}`) * 12);
-      const redeemDay = -(DAYS - i) + afterDays;
+      const clickDay = -(DAYS - i) + afterDays;
       // A guest who joined three days ago with a twelve-day lag simply has not
-      // been back yet. Dropping the redemption rather than clamping it to now
-      // is what keeps the last fortnight of the chart shaped like the rest of
-      // it instead of carrying a spike of everything still owing.
-      const redeemedAt =
-        hashDay(day, `redeem:${salt}`) < 0.55 && redeemDay <= 0
-          ? instantOn(dayString(redeemDay), `use:${salt}`)
+      // clicked yet. Dropping the click rather than clamping it to now is what
+      // keeps the last fortnight of the chart shaped like the rest of it
+      // instead of carrying a spike of everything still owing.
+      const clickedAt =
+        hashDay(day, `click:${salt}`) < 0.55 && clickDay <= 0
+          ? instantOn(dayString(clickDay), `use:${salt}`)
           : null;
-      const recorded = redeemedAt !== null && hashDay(day, `check:${salt}`) < 0.47;
 
       offers.push({
         id: offerId,
@@ -516,12 +512,10 @@ async function seed(): Promise<void> {
         customerId,
         campaignId: welcome.id,
         runId: null,
-        code: `BVK-${String(seq).padStart(6, '0')}`,
         description: 'A free tiramisù on your next visit',
+        promoCode: 'WELCOME10',
         issuedAt: joined,
-        expiresAt: new Date(joined.getTime() + 30 * DAY_MS),
-        redeemedAt,
-        checkAmountCents: recorded ? 2600 + Math.floor(hashDay(day, `amt:${salt}`) * 7400) : null
+        clickedAt
       });
 
       messages.push({
@@ -561,10 +555,9 @@ async function seed(): Promise<void> {
 
   // Issued to a slice of guests who gave a birthday, spread across the window.
   //
-  // `offer_customer_active_uq` is unique on `(customer_id, coalesce(run_id,
-  // campaign_id))` where the offer is unredeemed. Each guest appears once and
-  // each run holds one guest, so leaving some unredeemed is safe on both
-  // counts.
+  // `offer_customer_active_uq` is a full unique index on `(customer_id,
+  // coalesce(run_id, campaign_id))`. Each guest appears once and each run
+  // holds one guest, so nothing here can collide.
   const birthdayGuests = customers.filter((c) => c.birthdayMonth !== null).slice(0, 120);
 
   // One run per day that issued anything, keyed by that day.
@@ -600,8 +593,9 @@ async function seed(): Promise<void> {
     const day = dayOf(index);
     const runId = runFor.get(day)!;
     const issued = instantOn(day, `bissue:${index}`, 8, 10);
-    const redeemedAt =
-      hashDay(day, `bredeem:${index}`) < 0.62 ? instantOn(day, `buse:${index}`, 18, 21) : null;
+    // ~62% use their birthday link the same evening.
+    const clickedAt =
+      hashDay(day, `bclick:${index}`) < 0.62 ? instantOn(day, `buse:${index}`, 18, 21) : null;
     const id = crypto.randomUUID();
 
     birthdayOffers.push({
@@ -611,15 +605,9 @@ async function seed(): Promise<void> {
       customerId: guest.id,
       campaignId: birthday.id,
       runId,
-      code: `BVK-B${String(index).padStart(5, '0')}`,
       description: 'A free dessert to celebrate your birthday',
       issuedAt: issued,
-      expiresAt: new Date(issued.getTime() + 14 * DAY_MS),
-      redeemedAt,
-      checkAmountCents:
-        redeemedAt && hashDay(day, `bcheck:${index}`) < 0.5
-          ? 3100 + Math.floor(hashDay(day, `bamt:${index}`) * 5200)
-          : null
+      clickedAt
     });
 
     messages.push({

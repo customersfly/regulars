@@ -144,12 +144,13 @@ export function brandLead(restaurantName: string): string {
 }
 
 /**
- * An offer's own tail: the code, the link, and nothing optional. A trimmed
- * code is wrong and a trimmed URL is dead, so this part never gives way —
- * everything else in a template is measured against what it leaves.
+ * An offer's own tail: the tracked ordering link, led by the promo code when
+ * the campaign has one. A trimmed code is wrong and a trimmed URL is dead, so
+ * this part never gives way — everything else in a template is measured
+ * against what it leaves.
  */
-export function offerTail(code: string, url: string): string {
-  return `Code: ${gsm7(code)} ${gsm7(url)}`;
+export function offerTail(url: string, code?: string | null): string {
+  return code ? `Code: ${gsm7(code)} ${gsm7(url)}` : gsm7(url);
 }
 
 /**

@@ -14,12 +14,12 @@
   let previews = $derived([
     {
       timing: 'Day 4 after signup',
-      condition: 'Sent only if the welcome offer is still unredeemed',
+      condition: 'Sent only if the ordering link is still unused',
       subject: data.reminder.subject,
       html: data.reminder.html
     },
     {
-      timing: 'The moment the offer is redeemed',
+      timing: 'A day or two after the ordering link is used',
       condition: 'Asks for a Google review while the visit is still fresh',
       subject: data.review.subject,
       html: data.review.html
@@ -101,7 +101,7 @@
 
   <div use:reveal class="mt-10 flex justify-center">
     <Button href="/demo/dashboard" size="lg" class="rounded-full">
-      {data.redeemed ? 'Back to the owner dashboard' : 'See the owner dashboard'}
+      {data.clicked ? 'Back to the owner dashboard' : 'See the owner dashboard'}
       <ArrowRightIcon />
     </Button>
   </div>

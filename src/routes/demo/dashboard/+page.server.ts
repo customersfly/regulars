@@ -1,4 +1,4 @@
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { customer, offer } from '$lib/server/db/schema';
 import {
@@ -30,9 +30,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const [off] = await db
     .select({
       issued: count(),
-      redeemed: count(offer.redeemedAt),
-      recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)`,
-      redeemedNoCheck: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null and ${offer.checkAmountCents} is null)`
+      clicked: count(offer.clickedAt)
     })
     .from(offer)
     .where(
@@ -43,28 +41,24 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
   const liveSignups = Number(cust.signups);
   const liveIssued = Number(off.issued);
-  const liveRedeemed = Number(off.redeemed);
-  const liveRecordedCents = Number(off.recordedCents);
-  const liveRedeemedNoCheck = Number(off.redeemedNoCheck);
+  const liveClicked = Number(off.clicked);
 
   const b = DEMO_BASELINE;
   const signups = b.totalSignups + liveSignups;
-  const offersIssued = b.totalSignups + liveIssued;
-  const redeemed = b.offersRedeemed + liveRedeemed;
-  const recordedCents = b.recordedRevenueCents + liveRecordedCents;
-  const redeemedNoCheck = b.offersRedeemed - b.checksRecorded + liveRedeemedNoCheck;
+  const issued = b.totalSignups + liveIssued;
+  const clicked = b.offersClicked + liveClicked;
 
   const today = localToday(rest.timezone);
 
   /**
-   * The generated history, with the visitor's own signup and redemption added to
+   * The generated history, with the visitor's own signup and link click added to
    * today's bucket.
    *
    * That layering is the point of the demo dashboard (functional spec §8): the
    * visitor has just been through the guest flow, and seeing their own visit move
    * the chart is what makes the numbers read as live rather than as a mockup.
    */
-  const history = demoHistory(today, rest.avgCheckCents);
+  const history = demoHistory(today);
   const bumpToday = (series: { day: string; value: number }[], amount: number) =>
     amount === 0
       ? series
@@ -75,16 +69,11 @@ export const load: PageServerLoad = async ({ cookies }) => {
     timezone: rest.timezone,
     signups,
     signupsThisWeek: b.signupsThisWeek + liveSignups,
-    issued: offersIssued,
-    redeemed,
-    redemptionRate: redeemed / offersIssued,
-    recordedCents,
-    // Spec §6: recorded + (redemptions without a check × average check)
-    estimatedCents: recordedCents + redeemedNoCheck * rest.avgCheckCents,
-    // Always `configured` — `DEMO_BASELINE` sets the demo restaurant's average
-    // check, so it never reaches the fallback in `effectiveAvgCheck`, and the
-    // generated history above is built at this same figure.
-    avgCheck: { cents: rest.avgCheckCents, source: 'configured', sampleSize: 0 },
+    issued,
+    clicked,
+    // The baseline guarantees a non-zero denominator, but the rule is the same
+    // one every dashboard follows: no offers, no rate.
+    clickRate: issued > 0 ? clicked / issued : null,
     // The demo restaurant is fictional, so there is no Google listing behind it
     // and no place ID to refresh from. Its review figures come from the baseline
     // instead — which is why the review card gates on having readings rather than
@@ -101,12 +90,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
     history: {
       ...history,
       signups: bumpToday(history.signups, liveSignups),
-      redemptions: bumpToday(history.redemptions, liveRedeemed),
-      recordedCents: bumpToday(history.recordedCents, liveRecordedCents),
-      estimatedCents: bumpToday(
-        history.estimatedCents,
-        liveRecordedCents + liveRedeemedNoCheck * rest.avgCheckCents
-      )
+      clicks: bumpToday(history.clicks, liveClicked)
     }
   };
 
@@ -123,8 +107,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
     if (row) {
       visitor = {
         name: row.customer.name,
-        redeemedAt: row.offer.redeemedAt,
-        checkAmountCents: row.offer.checkAmountCents
+        clickedAt: row.offer.clickedAt
       };
     }
   }

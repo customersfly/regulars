@@ -2,7 +2,7 @@
   import { cn } from '$lib/utils';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
 
-  const steps = ['Sign up', 'Offer', 'Redeem', 'Dashboard'];
+  const steps = ['Sign up', 'Message', 'Order', 'Dashboard'];
 
   // `paper` is the guest pages' look (see `guest-page.svelte`): the strip sits
   // on their cream backdrop as a translucent bar instead of the app's banner.

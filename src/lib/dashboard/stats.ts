@@ -16,43 +16,12 @@ import type { DayPoint } from './series';
 /** The daily series behind the charts and the period deltas. */
 export interface DashboardHistory {
   signups: DayPoint[];
-  redemptions: DayPoint[];
-  /** Recorded checks plus unrecorded redemptions at the average check, in cents. */
-  estimatedCents: DayPoint[];
-  /** The measured half of the above, in cents. */
-  recordedCents: DayPoint[];
+  /** First clicks on tracked ordering links, by the day the click landed. */
+  clicks: DayPoint[];
   /** Google review totals as of each day one was read. A level, not a flow. */
   reviews: DayPoint[];
   /** The last reading before the window, so a chart can open at the right level. */
   reviewBaseline: number | null;
-}
-
-/**
- * Where the average check behind the revenue estimate came from.
- *
- * Declared here with the rest of the contract rather than beside the query that
- * derives it, because the components read it and they cannot import from
- * `$lib/server`.
- */
-export type AvgCheckSource =
-  /** `restaurant.avg_check_cents`, set by an admin. Always wins when present. */
-  | 'configured'
-  /** Derived from this restaurant's own recorded checks, because none was set. */
-  | 'recorded'
-  /** None set and too few checks to derive one — nothing is estimated. */
-  | 'none';
-
-/** What an unrecorded redemption is valued at, and how much to trust it. */
-export interface AvgCheck {
-  /** Zero only when `source` is `'none'`, which is the one case nothing is estimated. */
-  cents: number;
-  source: AvgCheckSource;
-  /**
-   * Recorded checks on file, so the page can say how thin a derived figure is.
-   * Meaningful for `'recorded'` and `'none'`; always 0 for `'configured'`,
-   * where the number is the admin's and the sample was never counted.
-   */
-  sampleSize: number;
 }
 
 /** Where a restaurant's Google reviews stand, when we have readings at all. */
@@ -93,23 +62,12 @@ export interface DashboardStats {
   /** Lifetime totals, which is what the four tiles report. */
   signups: number;
   signupsThisWeek: number;
-  /** The redemption-rate denominator; expired-but-unredeemed offers stay in it. */
+  /** Welcome offers sent — the click-through denominator, ≈ signups. */
   issued: number;
-  redeemed: number;
+  /** Offers whose tracked ordering link was clicked at least once. */
+  clicked: number;
   /** Null rather than 0/0 — a restaurant that has issued nothing has no rate. */
-  redemptionRate: number | null;
-  recordedCents: number;
-  estimatedCents: number;
-  /**
-   * What the unrecorded redemptions in `estimatedCents` were valued at, and
-   * where that number came from.
-   *
-   * Anything quoting the average to the owner must quote *this* rather than
-   * `restaurant.avg_check_cents`: for a restaurant with no configured average
-   * they are different numbers, and only one of them is the one the figure
-   * above was actually built from.
-   */
-  avgCheck: AvgCheck;
+  clickRate: number | null;
 
   reviews: ReviewSummary | null;
   /**

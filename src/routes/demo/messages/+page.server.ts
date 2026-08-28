@@ -8,7 +8,7 @@ import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
 import { logoUrl } from '$lib/server/logos';
 import { segments } from '$lib/sms';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
-import { findWelcomeCampaign, offerExpiry } from '$lib/server/offers';
+import { findWelcomeCampaign } from '$lib/server/offers';
 import type { PageServerLoad } from './$types';
 
 // Every preview below is rendered by the exact same template function the real
@@ -38,10 +38,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     restaurantName: rest.name,
     name: visitor?.customer.name ?? 'Sofia',
     offerDescription: visitor?.offer.description ?? welcome?.description ?? '',
-    code: visitor?.offer.code ?? 'SOL-7X42P9',
-    offerUrl: visitor ? `${url.origin}/offer/${visitor.offer.token}` : `${url.origin}/demo`,
-    expiresAt: visitor?.offer.expiresAt ?? offerExpiry(welcome?.expiryDays ?? null, rest),
-    timeZone: rest.timezone,
+    promoCode: visitor?.offer.promoCode ?? welcome?.promoCode ?? null,
+    offerUrl: visitor ? `${url.origin}/go/${visitor.offer.token}` : `${url.origin}/demo`,
     unsubscribeUrl,
     // Carried so the preview keeps matching the real send, which sets this as
     // the Reply-To.
@@ -56,18 +54,18 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   };
 
   // The SMS gets its own URL rather than reusing offerData's. Without a visitor
-  // that one falls back to /demo, which is ~30 characters against a real offer
-  // link's ~63 — enough shorter that the preview would keep description text a
-  // real send has to clamp, and report a segment count no real message has.
-  // offerData.offerUrl can't just be changed: the reminder email preview below
-  // renders it as a button, and a placeholder token would leave it dead.
+  // that one falls back to /demo, which is ~30 characters against a real
+  // tracked link's ~61 — enough shorter that the preview would keep description
+  // text a real send has to clamp, and report a segment count no real message
+  // has. offerData.offerUrl can't just be changed: the reminder email preview
+  // below renders it as a button, and a placeholder token would leave it dead.
   const smsOfferUrl = visitor
-    ? `${url.origin}/offer/${visitor.offer.token}`
-    : `${url.origin}/offer/${generateOfferToken()}`;
+    ? `${url.origin}/go/${visitor.offer.token}`
+    : `${url.origin}/go/${generateOfferToken()}`;
   const welcomeSms = welcomeOfferSms({
     restaurantName: rest.name,
     offerDescription: offerData.offerDescription,
-    code: offerData.code,
+    promoCode: offerData.promoCode,
     offerUrl: smsOfferUrl
   });
 
@@ -85,7 +83,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   return {
     name: offerData.name,
     restaurantName: rest.name,
-    redeemed: Boolean(visitor?.offer.redeemedAt),
+    clicked: Boolean(visitor?.offer.clickedAt),
     welcomeSms: {
       body: welcomeSms.body,
       segments: segments(welcomeSms.body),

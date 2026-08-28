@@ -20,14 +20,14 @@ export function ownerInviteEmail(data: OwnerInviteData): EmailMessage {
     preheader: `Sign in to see how the ${data.restaurantName} VIP club is doing`,
     contentHtml: `
 ${heading(`Welcome, ${firstName(data.name)}!`)}
-${paragraph(`Your CustomersFly dashboard for <strong>${escapeHtml(data.restaurantName)}</strong> is set up and ready. It shows your VIP signups, offers redeemed, repeat visits, and the reviews you've picked up along the way.`)}
+${paragraph(`Your CustomersFly dashboard for <strong>${escapeHtml(data.restaurantName)}</strong> is set up and ready. It shows your VIP signups, the guests using their ordering links, and the reviews you've picked up along the way.`)}
 ${paragraph("There's no password to set. Enter your email on the sign-in page and we'll send you a six-digit code.", { margin: '0' })}
 ${button(data.loginUrl, 'Sign in to your dashboard')}
 ${note('Questions about anything? Just reply to this email.')}`
   });
   const text = `Welcome, ${firstName(data.name)}!
 
-Your CustomersFly dashboard for ${data.restaurantName} is set up and ready. It shows your VIP signups, offers redeemed, repeat visits, and the reviews you've picked up along the way.
+Your CustomersFly dashboard for ${data.restaurantName} is set up and ready. It shows your VIP signups, the guests using their ordering links, and the reviews you've picked up along the way.
 
 There's no password to set. Enter your email on the sign-in page and we'll send you a six-digit code.
 

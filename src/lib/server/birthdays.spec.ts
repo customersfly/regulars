@@ -41,8 +41,7 @@ async function birthdayRestaurant(
     .values({
       restaurantId: rest.id,
       name: 'Birthday offer',
-      description: 'A free dessert to celebrate your birthday',
-      expiryDays: 30
+      description: 'A free dessert to celebrate your birthday'
     })
     .returning();
   const [camp] = await db
@@ -296,18 +295,17 @@ describe('who gets a birthday offer', () => {
   });
 
   it('does not re-touch a guest it already reached when the run resumes', async () => {
-    // A resumed run used to walk the whole day again, which was wasteful and
-    // then wrong: `offer_customer_active_uq` is partial on `redeemed_at is
-    // null`, so a guest who redeemed between ticks fell out of the index,
-    // `ensureOffer`'s insert stopped conflicting, and they were issued a second
-    // live code nobody told them about.
+    // A resumed run must advance, not start over: the year anti-join drops a
+    // guest with a message row, and `offer_customer_active_uq` is a full
+    // unique index now, so even a re-selected guest is adopted rather than
+    // issued a second link — whatever their offer's state.
     const db = await testDb();
     const { rest, campaign: camp } = await birthdayRestaurant();
     const guest = await guestBornToday(rest.id);
 
     await runBirthdays(ORIGIN, NOW);
-    // They walk in and redeem it the same afternoon.
-    await db.update(offer).set({ redeemedAt: new Date() }).where(eq(offer.customerId, guest.id));
+    // They use their ordering link the same afternoon.
+    await db.update(offer).set({ clickedAt: new Date() }).where(eq(offer.customerId, guest.id));
     // Reopen the run, as a tick cut off mid-send would have left it.
     await db
       .update(campaignRun)

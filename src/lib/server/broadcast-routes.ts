@@ -19,12 +19,11 @@ import {
   type SaveFailure,
   type StartFailure
 } from './broadcasts';
-import { effectiveAvgCheck } from './avg-check';
 import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
 import { AUTOMATION_TYPES, type AutomationType } from './offers';
-import { EMAIL_RE } from './validation';
+import { EMAIL_RE, parsePromoCode } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
 /**
@@ -45,11 +44,11 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 // Both resolvers return full restaurant rows; the fields named here are the
 // ones the actions need. `timezone` because the composer's wall clocks belong
-// to the restaurant, `name` and `codePrefix` because both are spent out of the
-// SMS body's 160-character budget and the validator has to know their length.
+// to the restaurant, `name` because it is spent out of the SMS body's
+// 160-character budget and the validator has to know its length.
 type Resolve = (
   event: RequestEvent
-) => Promise<{ id: string; name: string; timezone: string; codePrefix: string }>;
+) => Promise<{ id: string; name: string; timezone: string }>;
 
 /**
  * The restaurant's always-on campaigns — which template each owns, and whether
@@ -95,21 +94,16 @@ async function libraryTemplates(restaurantId: string) {
 export async function listPageData(rest: {
   id: string;
   timezone: string;
-  avgCheckCents: number;
 }) {
   const restaurantId = rest.id;
-  const [broadcasts, allTemplates, recipients, automations, avgCheck] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
     // The whole opted-in list, which is what "your VIP list" means on a page
     // that is not about one particular broadcast. The editor counts differently
     // — see editorPageData.
     countRecipients(restaurantId),
-    automationCampaigns(restaurantId),
-    // What the rows' revenue is priced at. Not always the restaurant's column —
-    // see `effectiveAvgCheck` — and it must be whatever the automation's own
-    // page prices with, or the row and the page it opens disagree.
-    effectiveAvgCheck(rest)
+    automationCampaigns(restaurantId)
   ]);
 
   // The counts on the automation rows. Fetched after the batch above rather
@@ -129,8 +123,7 @@ export async function listPageData(rest: {
             a.type,
             await automationTotals({
               campaignId: a.campaignId,
-              timezone: rest.timezone,
-              avgCheckCents: avgCheck.cents
+              timezone: rest.timezone
             })
           ] as const
       )
@@ -164,10 +157,10 @@ export async function listPageData(rest: {
           channels: row!.channels,
           // What the row says about how it is going. The full series is on the
           // automation's own page; the list wants the numbers an owner scans
-          // for — how many came back, and what it earned.
+          // for — how many offers went out, and how many links got used.
           issued: counts.get(type)?.issued ?? 0,
-          redeemed: counts.get(type)?.redeemed ?? 0,
-          estimatedCents: counts.get(type)?.estimatedCents ?? 0
+          clicked: counts.get(type)?.clicked ?? 0,
+          rate: counts.get(type)?.rate ?? null
         }
       : undefined;
   };
@@ -202,7 +195,6 @@ function emptyBroadcast(): BroadcastSummary {
     body: '',
     status: 'draft',
     templateId: null,
-    offerEndsAt: null,
     scheduledFor: null,
     sentAt: null,
     createdAt: new Date(),
@@ -216,55 +208,64 @@ function emptyBroadcast(): BroadcastSummary {
  *
  * The recipient count here is measured **for this broadcast** rather than for
  * the restaurant, because the number is about to appear in a confirmation
- * dialog the sender presses a button under. An offer drop skips guests already
- * holding a live offer, so counting the whole list would show a figure larger
- * than what `startBroadcast` goes on to send — the owner confirms 500 and then
- * watches the progress stop at 420, which reads as lost mail.
- *
- * For the same reason the count exempts this broadcast's own run once one
- * exists: the drain sends by that rule, and without the exemption the number
- * shrinks as the run mints its own offers — the owner watches their list
- * apparently empty itself while the send is going well.
+ * dialog the sender presses a button under: the saved channels decide who is
+ * reachable, so the figure has to be counted by the same rule `startBroadcast`
+ * goes on to send by.
  *
  * Deliberately does not call `listPageData`: it needs the templates, not the
  * history, and pulling the full broadcast list on every editor open would run
  * the three-query batch and throw the result away.
  */
 export async function editorPageData(
-  rest: { id: string; name: string; timezone: string; codePrefix: string },
+  rest: { id: string; name: string; timezone: string },
   campaignId: string,
   origin: string
 ) {
   const restaurantId = rest.id;
   const timezone = rest.timezone;
-  // Both shapes, because attaching an offer costs the text its code and link —
-  // roughly 45 septets — and the counter under the field has to follow the
-  // picker without a round trip. Computed on the server so the browser never
-  // needs the restaurant's code prefix or the deployment's origin.
-  const smsBudget = {
-    withOffer: smsBodyBudget({
+  // The budget varies by *template*, because attaching an offer costs the text
+  // its link — and its template's promo code, whose length differs between
+  // templates — out of the same 160. One figure per template plus the
+  // announcement shape, so the counter under the field can follow the picker
+  // without a round trip. Computed on the server so the browser never needs
+  // the deployment's origin.
+  const budgetsFor = (templates: Array<{ id: string; promoCode: string | null }>) => ({
+    withoutOffer: smsBodyBudget({ restaurantName: rest.name, origin, hasOffer: false }),
+    // What the composer falls back to for a template id it has no figure for
+    // (the library list and a saved draft can disagree for a beat around a
+    // delete). Priced at the longest promo code the form accepts, so the
+    // fallback can only ever under-promise — the server's own re-check is the
+    // real gate, and a counter that promised more room than the send has would
+    // be the two-segment bill this arithmetic exists to prevent.
+    withOfferFloor: smsBodyBudget({
       restaurantName: rest.name,
-      codePrefix: rest.codePrefix,
       origin,
-      hasOffer: true
+      hasOffer: true,
+      promoCode: 'X'.repeat(16)
     }),
-    withoutOffer: smsBodyBudget({
-      restaurantName: rest.name,
-      codePrefix: rest.codePrefix,
-      origin,
-      hasOffer: false
-    })
-  };
-  const shared = { timezone, smsBudget, restaurantName: rest.name };
+    byTemplate: Object.fromEntries(
+      templates.map((t) => [
+        t.id,
+        smsBodyBudget({ restaurantName: rest.name, origin, hasOffer: true, promoCode: t.promoCode })
+      ])
+    ) as Record<string, number>
+  });
 
   if (campaignId === NEW) {
     const [templates, recipients] = await Promise.all([
       libraryTemplates(restaurantId),
-      // A blank draft has no template yet, so it is an announcement until one
-      // is picked; the count re-measures on save.
+      // A blank draft starts on email; the count re-measures on save.
       countRecipients(restaurantId)
     ]);
-    return { broadcast: emptyBroadcast(), templates, recipients, previewHtml: '', ...shared };
+    return {
+      broadcast: emptyBroadcast(),
+      templates,
+      recipients,
+      previewHtml: '',
+      timezone,
+      restaurantName: rest.name,
+      smsBudget: budgetsFor(templates)
+    };
   }
 
   const found = await getBroadcast(restaurantId, campaignId);
@@ -275,21 +276,25 @@ export async function editorPageData(
   const [templates, recipients, previewHtml] = await Promise.all([
     libraryTemplates(restaurantId),
     countRecipients(restaurantId, {
-      isOfferDrop: Boolean(found.templateId),
-      exemptRunId: found.run?.id,
       // The saved channels, not the ones being picked: this is the audience the
       // send would reach if it started now, and it re-measures on save.
       channels: found.channels
     }),
     previewBroadcast(restaurantId, found, origin)
   ]);
-  return { broadcast: found, templates, recipients, previewHtml, ...shared };
+  return {
+    broadcast: found,
+    templates,
+    recipients,
+    previewHtml,
+    timezone,
+    restaurantName: rest.name,
+    smsBudget: budgetsFor(templates)
+  };
 }
 
 const SAVE_MESSAGES: Record<SaveFailure, string> = {
-  'not-editable': 'That campaign can no longer be edited.',
-  'offer-ends-before-send':
-    'The offer would end before this campaign is scheduled to send. Pick a later end date, or bring the send time forward.'
+  'not-editable': 'That campaign can no longer be edited.'
 };
 
 const START_MESSAGES: Record<StartFailure, string> = {
@@ -301,7 +306,6 @@ const START_MESSAGES: Record<StartFailure, string> = {
   'not-startable': 'This campaign has already been sent or cancelled.',
   paused: 'This restaurant is paused, so no automated mail is going out.',
   'past-schedule': 'Please choose a send time in the future.',
-  'offer-ended': "The offer's end date will have passed by then. Pick a new end date, then send.",
   demo: 'The demo restaurant never sends one-time campaigns — its signups are real people from the marketing site.'
 };
 
@@ -326,7 +330,9 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const form = parseBroadcastForm(await event.request.formData(), {
         timeZone: rest.timezone,
         restaurantName: rest.name,
-        codePrefix: rest.codePrefix,
+        // The validator measures the SMS budget against the selected
+        // template's own promo code, so it needs the list.
+        templates: await listTemplates(rest.id),
         origin: event.url.origin
       });
       if (form.message) return fail(400, { values: form.values, message: form.message });
@@ -401,16 +407,13 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const formData = await event.request.formData();
       const name = (formData.get('templateName')?.toString() ?? '').trim();
       const description = (formData.get('templateDescription')?.toString() ?? '').trim();
-      const daysRaw = (formData.get('templateExpiryDays')?.toString() ?? '').trim();
-      const expiryDays = daysRaw ? Number(daysRaw) : null;
+      const promo = parsePromoCode(formData.get('templatePromoCode')?.toString() ?? '');
 
       if (!name) return fail(400, { message: 'Please name the offer.' });
       if (!description) return fail(400, { message: 'Please describe the offer.' });
-      if (expiryDays !== null && (!Number.isInteger(expiryDays) || expiryDays < 1 || expiryDays > 365)) {
-        return fail(400, { message: 'Offer expiry must be between 1 and 365 days.' });
-      }
+      if (promo.message) return fail(400, { message: promo.message });
 
-      const templateId = await createTemplate(rest.id, { name, description, expiryDays });
+      const templateId = await createTemplate(rest.id, { name, description, promoCode: promo.code });
       return { templateAdded: true as const, templateId };
     },
 

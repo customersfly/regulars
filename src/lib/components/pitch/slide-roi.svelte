@@ -5,7 +5,7 @@
   let avgCheck = $state(35);
   let signupPct = $state(25); // % of first-timers who join the VIP club
 
-  // Stated assumption, kept below the landing page's 47% sample-dashboard rate
+  // Stated assumption, kept below the landing page's 48% sample click-through rate
   const redemptionRate = 0.4;
 
   const signups = $derived(Math.round(guests * (signupPct / 100)));
@@ -104,9 +104,9 @@
           <span class="font-semibold text-foreground">{returns}</span> extra return visits a month.
         </p>
         <p class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
-          An estimate from your numbers and a 40% offer-redemption assumption — not a guarantee.
-          Your dashboard reports the check amounts staff record at redemption, and repeat guests
-          keep coming back after the first return visit.
+          An estimate from your numbers and the assumption that 40% of signups use their offer —
+          not a guarantee, and a model rather than a report. Your dashboard reports the clicks on
+          your ordering links, and repeat guests keep coming back after the first return.
         </p>
       </div>
     </div>

@@ -28,11 +28,10 @@ describe('a restaurant with nothing yet', () => {
     const stats = await ownerStats(rest);
 
     expect(stats.signups).toBe(0);
-    expect(stats.redeemed).toBe(0);
+    expect(stats.clicked).toBe(0);
     expect(stats.issued).toBe(0);
     // 0/0 is NaN, and "NaN%" is what an owner would read on their first day.
-    expect(stats.redemptionRate).toBeNull();
-    expect(stats.estimatedCents).toBe(0);
+    expect(stats.clickRate).toBeNull();
     expect(stats.reviews).toBeNull();
     expect(stats.history.signups).toEqual([]);
   });
@@ -46,12 +45,12 @@ describe('a restaurant with nothing yet', () => {
     expect(stats.timezone).toBe('Asia/Tokyo');
   });
 
-  it('reports zero redemptions, which is what the revenue chart’s empty state reads', async () => {
-    // The revenue series always *has* buckets — a quiet month is thirty real
+  it('reports zero clicks, which is what the clicks chart’s empty state reads', async () => {
+    // The clicks series always *has* buckets — a quiet month is thirty real
     // zeroes — so the card decides between "nothing yet" and "nothing lately"
     // from this figure rather than from the array being empty.
     const rest = await makeRestaurant();
-    expect((await ownerStats(rest)).redeemed).toBe(0);
+    expect((await ownerStats(rest)).clicked).toBe(0);
   });
 });
 
@@ -66,102 +65,21 @@ describe('the headline figures', () => {
     expect(stats.signupsThisWeek).toBe(1);
   });
 
-  it('divides redemptions by everything issued, expired offers included', async () => {
+  it('divides clicks by everything issued, ignored offers included', async () => {
     const { rest, welcome, cust } = await makeWelcomedGuest();
     const other = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
+      { clickedAt: new Date() }
     );
-    // Issued, ignored, and long expired. It stays in the denominator: removing it
-    // would make the rate *rise* the more guests ignored their offer.
-    await makeOffer(
-      { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
-      { expiresAt: new Date(Date.now() - 86_400_000) }
-    );
+    // Issued and never opened. It stays in the denominator: removing it would
+    // make the rate *rise* the more guests ignored their offer.
+    await makeOffer({ restaurantId: rest.id, customerId: other.id, campaignId: welcome.id });
 
     const stats = await ownerStats(rest);
     expect(stats.issued).toBe(2);
-    expect(stats.redeemed).toBe(1);
-    expect(stats.redemptionRate).toBe(0.5);
-  });
-
-  it('estimates revenue as recorded plus unrecorded at the average check', async () => {
-    const { rest, welcome, cust } = await makeWelcomedGuest({ avgCheckCents: 5000 });
-    const other = await makeCustomer(rest.id);
-    await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: 7300 }
-    );
-    await makeOffer(
-      { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: null }
-    );
-
-    const stats = await ownerStats(rest);
-    expect(stats.recordedCents).toBe(7300);
-    expect(stats.estimatedCents).toBe(7300 + 5000);
-    expect(stats.avgCheck).toEqual({ cents: 5000, source: 'configured', sampleSize: 0 });
-  });
-
-  it('estimates from the restaurant’s own checks when no average is configured', async () => {
-    // The gap this closes: with `avg_check_cents` at 0 — its default, and where
-    // it stays for any restaurant nobody set one for — the tile reported the
-    // recorded half and read like the whole story.
-    const { rest, welcome, cust } = await makeWelcomedGuest({ avgCheckCents: 0 });
-    for (const cents of [3000, 4000, 5000]) {
-      const other = await makeCustomer(rest.id);
-      await makeOffer(
-        { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
-        { redeemedAt: new Date(), checkAmountCents: cents }
-      );
-    }
-    await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: null }
-    );
-
-    const stats = await ownerStats(rest);
-    expect(stats.avgCheck).toEqual({ cents: 4000, source: 'recorded', sampleSize: 3 });
-    expect(stats.recordedCents).toBe(12_000);
-    expect(stats.estimatedCents).toBe(12_000 + 4000);
-  });
-
-  it('estimates nothing, and says so, when there is no average to be had', async () => {
-    const { rest, welcome, cust } = await makeWelcomedGuest({ avgCheckCents: 0 });
-    await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: null }
-    );
-
-    const stats = await ownerStats(rest);
-    // Reported as `none` rather than as a zero average, because the tile has
-    // different things to say about "estimated at $0" and "not estimated".
-    expect(stats.avgCheck).toMatchObject({ cents: 0, source: 'none' });
-    expect(stats.estimatedCents).toBe(0);
-  });
-
-  it('values the chart at the derived average too, so the bars sum to the tile', async () => {
-    // The tile is the sum of these bars. A chart still estimating at the unset
-    // 0 while the tile estimated at the derived average would leave two numbers
-    // on one page that cannot both be right.
-    const { rest, welcome, cust } = await makeWelcomedGuest({ avgCheckCents: 0 });
-    for (const cents of [2000, 2000, 2000]) {
-      const other = await makeCustomer(rest.id);
-      await makeOffer(
-        { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
-        { redeemedAt: new Date(), checkAmountCents: cents }
-      );
-    }
-    await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: null }
-    );
-
-    const stats = await ownerStats(rest);
-    const charted = stats.history.estimatedCents.reduce((sum, p) => sum + p.value, 0);
-    expect(charted).toBe(stats.estimatedCents);
-    expect(charted).toBe(6000 + 2000);
+    expect(stats.clicked).toBe(1);
+    expect(stats.clickRate).toBe(0.5);
   });
 
   it('scopes the offer figures to the welcome campaign', async () => {
@@ -171,12 +89,12 @@ describe('the headline figures', () => {
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
     await makeOffer(
       { restaurantId: rest.id, customerId: other.id, campaignId: broadcast.id },
-      { redeemedAt: new Date(), checkAmountCents: 9999 }
+      { clickedAt: new Date() }
     );
 
     const stats = await ownerStats(rest);
     expect(stats.issued).toBe(1);
-    expect(stats.recordedCents).toBe(0);
+    expect(stats.clicked).toBe(0);
   });
 
   it('excludes another restaurant entirely', async () => {
@@ -237,37 +155,37 @@ describe('the review summary', () => {
 });
 
 describe('the history handed to the charts', () => {
-  it('carries a point for the day a redemption happened', async () => {
-    const rest = await makeRestaurant({ timezone: 'America/New_York', avgCheckCents: 4000 });
+  it('carries a point for the day a link was clicked', async () => {
+    const rest = await makeRestaurant({ timezone: 'America/New_York' });
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
-    const redeemedAt = new Date();
+    const clickedAt = new Date();
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt, checkAmountCents: 2500 }
+      { clickedAt }
     );
 
     const stats = await ownerStats(rest);
-    const day = localToday(rest.timezone, redeemedAt);
-    expect(stats.history.redemptions).toEqual([{ day, value: 1 }]);
-    expect(stats.history.estimatedCents).toEqual([{ day, value: 2500 }]);
+    const day = localToday(rest.timezone, clickedAt);
+    expect(stats.history.clicks).toEqual([{ day, value: 1 }]);
   });
 
-  it('sums to the lifetime totals when all the history is inside the window', async () => {
-    const rest = await makeRestaurant({ avgCheckCents: 0 });
+  it('sums to the lifetime total when all the history is inside the window', async () => {
+    const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
-    for (const cents of [1000, 2000, 3000]) {
+    for (let i = 0; i < 3; i++) {
       const cust = await makeCustomer(rest.id);
       await makeOffer(
         { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-        { redeemedAt: new Date(), checkAmountCents: cents }
+        { clickedAt: new Date() }
       );
     }
 
     const stats = await ownerStats(rest);
-    const charted = stats.history.recordedCents.reduce((sum, p) => sum + p.value, 0);
-    // The tile and the chart are the same money seen two ways; if this drifts,
+    const charted = stats.history.clicks.reduce((sum, p) => sum + p.value, 0);
+    // The tile and the chart are the same clicks seen two ways; if this drifts,
     // one of them is lying.
-    expect(charted).toBe(stats.recordedCents);
+    expect(charted).toBe(stats.clicked);
+    expect(charted).toBe(3);
   });
 });

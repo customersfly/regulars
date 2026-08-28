@@ -27,10 +27,11 @@ function pngFile(bytes = 16): File {
 function eventFor(
   user: unknown,
   slug: string,
-  opts: { file?: File | null; bucket?: Bucket | null } = {}
+  opts: { file?: File | null; bucket?: Bucket | null; fields?: Record<string, string> } = {}
 ) {
   const form = new FormData();
   if (opts.file) form.set('logo', opts.file);
+  for (const [k, v] of Object.entries(opts.fields ?? {})) form.set(k, v);
   const platform = opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
   return {
     locals: { user },
@@ -60,7 +61,7 @@ describe('/dashboard/[slug]/settings', () => {
   beforeEach(resetDb);
 
   describe('load', () => {
-    it('hands a member their restaurant and its current logo', async () => {
+    it('hands a member their restaurant, its logo and its ordering site', async () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
@@ -68,11 +69,13 @@ describe('/dashboard/[slug]/settings', () => {
       const data = (await load(eventFor(owner, rest.slug))) as {
         slug: string;
         logoKey: string | null;
+        orderingUrl: string;
         logoAccept: string;
       };
 
       expect(data.slug).toBe(rest.slug);
       expect(data.logoKey).toBe('old.png');
+      expect(data.orderingUrl).toBe(rest.orderingUrl);
       expect(data.logoAccept).toContain('image/png');
     });
 
@@ -108,6 +111,67 @@ describe('/dashboard/[slug]/settings', () => {
       const staff = await makeUser({ role: 'staff' });
       await makeMember(staff.id, rest.id);
       expect((await thrownBy(() => load(eventFor(staff, rest.slug))))?.status).toBe(403);
+    });
+  });
+
+  describe('saveOrderingUrl', () => {
+    async function orderingUrlOf(id: string) {
+      const [row] = await db
+        .select({ orderingUrl: restaurant.orderingUrl })
+        .from(restaurant)
+        .where(eq(restaurant.id, id));
+      return row?.orderingUrl;
+    }
+
+    it('lets a member point their offer links at a new ordering site', async () => {
+      const rest = await makeRestaurant();
+      const owner = await makeUser();
+      await makeMember(owner.id, rest.id);
+
+      const result = await actions.saveOrderingUrl(
+        eventFor(owner, rest.slug, { fields: { orderingUrl: 'https://order.new.test/menu' } })
+      );
+
+      expect(result).toEqual({ orderingSaved: true });
+      expect(await orderingUrlOf(rest.id)).toBe('https://order.new.test/menu');
+    });
+
+    it('validates exactly like the admin form: required, absolute http(s)', async () => {
+      const rest = await makeRestaurant();
+      const owner = await makeUser();
+      await makeMember(owner.id, rest.id);
+
+      const empty = (await actions.saveOrderingUrl(
+        eventFor(owner, rest.slug, { fields: { orderingUrl: '' } })
+      )) as { status: number; data: { orderingMessage: string } };
+      expect(empty.status).toBe(400);
+
+      const relative = (await actions.saveOrderingUrl(
+        eventFor(owner, rest.slug, { fields: { orderingUrl: 'order.new.test' } })
+      )) as { status: number; data: { orderingMessage: string } };
+      expect(relative.status).toBe(400);
+      expect(relative.data.orderingMessage).toContain('full http(s) address');
+
+      // Neither attempt moved the stored value.
+      expect(await orderingUrlOf(rest.id)).toBe(rest.orderingUrl);
+    });
+
+    it("will not save onto another restaurant", async () => {
+      // A POST runs no parent load, so the action's own requireMembership is
+      // the whole guard.
+      const mine = await makeRestaurant();
+      const theirs = await makeRestaurant();
+      const owner = await makeUser();
+      await makeMember(owner.id, mine.id);
+
+      const thrown = await thrownBy(() =>
+        actions.saveOrderingUrl(
+          eventFor(owner, theirs.slug, { fields: { orderingUrl: 'https://hijacked.test' } })
+        )
+      );
+
+      expect(thrown?.status).toBe(404);
+      expect(await orderingUrlOf(theirs.id)).toBe(theirs.orderingUrl);
     });
   });
 

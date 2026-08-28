@@ -10,7 +10,7 @@ const PREVIEW = 'https://pr-142-customersfly-com.pages.dev';
 const base = {
   restaurantName: 'Testaurant',
   body: 'Half price wings tonight.',
-  offer: { code: 'TST-ABC234', url: `${PROD}/offer/${'a'.repeat(32)}` }
+  offer: { promoCode: 'WINGS50', url: `${PROD}/go/${'a'.repeat(32)}` }
 };
 
 describe('broadcastSms', () => {
@@ -31,7 +31,13 @@ describe('broadcastSms', () => {
 
   it('carries the code and the link on an offer drop', () => {
     const { body } = broadcastSms(base);
-    expect(body).toContain('TST-ABC234');
+    expect(body).toContain('Code: WINGS50');
+    expect(body).toContain(base.offer.url);
+  });
+
+  it('carries the link alone when the offer has no promo code', () => {
+    const { body } = broadcastSms({ ...base, offer: { ...base.offer, promoCode: null } });
+    expect(body).not.toContain('Code:');
     expect(body).toContain(base.offer.url);
   });
 
@@ -61,14 +67,19 @@ describe('broadcastSms', () => {
 
 describe('smsBodyBudget', () => {
   /** The composer's promise, checked against the send's own arithmetic. */
-  function fillsExactly(opts: { origin: string; hasOffer: boolean; restaurantName: string }) {
-    const budget = smsBodyBudget({ ...opts, codePrefix: 'TST' });
+  function fillsExactly(opts: {
+    origin: string;
+    hasOffer: boolean;
+    restaurantName: string;
+    promoCode?: string | null;
+  }) {
+    const budget = smsBodyBudget(opts);
     const body = 'x'.repeat(budget);
     return broadcastSms({
       restaurantName: opts.restaurantName,
       body,
       offer: opts.hasOffer
-        ? { code: 'TST-ABC234', url: `${opts.origin}/offer/${'a'.repeat(32)}` }
+        ? { promoCode: opts.promoCode ?? null, url: `${opts.origin}/go/${'a'.repeat(32)}` }
         : undefined
     }).body;
   }
@@ -79,22 +90,32 @@ describe('smsBodyBudget', () => {
     expect(segments(body)).toBe(1);
   });
 
-  it('promises exactly the room the send has, for an offer drop', () => {
-    const body = fillsExactly({ origin: PROD, hasOffer: true, restaurantName: 'Testaurant' });
+  it('promises exactly the room the send has, for an offer drop with a code', () => {
+    const body = fillsExactly({
+      origin: PROD,
+      hasOffer: true,
+      restaurantName: 'Testaurant',
+      promoCode: 'WINGS50'
+    });
+    expect(septets(body)).toBe(SMS_LIMIT);
+    expect(segments(body)).toBe(1);
+  });
+
+  it('promises exactly the room the send has, for a code-less offer drop', () => {
+    const body = fillsExactly({
+      origin: PROD,
+      hasOffer: true,
+      restaurantName: 'Testaurant',
+      promoCode: null
+    });
     expect(septets(body)).toBe(SMS_LIMIT);
     expect(segments(body)).toBe(1);
   });
 
   it('gives less room on a preview deployment, where the link is longer', () => {
-    const prod = smsBodyBudget({
-      restaurantName: 'Testaurant',
-      codePrefix: 'TST',
-      origin: PROD,
-      hasOffer: true
-    });
+    const prod = smsBodyBudget({ restaurantName: 'Testaurant', origin: PROD, hasOffer: true });
     const preview = smsBodyBudget({
       restaurantName: 'Testaurant',
-      codePrefix: 'TST',
       origin: PREVIEW,
       hasOffer: true
     });
@@ -121,19 +142,30 @@ describe('smsBodyBudget', () => {
     expect(septets(body)).toBe(SMS_LIMIT);
   });
 
-  it('gives less room to a longer code prefix, which every code carries', () => {
+  it('gives less room to a longer promo code, which the tail carries', () => {
+    // The budget is per *template*: two templates whose codes differ in length
+    // give the owner different room, and the composer re-derives on selection.
     const short = smsBodyBudget({
       restaurantName: 'Testaurant',
-      codePrefix: 'T',
+      promoCode: 'AB',
       origin: PROD,
       hasOffer: true
     });
     const long = smsBodyBudget({
       restaurantName: 'Testaurant',
-      codePrefix: 'TRAT',
+      promoCode: 'ABCDE',
       origin: PROD,
       hasOffer: true
     });
     expect(long).toBe(short - 3);
+
+    // No code at all also drops the "Code: " label from the tail.
+    const none = smsBodyBudget({
+      restaurantName: 'Testaurant',
+      promoCode: null,
+      origin: PROD,
+      hasOffer: true
+    });
+    expect(none).toBeGreaterThan(short);
   });
 });

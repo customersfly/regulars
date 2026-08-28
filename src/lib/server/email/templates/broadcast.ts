@@ -1,5 +1,4 @@
 import type { EmailMessage } from '../resend';
-import { formatOfferDate } from '../../time';
 import { firstName } from '$lib/guest-name';
 import {
   button,
@@ -10,13 +9,14 @@ import {
   paragraph,
   textFooter
 } from './layout';
+import { offerTextLines } from './welcome-offer';
 
 export interface BroadcastOffer {
   description: string;
-  code: string;
+  /** The literal code the guest uses at the ordering checkout, when there is one. */
+  promoCode: string | null;
+  /** The tracked /go/{token} link to the restaurant's own ordering site. */
   url: string;
-  expiresAt: Date;
-  timeZone: string;
 }
 
 export interface BroadcastEmailData {
@@ -57,21 +57,22 @@ function paragraphs(body: string): string {
  * A composed send to a restaurant's VIP list (functional spec §4).
  *
  * One function for both shapes, because the difference really is one branch:
- * an offer drop carries a code, an expiry and a link to the hosted offer page;
- * an announcement is the same message without them. Everything else — the
- * shell, the sender identity, the unsubscribe footer — is identical, and the
- * compliance footer is not optional on either.
+ * an offer drop carries the offer and a tracked link to the restaurant's
+ * ordering site; an announcement is the same message without them. Everything
+ * else — the shell, the sender identity, the unsubscribe footer — is
+ * identical, and the compliance footer is not optional on either.
  */
 export function broadcastEmail(data: BroadcastEmailData): EmailMessage {
   const offerHtml = data.offer
     ? `
-${offerTicket({
-  description: data.offer.description,
-  code: data.offer.code,
-  expires: formatOfferDate(data.offer.expiresAt, data.offer.timeZone)
-})}
-${paragraph('Show it to a member of staff on your next visit.', { muted: true })}
-${button(data.offer.url, 'View your offer')}`
+${offerTicket({ description: data.offer.description, promoCode: data.offer.promoCode })}
+${paragraph(
+  data.offer.promoCode
+    ? 'Use the link below to order and enter the code at checkout.'
+    : 'Use the link below to order — your offer comes with it.',
+  { muted: true }
+)}
+${button(data.offer.url, 'Order now')}`
     : '';
 
   const html = emailShell({
@@ -91,10 +92,7 @@ ${paragraphs(data.body)}${offerHtml}`
 
 ${data.offer.description}
 
-Your offer code: ${data.offer.code}
-View your offer: ${data.offer.url}
-
-Valid until ${formatOfferDate(data.offer.expiresAt, data.offer.timeZone)}.`
+${offerTextLines({ promoCode: data.offer.promoCode, offerUrl: data.offer.url })}`
     : '';
 
   const text = `Hi ${firstName(data.name)},

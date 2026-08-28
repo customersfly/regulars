@@ -32,7 +32,6 @@ import { findWelcomeCampaign, type AutomationType } from './offers';
 const REST = {
   id: '',
   timezone: 'America/New_York',
-  avgCheckCents: 4200,
   pausedAt: null as Date | null,
   googleReviewUrl: null as string | null
 };
@@ -114,19 +113,6 @@ describe('editing an automation offer', () => {
     expect((await findWelcomeCampaign(rest.id))?.description).toBe(
       'A free tiramisù on your next visit'
     );
-  });
-
-  it('leaves the offer expiry alone', async () => {
-    // The regression this test exists for. `ensureCampaign` treats an absent
-    // `expiryDays` as "don't touch it"; passing an explicit null here would
-    // silently reset how long every future welcome offer lasts, and nothing
-    // else in the app would notice until an offer expired early.
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id); // seeds expiryDays: 14
-
-    await save(rest.id, 'Something else entirely');
-
-    expect((await findWelcomeCampaign(rest.id))?.expiryDays).toBe(14);
   });
 
   it('refuses an empty offer and changes nothing', async () => {
@@ -328,34 +314,30 @@ describe('what an automation page is given', () => {
     });
   });
 
-  it('prices revenue at the same average the dashboard tile does', async () => {
-    // Both pages belong to one dashboard, so both price a redemption with no
-    // check at `effectiveAvgCheck`. Reading `restaurant.avg_check_cents` here
-    // instead would put two revenue figures on two pages of one product for
-    // every restaurant that has no average configured — which is all of them
-    // until an admin sets one.
-    const rest = await makeRestaurant({ avgCheckCents: 0 });
+  it('reports the same click figures the dashboard tile does', async () => {
+    // Both pages belong to one dashboard, so the welcome automation's panel and
+    // the owner dashboard's click-through tile must be counting the same rows —
+    // two answers to "how many links got used?" on two pages of one product is
+    // a bug report, whichever is right.
+    const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
-    for (const cents of [2000, 4000, 6000]) {
+    for (const clicked of [true, true, false]) {
       const cust = await makeCustomer(rest.id);
       await makeOffer(
         { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-        { redeemedAt: new Date(), checkAmountCents: cents }
+        clicked ? { clickedAt: new Date() } : {}
       );
     }
-    const unrecorded = await makeCustomer(rest.id);
-    await makeOffer(
-      { restaurantId: rest.id, customerId: unrecorded.id, campaignId: welcome.id },
-      { redeemedAt: new Date(), checkAmountCents: null }
-    );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
     const dashboard = await ownerStats(rest);
 
-    expect(data.avgCheck).toEqual({ cents: 4000, source: 'recorded', sampleSize: 3 });
-    expect(data.avgCheck).toEqual(dashboard.avgCheck);
-    expect(data.stats.estimatedCents).toBe(12_000 + 4000);
-    expect(data.stats.estimatedCents).toBe(dashboard.estimatedCents);
+    expect(data.stats.issued).toBe(3);
+    expect(data.stats.clicked).toBe(2);
+    expect(data.stats.rate).toBe(2 / 3);
+    expect(data.stats.issued).toBe(dashboard.issued);
+    expect(data.stats.clicked).toBe(dashboard.clicked);
+    expect(data.stats.rate).toBe(dashboard.clickRate);
   });
 
   it('renders every stage of the welcome sequence', async () => {
@@ -490,7 +472,7 @@ describe('what an automation page is given', () => {
     // Five days ago: inside the four-to-seven-day reminder window, unredeemed.
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-5), expiresAt: daysFromNow(20) }
+      { issuedAt: daysFromNow(-5) }
     );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
@@ -506,24 +488,23 @@ describe('what an automation page is given', () => {
     expect(data.reviewAudience).toMatch(/Nobody is currently owed a review text/i);
   });
 
-  it('counts a guest who redeemed this morning against the review switch alone', async () => {
-    // Six hours ago: inside the review window only since it was widened to run
-    // right up to now. That is the case the widening is for — with texts off,
-    // the inline send at redemption writes no SMS row at all, so this guest
-    // really is owed one the moment the column flips, and the backstop sends it.
+  it('counts a guest whose click is in the review window against that switch alone', async () => {
+    // A click a day and a half old sits inside the review window. With texts
+    // off, no SMS row was written, so this guest really is owed one the moment
+    // the column flips, and the next hourly pass sends it.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), redeemedAt: daysFromNow(-0.25) }
+      { issuedAt: daysFromNow(-6), clickedAt: daysFromNow(-1.5) }
     );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
-    expect(data.reviewAudience).toMatch(/redeemed in the last two days/i);
+    expect(data.reviewAudience).toMatch(/used their ordering link/i);
     expect(data.reviewAudience).toMatch(/\b1 guest has\b/);
-    // A redeemed offer is out of the reminder window by definition.
+    // A clicked offer is out of the reminder window by definition.
     expect(data.reminderAudience).toMatch(/Nobody is currently inside the reminder window/i);
   });
 
@@ -531,20 +512,20 @@ describe('what an automation page is given', () => {
     // `canRequestReview` refuses every send without a Google review link, so
     // the dialog must not promise that texts start the moment a guest redeems
     // — the preview already marks the stage unsendable, and the two surfaces
-    // have to agree. This guest redeemed six hours ago and would otherwise be
-    // counted.
+    // have to agree. This guest's click is inside the window and would
+    // otherwise be counted.
     const rest = await makeRestaurant({ googleReviewUrl: null });
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
     await makeOffer(
       { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
-      { issuedAt: daysFromNow(-6), expiresAt: daysFromNow(20), redeemedAt: daysFromNow(-0.25) }
+      { issuedAt: daysFromNow(-6), clickedAt: daysFromNow(-1.5) }
     );
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
     expect(data.reviewAudience).toMatch(/no Google review link/i);
-    expect(data.reviewAudience).not.toMatch(/goes out the moment a guest redeems/i);
+    expect(data.reviewAudience).not.toMatch(/would be texted on the next hourly run/i);
   });
 
   it('says nothing goes out immediately when the windows are empty', async () => {
@@ -604,8 +585,8 @@ describe('what an automation page is given', () => {
   });
 
   it('counts a text preview against a real offer link, not a placeholder', async () => {
-    // /demo/messages learned this the hard way. `/offer/sample` is about half
-    // the length of a real offer link, so a preview built on it keeps
+    // /demo/messages learned this the hard way. `/go/sample` is a fraction of
+    // the length of a real tracked link, so a preview built on it keeps
     // description text the send has to clamp and reports a segment count no
     // real message has.
     const rest = await makeRestaurant();
@@ -614,7 +595,7 @@ describe('what an automation page is given', () => {
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
     const body = data.preview!.stages[0].sms!.body;
-    expect(body).not.toContain('/offer/sample');
-    expect(body).toMatch(/\/offer\/[A-Za-z0-9_-]{8,}/);
+    expect(body).not.toContain('/go/sample');
+    expect(body).toMatch(/\/go\/[A-Za-z0-9_-]{8,}/);
   });
 });

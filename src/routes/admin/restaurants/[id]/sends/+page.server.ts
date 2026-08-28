@@ -24,9 +24,9 @@ const RETRY_MESSAGES: Record<RetryFailure, string> = {
   'not-configured': 'Sending is not configured on this deployment.',
   'bad-number': "That phone number isn't in a form we can text.",
   'offer-missing': 'This send carried an offer that no longer exists.',
-  'offer-expired': 'That offer has expired — extend it first, then retry.',
-  'offer-redeemed': 'That offer has already been redeemed.',
-  'offer-not-redeemed': 'That offer has not been redeemed, so there is no visit to ask about.',
+  'offer-clicked': 'This guest already used their ordering link, so the message is moot.',
+  'offer-not-clicked':
+    'This guest has not used their ordering link, so there is no order to ask about.',
   'no-review-url': 'This restaurant has no Google review link set.',
   'rate-limited': "That's as many retries as this restaurant gets today.",
   'send-failed': 'It failed again — the error on the row has been updated.'

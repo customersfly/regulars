@@ -97,18 +97,12 @@ describe('listFailedSends', () => {
       );
       return s;
     }],
-    ['offer-redeemed', async () => {
+    ['offer-clicked', async () => {
+      // The guest already used their ordering link, so re-sending the offer
+      // message would nag someone who has already ordered.
       const s = await failedWelcome();
       const db = await testDb();
-      await db.execute(sql`update "offer" set redeemed_at = now() where id = ${s.off.id}`);
-      return s;
-    }],
-    ['offer-expired', async () => {
-      const s = await failedWelcome();
-      const db = await testDb();
-      await db.execute(
-        sql`update "offer" set expires_at = now() - interval '1 day' where id = ${s.off.id}`
-      );
+      await db.execute(sql`update "offer" set clicked_at = now() where id = ${s.off.id}`);
       return s;
     }]
   ])('greys the button out for %s', async (reason, setup) => {
@@ -125,7 +119,7 @@ describe('listFailedSends', () => {
     const cust = await makeCustomer(rest.id);
     const off = await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
+      { clickedAt: new Date() }
     );
     const row = await makeMessage(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
@@ -135,9 +129,9 @@ describe('listFailedSends', () => {
     expect(await reasonFor(rest.id, row.id)).toBe('no-review-url');
   });
 
-  it('greys out a review request for an offer nobody redeemed', async () => {
+  it('greys out a review request for a link nobody has used', async () => {
     const { rest, row } = await failedWelcome({ kind: 'review-request' });
-    expect(await reasonFor(rest.id, row.id)).toBe('offer-not-redeemed');
+    expect(await reasonFor(rest.id, row.id)).toBe('offer-not-clicked');
   });
 
   it('greys out a text to a number we cannot dial', async () => {
@@ -419,7 +413,7 @@ describe('retryMessage', () => {
 
     const { sendEmail } = await emailSpy();
     const [, payload] = sendEmail.mock.calls[0];
-    expect(payload.html).toContain(off.code);
+    expect(payload.html).toContain(`${ORIGIN}/go/${off.token}`);
     expect(payload.html.toLowerCase()).not.toContain('welcome gift');
   });
 
@@ -489,7 +483,7 @@ describe('retryMessage', () => {
     expect(payload.subject).toContain('Happy birthday');
     expect(payload.subject).not.toBe('');
     expect(payload.html).toContain('Happy birthday');
-    expect(payload.html).toContain(off.code);
+    expect(payload.html).toContain(`${ORIGIN}/go/${off.token}`);
   });
 
   it('texts through Twilio and records the message sid', async () => {

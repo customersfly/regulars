@@ -14,17 +14,17 @@
     {
       icon: MailOpenIcon,
       title: 'Welcome offer',
-      copy: 'A single-use welcome gift lands in their inbox instantly, with a friendly reminder four days later if it goes unused.'
+      copy: 'A welcome gift lands in their inbox and texts instantly, with a friendly reminder four days later if the link goes unused.'
     },
     {
       icon: ScanLineIcon,
-      title: 'Return & redeem',
-      copy: 'They come back. Staff scan the code on any phone; the visit is recorded — and the check amount too, if they type it in. No double-dips.'
+      title: 'Tap & order',
+      copy: 'They tap their own ordering link and land on your ordering site, promo code ready for checkout — and the click is counted, so you see exactly who came back.'
     },
     {
       icon: StarIcon,
       title: 'Review & repeat',
-      copy: 'The moment they redeem, a Google-review request. Then birthdays, win-backs, and slow-night offers keep the loop compounding.'
+      copy: 'A day after they order, a Google-review request. Then birthdays, win-backs, and slow-night offers keep the loop compounding.'
     }
   ];
 </script>

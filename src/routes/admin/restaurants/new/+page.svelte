@@ -19,10 +19,9 @@
   let values = $state({
     name: '',
     slug: '',
-    codePrefix: '',
     offerDescription: '',
-    offerExpiryDays: '30',
-    avgCheck: '',
+    welcomePromoCode: '',
+    orderingUrl: '',
     timezone: 'America/New_York',
     contactEmail: '',
     googleReviewUrl: '',

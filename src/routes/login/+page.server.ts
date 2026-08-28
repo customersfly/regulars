@@ -112,43 +112,5 @@ export const actions: Actions = {
     }
 
     redirect(303, target ?? (await landingPathFor(email)));
-  },
-
-  // Shared per-restaurant staff credential. Passwords exist for this and
-  // nothing else: staff sign in once on the restaurant's phone and stay in.
-  signInStaff: async (event) => {
-    const formData = await event.request.formData();
-    const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
-    const password = formData.get('password')?.toString() ?? '';
-    const target = safeRedirect(formData.get('redirect')?.toString());
-
-    const withinLimit = await consumeRateLimit(`login:ip:${event.getClientAddress()}`, 20, 3600);
-    if (!withinLimit) {
-      return fail(429, {
-        step: 'staff' as const,
-        email,
-        message: 'Too many sign-in attempts. Please try again in an hour.'
-      });
-    }
-
-    try {
-      await auth.api.signInEmail({ body: { email, password } });
-    } catch (e) {
-      if (e instanceof APIError) {
-        return fail(400, {
-          step: 'staff' as const,
-          email,
-          message: 'That email and password combination is not recognized.'
-        });
-      }
-      console.error(`login: staff sign-in failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, {
-        step: 'staff' as const,
-        email,
-        message: 'Something went wrong. Please try again.'
-      });
-    }
-
-    redirect(303, target ?? (await landingPathFor(email)));
   }
 };

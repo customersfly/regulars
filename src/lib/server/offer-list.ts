@@ -1,0 +1,138 @@
+import { and, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { csvLocalDateTime } from './csv';
+import { db } from './db';
+import { campaign, customer, offer } from './db/schema';
+import { paged, type PageRequest, type Paged } from './paging';
+
+/**
+ * One restaurant's offers, for the admin list and its CSV export.
+ *
+ * An offer is a tracked ordering link now, so the one fact worth reporting
+ * beside who got it is whether the link was ever used — `offer.clickedAt`,
+ * first click wins. There is nothing left to correct by hand: no redemption to
+ * undo, no check to record, no expiry to extend.
+ *
+ * As in `customers.ts`, `restaurantId` is the first argument and goes into
+ * every WHERE, so a posted id from another restaurant matches nothing.
+ *
+ * `offer.token` is never selected. It is the unguessable handle for the guest's
+ * own /go/<token> link, so an export carrying it would be a spreadsheet of
+ * working tracked links — every open of which would record a click the guest
+ * never made.
+ */
+
+export type OfferFilter = 'all' | 'clicked' | 'unclicked';
+
+export const OFFER_FILTERS: OfferFilter[] = ['all', 'clicked', 'unclicked'];
+
+export function parseFilter(value: string | null): OfferFilter {
+  return OFFER_FILTERS.includes(value as OfferFilter) ? (value as OfferFilter) : 'all';
+}
+
+export interface OfferRow {
+  id: string;
+  description: string;
+  issuedAt: Date;
+  clickedAt: Date | null;
+  customerId: string;
+  name: string;
+  email: string;
+  campaignName: string;
+}
+
+function filterWhere(filter: OfferFilter) {
+  switch (filter) {
+    case 'clicked':
+      return isNotNull(offer.clickedAt);
+    case 'unclicked':
+      return isNull(offer.clickedAt);
+    default:
+      return undefined;
+  }
+}
+
+/** A page of offers, newest issued first. */
+export async function listOffers(
+  restaurantId: string,
+  req: PageRequest,
+  filter: OfferFilter
+): Promise<Paged<OfferRow>> {
+  const where = and(eq(offer.restaurantId, restaurantId), filterWhere(filter));
+
+  const [rows, [totals]] = await Promise.all([
+    db
+      .select({
+        id: offer.id,
+        description: offer.description,
+        issuedAt: offer.issuedAt,
+        clickedAt: offer.clickedAt,
+        customerId: offer.customerId,
+        name: customer.name,
+        email: customer.email,
+        campaignName: campaign.name
+      })
+      .from(offer)
+      .innerJoin(customer, eq(offer.customerId, customer.id))
+      .innerJoin(campaign, eq(offer.campaignId, campaign.id))
+      .where(where)
+      .orderBy(desc(offer.issuedAt))
+      .limit(req.perPage)
+      .offset(req.offset),
+    db.select({ total: count() }).from(offer).where(where)
+  ]);
+
+  return paged(rows, Number(totals?.total ?? 0), req);
+}
+
+/**
+ * Every offer this restaurant has issued, for the CSV. Never the token.
+ *
+ * Dates are rendered in the restaurant's zone, like every other offer date an
+ * admin sees. `Issued` and `Clicked` are real instants but print as local
+ * wall-clock time so a late-evening click lands on the day the restaurant
+ * lived it; `Clicked` is empty where the link was never used, rather than a
+ * zero-looking value a spreadsheet would happily count.
+ */
+export async function offerCsvRows(restaurantId: string, timezone: string): Promise<string[][]> {
+  const rows = await db
+    .select({
+      description: offer.description,
+      name: customer.name,
+      email: customer.email,
+      campaignName: campaign.name,
+      issuedAt: offer.issuedAt,
+      clickedAt: offer.clickedAt
+    })
+    .from(offer)
+    .innerJoin(customer, eq(offer.customerId, customer.id))
+    .innerJoin(campaign, eq(offer.campaignId, campaign.id))
+    .where(eq(offer.restaurantId, restaurantId))
+    .orderBy(desc(offer.issuedAt));
+
+  return [
+    ['Offer', 'Campaign', 'Guest', 'Email', 'Issued', 'Clicked'],
+    ...rows.map((r) => [
+      r.description,
+      r.campaignName,
+      r.name,
+      r.email,
+      csvLocalDateTime(r.issuedAt, timezone),
+      csvLocalDateTime(r.clickedAt, timezone)
+    ])
+  ];
+}
+
+/** Headline numbers for the offers page, matching the owner dashboard's shape. */
+export async function offerTotals(restaurantId: string) {
+  const [row] = await db
+    .select({
+      issued: count(),
+      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`
+    })
+    .from(offer)
+    .where(eq(offer.restaurantId, restaurantId));
+  return {
+    issued: Number(row?.issued ?? 0),
+    clicked: Number(row?.clicked ?? 0)
+  };
+}

@@ -4,17 +4,18 @@ import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
+import { isHttpUrl } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * The owner's own settings. Today that is the logo alone — the one piece of
- * branding a restaurant will want to change without asking us, since it is on
- * the signup page and at the top of every email their guests receive. The rest
- * of the restaurant record (name, address, review link, average check) stays
- * with the admin form, which is where it was provisioned from.
+ * The owner's own settings: the logo, and the ordering site every guest offer
+ * link redirects to — the two things a restaurant will want to change without
+ * asking us. The rest of the restaurant record (name, address, review link)
+ * stays with the admin form, which is where it was provisioned from.
  *
- * `requireMembership` returns the full row, which is where `logoKey` comes
- * from — the dashboard layout exposes only id, name and slug.
+ * `requireMembership` returns the full row, which is where `logoKey` and
+ * `orderingUrl` come from — the dashboard layout exposes only id, name and
+ * slug.
  */
 export const load: PageServerLoad = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
@@ -22,11 +23,42 @@ export const load: PageServerLoad = async (event) => {
     restaurantName: rest.name,
     slug: rest.slug,
     logoKey: rest.logoKey,
+    orderingUrl: rest.orderingUrl ?? '',
     logoAccept: LOGO_ACCEPT_ATTR
   };
 };
 
 export const actions: Actions = {
+  /**
+   * The ordering site. Every guest's /go/{token} link redirects here, so the
+   * validation matches the admin form exactly: required, absolute http(s).
+   * Each action re-checks the membership named in the URL; a POST runs no
+   * parent load.
+   */
+  saveOrderingUrl: async (event) => {
+    const rest = await requireMembership(event, event.params.slug);
+    const orderingUrl = ((await event.request.formData()).get('orderingUrl')?.toString() ?? '').trim();
+
+    if (!orderingUrl) {
+      return fail(400, {
+        orderingMessage: "Please enter the link to your online ordering site."
+      });
+    }
+    if (!isHttpUrl(orderingUrl)) {
+      return fail(400, {
+        orderingMessage: 'The ordering site link must be a full http(s) address.'
+      });
+    }
+
+    try {
+      await db.update(restaurant).set({ orderingUrl }).where(eq(restaurant.id, rest.id));
+    } catch (e) {
+      console.error(`settings: saving ordering site failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { orderingMessage: "Couldn't save that link just now." });
+    }
+    return { orderingSaved: true as const };
+  },
+
   /**
    * Upload or replace the logo. The same three steps, in the same order, as
    * the admin `save` action: store the new object, point the row at it, and
