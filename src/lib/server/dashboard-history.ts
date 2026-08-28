@@ -16,9 +16,9 @@ import { dateTimeLocalInZone } from '$lib/wall-clock';
  *
  * ## "A day" means a day where the restaurant is
  *
- * Every timestamp is a `timestamptz`, so a redemption rung up at 11pm on Friday
+ * Every timestamp is a `timestamptz`, so a link clicked at 11pm on Friday
  * in New York is stored as Saturday 04:00 UTC. Grouped by UTC date it would land
- * on the owner's Saturday takings, and Friday night — the busiest shift of the
+ * on the owner's Saturday, and Friday night — the busiest shift of the
  * week — would be split down the middle. So the day is derived through
  * `at time zone <restaurant.timezone>`, and the caller's `today` must come from
  * the same zone.
@@ -31,11 +31,10 @@ export interface HistoryScope {
   restaurantId: string;
   /** IANA zone from `restaurant.timezone`. */
   timezone: string;
-  avgCheckCents: number;
   /**
    * The welcome campaign, when the restaurant has one. Present so the charts are
    * scoped exactly as the headline figures are — a chart that counted broadcast
-   * redemptions the total above it excluded would read as a bug in one of them.
+   * clicks the total above it excluded would read as a bug in one of them.
    */
   campaignId?: string;
 }
@@ -53,7 +52,7 @@ const window = () => sql`now() - make_interval(days => ${FETCH_DAYS})`;
  *
  * Exported so anything else grouping by local day — `campaign-stats.ts` is the
  * other one — buckets by the same expression. Two of these would be two answers
- * to "which day was that redemption on?", and they would differ for exactly the
+ * to "which day was that click on?", and they would differ for exactly the
  * late-evening rows the doc comment above is about.
  */
 export const localDay = (column: AnyColumn, timezone: string) =>
@@ -73,13 +72,13 @@ export const localDay = (column: AnyColumn, timezone: string) =>
 export const BY_DAY = sql`1`;
 
 export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHistory> {
-  const { restaurantId, timezone, avgCheckCents, campaignId } = scope;
+  const { restaurantId, timezone, campaignId } = scope;
 
   const signupDay = localDay(customer.createdAt, timezone);
-  const redeemDay = localDay(offer.redeemedAt, timezone);
+  const clickDay = localDay(offer.clickedAt, timezone);
   const readingDay = localDay(reviewCountEntry.createdAt, timezone);
 
-  const [signups, redemptions, readings, [baseline]] = await Promise.all([
+  const [signups, clicks, readings, [baseline]] = await Promise.all([
     db
       .select({ day: signupDay, value: sql<number>`count(*)::int` })
       .from(customer)
@@ -87,21 +86,17 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
       .groupBy(BY_DAY)
       .orderBy(BY_DAY),
 
-    // One pass over the redemptions serves both the redeemed count and the two
-    // revenue series — they are the same rows asked three questions.
+    // First clicks only — `clicked_at` records the first tap on the tracked
+    // link, and later ones only redirect, so this counts guests who engaged
+    // rather than page loads.
     db
-      .select({
-        day: redeemDay,
-        redemptions: sql<number>`count(*)::int`,
-        recordedCents: sql<number>`coalesce(sum(${offer.checkAmountCents}), 0)::int`,
-        noCheck: sql<number>`count(*) filter (where ${offer.checkAmountCents} is null)::int`
-      })
+      .select({ day: clickDay, value: sql<number>`count(*)::int` })
       .from(offer)
       .where(
         and(
           eq(offer.restaurantId, restaurantId),
-          isNotNull(offer.redeemedAt),
-          gte(offer.redeemedAt, window()),
+          isNotNull(offer.clickedAt),
+          gte(offer.clickedAt, window()),
           ...(campaignId ? [eq(offer.campaignId, campaignId)] : [])
         )
       )
@@ -134,12 +129,7 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
 
   return {
     signups,
-    redemptions: redemptions.map((r) => ({ day: r.day, value: r.redemptions })),
-    recordedCents: redemptions.map((r) => ({ day: r.day, value: r.recordedCents })),
-    estimatedCents: redemptions.map((r) => ({
-      day: r.day,
-      value: r.recordedCents + r.noCheck * avgCheckCents
-    })),
+    clicks,
     reviews: lastPerDay(readings),
     reviewBaseline: baseline ? baseline.value : null
   };

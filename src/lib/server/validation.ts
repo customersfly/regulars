@@ -12,40 +12,68 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Lowercase words joined by single hyphens, e.g. "fioritaly", "the-oak-room". */
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-/**
- * The largest check anyone is plausibly settling with a VIP offer attached.
- * High enough never to reject a real party, low enough that a typo'd extra
- * digit is caught rather than quietly booked as revenue.
- */
-export const MAX_CHECK_DOLLARS = 100_000;
-
-/**
- * Parses a check amount as typed into a form, in dollars, to integer cents.
- *
- * Two routes write `offer.check_amount_cents` — staff at redemption and an
- * admin correcting them afterwards — and they must agree on what a valid
- * amount is, or the same figure is accepted on one screen and refused on the
- * other. Returns null for anything unusable; the caller decides whether an
- * empty box means "invalid" or "clear it".
- */
-export function parseCheckAmountCents(raw: string): number | null {
-  const amount = Number.parseFloat(raw);
-  if (!Number.isFinite(amount) || amount <= 0 || amount >= MAX_CHECK_DOLLARS) return null;
-  return Math.round(amount * 100);
-}
-
 export const SLUG_MIN_LENGTH = 2;
 export const SLUG_MAX_LENGTH = 40;
 
 /**
- * Route segments that can never be restaurant slugs, because `/<slug>/vip`
- * would otherwise collide with a real top-level route. Keep in step with the
- * top level of src/routes — including non-page routes like /logos.
+ * A promo code as the restaurant's own ordering system takes it: letters,
+ * digits and dashes, 2–16 characters. Uppercase-only because `promoCodeProblem`
+ * uppercases before testing — codes are shown uppercase everywhere, and a
+ * mixed-case copy of the same code should not read as a different one. The cap
+ * is tight on purpose: the code is spent out of the SMS septet budget, and
+ * every character here is one the owner's message loses.
+ */
+export const PROMO_CODE_RE = /^[A-Z0-9-]{2,16}$/;
+
+/**
+ * Normalizes and validates a promo code as typed. Empty means "no code"
+ * (`{ code: null }`); anything invalid returns a message for the form.
+ */
+export function parsePromoCode(raw: string): { code: string | null; message: string | null } {
+  const code = raw.trim().toUpperCase();
+  if (!code) return { code: null, message: null };
+  if (!PROMO_CODE_RE.test(code)) {
+    return {
+      code: null,
+      message: 'Promo codes are 2–16 letters, numbers or dashes.'
+    };
+  }
+  return { code, message: null };
+}
+
+/**
+ * An absolute http(s) URL — the only thing /go can redirect a guest to.
+ *
+ * One predicate for both writers of `restaurant.orderingUrl` (the admin
+ * restaurant form and the owner's settings page), so the rule cannot be
+ * tightened in one and forgotten in the other.
+ */
+export function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Route segments that can never be restaurant slugs. A static first segment
+ * outranks `[slug]` in SvelteKit's routing, so a restaurant slugged after a
+ * top-level route would have its `/<slug>/vip` page shadowed — with a printed
+ * QR code pointing at the wrong handler forever. Keep in step with the top
+ * level of src/routes, including non-page routes like /logos; a guard in
+ * `src/tests/meta.spec.ts` fails the suite when a new route is missing here.
+ * Retired routes (offer, redeem, account) stay reserved: their links are in
+ * old messages, and a restaurant squatting one would catch that traffic.
  */
 export const RESERVED_SLUGS = [
   'demo',
+  'go',
   'offer',
   'redeem',
+  'review',
+  'resubscribe',
   'login',
   'account',
   'admin',
@@ -53,6 +81,8 @@ export const RESERVED_SLUGS = [
   'api',
   'auth',
   'pitch',
+  'privacy',
+  'terms',
   'unsubscribe',
   'logos'
 ] as const;

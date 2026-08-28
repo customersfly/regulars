@@ -43,7 +43,7 @@
 
   // Which channels actually delivered. Both can fail independently and neither
   // is fatal, so every line of the confirmation card reads from these rather
-  // than assuming email — the 'already' status carries neither flag.
+  // than assuming email — the 'confirm' status carries neither flag.
   let emailSent = $derived(
     succeeded && 'emailSent' in succeeded ? succeeded.emailSent !== false : false
   );
@@ -105,7 +105,7 @@
         <p class="mt-3 text-base text-muted-foreground">
           We've just sent you a message with a confirmation link. Click it to finish joining.
         </p>
-      {:else if succeeded.status === 'resent'}
+      {:else}
         <h1 class="font-display text-3xl leading-tight text-balance sm:text-4xl">
           You're already a VIP
         </h1>
@@ -114,17 +114,9 @@
             ? `We've re-sent your offer by ${channel}.`
             : "We couldn't re-send your offer just now — please try again in a few minutes."}
         </p>
-      {:else}
-        <h1 class="font-display text-3xl leading-tight text-balance sm:text-4xl">
-          You're already a VIP
-        </h1>
-        <p class="mt-3 text-base text-muted-foreground">
-          Your welcome offer has already been used or has expired — but we'll keep you posted on
-          what's next.
-        </p>
       {/if}
 
-      <!-- The rule only when something follows it: the `already` state on a
+      <!-- The rule only when something follows it: a failed re-send on a
            real restaurant ends at its sentence. -->
       {#if continueToken || (succeeded.status === 'resent' && anySent) || data.restaurant.isDemo}
         <MenuRule class="mx-auto my-7 max-w-48" />
@@ -143,8 +135,10 @@
               continue right here.
             </p>
           {/if}
-          <Button href="/offer/{continueToken}" size="lg" class="rounded-full px-7">
-            Continue to your offer
+          <!-- The same tracked link the message carries, so continuing here
+               counts as the click exactly as opening the text would. -->
+          <Button href="/go/{continueToken}" size="lg" class="rounded-full px-7">
+            Use your offer now
             <ArrowRightIcon />
           </Button>
         {:else if succeeded.status === 'resent' && anySent}

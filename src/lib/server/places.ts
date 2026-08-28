@@ -35,6 +35,8 @@ export interface PlaceDetails {
   /** IANA identifier, e.g. "America/Los_Angeles". Empty when Google has none. */
   timeZone: string;
   reviewUrl: string;
+  /** The listing's own website — a starting point for the ordering-site URL. */
+  websiteUri: string;
   rating: number | null;
   userRatingCount: number | null;
 }
@@ -114,12 +116,13 @@ export async function placeDetails(placeId: string, sessionToken: string): Promi
   const url = `${DETAILS_URL}/${encodeURIComponent(placeId)}?sessionToken=${encodeURIComponent(sessionToken)}`;
   const data = (await callPlaces(
     url,
-    'id,displayName,formattedAddress,timeZone,rating,userRatingCount'
+    'id,displayName,formattedAddress,timeZone,websiteUri,rating,userRatingCount'
   )) as {
     id?: string;
     displayName?: { text?: string };
     formattedAddress?: string;
     timeZone?: { id?: string };
+    websiteUri?: string;
     rating?: number;
     userRatingCount?: number;
   };
@@ -131,6 +134,7 @@ export async function placeDetails(placeId: string, sessionToken: string): Promi
     address: data.formattedAddress ?? '',
     timeZone: data.timeZone?.id ?? '',
     reviewUrl: reviewUrlForPlace(id),
+    websiteUri: data.websiteUri ?? '',
     rating: data.rating ?? null,
     userRatingCount: data.userRatingCount ?? null
   };

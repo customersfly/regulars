@@ -35,7 +35,7 @@
     id: string;
     name: string;
     description: string;
-    expiryDays: number | null;
+    promoCode: string | null;
   }
 
   let {
@@ -57,12 +57,14 @@
     /** The restaurant's IANA zone — every wall clock in this form lives in it. */
     timezone: string;
     /**
-     * Septets left for the text, with and without an offer attached. Measured
-     * on the server against this deployment's origin and this restaurant's code
-     * prefix, so the counter below is the send's own arithmetic rather than an
-     * approximation of it.
+     * Septets left for the text: without an offer, and per template when one is
+     * attached — templates' promo codes differ in length, so each has its own
+     * figure. Measured on the server against this deployment's origin, so the
+     * counter below is the send's own arithmetic rather than an approximation
+     * of it. `withOfferFloor` is the worst-case with-offer figure, for a
+     * selected template the map has no entry for.
      */
-    smsBudget: { withOffer: number; withoutOffer: number };
+    smsBudget: { withoutOffer: number; withOfferFloor: number; byTemplate: Record<string, number> };
     restaurantName: string;
     form: Record<string, unknown> | null;
   } = $props();
@@ -97,10 +99,7 @@
       body: broadcast.body,
       templateId: broadcast.templateId ?? '',
       // Rendered on the restaurant's clock — the exact inverse of how the
-      // server parsed them, so a saved value reloads as the string picked.
-      offerEndsAt: broadcast.offerEndsAt
-        ? dateTimeLocalInZone(new Date(broadcast.offerEndsAt), timezone).slice(0, 10)
-        : '',
+      // server parsed it, so a saved value reloads as the string picked.
       scheduledFor: broadcast.scheduledFor
         ? dateTimeLocalInZone(new Date(broadcast.scheduledFor), timezone)
         : ''
@@ -124,21 +123,36 @@
   // The same `gsm7`/`septets` the send uses, imported from the shared module —
   // a second implementation here is how a composer promises one message and the
   // bill says two.
-  let smsRoom = $derived(values.templateId ? smsBudget.withOffer : smsBudget.withoutOffer);
+  // The *selected* template's budget, not a shared with-offer figure: switching
+  // templates re-derives the room, because a longer promo code costs the body.
+  // A template the map has no entry for falls back to the worst-case with-offer
+  // floor, never the code-less budget — over-promising here is exactly the
+  // two-segment bill the shared arithmetic exists to prevent.
+  let smsRoom = $derived(
+    values.templateId
+      ? (smsBudget.byTemplate[values.templateId] ?? smsBudget.withOfferFloor)
+      : smsBudget.withoutOffer
+  );
   let smsUsed = $derived(septets(gsm7(values.smsBody)));
   let smsOver = $derived(smsUsed > smsRoom);
+
+  let selectedTemplate = $derived(templates.find((t) => t.id === values.templateId));
 
   // What the guest's phone actually shows, assembled here from the same parts
   // the template assembles server-side — `brandLead` included, so a long or
   // curly-quoted restaurant name is clamped and folded here exactly as the
-  // send will clamp and fold it. The code and link are placeholders — each
-  // guest's are their own — and their *length* is what the budget above
-  // already accounted for.
+  // send will clamp and fold it. The promo code is the selected template's
+  // real one; the link is a placeholder — each guest's is their own — and its
+  // *length* is what the budget above already accounted for.
   let smsPreview = $derived(
     [
       brandLead(restaurantName),
       gsm7(values.smsBody),
-      values.templateId ? 'Code: ABC-123456 <link>' : '',
+      values.templateId
+        ? [selectedTemplate?.promoCode ? `Code: ${selectedTemplate.promoCode}` : '', '<link>']
+            .filter(Boolean)
+            .join(' ')
+        : '',
       STOP_NOTICE
     ]
       .filter(Boolean)
@@ -321,8 +335,10 @@
                   <span class:text-destructive={smsOver}>
                     {smsUsed}/{smsRoom} characters
                   </span>
-                  — your name, the {values.templateId ? 'code, the link ' : ''}and "Reply STOP to
-                  opt out" are added for you, and take the rest of the one message a text can be.
+                  — your name, the {values.templateId
+                    ? `ordering link${selectedTemplate?.promoCode ? ', the code' : ''} `
+                    : ''}and "Reply STOP to opt out" are added for you, and take the rest of the
+                  one message a text can be.
                 </Field.FieldDescription>
                 {#if values.smsBody}
                   <p class="rounded-lg bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
@@ -348,8 +364,9 @@
                 {/each}
               </NativeSelect.Root>
               <Field.FieldDescription>
-                With an offer, every guest gets their own code. Without one, this is an
-                announcement.
+                With an offer, every guest gets their own tracked link to your ordering site{selectedTemplate?.promoCode
+                  ? ` and the code ${selectedTemplate.promoCode}`
+                  : ''}. Without one, this is an announcement.
               </Field.FieldDescription>
 
               {#if editable}
@@ -403,19 +420,16 @@
                             </Field.FieldDescription>
                           </Field.Field>
                           <Field.Field>
-                            <Field.FieldLabel for="newTemplateExpiryDays">
-                              Expires after
-                            </Field.FieldLabel>
+                            <Field.FieldLabel for="newTemplatePromoCode">Promo code</Field.FieldLabel>
                             <Input
-                              id="newTemplateExpiryDays"
-                              name="templateExpiryDays"
-                              type="number"
-                              min="1"
-                              max="365"
-                              placeholder="14"
+                              id="newTemplatePromoCode"
+                              name="templatePromoCode"
+                              maxlength={16}
+                              placeholder="BOGOPIZZA"
+                              class="uppercase"
                             />
                             <Field.FieldDescription>
-                              Days. Blank uses the restaurant default.
+                              Optional — the code guests enter at your ordering checkout.
                             </Field.FieldDescription>
                           </Field.Field>
                         </div>
@@ -449,23 +463,6 @@
                 </Dialog.Root>
               {/if}
             </Field.Field>
-
-            {#if values.templateId}
-              <Field.Field>
-                <Field.FieldLabel for="offerEndsAt">Offer ends</Field.FieldLabel>
-                <Input
-                  id="offerEndsAt"
-                  name="offerEndsAt"
-                  type="date"
-                  bind:value={values.offerEndsAt}
-                  disabled={!editable}
-                />
-                <Field.FieldDescription>
-                  Optional. A fixed date for everyone, instead of counting days from when each
-                  guest receives it. Valid through the end of that day in {timezone}.
-                </Field.FieldDescription>
-              </Field.Field>
-            {/if}
 
             {#if editable}
               <Button type="submit" disabled={submitting} class="w-fit">
@@ -592,10 +589,10 @@
             <Card.Title class="text-base">Send a test</Card.Title>
             <Card.Description>
               {#if sendsText}
-                Emails the email half to one address, with a sample code. The text is shown in
+                Emails the email half to one address, with a sample link. The text is shown in
                 the preview under its field. Not recorded.
               {:else}
-                Goes to one address, with a sample code. Not recorded.
+                Goes to one address, with a sample link. Not recorded.
               {/if}
             </Card.Description>
           </Card.Header>

@@ -1,87 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { dateTimeLocalInZone } from '../wall-clock';
 import {
-  endOfDayInZone,
   formatAge,
   formatDuration,
   formatOfferDate,
   formatTimestamp,
-  offerExpiresAt,
   parseDateTimeLocalInZone
 } from './time';
 
 const NY = 'America/New_York';
-
-/** What a UTC instant looks like on a wall clock in `zone`. */
-function wallClock(instant: Date, zone: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23'
-  }).format(instant);
-}
-
-describe('offerExpiresAt', () => {
-  it('lands at the last moment of the local day, whatever time of day it is issued', () => {
-    // 09:00 and 23:50 on the same local date must produce the same expiry —
-    // the promise on the offer is a date, not a duration.
-    const morning = offerExpiresAt(new Date('2026-07-22T13:00:00Z'), 7, NY); // 09:00 EDT
-    const nearMidnight = offerExpiresAt(new Date('2026-07-23T03:50:00Z'), 7, NY); // 23:50 EDT Jul 22
-
-    expect(wallClock(morning, NY)).toBe('2026-07-29, 23:59:59');
-    expect(nearMidnight.getTime()).toBe(morning.getTime());
-    expect(morning.getMilliseconds()).toBe(999);
-  });
-
-  it('counts local days across a spring-forward boundary', () => {
-    // 2026-03-08 is the US DST change. Seven days from Mar 5 is Mar 12, and the
-    // offset has moved from -05:00 to -04:00 in between — adding 7×86400000ms
-    // would land an hour early and, at the wrong time of day, on Mar 11.
-    const expiry = offerExpiresAt(new Date('2026-03-05T17:00:00Z'), 7, NY);
-    expect(wallClock(expiry, NY)).toBe('2026-03-12, 23:59:59');
-    expect(expiry.toISOString()).toBe('2026-03-13T03:59:59.999Z'); // -04:00, not -05:00
-  });
-
-  it('counts local days across a fall-back boundary', () => {
-    // 2026-11-01: the day is 25 hours long and the offset goes -04:00 → -05:00.
-    const expiry = offerExpiresAt(new Date('2026-10-29T16:00:00Z'), 7, NY);
-    expect(wallClock(expiry, NY)).toBe('2026-11-05, 23:59:59');
-    expect(expiry.toISOString()).toBe('2026-11-06T04:59:59.999Z');
-  });
-
-  it('rolls over months and years', () => {
-    expect(wallClock(offerExpiresAt(new Date('2026-12-28T15:00:00Z'), 7, NY), NY)).toBe(
-      '2027-01-04, 23:59:59'
-    );
-    expect(wallClock(offerExpiresAt(new Date('2026-01-30T15:00:00Z'), 1, NY), NY)).toBe(
-      '2026-01-31, 23:59:59'
-    );
-  });
-
-  it('treats zero days as end of today', () => {
-    expect(wallClock(offerExpiresAt(new Date('2026-07-22T13:00:00Z'), 0, NY), NY)).toBe(
-      '2026-07-22, 23:59:59'
-    );
-  });
-
-  it('falls back to UTC for a zone it does not recognise rather than throwing', () => {
-    const expiry = offerExpiresAt(new Date('2026-07-22T13:00:00Z'), 7, 'Mars/Olympus_Mons');
-    expect(expiry.toISOString()).toBe('2026-07-29T23:59:59.999Z');
-  });
-
-  it('respects the zone it is given, not the machine running the test', () => {
-    const at = new Date('2026-07-22T13:00:00Z');
-    const ny = offerExpiresAt(at, 7, NY);
-    const tokyo = offerExpiresAt(at, 7, 'Asia/Tokyo');
-    // Same instant, same day count, different local midnights.
-    expect(ny.getTime()).not.toBe(tokyo.getTime());
-  });
-});
 
 describe('parseDateTimeLocalInZone', () => {
   it('reads the wall clock in the given zone, not the machine zone', () => {
@@ -172,57 +99,6 @@ describe('parseDateTimeLocalInZone', () => {
     for (const pick of picks) {
       expect(dateTimeLocalInZone(parseDateTimeLocalInZone(pick, NY)!, NY)).toBe(pick);
     }
-  });
-});
-
-describe('endOfDayInZone', () => {
-  it('is the last moment of the picked day where the restaurant is', () => {
-    const end = endOfDayInZone('2026-07-30', NY)!;
-    expect(end.toISOString()).toBe('2026-07-31T03:59:59.999Z');
-    expect(wallClock(end, NY)).toBe('2026-07-30, 23:59:59');
-    expect(end.getMilliseconds()).toBe(999);
-  });
-
-  it('agrees with offerExpiresAt about what "end of day" means', () => {
-    // A fixed broadcast end date and a counted expiry are the same promise;
-    // if these two ever disagree, redemption honours one and the email states
-    // the other.
-    const noonThatDay = parseDateTimeLocalInZone('2026-07-30T12:00', NY)!;
-    expect(endOfDayInZone('2026-07-30', NY)!.getTime()).toBe(
-      offerExpiresAt(noonThatDay, 0, NY).getTime()
-    );
-  });
-
-  it('renders in the email as the date the owner picked', () => {
-    // The regression: parsed as UTC midnight, a "July 30" end date mailed as
-    // "Valid until July 29" and refused redemption all day on the 30th.
-    expect(formatOfferDate(endOfDayInZone('2026-07-30', NY)!, NY)).toBe('July 30, 2026');
-  });
-
-  it('ends the day where the day actually ends when DST swallows its last hour', () => {
-    // Greenland springs forward straight over midnight: on 2026-03-28 the
-    // Nuuk clock jumps 23:00 → 00:00, so 23:59:59 never happens. Naming that
-    // wall clock would land an hour into March 29 — the email would promise
-    // the wrong date. The next-day-minus-1ms definition ends the offer at
-    // 22:59:59.999, the day's real last instant.
-    const end = endOfDayInZone('2026-03-28', 'America/Nuuk')!;
-    expect(end.toISOString()).toBe('2026-03-29T00:59:59.999Z');
-    expect(formatOfferDate(end, 'America/Nuuk')).toBe('March 28, 2026');
-  });
-
-  it('keeps the replayed hour when DST doubles the end of the day', () => {
-    // Chile falls back at midnight: 2026-04-04 reaches 24:00, then replays
-    // 23:00–24:00. The offer stays redeemable through the *second* 23:59:59 —
-    // every clock in the restaurant still shows April 4.
-    const end = endOfDayInZone('2026-04-04', 'America/Santiago')!;
-    expect(end.toISOString()).toBe('2026-04-05T03:59:59.999Z');
-    expect(wallClock(end, 'America/Santiago')).toBe('2026-04-04, 23:59:59');
-  });
-
-  it('rejects blank, malformed and non-calendar values', () => {
-    expect(endOfDayInZone('', NY)).toBeNull();
-    expect(endOfDayInZone('07/30/2026', NY)).toBeNull();
-    expect(endOfDayInZone('2026-02-30', NY)).toBeNull();
   });
 });
 

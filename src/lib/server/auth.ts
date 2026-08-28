@@ -17,19 +17,18 @@ import { signInOtpEmail } from '$lib/server/email/templates/sign-in-otp';
 const OTP_EXPIRY_SECONDS = 600;
 
 /**
- * The three roles, spelled out for the admin plugin. Only `admin` carries any
- * permissions: owner and staff hold an empty grant, so every admin-plugin
- * endpoint (create user, set role, set password, revoke sessions, impersonate)
- * refuses them. Their actual abilities are scoping rules this app enforces —
- * see the guards in hooks.server.ts and the redeem page.
+ * The two roles, spelled out for the admin plugin. Only `admin` carries any
+ * permissions: owner holds an empty grant, so every admin-plugin endpoint
+ * (create user, set role, set password, revoke sessions, impersonate) refuses
+ * it. An owner's actual abilities are scoping rules this app enforces — see
+ * the guards in hooks.server.ts.
  *
- * Declaring them here also makes 'owner' and 'staff' valid role values to the
- * type system; without a roles map only the built-in 'user' and 'admin' are.
+ * Declaring them here also makes 'owner' a valid role value to the type
+ * system; without a roles map only the built-in 'user' and 'admin' are.
  */
 const ROLES = {
   admin: adminAc,
-  owner: defaultAc.newRole({ user: [], session: [] }),
-  staff: defaultAc.newRole({ user: [], session: [] })
+  owner: defaultAc.newRole({ user: [], session: [] })
 };
 
 /**
@@ -74,10 +73,9 @@ export const auth = betterAuth({
   baseURL: env.ORIGIN,
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: 'pg' }),
-  // Passwords exist only for the shared per-restaurant staff credential, which
-  // an admin creates. Nobody signs themselves up: every account is provisioned
-  // by CustomersFly (functional spec §7).
-  emailAndPassword: { enabled: true, disableSignUp: true },
+  // No passwords at all: owners and admins sign in with an emailed code, and
+  // there is no credential record to guess, leak or reset. The staff login was
+  // the one password-backed account, and it went with staff redemption.
   // No `additionalFields` for the restaurant: which restaurants an account can
   // reach lives in `restaurant_member`, because an owner may have several. Role
   // stays on the user (the admin plugin owns it) and says what kind of account
@@ -140,8 +138,8 @@ export async function sendSignInCode(email: string): Promise<boolean> {
 export type SessionUser = typeof auth.$Infer.Session.user;
 export type Session = typeof auth.$Infer.Session.session;
 
-/** Roles in this app. `admin` is CustomersFly; the other two are per-restaurant. */
-export type Role = 'admin' | 'owner' | 'staff';
+/** Roles in this app. `admin` is CustomersFly; owners hold restaurants. */
+export type Role = 'admin' | 'owner';
 
 export function isAdmin(user: { role?: string | null } | undefined): boolean {
   return user?.role === 'admin';

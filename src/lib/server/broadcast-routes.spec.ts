@@ -7,7 +7,6 @@ import {
   makeCustomer,
   makeOffer,
   makeRestaurant,
-  makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
 import { broadcastActions, listPageData } from './broadcast-routes';
@@ -27,8 +26,7 @@ import { campaign, offerTemplate } from './db/schema';
 const REST = {
   id: '',
   name: 'Testaurant',
-  timezone: 'America/New_York',
-  codePrefix: 'TST'
+  timezone: 'America/New_York'
 };
 
 // `resolve` stays a closure rather than a plain rest object because one test
@@ -73,7 +71,7 @@ describe('what the campaigns page is given', () => {
   });
 
   it('carries the counts the row shows, scoped to that campaign', async () => {
-    // The row says "N of M redeemed", and M must be this automation's offers
+    // The row says "N of M clicked", and M must be this automation's offers
     // rather than the restaurant's. A broadcast mints offers against the same
     // restaurant, so an unscoped count reads high on a page about welcomes.
     const rest = await makeRestaurant();
@@ -85,14 +83,14 @@ describe('what the campaigns page is given', () => {
     const c = await makeCustomer(rest.id);
     await makeOffer(
       { restaurantId: rest.id, customerId: a.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
+      { clickedAt: new Date() }
     );
     await makeOffer({ restaurantId: rest.id, customerId: b.id, campaignId: welcome.id });
     await makeOffer({ restaurantId: rest.id, customerId: c.id, campaignId: broadcast.id });
 
     const data = await listPageData(rest);
 
-    expect(data.welcome).toMatchObject({ issued: 2, redeemed: 1 });
+    expect(data.welcome).toMatchObject({ issued: 2, clicked: 1, rate: 0.5 });
   });
 });
 
@@ -126,28 +124,6 @@ describe('the wall clocks the composer posts', () => {
     expect(row.scheduledFor?.toISOString()).toBe('2030-08-15T22:00:00.000Z');
   });
 
-  it('save stores an offer end date as the end of that day in the restaurant zone', async () => {
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id);
-
-    const result = await actionsFor(async () => rest, broadcast.id).save(
-      eventPosting({
-        name: 'Summer special',
-        subject: 'A treat for you',
-        body: 'Come by this week.',
-        templateId: template.id,
-        scheduledFor: '',
-        offerEndsAt: '2030-08-15'
-      })
-    );
-
-    expect(result).toEqual({ saved: true });
-    const row = await rowFor(broadcast.id);
-    // 23:59:59.999 EDT — the instant redemption honours and the email renders
-    // as "August 15", not midnight UTC the previous evening.
-    expect(row.offerEndsAt?.toISOString()).toBe('2030-08-16T03:59:59.999Z');
-  });
 });
 
 describe('adding an offer to the library', () => {
@@ -160,7 +136,7 @@ describe('adding an offer to the library', () => {
       eventPosting({
         templateName: 'Slow Tuesday',
         templateDescription: 'A free starter on your next visit',
-        templateExpiryDays: '14'
+        templatePromoCode: 'tuesday10'
       })
     );
 
@@ -174,18 +150,20 @@ describe('adding an offer to the library', () => {
       restaurantId: rest.id,
       name: 'Slow Tuesday',
       description: 'A free starter on your next visit',
-      expiryDays: 14
+      // Uppercased on the way in: the code is shown uppercase everywhere, and
+      // a mixed-case copy must not read as a different code.
+      promoCode: 'TUESDAY10'
     });
   });
 
-  it('stores a blank expiry as null — the restaurant default', async () => {
+  it('stores a blank promo code as null — the message carries the link alone', async () => {
     const rest = await makeRestaurant();
 
     const result = await actionsFor(async () => rest).addTemplate(
       eventPosting({
         templateName: 'Slow Tuesday',
         templateDescription: 'A free starter on your next visit',
-        templateExpiryDays: ''
+        templatePromoCode: ''
       })
     );
 
@@ -194,23 +172,33 @@ describe('adding an offer to the library', () => {
       .select()
       .from(offerTemplate)
       .where(eq(offerTemplate.id, (result as { templateId: string }).templateId));
-    expect(row.expiryDays).toBeNull();
+    expect(row.promoCode).toBeNull();
   });
 
-  it('rejects a nameless, descriptionless, or out-of-range post', async () => {
+  it('rejects a nameless, descriptionless, or invalid-code post', async () => {
     const rest = await makeRestaurant();
     const actions = actionsFor(async () => rest);
     const valid = {
       templateName: 'Slow Tuesday',
       templateDescription: 'A free starter on your next visit',
-      templateExpiryDays: '14'
+      templatePromoCode: 'TUESDAY10'
     };
 
     for (const [fields, message] of [
       [{ ...valid, templateName: '  ' }, 'Please name the offer.'],
       [{ ...valid, templateDescription: '' }, 'Please describe the offer.'],
-      [{ ...valid, templateExpiryDays: '0' }, 'Offer expiry must be between 1 and 365 days.'],
-      [{ ...valid, templateExpiryDays: '1.5' }, 'Offer expiry must be between 1 and 365 days.']
+      [
+        { ...valid, templatePromoCode: 'X' },
+        'Promo codes are 2–16 letters, numbers or dashes.'
+      ],
+      [
+        { ...valid, templatePromoCode: 'THIS-CODE-IS-FAR-TOO-LONG' },
+        'Promo codes are 2–16 letters, numbers or dashes.'
+      ],
+      [
+        { ...valid, templatePromoCode: 'NO SPACES' },
+        'Promo codes are 2–16 letters, numbers or dashes.'
+      ]
     ] as const) {
       const result = await actions.addTemplate(eventPosting(fields));
       expect(result).toMatchObject({ status: 400, data: { message } });

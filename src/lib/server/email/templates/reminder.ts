@@ -1,18 +1,9 @@
 import type { EmailMessage } from '../resend';
-import { formatOfferDate } from '../../time';
-import {
-  button,
-  emailShell,
-  escapeHtml,
-  heading,
-  offerTicket,
-  paragraph,
-  textFooter
-} from './layout';
-import type { OfferEmailData } from './welcome-offer';
+import { button, emailShell, escapeHtml, heading, offerTicket, paragraph, textFooter } from './layout';
+import { offerTextLines, type OfferEmailData } from './welcome-offer';
 import { firstName } from '$lib/guest-name';
 
-// Sent 4 days after an offer is issued, if it is still unredeemed.
+// Sent 4 days after an offer goes out, if its link is still unclicked.
 // In the demo this is only previewed on-screen, never actually sent.
 //
 // The copy is deliberately offer-agnostic: the welcome and birthday
@@ -23,7 +14,6 @@ import { firstName } from '$lib/guest-name';
 // birthday reminder keeps the requirement alive.
 export function reminderEmail(data: OfferEmailData): EmailMessage {
   const subject = `Your ${data.restaurantName} gift is still waiting`;
-  const expires = formatOfferDate(data.expiresAt, data.timeZone);
   const html = emailShell({
     brandName: data.restaurantName,
     logoUrl: data.logoUrl,
@@ -33,9 +23,14 @@ export function reminderEmail(data: OfferEmailData): EmailMessage {
     contentHtml: `
 ${heading(`Still saving it for you, ${firstName(data.name)}`)}
 ${paragraph(`Just a friendly reminder — your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
-${offerTicket({ description: data.offerDescription, code: data.code, expires })}
-${paragraph(`Show it to a member of staff on your next visit — after <strong>${escapeHtml(expires)}</strong> it's gone.`, { muted: true })}
-${button(data.offerUrl, 'View your offer')}`
+${offerTicket({ description: data.offerDescription, promoCode: data.promoCode })}
+${paragraph(
+  data.promoCode
+    ? 'Use the link below to order and enter the code at checkout.'
+    : 'Use the link below to order — your gift comes with it.',
+  { muted: true }
+)}
+${button(data.offerUrl, 'Order now')}`
   });
   const text = `Still saving it for you, ${firstName(data.name)}.
 
@@ -43,10 +38,7 @@ Your gift from ${data.restaurantName} hasn't been used yet:
 
 ${data.offerDescription}
 
-Your offer code: ${data.code}
-View your offer: ${data.offerUrl}
-
-Valid until ${expires} — after that it's gone.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
+${offerTextLines(data)}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
   return {
     subject,
     html,

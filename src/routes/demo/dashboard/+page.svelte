@@ -6,7 +6,7 @@
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
-  import TicketCheckIcon from '@lucide/svelte/icons/ticket-check';
+  import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import StarIcon from '@lucide/svelte/icons/star';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import ClockIcon from '@lucide/svelte/icons/clock';
@@ -15,15 +15,9 @@
 
   let { data }: { data: PageData } = $props();
 
-  const money = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0
-  });
-
   // Static sample entries; the visitor's own rows are pinned on top
   const sampleActivity = [
-    { icon: TicketCheckIcon, text: 'Marco redeemed a welcome offer · $74 check', when: '2h ago' },
+    { icon: MousePointerClickIcon, text: 'Marco used his ordering link', when: '2h ago' },
     { icon: UserPlusIcon, text: 'New VIP signup — Elena', when: '5h ago' },
     { icon: StarIcon, text: 'Review request sent to Priya', when: 'yesterday' },
     { icon: UserPlusIcon, text: 'New VIP signup — James', when: 'yesterday' }
@@ -59,13 +53,11 @@
       <Card.Content>
         <ul class="flex flex-col gap-3">
           {#if data.visitor}
-            {#if data.visitor.redeemedAt}
+            {#if data.visitor.clickedAt}
               <li class="flex items-start gap-2.5">
-                <TicketCheckIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
+                <MousePointerClickIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
                 <div class="flex-1 text-sm">
-                  {data.visitor.name} redeemed a welcome offer{data.visitor.checkAmountCents
-                    ? ` · ${money.format(data.visitor.checkAmountCents / 100)} check`
-                    : ''}
+                  {data.visitor.name} used their ordering link
                   <Badge class="ms-1 rounded-full">That's you</Badge>
                   <a
                     href="/demo/messages"
@@ -106,7 +98,7 @@
       That's the whole loop — and it runs itself.
     </h2>
     <p class="max-w-lg text-sm leading-relaxed text-muted-foreground">
-      Signup, welcome gift, reminder, redemption, review request, results. CustomersFly sets it up
+      Signup, welcome gift, reminder, order, review request, results. CustomersFly sets it up
       and runs it for your restaurant — you just serve great food.
     </p>
     <div class="flex flex-wrap items-center justify-center gap-3">

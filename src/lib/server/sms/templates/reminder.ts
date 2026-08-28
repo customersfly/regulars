@@ -14,25 +14,27 @@ import type { SmsMessage } from '../twilio';
 export interface ReminderSmsData {
   restaurantName: string;
   offerDescription: string;
-  code: string;
+  /** The literal ordering-site promo code, when the campaign has one. */
+  promoCode: string | null;
+  /** The tracked /go/{token} link to the restaurant's own ordering site. */
   offerUrl: string;
 }
 
 /**
  * The reminder text: the same offer, code and link as the reminder email, four
- * days on and still unredeemed.
+ * days on and still unclicked.
  *
  * Assembled against a septet budget rather than written as a fixed string, for
- * the reason the welcome text is: the offer URL is 63 characters in production
- * and ~98 on a preview, so a layout that fits one segment locally silently
- * becomes two in CI. The description is what gives way — the offer page carries
- * it in full, and the link is right there.
+ * the reason the welcome text is: the offer URL is ~61 characters in production
+ * and ~96 on a preview, so a layout that fits one segment locally silently
+ * becomes two in CI. The description is what gives way — the email carries it
+ * in full, and the link is right there.
  */
 export function reminderSms(data: ReminderSmsData): SmsMessage {
   // The code, the link and the STOP notice are the parts with no shorter form:
   // a trimmed code is wrong and a trimmed URL is dead. Everything else is
   // measured against what they leave.
-  const tail = `${offerTail(data.code, data.offerUrl)} ${STOP_NOTICE}`;
+  const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
   const lead = brandLead(data.restaurantName);
 
   let room = SMS_LIMIT - septets(`${lead} ${tail}`);

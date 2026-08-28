@@ -8,7 +8,6 @@ import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { JOBS, type JobName, checkJobHealth, jobHealth } from '$lib/server/job-health';
 import { countAgedOut } from '$lib/server/sequence';
 import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
-import { issueStaffCredential, staffEmailFor } from '$lib/server/staff';
 import { formatAge } from '$lib/server/time';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
@@ -42,7 +41,8 @@ export const load: PageServerLoad = async ({ url }) => {
         pausedAt: restaurant.pausedAt,
         isDemo: restaurant.isDemo,
         // Read for the setup state rather than for display — a restaurant
-        // missing any of the three still works, just quietly less well.
+        // missing any of these still works, just quietly less well.
+        orderingUrl: restaurant.orderingUrl,
         address: restaurant.address,
         googleReviewUrl: restaurant.googleReviewUrl,
         contactEmail: restaurant.contactEmail
@@ -97,18 +97,13 @@ export const load: PageServerLoad = async ({ url }) => {
     agedOut: { reminders: agedOutReminders, reviewRequests: agedOutReviews },
     restaurants: restaurants.map((r) => {
       const owners = members.filter((m) => m.restaurantId === r.id && m.role === 'owner');
-      const hasStaffCredential = members.some(
-        (m) => m.restaurantId === r.id && m.role === 'staff'
-      );
       const seen = activity.get(r.id) ?? EMPTY_ACTIVITY;
       return {
         ...r,
         owners,
-        hasStaffCredential,
-        staffEmail: staffEmailFor(r.slug),
         // Derived here rather than in the template so the list and the detail
         // page cannot reach different verdicts from the same row.
-        setup: setupGaps({ ...r, hasOwner: owners.length > 0, hasStaffCredential }),
+        setup: setupGaps({ ...r, hasOwner: owners.length > 0 }),
         // Each field named rather than spread: the age is the one that needs
         // formatting, and a rest-spread would carry a future fourth field
         // through raw without anyone noticing it had been missed.
@@ -118,7 +113,7 @@ export const load: PageServerLoad = async ({ url }) => {
         // clock — the same reason `jobHealth` hands over a finished string.
         activity: {
           vips: seen.vips,
-          redemptions: seen.redemptions,
+          clicks: seen.clicks,
           lastSignup:
             seen.lastSignupAgeSeconds === null ? null : formatAge(seen.lastSignupAgeSeconds)
         }
@@ -147,8 +142,7 @@ export const actions: Actions = {
 
     // An address that already owns somewhere gains a restaurant rather than
     // being refused — the whole point of membership. Only an owner qualifies:
-    // an admin already reaches every restaurant, and a staff login's identity
-    // is one restaurant's slug, so neither can meaningfully be handed another.
+    // an admin already reaches every restaurant.
     const [existing] = await db
       .select({ id: user.id, role: user.role })
       .from(user)
@@ -157,12 +151,9 @@ export const actions: Actions = {
 
     if (existing && existing.role !== 'owner') {
       // Named rather than assumed: `role` is nullable, and admins are inserted
-      // by hand, so "not an owner" is not the same as "staff". Saying staff for
-      // a row with no role at all would send someone looking for an account
-      // that does not exist.
+      // by hand, so "not an owner" carries no further information on its own.
       const REFUSALS: Record<string, string> = {
-        admin: 'That email is a CustomersFly admin account, which already reaches every restaurant.',
-        staff: 'That email is a staff login, which belongs to one restaurant and cannot own another.'
+        admin: 'That email is a CustomersFly admin account, which already reaches every restaurant.'
       };
       return fail(400, {
         message:
@@ -238,25 +229,5 @@ export const actions: Actions = {
       // invite is pending when only the email failed.
       emailSent: sent.ok
     };
-  },
-
-  staffCredential: async (event) => {
-    const formData = await event.request.formData();
-    const restaurantId = formData.get('restaurantId')?.toString() ?? '';
-
-    const row = await findRestaurant(restaurantId);
-    if (!row) return fail(404, { message: 'That restaurant no longer exists.' });
-
-    // Authorization for this is the /admin guard, which the hook and this
-    // route's layout both enforce. The owner dashboard calls the same helper
-    // after establishing it a different way — see issueStaffCredential.
-    try {
-      // Shown once and never stored in readable form — Better Auth keeps only
-      // the hash, so a lost password is re-rotated rather than looked up.
-      return { credential: true as const, ...(await issueStaffCredential(row)) };
-    } catch (e) {
-      console.error(`admin: staff credential failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { message: "Couldn't set the staff password. Please try again." });
-    }
   }
 };

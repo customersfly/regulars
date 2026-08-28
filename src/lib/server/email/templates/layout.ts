@@ -97,24 +97,22 @@ export function button(href: string, label: string): string {
 }
 
 /**
- * The offer as a voucher: description, code and expiry in one dashed block,
- * echoing the code frame on the offer page. `expires` is already formatted in
- * the restaurant's timezone (`formatOfferDate`). The label default is a
- * literal the tests and the plain-text bodies share.
+ * The offer as a voucher: the description in one dashed block, with the promo
+ * code beneath it when the campaign has one — the code the guest types at the
+ * restaurant's own ordering checkout. No expiry line: validity, if any, lives
+ * in the offer text itself and is enforced by the restaurant's POS. The label
+ * default is a literal the tests and the plain-text bodies share.
  */
-export function offerTicket(opts: {
-  description: string;
-  code: string;
-  expires: string;
-  label?: string;
-}): string {
-  const { description, code, expires, label = 'Your offer code' } = opts;
+export function offerTicket(opts: { description: string; promoCode?: string | null }): string {
+  const { description, promoCode } = opts;
+  const codeHtml = promoCode
+    ? `
+<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};margin:14px 0 6px;">Use code at checkout</div>
+<div style="font-family:${FONT_MONO};font-size:26px;font-weight:700;letter-spacing:0.15em;color:${PALETTE.ink};">${escapeHtml(promoCode)}</div>`
+    : '';
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
 <td align="center" bgcolor="${PALETTE.amberTint}" style="border:1px dashed ${PALETTE.amberInk};border-radius:12px;background:${PALETTE.amberTint};padding:22px 20px;">
-<div style="font-family:${FONT_SANS};font-size:17px;font-weight:600;line-height:1.45;color:${PALETTE.ink};margin:0 0 14px;">${escapeHtml(description)}</div>
-<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};margin:0 0 6px;">${escapeHtml(label)}</div>
-<div style="font-family:${FONT_MONO};font-size:26px;font-weight:700;letter-spacing:0.15em;color:${PALETTE.ink};">${escapeHtml(code)}</div>
-<div style="font-family:${FONT_SANS};font-size:13px;line-height:1.5;color:${PALETTE.muted};margin:14px 0 0;">Valid until <strong style="color:${PALETTE.ink};">${escapeHtml(expires)}</strong> &middot; One-time use</div>
+<div style="font-family:${FONT_SANS};font-size:17px;font-weight:600;line-height:1.45;color:${PALETTE.ink};">${escapeHtml(description)}</div>${codeHtml}
 </td></tr></table>`;
 }
 

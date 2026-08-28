@@ -75,7 +75,7 @@ is off returns `sms: null` so the panel says why instead of showing a message th
 
 `src/lib/server/campaign-stats.ts` scopes counts to one `offer.campaignId` and reuses `localDay`
 and `BY_DAY` from `dashboard-history.ts` — a second `to_char(… at time zone …)` would be a second
-answer to which day a late-evening redemption fell on. `automationTotals` is the counts alone and
+answer to which day a late-evening click fell on. `automationTotals` is the counts alone and
 `automationStats` adds the daily series; the campaigns *list* wants the former, because neon-http
 sends one HTTP round trip per statement and the list draws no chart.
 
@@ -86,10 +86,11 @@ given the audience that switch *actually* reaches — not the SMS list, which no
 sends to.
 
 Each text switch needs its **own** audience sentence, and this is the trap: the welcome text fires
-at signup so it reaches nobody already on the list, but the reminder is sent by `runSequence` off
-offers already inside its window — flipping `reminderChannels` texts existing guests on the very
-next hourly pass — and the review request is sent at redemption, plus a two-day backstop for guests
-who redeemed with texts off. Sharing one sentence across them told the owner the exact opposite.
+at signup so it reaches nobody already on the list, but both follow-up stages are sent by
+`runSequence` off offers already inside their windows — flipping `reminderChannels` texts every
+guest four to seven days into an unclicked offer on the very next hourly pass, and flipping
+`reviewChannels` texts every guest whose first click on their ordering link is already one to
+three days old. Sharing one sentence across them told the owner the exact opposite.
 `ownMessageAudience`, `reminderAudience` and `reviewAudience` in `automation-routes.ts`; the stage
 audiences select on `windows()` exported from `sequence.ts`, so the dialog and the job cannot
 disagree about where the window starts.
@@ -98,20 +99,17 @@ Each follow-up stage has its own channel column — `reminderChannels` (default 
 `reviewChannels` (default on) — and each follows only some campaign types: reminders follow the
 welcome and birthday automations, the review request follows welcome alone, and broadcast-issued
 offers get **no follow-ups at all**. `STAGE_CAMPAIGN_TYPES` in `sequence.ts` is that policy in one
-place, applied in the due-queries, `countAgedOut`, and inside `sendReviewRequestNow`. See
-`docs/decisions.md` §30 before widening either list.
+place, applied in the due-queries and `countAgedOut`. See `docs/decisions.md` §30 before widening
+either list.
 
-The **review request is sent by the redemption**, not by the clock: `sendReviewRequestNow` runs
-inline and awaited in both redemption actions — staff `/redeem` and the guest's `selfRedeem` on
-`/offer/[token]` — through the shared `redeemOffer` in `src/lib/server/redeem-offer.ts`, which
-owns the conditional UPDATE, the honest failure reason, and the inline send; the hourly stage is
-a two-day backstop for the redemptions whose inline send wrote no ledger row at all. What stops the two sending twice is
-`claimMessage`, never their timing — so the window may run right up to `now`, and a `failed` row
-deliberately blocks the backstop because that guest belongs to the admin retry worklist. Both paths
-call the same `deliver`/`deliverSms`; only the run lifecycle differs. Message arguments live in
-`review-request.ts`, which is the one place that knows the email carries the raw `googleReviewUrl`
-and the text carries the `/review/{token}` redirect. See `docs/decisions.md` §29 before changing
-the trigger, the window, or where a failed send goes.
+The **review request is sent by the hourly job off the guest's click**, one to three days after
+`/go/{token}` stamps `offer.clickedAt` (the click is the closest signal to "they ordered", and the
+day's delay puts the ask after the food). There is no inline send at any event; `claimMessage` is
+what stops a repeated pass sending twice, and a `failed` row deliberately blocks the stage because
+that guest belongs to the admin retry worklist. Message arguments live in `review-request.ts`,
+which is the one place that knows the email carries the raw `googleReviewUrl` and the text carries
+the `/review/{token}` redirect. See `docs/decisions.md` §40 before changing the trigger or the
+window.
 
 Confirmations use `AlertDialog`, and two rules come out of getting them wrong: the submit button
 belongs to a form **inside** `AlertDialog.Content` (it is portalled to the end of the document, so
@@ -125,7 +123,7 @@ asks whether to switch it on.
 
 `npm run db:seed` is **dev only** — it deletes and rebuilds a restaurant wholesale, belongs in no
 deploy workflow, and must never be pointed at production. It builds a fake restaurant
-(`bella-vista-kitchen`) with ~190 days of guests, offers, redemptions, ledger rows and review
+(`bella-vista-kitchen`) with ~190 days of guests, offers, link clicks, ledger rows and review
 readings, plus an owner login it prints at the end. It wipes and rebuilds only its own restaurant
 and owner, and refuses to touch the demo.
 
@@ -151,13 +149,12 @@ it* — and owners belong to several restaurants, so deleting one takes their se
 credential and every other membership with it by cascade. If the address is already taken by an
 account the seed did not create, it refuses rather than clearing the way.
 
-**The seeded owner has no password**, because no owner does. `auth.ts` enables `emailAndPassword`
-for one reason — the shared per-restaurant staff credential — and `issueStaffCredential` refuses to
-widen the `owner` role precisely to avoid "a password on an account that deliberately has none".
-The seed originally wrote one anyway, which bought a login that needed no mail and cost a fixture
-exercising a path no real owner can use, plus a known password on any database it touched. If you
-want a password-backed login for testing, the dashboard's "Create the staff login" button issues
-one through the real code path.
+**The seeded owner has no password**, because no account does: `auth.ts` has `emailAndPassword`
+switched off entirely — the shared staff credential that once justified it left with the
+tracked-links pivot — so a password-backed login is a path no real account can use. The seed
+originally wrote one anyway, which bought a login that needed no mail and cost a fixture
+exercising a dead path, plus a known password on any database it touched. For browser testing,
+sign the owner in the way a real owner does, or mint a session row directly.
 
 The owner's address is the first entry of `LEAD_NOTIFY_EMAIL`, **plus-tagged** — owner sign-in is a
 one-time code by email, so a `.test` address cannot be signed in as, and the bare address is one
@@ -229,34 +226,28 @@ code, never seeded, because the demo purge would eat backdated rows).
   composer counts a message's budget in the browser as the owner types and the send counts it again
   on the server; two implementations of "does this fit in one segment?" is how a composer promises
   one and the bill says two. The message *templates* stay in `$lib/server/sms/templates/`.
-- `src/lib/offer-live.ts` is the fourth: the offer page's live-confirmation window (`LIVE_WINDOW_MS`,
-  `isLive`, `liveElapsedMs`, `ago`) — pure so the two-minute boundary is unit-testable, since the
-  suite runs no component tests. See `docs/decisions.md` §32.
-- `src/lib/monogram.ts` is the fifth: `monogramLetter`, the initial a restaurant without a logo is
-  shown under — on the signup and offer pages (`src/lib/components/guest/brand-mark.svelte`, the
-  one component both render the mark through) and in every guest email (server templates). One
-  module because the owner is told the two match, and two implementations of "which letter" is how
-  they would stop matching.
-- `src/lib/guest-name.ts` is the sixth: `firstName`, the word a guest is *greeted* by. Signup
+- `src/lib/monogram.ts` is the fourth: `monogramLetter`, the initial a restaurant without a logo is
+  shown under — on the signup page and the demo's stand-in ordering page
+  (`src/lib/components/guest/brand-mark.svelte`, the one component both render the mark through)
+  and in every guest email (server templates). One module because the owner is told the two match,
+  and two implementations of "which letter" is how they would stop matching.
+- `src/lib/guest-name.ts` is the fifth: `firstName`, the word a guest is *greeted* by. Signup
   collects a full name and `customer.name` stores it as typed; every template and page that speaks
   to the guest takes the first word through this one function, and every surface that speaks about
-  them (customer lists, exports, the staff redeem page) shows the whole name.
-- A `meta.spec.ts` guard fails the suite if any of these six modules imports `$lib/server`.
+  them (customer lists, exports) shows the whole name.
+- A `meta.spec.ts` guard fails the suite if any of these five modules imports `$lib/server`.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a
   `DashboardHistory` owes **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` *inclusive*, the day
   the longest comparison opens on. One day short and a tile silently loses its percentage, which is
   exactly how it shipped once (decisions.md §16).
-- Revenue is recorded checks plus every other redemption priced at an average check, and that
-  average comes from `src/lib/server/avg-check.ts` — **never from `restaurant.avgCheckCents`
-  directly**. That column is optional and defaults to 0, which used to mean the tile silently
-  reported the recorded half; `effectiveAvgCheck` falls back to the average of the restaurant's own
-  recorded checks (at least three of them, restaurant-wide) and returns a `source` so the copy can
-  tell "your average check" from one we inferred. Every revenue surface takes the same value — the
-  tile, its chart, the campaigns list, each automation's results panel — because the tile is the sum
-  of the chart's bars and the list must agree with the page each row opens. See `docs/decisions.md`
-  §28.
+- The dashboard reports **signups, link clicks, click-through rate and Google reviews** — nothing
+  else. Redemption counts, check amounts and estimated revenue left with the tracked-ordering-link
+  pivot (`src/lib/server/avg-check.ts` went with them, superseding `docs/decisions.md` §28): the
+  only engagement signal is `offer.clickedAt`, first click wins. The click tile is the sum of the
+  click chart's bars, and the campaigns list's `issued`/`clicked`/`rate` must agree with the page
+  each row opens — all of them come from `campaign-stats.ts`, scoped to one campaign.
 - Charts are **shadcn-svelte `chart`** over **`layerchart`**. `d3-scale` is deliberately not imported
   — `BarChart` builds its own band scale — and it is only a transitive dependency, with no types.
 - **Read `docs/decisions.md` §16 before touching chart colours.** `--chart-1`..`--chart-5` are

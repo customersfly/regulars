@@ -1,7 +1,6 @@
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { and, count, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
-import { effectiveAvgCheck } from './avg-check';
 import { automationStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
@@ -13,6 +12,7 @@ import {
   type AutomationType
 } from './offers';
 import { sendsSms, smsEligible } from './sending';
+import { parsePromoCode } from './validation';
 // The reminder and review windows, from the job that selects on them — see the
 // note on `windows` for why the campaigns page must not compute its own.
 // `stageFollows` for the same reason: which stages an automation has is the
@@ -40,7 +40,6 @@ type Resolve = (
 ) => Promise<{
   id: string;
   timezone: string;
-  avgCheckCents: number;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
 }>;
@@ -186,8 +185,8 @@ function owedSmsFor(kind: 'reminder' | 'review-request') {
  * offers already sitting inside its window and sends whichever leg is still
  * owed (`stillOwed` treats a missing SMS row as owed the moment
  * `reminderChannels` allows it). So the instant this column flips, every guest
- * already four to seven days into an unredeemed offer is owed a text — and the
- * next pass at :07 sends it.
+ * already four to seven days into an offer whose link they never used is owed
+ * a text — and the next pass at :07 sends it.
  *
  * Reusing the welcome switch's copy here told the owner the exact opposite of
  * that, in a dialog whose whole job is to price the click.
@@ -201,8 +200,7 @@ async function reminderAudience(campaignId: string): Promise<string> {
     .where(
       and(
         eq(offer.campaignId, campaignId),
-        isNull(offer.redeemedAt),
-        gt(offer.expiresAt, sql`now()`),
+        isNull(offer.clickedAt),
         gt(offer.issuedAt, reminderFrom),
         lte(offer.issuedAt, reminderTo),
         smsEligible(),
@@ -220,12 +218,11 @@ async function reminderAudience(campaignId: string): Promise<string> {
 /**
  * What turning the **review request** texts on would reach.
  *
- * Mostly guests from here on — the request is sent by the redemption itself
- * (decisions.md §29) — but not only: the count covers two days back, because
- * with texts off an inline send writes no SMS row at all, so every guest who
- * redeemed in that window genuinely is owed a text the moment the column
- * flips, and the backstop pass at :07 will send it. Understating that is the
- * direction that costs money.
+ * Mostly guests from here on — the request follows a guest's click on their
+ * ordering link by a day or two (decisions.md §29) — but not only: with texts
+ * off, no SMS row is written, so every guest whose click is already inside the
+ * window is owed a text the moment the column flips, and the pass at :07 will
+ * send it. Understating that is the direction that costs money.
  */
 async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promise<string> {
   // A review request needs somewhere to send the guest, and `canRequestReview`
@@ -247,8 +244,8 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
     .where(
       and(
         eq(offer.campaignId, campaignId),
-        gt(offer.redeemedAt, reviewFrom),
-        lte(offer.redeemedAt, reviewTo),
+        gt(offer.clickedAt, reviewFrom),
+        lte(offer.clickedAt, reviewTo),
         smsEligible(),
         owedSmsFor('review-request')
       )
@@ -256,9 +253,9 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
 
   const waiting = Number(row?.n ?? 0);
   if (waiting === 0) {
-    return 'Nobody is currently owed a review text, so nothing goes out immediately — from here on, the text goes out the moment a guest redeems their offer.';
+    return 'Nobody is currently owed a review text, so nothing goes out immediately — from here on, the text follows a day or two after a guest uses their ordering link.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} redeemed in the last two days without a review text and would be texted on the next hourly run. From here on, the text goes out the moment a guest redeems.`;
+  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their ordering link in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after the click.`;
 }
 
 const NUM = new Intl.NumberFormat('en-US');
@@ -267,7 +264,6 @@ export async function automationPageData(
   rest: {
     id: string;
     timezone: string;
-    avgCheckCents: number;
     pausedAt: Date | null;
     googleReviewUrl: string | null;
   },
@@ -282,24 +278,13 @@ export async function automationPageData(
     error(404, `This restaurant has no ${type} offer set up yet.`);
   }
 
-  // What the revenue figure is priced at, which is not always the restaurant's
-  // column — see `effectiveAvgCheck`. Started here but deliberately *not*
-  // awaited: only the stats need it, so awaiting it up front would put a round
-  // trip in front of the preview and both audience counts, and it only queries
-  // at all for a restaurant with no average configured — which is to say, for
-  // exactly the restaurants this page is slowest for otherwise.
-  const avgCheckPending = effectiveAvgCheck(rest);
-
-  const [preview, stats, ownAudience, reminderAudienceText, reviewAudienceText, avgCheck] =
+  const [preview, stats, ownAudience, reminderAudienceText, reviewAudienceText] =
     await Promise.all([
       previewAutomation(rest.id, type, found, origin),
-      avgCheckPending.then((avg) =>
-        automationStats({
-          campaignId: found.campaignId,
-          timezone: rest.timezone,
-          avgCheckCents: avg.cents
-        })
-      ),
+      automationStats({
+        campaignId: found.campaignId,
+        timezone: rest.timezone
+      }),
       ownMessageAudience(rest.id, type),
       // The switches on this page reach different people, and two of them
       // reach guests who are already on the list. Each gets its own answer.
@@ -308,14 +293,14 @@ export async function automationPageData(
         : Promise.resolve(null),
       AUTOMATION_COPY[type].hasReview
         ? reviewAudience(found.campaignId, Boolean(rest.googleReviewUrl))
-        : Promise.resolve(null),
-      avgCheckPending
+        : Promise.resolve(null)
     ]);
 
   return {
     type,
     copy: AUTOMATION_COPY[type],
     description: found.description,
+    promoCode: found.promoCode,
     status: found.status,
     // A paused restaurant sends nothing at all — `canEmail` and `canSms` both
     // gate on it — so a page reading "Active" over a full set of previews would
@@ -338,12 +323,6 @@ export async function automationPageData(
     stats,
     reminderAudience: reminderAudienceText,
     reviewAudience: reviewAudienceText,
-    // Whether there is an average check at all decides how the revenue figure
-    // is labelled: without one, "estimated" is a promise the number cannot
-    // keep — it is only the checks somebody typed in. And *which* average it is
-    // decides the wording, since "your average check" is a claim about the
-    // owner's own figure and not about one derived from their receipts.
-    avgCheck,
     smsAudience: ownAudience,
     // The day the chart's buckets end on, in the restaurant's zone. Decided
     // here rather than from the browser's clock: an owner in Denver looking at
@@ -430,31 +409,33 @@ export interface AutomationRouteContext {
 export function automationActions({ resolve, type }: AutomationRouteContext) {
   const actions: Actions = {
     /**
-     * The offer's text.
+     * The offer's text and its optional checkout promo code.
      *
      * Goes through `ensureCampaign` rather than updating the template directly:
      * it is the one writer of these two rows, it is idempotent, and it survives
      * a concurrent create without a transaction (neon-http has none). The
      * admin's restaurant form calls exactly the same helper.
      *
-     * Only `description` is passed. `ensureCampaign` treats an absent
-     * `expiryDays` as "leave it alone" — spelling it out as `null` would
-     * silently reset how long every future offer lasts. It never writes
-     * `status` on an existing row either, so editing the wording of a draft
-     * cannot switch the automation on by accident.
+     * The promo code is passed explicitly, cleared included: this form shows
+     * the field, so an emptied box genuinely means "no code" — unlike the
+     * admin restaurant form, which never mentions it and must leave it alone.
+     * `ensureCampaign` never writes `status` on an existing row, so editing a
+     * draft's wording cannot switch the automation on by accident.
      */
     save: async (event) => {
       const rest = await resolve(event);
       const kind = type(event);
-      const description = ((await event.request.formData()).get('description')?.toString() ?? '')
-        .trim();
+      const formData = await event.request.formData();
+      const description = (formData.get('description')?.toString() ?? '').trim();
+      const promo = parsePromoCode(formData.get('promoCode')?.toString() ?? '');
       // The admin form's wording, deliberately, so the two ways of editing the
       // same text cannot start disagreeing about what is wrong with it.
       if (!description) {
         return fail(400, { message: `Please describe the ${kind} offer.` });
       }
+      if (promo.message) return fail(400, { message: promo.message });
 
-      await ensureCampaign(rest.id, kind, { description });
+      await ensureCampaign(rest.id, kind, { description, promoCode: promo.code });
       return { saved: true as const };
     },
 

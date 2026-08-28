@@ -2,7 +2,7 @@ import { gsm7, septets } from '$lib/sms';
 import { BROADCAST_CHANNELS, type BroadcastChannels, type BroadcastInput } from './broadcasts';
 import { sendsEmail, sendsSms } from './sending';
 import { smsBodyBudget } from './sms/templates/broadcast';
-import { endOfDayInZone, parseDateTimeLocalInZone } from './time';
+import { parseDateTimeLocalInZone } from './time';
 
 /**
  * Parsing and validation for the broadcast composer, shared by the admin and
@@ -23,8 +23,6 @@ export interface BroadcastFormValues {
   templateId: string;
   /** datetime-local, or '' to send now. */
   scheduledFor: string;
-  /** date, or '' to fall back to the template's expiry. */
-  offerEndsAt: string;
 }
 
 export interface ParsedBroadcastForm {
@@ -62,23 +60,26 @@ export function parseScheduledFor(
 
 /** What the SMS budget needs to know, none of which the form itself carries. */
 export interface BroadcastFormContext {
-  /** The restaurant's zone, which anchors both wall-clock pickers. */
+  /** The restaurant's zone, which anchors the wall-clock schedule picker. */
   timeZone: string;
   /** Leads every text, so it is part of the budget. */
   restaurantName: string;
-  /** Varies per restaurant, and every offer code carries it. */
-  codePrefix: string;
+  /**
+   * The restaurant's offer templates, so the budget can be measured against
+   * the *selected* template's promo code — codes vary in length between
+   * templates, so the budget varies per template. An unknown or absent
+   * selection is measured code-less, which `saveBroadcast`'s own template
+   * check backstops.
+   */
+  templates: Array<{ id: string; promoCode: string | null }>;
   /** The offer URL's host — ~35 septets longer on a preview than in production. */
   origin: string;
   now?: Date;
 }
 
 /**
- * Both pickers are wall clocks in the restaurant's zone — `timeZone` is what
- * anchors them, never the server's zone (UTC on workerd) or the browser's.
- * The end date becomes end-of-day there, the same instant a counted expiry
- * (`offerExpiresAt`) would produce, which is also what lets "today" pass the
- * has-already-passed check below.
+ * The schedule picker is a wall clock in the restaurant's zone — `timeZone` is
+ * what anchors it, never the server's zone (UTC on workerd) or the browser's.
  *
  * The SMS body is checked against the real send-time budget rather than a round
  * number, which is why this needs the restaurant and the origin: the same body
@@ -98,8 +99,7 @@ export function parseBroadcastForm(
     subject: str(formData, 'subject'),
     body: str(formData, 'body'),
     templateId: str(formData, 'templateId'),
-    scheduledFor: str(formData, 'scheduledFor'),
-    offerEndsAt: str(formData, 'offerEndsAt')
+    scheduledFor: str(formData, 'scheduledFor')
   };
 
   // Anything unrecognised reads as email — the conservative direction. A typo
@@ -114,13 +114,13 @@ export function parseBroadcastForm(
 
   const schedule = parseScheduledFor(values.scheduledFor, timeZone);
   const scheduledFor = schedule.scheduledFor;
-  const offerEndsAt = endOfDayInZone(values.offerEndsAt, timeZone);
 
   // Measured against the shape this broadcast will actually send: an offer drop
-  // spends its code and link out of the same 160.
+  // spends its link — and its template's promo code, if it has one — out of the
+  // same 160.
   const smsBudget = smsBodyBudget({
     restaurantName: ctx.restaurantName,
-    codePrefix: ctx.codePrefix,
+    promoCode: ctx.templates.find((t) => t.id === values.templateId)?.promoCode ?? null,
     origin: ctx.origin,
     hasOffer: Boolean(values.templateId)
   });
@@ -144,19 +144,11 @@ export function parseBroadcastForm(
     // The number, not just "too long": the owner is trying to fit a sentence
     // into a budget they cannot see the arithmetic of, and "17 too many" is
     // actionable where "too long" is a guessing game.
-    message = `The text message is ${smsUsed - smsBudget} characters too long — it has to fit one message, including your name, the link and the STOP notice.`;
+    message = `The text message is ${smsUsed - smsBudget} characters too long — it has to fit one message, including your name, the offer link and code, and the STOP notice.`;
   } else if (schedule.message) {
     message = schedule.message;
   } else if (scheduledFor && scheduledFor <= now) {
     message = 'Please choose a send time in the future.';
-  } else if (values.offerEndsAt && !offerEndsAt) {
-    message = 'Please enter a valid offer end date.';
-  } else if (offerEndsAt && offerEndsAt <= now) {
-    message = 'The offer end date has already passed.';
-  } else if (offerEndsAt && !values.templateId) {
-    // Otherwise the form silently keeps an end date for an offer it isn't
-    // sending, and re-attaching a template later resurrects it.
-    message = 'An offer end date only applies when the campaign includes an offer.';
   }
 
   return {
@@ -169,7 +161,6 @@ export function parseBroadcastForm(
       subject: values.subject,
       body: values.body,
       templateId: values.templateId || null,
-      offerEndsAt,
       scheduledFor
     }
   };

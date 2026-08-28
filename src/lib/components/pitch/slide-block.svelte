@@ -46,10 +46,10 @@
     <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
       {#if you && leader && gap > 0}
         {ratingLine} — but {leader.name} has {gap} more reviews, and 74% of diners want a fresh
-        one. Every redemption in the loop is a review request.
+        one. Every order through the loop is a review request.
       {:else if you}
         {ratingLine}, and leads on reviews. Keeping that lead takes a fresh review every week —
-        every redemption in the loop is a review request.
+        every order through the loop is a review request.
       {/if}
     </p>
     {#if prospect?.blockNote}

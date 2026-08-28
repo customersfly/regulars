@@ -15,6 +15,8 @@
     address: string;
     timeZone: string;
     reviewUrl: string;
+    /** The listing's own website; prefills an empty ordering-site field. */
+    websiteUri: string;
     rating: number | null;
     userRatingCount: number | null;
   }

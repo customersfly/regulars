@@ -43,8 +43,9 @@ describe('landingPath', () => {
   it('sends each role where it signs in to go', () => {
     expect(landingPath({ role: 'admin' })).toBe('/admin');
     expect(landingPath({ role: 'owner' })).toBe('/dashboard');
-    expect(landingPath({ role: 'staff' })).toBe('/account');
-    expect(landingPath(undefined)).toBe('/account');
+    // A role-less row falls through to the owner landing: /dashboard answers
+    // it honestly (a chooser, or a plain 403 for an account holding nothing).
+    expect(landingPath(undefined)).toBe('/dashboard');
   });
 });
 

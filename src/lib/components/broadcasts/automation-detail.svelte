@@ -3,6 +3,7 @@
   import { toast } from 'svelte-sonner';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
+  import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -22,7 +23,6 @@
   import type { AutomationCopy } from '$lib/server/automation-routes';
   import type { AutomationPreview } from '$lib/server/automation-preview';
   import type { AutomationStats } from '$lib/server/campaign-stats';
-  import type { AvgCheck } from '$lib/dashboard/stats';
 
   /**
    * One automation's own page: what it sends, what it says, who gets it, and
@@ -48,6 +48,8 @@
     backLabel: string;
     copy: AutomationCopy;
     description: string;
+    /** The optional checkout promo code the messages carry beside the link. */
+    promoCode: string | null;
     status: string;
     /** The restaurant is paused, so nothing here is sending whatever it says. */
     paused: boolean;
@@ -60,11 +62,6 @@
     /** Welcome carries three stages, birthday two. */
     preview: AutomationPreview | null;
     stats: AutomationStats;
-    /**
-     * What the redemptions without a check were priced at, and where that came
-     * from. Source `'none'` means revenue can only be what was rung up.
-     */
-    avgCheck: AvgCheck;
     /** Who the automation's own text reaches — see `ownMessageAudience`. */
     smsAudience: string;
     /**
@@ -76,9 +73,9 @@
     reminderAudience: string | null;
     /**
      * Who the review-request texts reach — mostly guests from here on, since
-     * the redemption itself sends them, plus anyone who redeemed inside the
-     * backstop window without one. Null when the automation sends no review
-     * request.
+     * the request follows a guest's click on their ordering link, plus anyone
+     * whose click is already inside the window. Null when the automation sends
+     * no review request.
      */
     reviewAudience: string | null;
     /** Today in the restaurant's zone, as the chart's days are keyed. */
@@ -91,6 +88,7 @@
     backLabel,
     copy,
     description,
+    promoCode,
     status,
     paused,
     channels,
@@ -98,7 +96,6 @@
     reviewChannels,
     preview,
     stats,
-    avgCheck,
     smsAudience,
     reminderAudience,
     reviewAudience,
@@ -108,11 +105,6 @@
 
   const num = new Intl.NumberFormat('en-US');
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
-  const money = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0
-  });
 
   // Both halves of the answer from the same column. A campaign on 'sms' sends
   // no email, and the row below used to announce that email was on regardless.
@@ -129,7 +121,7 @@
   // neither edge is clipped; `bucketSum` takes the days it needs and treats an
   // absent day as the zero it genuinely is for a flow.
   const range = rangeFor('30d');
-  let buckets = $derived(bucketSum(stats.redemptions, buildBuckets(today, range)));
+  let buckets = $derived(bucketSum(stats.clicks, buildBuckets(today, range)));
 
   /**
    * Posts a form and says what happened.
@@ -235,7 +227,7 @@
                 <AlertDialog.Title>Turn off the {copy.title.toLowerCase()}?</AlertDialog.Title>
                 <AlertDialog.Description>
                   Guests who qualify from now on get nothing, and nobody is told. Offers already
-                  sent still work until they expire. You can turn it back on whenever you like.
+                  sent keep working. You can turn it back on whenever you like.
                 </AlertDialog.Description>
               </AlertDialog.Header>
               <AlertDialog.Footer>
@@ -266,45 +258,28 @@
         <Card.Description>All time, for this campaign only.</Card.Description>
       </Card.Header>
       <Card.Content class="flex flex-col gap-3">
-        {@render stat('Revenue', money.format(stats.estimatedCents / 100))}
-        {@render stat('Offers issued', num.format(stats.issued))}
-        {@render stat('Redeemed', num.format(stats.redeemed))}
-        {@render stat('Redemption rate', stats.rate === null ? '—' : pct.format(stats.rate))}
-        <!--
-          The same footnote the dashboard's revenue tile carries, and for the
-          same reason: most redemptions never get an amount typed in, so the
-          headline is mostly the average check doing the work. Without an
-          average set there is nothing to estimate with, and the figure is only
-          what was actually rung up — which the caption has to say rather than
-          let "revenue" imply a completeness it does not have.
-        -->
+        {@render stat('Offers sent', num.format(stats.issued))}
+        {@render stat('Link clicks', num.format(stats.clicked))}
+        {@render stat('Click rate', stats.rate === null ? '—' : pct.format(stats.rate))}
         <p class="text-xs text-muted-foreground">
-          {#if avgCheck.source === 'configured'}
-            Estimated · {money.format(stats.recordedCents / 100)} of it recorded from checks, the
-            rest priced at your {money.format(avgCheck.cents / 100)} average check.
-          {:else if avgCheck.source === 'recorded'}
-            Estimated · {money.format(stats.recordedCents / 100)} of it recorded from checks, the
-            rest priced at {money.format(avgCheck.cents / 100)} — the average of the
-            {num.format(avgCheck.sampleSize)} checks recorded across the restaurant.
-          {:else}
-            Only what staff rang up at redemption. Set an average check to estimate the rest.
-          {/if}
+          A click is a guest opening the tracked ordering link this campaign's messages carry —
+          counted once per offer, however often they come back to it.
         </p>
       </Card.Content>
     </Card.Root>
 
     <TrendCard
-      title="Redemptions"
+      title="Link clicks"
       description="The last 30 days."
       form="bar"
       {buckets}
       grain={range.grain}
       color="var(--chart-2)"
-      seriesLabel="Redeemed"
+      seriesLabel="Clicks"
       format={(v) => num.format(v)}
-      empty={stats.redeemed === 0}
-      emptyTitle="No redemptions yet"
-      emptyDescription="They appear here as guests bring their offers in."
+      empty={stats.clicked === 0}
+      emptyTitle="No link clicks yet"
+      emptyDescription="They appear here as guests use their ordering links."
     />
   </div>
 
@@ -396,6 +371,21 @@
               receive — offers already sent keep the wording they were sent with.
             </Field.FieldDescription>
           </Field.Field>
+          <Field.Field>
+            <Field.FieldLabel for="promoCode">Promo code</Field.FieldLabel>
+            <Input
+              id="promoCode"
+              name="promoCode"
+              value={promoCode ?? ''}
+              maxlength={16}
+              placeholder="BOGOPIZZA"
+              class="w-48 uppercase"
+            />
+            <Field.FieldDescription>
+              Optional — the code guests enter at your ordering checkout. Printed in the message
+              beside the ordering link; leave it empty to send the link alone.
+            </Field.FieldDescription>
+          </Field.Field>
           <Button type="submit" variant="outline" size="sm" class="w-fit">Save offer</Button>
         </Field.FieldGroup>
       </form>
@@ -462,7 +452,7 @@
           action="?/toggleReviewText"
           on={reviewTexts}
           label="Review request texts"
-          hint="Sent the moment a guest redeems, by text as well as email."
+          hint="Follows a day or two after a guest uses their ordering link, by text as well as email."
           audience={reviewAudience ?? smsAudience}
         />
       {/if}

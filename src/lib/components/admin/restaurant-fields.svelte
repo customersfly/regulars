@@ -8,10 +8,9 @@
   interface Values {
     name: string;
     slug: string;
-    codePrefix: string;
     offerDescription: string;
-    offerExpiryDays: string;
-    avgCheck: string;
+    welcomePromoCode: string;
+    orderingUrl: string;
     timezone: string;
     contactEmail: string;
     googleReviewUrl: string;
@@ -24,7 +23,6 @@
     timezones,
     placesEnabled,
     editingSlug = false,
-    lockCodePrefix = false,
     currentLogoKey = null,
     logoAccept
   }: {
@@ -33,8 +31,6 @@
     placesEnabled: boolean;
     /** True on the edit form, where the slug is shown but never submitted. */
     editingSlug?: boolean;
-    /** True once offers exist — their codes already carry the prefix. */
-    lockCodePrefix?: boolean;
     currentLogoKey?: string | null;
     logoAccept: string;
   } = $props();
@@ -72,9 +68,9 @@
     if (details.address) values.address = details.address;
     if (details.timeZone) values.timezone = details.timeZone;
     if (!editingSlug && !slugTouched) values.slug = slugifyClient(details.name);
-    if (!values.codePrefix) {
-      values.codePrefix = (details.name.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'VIP');
-    }
+    // A starting point, never an overwrite: the listing's website is usually
+    // the restaurant's homepage, and the admin refines it to the ordering page.
+    if (!values.orderingUrl && details.websiteUri) values.orderingUrl = details.websiteUri;
     matched = details;
   }
 
@@ -137,16 +133,16 @@
 </Field.Field>
 
 <Field.Field>
-  <Field.FieldLabel for="codePrefix">Offer code prefix</Field.FieldLabel>
+  <Field.FieldLabel for="orderingUrl">Ordering site</Field.FieldLabel>
   <Input
-    id="codePrefix"
-    name="codePrefix"
-    bind:value={values.codePrefix}
-    disabled={lockCodePrefix}
-    required={!lockCodePrefix}
+    id="orderingUrl"
+    name="orderingUrl"
+    type="url"
+    bind:value={values.orderingUrl}
+    required
   />
   <Field.FieldDescription>
-    2–5 letters, shown on every offer code (e.g. {values.codePrefix || 'FIO'}-7X42P9).
+    Where guests order online — every offer link sends them here.
   </Field.FieldDescription>
 </Field.Field>
 
@@ -164,42 +160,21 @@
   </Field.FieldDescription>
 </Field.Field>
 
-<div class="grid gap-4 sm:grid-cols-2">
-  <Field.Field>
-    <Field.FieldLabel for="offerExpiryDays">Offer valid for</Field.FieldLabel>
-    <div class="flex items-center gap-2">
-      <Input
-        id="offerExpiryDays"
-        name="offerExpiryDays"
-        type="number"
-        min="1"
-        max="365"
-        bind:value={values.offerExpiryDays}
-        required
-      />
-      <span class="text-sm text-muted-foreground">days</span>
-    </div>
-  </Field.Field>
-
-  <Field.Field>
-    <Field.FieldLabel for="avgCheck">Average check</Field.FieldLabel>
-    <div class="relative">
-      <span class="absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">
-        $
-      </span>
-      <Input
-        id="avgCheck"
-        name="avgCheck"
-        type="number"
-        step="0.01"
-        min="0"
-        bind:value={values.avgCheck}
-        class="pl-7"
-      />
-    </div>
-    <Field.FieldDescription>Used to estimate revenue from redemptions.</Field.FieldDescription>
-  </Field.Field>
-</div>
+<Field.Field>
+  <Field.FieldLabel for="welcomePromoCode">Welcome promo code</Field.FieldLabel>
+  <Input
+    id="welcomePromoCode"
+    name="welcomePromoCode"
+    maxlength={16}
+    placeholder="BOGOPIZZA"
+    class="w-48 uppercase"
+    bind:value={values.welcomePromoCode}
+  />
+  <Field.FieldDescription>
+    Optional — the code guests enter at the ordering checkout. Printed in the welcome message
+    beside the ordering link; leave it empty to send the link alone.
+  </Field.FieldDescription>
+</Field.Field>
 
 <Field.Field>
   <Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
@@ -210,7 +185,7 @@
     {/each}
   </datalist>
   <Field.FieldDescription>
-    Decides when offers expire and how every date reads to this restaurant.
+    How every date and send time reads to this restaurant.
   </Field.FieldDescription>
 </Field.Field>
 

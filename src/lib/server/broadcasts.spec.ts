@@ -25,7 +25,7 @@ import {
   SENDS_PER_DAY,
   startBroadcast
 } from './broadcasts';
-import { campaign, campaignRun, message, offer } from './db/schema';
+import { campaign, campaignRun, offer } from './db/schema';
 import { consumeRateLimit } from './rate-limit';
 
 async function statusOf(campaignId: string) {
@@ -57,75 +57,18 @@ describe('countRecipients', () => {
     expect(await countRecipients(rest.id, { before: new Date() })).toBe(1);
   });
 
-  it('skips a guest already holding a live offer when the send carries one', async () => {
+  it('counts a guest already holding an offer — nothing about offers narrows the audience', async () => {
+    // Offers never die: an un-clicked tracked link keeps working forever, so
+    // "already holding a live offer" is not a state a guest could ever leave.
+    // Skipping on it would exclude anyone ever sent one, permanently. Nobody
+    // is double-mailed either way — the run's message claim is the dedup.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const holder = await makeCustomer(rest.id);
     await makeCustomer(rest.id); // empty-handed
     await makeOffer({ restaurantId: rest.id, customerId: holder.id, campaignId: welcome.id });
 
-    expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(1);
-    // An announcement carries no offer, so nobody is excluded.
-    expect(await countRecipients(rest.id, { isOfferDrop: false })).toBe(2);
-  });
-
-  it('includes a guest whose offer has expired or been used', async () => {
-    // The exclusion is about not stacking live codes, not about who has ever
-    // had one — otherwise a guest who redeemed becomes permanently unreachable.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const spent = await makeCustomer(rest.id);
-    const lapsed = await makeCustomer(rest.id);
-    await makeOffer(
-      { restaurantId: rest.id, customerId: spent.id, campaignId: welcome.id },
-      { redeemedAt: new Date() }
-    );
-    await makeOffer(
-      { restaurantId: rest.id, customerId: lapsed.id, campaignId: welcome.id },
-      { expiresAt: daysFromNow(-1) }
-    );
-
-    expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(2);
-  });
-
-  it('lets a run past the offers it minted itself, and no others', async () => {
-    // The drain mints before it claims, so a run meets its own offers on every
-    // tick after the first. If they excluded their holders, a rate-limit refund
-    // or a crash between mint and claim would strand that recipient for good.
-    // Every other live offer must still block — including one with no run at
-    // all, where a `<>` test would answer NULL and quietly let them through,
-    // which is why the exemption is `is distinct from`.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const drop = await makeBroadcast(rest.id, { templateId: (await makeTemplate(rest.id)).id });
-    const mine = await makeRun(drop.id);
-    // Its own campaign: `campaign_run_live_uq` allows a campaign only one live
-    // run, and two drops overlapping is exactly the case that matters here.
-    const earlier = await makeBroadcast(rest.id, { templateId: (await makeTemplate(rest.id)).id });
-    const other = await makeRun(earlier.id);
-
-    const held = await makeCustomer(rest.id);
-    const welcomed = await makeCustomer(rest.id);
-    const elsewhere = await makeCustomer(rest.id);
-    await makeCustomer(rest.id); // empty-handed
-    await makeOffer({
-      restaurantId: rest.id,
-      customerId: held.id,
-      campaignId: drop.id,
-      runId: mine.id
-    });
-    await makeOffer({ restaurantId: rest.id, customerId: welcomed.id, campaignId: welcome.id });
-    await makeOffer({
-      restaurantId: rest.id,
-      customerId: elsewhere.id,
-      campaignId: earlier.id,
-      runId: other.id
-    });
-
-    // Without the exemption all three are excluded; with it, only this run's
-    // own holder comes back.
-    expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(1);
-    expect(await countRecipients(rest.id, { isOfferDrop: true, exemptRunId: mine.id })).toBe(2);
+    expect(await countRecipients(rest.id)).toBe(2);
   });
 });
 
@@ -138,8 +81,7 @@ describe('saveBroadcast', () => {
     smsBody: '',
     subject: 'Come in',
     body: 'We miss you.',
-    templateId: null,
-    offerEndsAt: null
+    templateId: null
   };
 
   it('creates a draft and then edits it in place', async () => {
@@ -176,51 +118,6 @@ describe('saveBroadcast', () => {
     });
   });
 
-  it("refuses to move a scheduled offer's end date before the send time", async () => {
-    // The schedule guard in startBroadcast only runs when the schedule is set;
-    // a scheduled campaign stays editable, so without this a later save could
-    // quietly arrange for every guest to receive an already-expired offer.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const ends = daysFromNow(10);
-    const scheduled = await makeBroadcast(rest.id, {
-      status: 'scheduled',
-      scheduledFor: daysFromNow(7),
-      templateId: template.id,
-      offerEndsAt: ends
-    });
-
-    const result = await saveBroadcast(
-      rest.id,
-      { ...input, templateId: template.id, offerEndsAt: daysFromNow(3) },
-      scheduled.id
-    );
-
-    expect(result).toEqual({ ok: false, reason: 'offer-ends-before-send' });
-    // A refusal, not a partial write.
-    expect((await statusOf(scheduled.id)).offerEndsAt).toEqual(ends);
-  });
-
-  it('accepts an end date that still outlives the scheduled send', async () => {
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const scheduled = await makeBroadcast(rest.id, {
-      status: 'scheduled',
-      scheduledFor: daysFromNow(7),
-      templateId: template.id,
-      offerEndsAt: daysFromNow(10)
-    });
-
-    const later = daysFromNow(14);
-    const result = await saveBroadcast(
-      rest.id,
-      { ...input, templateId: template.id, offerEndsAt: later },
-      scheduled.id
-    );
-
-    expect(result).toEqual({ ok: true, id: scheduled.id });
-    expect((await statusOf(scheduled.id)).offerEndsAt).toEqual(later);
-  });
 });
 
 describe('deleteBroadcast', () => {
@@ -357,51 +254,6 @@ describe('startBroadcast', () => {
     expect((await statusOf(broadcast.id)).status).toBe('draft');
   });
 
-  it('refuses to send an offer whose fixed end date has already passed', async () => {
-    // The end date was validated when the draft was *saved*, which may be
-    // weeks before someone presses Send — without this, every guest would
-    // receive a code that is expired on arrival.
-    const rest = await makeRestaurant();
-    await makeCustomer(rest.id);
-    const template = await makeTemplate(rest.id);
-    const stale = await makeBroadcast(rest.id, {
-      templateId: template.id,
-      offerEndsAt: daysFromNow(-1)
-    });
-
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: stale.id })).toEqual({
-      ok: false,
-      reason: 'offer-ended'
-    });
-    expect((await statusOf(stale.id)).status).toBe('draft');
-  });
-
-  it('refuses a schedule that lands after the offer has ended', async () => {
-    const rest = await makeRestaurant();
-    await makeCustomer(rest.id);
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      templateId: template.id,
-      offerEndsAt: daysFromNow(2)
-    });
-
-    expect(
-      await startBroadcast({
-        restaurantId: rest.id,
-        campaignId: broadcast.id,
-        scheduledFor: daysFromNow(3)
-      })
-    ).toEqual({ ok: false, reason: 'offer-ended' });
-    // The same schedule inside the offer's lifetime is fine.
-    expect(
-      await startBroadcast({
-        restaurantId: rest.id,
-        campaignId: broadcast.id,
-        scheduledFor: daysFromNow(1)
-      })
-    ).toEqual({ ok: true, scheduled: true });
-  });
-
   it('lets only one of two submissions start the same broadcast', async () => {
     // The compare-and-set. Sequential here because PGlite serialises, which is
     // the same ordering two concurrent requests would resolve into.
@@ -478,10 +330,11 @@ describe('startBroadcast', () => {
     });
   });
 
-  it('counts the offer-drop audience, not the whole list', async () => {
-    // The number in the confirmation dialog has to be the number that gets
-    // mailed, or the owner watches the progress stop short and reads it as
-    // lost mail.
+  it('plans an offer drop for the whole list, offer holders included', async () => {
+    // Offers never die, so there is no "live offer" state to skip a guest on —
+    // an offer drop reaches everyone reachable, and the guest already holding
+    // a welcome link simply gets this campaign's link too. Nobody is
+    // double-mailed: the run's message claim is the dedup.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const holder = await makeCustomer(rest.id);
@@ -494,7 +347,7 @@ describe('startBroadcast', () => {
 
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
-    expect(run.plannedRecipients).toBe(1);
+    expect(run.plannedRecipients).toBe(2);
   });
 
   it('refuses another restaurant’s broadcast', async () => {
@@ -527,13 +380,11 @@ describe('cancelBroadcast', () => {
     expect(after.finishedAt).toBeInstanceOf(Date);
   });
 
-  it('deletes the never-mailed offers of a cancelled run, and only those', async () => {
-    // A crash between mint and claim, or a 429 refund the run never got to
-    // retry, leaves an offer with no message row. A live run's next tick
-    // adopts it (`exemptRunId`) — a cancelled run has no next tick, so the
-    // orphan would sit live, excluding its holder from every future offer drop
-    // until it expired. The mailed offer must survive untouched: its message
-    // row cascades from offer_id, so deleting it would eat the ledger.
+  it('leaves the run’s offers exactly as minted', async () => {
+    // Nothing "retires" a cancelled run's offers: an offer is a tracked
+    // ordering link that never expires and blocks nothing, so an orphan the
+    // cancel stranded mid-flight costs the guest nothing. The link they were
+    // sent — or were never sent — simply keeps working.
     const rest = await makeRestaurant();
     const template = await makeTemplate(rest.id);
     const broadcast = await makeBroadcast(rest.id, {
@@ -542,7 +393,7 @@ describe('cancelBroadcast', () => {
     });
     const run = await makeRun(broadcast.id);
     const mailed = await makeCustomer(rest.id);
-    const refunded = await makeCustomer(rest.id);
+    const stranded = await makeCustomer(rest.id);
 
     const mailedOffer = await makeOffer({
       restaurantId: rest.id,
@@ -550,7 +401,7 @@ describe('cancelBroadcast', () => {
       campaignId: broadcast.id,
       runId: run.id
     });
-    const ledgerRow = await makeMessage({
+    await makeMessage({
       restaurantId: rest.id,
       customerId: mailed.id,
       campaignId: broadcast.id,
@@ -558,252 +409,21 @@ describe('cancelBroadcast', () => {
       runId: run.id,
       recipient: mailed.email
     });
+    // An orphan — minted, never claimed (a crash, or a 429 refund).
     const orphan = await makeOffer({
       restaurantId: rest.id,
-      customerId: refunded.id,
+      customerId: stranded.id,
       campaignId: broadcast.id,
       runId: run.id
-    });
-
-    // A bystander: another broadcast's un-mailed offer, identical in every way
-    // except the run it belongs to. The sweep is scoped to the cancelled run,
-    // and this is the row that proves it — without the scoping, cancelling one
-    // broadcast would eat every in-flight offer in the database.
-    const otherBroadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      templateId: (await makeTemplate(rest.id)).id
-    });
-    const otherRun = await makeRun(otherBroadcast.id);
-    const bystander = await makeOffer({
-      restaurantId: rest.id,
-      customerId: refunded.id,
-      campaignId: otherBroadcast.id,
-      runId: otherRun.id
     });
 
     expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
 
     const db = await testDb();
-    expect(await db.select().from(offer).where(eq(offer.id, orphan.id))).toHaveLength(0);
-    expect(await db.select().from(offer).where(eq(offer.id, mailedOffer.id))).toHaveLength(1);
-    expect(await db.select().from(message).where(eq(message.id, ledgerRow.id))).toHaveLength(1);
-    const [spared] = await db.select().from(offer).where(eq(offer.id, bystander.id));
-    expect(spared).toBeDefined();
-    expect(spared.expiresAt.getTime()).toBe(bystander.expiresAt.getTime());
-  });
-
-  it('expires a failed send’s offer, so the guest is not locked out of future drops', async () => {
-    // A bounced address settles `failed`, and cancelling closes the retry door
-    // for good — RESENDABLE_CAMPAIGN excludes 'cancelled'. Deleting would
-    // cascade away the failed row, which is the record; expiring keeps the
-    // books and frees the guest, who otherwise waits out a code they never
-    // received before any offer drop can reach them again.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      templateId: template.id
-    });
-    const run = await makeRun(broadcast.id);
-    const bounced = await makeCustomer(rest.id);
-
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: bounced.id,
-      campaignId: broadcast.id,
-      runId: run.id
-    });
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: bounced.id,
-        campaignId: broadcast.id,
-        offerId: off.id,
-        runId: run.id,
-        recipient: bounced.email
-      },
-      { status: 'failed', error: 'invalid recipient' }
-    );
-
-    expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(0);
-    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
-
-    const db = await testDb();
-    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
-    expect(after).toBeDefined();
-    expect(after.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
-    // The record of the failure still cites a real offer.
-    expect(await db.select().from(message).where(eq(message.offerId, off.id))).toHaveLength(1);
-    // And the guest is reachable by the next offer drop.
-    expect(await countRecipients(rest.id, { isOfferDrop: true })).toBe(1);
-  });
-
-  it('keeps a delivered offer at full length even when the webhook failed it', async () => {
-    // `failed` does not mean unreceived. The Resend webhook flips a delivered
-    // send to `failed` on a complaint — deliberately, keeping deliveredAt,
-    // because the mailbox's verdict is the later, truer fact. That guest has
-    // the code in their inbox; expiring it on cancel would kill a promise they
-    // can see. A bounce is the opposite case: Resend accepted the message
-    // (sentAt set) but the mailbox refused it, deliveredAt stays null, and the
-    // guest holds nothing — so that offer must still be expired.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      templateId: template.id
-    });
-    const run = await makeRun(broadcast.id);
-    const complained = await makeCustomer(rest.id);
-    const bounced = await makeCustomer(rest.id);
-
-    const delivered = await makeOffer({
-      restaurantId: rest.id,
-      customerId: complained.id,
-      campaignId: broadcast.id,
-      runId: run.id
-    });
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: complained.id,
-        campaignId: broadcast.id,
-        offerId: delivered.id,
-        runId: run.id,
-        recipient: complained.email
-      },
-      {
-        status: 'failed',
-        error: 'email.complained',
-        sentAt: new Date(),
-        deliveredAt: new Date()
-      }
-    );
-
-    const undelivered = await makeOffer({
-      restaurantId: rest.id,
-      customerId: bounced.id,
-      campaignId: broadcast.id,
-      runId: run.id
-    });
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: bounced.id,
-        campaignId: broadcast.id,
-        offerId: undelivered.id,
-        runId: run.id,
-        recipient: bounced.email
-      },
-      { status: 'failed', error: 'email.bounced: Permanent/General', sentAt: new Date() }
-    );
-
-    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
-
-    const db = await testDb();
-    const [kept] = await db.select().from(offer).where(eq(offer.id, delivered.id));
-    expect(kept.expiresAt.getTime()).toBe(delivered.expiresAt.getTime());
-    const [freed] = await db.select().from(offer).where(eq(offer.id, undelivered.id));
-    expect(freed.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
-  });
-
-  it('sweeps a run that closed done before the cancel’s own update landed', async () => {
-    // The close race, at the function level: a drain wins finishIfDrained
-    // between the campaign flip and the run flip, so the run is `done` by the
-    // time cancelBroadcast's update looks for `running` and wins nothing. The
-    // sweep keys on the campaign's runs, not on that update's winners — so the
-    // guest whose send failed is still freed.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      templateId: template.id
-    });
-    const run = await makeRun(broadcast.id, { status: 'done', finishedAt: new Date() });
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: broadcast.id,
-      runId: run.id
-    });
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: cust.id,
-        campaignId: broadcast.id,
-        offerId: off.id,
-        runId: run.id,
-        recipient: cust.email
-      },
-      { status: 'failed', error: 'email.bounced: Permanent/General', sentAt: new Date() }
-    );
-
-    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
-
-    const db = await testDb();
-    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
-    expect(after.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
-  });
-
-  it('leaves a pending send’s offer alone — the mail may still land', async () => {
-    // A `pending` row is a send possibly in flight this second. Its offer must
-    // survive the cancel untouched, and at full length: the guest may be
-    // holding that code in their inbox moments from now.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      templateId: template.id
-    });
-    const run = await makeRun(broadcast.id);
-    const inFlight = await makeCustomer(rest.id);
-
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: inFlight.id,
-      campaignId: broadcast.id,
-      runId: run.id
-    });
-    await makeMessage(
-      {
-        restaurantId: rest.id,
-        customerId: inFlight.id,
-        campaignId: broadcast.id,
-        offerId: off.id,
-        runId: run.id,
-        recipient: inFlight.email
-      },
-      { status: 'pending' }
-    );
-
-    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
-
-    const db = await testDb();
-    const [after] = await db.select().from(offer).where(eq(offer.id, off.id));
-    expect(after.expiresAt.getTime()).toBe(off.expiresAt.getTime());
-  });
-
-  it('leaves a redeemed offer alone even without a message row', async () => {
-    // Should never happen — a code that was never sent cannot be typed at the
-    // till — but a redemption is a fact about the till, not the outbox, and
-    // facts do not get deleted on a hunch.
-    const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
-    const broadcast = await makeBroadcast(rest.id, {
-      status: 'sending',
-      templateId: template.id
-    });
-    const run = await makeRun(broadcast.id);
-    const cust = await makeCustomer(rest.id);
-    const redeemed = await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: broadcast.id, runId: run.id },
-      { redeemedAt: new Date() }
-    );
-
-    expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
-
-    const db = await testDb();
-    expect(await db.select().from(offer).where(eq(offer.id, redeemed.id))).toHaveLength(1);
+    const [keptMailed] = await db.select().from(offer).where(eq(offer.id, mailedOffer.id));
+    expect(keptMailed).toEqual(mailedOffer);
+    const [keptOrphan] = await db.select().from(offer).where(eq(offer.id, orphan.id));
+    expect(keptOrphan).toEqual(orphan);
   });
 
   it('refuses to cancel one that has already finished', async () => {

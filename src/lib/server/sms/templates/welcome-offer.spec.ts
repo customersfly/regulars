@@ -5,8 +5,8 @@ import { welcomeOfferSms } from './welcome-offer';
 const base = {
   restaurantName: 'Testaurant',
   offerDescription: 'A free starter on your next visit',
-  code: 'T-ABC234',
-  offerUrl: 'https://customersfly.com/offer/abcdefghijklmnopqrstuvwx'
+  promoCode: 'BOGOPIZZA',
+  offerUrl: 'https://customersfly.com/go/abcdefghijklmnopqrstuvwxyz012345'
 };
 
 describe('welcomeOfferSms', () => {
@@ -19,7 +19,14 @@ describe('welcomeOfferSms', () => {
   it('always carries the code, the link and the STOP notice', () => {
     // These three are the message. Everything else is trimmable filler.
     const { body } = welcomeOfferSms(base);
-    expect(body).toContain('T-ABC234');
+    expect(body).toContain('Code: BOGOPIZZA');
+    expect(body).toContain(base.offerUrl);
+    expect(body).toContain(STOP_NOTICE);
+  });
+
+  it('carries the link alone when the campaign has no promo code', () => {
+    const { body } = welcomeOfferSms({ ...base, promoCode: null });
+    expect(body).not.toContain('Code:');
     expect(body).toContain(base.offerUrl);
     expect(body).toContain(STOP_NOTICE);
   });
@@ -30,7 +37,7 @@ describe('welcomeOfferSms', () => {
       restaurantName: 'The Extraordinarily Long Restaurant Name Company Limited'
     });
     expect(septets(body)).toBeLessThanOrEqual(SMS_LIMIT);
-    expect(body).toContain('T-ABC234');
+    expect(body).toContain('BOGOPIZZA');
     expect(body).toContain(STOP_NOTICE);
   });
 

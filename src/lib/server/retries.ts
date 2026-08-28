@@ -85,9 +85,8 @@ export type RetryFailure =
   | 'not-configured'
   | 'bad-number'
   | 'offer-missing'
-  | 'offer-expired'
-  | 'offer-redeemed'
-  | 'offer-not-redeemed'
+  | 'offer-clicked'
+  | 'offer-not-clicked'
   | 'no-review-url'
   | 'rate-limited'
   | 'send-failed';
@@ -118,7 +117,6 @@ export interface FailedSendRow {
   customerId: string;
   name: string;
   campaignName: string;
-  offerCode: string | null;
   /** Why Retry is greyed out, or null when it is offered. */
   blockedReason: RetryFailure | null;
 }
@@ -127,8 +125,8 @@ export interface FailedSendRow {
  * One restaurant's failed sends, newest first.
  *
  * Only `status = 'failed'`. `skipped` rows are deliberate non-sends — a guest
- * who redeemed before their reminder went out — and retrying one would undo the
- * decision that produced it. Stale `pending` rows are not missing either: the
+ * who used their link before their reminder went out — and retrying one would
+ * undo the decision that produced it. Stale `pending` rows are not missing either: the
  * sweep settles every one of them `failed` within fifteen minutes, which is
  * what puts abandoned claims here rather than nowhere.
  */
@@ -178,8 +176,7 @@ const siblingSentSql = sql<boolean>`exists (
 
 export async function listFailedSends(
   restaurantId: string,
-  req: PageRequest,
-  now: Date = new Date()
+  req: PageRequest
 ): Promise<Paged<FailedSendRow>> {
   const where = and(eq(message.restaurantId, restaurantId), eq(message.status, 'failed'));
 
@@ -209,9 +206,7 @@ export async function listFailedSends(
         campaignStatus: campaign.status,
         runStatus: campaignRun.status,
         offerId: offer.id,
-        offerCode: offer.code,
-        offerExpiresAt: offer.expiresAt,
-        offerRedeemedAt: offer.redeemedAt,
+        offerClickedAt: offer.clickedAt,
         pausedAt: restaurant.pausedAt,
         googleReviewUrl: restaurant.googleReviewUrl
       })
@@ -247,11 +242,10 @@ export async function listFailedSends(
       customerId: r.customerId,
       name: r.name,
       campaignName: r.campaignName,
-      offerCode: r.offerCode,
       // Worked out here rather than on click, so the button is only offered
       // when it would do something. A Retry that can only fail is worse than
       // one that isn't there.
-      blockedReason: blockingReason(r, now)
+      blockedReason: blockingReason(r)
     })),
     Number(totals?.total ?? 0),
     req
@@ -280,8 +274,7 @@ type Joined = {
   smsOptedOutAt: Date | null;
   campaignTemplateId: string | null;
   offerId: string | null;
-  offerExpiresAt: Date | null;
-  offerRedeemedAt: Date | null;
+  offerClickedAt: Date | null;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
   /** Whether a sibling row already sent this, or outranks it — see `supersededSql`. */
@@ -316,7 +309,7 @@ function needsOffer(row: Joined): boolean {
  * claim UPDATE, so passing here is a reason to offer the button, not a licence
  * to send. See `claimGuards`.
  */
-function blockingReason(row: Joined, now: Date): RetryFailure | null {
+function blockingReason(row: Joined): RetryFailure | null {
   // Somebody stopped this broadcast, and the dialog they clicked through
   // promised nobody else would be emailed. The drain honours that in
   // `stillSending`; a Retry button that didn't would be the same hole through a
@@ -348,14 +341,11 @@ function blockingReason(row: Joined, now: Date): RetryFailure | null {
   }
 
   if (needsOffer(row)) {
-    if (!row.offerId || !row.offerExpiresAt) return 'offer-missing';
+    if (!row.offerId) return 'offer-missing';
     // The rule itself is shared with the cron sequence, which asks the same
-    // question of a freshly re-read offer. Mailing a dead code is what
-    // `ensureOffer` already refuses to do in the drain.
-    const blocked = offerBlocksSend(row.kind,
-      { redeemedAt: row.offerRedeemedAt, expiresAt: row.offerExpiresAt },
-      now
-    );
+    // question of a freshly re-read offer: a reminder is dead once the guest
+    // clicked, and a review request needs the click to have happened.
+    const blocked = offerBlocksSend(row.kind, { clickedAt: row.offerClickedAt });
     if (blocked) return blocked;
   }
 
@@ -379,8 +369,7 @@ function blockingReason(row: Joined, now: Date): RetryFailure | null {
 export async function retryMessage(
   restaurantId: string,
   messageId: string,
-  origin: string,
-  now: Date = new Date()
+  origin: string
 ): Promise<RetryResult> {
   const [row] = await db
     .select({
@@ -410,10 +399,9 @@ export async function retryMessage(
       campaignStatus: campaign.status,
       runStatus: campaignRun.status,
       offerDescription: offer.description,
-      offerCode: offer.code,
+      offerPromoCode: offer.promoCode,
       offerToken: offer.token,
-      offerExpiresAt: offer.expiresAt,
-      offerRedeemedAt: offer.redeemedAt,
+      offerClickedAt: offer.clickedAt,
       restaurantName: restaurant.name,
       slug: restaurant.slug,
       timezone: restaurant.timezone,
@@ -445,7 +433,7 @@ export async function retryMessage(
   if (!row) return { ok: false, reason: 'not-failed' };
   if (row.status !== 'failed') return { ok: false, reason: 'not-failed' };
 
-  const blocked = blockingReason(row, now);
+  const blocked = blockingReason(row);
   if (blocked) return { ok: false, reason: blocked };
 
   const to = row.channel === 'sms' ? toE164(row.phone) : row.email;
@@ -690,9 +678,8 @@ interface BuildRow {
   campaignBody: string | null;
   campaignSmsBody: string | null;
   offerDescription: string | null;
-  offerCode: string | null;
+  offerPromoCode: string | null;
   offerToken: string | null;
-  offerExpiresAt: Date | null;
   restaurantName: string;
   slug: string;
   timezone: string;
@@ -706,8 +693,8 @@ interface BuildRow {
  * This row in the shape the review-request templates are built from.
  *
  * Both assertions are `blockingReason`'s: it refuses a review-request row whose
- * restaurant has no review link, and `offerBlocksSend` refuses one with no
- * offer to have been redeemed.
+ * restaurant has no review link, and `offerBlocksSend` refuses one whose link
+ * was never clicked.
  */
 function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
   return {
@@ -749,10 +736,8 @@ function build(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       name: row.name,
       offerDescription: row.offerDescription!,
-      code: row.offerCode!,
-      offerUrl: `${origin}/offer/${row.offerToken}`,
-      expiresAt: row.offerExpiresAt!,
-      timeZone: row.timezone,
+      promoCode: row.offerPromoCode,
+      offerUrl: `${origin}/go/${row.offerToken}`,
       unsubscribeUrl,
       contactEmail,
       postalAddress,
@@ -777,10 +762,8 @@ function build(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       name: row.name,
       offerDescription: row.offerDescription!,
-      offerCode: row.offerCode!,
-      offerUrl: `${origin}/offer/${row.offerToken}`,
-      expiresAt: row.offerExpiresAt!,
-      timeZone: row.timezone,
+      promoCode: row.offerPromoCode,
+      offerUrl: `${origin}/go/${row.offerToken}`,
       unsubscribeUrl,
       contactEmail,
       postalAddress,
@@ -801,10 +784,8 @@ function build(row: BuildRow, origin: string) {
       offer: row.offerId
         ? {
             description: row.offerDescription!,
-            code: row.offerCode!,
-            url: `${origin}/offer/${row.offerToken}`,
-            expiresAt: row.offerExpiresAt!,
-            timeZone: row.timezone
+            promoCode: row.offerPromoCode,
+            url: `${origin}/go/${row.offerToken}`
           }
         : undefined
     });
@@ -814,10 +795,8 @@ function build(row: BuildRow, origin: string) {
     restaurantName: row.restaurantName,
     name: row.name,
     offerDescription: row.offerDescription!,
-    code: row.offerCode!,
-    offerUrl: `${origin}/offer/${row.offerToken}`,
-    expiresAt: row.offerExpiresAt!,
-    timeZone: row.timezone,
+    promoCode: row.offerPromoCode,
+    offerUrl: `${origin}/go/${row.offerToken}`,
     unsubscribeUrl,
     contactEmail,
     postalAddress,
@@ -843,8 +822,8 @@ function buildSms(row: BuildRow, origin: string) {
     return reminderSms({
       restaurantName: row.restaurantName,
       offerDescription: row.offerDescription!,
-      code: row.offerCode!,
-      offerUrl: `${origin}/offer/${row.offerToken}`
+      promoCode: row.offerPromoCode,
+      offerUrl: `${origin}/go/${row.offerToken}`
     });
   }
 
@@ -857,8 +836,8 @@ function buildSms(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       name: row.name,
       offerDescription: row.offerDescription!,
-      code: row.offerCode!,
-      offerUrl: `${origin}/offer/${row.offerToken}`
+      promoCode: row.offerPromoCode,
+      offerUrl: `${origin}/go/${row.offerToken}`
     });
   }
 
@@ -867,7 +846,7 @@ function buildSms(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       body: row.campaignSmsBody ?? '',
       offer: row.offerId
-        ? { code: row.offerCode!, url: `${origin}/offer/${row.offerToken}` }
+        ? { promoCode: row.offerPromoCode, url: `${origin}/go/${row.offerToken}` }
         : undefined
     });
   }
@@ -875,7 +854,7 @@ function buildSms(row: BuildRow, origin: string) {
   return welcomeOfferSms({
     restaurantName: row.restaurantName,
     offerDescription: row.offerDescription!,
-    code: row.offerCode!,
-    offerUrl: `${origin}/offer/${row.offerToken}`
+    promoCode: row.offerPromoCode,
+    offerUrl: `${origin}/go/${row.offerToken}`
   });
 }

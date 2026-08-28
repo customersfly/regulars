@@ -13,7 +13,7 @@
     id: string;
     name: string;
     description: string;
-    expiryDays: number | null;
+    promoCode: string | null;
   }
 
   let { templates }: { templates: Template[] } = $props();
@@ -67,7 +67,7 @@
           <p class="text-sm font-medium">{t.name}</p>
           <p class="text-sm text-muted-foreground">{t.description}</p>
           <p class="mt-1 text-xs text-muted-foreground">
-            Expires {t.expiryDays ? `${t.expiryDays} days after sending` : "on the restaurant's default"}
+            {t.promoCode ? `Checkout code ${t.promoCode}` : 'No checkout code — link only'}
           </p>
         </div>
         <!--
@@ -123,16 +123,17 @@
             <Field.FieldDescription>Your label, never shown to guests.</Field.FieldDescription>
           </Field.Field>
           <Field.Field>
-            <Field.FieldLabel for="templateExpiryDays">Expires after</Field.FieldLabel>
+            <Field.FieldLabel for="templatePromoCode">Promo code</Field.FieldLabel>
             <Input
-              id="templateExpiryDays"
-              name="templateExpiryDays"
-              type="number"
-              min="1"
-              max="365"
-              placeholder="14"
+              id="templatePromoCode"
+              name="templatePromoCode"
+              maxlength={16}
+              placeholder="BOGOPIZZA"
+              class="uppercase"
             />
-            <Field.FieldDescription>Days. Blank uses the restaurant default.</Field.FieldDescription>
+            <Field.FieldDescription>
+              Optional — the code guests enter at your ordering checkout.
+            </Field.FieldDescription>
           </Field.Field>
         </div>
         <Field.Field>

@@ -8,7 +8,6 @@ import { logoUrl } from './logos';
 import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { birthdaySms } from './sms/templates/birthday';
 import { isSmsConfigured } from './sms/twilio';
-import { offerExpiry } from './offers';
 import { todayInZone } from './time';
 
 /**
@@ -107,7 +106,7 @@ async function activeBirthdayCampaigns() {
       campaignId: campaign.id,
       channels: campaign.channels,
       description: offerTemplate.description,
-      expiryDays: offerTemplate.expiryDays
+      promoCode: offerTemplate.promoCode
     })
     .from(campaign)
     .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
@@ -132,13 +131,10 @@ async function activeBirthdayCampaigns() {
  * who may be emailed. Shared by the count, the batch and the completeness
  * check, so all three agree on who the day is about.
  *
- * Deliberately **does not** skip a guest already holding a live offer, which is
- * where this parts company with an offer-drop broadcast. `audienceWhere`'s
- * anti-join exists because a second promotional code is waste — somebody with
- * an unredeemed offer already has a reason to come in. A birthday is not a
- * promotion: the date is the point, it comes once a year, and skipping it
- * because the guest happens to be holding a welcome offer would mean a guest
- * who signed up last week gets nothing on their birthday.
+ * Offers a guest already holds play no part here — the same rule as the
+ * broadcast audience. An offer is a tracked ordering link that never lapses,
+ * so a guest who signed up last week still gets their birthday offer beside
+ * their welcome one.
  *
  * Nothing in the schema objects: `offer_customer_active_uq` keys on
  * `coalesce(run_id, campaign_id)`, and a birthday offer carries today's run
@@ -201,10 +197,9 @@ interface BirthdayScope {
  *
  * It still does everything the per-run check did, because today's run is in
  * this year: a resumed run advances instead of starting over, so a long day
- * cannot walk into Cloudflare's subrequest cap, and a guest who redeemed
- * between ticks is not re-selected — which matters because
- * `offer_customer_active_uq` is partial on `redeemed_at is null`, so they drop
- * out of that index and `ensureOffer` would issue them a second live code.
+ * cannot walk into Cloudflare's subrequest cap, and a guest already reached is
+ * never re-selected — their offer stays put, since `offer_customer_active_uq`
+ * is a full unique index and `ensureOffer` adopts rather than re-mints.
  *
  * Keyed on the message rather than the offer, because the message is the record
  * of having reached someone; the offer is only what they were reached with.
@@ -347,7 +342,6 @@ export async function runBirthdays(
           runId,
           campaignId: work.campaignId,
           restaurantId: work.restaurant.id,
-          codePrefix: work.restaurant.codePrefix,
           label: 'birthdays',
           due: (limit) => dueBirthdayGuests(scope, limit),
           // Always an offer: the offer is the birthday present. A value, not a
@@ -355,7 +349,7 @@ export async function runBirthdays(
           // than one it has to null-check and could never see null.
           offer: {
             description: work.description,
-            expiresAt: offerExpiry(work.expiryDays, work.restaurant)
+            promoCode: work.promoCode
           },
           email: !sendsEmail(work.channels)
             ? undefined
@@ -364,10 +358,8 @@ export async function runBirthdays(
                   restaurantName: work.restaurant.name,
                   name: guest.name,
                   offerDescription: work.description,
-                  offerCode: issued.code,
-                  offerUrl: `${origin}/offer/${issued.token}`,
-                  expiresAt: issued.expiresAt,
-                  timeZone: work.restaurant.timezone,
+                  promoCode: issued.promoCode,
+                  offerUrl: `${origin}/go/${issued.token}`,
                   unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
                   contactEmail: work.restaurant.contactEmail ?? undefined,
                   postalAddress: work.restaurant.address ?? undefined,
@@ -383,8 +375,8 @@ export async function runBirthdays(
                     restaurantName: work.restaurant.name,
                     name: guest.name,
                     offerDescription: work.description,
-                    code: issued.code,
-                    offerUrl: `${origin}/offer/${issued.token}`
+                    promoCode: issued.promoCode,
+                    offerUrl: `${origin}/go/${issued.token}`
                   })
           // No `stillRunning`: a birthday batch is a handful of guests, and
           // there is nothing to revoke mid-flight — turning the automation off

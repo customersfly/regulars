@@ -35,10 +35,9 @@
     untrack(() => ({
       name: data.restaurant.name,
       slug: data.restaurant.slug,
-      codePrefix: data.restaurant.codePrefix,
       offerDescription: data.restaurant.offerDescription,
-      offerExpiryDays: String(data.restaurant.offerExpiryDays),
-      avgCheck: (data.restaurant.avgCheckCents / 100).toFixed(2),
+      welcomePromoCode: data.restaurant.welcomePromoCode,
+      orderingUrl: data.restaurant.orderingUrl ?? '',
       timezone: data.restaurant.timezone,
       contactEmail: data.restaurant.contactEmail ?? '',
       googleReviewUrl: data.restaurant.googleReviewUrl ?? '',
@@ -130,17 +129,9 @@
             timezones={data.timezones}
             placesEnabled={data.placesEnabled}
             editingSlug
-            lockCodePrefix={data.hasIssuedOffers}
             currentLogoKey={data.restaurant.logoKey}
             logoAccept={data.logoAccept}
           />
-
-          {#if data.hasIssuedOffers}
-            <p class="text-sm text-muted-foreground">
-              The offer code prefix is fixed now that offers have been issued — existing codes
-              carry it.
-            </p>
-          {/if}
 
           {#if form?.message}
             <Alert.Root variant="destructive">
@@ -318,16 +309,8 @@
             <p class="text-muted-foreground">None yet</p>
           {/if}
         </div>
-        <div>
-          <p class="text-muted-foreground">Staff login</p>
-          {#if data.hasStaffCredential}
-            <p class="font-mono text-xs break-all">{data.staffEmail}</p>
-          {:else}
-            <p class="text-muted-foreground">Not set up</p>
-          {/if}
-        </div>
         <p class="text-muted-foreground">
-          Invite an owner or rotate the staff password from the
+          Invite an owner from the
           <a href="/admin" class="underline underline-offset-2">restaurant list</a>.
         </p>
       </Card.Content>

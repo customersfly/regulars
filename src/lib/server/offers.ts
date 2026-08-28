@@ -1,7 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, message, offerTemplate } from './db/schema';
-import { offerExpiresAt } from './time';
 
 /**
  * Campaigns and the message ledger.
@@ -30,8 +29,8 @@ export interface AutomationCampaign {
   campaignId: string;
   templateId: string;
   description: string;
-  /** Null means "use the restaurant's default validity". */
-  expiryDays: number | null;
+  /** Optional literal code the guest uses at the restaurant's ordering site. */
+  promoCode: string | null;
   channels: string;
   /**
    * The reminder and review-request stages' channels, one column each. The
@@ -58,7 +57,7 @@ export async function findCampaign(
       campaignId: campaign.id,
       templateId: offerTemplate.id,
       description: offerTemplate.description,
-      expiryDays: offerTemplate.expiryDays,
+      promoCode: offerTemplate.promoCode,
       channels: campaign.channels,
       reminderChannels: campaign.reminderChannels,
       reviewChannels: campaign.reviewChannels,
@@ -79,19 +78,6 @@ export function findWelcomeCampaign(restaurantId: string) {
 /** The restaurant's birthday campaign, which may still be an untouched draft. */
 export function findBirthdayCampaign(restaurantId: string) {
   return findCampaign(restaurantId, 'birthday');
-}
-
-/**
- * When an offer issued now should expire, in the restaurant's own zone.
- * Structurally typed rather than importing demo.ts's `Restaurant`, which would
- * make this module and demo.ts import each other.
- */
-export function offerExpiry(
-  expiryDays: number | null,
-  restaurant: { offerExpiryDays: number; timezone: string },
-  from = new Date()
-): Date {
-  return offerExpiresAt(from, expiryDays ?? restaurant.offerExpiryDays, restaurant.timezone);
 }
 
 /**
@@ -140,20 +126,24 @@ const AUTOMATION_DEFAULTS: Record<
 export async function ensureCampaign(
   restaurantId: string,
   type: AutomationType,
-  values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
+  values: {
+    name?: string;
+    description: string;
+    promoCode?: string | null;
+    channels?: string;
+  }
 ): Promise<void> {
   const defaults = AUTOMATION_DEFAULTS[type];
   const name = values.name ?? defaults.name;
   const existing = await findCampaign(restaurantId, type);
 
-  // Only what the caller actually asked to change. `expiryDays ?? null` would
-  // clear a template's override on every save that doesn't mention it — and
-  // the admin form never mentions it, so editing a restaurant's name would
-  // quietly reset how long its welcome offer lasts.
+  // Only what the caller actually asked to change: `promoCode ?? null` would
+  // clear a template's code on every save that doesn't mention it, so
+  // undefined leaves it alone and an explicit null clears it.
   const templateValues = {
     name,
     description: values.description,
-    ...(values.expiryDays === undefined ? {} : { expiryDays: values.expiryDays })
+    ...(values.promoCode === undefined ? {} : { promoCode: values.promoCode })
   };
 
   if (existing) {
@@ -176,7 +166,7 @@ export async function ensureCampaign(
       restaurantId,
       name,
       description: values.description,
-      expiryDays: values.expiryDays ?? null
+      promoCode: values.promoCode ?? null
     })
     .returning({ id: offerTemplate.id });
 
@@ -234,7 +224,12 @@ export async function ensureCampaign(
 /** The welcome campaign, which every restaurant must have to take signups. */
 export function ensureWelcomeCampaign(
   restaurantId: string,
-  values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
+  values: {
+    name?: string;
+    description: string;
+    promoCode?: string | null;
+    channels?: string;
+  }
 ): Promise<void> {
   return ensureCampaign(restaurantId, 'welcome', values);
 }
@@ -246,7 +241,12 @@ export function ensureWelcomeCampaign(
  */
 export function ensureBirthdayCampaign(
   restaurantId: string,
-  values: { name?: string; description: string; expiryDays?: number | null; channels?: string }
+  values: {
+    name?: string;
+    description: string;
+    promoCode?: string | null;
+    channels?: string;
+  }
 ): Promise<void> {
   return ensureCampaign(restaurantId, 'birthday', values);
 }

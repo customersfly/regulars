@@ -42,11 +42,6 @@
     })
   );
 
-  // The demo restaurant's code prefix from the guest slide; a prospect gets the
-  // first three letters of its name, as provisioning would.
-  const prefix = $derived(
-    prospect ? who.shortName.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase() : 'SOL'
-  );
 </script>
 
 <!-- A pizza, drawn once: crust, sauce, cheese, pepperoni, the cut lines. -->
@@ -226,7 +221,7 @@
                   {offer}
                 </p>
                 <p class="mt-1.5 font-mono text-[0.5rem] tracking-wider text-[#1f1a17]/60">
-                  {prefix}-VIP · 30 days
+                  Scan to join · gift by text &amp; email
                 </p>
               </div>
             </div>
