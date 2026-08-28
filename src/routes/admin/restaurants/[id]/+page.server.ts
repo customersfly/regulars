@@ -11,7 +11,6 @@ import {
   findWelcomeCampaign
 } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
-import { qrSvg } from '$lib/server/qr';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { countFailedSends } from '$lib/server/retries';
 import { setupGaps } from '$lib/server/setup-state';
@@ -37,7 +36,6 @@ export const load: PageServerLoad = async (event) => {
     countFailedSends(row.id)
   ]);
 
-  const signupUrl = `${event.url.origin}/${row.slug}/vip`;
   const owners = members.filter((m) => m.role === 'owner');
 
   return {
@@ -52,8 +50,6 @@ export const load: PageServerLoad = async (event) => {
     // The same call the list makes, so the two pages can never reach different
     // verdicts about whether this restaurant is ready.
     setup: setupGaps({ ...row, hasOwner: owners.length > 0 }),
-    signupUrl,
-    qrSvg: qrSvg(signupUrl),
     failedSends,
     placesEnabled: isPlacesConfigured(),
     timezones: Intl.supportedValuesOf('timeZone'),

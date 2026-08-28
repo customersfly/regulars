@@ -1,0 +1,196 @@
+<script lang="ts">
+  import { enhance } from '$app/forms';
+  import { toast } from 'svelte-sonner';
+  import BackLink from '$lib/components/admin/back-link.svelte';
+  import Seo from '$lib/components/seo.svelte';
+  import { Button } from '$lib/components/ui/button';
+  import { Input } from '$lib/components/ui/input';
+  import { Spinner } from '$lib/components/ui/spinner';
+  import * as Alert from '$lib/components/ui/alert';
+  import * as Card from '$lib/components/ui/card';
+  import * as Field from '$lib/components/ui/field';
+  import CheckIcon from '@lucide/svelte/icons/check';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import CopyIcon from '@lucide/svelte/icons/copy';
+  import DownloadIcon from '@lucide/svelte/icons/download';
+  import { zonedDateFormat } from '$lib/wall-clock';
+  import type { ActionData, PageData } from './$types';
+
+  let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  let submitting = $state(false);
+  let copied = $state(false);
+
+  // Pinned to the restaurant's zone so SSR and the viewer's browser agree on
+  // which day the PDF was uploaded.
+  let dateFormat = $derived(
+    zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
+  );
+
+  function track() {
+    submitting = true;
+    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+      submitting = false;
+      await update();
+    };
+  }
+
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(data.prompt);
+    } catch {
+      // Denied or unfocused — the text is right there, so say so rather than
+      // failing silently.
+      toast.error("Couldn't copy — select the prompt text and copy it by hand.");
+      return;
+    }
+    copied = true;
+    setTimeout(() => (copied = false), 2000);
+    toast.success('Prompt copied.');
+  }
+</script>
+
+<Seo title="Signup QR code" description="The code guests scan, and its printable PDF." noindex />
+
+<div class="flex flex-col gap-6">
+  <BackLink href="/admin/restaurants/{data.restaurant.id}" label={data.restaurant.name} />
+
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>Signup QR code</Card.Title>
+      <Card.Description>
+        Guests scan this to join the VIP club. It points at the signup page and never changes, so a
+        code printed today keeps working.
+        <span class="mt-1 block font-mono text-xs break-all">{data.signupUrl}</span>
+      </Card.Description>
+    </Card.Header>
+    <Card.Content class="flex flex-wrap items-center gap-6">
+      <div class="w-48 bg-white p-3 [&_svg]:size-full">
+        {@html data.qrSvg}
+      </div>
+      <div class="flex flex-col items-start gap-2">
+        <Button href="/admin/restaurants/{data.restaurant.id}/qr/download" download variant="outline">
+          <DownloadIcon />
+          Download SVG
+        </Button>
+        <Button
+          href="/admin/restaurants/{data.restaurant.id}/qr/download?format=png"
+          download
+          variant="outline"
+        >
+          <DownloadIcon />
+          Download PNG
+        </Button>
+        <p class="text-xs text-muted-foreground">SVG for sign printers, PNG for everything else.</p>
+      </div>
+    </Card.Content>
+  </Card.Root>
+
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>Design a printable PDF</Card.Title>
+      <Card.Description>
+        A half-Letter table card (5.5 × 8.5 in), designed by whatever AI agent you use — the app
+        doesn't generate PDFs itself.
+      </Card.Description>
+    </Card.Header>
+    <Card.Content class="flex flex-col gap-4">
+      <ol class="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+        <li>Download the QR code PNG above.</li>
+        <li>Copy this prompt.</li>
+        <li>Give both to an AI agent (Claude, ChatGPT, …) and let it design the card.</li>
+        <li>Upload the finished PDF below.</li>
+      </ol>
+      <div class="flex flex-col gap-2">
+        <div>
+          <Button variant="outline" size="sm" onclick={copyPrompt}>
+            {#if copied}
+              <CheckIcon />
+              Copied
+            {:else}
+              <CopyIcon />
+              Copy prompt
+            {/if}
+          </Button>
+        </div>
+        <pre
+          class="max-h-64 overflow-auto rounded-md border bg-muted/50 p-4 font-mono text-xs whitespace-pre-wrap">{data.prompt}</pre>
+      </div>
+    </Card.Content>
+  </Card.Root>
+
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>Printable PDF</Card.Title>
+      <Card.Description>
+        The finished card, kept here so it can be reprinted without redesigning it.
+      </Card.Description>
+    </Card.Header>
+    <Card.Content class="flex flex-col gap-4">
+      {#if form && 'pdfSaved' in form}
+        <Alert.Root>
+          <CircleCheckIcon />
+          <Alert.Description>PDF uploaded.</Alert.Description>
+        </Alert.Root>
+      {/if}
+      {#if form && 'pdfRemoved' in form}
+        <Alert.Root>
+          <CircleCheckIcon />
+          <Alert.Description>PDF removed.</Alert.Description>
+        </Alert.Root>
+      {/if}
+      {#if form && 'pdfMessage' in form}
+        <Alert.Root variant="destructive">
+          <CircleAlertIcon />
+          <Alert.Description>{form.pdfMessage}</Alert.Description>
+        </Alert.Root>
+      {/if}
+
+      {#if data.pdf.uploaded}
+        <div class="flex flex-wrap items-center gap-3">
+          <p class="flex items-center gap-2 text-sm">
+            <CircleCheckIcon class="size-4 text-primary-ink" />
+            Uploaded{data.pdf.uploadedAt ? ` ${dateFormat.format(data.pdf.uploadedAt)}` : ''}
+          </p>
+          <Button
+            href="/admin/restaurants/{data.restaurant.id}/qr/pdf"
+            download
+            variant="outline"
+            size="sm"
+          >
+            <DownloadIcon />
+            Download PDF
+          </Button>
+          <form method="post" action="?/removePdf" use:enhance={track}>
+            <Button type="submit" variant="ghost" size="sm" disabled={submitting}>Remove</Button>
+          </form>
+        </div>
+      {/if}
+
+      <form
+        method="post"
+        action="?/uploadPdf"
+        enctype="multipart/form-data"
+        use:enhance={track}
+        class="flex flex-col gap-4"
+      >
+        <Field.Field>
+          <Field.FieldLabel for="pdf">PDF file</Field.FieldLabel>
+          <Input id="pdf" name="pdf" type="file" accept={data.pdfAccept} />
+          <Field.FieldDescription>
+            PDF, up to 10 MB.{data.pdf.uploaded ? ' Uploading replaces the current file.' : ''}
+          </Field.FieldDescription>
+        </Field.Field>
+        <div>
+          <Button type="submit" disabled={submitting}>
+            {#if submitting}
+              <Spinner />
+            {/if}
+            {data.pdf.uploaded ? 'Replace PDF' : 'Upload PDF'}
+          </Button>
+        </div>
+      </form>
+    </Card.Content>
+  </Card.Root>
+</div>
