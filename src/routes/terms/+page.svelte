@@ -37,9 +37,10 @@
     <section class="flex flex-col gap-3">
       <h2 class="text-xl font-semibold tracking-tight">Offers</h2>
       <p>
-        Offers are made by the restaurant, not by {SITE_NAME}. Each offer has an expiry date and can
-        be redeemed once. The restaurant decides what the offer is and honours it; we deliver it and
-        keep track of whether it has been used.
+        Offers are made by the restaurant, not by {SITE_NAME}. An offer is delivered as a link to
+        the restaurant's own ordering site, sometimes with a code to enter at checkout. The
+        restaurant decides what the offer is, any conditions on it, and honours it; we deliver it
+        and keep track of whether the link has been used.
       </p>
     </section>
 
@@ -54,8 +55,8 @@
     <section class="flex flex-col gap-3">
       <h2 class="text-xl font-semibold tracking-tight">Acceptable use</h2>
       <p>
-        Do not sign up using someone else's phone number or email address, and do not attempt to
-        redeem an offer you were not given.
+        Do not sign up using someone else's phone number or email address, and do not use an offer
+        link or code that was not given to you.
       </p>
     </section>
 

@@ -61,9 +61,10 @@
      * attached — templates' promo codes differ in length, so each has its own
      * figure. Measured on the server against this deployment's origin, so the
      * counter below is the send's own arithmetic rather than an approximation
-     * of it.
+     * of it. `withOfferFloor` is the worst-case with-offer figure, for a
+     * selected template the map has no entry for.
      */
-    smsBudget: { withoutOffer: number; byTemplate: Record<string, number> };
+    smsBudget: { withoutOffer: number; withOfferFloor: number; byTemplate: Record<string, number> };
     restaurantName: string;
     form: Record<string, unknown> | null;
   } = $props();
@@ -124,9 +125,12 @@
   // bill says two.
   // The *selected* template's budget, not a shared with-offer figure: switching
   // templates re-derives the room, because a longer promo code costs the body.
+  // A template the map has no entry for falls back to the worst-case with-offer
+  // floor, never the code-less budget — over-promising here is exactly the
+  // two-segment bill the shared arithmetic exists to prevent.
   let smsRoom = $derived(
     values.templateId
-      ? (smsBudget.byTemplate[values.templateId] ?? smsBudget.withoutOffer)
+      ? (smsBudget.byTemplate[values.templateId] ?? smsBudget.withOfferFloor)
       : smsBudget.withoutOffer
   );
   let smsUsed = $derived(septets(gsm7(values.smsBody)));

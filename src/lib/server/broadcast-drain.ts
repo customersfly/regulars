@@ -10,7 +10,8 @@ import {
   countRecipients,
   ensureRun,
   owedOn,
-  promoteScheduled
+  promoteScheduled,
+  repairCrashedCancels
 } from './broadcasts';
 import { db } from './db';
 import { fanOutRun, recipientColumns } from './fan-out';
@@ -174,9 +175,11 @@ export interface BroadcastTickSummary {
   promoted: number;
   swept: number;
   /**
-   * Campaigns whose finished run never got its flip to `sent`, completed here.
+   * Crashed two-step transitions completed here: a finished run whose campaign
+   * never got its flip to `sent`, and a cancelled campaign whose run was never
+   * flipped off `running` (`repairCrashedCancels`).
    *
-   * Counted rather than left silent because it is the only evidence the close
+   * Counted rather than left silent because it is the only evidence each close
    * is two writes: a repair that logged nothing would make a Worker dying in
    * that window indistinguishable from an idle tick, however often it happened.
    * A repaired campaign drains nothing, so it has no `runs` entry to appear in.
@@ -410,6 +413,7 @@ export async function runDueBroadcasts(
   try {
     summary.swept = await sweepStale(now);
     summary.promoted = await promoteScheduled(now);
+    summary.repaired += await repairCrashedCancels();
 
     const work = await campaignsNeedingDrain(MAX_RUNS_PER_TICK);
     for (const item of work) {

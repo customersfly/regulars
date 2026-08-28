@@ -464,6 +464,28 @@ describe('runDueBroadcasts', () => {
     expect(c.sentAt).toEqual(finishedAt);
   });
 
+  it('completes a cancel that crashed between its two writes', async () => {
+    // `cancelBroadcast` flips the campaign and then the run, in two statements
+    // with no transaction behind them. A Worker dying between the two leaves
+    // the run `running` forever under a `cancelled` campaign — inert to the
+    // drain, which only selects `sending`, but `campaign_run_live_uq` would
+    // block any future run for the campaign. Simulated as the exact half-state
+    // the crash leaves: only the campaign flip written.
+    const { broadcast, run, customers } = await sending(1);
+    const db = await testDb();
+    await db.update(campaign).set({ status: 'cancelled' }).where(eq(campaign.id, broadcast.id));
+
+    const tick = await runDueBroadcasts(ORIGIN);
+
+    expect(tick.repaired).toBe(1);
+    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    expect(after.status).toBe('cancelled');
+    expect(after.finishedAt).toBeInstanceOf(Date);
+    // The repair is bookkeeping only: a cancelled campaign still sends nothing.
+    expect(await sentTo()).toEqual([]);
+    expect(customers).toHaveLength(1);
+  });
+
   it('promotes a scheduled broadcast and drains it in the same tick', async () => {
     const rest = await makeRestaurant();
     await makeCustomer(rest.id);
