@@ -3438,19 +3438,23 @@ The admin QR page (`/admin/restaurants/[id]/qr`) turns the signup code into a ha
 (5.5 × 8.5 in) table card — but the app does not generate the PDF. No PDF or raster library runs
 on workerd (the constraint that already shaped `qr-png.ts`, §33), and a layout engine is a much
 bigger dependency than a PNG encoder. So the app's contribution is a *prompt*: `qrPdfPrompt` in
+`src/lib/server/qr-pdf.ts` bakes the restaurant's name, its postal address when one is stored
+(the email-footer field), its exact signup URL and the welcome offer text into short instructions
+an admin hands to whatever AI agent they use, together with the QR SVG downloaded from the same
+page — vector into a print PDF, and the prompt itself demands the quiet zone that `qrSvg`, unlike
+`qrPng`, does not carry (§33: the SVG leans on the white backing its caller gives it). The
+finished PDF comes back as an upload.
+
+The prompt is deliberately short and says nothing about colour. An earlier version prescribed the
+email `PALETTE`'s nine hexes and a fixed content hierarchy, and the cards came back tasteful and
+bland; the rewrite pins only the deliverable, the QR rules and what the card must say, and sets
+the mood with a single image — a window poster from a local print shop. Do not "improve" it by
+adding the palette back.
+
 A restaurant with no welcome campaign gets **no prompt at all**, only an explanation: the signup
 route answers that state with a 500 (`requireWelcome` — broken data, not a case to handle), and a
 printed card must never advertise a gift that is neither configured nor claimable. The QR
 downloads and the upload slot stay available, since the code's URL is permanent either way.
-
-`src/lib/server/qr-pdf.ts` bakes the restaurant's name, its postal address when one is stored
-(the email-footer field), its exact signup URL, the welcome offer
-text and the VIP page's design language (via the email `PALETTE` — the one hand-copied hex
-transcription of the app's oklch tokens, §37's file) into instructions an admin hands to whatever
-AI agent they use, together with the QR SVG downloaded from the same page — vector into a print
-PDF, and the prompt itself demands the quiet zone that `qrSvg`, unlike `qrPng`, does not carry
-(§33: the SVG leans on the white backing its caller gives it). The finished PDF comes back as an
-upload.
 
 The upload lands in the `UPLOADS` bucket under a random flat `qr-pdf-*.pdf` key, with the
 logo-save discipline (store-new → point-row → delete-old) and validation by the `%PDF-` magic
