@@ -7,6 +7,7 @@
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
+  import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
   import CheckIcon from '@lucide/svelte/icons/check';
@@ -19,7 +20,9 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  let submitting = $state(false);
+  let uploading = $state(false);
+  let removing = $state(false);
+  let removeOpen = $state(false);
   let copied = $state(false);
 
   // Pinned to the restaurant's zone so SSR and the viewer's browser agree on
@@ -28,11 +31,28 @@
     zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
-  function track() {
-    submitting = true;
-    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
-      submitting = false;
-      await update();
+  /**
+   * The remove confirmation is closed from here, as the request goes out:
+   * `AlertDialog.Action` only dismisses the dialog while it *is* the button,
+   * and given `type="submit"` inside the form it becomes the form's submitter
+   * and that behaviour goes with it (same as the logo removal on Settings).
+   */
+  function track(which: 'upload' | 'remove') {
+    if (which === 'upload') uploading = true;
+    else {
+      removing = true;
+      removeOpen = false;
+    }
+    return async ({
+      result,
+      update
+    }: {
+      result: { type: string };
+      update: (opts?: { reset?: boolean }) => Promise<void>;
+    }) => {
+      uploading = false;
+      removing = false;
+      await update({ reset: result.type === 'success' });
     };
   }
 
@@ -177,9 +197,37 @@
             <DownloadIcon />
             Download PDF
           </Button>
-          <form method="post" action="?/removePdf" use:enhance={track}>
-            <Button type="submit" variant="ghost" size="sm" disabled={submitting}>Remove</Button>
-          </form>
+          <!-- Removing deletes the only stored copy; it cannot be undone from
+               here, so it asks first. The form lives inside the dialog's
+               content: that is portalled to the end of the document, so a
+               button in there is in no form that wraps the dialog. -->
+          <AlertDialog.Root bind:open={removeOpen}>
+            <AlertDialog.Trigger>
+              {#snippet child({ props })}
+                <Button {...props} variant="ghost" size="sm" disabled={uploading || removing}>
+                  {#if removing}<Spinner />{/if}
+                  Remove
+                </Button>
+              {/snippet}
+            </AlertDialog.Trigger>
+            <AlertDialog.Content>
+              <AlertDialog.Header>
+                <AlertDialog.Title>Remove the PDF?</AlertDialog.Title>
+                <AlertDialog.Description>
+                  The file is deleted and there is no undo — getting it back means uploading it
+                  again, or designing a new one. The QR code and its downloads are not affected.
+                </AlertDialog.Description>
+              </AlertDialog.Header>
+              <AlertDialog.Footer>
+                <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
+                <form method="post" action="?/removePdf" use:enhance={() => track('remove')}>
+                  <AlertDialog.Action type="submit" variant="destructive">
+                    Remove PDF
+                  </AlertDialog.Action>
+                </form>
+              </AlertDialog.Footer>
+            </AlertDialog.Content>
+          </AlertDialog.Root>
         </div>
       {/if}
 
@@ -187,7 +235,7 @@
         method="post"
         action="?/uploadPdf"
         enctype="multipart/form-data"
-        use:enhance={track}
+        use:enhance={() => track('upload')}
         class="flex flex-col gap-4"
       >
         <Field.Field>
@@ -198,8 +246,8 @@
           </Field.FieldDescription>
         </Field.Field>
         <div>
-          <Button type="submit" disabled={submitting}>
-            {#if submitting}
+          <Button type="submit" disabled={uploading || removing}>
+            {#if uploading}
               <Spinner />
             {/if}
             {data.pdf.uploaded ? 'Replace PDF' : 'Upload PDF'}
