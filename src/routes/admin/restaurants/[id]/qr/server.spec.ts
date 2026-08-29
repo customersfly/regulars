@@ -63,7 +63,7 @@ describe('/admin/restaurants/[id]/qr load', () => {
   beforeEach(resetDb);
 
   it('builds the prompt from the welcome offer and the request origin', async () => {
-    const rest = await makeRestaurant();
+    const rest = await makeRestaurant({ address: '100 Main St, Testville, MA 02100' });
     await makeWelcome(rest.id);
 
     const data = await loadData(eventFor(rest.id));
@@ -71,6 +71,7 @@ describe('/admin/restaurants/[id]/qr load', () => {
     expect(data.signupUrl).toBe(`https://test.local/${rest.slug}/vip`);
     expect(data.prompt).toContain(`https://test.local/${rest.slug}/vip`);
     expect(data.prompt).toContain(rest.name);
+    expect(data.prompt).toContain('100 Main St, Testville, MA 02100');
     // The seeded welcome text, lowercased the way the VIP page renders it.
     expect(data.prompt).toContain('a free starter on your next visit');
     expect(data.qrSvg).toContain('<svg');

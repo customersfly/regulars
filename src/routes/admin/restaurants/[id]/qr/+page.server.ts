@@ -14,12 +14,17 @@ import type { Actions, PageServerLoad } from './$types';
  * result. The /admin guard in hooks is the whole authorization story.
  */
 
-// The two columns this page owns. Deliberately not widened onto
-// `restaurantFromParams` — every field there carries a reason shared by all
-// subpages, and no other page cares about the PDF.
-async function pdfColumns(id: string) {
+// The columns this page needs beyond `restaurantFromParams` — deliberately
+// not widened onto it, since every field there carries a reason shared by all
+// subpages: the PDF pair is this page's alone, and `address` is only here so
+// the prompt can put it on the printed card.
+async function ownColumns(id: string) {
   const [row] = await db
-    .select({ qrPdfKey: restaurant.qrPdfKey, qrPdfUploadedAt: restaurant.qrPdfUploadedAt })
+    .select({
+      qrPdfKey: restaurant.qrPdfKey,
+      qrPdfUploadedAt: restaurant.qrPdfUploadedAt,
+      address: restaurant.address
+    })
     .from(restaurant)
     .where(eq(restaurant.id, id))
     .limit(1);
@@ -29,7 +34,7 @@ async function pdfColumns(id: string) {
 
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
-  const [pdf, welcome] = await Promise.all([pdfColumns(rest.id), findWelcomeCampaign(rest.id)]);
+  const [own, welcome] = await Promise.all([ownColumns(rest.id), findWelcomeCampaign(rest.id)]);
 
   // The request origin, like every link the app hands out — never SITE_URL.
   const signupUrl = `${event.url.origin}/${rest.slug}/vip`;
@@ -41,17 +46,18 @@ export const load: PageServerLoad = async (event) => {
     prompt: qrPdfPrompt({
       restaurantName: rest.name,
       signupUrl,
-      offerDescription: welcome?.description ?? null
+      offerDescription: welcome?.description ?? null,
+      address: own.address
     }),
     pdfAccept: QR_PDF_ACCEPT_ATTR,
-    pdf: { uploaded: pdf.qrPdfKey !== null, uploadedAt: pdf.qrPdfUploadedAt }
+    pdf: { uploaded: own.qrPdfKey !== null, uploadedAt: own.qrPdfUploadedAt }
   };
 };
 
 export const actions: Actions = {
   uploadPdf: async (event) => {
     const rest = await restaurantFromParams(event);
-    const old = await pdfColumns(rest.id);
+    const old = await ownColumns(rest.id);
 
     const upload = await readQrPdfUpload((await event.request.formData()).get('pdf'));
     if (upload.status === 'none') return fail(400, { pdfMessage: 'Choose a PDF file first.' });
@@ -81,7 +87,7 @@ export const actions: Actions = {
 
   removePdf: async (event) => {
     const rest = await restaurantFromParams(event);
-    const old = await pdfColumns(rest.id);
+    const old = await ownColumns(rest.id);
     // Already gone is the outcome asked for, not a failure.
     if (!old.qrPdfKey) return { pdfRemoved: true as const };
 

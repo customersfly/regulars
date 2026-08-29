@@ -50,7 +50,8 @@ describe('qrPdfPrompt', () => {
   const opts = {
     restaurantName: 'Bella Vista Kitchen',
     signupUrl: 'https://test.local/bella-vista-kitchen/vip',
-    offerDescription: 'A free Tiramisù on your next visit'
+    offerDescription: 'A free Tiramisù on your next visit',
+    address: '12 Leonard St, Belmont, MA 02478'
   };
 
   it('carries the load-bearing lines an agent must not lose', () => {
@@ -79,5 +80,11 @@ describe('qrPdfPrompt', () => {
   it('treats an empty description like a missing one', () => {
     const prompt = qrPdfPrompt({ ...opts, offerDescription: '' });
     expect(prompt).toContain(`"${OFFER_FALLBACK}"`);
+  });
+
+  it('puts the address on the card, and omits the line entirely without one', () => {
+    expect(qrPdfPrompt(opts)).toContain('12 Leonard St, Belmont, MA 02478');
+    // No blank for the agent to improvise into.
+    expect(qrPdfPrompt({ ...opts, address: null })).not.toContain('address');
   });
 });
