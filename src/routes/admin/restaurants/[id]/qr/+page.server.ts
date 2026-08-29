@@ -80,10 +80,18 @@ export const actions: Actions = {
       return fail(500, { pdfMessage: "Couldn't upload that PDF." });
     }
 
-    await db
-      .update(restaurant)
-      .set({ qrPdfKey: upload.key, qrPdfUploadedAt: new Date() })
-      .where(eq(restaurant.id, rest.id));
+    try {
+      await db
+        .update(restaurant)
+        .set({ qrPdfKey: upload.key, qrPdfUploadedAt: new Date() })
+        .where(eq(restaurant.id, rest.id));
+    } catch (e) {
+      console.error(`admin: saving QR PDF failed: ${e instanceof Error ? e.message : e}`);
+      // The new object would be orphaned; best-effort clean-up, never a
+      // second error — same handling as the owner logo upload.
+      await deleteQrPdf(bucket, upload.key);
+      return fail(500, { pdfMessage: "Couldn't save that PDF just now." });
+    }
 
     // Only once the row points at the new object, so a failure above can never
     // leave the restaurant referencing a PDF we already deleted.
@@ -100,10 +108,15 @@ export const actions: Actions = {
 
     // Clear the reference first: an orphaned object is cheaper than a row
     // pointing at a deleted one.
-    await db
-      .update(restaurant)
-      .set({ qrPdfKey: null, qrPdfUploadedAt: null })
-      .where(eq(restaurant.id, rest.id));
+    try {
+      await db
+        .update(restaurant)
+        .set({ qrPdfKey: null, qrPdfUploadedAt: null })
+        .where(eq(restaurant.id, rest.id));
+    } catch (e) {
+      console.error(`admin: removing QR PDF failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { pdfMessage: "Couldn't remove the PDF just now." });
+    }
 
     const bucket = event.platform?.env.UPLOADS;
     if (bucket) await deleteQrPdf(bucket, old.qrPdfKey);
