@@ -3441,8 +3441,10 @@ bigger dependency than a PNG encoder. So the app's contribution is a *prompt*: `
 `src/lib/server/qr-pdf.ts` bakes the restaurant's name, its exact signup URL, the welcome offer
 text and the VIP page's design language (via the email `PALETTE` — the one hand-copied hex
 transcription of the app's oklch tokens, §37's file) into instructions an admin hands to whatever
-AI agent they use, together with the QR PNG downloaded from the same page. The finished PDF comes
-back as an upload.
+AI agent they use, together with the QR SVG downloaded from the same page — vector into a print
+PDF, and the prompt itself demands the quiet zone that `qrSvg`, unlike `qrPng`, does not carry
+(§33: the SVG leans on the white backing its caller gives it). The finished PDF comes back as an
+upload.
 
 The upload lands in the `UPLOADS` bucket under a random flat `qr-pdf-*.pdf` key, with the
 logo-save discipline (store-new → point-row → delete-old) and validation by the `%PDF-` magic

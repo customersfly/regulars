@@ -65,7 +65,10 @@ describe('qrPdfPrompt', () => {
     expect(prompt).toContain('5.5 × 8.5 inches');
     expect(prompt).toContain('#f3b033');
     expect(prompt).toContain('Powered by CustomersFly');
-    expect(prompt).toContain('SCAN ME');
+    // The SVG download has no baked-in quiet zone, so the prompt must be the
+    // thing that demands one.
+    expect(prompt).toContain('as an SVG');
+    expect(prompt).toContain('white margin on every side');
   });
 
   it('falls back to generic offer wording when there is no welcome campaign', () => {
