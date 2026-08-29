@@ -46,7 +46,7 @@ function pdfFile(): File {
 const loadData = async (event: Parameters<typeof load>[0]) =>
   (await load(event)) as {
     signupUrl: string;
-    prompt: string;
+    prompt: string | null;
     qrSvg: string;
     pdf: { uploaded: boolean; uploadedAt: Date | null };
   };
@@ -78,10 +78,14 @@ describe('/admin/restaurants/[id]/qr load', () => {
     expect(data.pdf).toEqual({ uploaded: false, uploadedAt: null });
   });
 
-  it('survives a restaurant with no welcome campaign', async () => {
+  it('offers no prompt when the welcome campaign is missing', async () => {
+    // The signup page 500s in this state (`requireWelcome`), so a card printed
+    // from invented copy would advertise a gift nobody can claim. The QR and
+    // upload sections stay useful; the prompt is withheld and the page says why.
     const rest = await makeRestaurant();
     const data = await loadData(eventFor(rest.id));
-    expect(data.prompt).toContain('a welcome gift on your next visit');
+    expect(data.prompt).toBeNull();
+    expect(data.qrSvg).toContain('<svg');
   });
 
   it('404s for a restaurant that does not exist', async () => {

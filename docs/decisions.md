@@ -3438,6 +3438,11 @@ The admin QR page (`/admin/restaurants/[id]/qr`) turns the signup code into a ha
 (5.5 × 8.5 in) table card — but the app does not generate the PDF. No PDF or raster library runs
 on workerd (the constraint that already shaped `qr-png.ts`, §33), and a layout engine is a much
 bigger dependency than a PNG encoder. So the app's contribution is a *prompt*: `qrPdfPrompt` in
+A restaurant with no welcome campaign gets **no prompt at all**, only an explanation: the signup
+route answers that state with a 500 (`requireWelcome` — broken data, not a case to handle), and a
+printed card must never advertise a gift that is neither configured nor claimable. The QR
+downloads and the upload slot stay available, since the code's URL is permanent either way.
+
 `src/lib/server/qr-pdf.ts` bakes the restaurant's name, its postal address when one is stored
 (the email-footer field), its exact signup URL, the welcome offer
 text and the VIP page's design language (via the email `PALETTE` — the one hand-copied hex

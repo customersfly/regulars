@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OFFER_FALLBACK, qrPdfPrompt, readQrPdfUpload } from './qr-pdf';
+import { qrPdfPrompt, readQrPdfUpload } from './qr-pdf';
 
 function pdfFile(content: BlobPart[] = ['%PDF-1.7\nfake body'], name = 'card.pdf'): File {
   return new File(content, name, { type: 'application/pdf' });
@@ -70,16 +70,6 @@ describe('qrPdfPrompt', () => {
     // thing that demands one.
     expect(prompt).toContain('as an SVG');
     expect(prompt).toContain('white margin on every side');
-  });
-
-  it('falls back to generic offer wording when there is no welcome campaign', () => {
-    const prompt = qrPdfPrompt({ ...opts, offerDescription: null });
-    expect(prompt).toContain(`"${OFFER_FALLBACK}"`);
-  });
-
-  it('treats an empty description like a missing one', () => {
-    const prompt = qrPdfPrompt({ ...opts, offerDescription: '' });
-    expect(prompt).toContain(`"${OFFER_FALLBACK}"`);
   });
 
   it('puts the address on the card, and omits the line entirely without one', () => {
