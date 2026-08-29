@@ -90,10 +90,16 @@ export function qrPdfPrompt(opts: {
   restaurantName: string;
   signupUrl: string;
   offerDescription: string | null;
+  address: string | null;
 }): string {
   // Lowercased the way the VIP page renders it mid-sentence; how it is set on
   // the card is the agent's call.
   const offer = opts.offerDescription?.toLowerCase() || OFFER_FALLBACK;
+  // Optional: a restaurant without a stored address gets no line at all,
+  // rather than a blank for the agent to improvise into.
+  const address = opts.address
+    ? `\n- The restaurant's address, somewhere quiet: ${opts.address}`
+    : '';
   return `You are designing a printed table card for a restaurant. I have attached the restaurant's signup QR code as an SVG — vector, so it stays perfectly sharp at any size.
 
 Deliverable: a single-page print-ready PDF, exactly 5.5 × 8.5 inches (half of a US Letter page, portrait). No bleed; keep content at least 0.375 in from the edges. Output one PDF file and nothing else.
@@ -106,7 +112,7 @@ The QR code (non-negotiable):
 What the card has to say — how is up to you:
 - The restaurant's name: ${opts.restaurantName}
 - The offer — the reason anyone picks the card up: "${offer}"
-- That scanning the code joins the restaurant's VIP club and claims the offer.
+- That scanning the code joins the restaurant's VIP club and claims the offer.${address}
 - Somewhere small: "One per guest." and "Powered by CustomersFly".
 
 The materials — the palette and type of the signup page the code opens:

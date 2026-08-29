@@ -3438,7 +3438,8 @@ The admin QR page (`/admin/restaurants/[id]/qr`) turns the signup code into a ha
 (5.5 × 8.5 in) table card — but the app does not generate the PDF. No PDF or raster library runs
 on workerd (the constraint that already shaped `qr-png.ts`, §33), and a layout engine is a much
 bigger dependency than a PNG encoder. So the app's contribution is a *prompt*: `qrPdfPrompt` in
-`src/lib/server/qr-pdf.ts` bakes the restaurant's name, its exact signup URL, the welcome offer
+`src/lib/server/qr-pdf.ts` bakes the restaurant's name, its postal address when one is stored
+(the email-footer field), its exact signup URL, the welcome offer
 text and the VIP page's design language (via the email `PALETTE` — the one hand-copied hex
 transcription of the app's oklch tokens, §37's file) into instructions an admin hands to whatever
 AI agent they use, together with the QR SVG downloaded from the same page — vector into a print
