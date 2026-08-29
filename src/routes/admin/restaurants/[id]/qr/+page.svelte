@@ -37,6 +37,7 @@
   }
 
   async function copyPrompt() {
+    if (data.prompt === null) return;
     try {
       await navigator.clipboard.writeText(data.prompt);
     } catch {
@@ -96,27 +97,41 @@
       </Card.Description>
     </Card.Header>
     <Card.Content class="flex flex-col gap-4">
-      <ol class="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-        <li>Download the QR code SVG above.</li>
-        <li>Copy this prompt.</li>
-        <li>Give both to an AI agent (Claude, ChatGPT, …) and let it design the card.</li>
-        <li>Upload the finished PDF below.</li>
-      </ol>
-      <div class="flex flex-col gap-2">
-        <div>
-          <Button variant="outline" size="sm" onclick={copyPrompt}>
-            {#if copied}
-              <CheckIcon />
-              Copied
-            {:else}
-              <CopyIcon />
-              Copy prompt
-            {/if}
-          </Button>
+      {#if data.prompt === null}
+        <!-- The signup page 500s without a welcome campaign, so a card printed
+             now would advertise a gift nobody can claim. Say why, offer nothing
+             to copy. -->
+        <Alert.Root variant="destructive">
+          <CircleAlertIcon />
+          <Alert.Description>
+            This restaurant has no welcome offer, so there is nothing to put on a card — and its
+            signup page won't work until that's fixed. Save the offer on the restaurant page, then
+            come back here.
+          </Alert.Description>
+        </Alert.Root>
+      {:else}
+        <ol class="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+          <li>Download the QR code SVG above.</li>
+          <li>Copy this prompt.</li>
+          <li>Give both to an AI agent (Claude, ChatGPT, …) and let it design the card.</li>
+          <li>Upload the finished PDF below.</li>
+        </ol>
+        <div class="flex flex-col gap-2">
+          <div>
+            <Button variant="outline" size="sm" onclick={copyPrompt}>
+              {#if copied}
+                <CheckIcon />
+                Copied
+              {:else}
+                <CopyIcon />
+                Copy prompt
+              {/if}
+            </Button>
+          </div>
+          <pre
+            class="max-h-64 overflow-auto rounded-md border bg-muted/50 p-4 font-mono text-xs whitespace-pre-wrap">{data.prompt}</pre>
         </div>
-        <pre
-          class="max-h-64 overflow-auto rounded-md border bg-muted/50 p-4 font-mono text-xs whitespace-pre-wrap">{data.prompt}</pre>
-      </div>
+      {/if}
     </Card.Content>
   </Card.Root>
 

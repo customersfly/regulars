@@ -39,16 +39,23 @@ export const load: PageServerLoad = async (event) => {
   // The request origin, like every link the app hands out — never SITE_URL.
   const signupUrl = `${event.url.origin}/${rest.slug}/vip`;
 
+  // No welcome offer, no prompt: the signup page 500s in that state
+  // (`requireWelcome`), so a card printed from invented copy would advertise a
+  // gift that is neither configured nor claimable. The page says why instead.
+  const offerDescription = welcome?.description.trim();
+
   return {
     restaurant: rest,
     signupUrl,
     qrSvg: qrSvg(signupUrl),
-    prompt: qrPdfPrompt({
-      restaurantName: rest.name,
-      signupUrl,
-      offerDescription: welcome?.description ?? null,
-      address: own.address
-    }),
+    prompt: offerDescription
+      ? qrPdfPrompt({
+          restaurantName: rest.name,
+          signupUrl,
+          offerDescription,
+          address: own.address
+        })
+      : null,
     pdfAccept: QR_PDF_ACCEPT_ATTR,
     pdf: { uploaded: own.qrPdfKey !== null, uploadedAt: own.qrPdfUploadedAt }
   };

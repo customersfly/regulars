@@ -71,9 +71,6 @@ export async function deleteQrPdf(bucket: R2Bucket, key: string | null | undefin
   }
 }
 
-/** What the pitch line promises when the welcome campaign is missing. */
-export const OFFER_FALLBACK = 'a welcome gift on your next visit';
-
 /**
  * The prompt an admin hands to an AI agent, together with the QR SVG from the
  * same page, to get the table card designed. The palette is PALETTE — the
@@ -82,6 +79,11 @@ export const OFFER_FALLBACK = 'a welcome gift on your next visit';
  * only what must be true (the deliverable, the QR rules, what the card says,
  * the materials) and leaves the design itself to the agent.
  *
+ * The offer is required, never invented: a restaurant with no welcome
+ * campaign is a broken state the signup route answers with a 500
+ * (`requireWelcome`), and a printed card must not advertise a gift that is
+ * neither configured nor claimable — the page shows why instead of a prompt.
+ *
  * One SVG-specific rule matters: unlike the PNG download, `qrSvg` carries only
  * a thin built-in border and leans on the white backing its callers give it —
  * so the prompt makes the agent supply the quiet zone.
@@ -89,12 +91,12 @@ export const OFFER_FALLBACK = 'a welcome gift on your next visit';
 export function qrPdfPrompt(opts: {
   restaurantName: string;
   signupUrl: string;
-  offerDescription: string | null;
+  offerDescription: string;
   address: string | null;
 }): string {
   // Lowercased the way the VIP page renders it mid-sentence; how it is set on
   // the card is the agent's call.
-  const offer = opts.offerDescription?.toLowerCase() || OFFER_FALLBACK;
+  const offer = opts.offerDescription.toLowerCase();
   // Optional: a restaurant without a stored address gets no line at all,
   // rather than a blank for the agent to improvise into.
   const address = opts.address
