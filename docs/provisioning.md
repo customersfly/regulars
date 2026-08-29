@@ -140,7 +140,7 @@ and serves the downloads from `/admin/restaurants/{id}/qr/download` — SVG by d
 into a design tool or a post.
 
 The same page turns the code into the **printed table card**: it carries a ready-made prompt for
-whatever AI agent you use — copy it, hand it over together with the downloaded PNG, and it comes
+whatever AI agent you use — copy it, hand it over together with the downloaded SVG, and it comes
 back as a half-Letter (5.5 × 8.5 in) PDF in the restaurant's colours. Upload the finished PDF on
 the same page; it is kept there per restaurant, so a reprint is a download
 (`/admin/restaurants/{id}/qr/pdf`), not a redesign. The app never generates the PDF itself — no
