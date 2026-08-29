@@ -330,6 +330,13 @@ the two: the file carries its own four-module quiet zone precisely because it ha
 `docs/decisions.md` §33 has the rest. Both surfaces are served the same way, a real response with
 `Content-Disposition` rather than a `data:` URI, since Safari ignores `download` on those.
 
+The admin side has a dedicated QR page per restaurant at `/admin/restaurants/[id]/qr`; the
+downloads live under `qr/download` because a clicked download link negotiates as HTML and would
+otherwise land on the page. That page also owns the **printable table-card PDF**, which is an
+*upload*, never generated in the Worker (no PDF library runs on workerd): the page serves an AI
+prompt built by `src/lib/server/qr-pdf.ts` and stores the resulting file in `UPLOADS` with the
+logo-save discipline. `docs/decisions.md` §41 has the reasoning.
+
 ## Agent Tooling
 
 - You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.

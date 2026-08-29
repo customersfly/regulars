@@ -134,9 +134,17 @@ operation.
 
 ### 3. Print the QR code
 
-The restaurant's page has the signup QR, served from `/admin/restaurants/{id}/qr` — SVG by default,
-PNG with `?format=png`. It points at `/{slug}/vip`. Send the printer the SVG; the PNG is the one
-that goes into a design tool or a post.
+The restaurant's page links to its QR page at `/admin/restaurants/{id}/qr`, which shows the code
+and serves the downloads from `/admin/restaurants/{id}/qr/download` — SVG by default, PNG with
+`?format=png`. It points at `/{slug}/vip`. Send the printer the SVG; the PNG is the one that goes
+into a design tool or a post.
+
+The same page turns the code into the **printed table card**: it carries a ready-made prompt for
+whatever AI agent you use — copy it, hand it over together with the downloaded SVG, and it comes
+back as a half-Letter (5.5 × 8.5 in) PDF in the restaurant's colours. Upload the finished PDF on
+the same page; it is kept there per restaurant, so a reprint is a download
+(`/admin/restaurants/{id}/qr/pdf`), not a redesign. The app never generates the PDF itself — no
+PDF library runs on workerd.
 
 The owner has the same code on their own dashboard, as a print-ready PNG. They never need to ask us
 for a reprint — the slug cannot change, so an old code and a new one are the same code.
@@ -146,7 +154,8 @@ for a reprint — the slug cannot change, so an old code and a new one are the s
 The restaurant needs two things:
 
 1. The **owner's email address** — they sign in at `/login` and get a code by email.
-2. The **printed QR code** for the table — and a note that their dashboard has the file, so more
+2. The **printed QR code** for the table — the half-Letter PDF from the QR page when one has been
+   made, the bare code otherwise — and a note that their dashboard has the code file, so more
    copies do not come through us.
 
 Worth saying at the same time: the **logo** and the **ordering site link** are theirs to change.
