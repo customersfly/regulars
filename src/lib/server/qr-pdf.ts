@@ -75,51 +75,43 @@ export async function deleteQrPdf(bucket: R2Bucket, key: string | null | undefin
 export const OFFER_FALLBACK = 'a welcome gift on your next visit';
 
 /**
- * The prompt an admin hands to an AI agent, together with the QR PNG from the
+ * The prompt an admin hands to an AI agent, together with the QR SVG from the
  * same page, to get the table card designed. The palette is PALETTE — the
  * hand-copied hex of the app's oklch tokens — so the printed card, the VIP
- * page it opens and the emails all draw from the one set of colours. The
- * creative direction is the pitch deck's pieces slide, translated to prose:
- * the offer is the hero headline, the name is a small eyebrow, a hook line
- * sets it up, and the QR sits in a white block with corner tick marks under a
- * "Scan me" caption — with one bold decorative move, not five timid ones.
+ * page it opens and the emails all draw from the one set of colours. It pins
+ * only what must be true (the deliverable, the QR rules, what the card says,
+ * the materials) and leaves the design itself to the agent.
+ *
+ * One SVG-specific rule matters: unlike the PNG download, `qrSvg` carries only
+ * a thin built-in border and leans on the white backing its callers give it —
+ * so the prompt makes the agent supply the quiet zone.
  */
 export function qrPdfPrompt(opts: {
   restaurantName: string;
   signupUrl: string;
   offerDescription: string | null;
 }): string {
-  // Lowercased the way the VIP page renders it mid-sentence; the agent is told
-  // to set it huge and uppercase, but the prompt hands it over as plain words.
+  // Lowercased the way the VIP page renders it mid-sentence; how it is set on
+  // the card is the agent's call.
   const offer = opts.offerDescription?.toLowerCase() || OFFER_FALLBACK;
-  return `You are designing a printed table card for a restaurant — the kind of small, confident piece a good local print shop would be proud of, not a corporate flyer. I have attached the restaurant's signup QR code as a PNG — use it exactly as provided.
+  return `You are designing a printed table card for a restaurant. I have attached the restaurant's signup QR code as an SVG — vector, so it stays perfectly sharp at any size.
 
-Deliverable: a single-page PDF, exactly 5.5 × 8.5 inches (half of a US Letter page, portrait). No bleed; keep all content at least 0.375 in from every edge. Output one PDF file and nothing else.
+Deliverable: a single-page print-ready PDF, exactly 5.5 × 8.5 inches (half of a US Letter page, portrait). No bleed; keep content at least 0.375 in from the edges. Output one PDF file and nothing else.
 
 The QR code (non-negotiable):
-- Place the attached PNG unmodified — do not recolor, redraw, distort, crop, round its corners, or overlay anything on it.
-- It must sit on a white area and keep its built-in white margin (quiet zone).
-- Print size at least 1.25 × 1.25 in.
-- It encodes exactly this URL — do not regenerate or re-encode it: ${opts.signupUrl}
+- Place the attached SVG as-is: same proportions, its black-on-white colors unchanged, nothing drawn over it, nothing re-generated.
+- Set it on white and give it clear white margin on every side — at least the width of four of the code's small squares — and print it at least 1.25 × 1.25 in.
+- It encodes exactly this URL — do not re-encode it: ${opts.signupUrl}
 
-The hierarchy — this is what makes the card work, so get the proportions bold:
-1. Eyebrow: ${opts.restaurantName} — small, uppercase, letterspaced wide, deep amber. The name is the smallest voice on the card, not the loudest.
-2. Hook: a short italic line in the display serif that speaks to someone sitting at the table, e.g. "First time here?", "While you wait —", "Before you go…" — or write a better one for this restaurant. One line, warm, human.
-3. THE OFFER IS THE HEADLINE: "${offer}" — set it huge, bold, uppercase, in the display serif, two to four words per line, tight leading. It should be readable across the room. This is the reason anyone picks the card up; give it at least a third of the card's height.
-4. The QR code in its white block, with small square corner tick marks drawn at the block's four corners (L-shaped, deep amber) and "SCAN ME" beneath it — small, bold, letterspaced, uppercase, deep amber.
-5. Fine print, one quiet line: "Point your camera at the code · join the VIP club · one per guest".
-6. Footer, smallest of all: "Powered by CustomersFly".
+What the card has to say — how is up to you:
+- The restaurant's name: ${opts.restaurantName}
+- The offer — the reason anyone picks the card up: "${offer}"
+- That scanning the code joins the restaurant's VIP club and claims the offer.
+- Somewhere small: "One per guest." and "Powered by CustomersFly".
 
-Colour and paper — warm ink-on-cream, the palette of the page the QR opens:
-- Cream ground ${PALETTE.canvas} (or card white ${PALETTE.card}), ink ${PALETTE.ink}, muted text ${PALETTE.muted}, hairlines ${PALETTE.hairline}. The amber pair does the talking: bright amber ${PALETTE.amber} for fills and decoration, deep amber ${PALETTE.amberInk} for small type and borders, pale amber ${PALETTE.amberTint} for tinted panels, near-black ${PALETTE.onAmber} for text sitting on amber.
-- Typography: a characterful display serif (Fraunces if available, otherwise Georgia or similar) for the hook and the headline; a clean sans-serif (Inter or Helvetica) for everything small. Embed all fonts and keep text as vector text, not rasterized.
+The materials — the palette and type of the signup page the code opens:
+- Warm ink-on-cream: cream ${PALETTE.canvas}, card white ${PALETTE.card}, ink ${PALETTE.ink}, muted text ${PALETTE.muted}, hairlines ${PALETTE.hairline}, bright amber ${PALETTE.amber}, deep amber ${PALETTE.amberInk}, pale amber ${PALETTE.amberTint}, near-black on amber ${PALETTE.onAmber}. Use them however the design wants.
+- A characterful display serif (Fraunces if available, otherwise Georgia or similar) and a clean sans-serif (Inter or Helvetica). Embed all fonts and keep text as vector text, not rasterized.
 
-Make one bold decorative move — pick a single motif and commit to it rather than sprinkling several:
-- striped awning bands across the very top and bottom edges (repeating amber-and-cream stripes, like a café awning), or
-- a ticket: a dashed border just inside the card's edge with notched corners, coupon-style, or
-- a simple flat-colour illustration with personality — the restaurant's signature dish drawn in the palette above, sitting between the hook and the headline, or
-- a tilted circular badge, sticker-style, carrying the eyebrow or a "free" burst.
-Small supporting details are welcome — a thin menu-rule divider (two hairlines with a tiny ✦ between them), a little asymmetry, generous margins — but the card should feel like one idea, executed with conviction.
-
-Print quality: strong contrast, 300 DPI for any raster art, RGB is fine. It sits on a restaurant table: the headline must land from across the room, and the code must scan from arm's length.`;
+Everything else is yours — layout, scale, hierarchy, ornament, illustration, wit. Take it somewhere with real personality: the kind of small, confident piece a good local print shop would be proud of, not a corporate flyer. It sits on a restaurant table, so it should land from across the room and scan from arm's length. Print quality: strong contrast, 300 DPI for any raster art, RGB is fine.`;
 }

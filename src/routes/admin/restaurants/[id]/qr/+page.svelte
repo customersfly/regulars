@@ -97,7 +97,7 @@
     </Card.Header>
     <Card.Content class="flex flex-col gap-4">
       <ol class="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-        <li>Download the QR code PNG above.</li>
+        <li>Download the QR code SVG above.</li>
         <li>Copy this prompt.</li>
         <li>Give both to an AI agent (Claude, ChatGPT, …) and let it design the card.</li>
         <li>Upload the finished PDF below.</li>
