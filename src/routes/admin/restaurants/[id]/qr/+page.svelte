@@ -2,7 +2,6 @@
   import type { Snippet } from 'svelte';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import BackLink from '$lib/components/admin/back-link.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -121,8 +120,6 @@
 {/snippet}
 
 <div class="flex flex-col gap-6">
-  <BackLink href="/admin/restaurants/{data.restaurant.id}" label={data.restaurant.name} />
-
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
       <h2 class="font-display text-2xl font-semibold">Signup QR code</h2>

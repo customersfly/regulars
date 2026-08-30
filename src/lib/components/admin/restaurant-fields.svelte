@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
@@ -220,17 +221,35 @@
 
 <Field.Field>
   <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
-  {#if currentLogoKey}
-    <img
-      src="/logos/{currentLogoKey}"
-      alt="Current logo"
-      class="size-12 rounded-full object-cover"
+  <!-- The preview is `brand-mark`, not a bare `<img>`, for two reasons.
+       A restaurant with no logo has a mark all the same — the monogram its
+       guests and its emails already show — and this is the panel where an
+       admin decides whether to replace it, so it has to be the thing being
+       replaced rather than an empty space where one would be.
+
+       And it is wrapped, deliberately: `Field` in its vertical orientation
+       puts `w-full` on every direct child, so the bare `<img class="size-12">`
+       that used to sit here was stretched to the column's width at 48px tall —
+       a squashed logo, on the page whose job is to show what the logo looks
+       like. The wrapper takes the stretch; the mark keeps its size. -->
+  <div class="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+    <BrandMark
+      name={values.name}
+      logoKey={currentLogoKey}
+      class="size-12 shrink-0 text-lg ring-offset-0"
     />
-  {/if}
+    <div class="min-w-0 flex-1">
+      <p class="text-sm font-medium">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
+      <p class="text-xs text-muted-foreground">
+        {currentLogoKey
+          ? 'What guests see on the signup page and at the top of every email.'
+          : 'Guests see this initial instead, on the signup page and in every email.'}
+      </p>
+    </div>
+  </div>
   <Input id="logo" name="logo" type="file" accept={logoAccept} />
   <Field.FieldDescription>
-    PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to
-    guests; the owner can change it from their dashboard's Settings.{currentLogoKey
+    PNG, JPEG or WebP, up to 2 MB. The owner can change it from their dashboard's Settings.{currentLogoKey
       ? ' Choosing a new file replaces the current one.'
       : ''}
   </Field.FieldDescription>

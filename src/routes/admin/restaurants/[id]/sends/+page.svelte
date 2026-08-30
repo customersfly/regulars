@@ -1,20 +1,32 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import BackLink from '$lib/components/admin/back-link.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
+  import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { zonedDateFormat } from '$lib/wall-clock';
-  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
-  import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
   import * as Table from '$lib/components/ui/table';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import MailCheckIcon from '@lucide/svelte/icons/mail-check';
+  import MailIcon from '@lucide/svelte/icons/mail';
+  import MessageSquareIcon from '@lucide/svelte/icons/message-square';
   import type { FailedSendRow, RetryFailure } from '$lib/server/retries';
   import type { ActionData, PageData } from './$types';
 
+  /**
+   * The messages that never reached their guest, and the one control that can
+   * do anything about it.
+   *
+   * The retry button is the point of the page, so it is the column the layout
+   * is built around: every other cell exists to answer "should I press this?"
+   * — who it was for, what it was, why it failed, how many times we have
+   * already tried. A row that *cannot* be retried says why in the button's
+   * place rather than showing a disabled control with no explanation.
+   */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   let submitting = $state('');
@@ -55,6 +67,8 @@
     'send-failed': 'Failed again'
   };
 
+  const number = new Intl.NumberFormat('en-US');
+
   function track(id: string) {
     return () => {
       submitting = id;
@@ -68,113 +82,151 @@
 
 <Seo title="Failed sends" description="Messages this restaurant could not deliver." noindex />
 
-<div class="flex flex-col gap-6">
-  <BackLink href="/admin/restaurants/{data.restaurant.id}" label={data.restaurant.name} />
+<!-- No description when there is nothing here: the empty state below already
+     says the same sentence, and reading it twice in three lines is how a page
+     that is fine ends up looking like a page reporting something. -->
+{#if data.sends.total}
+  <SectionHeading title="Failed sends">
+    {#snippet description()}
+      {number.format(data.sends.total)}
+      {data.sends.total === 1 ? 'message' : 'messages'} did not reach their guest. Retrying sends
+      the same message again on the same record — nothing is duplicated.
+    {/snippet}
+  </SectionHeading>
+{:else}
+  <SectionHeading title="Failed sends" />
+{/if}
 
-  {#if message}
-    <Alert.Root variant="destructive">
-      <CircleAlertIcon />
-      <Alert.Description>{message}</Alert.Description>
-    </Alert.Root>
-  {:else if retried}
-    <Alert.Root>
-      <CircleCheckIcon />
-      <Alert.Description>Sent.</Alert.Description>
-    </Alert.Root>
-  {/if}
+{#if message}
+  <Alert.Root variant="destructive" class="mb-5">
+    <CircleAlertIcon />
+    <Alert.Description>{message}</Alert.Description>
+  </Alert.Root>
+{:else if retried}
+  <Alert.Root class="mb-5">
+    <CircleCheckIcon />
+    <Alert.Description>Sent.</Alert.Description>
+  </Alert.Root>
+{/if}
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>Failed sends</Card.Title>
-      <Card.Description>
-        {#if data.sends.total}
-          {data.sends.total.toLocaleString()}
-          {data.sends.total === 1 ? 'message' : 'messages'} did not reach their guest. Retrying sends
-          the same message again on the same record.
-        {:else}
-          Everything this restaurant has sent reached its guest.
-        {/if}
-      </Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-6">
-      <div class="overflow-x-auto">
-        <Table.Root>
-          <Table.Header>
-            <Table.Row>
-              <Table.Head>Guest</Table.Head>
-              <Table.Head>Message</Table.Head>
-              <Table.Head>Failed</Table.Head>
-              <Table.Head>Reason</Table.Head>
-              <Table.Head class="text-right">Tries</Table.Head>
-              <Table.Head></Table.Head>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
-            {#each data.sends.rows as row (row.id)}
-              <Table.Row>
-                <Table.Cell>
-                  <div class="flex flex-col">
-                    <span class="font-medium">{row.name}</span>
-                    <span class="text-xs text-muted-foreground">{row.recipient}</span>
-                  </div>
-                </Table.Cell>
-                <Table.Cell>
-                  <div class="flex flex-col gap-1">
-                    <span class="flex items-center gap-2">
-                      {KIND_LABELS[row.kind]}
-                      <Badge variant="outline" class="rounded-full">{row.channel}</Badge>
-                    </span>
-                    <span class="text-xs text-muted-foreground">
-                      {row.campaignName}
-                    </span>
-                  </div>
-                </Table.Cell>
-                <Table.Cell class="whitespace-nowrap">
-                  {dateFormat.format(row.createdAt)}
-                </Table.Cell>
-                <Table.Cell class="max-w-xs">
-                  <span class="text-xs text-muted-foreground">{row.error ?? 'Unknown'}</span>
-                  {#if row.sentAt}
-                    <!-- The provider accepted it and then told us it bounced or
-                         was marked as spam, which is a different failure from
-                         one that never left. -->
-                    <Badge variant="secondary" class="ml-1 rounded-full">After delivery</Badge>
-                  {/if}
-                </Table.Cell>
-                <Table.Cell class="text-right tabular-nums">{row.attempts}</Table.Cell>
-                <Table.Cell class="text-right">
-                  {#if row.blockedReason}
-                    <span class="text-xs text-muted-foreground">
-                      {BLOCKED_LABELS[row.blockedReason]}
-                    </span>
+{#if data.sends.rows.length}
+  <div class="overflow-hidden rounded-xl border bg-card">
+    <Table.Root>
+      <Table.Header>
+        <Table.Row class="bg-muted/40 hover:bg-muted/40">
+          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+            Guest
+          </Table.Head>
+          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+            Message
+          </Table.Head>
+          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+            Why it failed
+          </Table.Head>
+          <Table.Head class="w-40 text-right text-[11px] tracking-wide text-muted-foreground uppercase">
+            <span class="sr-only">Retry</span>
+          </Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {#each data.sends.rows as row (row.id)}
+          <Table.Row class="last:border-0">
+            <Table.Cell class="py-3">
+              <div class="flex flex-col">
+                <span class="font-medium">{row.name}</span>
+                <span class="font-mono text-xs text-muted-foreground">{row.recipient}</span>
+              </div>
+            </Table.Cell>
+            <Table.Cell class="py-3">
+              <div class="flex flex-col gap-1">
+                <span class="flex items-center gap-1.5">
+                  <!-- The channel as its own glyph rather than the word in a
+                       pill: it is the fact that decides what "unusable
+                       number" or "opted out" even means on the row beside it. -->
+                  {#if row.channel === 'sms'}
+                    <MessageSquareIcon
+                      class="size-3.5 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
                   {:else}
-                    <form method="post" action="?/retry" use:enhance={track(row.id)}>
-                      <input type="hidden" name="messageId" value={row.id} />
-                      <Button
-                        type="submit"
-                        variant="outline"
-                        size="sm"
-                        disabled={submitting !== ''}
-                      >
-                        {#if submitting === row.id}<Spinner />{/if}
-                        Retry
-                      </Button>
-                    </form>
+                    <MailIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   {/if}
-                </Table.Cell>
-              </Table.Row>
-            {:else}
-              <Table.Row>
-                <Table.Cell colspan={6} class="text-center text-muted-foreground">
-                  {data.sends.total ? 'Nothing on this page.' : 'Nothing failed.'}
-                </Table.Cell>
-              </Table.Row>
-            {/each}
-          </Table.Body>
-        </Table.Root>
-      </div>
+                  <span class="sr-only">{row.channel === 'sms' ? 'Text' : 'Email'}:</span>
+                  {KIND_LABELS[row.kind]}
+                </span>
+                <span class="text-xs text-muted-foreground">{row.campaignName}</span>
+              </div>
+            </Table.Cell>
+            <Table.Cell class="max-w-sm py-3 pr-6">
+              <!-- Not red: the page is called Failed sends and the column is
+                   called Why it failed, so a red sentence on every row colours
+                   the whole table for a fact its own headings already carry. -->
+              <p class="text-sm">{row.error ?? 'Unknown'}</p>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                {dateFormat.format(row.createdAt)}
+                {#if row.sentAt}
+                  <!-- The provider accepted it and then told us it bounced or
+                       was marked as spam, which is a different failure from
+                       one that never left. -->
+                  · after delivery
+                {/if}
+                <!-- The attempt count folded in rather than given a column of
+                     its own: a column three characters wide, mostly reading
+                     "1", was what squeezed the sentence beside it. -->
+                {#if row.attempts > 1}
+                  · <span class="tabular-nums">{row.attempts}</span> tries
+                {/if}
+              </p>
+            </Table.Cell>
+            <Table.Cell class="py-3 text-right">
+              {#if row.blockedReason}
+                <span class="text-xs text-muted-foreground">
+                  {BLOCKED_LABELS[row.blockedReason]}
+                </span>
+              {:else}
+                <form method="post" action="?/retry" use:enhance={track(row.id)}>
+                  <input type="hidden" name="messageId" value={row.id} />
+                  <Button type="submit" variant="outline" size="sm" disabled={submitting !== ''}>
+                    {#if submitting === row.id}<Spinner />{/if}
+                    Retry
+                  </Button>
+                </form>
+              {/if}
+            </Table.Cell>
+          </Table.Row>
+        {/each}
+      </Table.Body>
+    </Table.Root>
+  </div>
 
-      <Pager total={data.sends.total} page={data.sends.page} perPage={data.sends.perPage} />
-    </Card.Content>
-  </Card.Root>
-</div>
+  <div class="mt-6">
+    <Pager total={data.sends.total} page={data.sends.page} perPage={data.sends.perPage} />
+  </div>
+{:else}
+  <!-- The healthy state of this page is empty, so it is worth drawing properly
+       rather than as one grey line across a table with nothing in it. -->
+  <Empty.Root class="border">
+    <Empty.Header>
+      <Empty.Media variant="icon">
+        <MailCheckIcon />
+      </Empty.Media>
+      <Empty.Title>
+        {data.sends.total ? 'Nothing on this page' : 'Nothing failed'}
+      </Empty.Title>
+      <Empty.Description>
+        {#if data.sends.total}
+          That page number is past the end of the list.
+        {:else}
+          Every welcome, reminder and review request this restaurant has sent reached its guest.
+        {/if}
+      </Empty.Description>
+    </Empty.Header>
+    {#if data.sends.total}
+      <Empty.Content>
+        <Button href="/admin/restaurants/{data.restaurant.id}/sends" variant="outline" size="sm">
+          Back to the first page
+        </Button>
+      </Empty.Content>
+    {/if}
+  </Empty.Root>
+{/if}

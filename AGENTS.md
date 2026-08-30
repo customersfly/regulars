@@ -162,6 +162,35 @@ address and the number are the two controls on each row. `notifiedAt` there is *
 not anything the lead received — a null means the row arrived and nobody was told, which is the one
 failure that page reports. The lead count in the nav comes from the admin `+layout.server.ts`.
 
+### One restaurant, five pages
+
+Everything under `/admin/restaurants/[id]/` shares a band —
+`[id]/+layout.svelte` over `[id]/+layout.server.ts` — and that band is the *second* level of
+navigation the console has. `docs/decisions.md` §44 has the reasoning; three things live in it and
+each is true of every page below rather than of one of them:
+
+- **Identity** — the guest's own `brand-mark`, the name, the slug, and whether it is sending. A
+  page below never repeats the name; it leads with its own work, the same rule
+  `dashboard/[slug]/+layout.svelte` follows.
+- **The doors out** — Owner view (`/dashboard/{slug}`) and Guest signup (`/{slug}/vip`), both new
+  tabs, both labelled by whose screen it is (§43), and a **restaurant switcher** that lands on the
+  *same section* of another restaurant, exactly as the owner dashboard's does.
+- **The rail** — Overview, Customers, Offers, Failed sends, QR & print. `failedSends` is loaded by
+  the layout, not the overview page, because its count rides that tab everywhere.
+
+So a restaurant's sub-page carries **no back link and no restaurant name of its own** —
+`back-link.svelte` is gone, and `section-heading.svelte` (title, `description` snippet, `actions`
+snippet) is what those pages open with instead. The overview holds only what an admin *does* to a
+restaurant — setup, sending, access, settings — plus three linked counts; the doors it used to
+carry as look-alike cards are the rail's job now. **Do not put navigation cards back on it.**
+
+Two traps in there. The layout also returns `restaurant`, which a sub-page's own load shadows —
+harmless, and each sub-page keeps its `restaurantFromParams` call deliberately, since the export
+endpoints beneath these routes run no layout load and their specs build events by hand. And
+`Field` in its vertical orientation puts `w-full` on every direct child, so a fixed-size element
+dropped straight into one gets stretched — the logo preview in `restaurant-fields.svelte` was a
+48px-tall `<img>` spread across the column until it was wrapped.
+
 ## Seeding the dev database
 
 `npm run db:seed` is **dev only** — it deletes and rebuilds a restaurant wholesale, belongs in no
