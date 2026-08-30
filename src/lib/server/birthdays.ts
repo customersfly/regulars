@@ -114,8 +114,10 @@ async function activeBirthdayCampaigns() {
     .where(
       and(
         eq(campaign.type, 'birthday'),
-        // A draft is the state every birthday campaign starts in, and it means
-        // the owner has not turned it on. This is the whole of that switch.
+        // A campaign is created sending (decisions.md §45), so a draft here
+        // means the owner has switched it off — or that the admin edit page
+        // filled in a missing row for a restaurant that predates the feature.
+        // Either way this is the whole of that switch.
         eq(campaign.status, 'active'),
         // The same two exclusions the reminder sequence makes: a demo
         // restaurant's guests are real people from the marketing site, and a

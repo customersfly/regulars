@@ -372,6 +372,26 @@ describe('ensureBirthdayCampaign', () => {
     expect((await findBirthdayCampaign(rest.id))?.channels).toBe('both');
   });
 
+  it('honours a caller that asks for a draft, without touching an existing row', async () => {
+    // The admin edit page's self-heal fills in a row for a restaurant that
+    // predates the feature, whose owner has never been shown it. On-by-default
+    // is about restaurants provisioned from now on, so that path asks for a
+    // draft — and asking must stay a statement about creation alone, or the
+    // same save would switch off an automation an owner turned on.
+    const gap = await makeRestaurant();
+    await ensureBirthdayCampaign(gap.id, { description: 'Filled in', statusOnCreate: 'draft' });
+    expect((await findBirthdayCampaign(gap.id))?.status).toBe('draft');
+
+    const live = await makeRestaurant();
+    await ensureBirthdayCampaign(live.id, { description: 'Provisioned' });
+    await ensureBirthdayCampaign(live.id, { description: 'Reworded', statusOnCreate: 'draft' });
+
+    expect(await findBirthdayCampaign(live.id)).toMatchObject({
+      description: 'Reworded',
+      status: 'active'
+    });
+  });
+
   it('leaves a switched-off campaign off when its text is edited', async () => {
     // The load-bearing one for the owner's switch. `saveBirthday` goes through
     // here, so if this rewrote status an owner fixing the wording of an

@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
-import { findWelcomeCampaign } from '$lib/server/offers';
+import {
+  ensureBirthdayCampaign,
+  findBirthdayCampaign,
+  findWelcomeCampaign
+} from '$lib/server/offers';
 import { resetDb } from '../../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
 import { makeMember, makeRestaurant, makeUser, makeWelcome } from '../../../../tests/support/seed';
@@ -268,6 +272,38 @@ describe('save', () => {
     await actions.save(saveEvent(rest.id, { ...FIELDS, welcomePromoCode: '' }));
 
     expect((await findWelcomeCampaign(rest.id))?.promoCode).toBeNull();
+  });
+
+  it('fills in a missing birthday campaign as a draft, not as a live send', async () => {
+    // The self-heal exists for restaurants provisioned before birthday offers
+    // did. Their owner has never been shown the automation and this save is
+    // usually about something else, so it must not start texting their guests
+    // at 9am tomorrow — on-by-default is about restaurants set up from now on.
+    // It opens on the welcome offer's text, the same as provisioning does.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+
+    await actions.save(saveEvent(rest.id, FIELDS));
+
+    expect(await findBirthdayCampaign(rest.id)).toMatchObject({
+      description: 'A free tiramisù on your next visit',
+      status: 'draft'
+    });
+  });
+
+  it('leaves an existing birthday campaign alone, wording and switch both', async () => {
+    // The guard in front of the self-heal. Without it every unrelated save
+    // would stamp the welcome text over an owner's own birthday offer.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await ensureBirthdayCampaign(rest.id, { description: 'Something the owner wrote' });
+
+    await actions.save(saveEvent(rest.id, FIELDS));
+
+    expect(await findBirthdayCampaign(rest.id)).toMatchObject({
+      description: 'Something the owner wrote',
+      status: 'active'
+    });
   });
 
   it('refuses to save without an ordering site', async () => {

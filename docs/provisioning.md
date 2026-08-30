@@ -97,10 +97,16 @@ One thing is fixed at creation and worth pausing on:
 Creating the restaurant automatically creates its welcome campaign and offer template. Nothing
 else needs setting up for the core loop to run.
 
-It also creates a **birthday campaign, already sending**, on email and text, with a real suggested
-offer the owner can reword on their Campaigns page. There is no admin step here — leave it alone;
-the switch and the wording are the owner's. A restaurant provisioned before this existed gains its
-campaign the next time anyone saves the restaurant's settings.
+It also creates a **birthday campaign, already sending**, on email and text. It opens on **the
+same offer text you typed for the welcome offer** — so that box is worth writing as an offer the
+restaurant is happy to honour on any day, not only at signup. The owner rewords it on their
+Campaigns page; the promo code is not copied across. There is no admin step here — leave it alone;
+the switch and the wording are theirs.
+
+A restaurant provisioned before this automation existed gains its campaign the next time anyone
+saves its settings, and that one arrives **switched off** — its owner has never been shown the
+feature, and a save about something else must not start texting their guests. Turning it on is
+their click, on their own Campaigns page.
 
 ### 2. Invite the owner
 
