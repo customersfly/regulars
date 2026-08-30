@@ -50,12 +50,18 @@ const window = () => sql`now() - make_interval(days => ${FETCH_DAYS})`;
 /**
  * `<column> at time zone <tz>`, rendered as the day it fell on locally.
  *
- * Exported so anything else grouping by local day — `campaign-stats.ts` is the
- * other one — buckets by the same expression. Two of these would be two answers
- * to "which day was that click on?", and they would differ for exactly the
- * late-evening rows the doc comment above is about.
+ * Exported so anything else grouping by local day — `campaign-stats.ts` and
+ * `setup-state.ts` are the others — buckets by the same expression. Two of
+ * these would be two answers to "which day was that click on?", and they would
+ * differ for exactly the late-evening rows the doc comment above is about.
+ *
+ * The zone may be a **column** as well as a literal. One restaurant's history
+ * knows its own timezone before the query runs; the admin list summarises every
+ * restaurant at once, each in its own zone, and joins `restaurant.timezone` in
+ * to say so. Postgres takes either on the right of `at time zone`, and both
+ * render through this one expression rather than growing a second.
  */
-export const localDay = (column: AnyColumn, timezone: string) =>
+export const localDay = (column: AnyColumn, timezone: AnyColumn | string) =>
   sql<string>`to_char(${column} at time zone ${timezone}, 'YYYY-MM-DD')`;
 
 /**
