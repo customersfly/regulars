@@ -14,7 +14,9 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import CornerUpLeftIcon from '@lucide/svelte/icons/corner-up-left';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+  import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -23,9 +25,11 @@
   let removing = $state(false);
   let removeOpen = $state(false);
   let savingOrdering = $state(false);
+  let savingContact = $state(false);
   // Seeded once, then owned by the form, so a failed save keeps what was
   // typed. untrack states that intent rather than leaving it inferred.
   let orderingUrl = $state(untrack(() => data.orderingUrl));
+  let contactEmail = $state(untrack(() => data.contactEmail));
 
   let message = $derived(form && 'message' in form ? form.message : null);
   let saved = $derived(
@@ -35,6 +39,17 @@
   // failure rendered inside the logo card would read as a failed upload.
   let orderingMessage = $derived(form && 'orderingMessage' in form ? form.orderingMessage : null);
   let orderingSaved = $derived(Boolean(form && 'orderingSaved' in form));
+  let contactMessage = $derived(form && 'contactMessage' in form ? form.contactMessage : null);
+  let contactSaved = $derived(form && 'contactSaved' in form ? form : null);
+
+  /**
+   * Whether replies currently reach anybody, read from the **saved** value.
+   *
+   * Not from the box: the warning is a statement about what is happening to
+   * guests right now, and following the keystrokes would clear it the moment
+   * an owner starts typing an address they have not saved yet.
+   */
+  let repliesLand = $derived(data.contactEmail !== '');
 
   /**
    * The host of the saved ordering site, for the chip beside the field.
@@ -164,6 +179,146 @@
           </form>
         </Card.Content>
       </Card.Root>
+    </div>
+  </section>
+
+  <!--
+    Between the ordering site and the mark on purpose: those two are where a
+    guest is *sent* and what they *see*, and this is the third thing an owner
+    is on the hook for — where a guest who writes back ends up.
+  -->
+  <section use:reveal class="flex flex-col gap-4">
+    <div>
+      <h2 class="font-display text-xl font-semibold tracking-tight">Guest replies</h2>
+      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+        Every email your guests get is sent under your restaurant's name, from our sending
+        address. That address does not receive mail — this is where a guest's reply is
+        delivered instead.
+      </p>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+      <Card.Root>
+        <Card.Content class="flex flex-col gap-6">
+          {#if contactMessage}
+            <Alert.Root variant="destructive">
+              <CircleAlertIcon />
+              <Alert.Description>{contactMessage}</Alert.Description>
+            </Alert.Root>
+          {:else if contactSaved}
+            <Alert.Root>
+              <CircleCheckIcon />
+              <Alert.Description>
+                {#if contactSaved.cleared}
+                  Reply address removed. Guests who reply now reach nobody.
+                {:else}
+                  Replies now go to {data.contactEmail}.
+                {/if}
+              </Alert.Description>
+            </Alert.Root>
+          {/if}
+
+          <!--
+            The header a guest actually sees, and where their reply goes,
+            drawn as the two lines they are. An owner asked to fill in a
+            "contact email" cannot tell from the words alone that our From
+            address is a dead end; shown side by side, it needs no explaining.
+          -->
+          <div class="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 text-xs">
+            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span class="w-14 shrink-0 text-muted-foreground">From</span>
+              <span class="font-mono break-all">
+                {data.restaurantName} &lt;{data.sendingAddress}&gt;
+              </span>
+            </div>
+            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span class="w-14 shrink-0 text-muted-foreground">Reply to</span>
+              {#if repliesLand}
+                <span class="rounded-md bg-primary/15 px-2 py-1 font-mono break-all text-primary-ink">
+                  {data.contactEmail}
+                </span>
+              {:else}
+                <span class="flex items-center gap-1.5 font-medium text-destructive">
+                  <TriangleAlertIcon class="size-3.5 shrink-0" />
+                  Nobody — replies are lost
+                </span>
+              {/if}
+            </div>
+          </div>
+
+          <form
+            method="post"
+            action="?/saveContactEmail"
+            use:enhance={() => {
+              savingContact = true;
+              return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+                savingContact = false;
+                await update({ reset: false });
+              };
+            }}
+            class="flex flex-col gap-4"
+          >
+            <Field.Field>
+              <Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>
+              <Input
+                id="contactEmail"
+                name="contactEmail"
+                type="email"
+                bind:value={contactEmail}
+                placeholder="hello@yourrestaurant.com"
+              />
+              <Field.FieldDescription>
+                An inbox someone actually reads — a guest replying to an offer is a guest with a
+                question. Leave it empty and replies go nowhere.
+              </Field.FieldDescription>
+            </Field.Field>
+            <div class="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={savingContact} class="rounded-full">
+                {#if savingContact}<Spinner />{/if}
+                Save reply address
+              </Button>
+            </div>
+          </form>
+        </Card.Content>
+      </Card.Root>
+
+      <!-- The consequence, stated once and only while it applies. Not an
+           `Alert` inside the card: this is the standing state of things, not
+           the outcome of the save the owner just made. -->
+      {#if !repliesLand}
+        <aside
+          class="flex flex-col gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 p-4"
+        >
+          <p class="flex items-center gap-2 text-sm font-medium text-destructive">
+            <CornerUpLeftIcon class="size-4 shrink-0" />
+            Nothing catches a reply
+          </p>
+          <p class="text-xs leading-relaxed text-muted-foreground">
+            A guest who hits reply on their welcome offer — to ask about a table, an allergy, or
+            the offer itself — is writing to an address nobody reads. Their message is not
+            bounced back to them either, so they are left waiting on an answer that will never
+            come.
+          </p>
+        </aside>
+      {:else}
+        <!-- Deliberately not a second rendering of the header above it: what
+             this adds is *scope* — which messages carry the address, and that
+             it is email's answer and not a text's. -->
+        <aside class="flex flex-col gap-2 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
+          <p class="flex items-center gap-2 text-sm font-medium">
+            <CornerUpLeftIcon class="size-4 shrink-0 text-primary-ink" />
+            Which emails carry it
+          </p>
+          <p class="text-xs leading-relaxed text-muted-foreground">
+            All of them — welcome offers, reminders, birthday treats, review requests and your
+            one-time campaigns. A guest hitting reply on any of them writes to you.
+          </p>
+          <p class="text-xs leading-relaxed text-muted-foreground">
+            Texts are a separate channel: they go out from a number we share across restaurants,
+            so this address is your answer for email only.
+          </p>
+        </aside>
+      {/if}
     </div>
   </section>
 
