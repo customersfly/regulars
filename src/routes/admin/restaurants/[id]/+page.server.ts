@@ -8,7 +8,6 @@ import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
 import { offerTotals } from '$lib/server/offer-list';
 import {
-  BIRTHDAY_OFFER_DEFAULT,
   ensureBirthdayCampaign,
   ensureWelcomeCampaign,
   findBirthdayCampaign,
@@ -151,15 +150,26 @@ export const actions: Actions = {
       //
       // Guarded by a lookup rather than left to the upsert: `ensureCampaign`
       // writes the description it is given, so calling it unconditionally here
-      // would overwrite an owner's own birthday wording with the default every
-      // time an admin saved anything else on this page. This form has no
+      // would overwrite an owner's own birthday wording with the welcome text
+      // every time an admin saved anything else on this page. This form has no
       // birthday field, so it has no business writing that text at all — it is
       // only here to create what is missing.
+      //
+      // **Created as a draft, unlike the one provisioning creates.** A new
+      // restaurant ships with this automation on (decisions.md §45); a
+      // restaurant that predates the feature has an owner who has never been
+      // shown it, and this save is usually about something else entirely — a
+      // corrected phone number should not start texting that restaurant's
+      // guests at 9am tomorrow. Filling the gap is what this is for; switching
+      // it on is the owner's own click.
       //
       // Non-fatal for the same reason as at creation: a missing birthday
       // campaign breaks nothing a guest can see today.
       if (!(await findBirthdayCampaign(row.id))) {
-        await ensureBirthdayCampaign(row.id, { description: BIRTHDAY_OFFER_DEFAULT });
+        await ensureBirthdayCampaign(row.id, {
+          description: offerDescription,
+          statusOnCreate: 'draft'
+        });
       }
     } catch (e) {
       console.error(

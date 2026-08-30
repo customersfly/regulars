@@ -4,7 +4,6 @@ import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
 import {
-  BIRTHDAY_OFFER_DEFAULT,
   ensureBirthdayCampaign,
   ensureWelcomeCampaign
 } from '$lib/server/offers';
@@ -89,8 +88,18 @@ export const actions: Actions = {
       // merely missing a feature until the next save — unlike the welcome
       // campaign above, whose absence 500s the signup page. Undoing a perfectly
       // good restaurant over it would be the wrong trade, and the edit form's
-      // self-heal picks it up on the next save.
-      await ensureBirthdayCampaign(created.id, { description: BIRTHDAY_OFFER_DEFAULT });
+      // self-heal picks it up on the next save — as a *draft*, so a restaurant
+      // that lands here is one whose owner has to switch the automation on. The
+      // rare error path erring towards not sending is the right way round; it
+      // is the reason to read this log line rather than ignore it.
+      //
+      // It opens on the welcome offer's own text: the admin typed that for this
+      // restaurant a moment ago, which makes it a better first birthday offer
+      // than any sentence we could write for every restaurant — and it is
+      // already short enough for a text, which our own wording was not. The
+      // promo code is deliberately *not* copied; a code minted for the welcome
+      // offer is not one this campaign may spend.
+      await ensureBirthdayCampaign(created.id, { description: offerDescription });
     } catch (e) {
       console.error(
         `admin: creating birthday campaign failed: ${e instanceof Error ? e.message : e}`
