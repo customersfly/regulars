@@ -55,6 +55,37 @@ Product documentation lives in `docs/`:
 
 Read these before working on product features. Like this file, keep them up to date: if a change you make alters a flow, requirement, or behavior described there, update the relevant doc in the same commit.
 
+## The marketing site
+
+`/` is the landing page: `src/routes/+page.svelte` over one component per band in
+`src/lib/components/landing/`, wrapped by the app-wide `header.svelte` and `footer.svelte`. Three
+things there are load-bearing.
+
+**The section ids are a contract.** `how-it-works`, `results` and `included` are what the header's
+scroll-spy observes (`navLinks` in `header.svelte`, one `IntersectionObserver` over a thin band
+across the middle of the viewport) and what the footer links to. Rename one and the nav quietly
+marks nothing while two footer links scroll nowhere — nothing type-checks that.
+
+**Nothing on the page may claim revenue, and every claim on it is checkable.** There is deliberately
+no revenue figure anywhere in the product — the order is placed on the restaurant's own site and we
+never see it — so the marketing copy cannot promise one. It carried "see the revenue it earned"
+through the tracked-links pivot and had to be corrected; the same applied to the monthly summary
+email, which is in `docs/product-spec.md` and in no code, so the page describes the live dashboard
+and the message ledger instead. Reconcile copy against `src/lib/components/admin/handbook/` before
+changing it: that is the newest written description of what the product actually does, and where
+the timings, the channel defaults and the four dashboard tiles are stated once.
+
+**`table-card.svelte` is pinned to the guest cream in both themes**, for the reason
+`signup-preview.svelte` is: it draws a piece of printed card stock, and card stock does not repaint
+itself when the reader flips the site to dark. It is the only thing on the marketing site that opts
+out of the theme tokens, and every colour in it is a literal `oklch()` rather than a token.
+
+Two utilities in `src/routes/layout.css` exist for these surfaces: `grain` lays an inert
+`feTurbulence` overlay over a `relative` host (the host owes `overflow-hidden` if it is rounded),
+and `--animate-draw` draws an SVG stroke on once — the element sets `--draw-length` and its
+`stroke-dasharray` to the same path length, and the reduced-motion block clears the offset as well
+as the animation, or the stroke would never appear at all.
+
 ## Campaigns
 
 The campaigns surface lives at **one** URL — `/dashboard/[slug]/campaigns` — which an admin opens

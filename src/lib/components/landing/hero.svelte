@@ -1,26 +1,52 @@
 <script lang="ts">
-  import { Button } from '$lib/components/ui/button';
-  import { Badge } from '$lib/components/ui/badge';
   import { reveal } from '$lib/actions/reveal';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-  import MailIcon from '@lucide/svelte/icons/mail';
-  import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import FakeQr from '$lib/components/landing/fake-qr.svelte';
+  import TableCard from '$lib/components/landing/table-card.svelte';
+
+  // The real welcome text, assembled the way `welcomeOfferSms` assembles it:
+  // brand lead, the offer, the code, the tracked link, the STOP notice. Quoted
+  // here rather than paraphrased so the length on the page is the length in the
+  // phone — that is the whole point of showing the segment count beside it.
+  const welcomeSms =
+    'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm Reply STOP to opt out';
 
   const marqueeItems = [
     'VIP signups',
     'Welcome offers',
     'Tracked ordering links',
+    'Four-day reminders',
     'Review requests',
-    'Birthday clubs',
-    'Win-back campaigns',
+    'Birthday offers',
+    'One-time campaigns',
     'Owner dashboard'
   ];
+
+  // Thirty days of link clicks, drawn as the dashboard draws them. Hand-picked
+  // rather than random so the shape is the same on the server and the client.
+  const clicks = [2, 1, 3, 2, 4, 3, 5, 4, 3, 6, 5, 4, 7, 6, 8, 5, 7, 9, 6, 8];
+  const peak = Math.max(...clicks);
 </script>
 
-<section class="relative -mt-17 overflow-hidden pt-17">
+{#snippet hop()}
+  <svg
+    class="hidden h-14 w-14 shrink-0 text-border xl:block"
+    viewBox="0 0 56 56"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M2 42C13 42 19 14 54 14"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-dasharray="3 8"
+      stroke-linecap="round"
+    />
+  </svg>
+{/snippet}
+
+<section class="relative -mt-17 grain overflow-hidden pt-17">
   <!-- warm ambient background -->
   <div class="pointer-events-none absolute inset-0" aria-hidden="true">
     <div class="absolute -top-32 -right-40 size-144 rounded-full bg-primary/10 blur-3xl"></div>
@@ -32,161 +58,159 @@
     ></div>
   </div>
 
-  <div
-    class="relative mx-auto grid w-full max-w-6xl items-center gap-16 px-6 pt-16 pb-20 sm:pt-24 lg:grid-cols-[1.05fr_0.95fr] lg:pt-28 lg:pb-28"
-  >
-    <div class="flex max-w-2xl flex-col items-start gap-7">
-      <div use:reveal>
-        <Badge
-          variant="secondary"
-          class="h-auto gap-2 rounded-full px-3.5 py-1.5 text-[0.8rem] font-medium whitespace-normal"
+  <div class="relative mx-auto w-full max-w-6xl px-6 pt-14 sm:pt-20 lg:pt-24">
+    <div class="grid items-end gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-14">
+      <div class="flex flex-col items-start gap-6">
+        <p
+          use:reveal
+          class="inline-flex items-center gap-2.5 rounded-full bg-secondary py-1.5 pr-4 pl-3 text-[0.8rem] font-medium text-secondary-foreground"
         >
-          <span class="relative flex size-2">
+          <span class="relative flex size-2" aria-hidden="true">
             <span
               class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
             ></span>
             <span class="relative inline-flex size-2 rounded-full bg-primary-ink"></span>
           </span>
-          Done-for-you retention for independent restaurants
-        </Badge>
+          <!-- Kept short enough to hold one line at 390px: a pill that wraps
+               puts its status dot beside neither line. "Independent" is carried
+               by the sections below and by the footer. -->
+          Done-for-you retention for restaurants
+        </p>
+
+        <h1
+          use:reveal={60}
+          class="font-display text-[clamp(2.85rem,7vw,4.7rem)] leading-[0.98] font-semibold tracking-tight text-balance"
+        >
+          Turn first-time guests into
+          <span class="relative inline-block whitespace-nowrap">
+            <em class="text-primary-ink italic">regulars</em>
+            <!-- Drawn on, once, the way a pen would. `--draw-length` and the
+                 dash array are the same number: the path's own length. -->
+            <svg
+              class="absolute -bottom-1 left-0 w-full sm:-bottom-2"
+              height="14"
+              viewBox="0 0 220 14"
+              fill="none"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                class="animate-draw text-primary"
+                style="--draw-length: 232; stroke-dasharray: 232"
+                d="M3 9.5C42 3.4 96 2.4 141 5.6C170 7.7 195 10 217 5.4"
+                stroke="currentColor"
+                stroke-width="5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+        </h1>
       </div>
 
-      <h1
-        use:reveal={80}
-        class="font-display text-[clamp(2.75rem,7vw,4.9rem)] leading-[1.02] font-semibold tracking-tight text-balance"
-      >
-        Turn first-time guests into
-        <em class="text-primary-ink italic">regulars</em>.
-      </h1>
+      <div use:reveal={140} class="flex flex-col items-start gap-6 lg:pb-2">
+        <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
+          A code on the table collects the guest. An offer by email and text gives them a reason to
+          order again. A tracked link proves they did. We run all of it; you run the restaurant.
+        </p>
 
-      <p
-        use:reveal={160}
-        class="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground"
-      >
-        CustomersFly captures your guests at the table, gives them a reason to order again, and
-        shows you exactly what it earned — signups, clicks on your ordering links, and reviews. No
-        apps to install, no ads to buy, no agency retainer.
-      </p>
+        <div class="flex flex-wrap items-center gap-3">
+          <a
+            class="group inline-flex h-13 items-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/30"
+            href="/demo"
+          >
+            Try the live demo
+            <span
+              class="flex size-9 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover:translate-x-0.5"
+            >
+              <ArrowRightIcon class="size-4" />
+            </span>
+          </a>
+          <a
+            class="group inline-flex h-13 items-center gap-2 rounded-full px-5 text-base font-medium text-muted-foreground transition-colors hover:text-foreground"
+            href="#how-it-works"
+          >
+            See the loop
+            <ArrowDownIcon class="size-4 transition-transform group-hover:translate-y-0.5" />
+          </a>
+        </div>
 
-      <div use:reveal={240} class="flex flex-wrap items-center gap-3">
-        <Button
-          href="/demo"
-          class="h-12 rounded-full px-6 text-base shadow-lg shadow-primary/25 transition-shadow hover:shadow-xl hover:shadow-primary/30"
-        >
-          Try the live demo
-          <ArrowRightIcon />
-        </Button>
-        <Button
-          href="#how-it-works"
-          variant="ghost"
-          class="h-12 rounded-full px-5 text-base text-muted-foreground"
-        >
-          See how it works
-          <ArrowDownIcon />
-        </Button>
+        <p class="text-sm text-muted-foreground/80">
+          Self-guided &middot; about 3 minutes &middot; you play guest and owner
+        </p>
       </div>
-
-      <p use:reveal={320} class="text-sm text-muted-foreground/80">
-        Self-guided &middot; about 3 minutes &middot; you play guest and owner
-      </p>
     </div>
+  </div>
 
-    <!-- floating product vignette -->
+  <!-- The loop as three physical things: the card on the table, the message it
+       sends, the number it moves. Connected left to right by the dashed flight
+       path, which is the only decoration on this page that is not an artifact. -->
+  <div class="relative mx-auto w-full max-w-6xl px-6 pt-14 pb-16 sm:pt-16 lg:pb-24">
+    <!-- The three artifacts only go side by side from `xl`. Laid out in a row at
+         `lg` they come to 896px of fixed widths in a 976px column, which leaves
+         the card's rotated corner hanging over the page gutter. -->
     <div
-      use:reveal={200}
-      class="relative mx-auto h-104 w-full max-w-md select-none sm:h-120"
-      aria-hidden="true"
+      class="relative flex flex-col items-center gap-8 xl:flex-row xl:items-center xl:justify-between xl:gap-2"
     >
-      <!-- dashed flight path -->
-      <svg class="absolute inset-0 size-full text-border" viewBox="0 0 400 480" fill="none">
-        <path
-          d="M 320 88 C 180 120 120 200 208 296 C 268 362 220 404 120 420"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-dasharray="3 8"
-          stroke-linecap="round"
-        />
-      </svg>
-
-      <!-- signup card -->
-      <div
-        class="absolute top-0 left-0 w-60 animate-float-slow rounded-2xl border bg-card p-4 shadow-xl shadow-foreground/8 [--float-rotate:-3deg]"
-      >
-        <div class="flex items-center gap-2.5">
-          <div
-            class="flex size-9 items-center justify-center rounded-full bg-primary/15 font-display text-sm font-bold text-primary-ink"
-            aria-hidden="true"
-          >
-            T
-          </div>
-          <div>
-            <p class="text-sm font-semibold">Trattoria Sole</p>
-            <p class="text-xs text-muted-foreground">VIP Club signup</p>
-          </div>
-        </div>
-        <div class="mt-3.5 flex flex-col gap-2">
-          <div class="h-8 rounded-lg bg-muted px-2.5 pt-2 text-[0.65rem] text-muted-foreground">
-            Sofia
-          </div>
-          <div class="h-8 rounded-lg bg-muted px-2.5 pt-2 text-[0.65rem] text-muted-foreground">
-            sofia@example.com
-          </div>
-          <div
-            class="mt-1 flex h-8 items-center justify-center rounded-lg bg-primary text-xs font-medium text-primary-foreground"
-          >
-            Join the club
-          </div>
-        </div>
+      <div use:reveal={200} class="shrink-0">
+        <TableCard class="rotate-[-4deg] transition-transform duration-500 hover:rotate-[-1deg]" />
       </div>
 
-      <!-- offer / email card -->
-      <div
-        class="absolute top-[36%] right-0 w-64 animate-float rounded-2xl border bg-card p-4 shadow-xl shadow-foreground/8 [--float-rotate:2.5deg]"
-      >
-        <div class="flex items-center gap-2 text-xs text-muted-foreground">
-          <MailIcon class="size-3.5 text-primary-ink" />
-          Welcome to the family, Sofia
-        </div>
-        <p class="mt-2.5 text-sm font-semibold">Your gift: free tiramisu on your next order</p>
-        <div
-          class="mt-3 flex items-center gap-3 rounded-xl border border-dashed border-primary-ink/35 bg-primary/10 p-2.5"
-        >
-          <FakeQr class="size-14 shrink-0 text-foreground" />
-          <div>
-            <p class="text-xs font-semibold">Order &amp; claim your gift &rarr;</p>
-            <p class="mt-0.5 text-[0.65rem] text-muted-foreground">
-              Use code <span class="font-mono font-semibold tracking-wider">TIRAMISU</span> at
-              checkout
+      <!-- The flight path, drawn one hop at a time between the artifacts rather
+           than as a single line behind them: a long path stretched over the row
+           is a curve that has to miss three boxes whose widths it cannot know. -->
+      {@render hop()}
+
+      <!-- The welcome text, at its real length, with the count that decides
+           what it costs. -->
+      <div use:reveal={280} class="w-full max-w-sm shrink-0" aria-hidden="true">
+        <div class="rounded-3xl border bg-card p-4 shadow-xl shadow-foreground/8">
+          <div class="flex items-center justify-between gap-3 pb-3">
+            <p class="text-xs font-semibold">Welcome text</p>
+            <p class="text-[0.65rem] text-muted-foreground">sent at signup</p>
+          </div>
+          <div
+            class="rounded-2xl rounded-bl-md bg-primary/15 px-3.5 py-3 text-[0.78rem] leading-relaxed"
+          >
+            {welcomeSms}
+          </div>
+          <div class="mt-3 flex items-center justify-between border-t pt-3">
+            <p class="text-[0.65rem] text-muted-foreground">
+              {welcomeSms.length} characters
+            </p>
+            <p
+              class="rounded-full bg-primary/15 px-2 py-0.5 text-[0.65rem] font-semibold text-primary-ink"
+            >
+              1 segment
             </p>
           </div>
         </div>
       </div>
 
-      <!-- click toast -->
-      <div
-        class="absolute bottom-16 left-2 flex animate-float items-center gap-2.5 rounded-full border bg-card py-2 pr-4 pl-2.5 shadow-lg shadow-foreground/8 [--float-rotate:-1.5deg]"
-        style="animation-delay: -3s"
-      >
-        <CircleCheckIcon class="size-5 text-primary-ink" />
-        <div>
-          <p class="text-xs font-semibold">Ordering link used</p>
-          <p class="text-[0.65rem] text-muted-foreground">Sofia &middot; code TIRAMISU at checkout</p>
-        </div>
-      </div>
+      {@render hop()}
 
-      <!-- dashboard stat chip -->
-      <div
-        class="absolute right-6 bottom-0 flex animate-float-slow items-center gap-3 rounded-2xl border bg-card p-3.5 shadow-xl shadow-foreground/8 [--float-rotate:1.5deg]"
-        style="animation-delay: -5s"
-      >
-        <div
-          class="flex size-9 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
-        >
-          <TrendingUpIcon class="size-4" />
-        </div>
-        <div>
-          <p class="text-lg leading-none font-semibold">+128</p>
-          <p class="mt-1 text-[0.65rem] text-muted-foreground">new VIPs this month</p>
+      <!-- What the click does on the owner's side. -->
+      <div use:reveal={360} class="w-full max-w-64 shrink-0" aria-hidden="true">
+        <div class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
+          <div class="flex items-center gap-2 text-primary-ink">
+            <CircleCheckIcon class="size-4" />
+            <p class="text-xs font-semibold text-foreground">Link clicks</p>
+          </div>
+          <p class="mt-2 font-display text-4xl font-semibold tracking-tight">61</p>
+          <p class="mt-1 text-[0.65rem] text-muted-foreground">
+            first taps only, counted once each
+          </p>
+          <div class="mt-4 flex h-10 items-end gap-[3px]">
+            {#each clicks as value, i (i)}
+              <div
+                class={[
+                  'flex-1 rounded-t-[2px]',
+                  i >= clicks.length - 4 ? 'bg-primary' : 'bg-primary/35'
+                ]}
+                style="height: {(value / peak) * 100}%"
+              ></div>
+            {/each}
+          </div>
+          <p class="mt-2 text-[0.6rem] tracking-wide text-muted-foreground">Last 30 days</p>
         </div>
       </div>
     </div>
