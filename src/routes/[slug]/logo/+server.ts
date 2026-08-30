@@ -76,11 +76,21 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   // when the client's copy is still good — so a 304 costs no object read.
   // `httpEtag` is the quoted form browsers send back; `etagDoesNotMatch` wants
   // the bare one, and a weak validator's `W/` has to go too.
+  //
+  // The two calls are kept apart rather than folded into one with an optional
+  // argument, and that is load-bearing: `getUpload` is overloaded like
+  // `R2Bucket.get`, so only the branch that passes `onlyIf` is typed as
+  // possibly returning a bodiless `R2Object`. Passing `{ onlyIf } | undefined`
+  // to a single call selects the other overload, and the `'body' in object`
+  // check below silently becomes dead code to the type checker while staying
+  // live at runtime — which is exactly how someone comes to delete it.
   const inm = request.headers.get('if-none-match');
-  const getOptions = inm
-    ? { onlyIf: { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') } }
+  const onlyIf = inm
+    ? { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') }
     : undefined;
-  let object = await getUpload(env, key, getOptions);
+  const read = (k: string) => (onlyIf ? getUpload(env, k, { onlyIf }) : getUpload(env, k));
+
+  let object = await read(key);
 
   if (!object) {
     // The row and the object are read in two steps, and a replace or a remove
@@ -97,7 +107,7 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
     if (!fresh) return pixel();
     if (fresh === key) error(404, 'Not found');
     key = fresh;
-    object = await getUpload(env, key, getOptions);
+    object = await read(key);
     if (!object) error(404, 'Not found');
   }
 

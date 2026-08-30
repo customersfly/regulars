@@ -48,11 +48,18 @@ type UploadsEnv = { UPLOADS: R2Bucket; UPLOADS_FALLBACK?: R2Bucket };
  * treating null as a genuine fault: a missing object still 404s rather than
  * quietly degrading, on a preview exactly as in production.
  *
- * Overloaded the way `R2Bucket.get` is, so a conditional read still says it
- * may hand back a bodiless `R2Object`. A 304 from the preview's own bucket is
- * truthy and short-circuits — the client's copy is good, and there is nothing
- * the fallback could add. A key only production holds misses the preview's
- * bucket outright, and the fallback runs the same conditional itself.
+ * Overloaded the way `R2Bucket.get` is, so a conditional read is typed as
+ * possibly handing back a bodiless `R2Object`. **The caller only gets that
+ * precision by passing `onlyIf` in a call the compiler can see it in.** Handing
+ * a single call `{ onlyIf } | undefined` selects the other overload, and a
+ * `'body' in object` check downstream quietly becomes dead code to the type
+ * checker while remaining live at runtime — see how `/[slug]/logo` branches
+ * its two calls rather than folding them into one.
+ *
+ * A 304 from the preview's own bucket is truthy and short-circuits — the
+ * client's copy is good, and there is nothing the fallback could add. A key
+ * only production holds misses the preview's bucket outright, and the fallback
+ * runs the same conditional itself.
  */
 export function getUpload(
   env: UploadsEnv,
