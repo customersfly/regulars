@@ -142,7 +142,16 @@ features and leave the audience to be remembered. `/dashboard/{slug}` needs no d
 an admin is an owner of every restaurant there (§38).
 
 `restaurant-card.svelte` is one restaurant, and renders the guest's own `brand-mark` rather than a
-bare `<img>`: half the list having no mark at all is what made every row look alike. `setup-gaps.svelte`
+bare `<img>`: half the list having no mark at all is what made every row look alike. Its seven-day
+signup line is the dashboard's own `sparkline.svelte`, not a second chart — a `layerchart` instance
+per row would be a heavier drawing of a smaller claim, and that component's contract binds here as
+it does on a tile: it is `aria-hidden` decoration, so **the card must state the same figure in
+text** ("N signups in the last 7 days"), and that caption is summed from the series it sits beside
+rather than sent alongside it. The series comes from `restaurantActivity`, which buckets by each
+restaurant's *own* timezone through the same `localDay` the dashboard uses — the zone may be a
+column there, which is the only reason one query can serve a list of restaurants in many zones.
+Its window is cut from the `now` passed in, both ends, so the anchor and the cutoff cannot come
+from two clocks. `setup-gaps.svelte`
 is shared with the restaurant's own page in three variants — `chips` for the card, `full` for the
 detail page, `compact` for a table cell — so the list and the detail page cannot disagree about
 "ready". The list's filter appears only past six restaurants, and the schedule strip leads the page

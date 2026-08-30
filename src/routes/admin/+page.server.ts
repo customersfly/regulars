@@ -115,7 +115,12 @@ export const load: PageServerLoad = async ({ url }) => {
           // the threshold is not a rule anybody is asked to act on: it exists
           // because "340 VIPs" and "last signup 3 months ago" are the same
           // row, and the first number is the one that draws the eye.
-          quiet: seen.lastSignupAgeSeconds !== null && seen.lastSignupAgeSeconds > QUIET_SECONDS
+          quiet: seen.lastSignupAgeSeconds !== null && seen.lastSignupAgeSeconds > QUIET_SECONDS,
+          // Already one point per local day, zero-filled and fixed-length, so
+          // the card draws it as it arrives. The total is summed in the
+          // component rather than sent alongside: two numbers for one series is
+          // how a caption ends up disagreeing with the line above it.
+          signupDays: seen.signupDays
         }
       };
     })

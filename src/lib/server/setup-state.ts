@@ -1,6 +1,8 @@
-import { count, sql } from 'drizzle-orm';
+import { count, gte, eq, sql } from 'drizzle-orm';
 import { db } from './db';
-import { customer, offer } from './db/schema';
+import { customer, offer, restaurant } from './db/schema';
+import { BY_DAY, localDay, localToday } from './dashboard-history';
+import { addDays } from '$lib/dashboard/series';
 
 /**
  * What is still missing from a restaurant's setup, computed rather than
@@ -124,6 +126,23 @@ export function setupGaps(input: SetupInput): SetupState {
   return gaps.length === 0 ? { kind: 'ready' } : { kind: 'gaps', gaps };
 }
 
+/** Days in the admin list's signup sparkline, today included. */
+export const SPARK_DAYS = 7;
+
+/**
+ * How far back the sparkline's query reaches, in UTC days.
+ *
+ * Eight, not seven: the window is seven *local* days, and the earliest instant
+ * in it — midnight seven days ago in a zone up to fourteen hours ahead of
+ * UTC — sits a little over seven and a half days behind `now()`. A seven-day
+ * bound would clip the opening day of every restaurant east of Greenwich, and
+ * only theirs, which is the kind of wrong that never reproduces where it is
+ * looked for.
+ */
+const SPARK_FETCH_DAYS = SPARK_DAYS + 1;
+
+const ZERO_WEEK: readonly number[] = Object.freeze(Array<number>(SPARK_DAYS).fill(0));
+
 export interface RestaurantActivity {
   vips: number;
   /** Offers whose tracked ordering link was clicked at least once. */
@@ -135,12 +154,19 @@ export interface RestaurantActivity {
    * page shows and the number the database holds can then never disagree.
    */
   lastSignupAgeSeconds: number | null;
+  /**
+   * Signups per local day for the last `SPARK_DAYS` days, oldest first and
+   * zero-filled, so every restaurant's series is the same length and index `n`
+   * means the same distance from today on every card.
+   */
+  signupDays: readonly number[];
 }
 
 export const EMPTY_ACTIVITY: RestaurantActivity = {
   vips: 0,
   clicks: 0,
-  lastSignupAgeSeconds: null
+  lastSignupAgeSeconds: null,
+  signupDays: ZERO_WEEK
 };
 
 /**
@@ -166,8 +192,16 @@ export const EMPTY_ACTIVITY: RestaurantActivity = {
  * Even the demo purge, which deletes guests wholesale, takes their offers with
  * them. A reconciling second loop would be unreachable.
  */
-export async function restaurantActivity(): Promise<Map<string, RestaurantActivity>> {
-  const [signups, offers] = await Promise.all([
+/**
+ * `now` is the clock the sparkline's window is cut from — both its cutoff and
+ * the local "today" it ends on, so the two cannot disagree. Defaulted rather
+ * than required: no caller has a reason to pass one except a test pinning a
+ * timezone boundary, which is a thing no clock-free assertion can reach.
+ */
+export async function restaurantActivity(
+  now = new Date()
+): Promise<Map<string, RestaurantActivity>> {
+  const [signups, offers, spark] = await Promise.all([
     db
       .select({
         restaurantId: customer.restaurantId,
@@ -182,10 +216,47 @@ export async function restaurantActivity(): Promise<Map<string, RestaurantActivi
         clicks: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`
       })
       .from(offer)
-      .groupBy(offer.restaurantId)
+      .groupBy(offer.restaurantId),
+
+    // Signups per local day for the sparkline on each card. Joined to
+    // `restaurant` for one thing only: the zone each day is counted in. A
+    // single `to_char(… at time zone …)` for the whole list — the same
+    // expression one restaurant's history buckets by — rather than a query per
+    // restaurant or, worse, a UTC day that would split every restaurant's
+    // Friday night in half.
+    //
+    // The day is selected first because `BY_DAY` groups by ordinal; see its
+    // doc comment for why the expression cannot simply be repeated. The other
+    // two are named explicitly rather than leaning on functional dependency,
+    // which Postgres only infers from a grouped primary key.
+    //
+    // The cutoff is computed from `now` rather than from SQL's own `now()`,
+    // and this is the one place in this module that prefers the app's clock:
+    // the series is *anchored* app-side, by `localToday(zone, now)` deciding
+    // which day is the last slot. A bound taken from the database's clock and
+    // an anchor taken from the app's would be two clocks describing one
+    // window, and any skew between them would drop or duplicate an end day.
+    // `lastSignupAgeSeconds` above stays with SQL for the opposite reason —
+    // it *reports* a duration, so it must agree with the row it came from.
+    //
+    // This is the one scan here with a bound on it, and it keeps company with
+    // two that have none: an eight-day slice of `customer` is the cheapest
+    // query in this function, not an addition to its cost.
+    db
+      .select({
+        day: localDay(customer.createdAt, restaurant.timezone),
+        restaurantId: restaurant.id,
+        timezone: restaurant.timezone,
+        value: sql<number>`count(*)::int`
+      })
+      .from(customer)
+      .innerJoin(restaurant, eq(restaurant.id, customer.restaurantId))
+      .where(gte(customer.createdAt, new Date(now.getTime() - SPARK_FETCH_DAYS * 86_400_000)))
+      .groupBy(BY_DAY, restaurant.id, restaurant.timezone)
   ]);
 
   const clicksBy = new Map(offers.map((row) => [row.restaurantId, Number(row.clicks)]));
+  const sparkBy = sparklines(spark, now);
 
   return new Map(
     signups.map((row) => [
@@ -193,8 +264,53 @@ export async function restaurantActivity(): Promise<Map<string, RestaurantActivi
       {
         vips: Number(row.vips),
         clicks: clicksBy.get(row.restaurantId) ?? 0,
-        lastSignupAgeSeconds: Number(row.lastSignupAgeSeconds)
+        lastSignupAgeSeconds: Number(row.lastSignupAgeSeconds),
+        // A restaurant absent from the sparkline query has had no signup this
+        // week, which is a week of zeroes rather than a missing series — the
+        // card draws that flat along the floor and says so in words.
+        signupDays: sparkBy.get(row.restaurantId) ?? ZERO_WEEK
       }
     ])
   );
+}
+
+/**
+ * The grouped day counts, folded into one fixed-length series per restaurant.
+ *
+ * Zero-filling happens here rather than in SQL — a `generate_series` per
+ * restaurant zone would be a second place that decides what "the last seven
+ * days" means, and this one is already the place that decides it, since
+ * `localToday` answers "what day is it there" for the query's own zone column.
+ *
+ * Days come back as `'YYYY-MM-DD'` strings and are walked with `addDays`, which
+ * steps through UTC midnights: a `Date` built from a local zone could land on a
+ * 23-hour day and skip one.
+ */
+function sparklines(
+  rows: readonly { day: string; restaurantId: string; timezone: string; value: number }[],
+  now: Date
+): Map<string, number[]> {
+  const byRestaurant = new Map<string, { timezone: string; days: Map<string, number> }>();
+  for (const row of rows) {
+    let entry = byRestaurant.get(row.restaurantId);
+    if (!entry) {
+      entry = { timezone: row.timezone, days: new Map() };
+      byRestaurant.set(row.restaurantId, entry);
+    }
+    entry.days.set(row.day, Number(row.value));
+  }
+
+  const series = new Map<string, number[]>();
+  for (const [restaurantId, entry] of byRestaurant) {
+    const today = localToday(entry.timezone, now);
+    series.set(
+      restaurantId,
+      // Oldest first, today last — the direction every chart in the app reads.
+      Array.from(
+        { length: SPARK_DAYS },
+        (_, i) => entry.days.get(addDays(today, i - (SPARK_DAYS - 1))) ?? 0
+      )
+    );
+  }
+  return series;
 }
