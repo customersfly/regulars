@@ -57,7 +57,7 @@ function save(restaurantId: string, description: string, type: AutomationType = 
   );
 }
 
-/** A birthday campaign as provisioning leaves it: a draft, email only. */
+/** A birthday campaign the owner has switched off: a draft, email only. */
 async function makeBirthday(restaurantId: string, over: Record<string, unknown> = {}) {
   const db = await testDb();
   const template = await makeTemplate(restaurantId, { name: 'Birthday offer' });
