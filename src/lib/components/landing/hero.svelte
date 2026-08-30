@@ -5,16 +5,6 @@
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import TableCard from '$lib/components/landing/table-card.svelte';
 
-  // The masthead strip: the three things a restaurant owner needs settled before
-  // they will read the next paragraph. All three are load-bearing product facts —
-  // the service is managed, both channels ship, and the order is placed on the
-  // restaurant's own site, which is why there is nothing to install.
-  const masthead = [
-    { label: 'Done for you', detail: 'we set it up and run it' },
-    { label: 'Email and text', detail: 'both, from day one' },
-    { label: 'No POS integration', detail: 'they order where they always do' }
-  ];
-
   // The real welcome text, assembled the way `welcomeOfferSms` assembles it:
   // brand lead, the offer, the code, the tracked link, the STOP notice. Quoted
   // here rather than paraphrased so the length on the page is the length in the
@@ -68,59 +58,54 @@
     ></div>
   </div>
 
-  <div class="relative mx-auto w-full max-w-6xl px-6 pt-10 sm:pt-14 lg:pt-16">
-    <!-- Masthead strip, set like the standing head of a printed menu: hairline
-         rules top and bottom, three ruled cells, everything in small caps. -->
-    <div use:reveal class="border-y border-border/70">
-      <dl class="grid grid-cols-1 sm:grid-cols-3">
-        {#each masthead as { label, detail }, i (label)}
-          <div
-            class={[
-              // Narrow, it reads as a definition row — label left, value right.
-              // Wide, the three cells stack into ruled columns instead.
-              'flex items-baseline justify-between gap-3 py-2.5 sm:flex-col sm:justify-start sm:gap-1 sm:py-3',
-              i > 0 && 'border-border/70 max-sm:border-t sm:border-l sm:pl-5',
-              i > 0 && i < masthead.length - 1 && 'sm:pr-5'
-            ]}
-          >
-            <dt class="text-[0.7rem] font-semibold tracking-[0.18em] uppercase">{label}</dt>
-            <dd class="text-[0.7rem] tracking-wide text-muted-foreground max-sm:text-right">
-              {detail}
-            </dd>
-          </div>
-        {/each}
-      </dl>
-    </div>
+  <div class="relative mx-auto w-full max-w-6xl px-6 pt-14 sm:pt-20 lg:pt-24">
+    <div class="grid items-end gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-14">
+      <div class="flex flex-col items-start gap-6">
+        <p
+          use:reveal
+          class="inline-flex items-center gap-2.5 rounded-full bg-secondary py-1.5 pr-4 pl-3 text-[0.8rem] font-medium text-secondary-foreground"
+        >
+          <span class="relative flex size-2" aria-hidden="true">
+            <span
+              class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
+            ></span>
+            <span class="relative inline-flex size-2 rounded-full bg-primary-ink"></span>
+          </span>
+          <!-- Kept short enough to hold one line at 390px: a pill that wraps
+               puts its status dot beside neither line. "Independent" is carried
+               by the sections below and by the footer. -->
+          Done-for-you retention for restaurants
+        </p>
 
-    <div class="grid items-end gap-8 pt-10 lg:grid-cols-[1.2fr_0.8fr] lg:gap-14 lg:pt-14">
-      <h1
-        use:reveal={60}
-        class="font-display text-[clamp(2.85rem,7vw,4.7rem)] leading-[0.98] font-semibold tracking-tight text-balance"
-      >
-        Turn first-time guests into
-        <span class="relative inline-block whitespace-nowrap">
-          <em class="text-primary-ink italic">regulars</em>
-          <!-- Drawn on, once, the way a pen would. `--draw-length` and the
-               dash array are the same number: the path's own length. -->
-          <svg
-            class="absolute -bottom-1 left-0 w-full sm:-bottom-2"
-            height="14"
-            viewBox="0 0 220 14"
-            fill="none"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              class="animate-draw text-primary"
-              style="--draw-length: 232; stroke-dasharray: 232"
-              d="M3 9.5C42 3.4 96 2.4 141 5.6C170 7.7 195 10 217 5.4"
-              stroke="currentColor"
-              stroke-width="5"
-              stroke-linecap="round"
-            />
-          </svg>
-        </span>
-      </h1>
+        <h1
+          use:reveal={60}
+          class="font-display text-[clamp(2.85rem,7vw,4.7rem)] leading-[0.98] font-semibold tracking-tight text-balance"
+        >
+          Turn first-time guests into
+          <span class="relative inline-block whitespace-nowrap">
+            <em class="text-primary-ink italic">regulars</em>
+            <!-- Drawn on, once, the way a pen would. `--draw-length` and the
+                 dash array are the same number: the path's own length. -->
+            <svg
+              class="absolute -bottom-1 left-0 w-full sm:-bottom-2"
+              height="14"
+              viewBox="0 0 220 14"
+              fill="none"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                class="animate-draw text-primary"
+                style="--draw-length: 232; stroke-dasharray: 232"
+                d="M3 9.5C42 3.4 96 2.4 141 5.6C170 7.7 195 10 217 5.4"
+                stroke="currentColor"
+                stroke-width="5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+        </h1>
+      </div>
 
       <div use:reveal={140} class="flex flex-col items-start gap-6 lg:pb-2">
         <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
