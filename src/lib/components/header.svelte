@@ -22,16 +22,29 @@
   import Logo from '$lib/assets/logo.svelte';
   import { fade } from 'svelte/transition';
 
+  // `section` is the id of the landing section a link scrolls to; a link with
+  // one is marked current while that section holds the middle of the viewport
+  // (see the observer below), which is the only way a one-page nav can say
+  // where the reader is. `path` is for links that are real routes instead.
   const navLinks = [
-    { title: 'How it works', href: '/#how-it-works' },
-    { title: 'Results', href: '/#results' },
-    { title: 'Demo', href: '/demo' }
+    { title: 'How it works', href: '/#how-it-works', section: 'how-it-works' },
+    { title: 'The proof', href: '/#results', section: 'results' },
+    { title: "What's included", href: '/#included', section: 'included' },
+    { title: 'Demo', href: '/demo', path: '/demo' }
   ];
 
   let mobileMenuOpen = $state(false);
   let signOutDialogOpen = $state(false);
   let scrollY = $state(0);
   let scrolled = $derived(scrollY > 12);
+  let activeSection = $state('');
+  let progress = $state(0);
+
+  let current = $derived.by(() => {
+    const route = navLinks.find((l) => l.path && l.path === page.url.pathname);
+    if (route) return route.href;
+    return activeSection ? `/#${activeSection}` : '';
+  });
 
   // The server session (layout data) is the only source of truth here. Sign-in
   // and sign-out both go through server actions, which the client-side
@@ -58,6 +71,39 @@
     };
   });
 
+  // Scroll-spy over the landing sections. The margins leave a thin band across
+  // the middle of the viewport, so at most one section is ever intersecting and
+  // the last one to cross it stays marked in the gaps between sections — which
+  // is what a reader means by "where am I". Only the landing page carries these
+  // ids; every other route clears the mark rather than showing a stale one.
+  $effect(() => {
+    if (page.url.pathname !== '/') {
+      activeSection = '';
+      return;
+    }
+    const sections = navLinks
+      .map((l) => (l.section ? document.getElementById(l.section) : null))
+      .filter((el): el is HTMLElement => el !== null);
+    if (!sections.length) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) if (entry.isIntersecting) activeSection = entry.target.id;
+      },
+      { rootMargin: '-45% 0px -50% 0px' }
+    );
+    for (const section of sections) observer.observe(section);
+    return () => observer.disconnect();
+  });
+
+  // How far down the document the reader is, drawn as a hairline along the
+  // bottom of the bar. Measured in the handler rather than derived from
+  // `scrollY`, because the document's height is not reactive.
+  function trackProgress() {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    progress = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+  }
+
   async function signOut() {
     signOutDialogOpen = false;
     mobileMenuOpen = false;
@@ -72,6 +118,8 @@
 
 <svelte:window
   bind:scrollY
+  onscroll={trackProgress}
+  onresize={trackProgress}
   onkeydown={(e) => {
     if (e.key === 'Escape') mobileMenuOpen = false;
   }}
@@ -80,7 +128,7 @@
 <header class="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-4">
   <div
     class={[
-      'mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-2xl border px-3 pl-4 transition-all duration-300',
+      'relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-2xl border px-3 pl-4 transition-all duration-300',
       // While the mobile menu is open, the full-screen panel behind the bar provides
       // the surface, so the pill goes transparent without moving.
       !mobileMenuOpen && scrolled
@@ -88,8 +136,24 @@
         : 'border-transparent bg-transparent'
     ]}
   >
-    <div class="flex items-center gap-6">
-      <a class="group flex items-center gap-2 text-lg font-semibold tracking-tight" href="/">
+    <!-- Reading progress, drawn inside the pill rather than across the top of the
+         viewport, so it belongs to the bar instead of impersonating browser chrome. -->
+    <div
+      class={[
+        'pointer-events-none absolute inset-x-3 bottom-0 h-px transition-opacity duration-300',
+        scrolled && !mobileMenuOpen ? 'opacity-100' : 'opacity-0'
+      ]}
+      aria-hidden="true"
+    >
+      <div class="h-full origin-left bg-primary-ink/70" style="transform: scaleX({progress})"></div>
+    </div>
+
+    <div class="flex items-center gap-7">
+      <a
+        class="group flex items-center gap-2 text-lg font-semibold tracking-tight"
+        href="/"
+        aria-label="CustomersFly home"
+      >
         <Logo
           class="size-8 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:rotate-6"
         />
@@ -99,16 +163,32 @@
       <NavigationMenu.Root class="max-lg:hidden">
         <NavigationMenu.List class="gap-0.5">
           {#each navLinks as { title, href } (href)}
+            {@const isCurrent = current === href}
             <NavigationMenu.Item>
               <NavigationMenu.Link>
                 {#snippet child()}
-                  <Button
-                    class="px-3.5 text-muted-foreground hover:text-foreground"
-                    variant="ghost"
+                  <a
+                    class={[
+                      'group/nav flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors',
+                      isCurrent ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    ]}
+                    aria-current={isCurrent ? 'true' : undefined}
                     {href}
                   >
+                    <!-- Where the reader is, said as a mark and not by colour alone;
+                         `aria-current` carries the same fact to anyone who cannot
+                         see the dot. -->
+                    <span
+                      class={[
+                        'size-1.5 rounded-full transition-all duration-300',
+                        isCurrent
+                          ? 'scale-125 bg-primary-ink'
+                          : 'bg-border group-hover/nav:bg-primary-ink/40'
+                      ]}
+                      aria-hidden="true"
+                    ></span>
                     {title}
-                  </Button>
+                  </a>
                 {/snippet}
               </NavigationMenu.Link>
             </NavigationMenu.Item>
@@ -209,10 +289,17 @@
           <Button variant="ghost" class="text-muted-foreground hover:text-foreground" href="/login"
             >Log in</Button
           >
-          <Button class="rounded-xl" href="/demo">
+          <a
+            class="group/cta inline-flex h-10 items-center gap-2.5 rounded-full bg-primary pr-1.5 pl-4 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/30 transition-all hover:shadow-md hover:shadow-primary/40 active:translate-y-px"
+            href="/demo"
+          >
             Try the demo
-            <ArrowRightIcon />
-          </Button>
+            <span
+              class="flex size-7 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover/cta:translate-x-0.5"
+            >
+              <ArrowRightIcon class="size-3.5" />
+            </span>
+          </a>
         {/if}
       </div>
 
@@ -256,16 +343,18 @@
     transition:fade={{ duration: 150 }}
   >
     <div class="flex min-h-svh flex-col gap-8 px-6 pt-21 pb-6">
-      <div class="flex flex-col gap-1">
+      <div class="flex flex-col border-t border-border/60">
         {#each navLinks as { title, href }, i (href)}
           <a
-            class="flex items-center justify-between border-b border-border/60 py-4 font-display text-3xl font-medium active:opacity-60"
-            style="--reveal-delay: {i * 60}ms"
+            class="flex items-baseline gap-4 border-b border-border/60 py-4 font-display text-3xl font-medium active:opacity-60"
             {href}
             onclick={() => (mobileMenuOpen = false)}
           >
+            <span class="font-sans text-xs font-semibold tracking-[0.2em] text-primary-ink">
+              {`0${i + 1}`}
+            </span>
             {title}
-            <ArrowRightIcon class="size-5 text-muted-foreground" />
+            <ArrowRightIcon class="ml-auto size-5 self-center text-muted-foreground" />
           </a>
         {/each}
       </div>
@@ -340,7 +429,7 @@
             <Button
               href="/demo"
               size="lg"
-              class="rounded-xl"
+              class="h-12 rounded-full text-base"
               onclick={() => (mobileMenuOpen = false)}
             >
               Try the live demo
@@ -350,7 +439,7 @@
               href="/login"
               size="lg"
               variant="outline"
-              class="rounded-xl"
+              class="h-12 rounded-full text-base"
               onclick={() => (mobileMenuOpen = false)}
             >
               Log in

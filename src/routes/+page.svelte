@@ -9,7 +9,7 @@
 </script>
 
 <Seo
-  description="CustomersFly is the done-for-you repeat-customer system for independent restaurants. Capture guests at the table, bring them back with offers, and see the revenue it earned."
+  description="CustomersFly is the done-for-you repeat-customer system for independent restaurants. Collect guests at the table, bring them back with offers by email and text, and see the signups, link clicks and reviews it produced."
 />
 
 <Hero />
