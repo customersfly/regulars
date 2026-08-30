@@ -210,9 +210,14 @@
     transform: none;
     transition: none;
   }
+  /* `animate-ping` is Tailwind's own, and it repeats forever — the dashboard's
+     "Live" chip and the hero's badge both wear one, on pages a reader may sit
+     on for minutes. It belongs in this list for exactly the reason the others
+     are here. */
   .animate-marquee,
   .animate-float,
-  .animate-float-slow {
+  .animate-float-slow,
+  .animate-ping {
     animation: none;
   }
   html {

@@ -21,6 +21,16 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
+  /**
+   * What `enhance` hands its callback, for the two forms below that need the
+   * result as well as `update` — they echo the server's stored value back into
+   * the box, since both actions normalise what was typed.
+   */
+  type EnhanceResult = {
+    result: { type: string };
+    update: (opts?: { reset?: boolean }) => Promise<void>;
+  };
+
   let uploading = $state(false);
   let removing = $state(false);
   let removeOpen = $state(false);
@@ -111,7 +121,7 @@
     <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
       <Card.Root>
         <Card.Content class="flex flex-col gap-6">
-            {#if orderingMessage}
+          {#if orderingMessage}
             <Alert.Root variant="destructive">
               <CircleAlertIcon />
               <Alert.Description>{orderingMessage}</Alert.Description>
@@ -150,9 +160,12 @@
             action="?/saveOrderingUrl"
             use:enhance={() => {
               savingOrdering = true;
-              return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+              return async ({ result, update }: EnhanceResult) => {
                 savingOrdering = false;
                 await update({ reset: false });
+                // `update` has just re-run the load, so `data` now holds what
+                // was actually stored — which is not always what was typed.
+                if (result.type === 'success') orderingUrl = data.orderingUrl;
               };
             }}
             class="flex flex-col gap-4"
@@ -251,9 +264,14 @@
             action="?/saveContactEmail"
             use:enhance={() => {
               savingContact = true;
-              return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+              return async ({ result, update }: EnhanceResult) => {
                 savingContact = false;
                 await update({ reset: false });
+                // See `orderingUrl` above — and here it bites harder, because
+                // `saveContactEmail` lower-cases as well as trims. Without
+                // this the field kept "Hello@Bella.TEST" while the chip and
+                // the confirmation beside it both read "hello@bella.test".
+                if (result.type === 'success') contactEmail = data.contactEmail;
               };
             }}
             class="flex flex-col gap-4"
