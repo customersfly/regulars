@@ -102,7 +102,7 @@ export function qrPdfPrompt(opts: {
   const address = opts.address ? `\n- Somewhere quiet, the address: ${opts.address}` : '';
   return `Design a printed table card for ${opts.restaurantName} — one print-ready PDF, exactly 5.5 × 8.5 inches, portrait, and nothing else.
 
-Give it the energy of a great window poster from a local print shop — bold, warm, impossible to ignore, not a corporate flyer. Use few words, set big enough to read from a distance. Colour, type and layout are yours; just keep text as embedded vector fonts.
+Give it the energy of a great window poster from a local print shop — bold, warm, impossible to ignore, not a corporate flyer. Use few words, set big enough to read from a distance. No em dashes. Colour, type and layout are yours; just keep text as embedded vector fonts.
 
 The QR code — the only untouchable part:
 - Place the attached SVG as-is: never redrawn, recoloured or re-encoded, black on a white panel with clear white margin (at least four of its small squares wide), printed at 1.25 in or larger. It encodes exactly ${opts.signupUrl}
