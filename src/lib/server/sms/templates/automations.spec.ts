@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { BIRTHDAY_OFFER_DEFAULT } from '../../offers';
 import { birthdaySms } from './birthday';
 import { reminderSms } from './reminder';
 import { reviewRequestSms } from './review-request';
@@ -136,6 +137,20 @@ describe('birthdaySms', () => {
     expect(segments(body)).toBe(1);
     expect(body).toContain('Happy birthday!');
     expect(body).not.toContain('Nadia');
+  });
+
+  it('carries the default birthday offer whole, not clamped mid-sentence', () => {
+    // `BIRTHDAY_OFFER_DEFAULT` is what an untouched campaign actually sends
+    // (decisions.md §45), so it is the one offer text whose length is ours
+    // rather than the restaurant's. A default trimmed to "Get 20% off your…"
+    // would be a message we wrote and never read.
+    const { body } = birthdaySms({
+      ...base,
+      offerDescription: BIRTHDAY_OFFER_DEFAULT,
+      promoCode: null
+    });
+    expect(segments(body)).toBe(1);
+    expect(body).toContain(BIRTHDAY_OFFER_DEFAULT);
   });
 
   it('emits only GSM-7, so one message stays one message', () => {

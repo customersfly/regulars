@@ -3719,3 +3719,51 @@ A restaurant growing a sixth and seventh page would overflow the rail on a phone
 scrolls, but past about five tabs a rail stops being scannable and wants grouping. And if the
 console ever gains a page that spans restaurants rather than belonging to one, it does not go in
 this band — it goes in the console's own rail beside Restaurants and Demo leads.
+
+## 45. The birthday automation ships on, on both channels, with a real offer
+
+**Decided:** August 2026, reversing the shape it was built in.
+
+A birthday campaign was created as a **draft on email alone**, with a suggested offer waiting on
+the owner's Campaigns page. It is now created **active on `'both'`**, and its default offer is
+`Get 20% off your order! (up to $10 off)` rather than a free dessert. Only the defaults moved:
+`AUTOMATION_DEFAULTS` in `offers.ts` is the whole change, `ensureCampaign` still never writes
+`status` on an existing row, and the switch and the wording are still the owner's.
+
+### What forced it
+
+The draft was defended on the guest's behalf: a birthday text is a second unprompted message on a
+channel the guest has heard from once, at signup, so the owner should choose it rather than inherit
+it. That reasoning is sound about the *message* and wrong about the *product*. This automation
+fires on a day nobody at the restaurant is watching for — that is its entire value, and it is the
+one thing a restaurant cannot do by remembering to. Shipped off, it is a feature the client bought
+running at zero until someone happens to open a page they have no reason to open.
+
+The consent argument also does not distinguish it from the welcome text, which ships on: the same
+checkbox on the same signup form takes SMS consent for both (§23), and a birthday wish is the
+message that most wants the channel a guest actually reads.
+
+The offer text moved for the same reason the state did. A default that is only a *suggestion* can
+name a dish; a default that is **actually sending** has to work in a kitchen it was never shown. A
+percentage off with a cap does — it costs a share of a bill rather than a specific dish, every menu
+supports it, and the cap bounds what an untouched default can cost.
+
+### What it costs
+
+A restaurant now starts sending a message its owner never composed, on a channel that bills per
+segment. Three things bound that: the default offer is capped in the offer itself, the send reaches
+only guests who gave a birthday, on the day (`ownMessageAudience` prices exactly this pool), and
+the pause switch and the campaign's own switch both still stop it. The SMS budget guard in
+`birthdays.ts` is unchanged, and `runBirthdays` still skips demo restaurants.
+
+The reminder stage did **not** move with it. `reminderChannels` still defaults to email (§30): a
+reminder arrives on nothing the guest did, days later, and remains the owner's call.
+
+### What would change the answer
+
+Existing restaurants were left alone deliberately — this is a default, not a migration, and there
+is no way to tell a campaign nobody has opened from one an owner deliberately left off. A
+hand-written `UPDATE` in the shape of 0019 is the tool if that is ever wanted, and it should be run
+knowing it starts texts for restaurants that did not ask. And if a restaurant is ever provisioned
+without an owner reachable before its first birthday send, the default offer becomes the message
+that represents them — which is the case to re-open the wording, not the switch.

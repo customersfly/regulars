@@ -350,45 +350,45 @@ describe('ensureWelcomeCampaign', () => {
 describe('ensureBirthdayCampaign', () => {
   beforeEach(resetDb);
 
-  it('creates it switched off, so provisioning cannot start sending', async () => {
-    // The whole premise of putting it on the owner's page at creation: they
-    // find it waiting, not already mailing their guests.
+  it('creates it sending, so provisioning needs no second visit', async () => {
+    // The premise of the automation: it fires on a day nobody at the restaurant
+    // is watching for, so a version that waits to be switched on is a feature
+    // running at zero.
     const rest = await makeRestaurant();
     await ensureBirthdayCampaign(rest.id, { description: 'A free dessert' });
 
     expect(await findBirthdayCampaign(rest.id)).toMatchObject({
       description: 'A free dessert',
-      status: 'draft'
+      status: 'active'
     });
   });
 
-  it('creates it on email alone, unlike the welcome offer', async () => {
-    // A birthday text is a second, unprompted message on a channel the guest
-    // has heard from once, so turning it on is the owner's call. The welcome
-    // offer is the opposite case: the guest just handed over the number.
+  it('creates it on both channels, like the welcome offer', async () => {
+    // The signup form takes SMS consent, and a birthday wish is the message
+    // that most wants the channel the guest actually reads.
     const rest = await makeRestaurant();
     await ensureBirthdayCampaign(rest.id, { description: 'A free dessert' });
 
-    expect((await findBirthdayCampaign(rest.id))?.channels).toBe('email');
+    expect((await findBirthdayCampaign(rest.id))?.channels).toBe('both');
   });
 
-  it('leaves an activated campaign active when its text is edited', async () => {
+  it('leaves a switched-off campaign off when its text is edited', async () => {
     // The load-bearing one for the owner's switch. `saveBirthday` goes through
-    // here, so if this rewrote status an owner fixing a typo would silently
-    // turn their own automation off.
+    // here, so if this rewrote status an owner fixing the wording of an
+    // automation they had deliberately stopped would silently restart it.
     const db = await testDb();
     const rest = await makeRestaurant();
     await ensureBirthdayCampaign(rest.id, { description: 'First' });
     await db
       .update(campaign)
-      .set({ status: 'active' })
+      .set({ status: 'draft' })
       .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, 'birthday')));
 
     await ensureBirthdayCampaign(rest.id, { description: 'Second' });
 
     expect(await findBirthdayCampaign(rest.id)).toMatchObject({
       description: 'Second',
-      status: 'active'
+      status: 'draft'
     });
   });
 

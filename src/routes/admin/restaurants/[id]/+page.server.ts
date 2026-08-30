@@ -147,7 +147,7 @@ export const actions: Actions = {
     }
 
     try {
-      // The birthday draft, for restaurants provisioned before it existed.
+      // The birthday campaign, for restaurants provisioned before it existed.
       //
       // Guarded by a lookup rather than left to the upsert: `ensureCampaign`
       // writes the description it is given, so calling it unconditionally here
@@ -156,13 +156,15 @@ export const actions: Actions = {
       // birthday field, so it has no business writing that text at all — it is
       // only here to create what is missing.
       //
-      // Non-fatal for the same reason as at creation: a missing draft breaks
-      // nothing a guest can see.
+      // Non-fatal for the same reason as at creation: a missing birthday
+      // campaign breaks nothing a guest can see today.
       if (!(await findBirthdayCampaign(row.id))) {
         await ensureBirthdayCampaign(row.id, { description: BIRTHDAY_OFFER_DEFAULT });
       }
     } catch (e) {
-      console.error(`admin: birthday draft self-heal failed: ${e instanceof Error ? e.message : e}`);
+      console.error(
+        `admin: birthday campaign self-heal failed: ${e instanceof Error ? e.message : e}`
+      );
     }
 
     // Only once the row points at the new object, so a failure above can never

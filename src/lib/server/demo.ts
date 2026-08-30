@@ -51,10 +51,11 @@ const DEMO_WELCOME = {
   channels: 'both'
 };
 
-// The demo's birthday offer. Seeded like every other restaurant's — as a draft,
-// so the demo dashboard shows the automation in the state a real owner first
-// meets it. The demo never sends on a schedule anyway: `runBirthdays` skips
-// demo restaurants, the same way the reminder sequence does.
+// The demo's birthday offer. Seeded like every other restaurant's — sending, on
+// both channels, so the demo dashboard shows the automation in the state a real
+// owner first meets it. The demo never sends on a schedule anyway:
+// `runBirthdays` skips demo restaurants, the same way the reminder sequence
+// does.
 const DEMO_BIRTHDAY = {
   description: 'A complimentary dessert to celebrate your birthday'
 };
@@ -79,8 +80,8 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
       const row = rows[0];
       // Chained inside the memoized promise so a caller that awaits the demo
       // restaurant is guaranteed it can already issue offers. The birthday
-      // draft rides along; unlike the welcome campaign nothing depends on it,
-      // so it is second and cannot delay the thing that does.
+      // campaign rides along; unlike the welcome campaign nothing depends on
+      // it, so it is second and cannot delay the thing that does.
       await ensureWelcomeCampaign(row.id, DEMO_WELCOME);
       await ensureBirthdayCampaign(row.id, DEMO_BIRTHDAY);
       return row;

@@ -85,8 +85,8 @@ export const actions: Actions = {
 
     try {
       // Deliberately its own try, and deliberately not fatal. The birthday
-      // campaign is created as a draft the owner turns on later, so a
-      // restaurant without one is merely missing a feature — unlike the welcome
+      // campaign sends on its own schedule, so a restaurant without one is
+      // merely missing a feature until the next save — unlike the welcome
       // campaign above, whose absence 500s the signup page. Undoing a perfectly
       // good restaurant over it would be the wrong trade, and the edit form's
       // self-heal picks it up on the next save.
