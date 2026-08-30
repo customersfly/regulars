@@ -23,10 +23,33 @@ import { loginUrlFor } from './redirect';
  * child action.
  */
 
+/**
+ * The columns the `/dashboard` chooser draws a restaurant with.
+ *
+ * Wider than the switcher needs, and shared with it anyway: the mark, the
+ * pause and the demo flag are what turn a list of names into a list of
+ * restaurants somebody can recognise, and `restaurantsFor` narrows back down
+ * for the switcher rather than the two running separate forks over "which
+ * restaurants does this account reach". That question has one answer
+ * (decisions.md §38) and belongs in one place.
+ *
+ * Deliberately *not* the setup columns: what is still missing from a
+ * restaurant's provisioning is admin-console work, and the chooser is the
+ * owner surface. It is a fork, not a second console.
+ */
+const CHOICE_COLUMNS = {
+  id: restaurant.id,
+  name: restaurant.name,
+  slug: restaurant.slug,
+  logoKey: restaurant.logoKey,
+  pausedAt: restaurant.pausedAt,
+  isDemo: restaurant.isDemo
+};
+
 /** The restaurants an account can reach, for the picker and the switcher. */
 export async function membershipsFor(userId: string) {
   return db
-    .select({ id: restaurant.id, name: restaurant.name, slug: restaurant.slug })
+    .select(CHOICE_COLUMNS)
     .from(restaurantMember)
     .innerJoin(restaurant, eq(restaurant.id, restaurantMember.restaurantId))
     .where(eq(restaurantMember.userId, userId))
@@ -34,8 +57,8 @@ export async function membershipsFor(userId: string) {
 }
 
 /**
- * The restaurants an account reaches on the owner surface — for the `/dashboard`
- * chooser and the layout's switcher.
+ * The restaurants an account reaches on the owner surface, with enough of each
+ * row to draw it — for the `/dashboard` chooser.
  *
  * An admin is an owner of every restaurant there, so the answer is the whole
  * table rather than a join on rows that do not exist: admins hold no
@@ -43,12 +66,23 @@ export async function membershipsFor(userId: string) {
  * them" to keep right on every create and delete (decisions.md §38). Same shape
  * as `membershipsFor`, so nothing downstream knows which it got.
  */
-export async function restaurantsFor(account: { id: string; role?: string | null }) {
+export async function restaurantChoicesFor(account: { id: string; role?: string | null }) {
   if (!isAdmin(account)) return membershipsFor(account.id);
-  return db
-    .select({ id: restaurant.id, name: restaurant.name, slug: restaurant.slug })
-    .from(restaurant)
-    .orderBy(asc(restaurant.name));
+  return db.select(CHOICE_COLUMNS).from(restaurant).orderBy(asc(restaurant.name));
+}
+
+/**
+ * The same restaurants, as the layout's switcher wants them: a name and
+ * somewhere to go.
+ *
+ * Narrowed here rather than fetched separately so the admin rule above stays
+ * the only one. The switcher runs on every navigation inside the dashboard and
+ * draws nothing but the name, so the three extra columns are dropped before
+ * they are serialised into every page.
+ */
+export async function restaurantsFor(account: { id: string; role?: string | null }) {
+  const rows = await restaurantChoicesFor(account);
+  return rows.map(({ id, name, slug }) => ({ id, name, slug }));
 }
 
 /** Whether this account may act on this restaurant. One indexed lookup. */

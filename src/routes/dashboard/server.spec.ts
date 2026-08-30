@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../tests/support/db';
-import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
+import {
+  makeCustomer,
+  makeMember,
+  makeOffer,
+  makeRestaurant,
+  makeUser,
+  makeWelcome
+} from '../../tests/support/seed';
 import { load } from './+page.server';
 
 /**
@@ -9,6 +16,11 @@ import { load } from './+page.server';
  * an admin on a system with no restaurants does not, and telling the admin
  * "this account isn't linked" would be a wrong sentence about an account that
  * is never linked to anything.
+ *
+ * Once it does render, it draws each restaurant rather than listing its name,
+ * so the load owes every card its figures. The assertions below are on that
+ * payload, since a card silently reading zero for a restaurant with guests is
+ * a wrong page that renders perfectly.
  */
 
 const eventFor = (user: unknown) =>
@@ -50,6 +62,50 @@ describe('/dashboard chooser', () => {
 
     expect(data.restaurants).toHaveLength(2);
     expect(data.admin).toBe(true);
+  });
+
+  it('draws each restaurant with its mark, its state and its figures', async () => {
+    const busy = await makeRestaurant({ name: 'Alpha', logoKey: 'logos/alpha' });
+    const quiet = await makeRestaurant({ name: 'Zulu', pausedAt: new Date() });
+    const { campaign } = await makeWelcome(busy.id);
+    const guest = await makeCustomer(busy.id);
+    await makeOffer(
+      { restaurantId: busy.id, customerId: guest.id, campaignId: campaign.id },
+      { clickedAt: new Date() }
+    );
+    const admin = await makeUser({ role: 'admin' });
+
+    const data = (await load(eventFor(admin))) as {
+      restaurants: {
+        name: string;
+        logoKey: string | null;
+        paused: boolean;
+        vips: number;
+        clicks: number;
+        lastSignup: string | null;
+        signupDays: readonly number[];
+      }[];
+    };
+
+    const [alpha, zulu] = data.restaurants;
+    expect(alpha.name).toBe('Alpha');
+    expect(alpha.logoKey).toBe('logos/alpha');
+    expect(alpha.paused).toBe(false);
+    expect(alpha.vips).toBe(1);
+    expect(alpha.clicks).toBe(1);
+    // A finished string, never the instant: the browser would re-derive the
+    // age against a clock that is not the one the row was written by.
+    expect(alpha.lastSignup).toBe('just now');
+    // Today's signup lands in the last slot — the series reads oldest first.
+    expect(alpha.signupDays.at(-1)).toBe(1);
+
+    // A restaurant nobody has signed up to is a week of zeroes rather than a
+    // missing series, so every card draws the same shape.
+    expect(zulu.paused).toBe(true);
+    expect(zulu.vips).toBe(0);
+    expect(zulu.lastSignup).toBeNull();
+    expect(zulu.signupDays).toHaveLength(alpha.signupDays.length);
+    expect(zulu.signupDays.every((n) => n === 0)).toBe(true);
   });
 
   it('still refuses an owner with no restaurants', async () => {
