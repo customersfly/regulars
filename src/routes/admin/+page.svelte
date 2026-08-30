@@ -1,29 +1,17 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
   import * as Card from '$lib/components/ui/card';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import * as Field from '$lib/components/ui/field';
   import * as Table from '$lib/components/ui/table';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
   import PlusIcon from '@lucide/svelte/icons/plus';
-  import type { ActionData, PageData } from './$types';
+  import type { PageData } from './$types';
 
-  let { data, form }: { data: PageData; form: ActionData } = $props();
-
-  type Restaurant = PageData['restaurants'][number];
-
-  let submitting = $state(false);
-  let inviteOpen = $state(false);
-  let target = $state<Restaurant | null>(null);
+  // Display only, deliberately: this page has no actions. Everything done *to* a
+  // restaurant — including inviting and removing its owners — belongs on the
+  // restaurant's own page, which every row's name links to.
+  let { data }: { data: PageData } = $props();
 
   let anyStale = $derived(data.jobs.some((job) => job.status === 'stale'));
   // `null` is a count that could not be taken, and is not the same as zero —
@@ -44,58 +32,9 @@
   );
 
   let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);
-
-  let message = $derived(form && 'message' in form ? form.message : null);
-  let invited = $derived(form && 'invited' in form ? form : null);
-
-  function openDialog(restaurant: Restaurant) {
-    target = restaurant;
-    inviteOpen = true;
-  }
-
-  function track() {
-    submitting = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
-      submitting = false;
-      // The dialog is deliberately never closed from here, and the result is
-      // rendered inside it. A failure keeps what was typed so one field can be
-      // corrected instead of retyping everything. The admin dismisses the
-      // dialog themselves.
-      await update({ reset: result.type === 'success' });
-    };
-  }
 </script>
 
 <Seo title="Admin" description="CustomersFly administration." noindex />
-
-<!-- Only when no dialog is open; an open dialog shows the same message inside
-     itself, next to the field that needs fixing. -->
-{#if message && !inviteOpen}
-  <Alert.Root variant="destructive" class="mb-6">
-    <CircleAlertIcon />
-    <Alert.Description>{message}</Alert.Description>
-  </Alert.Root>
-{/if}
-
-{#if invited}
-  <Alert.Root class="mb-6">
-    <CircleCheckIcon />
-    <Alert.Title>Owner account created</Alert.Title>
-    <Alert.Description>
-      {invited.email} can now sign in with an emailed code.
-      {#if !invited.emailSent}
-        The invite email could not be sent — let them know directly, or use the button again to
-        retry.
-      {/if}
-    </Alert.Description>
-  </Alert.Root>
-{/if}
 
 <Card.Root class="mb-6 {anyStale ? 'border-destructive/40' : ''}">
   <Card.Header>
@@ -187,7 +126,6 @@
             <Table.Head>Restaurant</Table.Head>
             <Table.Head>Setup</Table.Head>
             <Table.Head>Activity</Table.Head>
-            <Table.Head class="text-right">Actions</Table.Head>
           </Table.Row>
         </Table.Header>
         <Table.Body>
@@ -195,7 +133,7 @@
             <!-- `align-top` has to go on every cell, not on the row:
                  Table.Cell hard-codes `align-middle`, which beats anything
                  inherited. Without it a restaurant with three gaps centres its
-                 name and buttons against the tall Setup cell. -->
+                 name and its activity against the tall Setup cell. -->
             <Table.Row>
               <Table.Cell class="align-top">
                 <div class="flex items-center gap-2">
@@ -248,16 +186,10 @@
                   {/if}
                 {/if}
               </Table.Cell>
-              <Table.Cell class="align-top text-right whitespace-nowrap">
-                <Button variant="outline" size="sm" onclick={() => openDialog(r)}>
-                  <MailPlusIcon />
-                  Invite owner
-                </Button>
-              </Table.Cell>
             </Table.Row>
           {:else}
             <Table.Row>
-              <Table.Cell colspan={4} class="text-center text-muted-foreground">
+              <Table.Cell colspan={3} class="text-center text-muted-foreground">
                 No restaurants yet.
               </Table.Cell>
             </Table.Row>
@@ -267,60 +199,3 @@
     </div>
   </Card.Content>
 </Card.Root>
-
-<!-- One dialog of each kind, pointed at whichever restaurant was picked, rather
-     than a pair mounted per table row. -->
-<Dialog.Root bind:open={inviteOpen}>
-  <Dialog.Content>
-    <Dialog.Header>
-      <Dialog.Title>Invite an owner to {target?.name}</Dialog.Title>
-      <Dialog.Description>
-        We'll create their account and email them a link to sign in. There's no password — they get
-        a code by email each time.
-        {#if target?.owners.length}
-          <!-- Shown here rather than as a column: one email belongs to one
-               account, so inviting an address that already owns somewhere is
-               refused outright. This is the moment that matters, and the list
-               is the only place an owner can be invited from. -->
-          <span class="mt-2 block">
-            Already {target.owners.length === 1 ? 'an owner' : 'owners'} here:
-            <span class="font-medium">{target.owners.map((o) => o.email).join(', ')}</span>
-          </span>
-        {/if}
-      </Dialog.Description>
-    </Dialog.Header>
-    <form method="post" action="?/inviteOwner" use:enhance={track}>
-      <input type="hidden" name="restaurantId" value={target?.id} />
-      <Field.FieldGroup>
-        <Field.Field>
-          <Field.FieldLabel for="owner-name">Name</Field.FieldLabel>
-          <Input id="owner-name" name="name" autocomplete="off" required />
-        </Field.Field>
-        <Field.Field>
-          <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
-          <Input id="owner-email" name="email" type="email" autocomplete="off" required />
-        </Field.Field>
-        {#if message}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{message}</Alert.Description>
-          </Alert.Root>
-        {:else if invited}
-          <Alert.Root>
-            <CircleCheckIcon />
-            <Alert.Description>
-              {invited.email} can now sign in with an emailed code.
-              {#if !invited.emailSent}
-                The invite email couldn't be sent — let them know directly.
-              {/if}
-            </Alert.Description>
-          </Alert.Root>
-        {/if}
-        <Button type="submit" disabled={submitting}>
-          {#if submitting}<Spinner />{/if}
-          Create account and send invite
-        </Button>
-      </Field.FieldGroup>
-    </form>
-  </Dialog.Content>
-</Dialog.Root>
