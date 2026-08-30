@@ -3660,3 +3660,62 @@ A restaurant count large enough that even filtered cards do not scan — a few h
 a density toggle or a table view back, with the destination strip surviving as a row menu. And if
 the admin area ever grew a surface an owner also has, the colour split stops being a two-way tell
 and needs saying in words instead.
+
+## 44. A restaurant has its own band inside the console, and its overview holds no doors
+
+Everything under `/admin/restaurants/[id]/` renders beneath a shared band: the restaurant's mark,
+name, slug and sending state; a switcher and the two links that leave `/admin`; and a rail of the
+five pages the restaurant has. The overview page below it carries settings, setup, sending and
+access — and no navigation cards at all.
+
+### What forces this
+
+The console had two levels of navigation and drew one. `/admin`'s own rail says which *section of
+the console* you are in, which is Restaurants or Demo leads. But a restaurant has five pages of its
+own, and those were reachable only as a column of cards halfway down the overview: "Dashboard",
+"Signup QR code" and "Records", each a heading over a lone outline button, interleaved with
+"Setup", "Campaign" and "Access", which are headings over a real decision. Nothing stood out
+because the two kinds wore one shape — a door and a switch drawn identically, sorted by neither.
+
+Below that page it got worse rather than better. Each sub-page opened with a grey back arrow and
+the restaurant's name, doing the work of navigation and identity at once and neither visibly: no
+way to reach a sibling page without going up and back down, no way to reach the owner's view of the
+same restaurant at all, and nothing on screen naming the restaurant except a link out of it.
+
+### Why a band rather than a wider card grid
+
+The three facts that belong to a restaurant on every one of its pages are *which* restaurant, where
+else it can be opened, and which of its pages you are on. Those are exactly the contents of a
+header band, and the app already has one that does this job at the same altitude —
+`dashboard/[slug]/+layout.svelte`. Building a second one differently would have been a second
+answer to a question already answered.
+
+So it is deliberately the same shape: mark, title, segmented rail, a searchable switcher that lands
+on the *same section* of the restaurant switched to. It is deliberately **not** the same palette —
+§43 is about the console and the owner dashboard being told apart at a glance, and a band nested
+inside the console is still the console. No amber wash, an inverted pill under the current tab.
+
+Once the rail exists, the overview's three navigation cards are a second copy of it, and deleting
+them is what lets the remaining panels be read as what they are. The record counts stay, as
+counts and as links: "432 guests, 293 of 552 links clicked, 0 failed" is how an admin tells a
+restaurant that is working from one that is merely configured, and none of it was on the page
+before. A number is a reason to open a list; a heading is not.
+
+### What it costs
+
+Three loads now run for one restaurant page — the layout's, the page's, and the sub-page's own
+`restaurantFromParams`. The duplication is deliberate: the CSV export endpoints under these routes
+run no layout load at all, and their specs construct request events by hand, so a sub-page that
+read its restaurant from `parent()` would work only where a parent happened to have run. Two
+indexed lookups on a primary key is the cheaper mistake.
+
+The layout also returns `restaurant`, which each sub-page's own load shadows. Nothing reads the
+wrong one — a layout component sees only layout data — but it is a name meaning two slightly
+different shapes in one route tree, and worth knowing before adding a third.
+
+### What would change the answer
+
+A restaurant growing a sixth and seventh page would overflow the rail on a phone; it already
+scrolls, but past about five tabs a rail stops being scannable and wants grouping. And if the
+console ever gains a page that spans restaurants rather than belonging to one, it does not go in
+this band — it goes in the console's own rail beside Restaurants and Demo leads.

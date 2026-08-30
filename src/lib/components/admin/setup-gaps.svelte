@@ -52,17 +52,30 @@
       </li>
     {/each}
   </ul>
+{:else if variant === 'full'}
+  <!-- Two columns past a phone: the consequences are a paragraph each, and five
+       of them in one column is a wall the eye stops reading three gaps in.
+       Each cell is an independent item, so a grid changes nothing about the
+       order they are read in. -->
+  <ul class="grid gap-3 sm:grid-cols-2 sm:gap-x-6">
+    {#each state.gaps as gap (gap.key)}
+      <li class="h-full rounded-lg border bg-background/40 p-3 text-sm">
+        <span class="flex items-center gap-1.5 font-medium">
+          <CircleAlertIcon class="size-3.5 shrink-0 text-muted-foreground" />
+          {gap.label}
+        </span>
+        <p class="mt-1 text-xs text-muted-foreground">{gap.consequence}</p>
+      </li>
+    {/each}
+  </ul>
 {:else}
-  <ul class="flex flex-col {variant === 'full' ? 'gap-3' : 'gap-0.5'}">
+  <ul class="flex flex-col gap-0.5">
     {#each state.gaps as gap (gap.key)}
       <li class="text-sm">
         <span class="flex items-center gap-1.5 text-muted-foreground">
           <CircleAlertIcon class="size-3.5 shrink-0" />
           {gap.label}
         </span>
-        {#if variant === 'full'}
-          <p class="mt-0.5 ml-5 text-xs text-muted-foreground">{gap.consequence}</p>
-        {/if}
       </li>
     {/each}
   </ul>
