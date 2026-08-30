@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { requireMembership } from '$lib/server/membership';
+import { getUpload } from '$lib/server/uploads';
 import type { RequestHandler } from './$types';
 
 /**
@@ -33,10 +34,10 @@ export const GET: RequestHandler = async (event) => {
   // a card exists. Worth answering plainly all the same.
   if (!rest.qrPdfKey) error(404, 'No printable card has been made for this restaurant yet.');
 
-  const bucket = event.platform?.env.UPLOADS;
-  if (!bucket) error(500, 'Uploads are not configured.');
+  const env = event.platform?.env;
+  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
 
-  const object = await bucket.get(rest.qrPdfKey);
+  const object = await getUpload(env, rest.qrPdfKey);
   if (!object) error(404, 'The card is no longer in storage.');
 
   // The slug is SLUG_RE-validated on the way in, so it cannot carry a quote or

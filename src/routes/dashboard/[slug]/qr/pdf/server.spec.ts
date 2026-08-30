@@ -14,12 +14,17 @@ import { GET } from './+server';
  * reason its sibling `qr/server.spec.ts` exists.
  */
 
-const eventFor = (user: unknown, slug: string, bucket: FakeBucket | null) =>
+const eventFor = (
+  user: unknown,
+  slug: string,
+  bucket: FakeBucket | null,
+  fallback?: FakeBucket
+) =>
   ({
     locals: { user },
     params: { slug },
     url: new URL(`https://test.local/dashboard/${slug}/qr/pdf`),
-    platform: bucket === null ? undefined : { env: { UPLOADS: bucket } }
+    platform: bucket === null ? undefined : { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } }
   }) as unknown as Parameters<typeof GET>[0];
 
 /** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
@@ -140,5 +145,34 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
     const thrown = await thrownBy(() => GET(eventFor(owner, rest.slug, null)));
 
     expect(thrown?.status).toBe(500);
+  });
+
+  it('serves a card only production holds, on a preview', async () => {
+    // The membership check still runs first: the read-through decides where
+    // the bytes come from, never who may have them.
+    const bucket = fakeBucket();
+    const fallback = fakeBucket();
+    const rest = await restWithCard(fallback, 'qr-pdf-production.pdf');
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+
+    const res = await GET(eventFor(owner, rest.slug, bucket, fallback));
+
+    expect(res.status).toBe(200);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(BODY);
+    expect(fallback.calls).toEqual(['put:qr-pdf-production.pdf']);
+  });
+
+  it('still refuses a non-member, however the fallback would answer', async () => {
+    const bucket = fakeBucket();
+    const fallback = fakeBucket();
+    const theirs = await restWithCard(fallback, 'qr-pdf-theirs.pdf');
+    const mine = await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, mine.id);
+
+    const thrown = await thrownBy(() => GET(eventFor(owner, theirs.slug, bucket, fallback)));
+
+    expect(thrown?.status).toBe(404);
   });
 });

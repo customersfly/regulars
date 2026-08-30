@@ -25,10 +25,20 @@
 
   "env": {
     "preview": {
+      // A preview's database is a Neon *branch* of production, so it holds
+      // production's `logo_key` and `qr_pdf_key` — naming objects that live
+      // only in production's bucket. R2 has no branching, so previews read
+      // through: UPLOADS is the preview's own bucket and takes every write,
+      // and a miss falls back to production's, read-only (decisions.md §42).
+      // Order matters: UPLOADS is what gets written to.
       "r2_buckets": [
         {
           "binding": "UPLOADS",
           "bucket_name": "customersfly-uploads-preview"
+        },
+        {
+          "binding": "UPLOADS_FALLBACK",
+          "bucket_name": "customersfly-uploads"
         }
       ]
     }

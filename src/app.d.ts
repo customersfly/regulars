@@ -21,6 +21,12 @@ declare global {
     interface Platform {
       env: {
         UPLOADS: R2Bucket;
+        // Preview deployments only, and read through `getUpload` alone: a
+        // preview's rows are a Neon branch of production and name objects only
+        // production's bucket holds. Optional because production and local dev
+        // bind nothing here — which is what makes the fallback inert there.
+        // Never written to; see $lib/server/uploads and decisions.md §42.
+        UPLOADS_FALLBACK?: R2Bucket;
       }
     }
   }

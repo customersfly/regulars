@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
+import { getUpload } from '$lib/server/uploads';
 import type { RequestHandler } from './$types';
 
 /**
@@ -68,18 +69,28 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   if (key === undefined) error(404, 'Not found');
   if (!key) return pixel();
 
-  const bucket = platform?.env.UPLOADS;
-  if (!bucket) error(500, 'Uploads are not configured.');
+  const env = platform?.env;
+  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
 
   // R2 evaluates the condition itself and hands back metadata without a body
   // when the client's copy is still good — so a 304 costs no object read.
   // `httpEtag` is the quoted form browsers send back; `etagDoesNotMatch` wants
   // the bare one, and a weak validator's `W/` has to go too.
+  //
+  // The two calls are kept apart rather than folded into one with an optional
+  // argument, and that is load-bearing: `getUpload` is overloaded like
+  // `R2Bucket.get`, so only the branch that passes `onlyIf` is typed as
+  // possibly returning a bodiless `R2Object`. Passing `{ onlyIf } | undefined`
+  // to a single call selects the other overload, and the `'body' in object`
+  // check below silently becomes dead code to the type checker while staying
+  // live at runtime — which is exactly how someone comes to delete it.
   const inm = request.headers.get('if-none-match');
-  const getOptions = inm
-    ? { onlyIf: { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') } }
+  const onlyIf = inm
+    ? { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') }
     : undefined;
-  let object = await bucket.get(key, getOptions);
+  const read = (k: string) => (onlyIf ? getUpload(env, k, { onlyIf }) : getUpload(env, k));
+
+  let object = await read(key);
 
   if (!object) {
     // The row and the object are read in two steps, and a replace or a remove
@@ -87,13 +98,16 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
     // a moment ago then names an object that is already gone. That is the one
     // case this URL exists to never 404 on, so re-read the row once and follow
     // it — to the new object, or to the pixel if the logo was removed. Only a
-    // row still pointing at the missing key is a genuine 404.
+    // row still pointing at the missing key is a genuine 404. This recovery
+    // sits *above* the fallback, not beside it: `getUpload` has already tried
+    // both buckets, so reaching here means the key is nowhere, which is the
+    // same thing it meant before a preview had two.
     const fresh = await currentKey(params.slug);
     if (fresh === undefined) error(404, 'Not found');
     if (!fresh) return pixel();
     if (fresh === key) error(404, 'Not found');
     key = fresh;
-    object = await bucket.get(key, getOptions);
+    object = await read(key);
     if (!object) error(404, 'Not found');
   }
 

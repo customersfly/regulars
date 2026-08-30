@@ -3171,7 +3171,9 @@ production's bucket and the preview bucket are different (`wrangler.jsonc`), and
 Miniflare-backed one of its own. A preview's email pointing at production would 404 for any logo
 uploaded on the preview, and a local send would do the same. The one caller whose restaurant
 select is column-picked (`retries.ts`) had to add `slug` and `logoKey`; every other call site reads
-the whole row and simply passes it along. `ReviewRequestContext` carries both rather than a URL
+the whole row and simply passes it along. That the buckets differ per deployment is also what §42
+had to solve from the other end: a preview's rows are branched from production and name objects
+its own bucket never held, so reads fall through to production's while writes stay local. `ReviewRequestContext` carries both rather than a URL
 for the same reason it carries `origin` — the context is built before anyone knows which channel
 renders.
 
@@ -3484,3 +3486,91 @@ would let them replace a card nobody had then designed. So the results page show
 a card exists and an explanation when it does not, and never an upload. A restaurant with no card
 is an ordinary state, not an error: the endpoint 404s, which is reachable only by typing the URL,
 since the page renders no link in that state.
+
+---
+
+## 42. A preview reads uploads through to production's bucket
+
+**Decided:** August 2026.
+
+A preview deployment binds its own R2 bucket, `customersfly-uploads-preview`, so nothing a pull
+request does can touch a real restaurant's logo or printable card. That much was right from the
+start. What was missed is that the preview's *database* is a Neon **branch of production**
+(`.github/workflows/deploy-preview.yml`), so it arrives holding production's rows — including
+every `restaurant.logo_key` and `restaurant.qr_pdf_key`. Those columns name objects that exist
+only in production's bucket. Neon gave us copy-on-write branching for free; R2 has no equivalent,
+and the two halves of the same clone came apart: every preview showed broken logos, and every card
+download 404'd.
+
+**A preview binds production's bucket a second time, as `UPLOADS_FALLBACK`, and reads fall through
+to it on a miss.** `getUpload` in `src/lib/server/uploads.ts` is the whole mechanism and the only
+module that names the binding: it tries `UPLOADS`, and consults the fallback only when that misses.
+The binding is declared under `env.preview` alone, so production and local dev bind nothing there
+and the optional chain makes the entire thing inert — there is no fallback to disable, because
+outside a preview it does not exist.
+
+### Why not sync the buckets
+
+The obvious fix is a CI step copying production's objects into the preview bucket — `rclone` or
+`aws s3 sync` against R2's S3 endpoint, incremental, and one shared preview bucket means a single
+sync serves every open PR. It was rejected on four counts, and the fourth is the one that settles
+it:
+
+- **It is a snapshot.** A logo uploaded to production after the sync is missing again until
+  something re-runs it. The read-through is never stale by construction.
+- **It needs an R2 access key pair in GitHub secrets** — a durable credential with write access to
+  production's bucket, held by CI, so that previews can *read*.
+- **It costs time and storage on every PR**, for objects nothing may look at.
+- **It puts strictly *more* production data at rest in the preview bucket, not less.** The
+  read-through copies nothing: production's objects stay in production's bucket and are streamed
+  through on demand. A sync duplicates them into a second bucket where they then sit, including
+  for restaurants no PR was ever going to open.
+
+### Isolation is structural, and the part that is only a convention
+
+Every write already took an explicit bucket: `putLogo`/`deleteLogo` (`logos.ts`) and
+`putQrPdf`/`deleteQrPdf` (`qr-pdf.ts`) are handed `platform.env.UPLOADS` by every caller. Adding a
+read-only path required changing no write path at all, which is why this is a small change rather
+than an audit.
+
+The consequence worth writing down, because it looks like a bug the first time it is read: on a
+preview, *replacing* a logo stores the new object under a fresh key in the preview's own bucket,
+points the row at it, and then deletes the old key — which, being production's, is not in the
+preview's bucket, so the delete is a no-op miss. Production's object survives untouched and the
+preview serves its own. That is the correct outcome, and it falls out of the arrangement rather
+than being special-cased.
+
+**Cloudflare has no read-only R2 binding.** Nothing at the platform level stops that handle being
+written to, so "read-only" here is a property of where the name is allowed to appear, enforced by
+two guards in `src/tests/meta.spec.ts`: `UPLOADS_FALLBACK` may be named in `src/app.d.ts` and
+`src/lib/server/uploads.ts` and nowhere else, and `wrangler.jsonc` must bind `UPLOADS` to the
+*preview* bucket under `env.preview`. The second is the one that matters most — the expensive
+mistake is not a missing fallback, which is merely broken images again, but a swapped or renamed
+entry that makes a preview **write into production**.
+
+### What it costs
+
+Production logo and PDF objects become reachable through the preview Worker. For logos this
+changes nothing real: they are already served publicly from production at the same paths, and the
+preview database is a full clone of live customer data, against which the images are the least
+sensitive thing present. The PDFs are worth naming separately — they sit behind admin and
+membership checks, so on a preview an owner sees production's card when the preview holds none.
+That is the intended behaviour, since it is the same file for the same restaurant, but it is
+production bytes behind a preview URL rather than a re-serving of something already public.
+
+A miss now costs two R2 round trips instead of one. Only on previews, only for keys neither bucket
+holds, and a preview's own object never reaches the fallback at all.
+
+A miss in **both** buckets still 404s. The read-through fixes a preview's empty bucket; it
+deliberately does not turn a genuinely missing object into a monogram or a blank, because that
+would hide a real storage fault in production behind a preview convenience. `/{slug}/logo` keeps
+serving its transparent pixel for the one case that is not a fault — a restaurant with no logo at
+all (§37).
+
+### What would change the answer
+
+Previews ceasing to branch production — seeding a preview database from a fixture instead — would
+remove the mismatch entirely and with it the reason for any of this. Cloudflare shipping a genuine
+read-only R2 binding would turn the convention into a guarantee and retire the first guard. And if
+the bucket ever grew large or held anything a preview should not read, the answer would flip
+towards seeding rather than towards syncing, for the reasons above.
