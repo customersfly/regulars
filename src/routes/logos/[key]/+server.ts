@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { getUpload } from '$lib/server/uploads';
 import type { RequestHandler } from './$types';
 
 /**
@@ -12,10 +13,10 @@ import type { RequestHandler } from './$types';
  * `/{slug}/logo` instead (see that route).
  */
 export const GET: RequestHandler = async ({ params, platform }) => {
-  const bucket = platform?.env.UPLOADS;
-  if (!bucket) error(500, 'Uploads are not configured.');
+  const env = platform?.env;
+  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
 
-  const object = await bucket.get(params.key);
+  const object = await getUpload(env, params.key);
   if (!object) error(404, 'Not found');
 
   return new Response(object.body as unknown as BodyInit, {

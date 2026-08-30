@@ -13,11 +13,11 @@ import { GET } from './+server';
  * outlive a replace the way /logos/[key] objects never do.
  */
 
-const eventFor = (id: string, bucket: FakeBucket | null) =>
+const eventFor = (id: string, bucket: FakeBucket | null, fallback?: FakeBucket) =>
   ({
     params: { id },
     url: new URL(`https://test.local/admin/restaurants/${id}/qr/pdf`),
-    platform: bucket === null ? undefined : { env: { UPLOADS: bucket } }
+    platform: bucket === null ? undefined : { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } }
   }) as unknown as Parameters<typeof GET>[0];
 
 /** SvelteKit's `error` throws; this reads what it threw. */
@@ -80,5 +80,22 @@ describe('GET /admin/restaurants/[id]/qr/pdf', () => {
     const rest = await restWithPdf(bucket);
     const thrown = await thrownBy(() => GET(eventFor(rest.id, null)));
     expect(thrown?.status).toBe(500);
+  });
+
+  it('serves a card only production holds, on a preview', async () => {
+    // A preview's database is a Neon branch of production, so this row is
+    // production's and its object was never in the preview's own bucket.
+    // Without the read-through the admin page's download 404s for every
+    // restaurant provisioned before the branch was cut.
+    const bucket = fakeBucket();
+    const fallback = fakeBucket();
+    const rest = await restWithPdf(fallback, 'qr-pdf-production.pdf');
+
+    const res = await GET(eventFor(rest.id, bucket, fallback));
+
+    expect(res.status).toBe(200);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(BODY);
+    // Reading production's copy never writes to it.
+    expect(fallback.calls).toEqual(['put:qr-pdf-production.pdf']);
   });
 });

@@ -357,6 +357,16 @@ the two: the file carries its own four-module quiet zone precisely because it ha
 `docs/decisions.md` §33 has the rest. Both surfaces are served the same way, a real response with
 `Content-Disposition` rather than a `data:` URI, since Safari ignores `download` on those.
 
+**Every read of an uploaded object goes through `getUpload` in `src/lib/server/uploads.ts`, never
+`platform.env.UPLOADS.get` directly.** A preview's database is a Neon branch of production, so its
+rows name logo and PDF objects that live only in production's bucket; a preview binds that bucket
+a second time as `UPLOADS_FALLBACK` and reads fall through to it on a miss. The binding exists
+under `env.preview` alone, is never written to, and is named in no module but `uploads.ts` and
+`src/app.d.ts` — two guards in `src/tests/meta.spec.ts` enforce both halves, since Cloudflare has
+no read-only R2 binding. Writes are unaffected: they take an explicit bucket and always get
+`UPLOADS`. See `docs/decisions.md` §42 before syncing buckets or widening where the fallback is
+reachable.
+
 The admin side has a dedicated QR page per restaurant at `/admin/restaurants/[id]/qr`; the
 downloads live under `qr/download` because a clicked download link negotiates as HTML and would
 otherwise land on the page. That page also owns the **printable table-card PDF**, which is an

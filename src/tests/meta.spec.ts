@@ -94,6 +94,55 @@ describe('the shared framework-free modules', () => {
   });
 });
 
+describe('the preview uploads fallback', () => {
+  // A preview binds production's R2 bucket a second time so its Neon-branched
+  // rows can find the objects they name (decisions.md §42). Cloudflare has no
+  // read-only R2 binding, so nothing at the platform level stops that handle
+  // being written to — "read-only" is a property of where the name is allowed
+  // to appear, and these two guards are the whole of that enforcement.
+
+  const FALLBACK = /UPLOADS_FALLBACK/;
+
+  it('is named nowhere but the type and the one module that reads it', () => {
+    // Every read goes through `getUpload`; every write names `UPLOADS`
+    // directly. A route reaching for `UPLOADS_FALLBACK` itself is either
+    // duplicating the read-through or — the one that matters — about to
+    // `put`/`delete` into production's bucket from a preview.
+    const ALLOWED = new Set(['src/app.d.ts', 'src/lib/server/uploads.ts']);
+
+    const offenders = sourceFiles('src')
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => !ALLOWED.has(file))
+      .filter((file) => FALLBACK.test(withoutComments(readFileSync(file, 'utf8'))));
+
+    expect(offenders).toEqual([]);
+
+    // The guard passes by finding nothing, so prove it can still find
+    // something — and that the allowlisted module really does name it, which
+    // is what would break if the module were renamed and the list left stale.
+    expect(FALLBACK.test('const b = platform.env.UPLOADS_FALLBACK;')).toBe(true);
+    expect(FALLBACK.test(withoutComments(readFileSync('src/lib/server/uploads.ts', 'utf8')))).toBe(
+      true
+    );
+  });
+
+  it('is bound only on preview, and never in front of the preview bucket', () => {
+    // The expensive mistake this catches is not a missing fallback — that is
+    // just broken images again — but a swapped or renamed entry that makes a
+    // preview *write* into production's bucket. Order is not what decides it;
+    // the binding named UPLOADS is, and that one must stay the preview's own.
+    const config = JSON.parse(withoutComments(readFileSync('wrangler.jsonc', 'utf8')));
+    const byBinding = (buckets: { binding: string; bucket_name: string }[] = []) =>
+      Object.fromEntries(buckets.map((b) => [b.binding, b.bucket_name]));
+
+    expect(byBinding(config.r2_buckets)).toEqual({ UPLOADS: 'customersfly-uploads' });
+    expect(byBinding(config.env.preview.r2_buckets)).toEqual({
+      UPLOADS: 'customersfly-uploads-preview',
+      UPLOADS_FALLBACK: 'customersfly-uploads'
+    });
+  });
+});
+
 describe('reserved slugs', () => {
   it('cover every top-level route, so no restaurant can shadow one', () => {
     // A static first segment outranks `[slug]`, so a restaurant slugged after
