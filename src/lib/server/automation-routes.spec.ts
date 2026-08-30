@@ -23,9 +23,9 @@ import { findWelcomeCampaign, type AutomationType } from './offers';
  * One automation's own page — its offer text, its on/off, and its text
  * switches.
  *
- * Both surfaces reach these through the same factory, differing only in the
- * `resolve` that names the restaurant, so these exercise the factory directly
- * rather than either route. They moved here from `broadcast-routes.spec.ts`
+ * The route is wiring: every rule these check lives in the factory, reached
+ * through the `resolve` that names the restaurant, so these exercise the
+ * factory directly rather than the page. They moved here from `broadcast-routes.spec.ts`
  * with the actions themselves, when the automations got pages of their own.
  */
 
@@ -511,8 +511,8 @@ describe('what an automation page is given', () => {
   it('tells the truth about the review switch when there is no review link', async () => {
     // `canRequestReview` refuses every send without a Google review link, so
     // the dialog must not promise that texts start the moment a guest redeems
-    // — the preview already marks the stage unsendable, and the two surfaces
-    // have to agree. This guest's click is inside the window and would
+    // — the preview already marks the stage unsendable, and the dialog has
+    // to agree with it. This guest's click is inside the window and would
     // otherwise be counted.
     const rest = await makeRestaurant({ googleReviewUrl: null });
     const { campaign: welcome } = await makeWelcome(rest.id);

@@ -12,10 +12,10 @@ import { restaurant } from './db/schema';
  * under the prefix is tempted to read one from a request body.
  *
  * `timezone` is here because every date an admin sees must be formatted in the
- * restaurant's zone, `isDemo` because the exports refuse to run for the demo
- * restaurant, `pausedAt` because a paused restaurant sends nothing and every
- * page that reports what is going out has to say so, and `googleReviewUrl`
- * because without one the review-request stage cannot send at all.
+ * restaurant's zone, and `isDemo` because the exports refuse to run for the
+ * demo restaurant. It carried `pausedAt` and `googleReviewUrl` too, for the
+ * admin copy of the campaigns surface; that copy is gone (decisions.md §38)
+ * and the columns went with it rather than staying as a select nothing reads.
  */
 export async function restaurantFromParams(event: RequestEvent) {
   const id = event.params.id ?? '';
@@ -25,8 +25,6 @@ export async function restaurantFromParams(event: RequestEvent) {
       name: restaurant.name,
       slug: restaurant.slug,
       timezone: restaurant.timezone,
-      pausedAt: restaurant.pausedAt,
-      googleReviewUrl: restaurant.googleReviewUrl,
       isDemo: restaurant.isDemo
     })
     .from(restaurant)

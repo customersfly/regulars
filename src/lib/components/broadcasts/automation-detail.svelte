@@ -31,10 +31,10 @@
    * One automation's own page: what it sends, what it says, who gets it, and
    * how it is doing.
    *
-   * Both surfaces render this — `/admin/restaurants/[id]/campaigns/automations/…`
-   * and `/dashboard/[slug]/campaigns/automations/…` — from the same
-   * `automationPageData`, so an admin looking at a restaurant sees the page its
-   * owner sees.
+   * `/dashboard/[slug]/campaigns/automations/…` renders this from
+   * `automationPageData`, and an admin opens that URL for any restaurant
+   * (decisions.md §38), so an admin looking at a restaurant sees the page its
+   * owner sees — the same page, not a copy of it.
    *
    * ## The previews are the point
    *
@@ -203,10 +203,10 @@
 
   <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
     <div>
-      <!-- `h2`, not `h1`: both surfaces that render this already have one —
-           the owner layout's header band names the restaurant, the admin
-           layout's names the console — so a second would leave the page with
-           two top-level headings and no way to tell which is the subject. -->
+      <!-- `h2`, not `h1`: the page that renders this already has one — the
+           dashboard layout's header band names the restaurant — so a second
+           would leave the page with two top-level headings and no way to tell
+           which is the subject. -->
       <h2 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h2>
       <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
         {copy.subtitle}
