@@ -7,9 +7,17 @@
   import * as Card from '$lib/components/ui/card';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
   import DownloadIcon from '@lucide/svelte/icons/download';
+  import FileTextIcon from '@lucide/svelte/icons/file-text';
+  import { zonedDateFormat } from '$lib/wall-clock';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
+
+  // The restaurant's zone, like every other date on this page: an owner
+  // checking in from another timezone should still read their own calendar.
+  let day = $derived(
+    zonedDateFormat(data.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
+  );
 </script>
 
 <Seo title="Your results" description="How your VIP club is performing." noindex />
@@ -35,15 +43,89 @@
   <Results stats={data.stats} />
 
   <!--
-    The QR code is the only thing on this page an owner can act on today, so it
-    is given the weight of a thing rather than the weight of a form field: the
-    code sits on its own tinted panel at printable size, beside what to do with
-    it. It used to be a 128px thumbnail in a row of body text.
+    The printable card leads, and the QR code follows: the card is the thing an
+    owner puts on a table, and the code is the ingredient it is made from — the
+    same order the admin page states for the same reason.
+
+    Download only. The card is designed outside the app and uploaded by an
+    admin (decisions.md §41), so an owner has nothing to upload and no way to
+    replace one; what they were missing was the finished file, which they had
+    to ask us for every time a card got spilled on.
   -->
   <div use:reveal class="mt-4">
     <Card.Root class="gap-0 py-0">
       <div class="grid sm:grid-cols-[auto_minmax(0,1fr)]">
-        <div class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6">
+        <div class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6 sm:w-52">
+          <div
+            class="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[22px_22px] opacity-70"
+            aria-hidden="true"
+          ></div>
+          <!--
+            The sheet's shape, not its artwork. A PDF cannot be rendered here
+            (no PDF library runs on workerd — the constraint the whole feature
+            is built around), and a mocked-up front would be a picture of a
+            card nobody designed. Half-Letter is 5.5 × 8.5in, which is the
+            aspect ratio drawn, and the label says so.
+          -->
+          <div
+            class="relative flex h-40 w-[6.5rem] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-primary-ink/30 bg-card shadow-sm"
+            aria-hidden="true"
+          >
+            <FileTextIcon class="size-7 text-primary-ink" />
+            <span class="text-[0.65rem] font-medium text-muted-foreground">5.5 × 8.5 in</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col items-start gap-4 p-6">
+          <div>
+            <h2 class="font-display text-xl font-semibold tracking-tight">Printable table card</h2>
+            <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
+              {#if data.card.ready}
+                Your card, made for you and kept here so you can reprint it whenever one gets
+                spilled on. It carries your signup code, your welcome offer and your name — print
+                it at half-Letter, or hand the file to a print shop.
+              {:else}
+                We design one for each restaurant: a half-Letter card for the table, carrying your
+                signup code and your welcome offer. Yours isn't ready yet.
+              {/if}
+            </p>
+          </div>
+
+          {#if data.card.ready}
+            <Button href="/dashboard/{data.slug}/qr/pdf" download>
+              <DownloadIcon />
+              Download card PDF
+            </Button>
+            <p class="text-xs text-muted-foreground">
+              {#if data.card.madeAt}
+                Made {day.format(new Date(data.card.madeAt))}.
+              {/if}
+              Want it changed — a new offer, a different look? Ask us and we'll make a new one.
+            </p>
+          {:else}
+            <!-- No upload slot on purpose: an owner has nothing to upload, and
+                 offering one would promise a design step that happens outside
+                 the app. Asking us is the real next action. -->
+            <p class="text-xs text-muted-foreground">
+              Ask us and we'll design one. The QR code below works on anything you print in the
+              meantime.
+            </p>
+          {/if}
+        </div>
+      </div>
+    </Card.Root>
+  </div>
+
+  <!--
+    The code sits on its own tinted panel at printable size, beside what to do
+    with it. It used to be a 128px thumbnail in a row of body text. The panel
+    is pinned to the same width as the card's above it — the two stack, and two
+    tinted columns of different widths read as a mistake.
+  -->
+  <div use:reveal class="mt-4">
+    <Card.Root class="gap-0 py-0">
+      <div class="grid sm:grid-cols-[auto_minmax(0,1fr)]">
+        <div class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6 sm:w-52">
           <div
             class="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[22px_22px] opacity-70"
             aria-hidden="true"
