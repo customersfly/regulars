@@ -125,6 +125,34 @@ switches never branch their markup on state: rendering a plain switch when on an
 when off means the click that switched it off lands on the freshly-mounted trigger and immediately
 asks whether to switch it on.
 
+## Admin console
+
+`/admin` is a console, not a table. Two rules there are load-bearing and easy to undo by tidying;
+`docs/decisions.md` §43 has the reasoning.
+
+**Its header band is deliberately not the owner dashboard's colour.** Same structure — mark, title,
+segmented rail — with a shield instead of the restaurant's logo, no amber wash, and an inverted
+pill under the current tab. An admin holds three views of one restaurant at once and the band is
+what says which surface they are on. Keep the shape, do not restore the palette.
+
+**Every restaurant carries all three of its destinations, labelled by whose screen each is** —
+`restaurant-links.svelte`: Manage (`/admin/restaurants/{id}`), Owner view (`/dashboard/{slug}`,
+new tab) and Guest signup (`/{slug}/vip`, new tab). Not "Dashboard" and "Signup", which name
+features and leave the audience to be remembered. `/dashboard/{slug}` needs no demo special case —
+an admin is an owner of every restaurant there (§38).
+
+`restaurant-card.svelte` is one restaurant, and renders the guest's own `brand-mark` rather than a
+bare `<img>`: half the list having no mark at all is what made every row look alike. `setup-gaps.svelte`
+is shared with the restaurant's own page in three variants — `chips` for the card, `full` for the
+detail page, `compact` for a table cell — so the list and the detail page cannot disagree about
+"ready". The list's filter appears only past six restaurants, and the schedule strip leads the page
+because this page is the last trigger in the job-health ring (see **Deployables**).
+
+`/admin/leads` is the same console in list form: a lead is a restaurant owner to call, so the
+address and the number are the two controls on each row. `notifiedAt` there is **our** alert mail,
+not anything the lead received — a null means the row arrived and nobody was told, which is the one
+failure that page reports. The lead count in the nav comes from the admin `+layout.server.ts`.
+
 ## Seeding the dev database
 
 `npm run db:seed` is **dev only** — it deletes and rebuilds a restaurant wholesale, belongs in no
