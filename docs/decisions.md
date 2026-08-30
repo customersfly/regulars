@@ -3787,3 +3787,64 @@ means "set up under today's defaults"; a gap being filled is not.
 And if a restaurant is ever provisioned by an admin who leaves the welcome offer generic, the
 birthday message inherits it — which is the case to give this campaign a field of its own on the
 create form, not to give it back a sentence of ours.
+
+## 46. The `/dashboard` chooser draws each restaurant, and says where a figure is not counted
+
+`/dashboard` is the fork an account with more than one restaurant lands on — one restaurant still
+redirects straight through, and an admin always stops here because they are an owner of every
+restaurant on that surface (§38). It used to be a name, a slug and a **See results** button per
+restaurant. It now carries the owner dashboard's own header band and gives each restaurant a card:
+its `brand-mark`, a pause or demo badge, a seven-day signup sparkline with the week stated beside
+it, when the last guest arrived, and its all-time VIPs and link clicks. The card *is* the link.
+
+### What forces this
+
+A chooser has one job, and a list of names does not do it. An admin looking at every restaurant
+CustomersFly has cannot tell from a column of names which one is worth opening; an owner with three
+recognises them by their sign, not by their slug. Both are choosing, and neither was given anything
+to choose on.
+
+The data was already there and already shaped: `restaurantActivity` in `setup-state.ts` returns
+signups, clicks, last-signup age and a zero-filled local-day series for every restaurant in three
+grouped scans, bucketed through the same `localDay` the dashboards use. The chooser reuses it and
+the console's own `sparkline.svelte`, so a restaurant's week reads the same on both pages.
+
+It is fetched **after** the two redirects rather than beside the list. Both redirects are the common
+case, and parallelising would charge every owner of one restaurant a whole-table summary on their
+way past a page they never see.
+
+### Why one door per card, and no checklist
+
+The obvious next step is the admin console's card — the three labelled destinations (§43) and the
+setup chips. Both stay out. This is the *owner* surface: every card opens `/dashboard/{slug}`, so
+the band is the warm one and not the console's grave one, even when an admin is reading it, and an
+"Admin view" chip says why the list is that long. What is still missing from a restaurant's
+provisioning is work an admin does *to* it, and it has a page. Adding either here makes a second
+console at a URL owners also reach, and the chooser stops being a fork.
+
+### Why the demo shows an em dash rather than a zero
+
+The demo restaurant's dashboard is generated — `DEMO_BASELINE` plus `demoHistory()` — because the
+demo purge would eat backdated rows. So it genuinely holds no guests, and every honest count of them
+is zero while the dashboard the card opens shows months of history. A card reading **0 VIPs** and
+**No signups yet** under a **Demo** badge is a confident falsehood about the one restaurant on the
+list that has no guests by design. It gets `—` and a sentence saying the figures are generated.
+
+### What it costs
+
+`restaurantsFor` no longer runs its own query: `restaurantChoicesFor` holds the fork — the one
+answer to "which restaurants does this account reach" — and `restaurantsFor` narrows its rows to
+id, name and slug for the layout's switcher. Three columns are fetched that the switcher discards.
+That is the price of not having two copies of the admin rule, and the narrowing is what keeps them
+off the wire on every navigation inside a dashboard.
+
+The filter and the sort appear together past six restaurants, the same threshold the console's
+filter uses, and for the same reason: below a screenful they are two controls in front of a list
+that can already be read whole.
+
+### What would change the answer
+
+A few hundred restaurants would want paging, and the card would have to shrink toward the console's
+denser row. And if the chooser is ever wanted as an admin's landing page rather than an owner's, it
+is the band that has to change first — the colour is what says which surface an account is on, and
+a warm band over console controls is the exact confusion §43 removed.
