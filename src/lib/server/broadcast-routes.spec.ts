@@ -15,9 +15,9 @@ import { campaign, offerTemplate } from './db/schema';
 /**
  * The campaigns list and the broadcast composer's actions.
  *
- * Both surfaces reach these through the same factory, differing only in the
- * `resolve` that names the restaurant — so these exercise the factory directly
- * rather than either route.
+ * The route is wiring: every rule these check lives in the factory, reached
+ * through the `resolve` that names the restaurant — so these exercise the
+ * factory directly rather than the page.
  *
  * Editing an automation's own offer and flipping its channels moved out with
  * the UI that did it; they live in `automation-routes.spec.ts` now.

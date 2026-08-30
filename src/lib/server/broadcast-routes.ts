@@ -27,22 +27,26 @@ import { EMAIL_RE, parsePromoCode } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
 /**
- * The load functions and actions behind both broadcast surfaces.
+ * The load functions and actions behind the campaigns surface.
  *
- * `/admin/restaurants/[id]/campaigns` and `/dashboard/[slug]/campaigns` differ in
- * exactly one thing: where the restaurant id comes from. Everything else — what
- * the page shows, what each action validates, what it returns — is here, so the
- * two cannot drift into disagreeing about who may send what.
+ * This was one implementation behind two URLs — `/admin/restaurants/[id]/campaigns`
+ * as well as `/dashboard/[slug]/campaigns` — which was the right shape while an
+ * admin was bounced off the owner surface on sight. §38 widened
+ * `requireMembership` instead, so the admin copy was answering a question
+ * nobody asks and is gone; `/dashboard/[slug]/campaigns` is the only caller.
  *
- * Routes pass a `resolve` that produces the id: `params.id` for admin, the
- * session for owners. Nothing downstream ever reads it from the request body.
+ * The `resolve` seam stays and is not indirection to inline. A POST runs no
+ * parent load, so the resolver the route passes is the whole authorization
+ * standing in front of every action built here, and it is the seam the specs
+ * drive them through. Nothing downstream ever reads the restaurant from the
+ * request body.
  *
  * The always-on campaigns have their own pages and their own factory in
  * `automation-routes.ts`, built the same way. What stays here is the list they
  * are shown on and everything to do with broadcasts.
  */
 
-// Both resolvers return full restaurant rows; the fields named here are the
+// The resolver returns a full restaurant row; the fields named here are the
 // ones the actions need. `timezone` because the composer's wall clocks belong
 // to the restaurant, `name` because it is spent out of the SMS body's
 // 160-character budget and the validator has to know its length.
@@ -332,7 +336,7 @@ export interface BroadcastRouteContext {
   campaignId: (event: RequestEvent) => string;
 }
 
-/** Every action both surfaces expose. */
+/** Every action the campaigns surface exposes. */
 export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRouteContext) {
   const actions: Actions = {
     save: async (event) => {
