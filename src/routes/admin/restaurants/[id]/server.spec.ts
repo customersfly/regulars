@@ -292,8 +292,12 @@ describe('save', () => {
   });
 
   it('leaves an existing birthday campaign alone, wording and switch both', async () => {
-    // The guard in front of the self-heal. Without it every unrelated save
-    // would stamp the welcome text over an owner's own birthday offer.
+    // The guard in front of the self-heal, and what makes the copied text a
+    // starting point rather than a link: the welcome offer seeds the birthday
+    // one at provisioning and the two are separate template rows from that
+    // moment on. `ensureBirthdayCampaign` here is the very call the owner's
+    // Campaigns page makes when they reword it, so this is that owner's offer
+    // surviving an admin editing the welcome text to something else.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     await ensureBirthdayCampaign(rest.id, { description: 'Something the owner wrote' });
