@@ -3,7 +3,6 @@
   import { applyAction, enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
   import { toast } from 'svelte-sonner';
-  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
@@ -17,8 +16,11 @@
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
+  import EmailPreview from '$lib/components/messages/email-preview.svelte';
+  import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import { dateTimeLocalInZone } from '$lib/wall-clock';
   import {
     brandLead,
@@ -203,7 +205,7 @@
 </script>
 
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-6">
-  <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
     <div class="flex flex-col gap-2">
       <a
         href={basePath}
@@ -212,9 +214,11 @@
         <ArrowLeftIcon class="size-4" />
         All campaigns
       </a>
-      <h1 class="font-display text-2xl font-semibold tracking-tight">
+      <!-- `h2` for the reason `automation-detail` gives: both layouts that
+           render this composer already carry the page's `h1`. -->
+      <h2 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
         {broadcast.name || 'New one-time campaign'}
-      </h1>
+      </h2>
     </div>
     <BroadcastStatus {broadcast} showCounts pace />
   </div>
@@ -247,10 +251,17 @@
     </Alert.Root>
   {/if}
 
-  <div class="grid gap-6 lg:grid-cols-[1fr_22rem]">
+  <!--
+    The send rail sticks. Composing a message is scrolling work — the body
+    box alone is ten rows — and the recipient count, the schedule and the
+    button that spends money all used to scroll away from the text they
+    apply to, so the last thing an owner saw before pressing send was
+    whatever happened to be beside it.
+  -->
+  <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
     <Card.Root>
       <Card.Header>
-        <Card.Title>Message</Card.Title>
+        <Card.Title class="font-display text-lg font-semibold tracking-tight">Message</Card.Title>
         <Card.Description>
           {#if editable}
             Written as plain text — blank lines become paragraphs.
@@ -341,9 +352,16 @@
                   one message a text can be.
                 </Field.FieldDescription>
                 {#if values.smsBody}
-                  <p class="rounded-lg bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
-                    {smsPreview}
-                  </p>
+                  <!-- The same phone mock the automation pages and the demo
+                       render, so an owner is shown one idea of what a text
+                       looks like rather than three. No segment count: the
+                       assembled string here carries a placeholder link, so a
+                       count taken from it would be a count of a message
+                       nobody receives — the budget under the field above is
+                       the send's own arithmetic. -->
+                  <div class="pt-1">
+                    <SmsPreview restaurantName={restaurantName} body={smsPreview} />
+                  </div>
                 {/if}
               </Field.Field>
             {:else}
@@ -475,15 +493,22 @@
       </Card.Content>
     </Card.Root>
 
-    <div class="flex flex-col gap-6">
+    <div class="flex flex-col gap-6 lg:sticky lg:top-6">
       <Card.Root>
         <Card.Header>
-          <Card.Title class="text-base">Send</Card.Title>
-          <Card.Description>
-            {num.format(recipients)} guest{recipients === 1 ? '' : 's'} on your list right now.
-          </Card.Description>
+          <Card.Title class="font-display text-base font-semibold tracking-tight">Send</Card.Title>
         </Card.Header>
         <Card.Content class="flex flex-col gap-4">
+          <!-- The audience as a figure rather than a clause. It is the one
+               number an owner weighs before pressing the button under it. -->
+          <div class="flex items-baseline gap-2">
+            <span class="font-display text-3xl font-semibold tracking-tight tabular-nums">
+              {num.format(recipients)}
+            </span>
+            <span class="text-sm text-muted-foreground">
+              guest{recipients === 1 ? '' : 's'} on your list right now
+            </span>
+          </div>
           {#if editable}
             <Field.Field>
               <Field.FieldLabel for="scheduledFor">Send at</Field.FieldLabel>
@@ -586,7 +611,7 @@
       {#if sendsEmail}
         <Card.Root>
           <Card.Header>
-            <Card.Title class="text-base">Send a test</Card.Title>
+            <Card.Title class="font-display text-base font-semibold tracking-tight">Send a test</Card.Title>
             <Card.Description>
               {#if sendsText}
                 Emails the email half to one address, with a sample link. The text is shown in
@@ -623,22 +648,36 @@
 
   {#if sendsEmail}
     <Card.Root>
-      <Card.Header class="flex-row items-center justify-between gap-4">
-        <div>
-          <Card.Title class="text-base">Email preview</Card.Title>
-          <Card.Description>Exactly what a guest receives, from the same code that sends it.</Card.Description>
-        </div>
-        <Badge variant="secondary" class="rounded-full">{broadcast.subject || 'No subject yet'}</Badge>
+      <Card.Header>
+        <Card.Title class="font-display text-base font-semibold tracking-tight">
+          Email preview
+        </Card.Title>
+        <Card.Description>
+          Exactly what a guest receives, from the same code that sends it.
+        </Card.Description>
       </Card.Header>
-      <Card.Content>
-        <!-- srcdoc + sandbox="" so the composed body cannot run anything or reach
-             back into the page, exactly as /demo/messages renders its previews. -->
-        <iframe
-          title="Preview of {broadcast.subject}"
-          srcdoc={previewHtml}
-          sandbox=""
-          class="h-130 w-full rounded-xl border bg-white"
-        ></iframe>
+      <Card.Content class="flex flex-col gap-3">
+        <!-- The header line an inbox would show above the message. The
+             subject was a badge in the card header before, which put the
+             one line a guest reads first furthest from the thing it
+             belongs to. -->
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border border-b-0 bg-muted/50 px-4 py-3">
+          <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <MailIcon class="size-3.5" />
+            {restaurantName}
+          </span>
+          <span class="min-w-0 flex-1 truncate text-sm font-medium">
+            {broadcast.subject || 'No subject yet'}
+          </span>
+        </div>
+        <!-- The shared preview pane: srcdoc + sandbox="", so the composed
+             body cannot run anything or reach back into the page. One
+             component with /demo/messages and the automation pages. -->
+        <EmailPreview
+          subject={broadcast.subject}
+          html={previewHtml}
+          class="-mt-3 h-130 rounded-t-none"
+        />
       </Card.Content>
     </Card.Root>
   {/if}

@@ -18,7 +18,10 @@
   noindex
 />
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:py-14">
+<!-- Three sections, spaced like sections rather than stacked like cards: an
+     owner reads down this page looking for one of the three, and a uniform
+     six-unit gap made them one undifferentiated column of boxes. -->
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-8 pb-14 sm:pb-20">
   {#if message}
     <Alert.Root variant="destructive">
       <CircleAlertIcon />
@@ -26,11 +29,17 @@
     </Alert.Root>
   {/if}
 
-  <AlwaysOn welcome={data.welcome} birthday={data.birthday} {basePath} />
+  <AlwaysOn
+    welcome={data.welcome}
+    birthday={data.birthday}
+    paused={data.paused}
+    {basePath}
+  />
   <BroadcastList
     broadcasts={data.broadcasts}
     recipients={data.recipients}
     timezone={data.timezone}
+    paused={data.paused}
     {basePath}
   />
   <OfferLibrary templates={data.templates} />

@@ -6,7 +6,10 @@ import type { R2Bucket } from '@cloudflare/workers-types';
  * same constraint that shaped qr-png.ts, decisions.md §33), so the app's part
  * is a prompt for whatever AI agent the admin uses, plus storage for the
  * result. Stored in the UPLOADS bucket like the logos, under a random flat
- * key, and served only through the admin-gated download endpoint.
+ * key, and served through two download endpoints — the admin's
+ * (`/admin/restaurants/[id]/qr/pdf`) and the owner's
+ * (`/dashboard/[slug]/qr/pdf`), each gated its own way. Only the *download* is
+ * shared: everything in this module that writes is admin-only.
  */
 
 // A print PDF embeds fonts and possibly raster art, so it is allowed more room
