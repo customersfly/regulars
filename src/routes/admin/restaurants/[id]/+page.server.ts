@@ -1,7 +1,10 @@
 import { error, fail } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
+import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
+import { sendEmail } from '$lib/server/email/resend';
+import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
 import {
   BIRTHDAY_OFFER_DEFAULT,
@@ -14,6 +17,7 @@ import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { countFailedSends } from '$lib/server/retries';
 import { setupGaps } from '$lib/server/setup-state';
+import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 async function findRestaurant(id: string) {
@@ -166,14 +170,130 @@ export const actions: Actions = {
   },
 
   /**
-   * Take a restaurant away from an owner. The inverse of `inviteOwner` on the
-   * list page, and exactly as narrow: it deletes the one `restaurant_member`
-   * row and nothing else. The account stays — an owner may hold other
-   * restaurants, and even one left with none is simply an owner with nothing
-   * to look at, which inviting them again repairs. Their sessions are not
-   * touched either, because they do not need to be: `requireMembership`
-   * re-checks the pair on every load and action, so a tab they have open loses
-   * the restaurant on its next request.
+   * Give this restaurant to an owner, creating their account if they have none.
+   *
+   * It lives here rather than on the restaurant list because it is the same
+   * work as `removeOwner` below, on the same list of people, and every other
+   * gap this restaurant has is repaired on this page. There is deliberately no
+   * second place to invite from.
+   *
+   * Failures answer with `inviteMessage`, never `message`: the page renders
+   * `message` inside the settings form, where a refused invite would read as a
+   * failed save. Same reason `removeOwner` has `removeMessage`.
+   */
+  inviteOwner: async (event) => {
+    const row = await findRestaurant(event.params.id);
+    if (!row) error(404, 'Restaurant not found');
+
+    const formData = await event.request.formData();
+    const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
+    const name = (formData.get('name')?.toString() ?? '').trim();
+
+    if (!EMAIL_RE.test(email)) {
+      return fail(400, { inviteMessage: 'Please enter a valid email address.' });
+    }
+    if (!name) return fail(400, { inviteMessage: "Please enter the owner's name." });
+
+    // An address that already owns somewhere gains a restaurant rather than
+    // being refused — the whole point of membership. Only an owner qualifies:
+    // an admin already reaches every restaurant.
+    const [existing] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.email, email))
+      .limit(1);
+
+    if (existing && existing.role !== 'owner') {
+      // Named rather than assumed: `role` is nullable, and admins are inserted
+      // by hand, so "not an owner" carries no further information on its own.
+      const REFUSALS: Record<string, string> = {
+        admin: 'That email is a CustomersFly admin account, which already reaches every restaurant.'
+      };
+      return fail(400, {
+        inviteMessage:
+          REFUSALS[existing.role ?? ''] ??
+          'That email already has a CustomersFly account that is not an owner.'
+      });
+    }
+
+    let userId = existing?.id;
+    if (!userId) {
+      try {
+        // Passing the admin's own headers is what authorizes this call. Without
+        // them Better Auth treats it as a trusted machine call and skips the
+        // permission check entirely — never omit them in a request handler.
+        const created = await auth.api.createUser({
+          // No password: owners sign in with an emailed code, and an account
+          // with no credential record simply cannot be password-guessed.
+          body: { email, name, role: 'owner' },
+          headers: event.request.headers
+        });
+        userId = created.user.id;
+      } catch (e) {
+        // The lookup above handles the ordinary duplicate. This one is the
+        // race: two admins inviting the same new address at once, or one
+        // double-submitting. Both miss the lookup, both create, and the loser
+        // lands here — where the account now genuinely exists, so saying so
+        // and asking for a retry is both true and actionable, unlike the
+        // generic failure below.
+        if (apiErrorCode(e) === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
+          return fail(409, {
+            inviteMessage:
+              'That account was just created by someone else. Invite again to add this restaurant.'
+          });
+        }
+        console.error(
+          `admin: creating owner failed: ${apiErrorCode(e) ?? (e instanceof Error ? e.message : e)}`
+        );
+        return fail(500, { inviteMessage: "Couldn't create that owner account. Please try again." });
+      }
+    }
+
+    try {
+      // Idempotent on purpose: inviting the same owner twice is not an error,
+      // it is the admin confirming something already true. The unique index is
+      // what makes that safe to say.
+      await db
+        .insert(restaurantMember)
+        .values({ userId, restaurantId: row.id })
+        .onConflictDoNothing({
+          target: [restaurantMember.userId, restaurantMember.restaurantId]
+        });
+    } catch (e) {
+      console.error(`admin: linking owner failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { inviteMessage: "Couldn't link that owner to the restaurant." });
+    }
+
+    const sent = await sendEmail(
+      email,
+      ownerInviteEmail({
+        name,
+        restaurantName: row.name,
+        loginUrl: `${event.url.origin}/login`
+      })
+    );
+
+    // Deliberately not written to the message ledger: that table is the guest
+    // delivery history the restaurant sees. This is a one-off provisioning
+    // action whose outcome the admin reads in the dialog as it happens, and
+    // Resend's own log is the place to go looking afterwards.
+    return {
+      invited: true as const,
+      email,
+      // The account exists either way — say so plainly rather than implying the
+      // invite is pending when only the email failed.
+      emailSent: sent.ok
+    };
+  },
+
+  /**
+   * Take a restaurant away from an owner. The inverse of the invite above, and
+   * exactly as narrow: it deletes the one `restaurant_member` row and nothing
+   * else. The account stays — an owner may hold other restaurants, and even one
+   * left with none is simply an owner with nothing to look at, which inviting
+   * them again repairs. Their sessions are not touched either, because they do
+   * not need to be: `requireMembership` re-checks the pair on every load and
+   * action, so a tab they have open loses the restaurant on its next request.
    *
    * Owners only, guarded on the role rather than assumed: membership rows are
    * only ever created for owners today, but a future non-owner member must not
