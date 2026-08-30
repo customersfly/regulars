@@ -51,11 +51,16 @@ const DEMO_WELCOME = {
   channels: 'both'
 };
 
-// The demo's birthday offer. Seeded like every other restaurant's — sending, on
-// both channels, so the demo dashboard shows the automation in the state a real
-// owner first meets it. The demo never sends on a schedule anyway:
-// `runBirthdays` skips demo restaurants, the same way the reminder sequence
-// does.
+// The demo's birthday offer, worded distinctly rather than inheriting the
+// welcome text the way a provisioned restaurant does — the demo is a restaurant
+// that has been running a while, not one just set up.
+//
+// On a fresh database this row is created with the current defaults, sending on
+// both channels. The demo restaurant that **already exists** keeps the draft on
+// email it was created with: `ensureCampaign` rewrites neither status nor
+// channels on an existing row, and passing `channels` here would half-migrate
+// it. Nothing depends on which it is — the demo has no campaigns page, and
+// `runBirthdays` skips demo restaurants the way the reminder sequence does.
 const DEMO_BIRTHDAY = {
   description: 'A complimentary dessert to celebrate your birthday'
 };
