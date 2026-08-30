@@ -1,5 +1,4 @@
 import type { R2Bucket } from '@cloudflare/workers-types';
-import { PALETTE } from './email/templates/layout';
 
 /**
  * The printable QR PDF — a half-Letter table card an admin has designed
@@ -73,11 +72,12 @@ export async function deleteQrPdf(bucket: R2Bucket, key: string | null | undefin
 
 /**
  * The prompt an admin hands to an AI agent, together with the QR SVG from the
- * same page, to get the table card designed. The palette is PALETTE — the
- * hand-copied hex of the app's oklch tokens — so the printed card, the VIP
- * page it opens and the emails all draw from the one set of colours. It pins
- * only what must be true (the deliverable, the QR rules, what the card says,
- * the materials) and leaves the design itself to the agent.
+ * same page, to get the table card designed. Deliberately short: it pins the
+ * deliverable, the QR rules and what the card must say, sets the mood with one
+ * image (a window poster from a local print shop), and leaves everything else
+ * — colour included — to the agent. A first version prescribed the app's
+ * nine-hex amber palette and got back tasteful, bland cards; the palette is a
+ * cage here, not a brand guarantee.
  *
  * The offer is required, never invented: a restaurant with no welcome
  * campaign is a broken state the signup route answers with a 500
@@ -99,27 +99,18 @@ export function qrPdfPrompt(opts: {
   const offer = opts.offerDescription.toLowerCase();
   // Optional: a restaurant without a stored address gets no line at all,
   // rather than a blank for the agent to improvise into.
-  const address = opts.address
-    ? `\n- The restaurant's address, somewhere quiet: ${opts.address}`
-    : '';
-  return `You are designing a printed table card for a restaurant. I have attached the restaurant's signup QR code as an SVG — vector, so it stays perfectly sharp at any size.
+  const address = opts.address ? `\n- Somewhere quiet, the address: ${opts.address}` : '';
+  return `Design a printed table card for ${opts.restaurantName} — one print-ready PDF, exactly 5.5 × 8.5 inches, portrait, and nothing else.
 
-Deliverable: a single-page print-ready PDF, exactly 5.5 × 8.5 inches (half of a US Letter page, portrait). No bleed; keep content at least 0.375 in from the edges. Output one PDF file and nothing else.
+Give it the energy of a great window poster from a local print shop — bold, warm, impossible to ignore, not a corporate flyer. Use few words, set big enough to read from a distance. Colour, type and layout are yours; just keep text as embedded vector fonts.
 
-The QR code (non-negotiable):
-- Place the attached SVG as-is: same proportions, its black-on-white colors unchanged, nothing drawn over it, nothing re-generated.
-- Set it on white and give it clear white margin on every side — at least the width of four of the code's small squares — and print it at least 1.25 × 1.25 in.
-- It encodes exactly this URL — do not re-encode it: ${opts.signupUrl}
+The QR code — the only untouchable part:
+- Place the attached SVG as-is: never redrawn, recoloured or re-encoded, black on a white panel with clear white margin (at least four of its small squares wide), printed at 1.25 in or larger. It encodes exactly ${opts.signupUrl}
 
-What the card has to say — how is up to you:
-- The restaurant's name: ${opts.restaurantName}
-- The offer — the reason anyone picks the card up: "${offer}"
-- That scanning the code joins the restaurant's VIP club and claims the offer.${address}
-- Somewhere small: "One per guest." and "Powered by CustomersFly".
+The card must get across:
+- The offer, as the star: "${offer}"
+- Scanning the code joins ${opts.restaurantName}'s VIP club and claims it.${address}
+- Small print: "One per guest · Powered by CustomersFly".
 
-The materials — the palette and type of the signup page the code opens:
-- Warm ink-on-cream: cream ${PALETTE.canvas}, card white ${PALETTE.card}, ink ${PALETTE.ink}, muted text ${PALETTE.muted}, hairlines ${PALETTE.hairline}, bright amber ${PALETTE.amber}, deep amber ${PALETTE.amberInk}, pale amber ${PALETTE.amberTint}, near-black on amber ${PALETTE.onAmber}. Use them however the design wants.
-- A characterful display serif (Fraunces if available, otherwise Georgia or similar) and a clean sans-serif (Inter or Helvetica). Embed all fonts and keep text as vector text, not rasterized.
-
-Everything else is yours — layout, scale, hierarchy, ornament, illustration, wit. Take it somewhere with real personality: the kind of small, confident piece a good local print shop would be proud of, not a corporate flyer. It sits on a restaurant table, so it should land from across the room and scan from arm's length. Print quality: strong contrast, 300 DPI for any raster art, RGB is fine.`;
+It lives on a restaurant table — readable across the room, scannable from arm's length.`;
 }

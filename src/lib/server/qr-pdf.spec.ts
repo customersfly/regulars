@@ -59,17 +59,19 @@ describe('qrPdfPrompt', () => {
     // The exact URL, so the agent never re-encodes a different one.
     expect(prompt).toContain('https://test.local/bella-vista-kitchen/vip');
     expect(prompt).toContain('Bella Vista Kitchen');
-    // The offer is the headline, handed over lowercased the way the VIP page
+    // The offer is the star, handed over lowercased the way the VIP page
     // renders it mid-sentence.
     expect(prompt).toContain('"a free tiramisù on your next visit"');
-    // The physical spec and the palette anchor.
+    // The physical spec.
     expect(prompt).toContain('5.5 × 8.5 inches');
-    expect(prompt).toContain('#f3b033');
     expect(prompt).toContain('Powered by CustomersFly');
     // The SVG download has no baked-in quiet zone, so the prompt must be the
     // thing that demands one.
-    expect(prompt).toContain('as an SVG');
-    expect(prompt).toContain('white margin on every side');
+    expect(prompt).toContain('attached SVG');
+    expect(prompt).toContain('clear white margin');
+    // Colour is deliberately the agent's: prescribing the app's nine-hex amber
+    // palette produced tasteful, bland cards. No hex codes in the prompt.
+    expect(prompt).not.toMatch(/#[0-9a-f]{6}/i);
   });
 
   it('puts the address on the card, and omits the line entirely without one', () => {
