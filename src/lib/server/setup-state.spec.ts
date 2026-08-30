@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
+import {
+  daysFromNow,
+  makeCustomer,
+  makeOffer,
+  makeRestaurant,
+  makeWelcome
+} from '../../tests/support/seed';
 import { customer } from './db/schema';
 import { SETUP_CHECKS, restaurantActivity, setupGaps } from './setup-state';
 
@@ -129,6 +135,56 @@ describe('restaurantActivity', () => {
     await makeOffer({ restaurantId: rest.id, customerId: guest.id, campaignId: campaign.id });
 
     expect((await restaurantActivity()).get(rest.id)).toMatchObject({ vips: 1, clicks: 0 });
+  });
+
+  it('gives a seven-day signup series, zero-filled, with today last', async () => {
+    // Fixed-offset so "three days ago" is exactly 72 hours ago; in a DST zone
+    // the same subtraction lands an hour either side of the boundary twice a
+    // year, which is a flake and not a finding.
+    const rest = await makeRestaurant({ timezone: 'UTC' });
+    const now = new Date();
+    await makeCustomer(rest.id);
+    await makeCustomer(rest.id, { createdAt: daysFromNow(-3, now) });
+    await makeCustomer(rest.id, { createdAt: daysFromNow(-3, now) });
+
+    const activity = (await restaurantActivity(now)).get(rest.id);
+
+    // Index 6 is today, index 0 is six days back. The empty days are the point:
+    // a series that only carried the days something happened on would draw the
+    // same line for a busy week and a quiet one.
+    expect(activity?.signupDays).toEqual([0, 0, 0, 2, 0, 0, 1]);
+  });
+
+  it('keeps a restaurant whose last signup predates the window, with a flat week', async () => {
+    const rest = await makeRestaurant({ timezone: 'UTC' });
+    const now = new Date();
+    await makeCustomer(rest.id, { createdAt: daysFromNow(-20, now) });
+
+    const activity = (await restaurantActivity(now)).get(rest.id);
+
+    // Present, counted, and flat — "no signups this week" is a fact about the
+    // week. Only a restaurant with no guests at all leaves the map.
+    expect(activity).toMatchObject({ vips: 1, signupDays: [0, 0, 0, 0, 0, 0, 0] });
+  });
+
+  it('buckets a signup by the restaurant’s own local day, not by UTC', async () => {
+    // 02:00 UTC is the previous evening in New York — the case `localDay`
+    // exists for, and the one a UTC `date_trunc` gets wrong for every
+    // restaurant west of Greenwich on its busiest shift of the week.
+    const now = new Date('2026-08-30T12:00:00Z');
+    const dinner = new Date('2026-08-30T02:00:00Z');
+
+    const utc = await makeRestaurant({ timezone: 'UTC' });
+    const newYork = await makeRestaurant({ timezone: 'America/New_York' });
+    await makeCustomer(utc.id, { createdAt: dinner });
+    await makeCustomer(newYork.id, { createdAt: dinner });
+
+    const activity = await restaurantActivity(now);
+
+    // Same instant, same seven-day window, different slot: 30 August in UTC,
+    // the 29th in New York. Both series still end on their own "today".
+    expect(activity.get(utc.id)?.signupDays).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    expect(activity.get(newYork.id)?.signupDays).toEqual([0, 0, 0, 0, 0, 1, 0]);
   });
 
   it('drops a restaurant entirely once its guests are deleted', async () => {
