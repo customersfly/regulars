@@ -72,10 +72,13 @@ describe('setupGaps', () => {
     expect(setupGaps({ ...COMPLETE, isDemo: true, hasOwner: false })).toEqual({ kind: 'demo' });
   });
 
-  it('gives every check a label and a consequence', () => {
-    // The copy is the feature — a gap nobody can act on is just a red dot.
+  it('gives every check a label, a settled name and a consequence', () => {
+    // The copy is the feature — a gap nobody can act on is just a red dot. The
+    // settled name is the checklist's half: it lists every check, ticked or
+    // not, so each one needs a wording that reads under a tick as well.
     for (const check of SETUP_CHECKS) {
       expect(check.label.length).toBeGreaterThan(0);
+      expect(check.have.length).toBeGreaterThan(0);
       expect(check.consequence.length).toBeGreaterThan(0);
     }
   });
