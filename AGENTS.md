@@ -152,9 +152,12 @@ restaurant's *own* timezone through the same `localDay` the dashboard uses — t
 column there, which is the only reason one query can serve a list of restaurants in many zones.
 Its window is cut from the `now` passed in, both ends, so the anchor and the cutoff cannot come
 from two clocks. `setup-gaps.svelte`
-is shared with the restaurant's own page in three variants — `chips` for the card, `full` for the
-detail page, `compact` for a table cell — so the list and the detail page cannot disagree about
-"ready". The list's filter appears only past six restaurants, and the schedule strip leads the page
+is shared with the restaurant's own page in four variants — `chips` for the card, `full` for the
+detail page, `compact` for a table cell, and `checklist` for the settings page's opening panel —
+so the list and the detail page cannot disagree about "ready". `checklist` is the only one that
+lists the *settled* checks too, so it needs the full `SETUP_CHECKS` array as a `checks` prop:
+a component cannot import `$lib/server`, so the page's load carries it over rather than the
+template writing the copy out twice. The list's filter appears only past six restaurants, and the schedule strip leads the page
 because this page is the last trigger in the job-health ring (see **Deployables**).
 
 `/admin/leads` is the same console in list form: a lead is a restaurant owner to call, so the
@@ -183,6 +186,34 @@ So a restaurant's sub-page carries **no back link and no restaurant name of its 
 snippet) is what those pages open with instead. The overview holds only what an admin *does* to a
 restaurant — setup, sending, access, settings — plus three linked counts; the doors it used to
 carry as look-alike cards are the rail's job now. **Do not put navigation cards back on it.**
+
+### The restaurant form, on both pages
+
+The eleven fields an admin fills in exist on two surfaces, and `restaurant-fields.svelte` holds
+their markup **once**, rendering one `section` per instance. The groups and their order are
+`restaurant-form-sections.ts` — identity, offer, brand, contact — shared so the create form and
+the settings form cannot disagree about which group a field is in. A caller owes **every** section:
+`googlePlaceId` is a hidden input inside `identity`, and a group left out is a column silently
+submitted empty.
+
+- **`/admin/restaurants/new` walks the groups as three steps.** It is still **one `<form>`, and no
+  step is ever unmounted** — a file input's selection does not survive leaving the document, and
+  one POST carries the logo with everything else; hidden steps are `hidden`, not `{#if}`. That is
+  also why Back/Continue/Create are `type="button"`: a `required` field inside a hidden step fails
+  validation with nothing focusable to complain about, so those handlers find the first `:invalid`
+  field, open its step, `await tick()`, and only then `reportValidity()`. Never make Create a plain
+  submit — the browser refuses silently.
+- **`/admin/restaurants/[id]` stacks the groups as cards** under a sticky rail, with Owner access
+  and Sending after them (each runs its own action, so neither can live inside the settings form).
+  The Save follows the scroll and says whether there is anything to save; `dirty` compares against
+  the stored row **through `parseRestaurantForm`'s own normalisations** — trim throughout, upper on
+  the promo code, lower on the contact email — or a save comes back still claiming to be unsaved.
+
+`signup-preview.svelte` draws the guest's side of those values live on both pages, and is pinned to
+the guest cream rather than themed: a guest scanning a table card gets that palette whatever mode
+their phone is in. It is the reason `brand-mark.svelte` takes an optional `src` — a logo picked but
+not uploaded has no key to be fetched by, and the preview still has to be the component a guest
+meets.
 
 Two traps in there. The layout also returns `restaurant`, which a sub-page's own load shadows —
 harmless, and each sub-page keeps its `restaurantFromParams` call deliberately, since the export

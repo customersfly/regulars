@@ -5,6 +5,7 @@
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
   import PlaceSearch, { type PlaceDetails } from './place-search.svelte';
+  import type { RestaurantSectionId } from './restaurant-form-sections';
 
   interface Values {
     name: string;
@@ -19,16 +20,33 @@
     address: string;
   }
 
+  /**
+   * The restaurant form's fields, one group at a time.
+   *
+   * It renders exactly one `section` per instance — the groups and their order
+   * live in `restaurant-form-sections.ts` — because its two callers lay the
+   * same fields out differently and neither wants the whole form in one lump:
+   * the create page walks the groups as steps, the settings page stacks them
+   * as cards with a rail. The markup stays here, once, so the two cannot drift
+   * apart on what a field is called or what its description warns about.
+   *
+   * A caller is responsible for rendering **every** section: `googlePlaceId`
+   * is a hidden input inside `identity`, and a group left out is a column
+   * silently submitted empty.
+   */
   let {
     values = $bindable(),
+    section,
     timezones,
     placesEnabled,
     editingSlug = false,
     seedsBirthdayOffer = false,
     currentLogoKey = null,
-    logoAccept
+    logoAccept,
+    onlogo
   }: {
     values: Values;
+    section: RestaurantSectionId;
     timezones: string[];
     placesEnabled: boolean;
     /** True on the edit form, where the slug is shown but never submitted. */
@@ -45,6 +63,13 @@
     seedsBirthdayOffer?: boolean;
     currentLogoKey?: string | null;
     logoAccept: string;
+    /**
+     * The file the admin just picked, or null when they cleared it. Both pages
+     * preview the mark a guest would get, and a file chosen here has no key to
+     * preview it by — so the picker reports it rather than each page reaching
+     * into a DOM node it does not own.
+     */
+    onlogo?: (file: File | null) => void;
   } = $props();
 
   let matched = $state<PlaceDetails | null>(null);
@@ -89,186 +114,188 @@
   const reviewCount = new Intl.NumberFormat('en-US');
 </script>
 
-{#if placesEnabled}
+{#if section === 'identity'}
+  {#if placesEnabled}
+    <Field.Field>
+      <Field.FieldLabel for="place-search">Find on Google</Field.FieldLabel>
+      <PlaceSearch onselect={applyPlace} />
+      <Field.FieldDescription>
+        Fills in the name, address, review link and timezone. Everything stays editable below.
+      </Field.FieldDescription>
+    </Field.Field>
+  {/if}
+
+  {#if matched}
+    <!-- Address and review standing both come back with the lookup; showing them
+         is how the admin confirms they picked the right branch rather than a
+         same-named restaurant across town. -->
+    <div class="rounded-md bg-muted px-3 py-2 text-sm">
+      <p>Matched <span class="font-medium">{matched.name}</span> — {matched.address}</p>
+      {#if matched.rating !== null && matched.userRatingCount !== null}
+        <p class="text-muted-foreground">
+          {matched.rating} stars from {reviewCount.format(matched.userRatingCount)} Google reviews today
+        </p>
+      {/if}
+    </div>
+  {/if}
+
   <Field.Field>
-    <Field.FieldLabel for="place-search">Find on Google</Field.FieldLabel>
-    <PlaceSearch onselect={applyPlace} />
+    <Field.FieldLabel for="name">Restaurant name</Field.FieldLabel>
+    <Input id="name" name="name" bind:value={values.name} oninput={onNameInput} required />
+  </Field.Field>
+
+  <Field.Field>
+    <Field.FieldLabel for="slug">Signup URL</Field.FieldLabel>
+    {#if editingSlug}
+      <p class="font-mono text-sm">/{values.slug}/vip</p>
+      <Field.FieldDescription>
+        Fixed after creation — the printed QR codes point here.
+      </Field.FieldDescription>
+    {:else}
+      <div class="flex items-center gap-1">
+        <span class="text-sm text-muted-foreground">/</span>
+        <Input
+          id="slug"
+          name="slug"
+          bind:value={values.slug}
+          oninput={() => (slugTouched = true)}
+          required
+        />
+        <span class="text-sm text-muted-foreground">/vip</span>
+      </div>
+      <Field.FieldDescription>
+        Lowercase letters, numbers and hyphens. This goes on the printed QR codes and can't be
+        changed later.
+      </Field.FieldDescription>
+    {/if}
+  </Field.Field>
+
+  <Field.Field>
+    <Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
+    <Input id="timezone" name="timezone" list="timezones" bind:value={values.timezone} required />
+    <datalist id="timezones">
+      {#each timezones as tz (tz)}
+        <option value={tz}></option>
+      {/each}
+    </datalist>
     <Field.FieldDescription>
-      Fills in the name, address, review link and timezone. Everything stays editable below.
+      How every date and send time reads to this restaurant.
     </Field.FieldDescription>
   </Field.Field>
-{/if}
 
-{#if matched}
-  <!-- Address and review standing both come back with the lookup; showing them
-       is how the admin confirms they picked the right branch rather than a
-       same-named restaurant across town. -->
-  <div class="rounded-md bg-muted px-3 py-2 text-sm">
-    <p>Matched <span class="font-medium">{matched.name}</span> — {matched.address}</p>
-    {#if matched.rating !== null && matched.userRatingCount !== null}
-      <p class="text-muted-foreground">
-        {matched.rating} stars from {reviewCount.format(matched.userRatingCount)} Google reviews today
-      </p>
-    {/if}
-  </div>
-{/if}
-
-<Field.Field>
-  <Field.FieldLabel for="name">Restaurant name</Field.FieldLabel>
-  <Input id="name" name="name" bind:value={values.name} oninput={onNameInput} required />
-</Field.Field>
-
-<Field.Field>
-  <Field.FieldLabel for="slug">Signup URL</Field.FieldLabel>
-  {#if editingSlug}
-    <p class="font-mono text-sm">/{values.slug}/vip</p>
+  <Field.Field>
+    <Field.FieldLabel for="address">Postal address</Field.FieldLabel>
+    <Input id="address" name="address" bind:value={values.address} />
     <Field.FieldDescription>
-      Fixed after creation — the printed QR codes point here.
+      Printed in the footer of every email to this restaurant's guests, which the law requires. Left
+      blank, the footer falls back to CustomersFly's own address.
     </Field.FieldDescription>
-  {:else}
-    <div class="flex items-center gap-1">
-      <span class="text-sm text-muted-foreground">/</span>
-      <Input
-        id="slug"
-        name="slug"
-        bind:value={values.slug}
-        oninput={() => (slugTouched = true)}
-        required
-      />
-      <span class="text-sm text-muted-foreground">/vip</span>
-    </div>
+  </Field.Field>
+
+  <input type="hidden" name="googlePlaceId" value={values.googlePlaceId} />
+{:else if section === 'offer'}
+  <Field.Field>
+    <Field.FieldLabel for="orderingUrl">Ordering site</Field.FieldLabel>
+    <Input id="orderingUrl" name="orderingUrl" type="url" bind:value={values.orderingUrl} required />
     <Field.FieldDescription>
-      Lowercase letters, numbers and hyphens. This goes on the printed QR codes and can't be
-      changed later.
+      Where guests order online — every offer link sends them here.
     </Field.FieldDescription>
-  {/if}
-</Field.Field>
+  </Field.Field>
 
-<Field.Field>
-  <Field.FieldLabel for="orderingUrl">Ordering site</Field.FieldLabel>
-  <Input
-    id="orderingUrl"
-    name="orderingUrl"
-    type="url"
-    bind:value={values.orderingUrl}
-    required
-  />
-  <Field.FieldDescription>
-    Where guests order online — every offer link sends them here.
-  </Field.FieldDescription>
-</Field.Field>
-
-<Field.Field>
-  <Field.FieldLabel for="offerDescription">Welcome offer</Field.FieldLabel>
-  <Textarea
-    id="offerDescription"
-    name="offerDescription"
-    bind:value={values.offerDescription}
-    rows={2}
-    required
-  />
-  <Field.FieldDescription>
-    Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
-    {#if seedsBirthdayOffer}
-      It also opens the <strong class="font-medium">birthday offer</strong>, which starts sending
-      on guests' birthdays right away — the owner rewords that one separately on their Campaigns
-      page, so write something worth honouring on any day, not only at signup.
-    {/if}
-  </Field.FieldDescription>
-</Field.Field>
-
-<Field.Field>
-  <Field.FieldLabel for="welcomePromoCode">Welcome promo code</Field.FieldLabel>
-  <Input
-    id="welcomePromoCode"
-    name="welcomePromoCode"
-    maxlength={16}
-    placeholder="BOGOPIZZA"
-    class="w-48 uppercase"
-    bind:value={values.welcomePromoCode}
-  />
-  <Field.FieldDescription>
-    Optional — the code guests enter at the ordering checkout. Printed in the welcome message
-    beside the ordering link; leave it empty to send the link alone.
-  </Field.FieldDescription>
-</Field.Field>
-
-<Field.Field>
-  <Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
-  <Input id="timezone" name="timezone" list="timezones" bind:value={values.timezone} required />
-  <datalist id="timezones">
-    {#each timezones as tz (tz)}
-      <option value={tz}></option>
-    {/each}
-  </datalist>
-  <Field.FieldDescription>
-    How every date and send time reads to this restaurant.
-  </Field.FieldDescription>
-</Field.Field>
-
-<Field.Field>
-  <Field.FieldLabel for="googleReviewUrl">Google review link</Field.FieldLabel>
-  <Input
-    id="googleReviewUrl"
-    name="googleReviewUrl"
-    type="url"
-    bind:value={values.googleReviewUrl}
-  />
-  <Field.FieldDescription>Where the review request sends guests.</Field.FieldDescription>
-</Field.Field>
-
-<Field.Field>
-  <Field.FieldLabel for="contactEmail">Contact email</Field.FieldLabel>
-  <Input id="contactEmail" name="contactEmail" type="email" bind:value={values.contactEmail} />
-  <Field.FieldDescription>
-    Where guest replies go. Our sending address doesn't receive mail, so without this a guest who
-    replies reaches nobody.
-  </Field.FieldDescription>
-</Field.Field>
-
-<Field.Field>
-  <Field.FieldLabel for="address">Postal address</Field.FieldLabel>
-  <Input id="address" name="address" bind:value={values.address} />
-  <Field.FieldDescription>
-    Printed in the footer of every email to this restaurant's guests, which the law requires. Left
-    blank, the footer falls back to CustomersFly's own address.
-  </Field.FieldDescription>
-</Field.Field>
-
-<Field.Field>
-  <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
-  <!-- The preview is `brand-mark`, not a bare `<img>`, for two reasons.
-       A restaurant with no logo has a mark all the same — the monogram its
-       guests and its emails already show — and this is the panel where an
-       admin decides whether to replace it, so it has to be the thing being
-       replaced rather than an empty space where one would be.
-
-       And it is wrapped, deliberately: `Field` in its vertical orientation
-       puts `w-full` on every direct child, so the bare `<img class="size-12">`
-       that used to sit here was stretched to the column's width at 48px tall —
-       a squashed logo, on the page whose job is to show what the logo looks
-       like. The wrapper takes the stretch; the mark keeps its size. -->
-  <div class="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
-    <BrandMark
-      name={values.name}
-      logoKey={currentLogoKey}
-      class="size-12 shrink-0 text-lg ring-offset-0"
+  <Field.Field>
+    <Field.FieldLabel for="offerDescription">Welcome offer</Field.FieldLabel>
+    <Textarea
+      id="offerDescription"
+      name="offerDescription"
+      bind:value={values.offerDescription}
+      rows={2}
+      required
     />
-    <div class="min-w-0 flex-1">
-      <p class="text-sm font-medium">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
-      <p class="text-xs text-muted-foreground">
-        {currentLogoKey
-          ? 'What guests see on the signup page and at the top of every email.'
-          : 'Guests see this initial instead, on the signup page and in every email.'}
-      </p>
-    </div>
-  </div>
-  <Input id="logo" name="logo" type="file" accept={logoAccept} />
-  <Field.FieldDescription>
-    PNG, JPEG or WebP, up to 2 MB. The owner can change it from their dashboard's Settings.{currentLogoKey
-      ? ' Choosing a new file replaces the current one.'
-      : ''}
-  </Field.FieldDescription>
-</Field.Field>
+    <Field.FieldDescription>
+      Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
+      {#if seedsBirthdayOffer}
+        It also opens the <strong class="font-medium">birthday offer</strong>, which starts sending
+        on guests' birthdays right away — the owner rewords that one separately on their Campaigns
+        page, so write something worth honouring on any day, not only at signup.
+      {/if}
+    </Field.FieldDescription>
+  </Field.Field>
 
-<input type="hidden" name="googlePlaceId" value={values.googlePlaceId} />
+  <Field.Field>
+    <Field.FieldLabel for="welcomePromoCode">Welcome promo code</Field.FieldLabel>
+    <Input
+      id="welcomePromoCode"
+      name="welcomePromoCode"
+      maxlength={16}
+      placeholder="BOGOPIZZA"
+      class="w-48 uppercase"
+      bind:value={values.welcomePromoCode}
+    />
+    <Field.FieldDescription>
+      Optional — the code guests enter at the ordering checkout. Printed in the welcome message
+      beside the ordering link; leave it empty to send the link alone.
+    </Field.FieldDescription>
+  </Field.Field>
+{:else if section === 'brand'}
+  <Field.Field>
+    <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
+    <!-- The preview is `brand-mark`, not a bare `<img>`, for two reasons.
+         A restaurant with no logo has a mark all the same — the monogram its
+         guests and its emails already show — and this is the panel where an
+         admin decides whether to replace it, so it has to be the thing being
+         replaced rather than an empty space where one would be.
+
+         And it is wrapped, deliberately: `Field` in its vertical orientation
+         puts `w-full` on every direct child, so the bare `<img class="size-12">`
+         that used to sit here was stretched to the column's width at 48px tall —
+         a squashed logo, on the page whose job is to show what the logo looks
+         like. The wrapper takes the stretch; the mark keeps its size. -->
+    <div class="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+      <BrandMark
+        name={values.name}
+        logoKey={currentLogoKey}
+        class="size-12 shrink-0 text-lg ring-offset-0"
+      />
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-medium">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
+        <p class="text-xs text-muted-foreground">
+          {currentLogoKey
+            ? 'What guests see on the signup page and at the top of every email.'
+            : 'Guests see this initial instead, on the signup page and in every email.'}
+        </p>
+      </div>
+    </div>
+    <Input
+      id="logo"
+      name="logo"
+      type="file"
+      accept={logoAccept}
+      onchange={(event) => onlogo?.(event.currentTarget.files?.[0] ?? null)}
+    />
+    <Field.FieldDescription>
+      PNG, JPEG or WebP, up to 2 MB. The owner can change it from their dashboard's Settings.{currentLogoKey
+        ? ' Choosing a new file replaces the current one.'
+        : ''}
+    </Field.FieldDescription>
+  </Field.Field>
+{:else if section === 'contact'}
+  <Field.Field>
+    <Field.FieldLabel for="contactEmail">Contact email</Field.FieldLabel>
+    <Input id="contactEmail" name="contactEmail" type="email" bind:value={values.contactEmail} />
+    <Field.FieldDescription>
+      Where guest replies go. Our sending address doesn't receive mail, so without this a guest who
+      replies reaches nobody.
+    </Field.FieldDescription>
+  </Field.Field>
+
+  <Field.Field>
+    <Field.FieldLabel for="googleReviewUrl">Google review link</Field.FieldLabel>
+    <Input
+      id="googleReviewUrl"
+      name="googleReviewUrl"
+      type="url"
+      bind:value={values.googleReviewUrl}
+    />
+    <Field.FieldDescription>Where the review request sends guests.</Field.FieldDescription>
+  </Field.Field>
+{/if}
