@@ -1,0 +1,217 @@
+<script lang="ts">
+  import Callout from './callout.svelte';
+
+  /**
+   * The surface the restaurant is handed, described from the admin's side.
+   *
+   * It is here because an onboarding does not end at the last step: the next
+   * conversation with that restaurant is about something on this page, and
+   * "why is that number zero" is the whole of it more often than not. Every
+   * one of those numbers is honest and several of them look wrong at first,
+   * which is exactly the sort of thing to have read before the call rather
+   * than during it.
+   */
+</script>
+
+<div class="flex flex-col gap-8">
+  <div class="flex flex-col gap-3">
+    <h4
+      id="what-they-see"
+      data-handbook-anchor
+      class="scroll-mt-24 text-base font-semibold tracking-tight"
+    >
+      What they land on
+    </h4>
+    <p>
+      An owner signs in and lands on
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/dashboard/{'{slug}'}</code>
+      — the same URL an admin opens from the restaurant's band, not a copy of it. An account holding
+      several restaurants gets
+      <a class="font-medium underline underline-offset-4" href="/dashboard">a chooser</a>
+      first, which is what an admin sees too, since an admin is an owner of every restaurant there.
+    </p>
+    <p>
+      The page is deliberately short — <strong>four numbers, then two charts</strong>. Each tile is a
+      lifetime total with the change across the selected period beneath it:
+    </p>
+    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+      <li>Total VIP signups.</li>
+      <li>Link clicks — offers whose tracked ordering link was used at least once.</li>
+      <li>
+        Click-through rate, captioned with what it is a rate <em>of</em> ("X of Y welcome offers
+        sent").
+      </li>
+      <li>Google reviews now, with the starting count and the net new.</li>
+    </ul>
+    <p>
+      One time-range control — 7, 30 or 90 days — scopes the whole block below the tiles: the deltas,
+      the sparklines and both charts. The charts are <strong>link clicks</strong>, by the day the
+      first click landed, and <strong>new Google reviews</strong>, plotted as the
+      <em>gain</em> across the period rather than the running total. Seven and thirty days are grouped
+      by day, ninety by week. Every chart carries a <strong>View as table</strong> twin, so no figure
+      on the page is reachable only by hovering.
+    </p>
+  </div>
+
+  <div class="flex flex-col gap-3">
+    <h4
+      id="the-numbers"
+      data-handbook-anchor
+      class="scroll-mt-24 text-base font-semibold tracking-tight"
+    >
+      The two formulas, and what is deliberately missing
+    </h4>
+    <p>
+      Click-through rate is offers clicked divided by offers issued. Net new reviews is the current
+      count minus the starting count. That is the whole of the arithmetic.
+    </p>
+    <p>
+      <strong>Offers whose link was never used stay in the denominator.</strong> Removing them would
+      make the rate <em>rise</em> the more guests ignored their offer, which is the opposite of what the
+      number is for — worth having ready, because it is the first thing an owner proposes when the rate
+      disappoints them.
+    </p>
+    <p>Two figures are absent on purpose, and neither is an oversight to apologise for:</p>
+    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+      <li>
+        <strong>Revenue.</strong> The order happens on the restaurant's own site. There is nothing to count.
+      </li>
+      <li>
+        <strong>Review-link clicks.</strong> Measuring them means switching on click tracking at the domain
+        level, which would rewrite the links in every email we send for every restaurant — including the
+        unsubscribe link, whose clicks would then read as engagement. The dashboard omits the figure rather
+        than showing a permanent zero, which would read as "nobody clicks our links" instead of "we do not
+        measure this".
+      </li>
+    </ul>
+  </div>
+
+  <div class="flex flex-col gap-3">
+    <h4
+      id="review-baseline"
+      data-handbook-anchor
+      class="scroll-mt-24 text-base font-semibold tracking-tight"
+    >
+      Why the review numbers start at zero
+    </h4>
+    <p>
+      Review totals refresh automatically, once a day, on the scheduled run — read from Google
+      through the place ID stored at provisioning. Nobody types them in, and the figures are as of
+      the last refresh rather than live.
+    </p>
+    <Callout tone="note" title="Net new appears from the second day onward, not the first">
+      The first reading is that restaurant's baseline. Until a second one exists there is no gain to
+      report, and the dashboard says it is tracking rather than showing a zero. An owner shown their
+      dashboard on handover day will see this, and it is much better heard from us in advance.
+    </Callout>
+    <p>
+      Because the readings are snapshots of a running total rather than events, the review chart
+      states its own gaps instead of filling them: a day with no reading holds the previous level, a
+      period before the first reading of all is <em>unknown</em> rather than zero, and a count that
+      falls — a guest deleted their review — is shown falling. A range whose <em>opening</em> level was
+      never read is not charted at all; the reader is told there is not enough history yet and pointed
+      at a shorter range, which for the same restaurant will often still draw.
+    </p>
+  </div>
+
+  <div class="flex flex-col gap-3">
+    <h4
+      id="owner-editable"
+      data-handbook-anchor
+      class="scroll-mt-24 text-base font-semibold tracking-tight"
+    >
+      The three things an owner can change
+    </h4>
+    <p>Their Settings page edits exactly three values. Everything else on it reports.</p>
+    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+      <li>
+        The <strong>ordering site link</strong> — where every offer link in every message sends their
+        guests.
+      </li>
+      <li>
+        The <strong>reply-to address</strong> — where a guest who replies to any of those emails lands.
+        The page shows them the From and Reply-To pair and warns when it is empty.
+      </li>
+      <li>
+        The <strong>logo</strong> — upload, replace or remove. It appears on the signup page and at the
+        top of every guest email; without one, both show the restaurant's initial.
+      </li>
+    </ul>
+    <p>
+      They also edit the welcome offer's own wording and promo code, from Campaigns rather than
+      Settings. The name, postal address, timezone, Google review link and place ID stay with us. The
+      slug is nobody's.
+    </p>
+  </div>
+
+  <div class="flex flex-col gap-3">
+    <h4
+      id="owner-campaigns"
+      data-handbook-anchor
+      class="scroll-mt-24 text-base font-semibold tracking-tight"
+    >
+      Their campaigns, which are also ours
+    </h4>
+    <Callout tone="note" title="There is one campaigns page, at the owner's URL">
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">
+        /dashboard/{'{slug}'}/campaigns
+      </code>
+      is where an admin edits a restaurant's campaigns too — reached from
+      <strong>Owner view</strong> in the restaurant's band. There is no admin twin of it; do not go looking
+      for one under this console.
+    </Callout>
+    <p>
+      The page holds the always-on automations and the one-time campaigns. Each automation has its own
+      page carrying its results — offers sent, links clicked, rate — and a preview of
+      <strong>every message it sends</strong>, rendered by the same template functions the real send
+      calls. Email is shown as a guest's client would render it; text as a message bubble with its
+      segment count measured against a real-length link. A stage whose text channel is off says so
+      rather than showing a message that will not be sent.
+    </p>
+    <p>Where the text switches start:</p>
+    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+      <li><strong>Welcome text</strong> — on, for every restaurant.</li>
+      <li><strong>Review request text</strong> — on.</li>
+      <li><strong>Birthday text</strong> — on.</li>
+      <li><strong>Reminder texts</strong> — off. One switch each on the welcome and birthday pages.</li>
+      <li><strong>One-time campaigns</strong> — off, chosen per campaign in the composer.</li>
+    </ul>
+    <p>
+      Turning a text switch <em>on</em> is confirmed first, because it starts spending money and
+      because STOP is shared across restaurants; turning one off is not. The confirmation names the
+      audience that switch actually reaches, and those differ sharply:
+      <strong>the welcome text fires at signup, so it reaches nobody already on the list</strong>,
+      while flipping the reminder or review switches owes a text to every guest already inside those
+      windows on the very next hourly pass.
+    </p>
+    <p>
+      A <strong>paused</strong> restaurant sends nothing, and its campaigns page leads with that
+      rather than leaving "Active" over mail that is not moving.
+    </p>
+  </div>
+
+  <div class="flex flex-col gap-3">
+    <h4
+      id="owner-qr"
+      data-handbook-anchor
+      class="scroll-mt-24 text-base font-semibold tracking-tight"
+    >
+      Their printable files
+    </h4>
+    <p>
+      The owner's dashboard carries their signup QR code, shown with the address it opens and
+      downloadable as a print-ready PNG, and their <strong>table card PDF</strong> as a download
+      whenever one has been made.
+    </p>
+    <p>
+      The card is a <strong>download only</strong>. It is designed outside the app and uploaded by an
+      admin, so there is nothing there for an owner to upload and no way for them to replace one; a
+      restaurant that has not had a card made yet is told so rather than shown a control that would
+      promise a step it cannot take. If they want a different card, that is a request to us.
+    </p>
+    <p>
+      Reprints are not. The slug never changes, so a code printed today keeps working forever, and an
+      owner replacing a card that got spilled on already has the file.
+    </p>
+  </div>
+</div>

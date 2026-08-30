@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import BookOpenIcon from '@lucide/svelte/icons/book-open';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import ShieldIcon from '@lucide/svelte/icons/shield';
   import StoreIcon from '@lucide/svelte/icons/store';
@@ -26,11 +27,16 @@
 
   let links = $derived([
     { href: '/admin', label: 'Restaurants', icon: StoreIcon, count: null },
-    { href: '/admin/leads', label: 'Demo leads', icon: InboxIcon, count: data.leadCount }
+    { href: '/admin/leads', label: 'Demo leads', icon: InboxIcon, count: data.leadCount },
+    // Last, and deliberately: reference material belongs at the end of a rail
+    // rather than between two surfaces an admin is working in.
+    { href: '/admin/handbook', label: 'Handbook', icon: BookOpenIcon, count: null }
   ]);
 
   // /admin matches everything under it, so it only counts as current when the
-  // path is exactly that or a restaurant page beneath it.
+  // path is exactly that or a restaurant page beneath it. That branch is an
+  // allowlist rather than a prefix test, which is the only reason a third tab
+  // needed no change here — do not "simplify" it back to startsWith.
   function isCurrent(href: string): boolean {
     const path = page.url.pathname;
     return href === '/admin'
