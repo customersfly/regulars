@@ -7,11 +7,11 @@ import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/
 import { actions, load } from './+page.server';
 
 /**
- * The owner's logo settings. Two things are guarded here: that every entry
- * point — the load and both actions — re-checks the membership named in the
+ * The owner's own settings. Two things are guarded here: that every entry
+ * point — the load and every action — re-checks the membership named in the
  * URL (a POST runs no parent load, so the layout's guard is not in the way),
- * and that the replace order is store-new → point-row → delete-old, so a
- * failure can never leave the row referencing an object that is already gone.
+ * and that the logo's replace order is store-new → point-row → delete-old, so
+ * a failure can never leave the row referencing an object that is already gone.
  */
 
 type Bucket = { put: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
@@ -61,8 +61,8 @@ describe('/dashboard/[slug]/settings', () => {
   beforeEach(resetDb);
 
   describe('load', () => {
-    it('hands a member their restaurant, its logo and its ordering site', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png' });
+    it('hands a member their restaurant, its logo, ordering site and reply address', async () => {
+      const rest = await makeRestaurant({ logoKey: 'old.png', contactEmail: 'hello@bella.test' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
 
@@ -70,13 +70,32 @@ describe('/dashboard/[slug]/settings', () => {
         slug: string;
         logoKey: string | null;
         orderingUrl: string;
+        contactEmail: string;
+        sendingAddress: string;
         logoAccept: string;
       };
 
       expect(data.slug).toBe(rest.slug);
       expect(data.logoKey).toBe('old.png');
       expect(data.orderingUrl).toBe(rest.orderingUrl);
+      expect(data.contactEmail).toBe('hello@bella.test');
+      // The From address the page shows beside it, from `.env.test`'s
+      // EMAIL_FROM. Read from the environment rather than hardcoded in the
+      // page, so a deployment that changes it cannot leave the page describing
+      // a header it no longer sends.
+      expect(data.sendingAddress).toBe('vip@test.local');
       expect(data.logoAccept).toContain('image/png');
+    });
+
+    it('hands the page an empty string, not null, when no reply address is set', async () => {
+      // The field is bound to it; `null` would render the string "null".
+      const rest = await makeRestaurant({ contactEmail: null });
+      const owner = await makeUser();
+      await makeMember(owner.id, rest.id);
+
+      const data = (await load(eventFor(owner, rest.slug))) as { contactEmail: string };
+
+      expect(data.contactEmail).toBe('');
     });
 
     it("refuses another restaurant's settings", async () => {
@@ -172,6 +191,79 @@ describe('/dashboard/[slug]/settings', () => {
 
       expect(thrown?.status).toBe(404);
       expect(await orderingUrlOf(theirs.id)).toBe(theirs.orderingUrl);
+    });
+  });
+
+  describe('saveContactEmail', () => {
+    async function contactEmailOf(id: string) {
+      const [row] = await db
+        .select({ contactEmail: restaurant.contactEmail })
+        .from(restaurant)
+        .where(eq(restaurant.id, id));
+      return row?.contactEmail;
+    }
+
+    it('points guest replies at a new address, lower-cased like the admin form', async () => {
+      const rest = await makeRestaurant();
+      const owner = await makeUser();
+      await makeMember(owner.id, rest.id);
+
+      const result = await actions.saveContactEmail(
+        eventFor(owner, rest.slug, { fields: { contactEmail: '  Hello@Bella.TEST ' } })
+      );
+
+      expect(result).toEqual({ contactSaved: true, cleared: false });
+      expect(await contactEmailOf(rest.id)).toBe('hello@bella.test');
+    });
+
+    it('lets an owner clear it, and says which way it went', async () => {
+      // A real state the rest of the system handles — `setupGaps` lists it as
+      // a gap, the templates omit the header — so refusing a blank here would
+      // invent a requirement the admin form does not have and would trap an
+      // owner who typed the wrong address. `cleared` is what lets the page say
+      // "replies now reach nobody" instead of "saved".
+      const rest = await makeRestaurant({ contactEmail: 'old@bella.test' });
+      const owner = await makeUser();
+      await makeMember(owner.id, rest.id);
+
+      const result = await actions.saveContactEmail(
+        eventFor(owner, rest.slug, { fields: { contactEmail: '   ' } })
+      );
+
+      expect(result).toEqual({ contactSaved: true, cleared: true });
+      expect(await contactEmailOf(rest.id)).toBeNull();
+    });
+
+    it('rejects an address that is not one, and keeps the stored value', async () => {
+      const rest = await makeRestaurant({ contactEmail: 'old@bella.test' });
+      const owner = await makeUser();
+      await makeMember(owner.id, rest.id);
+
+      const result = (await actions.saveContactEmail(
+        eventFor(owner, rest.slug, { fields: { contactEmail: 'not-an-address' } })
+      )) as { status: number; data: { contactMessage: string } };
+
+      expect(result.status).toBe(400);
+      expect(result.data.contactMessage).toContain('valid email address');
+      expect(await contactEmailOf(rest.id)).toBe('old@bella.test');
+    });
+
+    it('will not save onto another restaurant', async () => {
+      // A POST runs no parent load, so the action's own requireMembership is
+      // the whole guard.
+      const mine = await makeRestaurant();
+      const theirs = await makeRestaurant({ contactEmail: 'theirs@bella.test' });
+      const owner = await makeUser();
+      await makeMember(owner.id, mine.id);
+
+      const thrown = await thrownBy(() =>
+        actions.saveContactEmail(
+          eventFor(owner, theirs.slug, { fields: { contactEmail: 'hijacked@evil.test' } })
+        )
+      );
+
+      expect(thrown?.status).toBe(404);
+      expect(await contactEmailOf(theirs.id)).toBe('theirs@bella.test');
     });
   });
 

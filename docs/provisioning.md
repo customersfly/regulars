@@ -85,7 +85,7 @@ Then fill in by hand — the picker cannot know these:
 | Welcome offer | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on. |
 | Ordering site link | **Required** — where every offer link sends guests. The picker may prefill it from the Google listing, but check it is the restaurant's actual online-ordering page, not just their homepage. The owner can change it later themselves, from Settings. |
 | Welcome promo code | Optional. A literal code the restaurant's own POS honors at checkout — letters, digits and dashes, 2–16 characters. Messages show it beside the ordering link. |
-| Contact email | Where guest replies go. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. |
+| Contact email | Where guest replies go — `Reply-To` on every email we send for them. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. The owner can change it later themselves, from Settings, where the page shows them the From and Reply-To pair and warns when it is empty. |
 | Logo | Optional. PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to guests; without one both show the restaurant's initial in a badge. The owner can upload or change it later themselves, from Settings. |
 
 One thing is fixed at creation and worth pausing on:
@@ -155,13 +155,16 @@ The restaurant needs two things:
 
 1. The **owner's email address** — they sign in at `/login` and get a code by email.
 2. The **printed QR code** for the table — the half-Letter PDF from the QR page when one has been
-   made, the bare code otherwise — and a note that their dashboard has the code file, so more
-   copies do not come through us.
+   made, the bare code otherwise — and a note that their dashboard has both files, the card PDF
+   and the bare code, so reprints do not come through us.
 
-Worth saying at the same time: the **logo** and the **ordering site link** are theirs to change.
-Their dashboard's Settings page edits both — the logo shows on the signup page and at the top of
-every email their guests get, and the ordering link is where every offer link sends guests — so if
-what we entered at creation goes stale, they do not need to come back to us for it.
+Worth saying at the same time: the **logo**, the **ordering site link** and the **reply-to
+address** are theirs to change. Their dashboard's Settings page edits all three — the logo shows on
+the signup page and at the top of every email their guests get, the ordering link is where every
+offer link sends guests, and the reply-to is where a guest who writes back lands — so if what we
+entered at creation goes stale, they do not need to come back to us for it. The reply-to is the one
+most likely to: a restaurant that changes its info@ address will otherwise go on losing replies
+silently, and nothing bounces to tell them.
 
 ## What the guest sees, and what it triggers
 
