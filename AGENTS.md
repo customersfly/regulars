@@ -125,6 +125,43 @@ switches never branch their markup on state: rendering a plain switch when on an
 when off means the click that switched it off lands on the freshly-mounted trigger and immediately
 asks whether to switch it on.
 
+## Admin console
+
+`/admin` is a console, not a table. Two rules there are load-bearing and easy to undo by tidying;
+`docs/decisions.md` §43 has the reasoning.
+
+**Its header band is deliberately not the owner dashboard's colour.** Same structure — mark, title,
+segmented rail — with a shield instead of the restaurant's logo, no amber wash, and an inverted
+pill under the current tab. An admin holds three views of one restaurant at once and the band is
+what says which surface they are on. Keep the shape, do not restore the palette.
+
+**Every restaurant carries all three of its destinations, labelled by whose screen each is** —
+`restaurant-links.svelte`: Manage (`/admin/restaurants/{id}`), Owner view (`/dashboard/{slug}`,
+new tab) and Guest signup (`/{slug}/vip`, new tab). Not "Dashboard" and "Signup", which name
+features and leave the audience to be remembered. `/dashboard/{slug}` needs no demo special case —
+an admin is an owner of every restaurant there (§38).
+
+`restaurant-card.svelte` is one restaurant, and renders the guest's own `brand-mark` rather than a
+bare `<img>`: half the list having no mark at all is what made every row look alike. Its seven-day
+signup line is the dashboard's own `sparkline.svelte`, not a second chart — a `layerchart` instance
+per row would be a heavier drawing of a smaller claim, and that component's contract binds here as
+it does on a tile: it is `aria-hidden` decoration, so **the card must state the same figure in
+text** ("N signups in the last 7 days"), and that caption is summed from the series it sits beside
+rather than sent alongside it. The series comes from `restaurantActivity`, which buckets by each
+restaurant's *own* timezone through the same `localDay` the dashboard uses — the zone may be a
+column there, which is the only reason one query can serve a list of restaurants in many zones.
+Its window is cut from the `now` passed in, both ends, so the anchor and the cutoff cannot come
+from two clocks. `setup-gaps.svelte`
+is shared with the restaurant's own page in three variants — `chips` for the card, `full` for the
+detail page, `compact` for a table cell — so the list and the detail page cannot disagree about
+"ready". The list's filter appears only past six restaurants, and the schedule strip leads the page
+because this page is the last trigger in the job-health ring (see **Deployables**).
+
+`/admin/leads` is the same console in list form: a lead is a restaurant owner to call, so the
+address and the number are the two controls on each row. `notifiedAt` there is **our** alert mail,
+not anything the lead received — a null means the row arrived and nobody was told, which is the one
+failure that page reports. The lead count in the nav comes from the admin `+layout.server.ts`.
+
 ## Seeding the dev database
 
 `npm run db:seed` is **dev only** — it deletes and rebuilds a restaurant wholesale, belongs in no

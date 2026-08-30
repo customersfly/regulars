@@ -3601,3 +3601,62 @@ remove the mismatch entirely and with it the reason for any of this. Cloudflare 
 read-only R2 binding would turn the convention into a guarantee and retire the first guard. And if
 the bucket ever grew large or held anything a preview should not read, the answer would flip
 towards seeding rather than towards syncing, for the reasons above.
+
+## 43. The admin console looks unlike the owner dashboard, and names every door by whose it is
+
+The admin list gives each restaurant a card with three labelled destinations — **Manage**,
+**Owner view**, **Guest signup** — and the `/admin` header band is deliberately not the colour of
+the `/dashboard/{slug}` one: same shape, same rail, a shield instead of the restaurant's logo, no
+amber wash, and an inverted pill under the current tab.
+
+### What forces this
+
+An admin holds three views of the same restaurant and moves between them constantly: the admin
+page that configures it, the owner dashboard that reports on it (§38 — the same URL the owner
+uses, not a copy), and the public signup page a guest reaches from a table QR code. The list
+linked two of the three and labelled neither: the restaurant's name went to the admin page, and a
+grey `/{slug}/vip` under it went to the guest page. The owner dashboard was reachable only by
+opening the restaurant first and finding a card there.
+
+So the two mistakes were both structural rather than careless. Reaching the owner's view took a
+detour through a page that looks nothing like it, and once on either dashboard nothing on screen
+said which one it was — the two were the same warm band over the same tiles, and the surest tell
+was noticing which URL had loaded.
+
+### Why the cards, and why the labels read as people
+
+A table row cannot hold three destinations. Cells are for facts of the same kind, and "the three
+screens this restaurant has" is not a fact — it is a set of doors, each needing an icon, a name
+and a sentence saying where it goes. The card gives them a strip of their own along its bottom
+edge, which is also the only place on the page where the three appear together and can therefore
+be told apart.
+
+They are labelled **by whose screen each one is**, not by what it contains, because that is the
+distinction being got wrong. "Dashboard" and "Signup" name features and leave an admin to remember
+which audience each belongs to; "Owner view" and "Guest signup" answer it in the label. The two
+that leave `/admin` open in a new tab and carry the arrow glyph — an admin checking what a guest
+sees is mid-task on the list, not finished with it.
+
+### Why the console is a different colour rather than a different shape
+
+The structural half of the fix would be undone by making the two surfaces look alike again, and
+the obvious "improvement" for anybody tidying up is to give the admin band the same warm wash the
+owner's has. It must keep the *shape* — one product, one rail, learned once — and must not keep
+the palette. The wash, the amber pill and the restaurant's own logo mean "this is the restaurant's
+view of itself"; a shield, a plain dot grid and an inverted pill mean "this is ours". Nothing else
+on either page carries that information at a glance.
+
+### What it costs
+
+Cards are taller than rows, so fewer restaurants fit on a screen — which is why the list grows a
+name-and-slug filter past six of them, and why volume moved up onto the title line rather than
+sitting in a column of its own. Three destinations rendered per restaurant is three anchors per
+card, none of which a keyboard user can skip past; they are in a single labelled strip at the end
+of each card for that reason, rather than scattered through it.
+
+### What would change the answer
+
+A restaurant count large enough that even filtered cards do not scan — a few hundred — would want
+a density toggle or a table view back, with the destination strip surviving as a row menu. And if
+the admin area ever grew a surface an owner also has, the colour split stops being a two-way tell
+and needs saying in words instead.
