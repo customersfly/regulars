@@ -323,6 +323,18 @@ and never repeats the name. That is also why the layout load returns `logoKey` a
 meets on Campaigns without warning. A page that needs the *consequence* of a pause still says it
 itself (Results explains that signups keep climbing while clicks will not).
 
+**`/dashboard` itself is the chooser**, not a dashboard: one restaurant redirects straight through,
+and an account with several — always an admin, who is an owner of every restaurant there — gets a
+card each. It wears the same warm band the restaurant dashboards do, because every card opens
+`/dashboard/{slug}`; an admin reading it gets an "Admin view" chip, never the console's grave
+palette. Each card draws `brand-mark`, a paused/demo badge, the console's own `sparkline.svelte`
+over `restaurantActivity`'s seven local days, and the whole card is the one link. Deliberately **no
+setup chips and no second destination** — those are `/admin`'s (§43), and adding them here makes a
+second console at a URL owners reach. The demo restaurant shows `—` rather than `0`: its dashboard
+is generated, so a counted zero would be a falsehood. `restaurantChoicesFor` in `membership.ts` is
+the one fork over "which restaurants does this account reach"; `restaurantsFor` narrows its rows for
+the layout's switcher rather than running a second query. See `docs/decisions.md` §46.
+
 - `src/lib/dashboard/` is **shared and framework-free** — `series.ts` (calendar buckets, ranges,
   deltas, axis helpers), `review-chart.ts`, `stats.ts` (the contract both loads fill). It must not
   import from `$lib/server`; the server module depends on `stats.ts` and not the reverse.

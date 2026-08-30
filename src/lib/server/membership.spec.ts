@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import { resetDb } from '../../tests/support/db';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
-import { isMember, membershipsFor, requireMembership, restaurantsFor } from './membership';
+import {
+  isMember,
+  membershipsFor,
+  requireMembership,
+  restaurantChoicesFor,
+  restaurantsFor
+} from './membership';
 
 /**
  * The owner surface used to be safe because the restaurant came from the
@@ -199,6 +205,43 @@ describe('restaurantsFor', () => {
     await makeMember(staff.id, rest.id);
 
     expect((await restaurantsFor(staff)).map((r) => r.id)).toEqual([rest.id]);
+  });
+});
+
+describe('restaurantChoicesFor', () => {
+  beforeEach(resetDb);
+
+  /**
+   * The chooser draws a restaurant, so it needs more of the row than the
+   * switcher's name and slug — and the switcher must not start carrying that
+   * extra on every navigation just because the two share a fork.
+   */
+  it('carries what the chooser draws a restaurant with', async () => {
+    const rest = await makeRestaurant({ logoKey: 'logos/abc', pausedAt: new Date() });
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+
+    const [got] = await restaurantChoicesFor(owner);
+
+    expect(got.logoKey).toBe('logos/abc');
+    expect(got.pausedAt).toBeInstanceOf(Date);
+    expect(got.isDemo).toBe(false);
+  });
+
+  it('widens an admin to every restaurant, on the same fork', async () => {
+    await makeRestaurant({ name: 'Zulu' });
+    await makeRestaurant({ name: 'Alpha' });
+    const admin = await makeUser({ role: 'admin' });
+
+    expect((await restaurantChoicesFor(admin)).map((r) => r.name)).toEqual(['Alpha', 'Zulu']);
+  });
+
+  it('leaves the switcher narrow', async () => {
+    const rest = await makeRestaurant({ logoKey: 'logos/abc' });
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+
+    expect(Object.keys((await restaurantsFor(owner))[0]).sort()).toEqual(['id', 'name', 'slug']);
   });
 });
 
