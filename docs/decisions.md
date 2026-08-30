@@ -3238,7 +3238,8 @@ order so a failure can never leave a row referencing an object that is already g
 
 An administrator can open `/dashboard/{slug}` for any restaurant — results, campaigns, settings,
 the switcher listing every restaurant — and `requireMembership` answers them by the slug alone.
-They are not given membership rows, and the admin area did not grow a Results page of its own.
+They are not given membership rows, the admin area did not grow a Results page of its own, and it
+no longer has a campaigns page of its own either (see "The campaigns copy went too" below).
 
 ### What forces this
 
@@ -3254,7 +3255,8 @@ the day the dashboard existed.
 The campaigns surface already proved the shape (AGENTS.md, "Campaigns"): one implementation behind
 two URLs, the routes being wiring and the only difference the `resolve` that names the restaurant.
 A second dashboard would need a second `resolve` per page and a second layout, and every owner
-page added later would have to be added twice or quietly not be. The owner surface is addressed by
+page added later would have to be added twice or quietly not be. That argument turned out to
+apply to the campaigns pair as well, which is why it is now a single URL — below. The owner surface is addressed by
 a public slug and already re-checks `requireMembership` on every load and every action (§15), so
 it is a single chokepoint: widen *that* and the admin has the whole surface, including pages that
 do not exist yet.
@@ -3280,11 +3282,36 @@ the chooser grows a search box past six entries. `landingPath` still sends admin
 `/admin` after sign-in; the dashboard is reached from a restaurant's admin page, and the header's
 menu entry, and carries an "Admin" tab back.
 
+### The campaigns copy went too
+
+`/admin/restaurants/[id]/campaigns` — the list, the composer and the automation pages — was the one
+owner-facing screen the admin area duplicated, and it was built in July 2026, before this decision,
+when an admin genuinely could not reach the owner surface. Once they could, the copy answered a
+question nobody asks: the same three components, the same `listPageData`, the same actions, at a
+second URL. Six route files, differing from the owner's in a `basePath` string and a padding `div`.
+
+They are deleted, and the "Manage campaigns" card on a restaurant's admin page went with them — the
+Dashboard card one row above already opens the surface that has it, and two buttons to the same
+screen is what a leftover looks like from the outside. The factories in `broadcast-routes.ts` and
+`automation-routes.ts` stay exactly as they are: the `resolve` seam is not indirection now that it
+has one caller, because a POST runs no parent load, so it is the whole authorization standing in
+front of every action — and it is the seam the specs drive those actions through rather than the
+page. `restaurantFromParams` lost `pausedAt` and `googleReviewUrl` with the last caller that read
+them.
+
+The cost is one URL an admin might have bookmarked, and a header: on the owner surface the
+restaurant is named by `dashboard/[slug]/+layout.svelte`'s band, where the admin copy carried a
+back-link. The band is the better answer — it also says whether the restaurant is sending.
+
 ### What would change the answer
 
 A page on the owner surface that an admin must *not* be able to use — none exists, and the
 functional spec lists nothing of the kind. Or an admin who should see some restaurants and not
 others, which is a different role and would want rows after all.
+
+For the campaigns copy specifically: an admin-only control that belongs *on* the campaigns page and
+must not be shown to an owner. That is a reason for admin-only markup inside the one page, not a
+reason for a second copy of it — the copy is the thing this entry exists to avoid.
 
 ## 39. The test suite shares one module registry per worker, and no spec touches the mock registry
 

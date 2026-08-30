@@ -26,7 +26,8 @@ after a first guest uses their ordering link, with no extra step. What that cost
 identity and a shared STOP list is in [decisions.md §23](decisions.md).
 
 Everything else starts on email, and the owner turns it on from their **Campaigns** page (an admin
-reaches the same switches at `/admin/restaurants/<id>/campaigns`):
+reaches the same switches by opening the restaurant's own dashboard at
+`/dashboard/<slug>/campaigns`):
 
 | Switch | Turns on |
 | --- | --- |

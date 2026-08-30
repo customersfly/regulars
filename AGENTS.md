@@ -57,13 +57,17 @@ Read these before working on product features. Like this file, keep them up to d
 
 ## Campaigns
 
-The campaigns surface is one implementation behind two URLs —
-`/admin/restaurants/[id]/campaigns` and `/dashboard/[slug]/campaigns` — and the routes are wiring
-only. `src/lib/server/broadcast-routes.ts` owns the list and the composer;
+The campaigns surface lives at **one** URL — `/dashboard/[slug]/campaigns` — which an admin opens
+for any restaurant through `requireMembership` (`docs/decisions.md` §38). It had an admin twin at
+`/admin/restaurants/[id]/campaigns`, built when an admin could not reach the owner surface at all;
+§38 removed the reason and the copy went with it. **Do not add a second URL for it.**
+
+The routes are wiring only. `src/lib/server/broadcast-routes.ts` owns the list and the composer;
 `src/lib/server/automation-routes.ts` owns the always-on campaigns, one page each at
 `…/campaigns/automations/[type]` (`[type]` validated against `AUTOMATION_TYPES`, 404 otherwise).
-The two differ in exactly one thing: the `resolve` that names the restaurant. Change a component
-and you change both surfaces; that is the point.
+Both are factories taking a `resolve` that names the restaurant, and that seam stays with one
+caller: a POST runs no parent load, so the `resolve` a route passes is the whole authorization in
+front of every action — and it is what the specs drive the actions through, rather than the page.
 
 An automation's page previews **every message it sends** through
 `src/lib/server/automation-preview.ts`, which calls the real template functions rather than

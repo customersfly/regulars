@@ -23,11 +23,13 @@ import { stageFollows, windows } from './sequence';
 /**
  * The load function and actions behind one automation's own page.
  *
- * `/admin/restaurants/[id]/campaigns/automations/[type]` and
- * `/dashboard/[slug]/campaigns/automations/[type]` differ in exactly one thing:
- * where the restaurant id comes from. Everything else lives here, following
- * `broadcast-routes.ts` — the two surfaces cannot drift into disagreeing about
- * what an owner may switch on.
+ * `/dashboard/[slug]/campaigns/automations/[type]`, which an admin opens for
+ * any restaurant through the same guard (decisions.md §38). It had an admin
+ * twin at `/admin/restaurants/[id]/campaigns/automations/[type]` until that
+ * decision made the second URL redundant; the `resolve` seam it was built
+ * around stays, since a POST runs no parent load and the resolver is the whole
+ * authorization in front of these actions. Everything else lives here,
+ * following `broadcast-routes.ts`.
  *
  * These actions used to hang off `broadcastActions`, back when the automations
  * were two bordered rows on the campaigns list. They moved with the UI: the
