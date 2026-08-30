@@ -203,7 +203,11 @@
 
   <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
     <div>
-      <h1 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h1>
+      <!-- `h2`, not `h1`: both surfaces that render this already have one —
+           the owner layout's header band names the restaurant, the admin
+           layout's names the console — so a second would leave the page with
+           two top-level headings and no way to tell which is the subject. -->
+      <h2 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h2>
       <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
         {copy.subtitle}
         {#if !active && copy.canSwitchOff}
@@ -279,12 +283,19 @@
     shape too many. Scoped to this campaign, all time — the chart below is the
     30-day window.
   -->
-  <div class="grid gap-4 sm:grid-cols-3">
+  <div>
+    <h3 class="font-display text-xl font-semibold tracking-tight">How it's doing</h3>
+    <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+      The three numbers are all-time, for this campaign only. The shape under each and the chart
+      below them are the last 30 days.
+    </p>
+  </div>
+
+  <div class="-mt-1 grid gap-4 sm:grid-cols-3">
     <StatTile
       icon={SendIcon}
       label="Offers sent"
       value={num.format(stats.issued)}
-      sub="All time, this campaign only"
       color="var(--chart-2)"
     />
     <StatTile
@@ -323,7 +334,7 @@
 
   <section class="flex flex-col gap-5">
     <div>
-      <h2 class="font-display text-xl font-semibold tracking-tight">What the guest gets</h2>
+      <h3 class="font-display text-xl font-semibold tracking-tight">What the guest gets</h3>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
         Rendered by the same templates that send the real thing. The name, code and link are
         stand-ins; everything else is exactly what goes out.
@@ -350,7 +361,7 @@
 
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h3 class="font-display text-base font-semibold tracking-tight">{stage.label}</h3>
+              <h4 class="font-display text-base font-semibold tracking-tight">{stage.label}</h4>
               <p class="text-xs text-muted-foreground">{stage.when}</p>
             </div>
 

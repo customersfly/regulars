@@ -41,11 +41,12 @@
       : [])
   ]);
 
-  // The switcher is a searchable combobox rather than a row of pills: an
-  // owner with three restaurants could scan a row, but an admin sees every
-  // restaurant on the system, and a row of forty is neither scannable nor
+  // The switcher is a searchable list behind a button rather than a row of
+  // pills: an owner with three restaurants could scan a row, but an admin sees
+  // every restaurant on the system, and a row of forty is neither scannable nor
   // navigable by keyboard. Each entry is a real link, so a switch is an
-  // ordinary navigation — back button, middle-click and all.
+  // ordinary navigation — back button, middle-click and all. ("Searchable
+  // list", not "combobox" — see the trigger below for why the role went.)
   let switcherOpen = $state(false);
 
   function isCurrent(href: string): boolean {
@@ -133,20 +134,29 @@
         {#if data.restaurants.length}
           <Popover.Root bind:open={switcherOpen}>
             <Popover.Trigger>
-              <!-- The label carries the current restaurant because aria-label
-                   replaces the button's text in the accessible *name*; the text
-                   is still exposed as the combobox's *value*, but not every
-                   browser/reader pair announces that, and a derived label cannot
-                   go stale. A bare "Switch restaurant" hides the value from some
-                   readers; no label at all (stock shadcn) hides the purpose. -->
+              <!--
+                A plain disclosure button, not a combobox.
+
+                It used to carry `role="combobox"` and show the current
+                restaurant as its text, because back then this button was the
+                only place the name appeared: the role gave it a *value*, and
+                the text is what a reader announces as that value. The name now
+                leads the header band beside it, so the button says what it
+                does instead.
+
+                The role went with the text, and had to: `Popover.Trigger`
+                points `aria-controls` at a dialog, so a combobox here was
+                claiming a listbox relationship it never had. bits-ui supplies
+                `aria-haspopup`, `aria-expanded` and `aria-controls` itself —
+                do not re-declare them here, and do not restore the role
+                without also giving the button a value to expose.
+              -->
               {#snippet child({ props })}
                 <Button
                   {...props}
                   variant="outline"
                   size="sm"
                   class="max-w-full justify-between gap-2 rounded-full bg-background/70 sm:w-56"
-                  role="combobox"
-                  aria-expanded={switcherOpen}
                   aria-label="Switch restaurant, currently {data.restaurant.name}"
                 >
                   <span class="truncate">Switch restaurant</span>

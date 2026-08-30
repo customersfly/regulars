@@ -214,9 +214,11 @@
         <ArrowLeftIcon class="size-4" />
         All campaigns
       </a>
-      <h1 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+      <!-- `h2` for the reason `automation-detail` gives: both layouts that
+           render this composer already carry the page's `h1`. -->
+      <h2 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
         {broadcast.name || 'New one-time campaign'}
-      </h1>
+      </h2>
     </div>
     <BroadcastStatus {broadcast} showCounts pace />
   </div>
