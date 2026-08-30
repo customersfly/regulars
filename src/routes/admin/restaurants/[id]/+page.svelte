@@ -11,11 +11,14 @@
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
+  import * as Dialog from '$lib/components/ui/dialog';
   import * as Field from '$lib/components/ui/field';
+  import { Input } from '$lib/components/ui/input';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import type { ActionData, PageData } from './$types';
 
@@ -23,6 +26,7 @@
 
   let submitting = $state(false);
   let pauseDialogOpen = $state(false);
+  let inviteOpen = $state(false);
   // The owner whose removal is being confirmed; null closes the dialog. One
   // dialog for the whole list rather than one per row, keyed by the row.
   let removing: { id: string; email: string } | null = $state(null);
@@ -48,6 +52,9 @@
 
   let paused = $derived(data.restaurant.pausedAt !== null);
 
+  let invited = $derived(form && 'invited' in form ? form : null);
+  let inviteMessage = $derived(form && 'inviteMessage' in form ? form.inviteMessage : null);
+
   function track() {
     submitting = true;
     return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
@@ -55,6 +62,27 @@
       pauseDialogOpen = false;
       removing = null;
       await update({ reset: false });
+    };
+  }
+
+  /**
+   * The invite's own callback, because `track` closes the dialogs it belongs to
+   * and this one must not: the result renders inside the invite dialog, so a
+   * failure keeps what was typed and one field can be corrected instead of
+   * retyping everything. The admin dismisses it themselves. Only a success
+   * clears the fields.
+   */
+  function trackInvite() {
+    submitting = true;
+    return async ({
+      result,
+      update
+    }: {
+      result: { type: string };
+      update: (opts?: { reset?: boolean }) => Promise<void>;
+    }) => {
+      submitting = false;
+      await update({ reset: result.type === 'success' });
     };
   }
 </script>
@@ -81,8 +109,23 @@
     <CircleCheckIcon />
     <Alert.Title>Restaurant created</Alert.Title>
     <Alert.Description>
-      Open the signup QR code page to print the code, then invite the owner from the restaurant
-      list.
+      Open the signup QR code page to print the code, then invite the owner from the Access card
+      below.
+    </Alert.Description>
+  </Alert.Root>
+{/if}
+
+<!-- Only the outcome that outlives the dialog. A successful invite is already
+     visible: the Access card gains the owner, and Setup loses its gap, on the
+     same update. An email that did not send is the one thing the admin still
+     has to act on after dismissing. -->
+{#if invited && !invited.emailSent}
+  <Alert.Root variant="destructive" class="mb-6">
+    <CircleAlertIcon />
+    <Alert.Title>Invite email not sent</Alert.Title>
+    <Alert.Description>
+      {invited.email}'s account exists and they can sign in with an emailed code — but the invite
+      itself could not be delivered. Let them know directly, or invite again to retry.
     </Alert.Description>
   </Alert.Root>
 {/if}
@@ -284,14 +327,64 @@
             <p class="text-muted-foreground">None yet</p>
           {/if}
         </div>
-        <p class="text-muted-foreground">
-          Invite an owner from the
-          <a href="/admin" class="underline underline-offset-2">restaurant list</a>.
-        </p>
+        <!-- Beside the owners it creates, and the only place an owner can be
+             invited from — the restaurant list deliberately carries no second
+             button for it. -->
+        <Button variant="outline" size="sm" class="self-start" onclick={() => (inviteOpen = true)}>
+          <MailPlusIcon />
+          Invite owner
+        </Button>
       </Card.Content>
     </Card.Root>
   </div>
 </div>
+
+<Dialog.Root bind:open={inviteOpen}>
+  <Dialog.Content>
+    <Dialog.Header>
+      <Dialog.Title>Invite an owner to {data.restaurant.name}</Dialog.Title>
+      <Dialog.Description>
+        We'll create their account and email them a link to sign in. There's no password — they get
+        a code by email each time. An address that already owns somewhere gains this restaurant
+        rather than being refused.
+      </Dialog.Description>
+    </Dialog.Header>
+    <!-- Inside Dialog.Content: the dialog is portalled to the end of the
+         document, so a form wrapping it would not contain this. -->
+    <form method="post" action="?/inviteOwner" use:enhance={trackInvite}>
+      <Field.FieldGroup>
+        <Field.Field>
+          <Field.FieldLabel for="owner-name">Name</Field.FieldLabel>
+          <Input id="owner-name" name="name" autocomplete="off" required />
+        </Field.Field>
+        <Field.Field>
+          <Field.FieldLabel for="owner-email">Email</Field.FieldLabel>
+          <Input id="owner-email" name="email" type="email" autocomplete="off" required />
+        </Field.Field>
+        {#if inviteMessage}
+          <Alert.Root variant="destructive">
+            <CircleAlertIcon />
+            <Alert.Description>{inviteMessage}</Alert.Description>
+          </Alert.Root>
+        {:else if invited}
+          <Alert.Root>
+            <CircleCheckIcon />
+            <Alert.Description>
+              {invited.email} can now sign in with an emailed code.
+              {#if !invited.emailSent}
+                The invite email couldn't be sent — let them know directly.
+              {/if}
+            </Alert.Description>
+          </Alert.Root>
+        {/if}
+        <Button type="submit" disabled={submitting}>
+          {#if submitting}<Spinner />{/if}
+          Create account and send invite
+        </Button>
+      </Field.FieldGroup>
+    </form>
+  </Dialog.Content>
+</Dialog.Root>
 
 <AlertDialog.Root open={removing !== null} onOpenChange={(open) => !open && (removing = null)}>
   <AlertDialog.Content>

@@ -4,13 +4,21 @@ import { db } from '$lib/server/db';
 import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { findWelcomeCampaign } from '$lib/server/offers';
 import { resetDb } from '../../../../tests/support/db';
+import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
 import { makeMember, makeRestaurant, makeUser, makeWelcome } from '../../../../tests/support/seed';
 import { actions } from './+page.server';
 
 /**
- * Removing an owner is the inverse of the invite and has to be exactly as
- * narrow: one membership row, never the account. An owner may hold other
- * restaurants, and a staff login's membership is its identity.
+ * Inviting and removing an owner are the same work in two directions, on the
+ * same list of people, which is why they live on this page rather than the
+ * restaurant list. Both have to be exactly as narrow: one membership row, never
+ * the account. An owner may hold other restaurants.
+ *
+ * The invite's account-*creation* path is not covered here. It goes through
+ * `auth.api.createUser`, and nothing in the suite exercises Better Auth —
+ * standing one up would mean a suite-wide mock in `server-mocks.ts`, since this
+ * project shares one module registry and specs register no mocks of their own.
+ * Everything that decides *whether* to create is covered below.
  */
 
 function eventFor(id: string, fields: Record<string, string>) {
@@ -18,10 +26,15 @@ function eventFor(id: string, fields: Record<string, string>) {
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
   return {
     params: { id },
-    request: { formData: async () => form },
-    url: new URL(`https://test.local/admin/restaurants/${id}?/removeOwner`)
+    // `headers` is what authorizes `auth.api.createUser` in a real request; the
+    // paths here never reach it, but the action reads the property.
+    request: { formData: async () => form, headers: new Headers() },
+    url: new URL(`https://test.local/admin/restaurants/${id}`)
   } as unknown as Parameters<typeof actions.removeOwner>[0];
 }
+
+/** A `fail()` return, which is a value rather than a throw. */
+type Failure = { status: number; data: Record<string, string | undefined> };
 
 /** SvelteKit's `error` throws; this reads what it threw. */
 async function thrownBy(fn: () => unknown) {
@@ -38,6 +51,106 @@ const membershipsOf = (userId: string) =>
     .select({ restaurantId: restaurantMember.restaurantId })
     .from(restaurantMember)
     .where(eq(restaurantMember.userId, userId));
+
+describe('inviteOwner', () => {
+  beforeEach(resetDb);
+  beforeEach(resetProviders);
+
+  const FIELDS = { name: 'Dana Owner', email: 'dana@owner.test' };
+
+  it('gives an existing owner this restaurant without creating a second account', async () => {
+    const here = await makeRestaurant();
+    const elsewhere = await makeRestaurant();
+    const owner = await makeUser({ email: 'dana@owner.test' });
+    await makeMember(owner.id, elsewhere.id);
+
+    const result = await actions.inviteOwner(eventFor(here.id, FIELDS));
+
+    expect(result).toEqual({ invited: true, email: 'dana@owner.test', emailSent: true });
+    expect((await membershipsOf(owner.id)).map((m) => m.restaurantId).sort()).toEqual(
+      [elsewhere.id, here.id].sort()
+    );
+    expect(await db.select({ id: user.id }).from(user)).toHaveLength(1);
+    expect(await sentTo()).toEqual(['dana@owner.test']);
+  });
+
+  it('matches the address case-insensitively rather than creating a duplicate', async () => {
+    const rest = await makeRestaurant();
+    const owner = await makeUser({ email: 'dana@owner.test' });
+
+    await actions.inviteOwner(eventFor(rest.id, { ...FIELDS, email: '  Dana@Owner.TEST ' }));
+
+    expect(await membershipsOf(owner.id)).toHaveLength(1);
+    expect(await db.select({ id: user.id }).from(user)).toHaveLength(1);
+  });
+
+  it('is idempotent — inviting the same owner twice leaves one membership', async () => {
+    const rest = await makeRestaurant();
+    const owner = await makeUser({ email: 'dana@owner.test' });
+
+    await actions.inviteOwner(eventFor(rest.id, FIELDS));
+    const second = await actions.inviteOwner(eventFor(rest.id, FIELDS));
+
+    expect(second).toEqual({ invited: true, email: 'dana@owner.test', emailSent: true });
+    expect(await membershipsOf(owner.id)).toHaveLength(1);
+  });
+
+  it('refuses an admin address, saying why', async () => {
+    const rest = await makeRestaurant();
+    const admin = await makeUser({ email: 'dana@owner.test', role: 'admin' });
+
+    const result = (await actions.inviteOwner(eventFor(rest.id, FIELDS))) as Failure;
+
+    expect(result.status).toBe(400);
+    expect(result.data.inviteMessage).toContain('admin account');
+    expect(await membershipsOf(admin.id)).toHaveLength(0);
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('refuses any other non-owner account without guessing at a reason', async () => {
+    // `role` is nullable, so "not an owner" carries no further information.
+    const rest = await makeRestaurant();
+    const other = await makeUser({ email: 'dana@owner.test', role: null });
+
+    const result = (await actions.inviteOwner(eventFor(rest.id, FIELDS))) as Failure;
+
+    expect(result.status).toBe(400);
+    expect(result.data.inviteMessage).toContain('not an owner');
+    expect(await membershipsOf(other.id)).toHaveLength(0);
+  });
+
+  it('reports the account as created when only the invite email failed', async () => {
+    const rest = await makeRestaurant();
+    await makeUser({ email: 'dana@owner.test' });
+    const email = await emailSpy();
+    email.sendEmail.mockResolvedValue({ ok: false, error: 'nope' });
+
+    const result = await actions.inviteOwner(eventFor(rest.id, FIELDS));
+
+    expect(result).toEqual({ invited: true, email: 'dana@owner.test', emailSent: false });
+  });
+
+  // `inviteMessage`, never `message` — the page renders `message` inside the
+  // settings form, where a refused invite would read as a failed save.
+  it.each([
+    ['an address that is not one', { ...FIELDS, email: 'dana at owner dot test' }],
+    ['a missing name', { ...FIELDS, name: '   ' }]
+  ])('fails on %s with a message the settings form will not claim', async (_label, fields) => {
+    const rest = await makeRestaurant();
+
+    const result = (await actions.inviteOwner(eventFor(rest.id, fields))) as Failure;
+
+    expect(result.status).toBe(400);
+    expect(result.data.inviteMessage).toBeTruthy();
+    expect(result.data.message).toBeUndefined();
+    expect(await sentTo()).toEqual([]);
+  });
+
+  it('404s for a restaurant that does not exist', async () => {
+    const thrown = await thrownBy(() => actions.inviteOwner(eventFor('no-such-id', FIELDS)));
+    expect(thrown?.status).toBe(404);
+  });
+});
 
 describe('removeOwner', () => {
   beforeEach(resetDb);

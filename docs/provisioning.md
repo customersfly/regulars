@@ -103,7 +103,9 @@ existed gains its draft the next time anyone saves the restaurant's settings.
 
 ### 2. Invite the owner
 
-From the restaurant list → **Invite owner**.
+The restaurant's own page → **Access** → **Invite owner**. That is the only place to invite from;
+the restaurant list carries no button for it, deliberately — inviting and removing an owner are the
+same work on the same list of people, so they sit together on the page the owner belongs to.
 
 **An email that already owns a restaurant can be given another one.** Inviting an existing owner
 adds the new restaurant to their account rather than refusing — they sign in once and switch
@@ -126,7 +128,7 @@ The owner gets an email with a sign-in link. There is no password: they get a co
 time they sign in.
 
 **Taking a restaurant away from an owner** — a sold restaurant, a partner who left, a test owner
-you are done with — is the restaurant's own page → **Access** → **Remove** beside their email.
+you are done with — is the same card → **Remove** beside their email.
 It removes that one link and nothing else: the account stays, any other restaurant it holds
 stays, and an owner left with none simply has nothing to look at until they are invited
 somewhere. Nothing is sent to them. A dashboard they have open loses the restaurant on its next
