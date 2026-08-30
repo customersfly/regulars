@@ -19,13 +19,14 @@ Admins sign in with an emailed code, so the address must be a real inbox.
 ### SMS
 
 **There is nothing per-restaurant to provision.** Every restaurant texts from the same verified
-toll-free number, inside one Twilio Messaging Service. The welcome campaign is created on
-`'both'` and its review-request texts start on too — so a restaurant provisioned by the steps
-below texts its guests the moment it takes its first signup, and asks for the review a day or two
-after a first guest uses their ordering link, with no extra step. What that costs in shared sender
+toll-free number, inside one Twilio Messaging Service. The welcome and birthday campaigns are
+both created on `'both'` and the welcome offer's review-request texts start on too — so a
+restaurant provisioned by the steps below texts its guests the moment it takes its first signup,
+asks for the review a day or two after a first guest uses their ordering link, and wishes them a
+happy birthday, with no extra step. What that costs in shared sender
 identity and a shared STOP list is in [decisions.md §23](decisions.md).
 
-Everything else starts on email, and the owner turns it on from their **Campaigns** page (an admin
+The reminders start on email, and the owner turns them on from their **Campaigns** page (an admin
 reaches the same switches by opening the restaurant's own dashboard at
 `/dashboard/<slug>/campaigns`):
 
@@ -34,7 +35,7 @@ reaches the same switches by opening the restaurant's own dashboard at
 | Welcome text | already on for every restaurant |
 | Review request texts | already on — the ask sent one to three days after a guest first uses their ordering link (welcome offers only) |
 | Reminder texts | the reminder four days after signup, if the link is still unclicked; one switch each on the welcome and birthday pages |
-| Birthday text | the birthday offer, at 9am local |
+| Birthday text | already on — the birthday offer, at 9am local |
 | the composer's channel picker | one broadcast at a time |
 
 Worth saying to a new client at handover: texts reach only the guests who ticked the box, they cost
@@ -96,10 +97,10 @@ One thing is fixed at creation and worth pausing on:
 Creating the restaurant automatically creates its welcome campaign and offer template. Nothing
 else needs setting up for the core loop to run.
 
-It also creates a **birthday campaign as a draft**, with a suggested offer, so the owner finds it
-waiting on their Campaigns page rather than having to ask for it. Nothing is sent until they turn
-it on, and there is no admin step here — leave it alone. A restaurant provisioned before this
-existed gains its draft the next time anyone saves the restaurant's settings.
+It also creates a **birthday campaign, already sending**, on email and text, with a real suggested
+offer the owner can reword on their Campaigns page. There is no admin step here — leave it alone;
+the switch and the wording are the owner's. A restaurant provisioned before this existed gains its
+campaign the next time anyone saves the restaurant's settings.
 
 ### 2. Invite the owner
 

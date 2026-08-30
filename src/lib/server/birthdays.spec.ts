@@ -113,9 +113,10 @@ describe('who gets a birthday offer', () => {
     expect(later).toMatchObject({ due: 1, sent: 1 });
   });
 
-  it('sends nothing while the campaign is still a draft', async () => {
-    // The state every birthday campaign is created in. This is the whole of
-    // the owner's on/off switch, so it is worth asserting rather than assuming.
+  it('sends nothing while the campaign is switched off', async () => {
+    // A campaign is created sending, so 'draft' here is an owner's own
+    // decision. This is the whole of the on/off switch, so it is worth
+    // asserting rather than assuming.
     const { rest } = await birthdayRestaurant({}, 'draft');
     await guestBornToday(rest.id);
 

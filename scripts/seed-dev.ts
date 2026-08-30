@@ -415,7 +415,10 @@ async function seed(): Promise<void> {
         type: 'birthday',
         name: 'Birthday offer',
         templateId: templateId('Birthday offer'),
-        channels: 'email',
+        // 'both' for the same reason, and because it is what a provisioned
+        // restaurant now gets (decisions.md §45).
+        channels: 'both',
+        reminderChannels: 'email',
         status: 'active'
       },
       {
