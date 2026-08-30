@@ -231,21 +231,6 @@
 
     <Card.Root>
       <Card.Header>
-        <Card.Title>Campaigns</Card.Title>
-        <Card.Description>
-          The welcome offer that sends itself, and one-off messages to this restaurant's VIP
-          list.
-        </Card.Description>
-      </Card.Header>
-      <Card.Content>
-        <Button href="/admin/restaurants/{data.restaurant.id}/campaigns" variant="outline">
-          Manage campaigns
-        </Button>
-      </Card.Content>
-    </Card.Root>
-
-    <Card.Root>
-      <Card.Header>
         <Card.Title>Records</Card.Title>
         <Card.Description>
           This restaurant's guests and the offers it has issued them.
