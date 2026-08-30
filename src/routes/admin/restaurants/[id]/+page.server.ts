@@ -1,11 +1,12 @@
 import { error, fail } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, count, eq } from 'drizzle-orm';
 import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
-import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
+import { customer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
+import { offerTotals } from '$lib/server/offer-list';
 import {
   BIRTHDAY_OFFER_DEFAULT,
   ensureBirthdayCampaign,
@@ -15,7 +16,6 @@ import {
 } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
-import { countFailedSends } from '$lib/server/retries';
 import { setupGaps } from '$lib/server/setup-state';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
@@ -29,7 +29,7 @@ export const load: PageServerLoad = async (event) => {
   const row = await findRestaurant(event.params.id);
   if (!row) error(404, 'Restaurant not found');
 
-  const [members, welcome, failedSends] = await Promise.all([
+  const [members, welcome, guests, offers] = await Promise.all([
     db
       .select({ id: user.id, email: user.email, name: user.name, role: user.role })
       .from(restaurantMember)
@@ -37,7 +37,17 @@ export const load: PageServerLoad = async (event) => {
       .where(eq(restaurantMember.restaurantId, row.id))
       .orderBy(asc(user.email)),
     findWelcomeCampaign(row.id),
-    countFailedSends(row.id)
+    // The two numbers the overview states, and the reason its record tiles are
+    // worth clicking: a restaurant with no guests and one with four hundred
+    // are the same page otherwise. Both are single grouped reads on an index
+    // this restaurant already has, and both are counted here rather than
+    // borrowed from `restaurantActivity`, which scans every restaurant's rows
+    // to answer for a list of them.
+    db
+      .select({ total: count() })
+      .from(customer)
+      .where(eq(customer.restaurantId, row.id)),
+    offerTotals(row.id)
   ]);
 
   const owners = members.filter((m) => m.role === 'owner');
@@ -54,7 +64,9 @@ export const load: PageServerLoad = async (event) => {
     // The same call the list makes, so the two pages can never reach different
     // verdicts about whether this restaurant is ready.
     setup: setupGaps({ ...row, hasOwner: owners.length > 0 }),
-    failedSends,
+    // `failedSends` is deliberately not here: the layout above loads it, since
+    // its count rides the rail on every one of this restaurant's pages.
+    activity: { guests: Number(guests[0]?.total ?? 0), ...offers },
     placesEnabled: isPlacesConfigured(),
     timezones: Intl.supportedValuesOf('timeZone'),
     logoAccept: LOGO_ACCEPT_ATTR
