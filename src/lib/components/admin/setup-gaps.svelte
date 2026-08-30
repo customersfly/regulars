@@ -2,7 +2,7 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import { Badge } from '$lib/components/ui/badge';
-  import type { SetupState } from '$lib/server/setup-state';
+  import type { SetupCheck, SetupCheckKey, SetupState } from '$lib/server/setup-state';
 
   /**
    * What a restaurant still needs, rendered the same way in the list and on
@@ -12,7 +12,18 @@
    * four of them stays one glanceable line rather than growing the card past
    * its neighbours. `full` adds the consequence under each, which is the whole
    * point of the detail page — a gap nobody can act on is just a dot.
-   * `compact` is the original table cell: labels only, stacked.
+   * `compact` is the original table cell: labels only, stacked. `checklist` is
+   * the settings page's opening panel: **every** check, settled ones ticked
+   * beside outstanding ones, each outstanding one linking to the section that
+   * repairs it — a list of five with two left is progress, where a list of the
+   * two alone is only ever a complaint.
+   *
+   * `checklist` is the one variant that needs the checks it is *not* being
+   * given: `SetupState` carries the gaps, and the full list lives in
+   * `$lib/server/setup-state`, which a component cannot import from. So the
+   * page's load hands `SETUP_CHECKS` over as `checks` — the same array, from
+   * the same module the verdict came from, rather than a second copy of the
+   * copy.
    *
    * Deliberately muted rather than destructive. Every restaurant created five
    * minutes ago has gaps by construction, so red would be permanent on new
@@ -21,12 +32,64 @@
    */
   let {
     state,
-    variant = 'compact'
-  }: { state: SetupState; variant?: 'compact' | 'full' | 'chips' } = $props();
+    variant = 'compact',
+    checks = [],
+    targets = {}
+  }: {
+    state: SetupState;
+    variant?: 'compact' | 'full' | 'chips' | 'checklist';
+    /** Required by `checklist`, ignored by every other variant. */
+    checks?: readonly SetupCheck[];
+    /** Where the fix for each outstanding check lives, when there is one. */
+    targets?: Partial<Record<SetupCheckKey, string>>;
+  } = $props();
+
+  // Membership rather than a second evaluation of the rules: the verdict is
+  // `setupGaps`'s to make, and this only asks which side of it a check is on.
+  let outstanding = $derived(
+    new Set<SetupCheckKey>(state.kind === 'gaps' ? state.gaps.map((gap) => gap.key) : [])
+  );
 </script>
 
 {#if state.kind === 'demo'}
   <span class="text-sm text-muted-foreground">Not applicable</span>
+{:else if variant === 'checklist'}
+  <!-- Every check, in `SETUP_CHECKS` order, whichever side of the verdict it
+       fell on. A settled one is a tick and its name; an outstanding one keeps
+       the consequence and gains the way to fix it, because this panel opens
+       the page the repair happens on. -->
+  <ul class="flex flex-col divide-y">
+    {#each checks as check (check.key)}
+      {@const missing = outstanding.has(check.key)}
+      {@const target = targets[check.key]}
+      <li class="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+        {#if missing}
+          <CircleAlertIcon class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        {:else}
+          <CircleCheckIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
+        {/if}
+        <div class="min-w-0 flex-1">
+          <p class={missing ? 'text-sm font-medium' : 'text-sm text-muted-foreground'}>
+            {missing ? check.label : check.have}
+          </p>
+          {#if missing}
+            <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{check.consequence}</p>
+          {/if}
+        </div>
+        {#if missing && target}
+          <!-- Named per check: five links reading "Fix" is five identical
+               stops for anyone tabbing the list. -->
+          <a
+            href={target}
+            aria-label="Fix: {check.label}"
+            class="shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            Fix
+          </a>
+        {/if}
+      </li>
+    {/each}
+  </ul>
 {:else if state.kind === 'ready'}
   {#if variant === 'chips'}
     <!-- The one place "ready" is stated as a sentence rather than a badge: in

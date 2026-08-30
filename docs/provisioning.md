@@ -76,6 +76,12 @@ restaurant's send triggered it, since the block applies to every restaurant on t
 
 `/admin` → **New restaurant**.
 
+The form is **three steps and one save** — the restaurant, its welcome offer, then brand and
+contact. Nothing is written until *Create restaurant* on the last step, and the panel down the
+right draws the guest's side of what you are typing: the signup page they land on and the welcome
+offer they get. Use it. It is the only place the offer wording, the promo code and the ordering
+host are seen together before a guest sees them.
+
 Search the restaurant on Google first. Picking a result fills in the **name, postal address,
 timezone and Google review link**, derives the slug, and prefills the ordering site from the
 listing's website when the field is still empty. Everything stays editable.
@@ -110,7 +116,7 @@ their click, on their own Campaigns page.
 
 ### 2. Invite the owner
 
-The restaurant's own page → **Access** → **Invite owner**. That is the only place to invite from;
+The restaurant's own page → **Owner access** → **Invite owner**. That is the only place to invite from;
 the restaurant list carries no button for it, deliberately — inviting and removing an owner are the
 same work on the same list of people, so they sit together on the page the owner belongs to.
 

@@ -15,7 +15,7 @@ import {
 } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
-import { setupGaps } from '$lib/server/setup-state';
+import { SETUP_CHECKS, setupGaps } from '$lib/server/setup-state';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -63,6 +63,11 @@ export const load: PageServerLoad = async (event) => {
     // The same call the list makes, so the two pages can never reach different
     // verdicts about whether this restaurant is ready.
     setup: setupGaps({ ...row, hasOwner: owners.length > 0 }),
+    // The checklist panel lists the settled checks beside the outstanding
+    // ones, and `setup` above only carries the outstanding half. A component
+    // cannot import `$lib/server`, so the full list travels with the data
+    // rather than being written out a second time in the template.
+    setupChecks: SETUP_CHECKS,
     // `failedSends` is deliberately not here: the layout above loads it, since
     // its count rides the rail on every one of this restaurant's pages.
     activity: { guests: Number(guests[0]?.total ?? 0), ...offers },

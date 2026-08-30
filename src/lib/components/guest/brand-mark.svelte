@@ -12,16 +12,23 @@
   // render it too. That is the point of them: an owner deciding whether their
   // logo works is looking at the component their guests look at, not at a
   // second drawing of the same idea.
+  //
+  // `src` is the one way to draw a mark that has no key yet: the admin forms
+  // preview a logo the moment it is picked, before any upload has happened, and
+  // that preview has to be the component a guest meets rather than a second
+  // drawing of it. It wins over `logoKey` while it is set, and falls back to
+  // the monogram with it — an admin replacing a logo sees the replacement.
   let {
     name,
     logoKey,
+    src = null,
     class: className
-  }: { name: string; logoKey: string | null; class?: string } = $props();
+  }: { name: string; logoKey: string | null; src?: string | null; class?: string } = $props();
 </script>
 
-{#if logoKey}
+{#if src || logoKey}
   <img
-    src="/logos/{logoKey}"
+    src={src ?? `/logos/${logoKey}`}
     alt="{name} logo"
     class={cn(
       'size-20 rounded-full bg-card object-cover ring-1 ring-foreground/15 ring-offset-4 ring-offset-background',
