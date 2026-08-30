@@ -7,6 +7,9 @@ import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup
 import { formatAge } from '$lib/server/time';
 import type { PageServerLoad } from './$types';
 
+/** How long without a signup before the list stops muting the date. */
+const QUIET_SECONDS = 30 * 24 * 3_600;
+
 /** Logs a failed age-out count and reports it as unknown, never as zero. */
 const agedOutUnknown = (kind: string) => (e: unknown) => {
   console.error(`admin: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`);
@@ -106,7 +109,13 @@ export const load: PageServerLoad = async ({ url }) => {
           vips: seen.vips,
           clicks: seen.clicks,
           lastSignup:
-            seen.lastSignupAgeSeconds === null ? null : formatAge(seen.lastSignupAgeSeconds)
+            seen.lastSignupAgeSeconds === null ? null : formatAge(seen.lastSignupAgeSeconds),
+          // Purely a reading cue — the card stops muting the last-signup line
+          // so the eye lands on it. Nothing alerts, nothing is counted, and
+          // the threshold is not a rule anybody is asked to act on: it exists
+          // because "340 VIPs" and "last signup 3 months ago" are the same
+          // row, and the first number is the one that draws the eye.
+          quiet: seen.lastSignupAgeSeconds !== null && seen.lastSignupAgeSeconds > QUIET_SECONDS
         }
       };
     })
