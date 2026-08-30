@@ -3,23 +3,42 @@
   import { Button } from '$lib/components/ui/button';
   import * as Command from '$lib/components/ui/command';
   import * as Popover from '$lib/components/ui/popover';
+  import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import CheckIcon from '@lucide/svelte/icons/check';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
+  import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
+  import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
+  import ShieldIcon from '@lucide/svelte/icons/shield';
+  import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
+  import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
   import { cn } from '$lib/utils';
   import type { LayoutData } from './$types';
 
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
-  // Hand-rolled underline nav, matching the admin layout's. Every href carries
-  // the restaurant, so switching is just the same path under a different slug.
-  // An admin gets one more tab: the same restaurant's admin page, which is
-  // where they came from and where the rest of the record lives.
+  /**
+   * The dashboard's own header band, and the one place the restaurant is
+   * identified.
+   *
+   * Identity belongs to the layout, not to each page: before this every tab
+   * opened with its own `<h1>{restaurantName}</h1>` — except Campaigns, which
+   * opened with nothing — so the same restaurant was named three different
+   * ways across three tabs and the pause banner appeared on only one of them.
+   * Here the band says whose dashboard this is and whether it is sending, and
+   * each page below is free to lead with its own work.
+   *
+   * The ambient wash is the landing page's, deliberately: an owner who
+   * arrives from the marketing site should not feel handed off to a different
+   * product at the login boundary.
+   */
   let base = $derived(`/dashboard/${data.restaurant.slug}`);
   let links = $derived([
-    { href: base, label: 'Results' },
-    { href: `${base}/campaigns`, label: 'Campaigns' },
-    { href: `${base}/settings`, label: 'Settings' },
-    ...(data.admin ? [{ href: `/admin/restaurants/${data.restaurant.id}`, label: 'Admin' }] : [])
+    { href: base, label: 'Results', icon: TrendingUpIcon },
+    { href: `${base}/campaigns`, label: 'Campaigns', icon: MegaphoneIcon },
+    { href: `${base}/settings`, label: 'Settings', icon: SlidersHorizontalIcon },
+    ...(data.admin
+      ? [{ href: `/admin/restaurants/${data.restaurant.id}`, label: 'Admin', icon: ShieldIcon }]
+      : [])
   ]);
 
   // The switcher is a searchable combobox rather than a row of pills: an
@@ -53,74 +72,146 @@
   }
 </script>
 
-<div class="mx-auto w-full max-w-5xl px-4 pt-8">
-  {#if data.restaurants.length}
-    <div class="pb-4">
-      <Popover.Root bind:open={switcherOpen}>
-        <Popover.Trigger>
-          <!-- The label carries the current restaurant because aria-label
-               replaces the button's text in the accessible *name*; the text
-               is still exposed as the combobox's *value*, but not every
-               browser/reader pair announces that, and a derived label cannot
-               go stale. A bare "Switch restaurant" hides the value from some
-               readers; no label at all (stock shadcn) hides the purpose. -->
-          {#snippet child({ props })}
-            <Button
-              {...props}
-              variant="outline"
-              size="sm"
-              class="max-w-full justify-between gap-2 sm:w-72"
-              role="combobox"
-              aria-expanded={switcherOpen}
-              aria-label="Switch restaurant, currently {data.restaurant.name}"
-            >
-              <span class="truncate">{data.restaurant.name}</span>
-              <ChevronsUpDownIcon data-icon="inline-end" class="opacity-50" />
-            </Button>
-          {/snippet}
-        </Popover.Trigger>
-        <Popover.Content class="w-(--bits-popover-anchor-width) min-w-72 p-0" align="start">
-          <Command.Root>
-            <Command.Input placeholder="Search restaurants…" />
-            <Command.List>
-              <Command.Empty>No restaurant found.</Command.Empty>
-              <Command.Group value="restaurants">
-                {#each data.restaurants as rest (rest.id)}
-                  <!-- Keyed on the slug, which is unique; the name is what the
-                       search matches, via keywords, since two restaurants can
-                       share one. -->
-                  <Command.LinkItem
-                    value={rest.slug}
-                    keywords={[rest.name]}
-                    href={switchTo(rest.slug)}
-                    onSelect={() => (switcherOpen = false)}
-                    aria-current={rest.id === data.restaurant.id ? 'true' : undefined}
-                  >
-                    <CheckIcon class={cn(rest.id !== data.restaurant.id && 'text-transparent')} />
-                    <span class="truncate">{rest.name}</span>
-                  </Command.LinkItem>
-                {/each}
-              </Command.Group>
-            </Command.List>
-          </Command.Root>
-        </Popover.Content>
-      </Popover.Root>
-    </div>
-  {/if}
+<header class="relative overflow-hidden border-b border-border/70 bg-card/40">
+  <!-- The landing page's warm wash, at a quarter of the volume: enough to
+       place the app in the same world, not enough to compete with a chart. -->
+  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+    <div class="absolute -top-40 -right-24 size-96 rounded-full bg-primary/10 blur-3xl"></div>
+    <div
+      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[26px_26px] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] opacity-60"
+    ></div>
+  </div>
 
-  <nav class="flex gap-6 border-b" aria-label="Dashboard sections">
-    {#each links as link (link.href)}
-      <a
-        href={link.href}
-        class="-mb-px border-b-2 pb-3 text-sm font-medium transition-colors {isCurrent(link.href)
-          ? 'border-primary-ink text-foreground'
-          : 'border-transparent text-muted-foreground hover:text-foreground'}"
-        aria-current={isCurrent(link.href) ? 'page' : undefined}
-      >
-        {link.label}
-      </a>
-    {/each}
-  </nav>
-</div>
+  <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <!-- The same mark the guest sees: `brand-mark` is the one component that
+           answers "logo, or which initial?", so the owner's header and their
+           signup page cannot disagree about it. -->
+      <BrandMark
+        name={data.restaurant.name}
+        logoKey={data.restaurant.logoKey}
+        class="size-12 text-xl ring-offset-2 sm:size-14 sm:text-2xl"
+      />
+
+      <div class="min-w-0 flex-1">
+        <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-primary-ink uppercase">
+          Your VIP club
+        </p>
+        <h1
+          class="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl"
+          title={data.restaurant.name}
+        >
+          {data.restaurant.name}
+        </h1>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- A pause is true of every tab, so it is announced on every tab.
+             Stated here as a status rather than as an alert: the page each
+             tab opens still explains what it means for what that page shows. -->
+        {#if data.restaurant.paused}
+          <span
+            class="flex items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive"
+          >
+            <CirclePauseIcon class="size-3.5" />
+            Messages paused
+          </span>
+        {:else}
+          <span
+            class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
+          >
+            <span class="relative flex size-1.5">
+              <span
+                class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
+              ></span>
+              <span class="relative inline-flex size-1.5 rounded-full bg-primary-ink"></span>
+            </span>
+            Live
+          </span>
+        {/if}
+
+        {#if data.restaurants.length}
+          <Popover.Root bind:open={switcherOpen}>
+            <Popover.Trigger>
+              <!-- The label carries the current restaurant because aria-label
+                   replaces the button's text in the accessible *name*; the text
+                   is still exposed as the combobox's *value*, but not every
+                   browser/reader pair announces that, and a derived label cannot
+                   go stale. A bare "Switch restaurant" hides the value from some
+                   readers; no label at all (stock shadcn) hides the purpose. -->
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  variant="outline"
+                  size="sm"
+                  class="max-w-full justify-between gap-2 rounded-full bg-background/70 sm:w-56"
+                  role="combobox"
+                  aria-expanded={switcherOpen}
+                  aria-label="Switch restaurant, currently {data.restaurant.name}"
+                >
+                  <span class="truncate">Switch restaurant</span>
+                  <ChevronsUpDownIcon data-icon="inline-end" class="opacity-50" />
+                </Button>
+              {/snippet}
+            </Popover.Trigger>
+            <Popover.Content class="w-(--bits-popover-anchor-width) min-w-72 p-0" align="end">
+              <Command.Root>
+                <Command.Input placeholder="Search restaurants…" />
+                <Command.List>
+                  <Command.Empty>No restaurant found.</Command.Empty>
+                  <Command.Group value="restaurants">
+                    {#each data.restaurants as rest (rest.id)}
+                      <!-- Keyed on the slug, which is unique; the name is what the
+                           search matches, via keywords, since two restaurants can
+                           share one. -->
+                      <Command.LinkItem
+                        value={rest.slug}
+                        keywords={[rest.name]}
+                        href={switchTo(rest.slug)}
+                        onSelect={() => (switcherOpen = false)}
+                        aria-current={rest.id === data.restaurant.id ? 'true' : undefined}
+                      >
+                        <CheckIcon
+                          class={cn(rest.id !== data.restaurant.id && 'text-transparent')}
+                        />
+                        <span class="truncate">{rest.name}</span>
+                      </Command.LinkItem>
+                    {/each}
+                  </Command.Group>
+                </Command.List>
+              </Command.Root>
+            </Popover.Content>
+          </Popover.Root>
+        {/if}
+      </div>
+    </div>
+
+    <!-- A segmented rail rather than an underline: the tabs now sit under a
+         title of their own weight, and an underline three sizes below a
+         display serif reads as a leftover rule rather than a control. The
+         track scrolls on a narrow phone instead of wrapping into two rows. -->
+    <nav class="-mx-4 mt-6 overflow-x-auto px-4 pb-4" aria-label="Dashboard sections">
+      <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
+        {#each links as link (link.href)}
+          {@const Icon = link.icon}
+          {@const current = isCurrent(link.href)}
+          <a
+            href={link.href}
+            class={cn(
+              'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors sm:px-4',
+              current
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            )}
+            aria-current={current ? 'page' : undefined}
+          >
+            <Icon class="size-4" />
+            {link.label}
+          </a>
+        {/each}
+      </div>
+    </nav>
+  </div>
+</header>
 
 {@render children()}

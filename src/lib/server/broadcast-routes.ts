@@ -94,6 +94,8 @@ async function libraryTemplates(restaurantId: string) {
 export async function listPageData(rest: {
   id: string;
   timezone: string;
+  /** A paused restaurant sends nothing, whatever a campaign's status says. */
+  pausedAt: Date | null;
 }) {
   const restaurantId = rest.id;
   const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
@@ -173,7 +175,15 @@ export async function listPageData(rest: {
     birthday: automation('birthday'),
     // Raw — everything that hands a zone to Intl goes through $lib/wall-clock,
     // which is where an unusable stored value falls back to UTC.
-    timezone: rest.timezone
+    timezone: rest.timezone,
+    /**
+     * Carried so the list can say it, not only each automation's own page.
+     * `canEmail`/`canSms` refuse while the restaurant is paused, so an
+     * "Active" badge over a stopped automation is a true statement about the
+     * campaign row and a false one about the guest — and the guest's answer is
+     * the one an owner opens this page for.
+     */
+    paused: rest.pausedAt !== null
   };
 }
 

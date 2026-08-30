@@ -2,10 +2,16 @@
   import { cn } from '$lib/utils';
   import { monogramLetter } from '$lib/monogram';
 
-  // The restaurant's mark on a guest page: the uploaded logo, or the same
-  // initial badge the restaurant's emails open with — `monogramLetter` is the
-  // one answer to "which letter", so the owner is promised one fallback and
-  // gets one (decisions.md §37).
+  // The restaurant's mark: the uploaded logo, or the same initial badge the
+  // restaurant's emails open with — `monogramLetter` is the one answer to
+  // "which letter", so the owner is promised one fallback and gets one
+  // (decisions.md §37).
+  //
+  // It lives under `guest/` because the guest pages are who it is *for*, but
+  // the owner dashboard's header band and the settings page's brand preview
+  // render it too. That is the point of them: an owner deciding whether their
+  // logo works is looking at the component their guests look at, not at a
+  // second drawing of the same idea.
   let {
     name,
     logoKey,
