@@ -1,15 +1,26 @@
 <script lang="ts">
-  import BackLink from '$lib/components/admin/back-link.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
+  import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
-  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
+  import * as Empty from '$lib/components/ui/empty';
   import * as Table from '$lib/components/ui/table';
+  import BanIcon from '@lucide/svelte/icons/ban';
+  import CakeIcon from '@lucide/svelte/icons/cake';
   import DownloadIcon from '@lucide/svelte/icons/download';
+  import UsersIcon from '@lucide/svelte/icons/users';
   import { zonedDateFormat } from '$lib/wall-clock';
   import type { PageData } from './$types';
 
+  /**
+   * One restaurant's guests.
+   *
+   * The columns are what an admin is here to check rather than what the table
+   * happens to hold: who they are, whether we can still reach them on each
+   * channel, and whether they have ever clicked. The consent state is the
+   * reason this page exists at all — a guest who opted out is one the sends
+   * page will never explain, because nothing was ever attempted for them.
+   */
   let { data }: { data: PageData } = $props();
 
   // Pinned to the restaurant's zone so SSR and the viewer's browser agree on
@@ -24,96 +35,164 @@
       new Date(2001, month - 1, day)
     );
   }
+
+  const number = new Intl.NumberFormat('en-US');
 </script>
 
 <Seo title="Customers" description="Guests who joined this restaurant's VIP list." noindex />
 
-<div class="flex flex-col gap-6">
-  <BackLink href="/admin/restaurants/{data.restaurant.id}" label={data.restaurant.name} />
+<SectionHeading title="Customers">
+  {#snippet description()}
+    {number.format(data.customers.total)}
+    {data.customers.total === 1 ? 'guest has' : 'guests have'} joined the VIP list, newest first.
+  {/snippet}
+  {#snippet actions()}
+    {#if data.customers.total && !data.restaurant.isDemo}
+      <Button
+        href="/admin/restaurants/{data.restaurant.id}/customers/export"
+        variant="outline"
+        size="sm"
+        download
+      >
+        <DownloadIcon />
+        Export CSV
+      </Button>
+    {/if}
+  {/snippet}
+</SectionHeading>
 
-  <Card.Root>
-    <Card.Header class="flex-row items-start justify-between gap-4">
-      <div>
-        <Card.Title>Customers</Card.Title>
-        <Card.Description>
-          {data.customers.total.toLocaleString()}
-          {data.customers.total === 1 ? 'guest has' : 'guests have'} joined the VIP list.
-        </Card.Description>
-      </div>
-      {#if data.customers.total && !data.restaurant.isDemo}
-        <Button
-          href="/admin/restaurants/{data.restaurant.id}/customers/export"
-          variant="outline"
-          size="sm"
-          download
-        >
-          <DownloadIcon />
-          CSV
+{#if data.customers.rows.length}
+  <div class="overflow-hidden rounded-xl border bg-card">
+    <Table.Root>
+      <Table.Header>
+        <Table.Row class="bg-muted/40 hover:bg-muted/40">
+          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+            Guest
+          </Table.Head>
+          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+            Reachable on
+          </Table.Head>
+          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+            Birthday
+          </Table.Head>
+          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+            Joined
+          </Table.Head>
+          <Table.Head class="text-right text-[11px] tracking-wide text-muted-foreground uppercase">
+            Clicked
+          </Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {#each data.customers.rows as guest (guest.id)}
+          <Table.Row class="last:border-0">
+            <Table.Cell class="py-3">
+              <div class="flex items-center gap-2.5">
+                <!-- Decoration: the name beside it is the content. It is here
+                     because a page of twenty-five addresses is a page with no
+                     shape, and an initial is the cheapest thing that gives a
+                     row somewhere for the eye to land. -->
+                <span
+                  class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary-ink uppercase"
+                  aria-hidden="true"
+                >
+                  {guest.name.trim().charAt(0)}
+                </span>
+                <span class="font-medium">{guest.name}</span>
+              </div>
+            </Table.Cell>
+            <Table.Cell class="py-3">
+              <!-- Each channel says its own state, because they fail apart:
+                   an emailable guest who stopped texts is a guest the welcome
+                   still reaches and the reminder text does not. -->
+              <div class="flex flex-col gap-1">
+                <span class="flex items-center gap-2">
+                  <a href="mailto:{guest.email}" class="underline underline-offset-2">
+                    {guest.email}
+                  </a>
+                  {#if guest.emailOptedOutAt}
+                    <span
+                      class="flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                    >
+                      <BanIcon class="size-3" />
+                      Opted out
+                    </span>
+                  {/if}
+                </span>
+                <span class="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span class="font-mono text-xs">{guest.phone}</span>
+                  {#if guest.smsOptedOutAt}
+                    <span
+                      class="flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium"
+                    >
+                      <BanIcon class="size-3" />
+                      Stopped
+                    </span>
+                  {:else if !guest.smsConsentAt}
+                    <span class="text-[11px]">no SMS consent</span>
+                  {/if}
+                </span>
+              </div>
+            </Table.Cell>
+            <Table.Cell class="py-3 whitespace-nowrap">
+              {#if birthday(guest.birthdayMonth, guest.birthdayDay)}
+                <span class="flex items-center gap-1.5 text-muted-foreground">
+                  <CakeIcon class="size-3.5" aria-hidden="true" />
+                  {birthday(guest.birthdayMonth, guest.birthdayDay)}
+                </span>
+              {:else}
+                <span class="text-muted-foreground">—</span>
+              {/if}
+            </Table.Cell>
+            <Table.Cell class="py-3 whitespace-nowrap text-muted-foreground">
+              {dateFormat.format(guest.createdAt)}
+            </Table.Cell>
+            <Table.Cell class="py-3 text-right">
+              <span class="tabular-nums">
+                <span class={guest.offersClicked ? 'font-medium' : 'text-muted-foreground'}>
+                  {guest.offersClicked}
+                </span>
+                <span class="text-muted-foreground">/ {guest.offersIssued}</span>
+              </span>
+            </Table.Cell>
+          </Table.Row>
+        {/each}
+      </Table.Body>
+    </Table.Root>
+  </div>
+
+  <div class="mt-6">
+    <Pager
+      total={data.customers.total}
+      page={data.customers.page}
+      perPage={data.customers.perPage}
+    />
+  </div>
+{:else}
+  <!-- An out-of-range ?page= is an empty page, not an empty restaurant, and
+       saying otherwise reads as data loss. -->
+  <Empty.Root class="border">
+    <Empty.Header>
+      <Empty.Media variant="icon">
+        <UsersIcon />
+      </Empty.Media>
+      <Empty.Title>
+        {data.customers.total ? 'No guests on this page' : 'No guests yet'}
+      </Empty.Title>
+      <Empty.Description>
+        {#if data.customers.total}
+          That page number is past the end of the list.
+        {:else}
+          Guests appear here as they scan the table card and sign up.
+        {/if}
+      </Empty.Description>
+    </Empty.Header>
+    {#if data.customers.total}
+      <Empty.Content>
+        <Button href="/admin/restaurants/{data.restaurant.id}/customers" variant="outline" size="sm">
+          Back to the first page
         </Button>
-      {/if}
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-6">
-      <div class="overflow-x-auto">
-        <Table.Root>
-          <Table.Header>
-            <Table.Row>
-              <Table.Head>Name</Table.Head>
-              <Table.Head>Contact</Table.Head>
-              <Table.Head>Birthday</Table.Head>
-              <Table.Head>Joined</Table.Head>
-              <Table.Head class="text-right">Offers clicked</Table.Head>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
-            {#each data.customers.rows as guest (guest.id)}
-              <Table.Row>
-                <Table.Cell class="font-medium">{guest.name}</Table.Cell>
-                <Table.Cell>
-                  <div class="flex flex-col gap-1">
-                    <span class="flex items-center gap-2">
-                      <a href="mailto:{guest.email}" class="underline underline-offset-2">
-                        {guest.email}
-                      </a>
-                      {#if guest.emailOptedOutAt}
-                        <Badge variant="secondary" class="rounded-full">Opted out</Badge>
-                      {/if}
-                    </span>
-                    <span class="flex items-center gap-2 text-sm text-muted-foreground">
-                      {guest.phone}
-                      {#if guest.smsOptedOutAt}
-                        <Badge variant="secondary" class="rounded-full">Stopped</Badge>
-                      {:else if !guest.smsConsentAt}
-                        <span class="text-xs">no SMS consent</span>
-                      {/if}
-                    </span>
-                  </div>
-                </Table.Cell>
-                <Table.Cell>
-                  {birthday(guest.birthdayMonth, guest.birthdayDay) ?? '—'}
-                </Table.Cell>
-                <Table.Cell>{dateFormat.format(guest.createdAt)}</Table.Cell>
-                <Table.Cell class="text-right tabular-nums">
-                  {guest.offersClicked} / {guest.offersIssued}
-                </Table.Cell>
-              </Table.Row>
-            {:else}
-              <Table.Row>
-                <Table.Cell colspan={5} class="text-center text-muted-foreground">
-                  <!-- An out-of-range ?page= is an empty page, not an empty
-                       restaurant, and saying otherwise reads as data loss. -->
-                  {data.customers.total ? 'No guests on this page.' : 'No guests yet.'}
-                </Table.Cell>
-              </Table.Row>
-            {/each}
-          </Table.Body>
-        </Table.Root>
-      </div>
-
-      <Pager
-        total={data.customers.total}
-        page={data.customers.page}
-        perPage={data.customers.perPage}
-      />
-    </Card.Content>
-  </Card.Root>
-</div>
+      </Empty.Content>
+    {/if}
+  </Empty.Root>
+{/if}
