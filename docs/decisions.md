@@ -3719,3 +3719,71 @@ A restaurant growing a sixth and seventh page would overflow the rail on a phone
 scrolls, but past about five tabs a rail stops being scannable and wants grouping. And if the
 console ever gains a page that spans restaurants rather than belonging to one, it does not go in
 this band — it goes in the console's own rail beside Restaurants and Demo leads.
+
+## 45. The birthday automation ships on, on both channels, with a real offer
+
+**Decided:** August 2026, reversing the shape it was built in.
+
+A birthday campaign was created as a **draft on email alone**, carrying a suggested offer of our
+own wording, waiting on the owner's Campaigns page. It is now created **active on `'both'`**, and
+it opens on **the welcome offer's own text**. `ensureCampaign` still never writes `status` on an
+existing row, and the switch and the wording are still the owner's.
+
+### What forced it
+
+The draft was defended on the guest's behalf: a birthday text is a second unprompted message on a
+channel the guest has heard from once, at signup, so the owner should choose it rather than inherit
+it. That reasoning is sound about the *message* and wrong about the *product*. This automation
+fires on a day nobody at the restaurant is watching for — that is its entire value, and it is the
+one thing a restaurant cannot do by remembering to. Shipped off, it is a feature the client bought
+running at zero until someone happens to open a page they have no reason to open.
+
+The consent argument also does not distinguish it from the welcome text, which ships on: the same
+checkbox on the same signup form takes SMS consent for both (§23), and a birthday wish is the
+message that most wants the channel a guest actually reads.
+
+The offer text moved for the same reason the state did, and then moved again. A default that is
+only a *suggestion* can be anything; a default that is **actually sending** has to work in a
+kitchen it was never shown. The first attempt was a sentence of ours —
+`Get 20% off your order! (up to $10 off)` — and it failed on the channel it now ships on: the
+birthday text spends its septets on the brand line, the greeting, the link and the STOP notice, and
+what is left clamps a description that long. For any restaurant whose name runs past about thirteen
+characters the guest received `Get 20% off your order! (up`, and with a promo code as little as
+`Get 20% off` — a dangling parenthetical, and an **uncapped** discount where the cap was the point.
+
+So the campaign carries **no wording of its own**. Provisioning hands it the welcome offer's text,
+which is better on all three counts: an admin typed it for *this* restaurant, it is a live offer
+they are already honouring, and it has been through the same one-segment budget on the welcome
+text, so it fits. The promo code is deliberately not copied — a code minted for the welcome offer
+is not one this campaign may spend.
+
+### What it costs
+
+A restaurant now starts sending a message its owner never composed — though not one nobody wrote:
+it is the welcome offer, on a day that offer was not written for, which is a smaller surprise than
+a sentence from us and still a surprise. Three things bound it: the send reaches only guests who
+gave a birthday, on the day (`ownMessageAudience` prices exactly this pool), the pause switch and
+the campaign's own switch both still stop it, and the wording is one edit away on a page the
+Campaigns list links. The SMS budget guard in `birthdays.ts` is unchanged, and `runBirthdays` still
+skips demo restaurants.
+
+The reminder stage did **not** move with it. `reminderChannels` still defaults to email (§30): a
+reminder arrives on nothing the guest did, days later, and remains the owner's call.
+
+### What would change the answer
+
+Existing restaurants were left alone deliberately — this is a default, not a migration, and there
+is no way to tell a campaign nobody has opened from one an owner deliberately left off. A
+hand-written `UPDATE` in the shape of 0019 is the tool if that is ever wanted, and it should be run
+knowing it starts texts for restaurants that did not ask.
+
+**That is also why the admin edit page's self-heal passes `statusOnCreate: 'draft'`.** It fills in
+the missing row for a restaurant provisioned before the feature existed, and it runs on any save of
+that page — a corrected phone number. Left to the new default it would have been the migration this
+entry says it is not making, triggered by whichever admin happened to open the page: the row it
+creates is for an owner who has never been shown the automation. Provisioning is the path that
+means "set up under today's defaults"; a gap being filled is not.
+
+And if a restaurant is ever provisioned by an admin who leaves the welcome offer generic, the
+birthday message inherits it — which is the case to give this campaign a field of its own on the
+create form, not to give it back a sentence of ours.

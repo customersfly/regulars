@@ -43,7 +43,7 @@ export interface AutomationCampaign {
    */
   reminderChannels: string;
   reviewChannels: string;
-  /** 'active' once it is sending; the birthday draft starts 'draft'. */
+  /** 'active' while it is sending; an automation the owner switched off is 'draft'. */
   status: string;
 }
 
@@ -75,21 +75,10 @@ export function findWelcomeCampaign(restaurantId: string) {
   return findCampaign(restaurantId, 'welcome');
 }
 
-/** The restaurant's birthday campaign, which may still be an untouched draft. */
+/** The restaurant's birthday campaign, which the owner may have switched off. */
 export function findBirthdayCampaign(restaurantId: string) {
   return findCampaign(restaurantId, 'birthday');
 }
-
-/**
- * The birthday offer a restaurant starts with, before anyone edits it.
- *
- * A real, usable sentence rather than a placeholder to fill in: the campaign is
- * a draft, so nothing is sent until the owner turns it on, and they are far
- * more likely to tweak a suggestion than to face an empty box. Shared so the
- * provisioning path, the self-heal and the demo cannot seed three different
- * ones.
- */
-export const BIRTHDAY_OFFER_DEFAULT = 'A free dessert to celebrate your birthday';
 
 /** What each automation is called and how it starts life, when nothing exists yet. */
 const AUTOMATION_DEFAULTS: Record<
@@ -102,11 +91,14 @@ const AUTOMATION_DEFAULTS: Record<
   // only ever reached the inbox would be collecting consent it never uses.
   // Migration 0019 said the same thing to the restaurants that already existed.
   welcome: { name: 'Welcome offer', status: 'active', channels: 'both' },
-  // A draft on purpose. It appears on the owner's campaigns page as something
-  // waiting for them, and sends nothing until they turn it on. Email to start
-  // with: a birthday text is a second, unprompted message on a channel the
-  // guest has only heard from once, so it is the owner's call rather than ours.
-  birthday: { name: 'Birthday offer', status: 'draft', channels: 'email' }
+  // Active from creation too, and on both channels. It waited as a draft once,
+  // on the reasoning that a birthday text is a second unprompted message on a
+  // channel the guest has heard from only at signup — but a draft is a feature
+  // nobody bought running at zero, and the automation's whole value is that it
+  // fires on a day nobody at the restaurant is watching for. So it ships on,
+  // carrying the welcome offer's own text until the owner writes something
+  // else, and their page carries the switch for the ones who want it off.
+  birthday: { name: 'Birthday offer', status: 'active', channels: 'both' }
 };
 
 /**
@@ -122,6 +114,9 @@ const AUTOMATION_DEFAULTS: Record<
  * **It never writes `status` on an existing row.** That is what lets an owner
  * edit their birthday offer's wording without turning the automation on, and
  * what stops a routine admin save reactivating something deliberately paused.
+ * `statusOnCreate` is therefore exactly what it says: the state a row is *born*
+ * in, for a caller whose situation is not the one `AUTOMATION_DEFAULTS`
+ * describes. It cannot switch an existing campaign on or off.
  */
 export async function ensureCampaign(
   restaurantId: string,
@@ -131,6 +126,7 @@ export async function ensureCampaign(
     description: string;
     promoCode?: string | null;
     channels?: string;
+    statusOnCreate?: string;
   }
 ): Promise<void> {
   const defaults = AUTOMATION_DEFAULTS[type];
@@ -180,7 +176,7 @@ export async function ensureCampaign(
         name,
         templateId: template.id,
         channels: values.channels ?? defaults.channels,
-        status: defaults.status
+        status: values.statusOnCreate ?? defaults.status
       })
       // A concurrent request may have created this campaign between the lookup
       // above and here; the partial unique index arbitrates and we defer.
@@ -235,9 +231,16 @@ export function ensureWelcomeCampaign(
 }
 
 /**
- * The birthday campaign. Created as a draft at provisioning so the owner finds
- * it waiting rather than having to ask for it; it sends nothing until they
- * turn it on.
+ * The birthday campaign, created sending on both channels (decisions.md §45).
+ *
+ * It carries no default wording of its own: provisioning hands it the welcome
+ * offer's text, which is a real offer an admin typed for this restaurant rather
+ * than a sentence we wrote for every restaurant — and one already sized to fit
+ * a text message. The owner rewords it on their Campaigns page.
+ *
+ * A caller filling in a gap rather than provisioning passes
+ * `statusOnCreate: 'draft'`: on-by-default is a statement about restaurants set
+ * up from now on, not about one whose row happens to be missing.
  */
 export function ensureBirthdayCampaign(
   restaurantId: string,
@@ -246,6 +249,7 @@ export function ensureBirthdayCampaign(
     description: string;
     promoCode?: string | null;
     channels?: string;
+    statusOnCreate?: string;
   }
 ): Promise<void> {
   return ensureCampaign(restaurantId, 'birthday', values);

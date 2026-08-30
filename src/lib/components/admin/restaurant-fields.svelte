@@ -24,6 +24,7 @@
     timezones,
     placesEnabled,
     editingSlug = false,
+    seedsBirthdayOffer = false,
     currentLogoKey = null,
     logoAccept
   }: {
@@ -32,6 +33,16 @@
     placesEnabled: boolean;
     /** True on the edit form, where the slug is shown but never submitted. */
     editingSlug?: boolean;
+    /**
+     * True on the create form, where this text also opens the birthday
+     * campaign. Its own flag rather than `!editingSlug`: the two happen to
+     * coincide today, but one is about a locked column and the other about a
+     * campaign that does not exist yet, and the note must disappear the moment
+     * provisioning stops seeding one — on the edit form it would be a lie
+     * either way, since a birthday campaign that already exists is never
+     * rewritten by this form.
+     */
+    seedsBirthdayOffer?: boolean;
     currentLogoKey?: string | null;
     logoAccept: string;
   } = $props();
@@ -158,6 +169,11 @@
   />
   <Field.FieldDescription>
     Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
+    {#if seedsBirthdayOffer}
+      It also opens the <strong class="font-medium">birthday offer</strong>, which starts sending
+      on guests' birthdays right away — the owner rewords that one separately on their Campaigns
+      page, so write something worth honouring on any day, not only at signup.
+    {/if}
   </Field.FieldDescription>
 </Field.Field>
 
