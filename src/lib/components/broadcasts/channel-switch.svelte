@@ -3,6 +3,7 @@
   import { toast } from 'svelte-sonner';
   import { Switch } from '$lib/components/ui/switch';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 
   /**
    * One "…also by text" switch, and the confirmation in front of turning it on.
@@ -109,10 +110,20 @@
   }
 </script>
 
-<div class="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
-  <div>
-    <p class="text-sm font-medium">{label}</p>
-    <p class="text-xs text-muted-foreground">{hint}</p>
+<div class="flex items-center justify-between gap-4 rounded-xl border px-3.5 py-3">
+  <!-- The medallion matches the email row beside it, so the two channels read
+       as two rows of one list rather than as a statement and a control. -->
+  <div class="flex min-w-0 items-start gap-3">
+    <span
+      class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+      aria-hidden="true"
+    >
+      <MessageSquareIcon class="size-4" />
+    </span>
+    <div class="min-w-0">
+      <p class="text-sm font-medium">{label}</p>
+      <p class="text-xs leading-relaxed text-muted-foreground">{hint}</p>
+    </div>
   </div>
 
   <form bind:this={offForm} method="post" {action} use:enhance={announce(`${label} switched off.`)}>

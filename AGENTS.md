@@ -81,7 +81,9 @@ sends one HTTP round trip per statement and the list draws no chart.
 
 Two things the page must not misreport, both of which it did first: a **paused** restaurant sends
 nothing (`canEmail`/`canSms` gate on `pausedAt`), so the badge and a banner say so rather than
-leaving "Active" over mail that is not moving; and the confirmation before turning texts on is
+leaving "Active" over mail that is not moving — `listPageData` carries `paused` for exactly this,
+and the always-on cards and the one-time list both state it, since `startBroadcast` refuses while
+it is set; and the confirmation before turning texts on is
 given the audience that switch *actually* reaches — not the SMS list, which none of these automations
 sends to.
 
@@ -213,6 +215,13 @@ shape. Change one and you change both; that is the point. The owner's comes from
 rows, the demo's from `DEMO_BASELINE` plus `demoHistory()` in `src/lib/server/demo.ts` (generated in
 code, never seeded, because the demo purge would eat backdated rows).
 
+**The restaurant is identified once, by `dashboard/[slug]/+layout.svelte`.** Its header band carries
+the mark, the name and whether the restaurant is sending; each page below leads with its own work
+and never repeats the name. That is also why the layout load returns `logoKey` and `paused` on
+`restaurant` — both are true of every tab, and a pause announced only on Results is a pause an owner
+meets on Campaigns without warning. A page that needs the *consequence* of a pause still says it
+itself (Results explains that signups keep climbing while clicks will not).
+
 - `src/lib/dashboard/` is **shared and framework-free** — `series.ts` (calendar buckets, ranges,
   deltas, axis helpers), `review-chart.ts`, `stats.ts` (the contract both loads fill). It must not
   import from `$lib/server`; the server module depends on `stats.ts` and not the reverse.
@@ -228,9 +237,12 @@ code, never seeded, because the demo purge would eat backdated rows).
   one and the bill says two. The message *templates* stay in `$lib/server/sms/templates/`.
 - `src/lib/monogram.ts` is the fourth: `monogramLetter`, the initial a restaurant without a logo is
   shown under — on the signup page and the demo's stand-in ordering page
-  (`src/lib/components/guest/brand-mark.svelte`, the one component both render the mark through)
-  and in every guest email (server templates). One module because the owner is told the two match,
-  and two implementations of "which letter" is how they would stop matching.
+  (`src/lib/components/guest/brand-mark.svelte`, the one component they all render the mark
+  through) and in every guest email (server templates). One module because the owner is told the
+  two match, and two implementations of "which letter" is how they would stop matching. The
+  dashboard's own header band and the settings page's "where it appears" panel render
+  `brand-mark.svelte` as well, deliberately: the owner is being shown the guest's mark, so it has
+  to *be* the guest's mark.
 - `src/lib/guest-name.ts` is the fifth: `firstName`, the word a guest is *greeted* by. Signup
   collects a full name and `customer.name` stores it as typed; every template and page that speaks
   to the guest takes the first word through this one function, and every surface that speaks about
@@ -248,6 +260,21 @@ code, never seeded, because the demo purge would eat backdated rows).
   only engagement signal is `offer.clickedAt`, first click wins. The click tile is the sum of the
   click chart's bars, and the campaigns list's `issued`/`clicked`/`rate` must agree with the page
   each row opens — all of them come from `campaign-stats.ts`, scoped to one campaign.
+- The range control scopes **the whole results block**, which is why it sits above the tiles rather
+  than between them and the charts. The tiles' big numbers are all-time; their deltas, their
+  sparklines and both charts follow the selected range.
+- `src/lib/components/dashboard/sparkline.svelte` is the tile-sized drawing — a fixed 100×32 box
+  stretched with `preserveAspectRatio="none"`, which is why its bars are plain rects (a rounded
+  corner would stretch to an ellipse) and its line carries `vector-effect="non-scaling-stroke"`. It
+  is `aria-hidden` with no hit target on purpose: every value in it is already stated by the tile's
+  text and reachable in the chart's `View as table`, and a third rendering that only a mouse could
+  read would be the one nobody could. `$props.id()` and not a random string for the gradient id —
+  a random one changes at hydration, leaving `url(#…)` pointing at nothing. A tile whose number is
+  a *ratio* takes `meter` instead: a rate has no daily series, so it gets a bar of itself.
+- `stat-tile.svelte` and `trend-card.svelte` are also what the automation pages draw their numbers
+  with (`automation-detail.svelte`), so a campaign's figures and the restaurant's wear one shape.
+  Each tile takes a `color` from the chart ramp and its matching chart takes the same slot — that
+  pairing is the only thing tying a tile to the chart under it, so keep them in step.
 - Charts are **shadcn-svelte `chart`** over **`layerchart`**. `d3-scale` is deliberately not imported
   — `BarChart` builds its own band scale — and it is only a transitive dependency, with no types.
 - **Read `docs/decisions.md` §16 before touching chart colours.** `--chart-1`..`--chart-5` are
@@ -336,6 +363,13 @@ otherwise land on the page. That page also owns the **printable table-card PDF**
 *upload*, never generated in the Worker (no PDF library runs on workerd): the page serves an AI
 prompt built by `src/lib/server/qr-pdf.ts` and stores the resulting file in `UPLOADS` with the
 logo-save discipline. `docs/decisions.md` §41 has the reasoning.
+
+The **download** of that card is the owner's too, at `/dashboard/[slug]/qr/pdf` — the card is
+designed for a restaurant and belongs to it, and an owner reprinting one should not have to ask us
+for a file we already hold under their name. Only the download crosses over: designing, uploading
+and replacing stay admin work, so the owner's results page renders a download or an explanation and
+never an upload slot. Both endpoints repeat their own authorization (`requireMembership` for the
+owner, the `/admin` hooks guard for the admin) because an endpoint runs no parent load.
 
 ## Agent Tooling
 

@@ -120,9 +120,19 @@
 
 <Card.Root class="h-full gap-3">
   <Card.Header>
-    <Card.Title class="text-base">{title}</Card.Title>
+    <!-- The series' colour, stated once beside the title. The same stroke the
+         tooltip keys its row with and the same slot the matching stat tile
+         wears, so the pairing is legible without reading either heading. -->
+    <div class="flex items-center gap-2">
+      <span
+        class="h-4 w-[3px] shrink-0 rounded-full"
+        style="background-color: {color}"
+        aria-hidden="true"
+      ></span>
+      <Card.Title class="font-display text-base font-semibold tracking-tight">{title}</Card.Title>
+    </div>
     {#if description}
-      <Card.Description>{description}</Card.Description>
+      <Card.Description class="leading-relaxed">{description}</Card.Description>
     {/if}
   </Card.Header>
   <Card.Content class="flex flex-col gap-3">

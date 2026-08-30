@@ -1,21 +1,23 @@
 import { fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
+import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
-import { isHttpUrl } from '$lib/server/validation';
+import { EMAIL_RE, isHttpUrl } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * The owner's own settings: the logo, and the ordering site every guest offer
- * link redirects to — the two things a restaurant will want to change without
- * asking us. The rest of the restaurant record (name, address, review link)
- * stays with the admin form, which is where it was provisioned from.
+ * The owner's own settings: the logo, the ordering site every guest offer link
+ * redirects to, and the address guest replies go to — the things a restaurant
+ * will want to change without asking us. The rest of the restaurant record
+ * (name, postal address, review link) stays with the admin form, which is
+ * where it was provisioned from.
  *
- * `requireMembership` returns the full row, which is where `logoKey` and
- * `orderingUrl` come from — the dashboard layout exposes only id, name and
- * slug.
+ * `requireMembership` returns the full row, which is where `orderingUrl` comes
+ * from — the dashboard layout exposes the id, name, slug, `logoKey` and whether
+ * the restaurant is paused, and nothing else.
  */
 export const load: PageServerLoad = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
@@ -24,6 +26,14 @@ export const load: PageServerLoad = async (event) => {
     slug: rest.slug,
     logoKey: rest.logoKey,
     orderingUrl: rest.orderingUrl ?? '',
+    contactEmail: rest.contactEmail ?? '',
+    /**
+     * The address every guest email is sent *from*, so the page can show the
+     * pair rather than describe it. Not a secret — it is the From header on
+     * mail we send to strangers — and read here rather than hardcoded so a
+     * deployment that changes it does not leave the page lying about it.
+     */
+    sendingAddress: env.EMAIL_FROM ?? '',
     logoAccept: LOGO_ACCEPT_ATTR
   };
 };
@@ -57,6 +67,45 @@ export const actions: Actions = {
       return fail(500, { orderingMessage: "Couldn't save that link just now." });
     }
     return { orderingSaved: true as const };
+  },
+
+  /**
+   * Where guest replies land — `Reply-To` on every email we send on the
+   * restaurant's behalf.
+   *
+   * Validated exactly like the admin form: lower-cased, `EMAIL_RE`, and blank
+   * clears it. **Clearing is allowed on purpose.** An empty contact email is a
+   * real state the rest of the system already handles — `setupGaps` lists it
+   * as a gap and the templates simply omit the header — so refusing it here
+   * would invent a requirement the admin form does not have, and would trap an
+   * owner who typed the wrong address into keeping it. What the page owes
+   * instead is saying plainly what an empty one costs, which it does.
+   *
+   * Each action re-checks the membership named in the URL; a POST runs no
+   * parent load.
+   */
+  saveContactEmail: async (event) => {
+    const rest = await requireMembership(event, event.params.slug);
+    const contactEmail = ((await event.request.formData()).get('contactEmail')?.toString() ?? '')
+      .trim()
+      .toLowerCase();
+
+    if (contactEmail && !EMAIL_RE.test(contactEmail)) {
+      return fail(400, { contactMessage: 'Please enter a valid email address.' });
+    }
+
+    try {
+      await db
+        .update(restaurant)
+        .set({ contactEmail: contactEmail || null })
+        .where(eq(restaurant.id, rest.id));
+    } catch (e) {
+      console.error(`settings: saving contact email failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { contactMessage: "Couldn't save that address just now." });
+    }
+    // Which way it went, so the page can say "replies now go to …" or "guest
+    // replies now reach nobody" rather than one word for two outcomes.
+    return { contactSaved: true as const, cleared: contactEmail === '' };
   },
 
   /**

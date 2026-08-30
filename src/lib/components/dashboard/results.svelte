@@ -27,12 +27,15 @@
    * rows, the public demo's from the demo restaurant plus its baseline, so the
    * page a prospect is shown is the page they would get.
    *
-   * ## Tiles are lifetime, charts are the window
+   * ## Tiles are lifetime, everything else is the window
    *
    * The four tiles carry all-time totals and never change with the range; their
-   * *deltas* do. The charts show only the selected window. That split is what
-   * keeps the page readable: "this is where we are" above, "this is how it has
-   * been going" below, and nothing on screen is ambiguous about which it is.
+   * *deltas*, their sparklines and the charts all do. That split is what keeps
+   * the page readable — "this is where we are" in the big number, "this is how
+   * it has been going" in everything around it — and it is why the range
+   * control sits above the tiles rather than between them and the charts:
+   * three of the four things on this page answer to it, so a control parked
+   * halfway down implied that the tiles above it did not.
    *
    * Switching ranges runs no query. The server sends every day of the longest
    * window and its comparison, so all three ranges are already here — which is
@@ -69,6 +72,15 @@
 
   /** Link clicks per bucket, for the flow chart beside the reviews. */
   let clickBuckets = $derived(bucketSum(history.clicks, buckets));
+  /** Signups per bucket. Drawn only in a tile's sparkline — there is no
+      signups chart, because the number an owner acts on is the click. */
+  let signupBuckets = $derived(bucketSum(history.signups, buckets));
+
+  // The bare values, which is all a sparkline takes. Derived from the same
+  // buckets the charts are drawn from, so the shape in a tile and the shape
+  // under it cannot disagree.
+  let signupSpark = $derived(signupBuckets.map((b) => b.value));
+  let clickSpark = $derived(clickBuckets.map((b) => b.value));
 
   /**
    * The review chart plots **new reviews accumulated across the window**, not the
@@ -119,9 +131,46 @@
         };
     }
   });
+
+  // Cumulative new reviews across the window, when there are any to draw.
+  // Empty in every other `reviewChartState` — a sparkline with nothing behind
+  // it renders nothing, which is the right answer beside a "—".
+  let reviewSpark = $derived(reviewChart.buckets.map((b) => b.value));
 </script>
 
-<div class="mt-8 grid gap-4 sm:grid-cols-2">
+<!--
+  One control, above everything it scopes. Not one per card: two charts on
+  different windows invite the reader to compare them anyway, and then the
+  comparison is wrong.
+-->
+<div use:reveal class="mt-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+  <div>
+    <h2 class="font-display text-xl font-semibold tracking-tight">How it's going</h2>
+    <p class="mt-1 text-sm text-muted-foreground">
+      The big numbers are all-time. Everything else — the changes, the shapes, the charts —
+      follows the range you pick.
+    </p>
+  </div>
+  <ToggleGroup.Root
+    type="single"
+    size="sm"
+    variant="outline"
+    value={rangeKey}
+    onValueChange={(value) => {
+      // bits-ui clears a single-select group when the active item is clicked
+      // again. There is no "no range" state to show, so the click is a no-op.
+      if (value) rangeKey = value as RangeKey;
+    }}
+    class="rounded-full bg-card p-1 shadow-sm *:rounded-full *:border-0 *:data-[state=on]:bg-primary *:data-[state=on]:text-primary-foreground"
+    aria-label="Time range"
+  >
+    {#each RANGES as option (option.key)}
+      <ToggleGroup.Item value={option.key}>{option.label}</ToggleGroup.Item>
+    {/each}
+  </ToggleGroup.Root>
+</div>
+
+<div class="mt-4 grid gap-4 sm:grid-cols-2">
   <div use:reveal>
     <StatTile
       icon={UsersIcon}
@@ -131,6 +180,8 @@
       previousLabel={range.previousLabel}
       deltaFormat={(n) => num.format(n)}
       sub="{num.format(stats.signupsThisWeek)} joined in the last 7 days"
+      spark={signupSpark}
+      color="var(--chart-2)"
     />
   </div>
   <div use:reveal={60}>
@@ -142,9 +193,11 @@
       previousLabel={range.previousLabel}
       deltaFormat={(n) => num.format(n)}
       sub="Guests who opened their tracked ordering link"
+      spark={clickSpark}
+      color="var(--chart-1)"
     />
   </div>
-  <div use:reveal>
+  <div use:reveal={120}>
     <StatTile
       icon={PercentIcon}
       label="Click-through rate"
@@ -152,9 +205,11 @@
       sub={stats.clickRate === null
         ? 'No welcome offers sent yet'
         : `${num.format(stats.clicked)} of ${num.format(stats.issued)} welcome offers sent`}
+      meter={stats.clickRate}
+      color="var(--chart-4)"
     />
   </div>
-  <div use:reveal={60}>
+  <div use:reveal={180}>
     <StatTile
       icon={StarIcon}
       label="Google reviews"
@@ -173,36 +228,14 @@
         : stats.hasPlaceId
           ? 'Counting starts within a day'
           : 'Google listing not connected yet'}
+      spark={reviewSpark}
+      sparkForm="line"
+      color="var(--chart-3)"
     />
   </div>
 </div>
 
-<!--
-  One control, in its own row above everything it scopes. Not one per card: two
-  charts on different windows invite the reader to compare them anyway, and then
-  the comparison is wrong.
--->
-<div use:reveal class="mt-6 flex flex-wrap items-center justify-between gap-3">
-  <h2 class="text-sm font-medium text-muted-foreground">How it's been going</h2>
-  <ToggleGroup.Root
-    type="single"
-    size="sm"
-    variant="outline"
-    value={rangeKey}
-    onValueChange={(value) => {
-      // bits-ui clears a single-select group when the active item is clicked
-      // again. There is no "no range" state to show, so the click is a no-op.
-      if (value) rangeKey = value as RangeKey;
-    }}
-    aria-label="Time range"
-  >
-    {#each RANGES as option (option.key)}
-      <ToggleGroup.Item value={option.key}>{option.label}</ToggleGroup.Item>
-    {/each}
-  </ToggleGroup.Root>
-</div>
-
-<div class="mt-3 grid gap-4 lg:grid-cols-2">
+<div class="mt-4 grid gap-4 lg:grid-cols-2">
   <div use:reveal>
     <TrendCard
       title="Link clicks"

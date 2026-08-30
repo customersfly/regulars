@@ -7,12 +7,21 @@
   // welcome and birthday texts look like with this, and the demo shows a
   // prospect the same thing. One mock, so the two cannot come to disagree
   // about what a text looks like.
+  //
+  // `segments` is optional because one caller must not print it. The broadcast
+  // composer assembles its preview around a short `<link>` placeholder — each
+  // guest's real link is their own — so a segment count taken from this string
+  // would be the count of a message nobody receives, and would read "1
+  // segment" over a send the carrier bills as two. That composer reports the
+  // server-measured character budget under the field instead, and passes no
+  // count here. Everywhere else the body is the real one and the count is
+  // real with it.
   let {
     restaurantName,
     body,
     segments,
     live = false
-  }: { restaurantName: string; body: string; segments: number; live?: boolean } = $props();
+  }: { restaurantName: string; body: string; segments?: number; live?: boolean } = $props();
 
   // When the body carries the visitor's own offer token, render it as a real
   // anchor — the preview doubles as a working continue button. The sample body
@@ -45,6 +54,8 @@
       >{/if}{parts.after}
   </div>
 </div>
-<p class="mt-3 text-center text-xs text-muted-foreground">
-  {segments} segment{segments === 1 ? '' : 's'} &middot; {body.length} characters
-</p>
+{#if segments !== undefined}
+  <p class="mt-3 text-center text-xs text-muted-foreground">
+    {segments} segment{segments === 1 ? '' : 's'} &middot; {body.length} characters
+  </p>
+{/if}
