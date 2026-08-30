@@ -3461,14 +3461,26 @@ logo-save discipline (store-new → point-row → delete-old) and validation by 
 bytes rather than the client-supplied MIME type. Two serving facts a future reader might
 otherwise "fix":
 
-- The download endpoint (`/admin/restaurants/[id]/qr/pdf`) is `cache-control: no-store`, unlike
-  `/logos/[key]`'s immutable year. The addresses differ in kind: a logo URL names an object whose
-  key is never reused, this one names the *restaurant*, whose PDF gets replaced. Caching it would
-  serve the old card after a replace.
+- The download endpoints (`/admin/restaurants/[id]/qr/pdf` and `/dashboard/[slug]/qr/pdf`) are
+  `no-store`, unlike `/logos/[key]`'s immutable year. The addresses differ in kind: a logo URL
+  names an object whose key is never reused, these name the *restaurant*, whose PDF gets replaced.
+  Caching them would serve the old card after a replace. The owner's adds `private`, since it sits
+  behind a membership check and is never a shared cache's to keep.
 - Like every object in the bucket, the PDF is also incidentally fetchable at `/logos/<key>`.
   Accepted rather than engineered around: the key is an unguessable UUID, the same exposure class
   as the logos themselves, and the content is a thing designed to be printed and left on tables.
 
 The admin QR *downloads* moved to `/admin/restaurants/[id]/qr/download` when the page took the
 `qr/` URL — a clicked download link sends `accept: text/html`, which a sibling `+server.ts`
-loses to the page in content negotiation.
+loses to the page in content negotiation. The owner's routes never had that problem:
+`/dashboard/[slug]/qr` is itself an endpoint, so `qr/pdf` beside it competes with no page.
+
+**The finished card is the owner's to download** (`/dashboard/[slug]/qr/pdf`), added August 2026.
+It is designed *for* a restaurant, and an owner reprinting one after a spill was previously
+emailing us for a file already stored under their name. Only the download crosses the line:
+designing, uploading and replacing stay admin work, because the design step happens outside the
+app entirely — an upload slot on the owner's dashboard would promise a step they cannot take, and
+would let them replace a card nobody had then designed. So the results page shows a download when
+a card exists and an explanation when it does not, and never an upload. A restaurant with no card
+is an ordinary state, not an error: the endpoint 404s, which is reachable only by typing the URL,
+since the page renders no link in that state.

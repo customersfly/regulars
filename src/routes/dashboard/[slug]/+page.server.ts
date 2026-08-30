@@ -20,6 +20,15 @@ export const load: PageServerLoad = async (event) => {
     timezone: rest.timezone,
     stats,
     signupUrl,
-    qrSvg: qrSvg(signupUrl)
+    qrSvg: qrSvg(signupUrl),
+    /**
+     * Whether a printable table card has been made for this restaurant, and
+     * when. The key itself stays on the server — the download is addressed by
+     * restaurant (`qr/pdf`), so the page needs to know only that there is one.
+     *
+     * Designing and replacing the card is admin work (decisions.md §41); what
+     * the owner gets here is the file, so they can reprint without asking.
+     */
+    card: { ready: rest.qrPdfKey !== null, madeAt: rest.qrPdfUploadedAt }
   };
 };

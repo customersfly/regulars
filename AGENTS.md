@@ -364,6 +364,13 @@ otherwise land on the page. That page also owns the **printable table-card PDF**
 prompt built by `src/lib/server/qr-pdf.ts` and stores the resulting file in `UPLOADS` with the
 logo-save discipline. `docs/decisions.md` §41 has the reasoning.
 
+The **download** of that card is the owner's too, at `/dashboard/[slug]/qr/pdf` — the card is
+designed for a restaurant and belongs to it, and an owner reprinting one should not have to ask us
+for a file we already hold under their name. Only the download crosses over: designing, uploading
+and replacing stay admin work, so the owner's results page renders a download or an explanation and
+never an upload slot. Both endpoints repeat their own authorization (`requireMembership` for the
+owner, the `/admin` hooks guard for the admin) because an endpoint runs no parent load.
+
 ## Agent Tooling
 
 - You have access to the **Svelte MCP server** — use it for up-to-date Svelte 5 / SvelteKit docs and to validate generated Svelte code.
