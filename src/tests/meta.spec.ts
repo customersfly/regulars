@@ -44,6 +44,66 @@ function withoutComments(source: string): string {
   return source.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/(^|[^:])\/\/.*$/gm, '$1');
 }
 
+/**
+ * Parses JSONC, which is the format `wrangler.jsonc` is actually in.
+ *
+ * `withoutComments` above is a regex strip written for source *prose*, and it
+ * is not safe here: it mangles any string value containing `//` (its `[^:]`
+ * guard covers `https://` and nothing else), and it leaves the trailing commas
+ * JSONC permits and wrangler accepts. Either one makes `JSON.parse` throw a
+ * syntax error out of a test that is supposed to be about R2 bindings, so the
+ * failure names the wrong thing entirely.
+ *
+ * So this walks the text tracking whether it is inside a string literal.
+ * Comments are dropped only outside strings, and only commas seen outside
+ * strings are candidates for removal — a value of `"a,}"` is left alone, which
+ * a second regex pass over the stripped text would not manage.
+ */
+function parseJsonc(source: string): unknown {
+  const out: string[] = [];
+  const commas: number[] = [];
+  let inString = false;
+
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (inString) {
+      out.push(ch);
+      // A backslash escapes whatever follows, the closing quote included.
+      if (ch === '\\') out.push(source[++i] ?? '');
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out.push(ch);
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '/') {
+      while (i < source.length && source[i] !== '\n') i++;
+      out.push('\n');
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      i += 2;
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++;
+      i++; // sits on the '/', and the loop's own i++ steps past it
+      continue;
+    }
+    if (ch === ',') commas.push(out.length);
+    out.push(ch);
+  }
+
+  // Blank the commas that turned out to be trailing. Walked in reverse and
+  // replaced in place rather than spliced, so recorded positions stay valid.
+  for (let k = commas.length - 1; k >= 0; k--) {
+    let j = commas[k] + 1;
+    while (j < out.length && /\s/.test(out[j])) j++;
+    if (out[j] === '}' || out[j] === ']') out[commas[k]] = '';
+  }
+
+  return JSON.parse(out.join(''));
+}
+
 describe('the database driver', () => {
   it('is never asked for a transaction', () => {
     // neon-http has no interactive transactions, which is why this codebase is
@@ -101,6 +161,8 @@ describe('the preview uploads fallback', () => {
   // being written to — "read-only" is a property of where the name is allowed
   // to appear, and these two guards are the whole of that enforcement.
 
+  type Bucket = { binding: string; bucket_name: string };
+
   const FALLBACK = /UPLOADS_FALLBACK/;
 
   it('is named nowhere but the type and the one module that reads it', () => {
@@ -131,14 +193,39 @@ describe('the preview uploads fallback', () => {
     // just broken images again — but a swapped or renamed entry that makes a
     // preview *write* into production's bucket. Order is not what decides it;
     // the binding named UPLOADS is, and that one must stay the preview's own.
-    const config = JSON.parse(withoutComments(readFileSync('wrangler.jsonc', 'utf8')));
-    const byBinding = (buckets: { binding: string; bucket_name: string }[] = []) =>
+    const config = parseJsonc(readFileSync('wrangler.jsonc', 'utf8')) as {
+      r2_buckets?: Bucket[];
+      env: { preview: { r2_buckets?: Bucket[] } };
+    };
+    const byBinding = (buckets: Bucket[] = []) =>
       Object.fromEntries(buckets.map((b) => [b.binding, b.bucket_name]));
 
     expect(byBinding(config.r2_buckets)).toEqual({ UPLOADS: 'customersfly-uploads' });
     expect(byBinding(config.env.preview.r2_buckets)).toEqual({
       UPLOADS: 'customersfly-uploads-preview',
       UPLOADS_FALLBACK: 'customersfly-uploads'
+    });
+  });
+
+  it('reads the config as JSONC, not as JSON with the comments rubbed out', () => {
+    // The guard above fails by throwing as readily as by asserting, and a
+    // parse error would blame the bindings for an unrelated edit. wrangler
+    // accepts every one of these, so the parser has to as well.
+    expect(parseJsonc('{ "a": 1, }')).toEqual({ a: 1 });
+    expect(parseJsonc('{ "a": [1, 2, ], }')).toEqual({ a: [1, 2] });
+    expect(parseJsonc('{ // one\n "a": 1 /* two */ }')).toEqual({ a: 1 });
+
+    // Strings are content, not syntax: a `//` or a `/*` inside one is data,
+    // and so is a `,}` that must survive the trailing-comma pass.
+    expect(parseJsonc('{ "p": "a//b" }')).toEqual({ p: 'a//b' });
+    expect(parseJsonc('{ "p": "x/*y*/z" }')).toEqual({ p: 'x/*y*/z' });
+    expect(parseJsonc('{ "p": "a,}" }')).toEqual({ p: 'a,}' });
+    expect(parseJsonc('{ "u": "https://example.com" }')).toEqual({ u: 'https://example.com' });
+    expect(parseJsonc('{ "p": "he said \\"hi\\" //" }')).toEqual({ p: 'he said "hi" //' });
+
+    // And the real file parses, which is what the guard above depends on.
+    expect(parseJsonc(readFileSync('wrangler.jsonc', 'utf8'))).toMatchObject({
+      name: 'customersfly'
     });
   });
 });
