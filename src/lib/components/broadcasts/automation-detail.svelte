@@ -1,7 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
-  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
@@ -13,10 +12,14 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
+  import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import PauseIcon from '@lucide/svelte/icons/circle-pause';
+  import PercentIcon from '@lucide/svelte/icons/percent';
+  import SendIcon from '@lucide/svelte/icons/send';
   import ChannelSwitch from './channel-switch.svelte';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
+  import StatTile from '$lib/components/dashboard/stat-tile.svelte';
   import TrendCard from '$lib/components/dashboard/trend-card.svelte';
   import { bucketSum, buildBuckets, rangeFor } from '$lib/dashboard/series';
   import { sendsEmail, sendsSms } from '$lib/sms';
@@ -40,6 +43,13 @@
    * the first person to read the result was a guest. Every panel below is
    * rendered by the same template function the real send calls, so what is on
    * screen cannot drift from what goes out.
+   *
+   * ## The stages are a sequence, and are drawn as one
+   *
+   * A welcome automation is three messages spread over a week, and the second
+   * only goes out if the first is ignored. Drawn as three identical blocks in
+   * one card that was legible and silent about the ordering; the numbered rail
+   * is what carries it.
    */
 
   interface Props {
@@ -122,6 +132,8 @@
   // absent day as the zero it genuinely is for a flow.
   const range = rangeFor('30d');
   let buckets = $derived(bucketSum(stats.clicks, buildBuckets(today, range)));
+  // The same buckets as a shape, for the tile above the chart.
+  let clickSpark = $derived(buckets.map((b) => b.value));
 
   /**
    * Posts a form and says what happened.
@@ -156,7 +168,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-8">
   <a
     href={backHref}
     class="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -189,10 +201,10 @@
     </Alert.Root>
   {/if}
 
-  <div class="flex flex-wrap items-start justify-between gap-3">
+  <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
     <div>
-      <h1 class="text-xl font-semibold tracking-tight">{copy.title}</h1>
-      <p class="mt-1 max-w-prose text-sm text-muted-foreground">
+      <h1 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h1>
+      <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
         {copy.subtitle}
         {#if !active && copy.canSwitchOff}
           <span class="text-foreground">Nothing is sent until you turn it on.</span>
@@ -205,9 +217,18 @@
         what the guest experiences, and the guest's answer is the one an owner
         is reading this page for.
       -->
-      <Badge variant={paused || !active ? 'outline' : 'secondary'} class="rounded-full">
+      <span
+        class="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium {paused
+          ? 'bg-destructive/10 text-destructive'
+          : active
+            ? 'bg-primary/20 text-primary-ink'
+            : 'bg-muted text-muted-foreground'}"
+      >
+        {#if active && !paused}
+          <span class="size-1.5 rounded-full bg-primary-ink"></span>
+        {/if}
         {paused ? 'Paused' : active ? 'Active' : 'Off'}
-      </Badge>
+      </span>
       {#if copy.canSwitchOff}
         {#if active}
           <!--
@@ -219,7 +240,7 @@
           <AlertDialog.Root bind:open={offOpen}>
             <AlertDialog.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline" size="sm">Turn off</Button>
+                <Button {...props} variant="outline" size="sm" class="rounded-full">Turn off</Button>
               {/snippet}
             </AlertDialog.Trigger>
             <AlertDialog.Content>
@@ -244,110 +265,150 @@
           </AlertDialog.Root>
         {:else}
           <form method="post" action="?/toggle" use:enhance={announce(`${copy.title} is on.`)}>
-            <Button type="submit" size="sm">Turn on</Button>
+            <Button type="submit" size="sm" class="rounded-full">Turn on</Button>
           </form>
         {/if}
       {/if}
     </div>
   </div>
 
-  <div class="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-    <Card.Root>
-      <Card.Header>
-        <Card.Title class="text-base">Results</Card.Title>
-        <Card.Description>All time, for this campaign only.</Card.Description>
-      </Card.Header>
-      <Card.Content class="flex flex-col gap-3">
-        {@render stat('Offers sent', num.format(stats.issued))}
-        {@render stat('Link clicks', num.format(stats.clicked))}
-        {@render stat('Click rate', stats.rate === null ? '—' : pct.format(stats.rate))}
-        <p class="text-xs text-muted-foreground">
-          A click is a guest opening the tracked ordering link this campaign's messages carry —
-          counted once per offer, however often they come back to it.
-        </p>
-      </Card.Content>
-    </Card.Root>
-
-    <TrendCard
-      title="Link clicks"
-      description="The last 30 days."
-      form="bar"
-      {buckets}
-      grain={range.grain}
+  <!--
+    The same tiles the results dashboard uses, from the same component: an
+    automation's numbers and the restaurant's numbers are read by one person
+    across two tabs, and two shapes for "a number and the rate under it" is one
+    shape too many. Scoped to this campaign, all time — the chart below is the
+    30-day window.
+  -->
+  <div class="grid gap-4 sm:grid-cols-3">
+    <StatTile
+      icon={SendIcon}
+      label="Offers sent"
+      value={num.format(stats.issued)}
+      sub="All time, this campaign only"
       color="var(--chart-2)"
-      seriesLabel="Clicks"
-      format={(v) => num.format(v)}
-      empty={stats.clicked === 0}
-      emptyTitle="No link clicks yet"
-      emptyDescription="They appear here as guests use their ordering links."
+    />
+    <StatTile
+      icon={MousePointerClickIcon}
+      label="Link clicks"
+      value={num.format(stats.clicked)}
+      sub="Counted once per offer, however often a guest comes back to it"
+      spark={clickSpark}
+      color="var(--chart-1)"
+    />
+    <StatTile
+      icon={PercentIcon}
+      label="Click rate"
+      value={stats.rate === null ? '—' : pct.format(stats.rate)}
+      sub={stats.issued === 0
+        ? 'Nothing sent yet'
+        : `${num.format(stats.clicked)} of ${num.format(stats.issued)} offers`}
+      meter={stats.rate}
+      color="var(--chart-4)"
     />
   </div>
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title class="text-base">What the guest gets</Card.Title>
-      <Card.Description>
+  <TrendCard
+    title="Link clicks"
+    description="The last 30 days."
+    form="bar"
+    {buckets}
+    grain={range.grain}
+    color="var(--chart-1)"
+    seriesLabel="Clicks"
+    format={(v) => num.format(v)}
+    empty={stats.clicked === 0}
+    emptyTitle="No link clicks yet"
+    emptyDescription="They appear here as guests use their ordering links."
+  />
+
+  <section class="flex flex-col gap-5">
+    <div>
+      <h2 class="font-display text-xl font-semibold tracking-tight">What the guest gets</h2>
+      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
         Rendered by the same templates that send the real thing. The name, code and link are
         stand-ins; everything else is exactly what goes out.
-      </Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-8">
-      {#each preview?.stages ?? [] as stage (stage.label)}
-        <div class="flex flex-col gap-3">
-          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 class="text-sm font-medium">{stage.label}</h2>
-            <p class="text-xs text-muted-foreground">{stage.when}</p>
-          </div>
-          {#if stage.blocked}
-            <!--
-              Rendered but never sent. Saying so beside the preview is the
-              honest form: hiding the stage would leave an owner wondering
-              whether it exists, and showing it unmarked promises a message
-              their guests will not get.
-            -->
-            <p
-              class="rounded-lg border border-dashed px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+      </p>
+    </div>
+
+    <ol class="flex flex-col">
+      {#each preview?.stages ?? [] as stage, i (stage.label)}
+        {@const last = i === (preview?.stages.length ?? 0) - 1}
+        <li class="relative flex gap-4 pb-8 last:pb-0 sm:gap-6">
+          <!-- The rail: a numbered node per stage, and a dashed line standing
+               for the wait until the next one. `aria-hidden` because the
+               ordinal is already carried by the <ol> itself. -->
+          <div class="flex shrink-0 flex-col items-center" aria-hidden="true">
+            <span
+              class="flex size-9 items-center justify-center rounded-full bg-primary/15 font-display text-sm font-semibold text-primary-ink ring-4 ring-background"
             >
-              {stage.blocked}
-            </p>
-          {/if}
-          <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <div class="flex min-w-0 flex-col gap-2">
-              <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <MailIcon class="size-3.5 shrink-0" />
-                <span class="truncate">{stage.email.subject}</span>
-              </p>
-              <EmailPreview subject={stage.email.subject} html={stage.email.html} class="h-110" />
+              {i + 1}
+            </span>
+            {#if !last}
+              <span class="mt-1 w-px flex-1 border-l border-dashed border-border"></span>
+            {/if}
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h3 class="font-display text-base font-semibold tracking-tight">{stage.label}</h3>
+              <p class="text-xs text-muted-foreground">{stage.when}</p>
             </div>
-            <div class="flex flex-col gap-2">
-              <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <MessageSquareIcon class="size-3.5 shrink-0" />
-                Text message
+
+            {#if stage.blocked}
+              <!--
+                Rendered but never sent. Saying so beside the preview is the
+                honest form: hiding the stage would leave an owner wondering
+                whether it exists, and showing it unmarked promises a message
+                their guests will not get.
+              -->
+              <p
+                class="mt-3 rounded-lg border border-dashed px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+              >
+                {stage.blocked}
               </p>
-              {#if stage.sms}
-                <SmsPreview
-                  restaurantName={preview!.restaurantName}
-                  body={stage.sms.body}
-                  segments={stage.sms.segments}
-                />
-              {:else}
-                <p
-                  class="rounded-lg border border-dashed p-4 text-xs leading-relaxed text-muted-foreground"
-                >
-                  Texts are off for this message, so only the email goes out. Switch them on below
-                  to see what the text would say.
+            {/if}
+
+            <div class="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+              <div class="flex min-w-0 flex-col gap-2">
+                <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <MailIcon class="size-3.5 shrink-0" />
+                  <span class="truncate">{stage.email.subject}</span>
                 </p>
-              {/if}
+                <EmailPreview subject={stage.email.subject} html={stage.email.html} class="h-110" />
+              </div>
+              <div class="flex flex-col gap-2">
+                <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <MessageSquareIcon class="size-3.5 shrink-0" />
+                  Text message
+                </p>
+                {#if stage.sms}
+                  <SmsPreview
+                    restaurantName={preview!.restaurantName}
+                    body={stage.sms.body}
+                    segments={stage.sms.segments}
+                  />
+                {:else}
+                  <p
+                    class="rounded-lg border border-dashed p-4 text-xs leading-relaxed text-muted-foreground"
+                  >
+                    Texts are off for this message, so only the email goes out. Switch them on
+                    below to see what the text would say.
+                  </p>
+                {/if}
+              </div>
             </div>
           </div>
-        </div>
+        </li>
       {/each}
-    </Card.Content>
-  </Card.Root>
+    </ol>
+  </section>
 
   <Card.Root>
     <Card.Header>
-      <Card.Title class="text-base">The offer</Card.Title>
+      <Card.Title class="font-display text-base font-semibold tracking-tight">The offer</Card.Title>
+      <Card.Description>
+        What every message above hands the guest. It is the same offer in all of them.
+      </Card.Description>
     </Card.Header>
     <Card.Content>
       <form
@@ -379,14 +440,16 @@
               value={promoCode ?? ''}
               maxlength={16}
               placeholder="BOGOPIZZA"
-              class="w-48 uppercase"
+              class="w-48 font-mono tracking-wider uppercase"
             />
             <Field.FieldDescription>
               Optional — the code guests enter at your ordering checkout. Printed in the message
               beside the ordering link; leave it empty to send the link alone.
             </Field.FieldDescription>
           </Field.Field>
-          <Button type="submit" variant="outline" size="sm" class="w-fit">Save offer</Button>
+          <Button type="submit" variant="outline" size="sm" class="w-fit rounded-full">
+            Save offer
+          </Button>
         </Field.FieldGroup>
       </form>
     </Card.Content>
@@ -394,10 +457,12 @@
 
   <Card.Root>
     <Card.Header>
-      <Card.Title class="text-base">How it's sent</Card.Title>
+      <Card.Title class="font-display text-base font-semibold tracking-tight">
+        How it's sent
+      </Card.Title>
       <Card.Description>{smsAudience} Texts cost money to send.</Card.Description>
     </Card.Header>
-    <Card.Content class="flex flex-col gap-3">
+    <Card.Content class="flex flex-col gap-2.5">
       <!--
         Read from `channels`, not hardcoded. 'sms' is a value the toggle code
         handles explicitly, and a row that always said "Email — On" announced a
@@ -405,20 +470,32 @@
         guest on your list has one" is true of the welcome offer and false of
         the birthday offer, which reaches only guests who gave a birthday.
       -->
-      <div class="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
-        <div>
-          <p class="text-sm font-medium">Email</p>
-          <p class="text-xs text-muted-foreground">
-            {#if emails}
-              {copy.emailAudience}
-            {:else}
-              This campaign is set to send by text only, so no email goes out.
-            {/if}
-          </p>
+      <div class="flex items-center justify-between gap-4 rounded-xl border px-3.5 py-3">
+        <div class="flex min-w-0 items-start gap-3">
+          <span
+            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+            aria-hidden="true"
+          >
+            <MailIcon class="size-4" />
+          </span>
+          <div class="min-w-0">
+            <p class="text-sm font-medium">Email</p>
+            <p class="text-xs leading-relaxed text-muted-foreground">
+              {#if emails}
+                {copy.emailAudience}
+              {:else}
+                This campaign is set to send by text only, so no email goes out.
+              {/if}
+            </p>
+          </div>
         </div>
-        <Badge variant={emails ? 'secondary' : 'outline'} class="rounded-full">
+        <span
+          class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium {emails
+            ? 'bg-primary/20 text-primary-ink'
+            : 'bg-muted text-muted-foreground'}"
+        >
           {emails ? 'On' : 'Off'}
-        </Badge>
+        </span>
       </div>
 
       <ChannelSwitch
@@ -459,10 +536,3 @@
     </Card.Content>
   </Card.Root>
 </div>
-
-{#snippet stat(label: string, value: string)}
-  <div class="flex items-baseline justify-between gap-3">
-    <span class="text-sm text-muted-foreground">{label}</span>
-    <span class="font-mono text-lg font-medium tabular-nums">{value}</span>
-  </div>
-{/snippet}

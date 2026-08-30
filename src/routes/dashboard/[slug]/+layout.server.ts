@@ -30,7 +30,18 @@ export const load: LayoutServerLoad = async (event) => {
   ]);
 
   return {
-    restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug },
+    // `logoKey` and `pausedAt` are here rather than on each page because the
+    // header band that carries them belongs to the layout: the restaurant's
+    // mark and whether it is sending are true of every tab, and a pause
+    // announced only on Results is a pause an owner meets on Campaigns
+    // without warning.
+    restaurant: {
+      id: restaurant.id,
+      name: restaurant.name,
+      slug: restaurant.slug,
+      logoKey: restaurant.logoKey,
+      paused: restaurant.pausedAt !== null
+    },
     // Only worth a switcher when there is something to switch to.
     restaurants: restaurants.length > 1 ? restaurants : [],
     // An admin gets a way back to the restaurant's admin page from here.

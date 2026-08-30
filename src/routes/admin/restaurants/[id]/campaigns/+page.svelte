@@ -15,7 +15,7 @@
 
 <Seo title="Campaigns" description="Campaigns for this restaurant." noindex />
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-10">
   <BackLink href="/admin/restaurants/{data.restaurantId}" label={data.restaurantName} />
 
   {#if message}
@@ -25,11 +25,17 @@
     </Alert.Root>
   {/if}
 
-  <AlwaysOn welcome={data.welcome} birthday={data.birthday} {basePath} />
+  <AlwaysOn
+    welcome={data.welcome}
+    birthday={data.birthday}
+    paused={data.paused}
+    {basePath}
+  />
   <BroadcastList
     broadcasts={data.broadcasts}
     recipients={data.recipients}
     timezone={data.timezone}
+    paused={data.paused}
     {basePath}
   />
   <OfferLibrary templates={data.templates} />

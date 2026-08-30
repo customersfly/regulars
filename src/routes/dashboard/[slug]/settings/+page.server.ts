@@ -13,9 +13,9 @@ import type { Actions, PageServerLoad } from './$types';
  * asking us. The rest of the restaurant record (name, address, review link)
  * stays with the admin form, which is where it was provisioned from.
  *
- * `requireMembership` returns the full row, which is where `logoKey` and
- * `orderingUrl` come from — the dashboard layout exposes only id, name and
- * slug.
+ * `requireMembership` returns the full row, which is where `orderingUrl` comes
+ * from — the dashboard layout exposes the id, name, slug, `logoKey` and whether
+ * the restaurant is paused, and nothing else.
  */
 export const load: PageServerLoad = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
