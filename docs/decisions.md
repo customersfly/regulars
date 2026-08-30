@@ -3848,3 +3848,73 @@ A few hundred restaurants would want paging, and the card would have to shrink t
 denser row. And if the chooser is ever wanted as an admin's landing page rather than an owner's, it
 is the band that has to change first — the colour is what says which surface an account is on, and
 a warm band over console controls is the exact confusion §43 removed.
+
+## 47. The operator's manual is a page in the console, not another file in docs/
+
+**Decided:** August 2026.
+
+`/admin/handbook` is a rail tab beside Restaurants and Demo leads, holding four sections — how the
+product works, how to onboard a restaurant, what the owner sees afterwards, and what running it day
+to day involves. It has no load, and it links no restaurant.
+
+### What forces this
+
+CustomersFly is a managed service. There is no self-serve signup, so every restaurant is put on the
+system by hand, and the procedure for doing it is genuinely long: eleven fields on a three-step
+form, four of which fail silently when left empty, a slug that cannot be changed once saved, an
+invite that refuses an admin's own address, and a birthday campaign that ships already sending on
+text carrying the welcome offer's wording. `docs/provisioning.md` records all of it and is walked
+end to end before it is trusted.
+
+The reader who needs it is not the reader it addresses. `provisioning.md` is written for somebody
+with the repository open — an engineer, mid-change, cross-referencing this file. The person doing an
+onboarding is signed into `/admin` in a browser, often with a restaurant owner on the phone, and the
+repository is not a surface they have at that moment. Between those two people sits every fact that
+is cheap to get wrong and expensive to undo.
+
+The two obvious answers are both worse. Pointing the admin at GitHub asks them to leave the task to
+read about the task, on a surface that will show them a hundred files they must not touch. Trimming
+the runbook until it fits in tooltips scatters one procedure across nine pages and loses the order,
+which is most of what a procedure is.
+
+So the manual became a page, on the surface it describes, able to link the controls it names.
+
+### What it costs
+
+**Two documents now describe one procedure**, and nothing enforces that a sentence in
+`onboarding.svelte` still matches `provisioning.md`. The suite cannot check prose. What stands in
+its place is a paragraph in AGENTS.md making the handbook part of the same-commit rule `docs/`
+already carries, a `sections.spec.ts` that catches the structural half of the drift — a rail row
+scrolling nowhere, a link to a route that has been renamed — and a reviewed date on the page that
+moves only when a section has been walked again rather than merely edited. The division of labour
+is deliberate: the runbook stays the longer wherever both describe a step, and the handbook links
+the console instead of restating the detail, so there is less overlapping text to keep in step than
+the two page counts suggest.
+
+Two smaller calls inside it look like oversights and are not.
+
+**The page has no load.** It would be natural to give it one — every other page under `/admin` has
+one, and a list of restaurants would make the paths on it clickable. But nothing on the page comes
+from a row, and the page most likely to be opened while something is broken is the worst one to make
+depend on the database. When the Neon compute quota ran out (§35), every DB-backed page returned 500
+for a day; a manual that goes down with the thing it explains is a manual that is never there when
+it is wanted.
+
+**It links no restaurant.** Paths needing an id are written as paths in `<code>` rather than as
+anchors. A sample id is a link that is wrong for every restaurant but one and dead the moment that
+one is removed, and it is exactly the sort of link a reader trusts because everything around it is a
+real link.
+
+Out of scope here: the single page with a rail down the side, and the tab in the console's own rail.
+Neither is a new call — §44 already names both, closing with the rule that a console page spanning
+restaurants goes beside Restaurants and Demo leads rather than inside a restaurant's band.
+
+### What would change the answer
+
+**A second operator who is not also an engineer.** Today the two documents have one author holding
+both in their head, which is what makes discipline a sufficient mechanism. With somebody onboarding
+restaurants who never opens the repository, the drift stops being tolerable and the runbook should
+become the page's *source* — generated or extracted — rather than its sibling.
+
+**The handbook outgrowing one scroll.** At that point it is a hub of sub-pages rather than a page
+with a rail, and §44's reasoning about a second level of navigation applies to it directly.
