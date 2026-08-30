@@ -34,8 +34,16 @@ export type SetupCheckKey =
 
 export interface SetupCheck {
   key: SetupCheckKey;
-  /** Terse enough for a table cell. */
+  /** Terse enough for a table cell. Names the check as the gap it is. */
   label: string;
+  /**
+   * The same check named as the thing, for the surfaces that list what is
+   * settled alongside what is not — "No review link" reads as a failure under
+   * a tick. Its own string rather than the label with its "No" trimmed off:
+   * these are two sentences about one rule, and trimming one to make the other
+   * is how a rule gets a name nobody wrote.
+   */
+  have: string;
   /** What silently stops working, for the detail page. */
   consequence: string;
 }
@@ -63,30 +71,35 @@ export interface SetupInput {
 export const SETUP_CHECKS: readonly SetupCheck[] = [
   {
     key: 'ordering-url',
+    have: 'Ordering site',
     label: 'No ordering site',
     consequence:
       'Every offer link a guest taps answers 404 — the tracked link has nowhere to send them. Welcome messages are still going out.'
   },
   {
     key: 'address',
+    have: 'Postal address',
     label: 'No postal address',
     consequence:
       "Guest emails carry CustomersFly's address instead of the restaurant's. CAN-SPAM wants the advertiser's, and for a restaurant's offer that is the restaurant."
   },
   {
     key: 'review-link',
+    have: 'Review link',
     label: 'No review link',
     consequence:
       'No review request will ever be sent. The sequence skips the stage silently — no failed row, nothing to retry.'
   },
   {
     key: 'contact-email',
+    have: 'Contact email',
     label: 'No contact email',
     consequence:
       'A guest who replies to an offer reaches nobody. Our sending address does not receive mail.'
   },
   {
     key: 'owner',
+    have: 'Owner invited',
     label: 'No owner invited',
     consequence: 'Nobody at the restaurant can see their results.'
   }

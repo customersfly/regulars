@@ -1,0 +1,67 @@
+import BuildingIcon from '@lucide/svelte/icons/building-2';
+import GiftIcon from '@lucide/svelte/icons/gift';
+import ImageIcon from '@lucide/svelte/icons/image';
+import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
+import type { Component } from 'svelte';
+
+/**
+ * The restaurant form, divided into the four things it actually decides.
+ *
+ * One list because two surfaces render the same fields in the same order and
+ * must not disagree about which group a field is in: the create form walks
+ * these as steps (`/admin/restaurants/new`), and the settings form stacks them
+ * as sections with a rail down the side (`/admin/restaurants/[id]`). A field
+ * moved between groups moves on both pages, and `restaurant-fields.svelte` —
+ * the one component that holds the markup — takes a `section` from here and
+ * renders that group alone.
+ *
+ * The blurbs are written for the *settings* page, where each section is a card
+ * with a heading; the create form overrides them per step, because a step is
+ * addressed to somebody who has not seen the restaurant yet.
+ */
+export type RestaurantSectionId = 'identity' | 'offer' | 'brand' | 'contact';
+
+export interface RestaurantSection {
+  id: RestaurantSectionId;
+  /** Terse enough for the settings rail. */
+  label: string;
+  /** The section's own heading. */
+  title: string;
+  blurb: string;
+  icon: Component;
+}
+
+export const RESTAURANT_SECTIONS: readonly RestaurantSection[] = [
+  {
+    id: 'identity',
+    label: 'The restaurant',
+    title: 'The restaurant',
+    blurb:
+      'Who this is, where its signup page lives, the clock its send times are read against, and the address the law puts in the footer of every guest email.',
+    icon: BuildingIcon
+  },
+  {
+    id: 'offer',
+    label: 'Welcome offer',
+    title: 'Welcome offer',
+    blurb:
+      'What a guest is given the moment they sign up, and the ordering site every tracked link in every message sends them to.',
+    icon: GiftIcon
+  },
+  {
+    id: 'brand',
+    label: 'Logo',
+    title: 'Logo',
+    blurb:
+      'The mark at the top of the signup page and of every guest email. Without one, guests see the restaurant\u2019s initial \u2014 the same initial in both places.',
+    icon: ImageIcon
+  },
+  {
+    id: 'contact',
+    label: 'Replies & reviews',
+    title: 'Replies & reviews',
+    blurb:
+      'Where a guest who replies ends up, and where the review request sends them. Both are optional, and both quietly do nothing when empty.',
+    icon: MessagesSquareIcon
+  }
+];
