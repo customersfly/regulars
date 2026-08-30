@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
+import { getUpload } from '$lib/server/uploads';
 import type { RequestHandler } from './$types';
 
 /**
@@ -20,10 +21,10 @@ export const GET: RequestHandler = async ({ params, platform }) => {
   if (!row) error(404, 'Restaurant not found');
   if (!row.qrPdfKey) error(404, 'No PDF has been uploaded for this restaurant.');
 
-  const bucket = platform?.env.UPLOADS;
-  if (!bucket) error(500, 'Uploads are not configured.');
+  const env = platform?.env;
+  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
 
-  const object = await bucket.get(row.qrPdfKey);
+  const object = await getUpload(env, row.qrPdfKey);
   if (!object) error(404, 'The PDF is no longer in storage.');
 
   // The slug is SLUG_RE-validated on the way in, so it cannot carry a quote or

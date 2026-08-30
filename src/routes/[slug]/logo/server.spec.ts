@@ -25,9 +25,16 @@ function fakeObject(body: string, etag = 'abc123') {
 
 function eventFor(
   slug: string,
-  opts: { bucket?: { get: ReturnType<typeof vi.fn> } | null; headers?: Record<string, string> } = {}
+  opts: {
+    bucket?: { get: ReturnType<typeof vi.fn> } | null;
+    fallback?: { get: ReturnType<typeof vi.fn> };
+    headers?: Record<string, string>;
+  } = {}
 ) {
-  const platform = opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket } };
+  const platform =
+    opts.bucket === null
+      ? undefined
+      : { env: { UPLOADS: opts.bucket, UPLOADS_FALLBACK: opts.fallback } };
   return {
     params: { slug },
     platform,
@@ -136,6 +143,64 @@ describe('GET /[slug]/logo', () => {
     expect(thrown?.status).toBe(404);
     // Re-read once, found the same key, and did not try the bucket twice.
     expect(bucket.get).toHaveBeenCalledTimes(1);
+  });
+
+  // A preview's database is a Neon branch of production, so its rows name
+  // objects that live only in production's bucket. The preview Worker binds
+  // that bucket a second time, read-only, and reads fall through to it.
+  describe('on a preview, where a read-only fallback bucket is bound', () => {
+    it("serves a logo only production's bucket holds", async () => {
+      const rest = await makeRestaurant({ logoKey: 'prod.webp' });
+      const bucket = { get: vi.fn(async () => null) };
+      const fallback = { get: vi.fn(async () => fakeObject('production-bytes')) };
+
+      const res = await GET(eventFor(rest.slug, { bucket, fallback }));
+
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('production-bytes');
+      expect(bucket.get).toHaveBeenCalledWith('prod.webp', undefined);
+      expect(fallback.get).toHaveBeenCalledWith('prod.webp', undefined);
+    });
+
+    it("prefers the preview's own object and leaves the fallback alone", async () => {
+      // An owner uploading a new mark on a preview must see theirs, not the
+      // production logo the branched row was pointing at a moment ago.
+      const rest = await makeRestaurant({ logoKey: 'fresh.webp' });
+      const bucket = { get: vi.fn(async () => fakeObject('preview-bytes')) };
+      const fallback = { get: vi.fn(async () => fakeObject('production-bytes')) };
+
+      const res = await GET(eventFor(rest.slug, { bucket, fallback }));
+
+      expect(await res.text()).toBe('preview-bytes');
+      expect(fallback.get).not.toHaveBeenCalled();
+    });
+
+    it('still 404s when neither bucket has the key', async () => {
+      // The fallback fixes a preview's empty bucket; it does not turn a
+      // genuinely missing object into something quieter.
+      const rest = await makeRestaurant({ logoKey: 'vanished.png' });
+      const bucket = { get: vi.fn(async () => null) };
+      const fallback = { get: vi.fn(async () => null) };
+
+      const thrown = await thrownBy(() => GET(eventFor(rest.slug, { bucket, fallback })));
+
+      expect(thrown?.status).toBe(404);
+    });
+
+    it('passes If-None-Match through to the fallback, so a 304 still costs no body', async () => {
+      const rest = await makeRestaurant({ logoKey: 'prod.webp' });
+      const bucket = { get: vi.fn(async () => null) };
+      const fallback = { get: vi.fn(async () => ({ httpEtag: '"abc123"' })) };
+
+      const res = await GET(
+        eventFor(rest.slug, { bucket, fallback, headers: { 'if-none-match': '"abc123"' } })
+      );
+
+      expect(res.status).toBe(304);
+      expect(fallback.get).toHaveBeenCalledWith('prod.webp', {
+        onlyIf: { etagDoesNotMatch: 'abc123' }
+      });
+    });
   });
 
   // The row and the object are read in two steps, and a replace or remove can
