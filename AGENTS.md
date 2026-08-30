@@ -165,6 +165,44 @@ address and the number are the two controls on each row. `notifiedAt` there is *
 not anything the lead received — a null means the row arrived and nobody was told, which is the one
 failure that page reports. The lead count in the nav comes from the admin `+layout.server.ts`.
 
+### The handbook
+
+`/admin/handbook` is the operator's manual, and it is a **console-level** page — a rail tab beside
+Restaurants and Demo leads rather than anything under a restaurant — because everything on it is
+true of the product rather than of a row. §44's closing note names that placement in advance.
+
+It has **no load, and must not gain one.** Nothing on it comes from a query, the admin layout
+already supplies the account, and the page most likely to be opened while something is broken is
+the worst one to make depend on the database — a quota exhaustion once returned 500 from every
+DB-backed page for a day (see **Deployables**). The same reasoning is why it carries no
+restaurant-specific links: `/admin/restaurants/{id}/qr` is written as a path in `<code>` and only
+routes needing no id are anchors, since a sample id is a link that dies with that restaurant.
+
+`docs/provisioning.md` stays the runbook, and the handbook is neither its copy nor its summary. The
+runbook records what an admin does, in order, for a reader with the repo open; the handbook adds
+what the owner is looking at afterwards and what running the thing costs, for a reader signed into
+`/admin` with a restaurant on the phone. Where both describe one step the runbook is the longer,
+and the handbook links the console rather than restating the detail. **Deployment procedure is not
+handbook material** — the `CREATE INDEX CONCURRENTLY` runbook and the `wrangler secret put` block
+address a reader holding production credentials, change with the pipeline rather than with the
+product, and would drift unwatched inside a `.svelte` file. The two adjacent facts that *do* belong
+are stated as behaviour rather than as commands: previews neither text nor run the schedules, and
+the Twilio console work is the only way to see the delivery failures the ledger cannot.
+
+**Behaviour described there goes stale silently** — nothing type-checks a sentence, and an admin
+following a handbook one release behind onboards a restaurant wrongly and hears about it from a
+guest. So a change to what an admin does, to what an owner sees or may edit, to what the schedules
+send, or to what one of the named traps costs, updates `src/lib/components/admin/handbook/` in the
+same commit: the rule **Project Docs** carries, applied to the one copy of it that is not in
+`docs/`. That is why the sections are four files rather than one page — the edit lands in the file
+holding the changed fact — and why the reviewed date on the page moves only when a section has
+actually been walked again.
+
+The rail's anchors live in `handbook/sections.ts` while the headings are written in the section
+components, so the two *can* disagree; `sections.spec.ts` is what stops them, failing the suite on
+a rail row that scrolls nowhere, a heading no row reaches, and a hard-coded link to a route that no
+longer exists. `docs/decisions.md` §47 has the rest.
+
 ### One restaurant, five pages
 
 Everything under `/admin/restaurants/[id]/` shares a band —
