@@ -66,6 +66,7 @@
           timezones={data.timezones}
           placesEnabled={data.placesEnabled}
           logoAccept={data.logoAccept}
+          seedsBirthdayOffer
         />
 
         {#if form?.message}
