@@ -53,17 +53,28 @@
         and watch the tap land on the owner's dashboard. About three minutes, and nobody calls you.
       </p>
 
-      <a
-        href="/demo"
-        class="group mt-10 inline-flex h-13 items-center gap-2.5 rounded-full bg-primary-foreground pr-2 pl-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-all hover:-translate-y-0.5 hover:shadow-2xl"
-      >
-        Try the live demo
-        <span
-          class="flex size-9 items-center justify-center rounded-full bg-primary/15 transition-transform duration-300 group-hover:translate-x-0.5"
+      <div class="mt-10 flex flex-wrap items-center gap-x-3 gap-y-4">
+        <a
+          href="/demo"
+          class="group inline-flex h-13 items-center gap-2.5 rounded-full bg-primary-foreground pr-2 pl-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-all hover:-translate-y-0.5 hover:shadow-2xl"
         >
-          <ArrowRightIcon class="size-4" />
-        </span>
-      </a>
+          Try the live demo
+          <span
+            class="flex size-9 items-center justify-center rounded-full bg-primary/15 transition-transform duration-300 group-hover:translate-x-0.5"
+          >
+            <ArrowRightIcon class="size-4" />
+          </span>
+        </a>
+        <!-- The other door out of the page: someone who has read this far and
+             would rather ask a question than click through a demo has nowhere
+             else on the landing page to go. -->
+        <a
+          href="/contact"
+          class="inline-flex h-13 items-center rounded-full border border-primary-foreground/35 px-7 text-base font-semibold transition-colors hover:bg-primary-foreground/10"
+        >
+          Talk to us instead
+        </a>
+      </div>
 
       <p class="mt-5 max-w-lg text-sm leading-relaxed opacity-70">
         The email and the text really are sent, to the address and number you enter. Run a

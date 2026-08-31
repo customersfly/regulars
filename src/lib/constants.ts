@@ -2,6 +2,15 @@ export const SITE_URL = 'https://customersfly.com';
 export const SITE_NAME = 'CustomersFly';
 export const TAGLINE = 'Turning first-time guests into repeat customers';
 
+/**
+ * The address the public site prints, offers to copy, and falls back to when a
+ * contact-form send fails. One literal, because the page, the footer and the
+ * failure message all name it and a second copy is how two of them start
+ * disagreeing. It is a real mailbox a person reads — not EMAIL_FROM, which is
+ * send-only.
+ */
+export const CONTACT_EMAIL = 'will@customersfly.com';
+
 // Physical mailing address shown in email footers (CAN-SPAM requires one on
 // every commercial message). Matches the address on the Twilio toll-free
 // verification and the EIN, which is deliberate — a reviewer cross-checking the

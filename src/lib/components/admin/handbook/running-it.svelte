@@ -263,6 +263,16 @@
       customers, offers and clicks are purged automatically about a week after signup, so nothing a
       demo visitor enters outlives its window.
     </p>
+    <p>
+      <strong>The public contact form is the other way somebody reaches us, and it lands nowhere
+      but the inbox.</strong>
+      A message sent from
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/contact</code>
+      is emailed to the same address list as these alerts and writes no row, so it will never appear
+      on this page — the inbox is the record. Replying to that email answers the person who wrote
+      it, and they are told on screen that no automatic confirmation is coming, so silence reads to
+      them as nobody having answered.
+    </p>
   </div>
 
   <div class="flex flex-col gap-3">
