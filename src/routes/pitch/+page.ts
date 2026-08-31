@@ -2,7 +2,7 @@ import { resolveProspect } from '$lib/components/pitch/prospects';
 import type { PageLoad } from './$types';
 
 /**
- * `/pitch?for=lisas` resolves a prospect profile once, here, and the slides
+ * `/pitch?for=<slug>` resolves a prospect profile once, here, and the slides
  * take it as a prop — no slide reads the URL itself. An unrecognised value is
  * still carried through verbatim so the title slide can say "Prepared for"
  * whatever was typed, which is all `?for=` used to do.
