@@ -126,6 +126,25 @@ export function codeBlock(code: string, label = 'Your offer code'): string {
 }
 
 /**
+ * Somebody else's words, set apart from ours: a hairline-ruled block on the
+ * canvas tint, with the line breaks they typed kept as `<br />`. `text` is
+ * plain text and is escaped here — it is the one helper whose whole purpose is
+ * carrying input a stranger wrote, so it must never take markup.
+ */
+export function quoteBlock(text: string, label?: string): string {
+  const caption = label
+    ? `<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};margin:0 0 8px;">${escapeHtml(label)}</div>`
+    : '';
+  // CRLF first, or a Windows-typed message gains a stray carriage return in
+  // front of every break.
+  const body = escapeHtml(text).replaceAll('\r\n', '\n').replaceAll('\n', '<br />');
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
+<td bgcolor="${PALETTE.canvas}" style="border:1px solid ${PALETTE.hairline};border-radius:12px;background:${PALETTE.canvas};padding:18px 20px;">
+${caption}<div style="font-family:${FONT_SANS};font-size:15px;line-height:1.65;color:${PALETTE.ink};">${body}</div>
+</td></tr></table>`;
+}
+
+/**
  * A label/value table for the internal alerts. Labels are plain text; values
  * are markup the caller has already escaped (some carry `mailto:`/`tel:` links).
  */

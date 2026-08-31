@@ -7,6 +7,7 @@ import { confirmResubscribeEmail } from './templates/confirm-resubscribe';
 import { jobHealthEmail } from './templates/job-health';
 import { monogramLetter } from '$lib/monogram';
 import { escapeHtml, monogram } from './templates/layout';
+import { contactMessageEmail } from './templates/contact-message';
 import { leadNotificationEmail } from './templates/lead-notification';
 import { reminderEmail } from './templates/reminder';
 import { reviewRequestEmail } from './templates/review-request';
@@ -417,6 +418,41 @@ describe('lead notification email', () => {
     const { html, text } = lead(null);
     expect(html).not.toContain('Phone');
     expect(text).not.toContain('Phone');
+  });
+});
+
+describe('contact message email', () => {
+  const contact = (over: Partial<Parameters<typeof contactMessageEmail>[0]> = {}) =>
+    contactMessageEmail({
+      name: 'Dana Marsh',
+      email: 'dana@restaurant.test',
+      restaurant: 'The Oak Room',
+      phone: '+12125552368',
+      message: 'First line.\nSecond line.',
+      ...over
+    });
+
+  it('names the restaurant in the subject and keeps the message line breaks', () => {
+    const { subject, html, text } = contact();
+    expect(subject).toBe('Contact form: Dana Marsh — The Oak Room');
+    expect(html).toContain('First line.<br />Second line.');
+    expect(text).toContain('First line.\nSecond line.');
+    expect(html).toContain('mailto:dana@restaurant.test');
+    expect(html).toContain('tel:+12125552368');
+  });
+
+  it('omits the rows the form left blank rather than printing them empty', () => {
+    const { subject, html, text } = contact({ restaurant: null, phone: null });
+    expect(subject).toBe('Contact form: Dana Marsh');
+    expect(html).not.toContain('Restaurant');
+    expect(html).not.toContain('tel:');
+    expect(text).not.toContain('Phone:');
+  });
+
+  it('escapes what a stranger typed — it is the one template built from hostile input', () => {
+    const { html } = contact({ name: HOSTILE_NAME, message: HOSTILE, restaurant: HOSTILE });
+    expect(html).not.toContain('<img');
+    expect(html).toContain(escapeHtml(HOSTILE));
   });
 });
 

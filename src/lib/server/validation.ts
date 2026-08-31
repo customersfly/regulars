@@ -68,6 +68,7 @@ export function isHttpUrl(value: string): boolean {
  * old messages, and a restaurant squatting one would catch that traffic.
  */
 export const RESERVED_SLUGS = [
+  'contact',
   'demo',
   'go',
   'offer',
