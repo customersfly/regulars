@@ -6,7 +6,17 @@
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
+/* `.light` re-declares the light palette *inside* a dark tree, for a surface
+   that is a designed artefact rather than a page: the pitch deck alternates
+   cream and espresso slides on purpose, and a deck that repaints itself
+   because the presenter's laptop is in dark mode loses the alternation
+   entirely. Same reasoning as `table-card.svelte` and `signup-preview.svelte`,
+   which pin the guest cream — but done by widening this selector rather than
+   copying the values, because two copies of a palette is two palettes. A slide
+   that wants the espresso band still puts `dark` on itself and wins by
+   proximity. */
+:root,
+.light {
   --background: oklch(0.9818 0.0089 78);
   --foreground: oklch(0.2422 0.0181 44);
   --card: oklch(0.995 0.006 80);

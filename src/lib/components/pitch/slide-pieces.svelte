@@ -2,10 +2,11 @@
   import { renderSVG } from 'uqr';
   import { reveal } from '$lib/actions/reveal';
   import { SITE_URL } from '$lib/constants';
+  import SlideShell from './slide-shell.svelte';
   import { GENERIC, GENERIC_PLACEMENTS, type Placement } from './prospects';
   import type { SlideProps } from './slides';
 
-  let { prospect = null }: SlideProps = $props();
+  let { prospect = null, index = 0 }: SlideProps = $props();
 
   const who = $derived(prospect ?? GENERIC);
   const offer = $derived(who.offer.headline);
@@ -28,6 +29,18 @@
       .map((p, i) => ({ shape: SHAPES[i], placement: p as Placement }))
   );
   const hookOf = (p: Placement) => p.hook ?? 'First time here?';
+
+  /**
+   * The caption names the shape, then where it goes — unless the placement is
+   * already saying the same thing in other words ("Box sticker · Delivery bag /
+   * box sticker"). Compared loosely for that reason: the two strings are a
+   * label and a location, and they overlap more often than they match.
+   */
+  const captionFor = (shape: (typeof SHAPES)[number], place: string) => {
+    const label = LABELS[shape];
+    const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, '');
+    return norm(place).includes(norm(label)) ? label : `${label} · ${place}`;
+  };
 
   // The codes are real. Same renderer and colours as the app's own QR codes
   // (`$lib/server/qr.ts`, which a client component cannot import), pointed at
@@ -87,27 +100,19 @@
   </div>
 {/snippet}
 
-<div class="mx-auto w-full max-w-6xl px-6 py-16">
-  <div class="max-w-2xl">
-    <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">
-      The pieces
-    </p>
-    <h2
-      use:reveal={80}
-      class="mt-4 font-display text-[clamp(2.2rem,5.5vw,3.8rem)] leading-[1.06] font-semibold tracking-tight text-balance"
-    >
-      Small, simple, everywhere.
-    </h2>
-    <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-      One offer, one code, five shapes — printed in your colours. A guest scans, tells us where to
-      send it, and the gift is in their inbox and on their phone before the pizza is boxed.
-    </p>
-  </div>
+<SlideShell eyebrow="The pieces" {index}>
+  {#snippet title()}
+    Small, simple, everywhere.
+  {/snippet}
+  {#snippet lede()}
+    One offer, one code, five shapes — printed in your colours. A guest scans, tells us where to
+    send it, and the gift is in their inbox and on their phone before the pizza is boxed.
+  {/snippet}
 
   <!-- print mocks: decorative, the copy above says what they are -->
   <div
     use:reveal={240}
-    class="mt-12 grid grid-cols-2 items-start gap-x-6 gap-y-8 text-[#1f1a17] sm:grid-cols-3 lg:grid-cols-[1.1fr_1fr_1fr] lg:gap-x-10"
+    class="grid grid-cols-2 items-start gap-x-6 gap-y-6 text-[#1f1a17] sm:grid-cols-3 lg:grid-cols-[1.1fr_1fr_1fr] lg:gap-x-10"
     aria-hidden="true"
   >
     {#each pieces as { shape, placement } (shape)}
@@ -162,7 +167,7 @@
               {offer}
             </p>
             <div class="mt-2.5">{@render scan('size-14')}</div>
-            <p class="mt-1.5 text-[0.5rem] text-[#1f1a17]/70">Valid 30 days · one per guest</p>
+            <p class="mt-1.5 text-[0.5rem] text-[#1f1a17]/70">One per guest · never expires</p>
           </div>
         {:else if shape === 'sticker'}
           <!-- box sticker: a round label on the lid, the least copy -->
@@ -230,9 +235,9 @@
         <figcaption
           class="mt-3 text-center text-[0.6rem] tracking-[0.14em] text-muted-foreground uppercase"
         >
-          {LABELS[shape]}{placement.place === LABELS[shape] ? '' : ` · ${placement.place}`}
+          {captionFor(shape, placement.place)}
         </figcaption>
       </figure>
     {/each}
   </div>
-</div>
+</SlideShell>

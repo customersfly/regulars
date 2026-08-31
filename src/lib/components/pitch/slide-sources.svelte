@@ -1,5 +1,8 @@
 <script lang="ts">
   import { reveal } from '$lib/actions/reveal';
+  import SlideShell from './slide-shell.svelte';
+  import type { SlideProps } from './slides';
+  import BigStat from './big-stat.svelte';
 
   // Every figure carries its source. Vendor numbers without a traceable study
   // ("62% discover on Google", "4.5★ = 28% more clicks") are deliberately absent.
@@ -34,48 +37,40 @@
       ]
     }
   ];
+
+  let { index = 0 }: SlideProps = $props();
 </script>
 
-<div class="mx-auto w-full max-w-6xl px-6 py-16">
-  <div class="max-w-2xl">
-    <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">
-      Where new guests come from
-    </p>
-    <h2
-      use:reveal={80}
-      class="mt-4 font-display text-[clamp(2.2rem,5.5vw,3.8rem)] leading-[1.06] font-semibold tracking-tight text-balance"
-    >
-      They find you on the sidewalk. They decide on Google.
-    </h2>
-    <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-      Most of your next guests walk past or hear about you — and then check your reviews before
-      they open the door. An exclusive offer on the window gets them in; a review request after
-      they use it keeps the next one coming.
-    </p>
-  </div>
+<SlideShell eyebrow="Where new guests come from" {index}>
+  {#snippet title()}
+    They find you on the sidewalk.
+    <span class="text-muted-foreground">They decide on Google.</span>
+  {/snippet}
+  {#snippet lede()}
+    Most of your next guests walk past or hear about you — then check your reviews before they
+    open the door.
+  {/snippet}
 
-  <div class="mt-12 grid gap-5 lg:grid-cols-3">
+  <!-- A wall of figures rather than three cards: on the espresso band the
+       numbers are the slide, and card chrome around each one only makes them
+       smaller. -->
+  <div class="grid divide-y lg:grid-cols-3 lg:divide-x lg:divide-y-0">
     {#each groups as { title, stats }, g (title)}
-      <div use:reveal={240 + g * 100} class="flex flex-col rounded-3xl border bg-card p-6">
-        <p class="text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase">
+      <div use:reveal={240 + g * 100} class="py-7 lg:px-8 lg:py-0 lg:first:pl-0 lg:last:pr-0">
+        <p class="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
           {title}
         </p>
-        <dl class="mt-5 flex flex-col gap-5">
+        <div class="mt-5 flex flex-col gap-4">
           {#each stats as { value, label } (label)}
-            <div>
-              <dt class="font-display text-4xl font-semibold tracking-tight text-primary-ink">
-                {value}
-              </dt>
-              <dd class="mt-1 text-sm leading-snug text-muted-foreground">{label}</dd>
-            </div>
+            <BigStat {value} {label} />
           {/each}
-        </dl>
+        </div>
       </div>
     {/each}
   </div>
 
-  <p use:reveal={560} class="mt-6 text-xs text-muted-foreground">
+  <p use:reveal={560} class="mt-7 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
     Sources: Toast, how guests discover new restaurants (2025) · BrightLocal Local Consumer Review
     Survey (2026) · Harvard Business School, Luca · PYMNTS / Paytronix · Bikky.
   </p>
-</div>
+</SlideShell>

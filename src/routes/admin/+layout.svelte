@@ -1,7 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import type { Component } from 'svelte';
+  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import BookOpenIcon from '@lucide/svelte/icons/book-open';
   import InboxIcon from '@lucide/svelte/icons/inbox';
+  import PresentationIcon from '@lucide/svelte/icons/presentation';
   import ShieldIcon from '@lucide/svelte/icons/shield';
   import StoreIcon from '@lucide/svelte/icons/store';
   import { cn } from '$lib/utils';
@@ -25,9 +28,27 @@
    */
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
-  let links = $derived([
+  interface RailLink {
+    href: string;
+    label: string;
+    icon: Component;
+    count: number | null;
+    /**
+     * Leaves the console. Opens in a new tab, wears the outward arrow the
+     * restaurant pages' doors wear (§43), and is never the current tab — an
+     * admin reading the deck is not on an admin surface at all.
+     */
+    external?: boolean;
+  }
+
+  let links: RailLink[] = $derived([
     { href: '/admin', label: 'Restaurants', icon: StoreIcon, count: null },
     { href: '/admin/leads', label: 'Demo leads', icon: InboxIcon, count: data.leadCount },
+    // The sales deck. A door out rather than a console surface, which is why it
+    // is an anchor to the public route and not a page under /admin: the deck is
+    // shown to a restaurant owner across a table, and a copy of it behind the
+    // admin guard would be a second one to keep in step.
+    { href: '/pitch', label: 'Pitch deck', icon: PresentationIcon, count: null, external: true },
     // Last, and deliberately: reference material belongs at the end of a rail
     // rather than between two surfaces an admin is working in.
     { href: '/admin/handbook', label: 'Handbook', icon: BookOpenIcon, count: null }
@@ -37,6 +58,10 @@
   // path is exactly that or a restaurant page beneath it. That branch is an
   // allowlist rather than a prefix test, which is the only reason a third tab
   // needed no change here — do not "simplify" it back to startsWith.
+  //
+  // An external tab is never current, and would not be even without the guard
+  // at the call site: no /admin path starts with /pitch. The guard is there to
+  // say so on purpose rather than by arithmetic.
   function isCurrent(href: string): boolean {
     const path = page.url.pathname;
     return href === '/admin'
@@ -93,9 +118,11 @@
       <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
         {#each links as link (link.href)}
           {@const Icon = link.icon}
-          {@const current = isCurrent(link.href)}
+          {@const current = !link.external && isCurrent(link.href)}
           <a
             href={link.href}
+            target={link.external ? '_blank' : undefined}
+            rel={link.external ? 'noopener' : undefined}
             class={cn(
               'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors sm:px-4',
               current
@@ -106,6 +133,9 @@
           >
             <Icon class="size-4" />
             {link.label}
+            {#if link.external}
+              <ArrowUpRightIcon class="size-3.5 opacity-60" aria-hidden="true" />
+            {/if}
             <!-- Zero-suppressed: a "0" beside Demo leads is a number nobody
                  needs, and the tab already reads as empty when it is. -->
             {#if link.count}
