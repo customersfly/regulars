@@ -14,7 +14,12 @@ import { signInOtpEmail } from '$lib/server/email/templates/sign-in-otp';
 // Sign-in code lifetime. Ten minutes rather than the plugin's five: the code is
 // typed on a different device than the one that reads the email often enough
 // that five is tight.
-const OTP_EXPIRY_SECONDS = 600;
+//
+// Exported because three surfaces state it and none of them may guess: the
+// plugin that enforces it, the email that promises it, and the login page,
+// which counts it down beside the code entry. Its load carries the number over
+// rather than writing "10" a fourth time.
+export const OTP_EXPIRY_SECONDS = 600;
 
 /**
  * The two roles, spelled out for the admin plugin. Only `admin` carries any
@@ -101,7 +106,10 @@ export const auth = betterAuth({
         if (type !== 'sign-in') return;
         // Awaiting the send leaks timing (unknown emails return sooner) — the
         // accepted trade for a low-volume staff/owner login.
-        const result = await sendEmail(email, signInOtpEmail({ otp, expiresMinutes: 10 }));
+        const result = await sendEmail(
+          email,
+          signInOtpEmail({ otp, expiresMinutes: OTP_EXPIRY_SECONDS / 60 })
+        );
         if (result.ok) return;
         // Throwing here would vanish — see otpEmailFailures above.
         const request = currentRequest();

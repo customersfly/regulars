@@ -107,6 +107,40 @@ the same shape `/login` uses.
 footer links and the failure message names. One literal, four readers. (The legal pages and the
 pitch deck still write it out; they are prose, and were not worth the import.)
 
+## The sign-in page
+
+`/login` is chrome-free — it is in `BARE_ROUTES` alongside `/pitch` and the two guest pages — and is
+built as an artefact beside a form: `src/lib/components/login/sign-in-art.svelte` on the left,
+the email/code form on the right. `docs/decisions.md` §49 has the reasoning; four things there are
+load-bearing.
+
+**The art panel is pinned to an espresso night in both themes**, for the reason `table-card.svelte`
+is pinned to the guest cream: it is a picture, and a picture that repaints itself when the reader
+flips the site to dark is no longer the picture. Every colour in it and in `docket-spike.svelte` is
+a literal `oklch()`. **Only the panel is pinned** — the form beside it is fully themed, and the
+amber hairline between them is amber precisely because it has to read against a cream page and an
+espresso one. The panel becomes a short band below `lg` and drops the spike; the wordmark and the
+display line stay at every width, since they are what make this a CustomersFly page.
+
+**The page owes what the header and footer used to carry.** The wordmark in the panel is the only
+way back to `/`, and the two legal links sit under the form. Take either away and a chrome-free
+route becomes a dead end.
+
+**The code step draws its six slots on a docket** — tear line, punched notches, Fraunces numerals —
+because the sign-in code is the same kind of object the guest receives, which is the one thing this
+page can say that no other page can. The caption in the panel says it in words. Do not restyle it
+back into a plain card.
+
+**The clock is the server's number.** `OTP_EXPIRY_SECONDS` is exported from `auth.ts` and carried
+over by the login `load`; the page must never write "10" of its own. The countdown and the
+thirty-second resend pause are cosmetic — the server's expiry and its three rate limits are what
+hold — and `sentAt` is page state rather than anything derived from `form`, because a mistyped code
+re-renders the same step and must not restart a clock the server never restarted.
+
+**The server side is untouched and must stay that way.** An unknown address still reaches the code
+step having sent nothing, and one message covers every way a code can be wrong. Copy that gets more
+helpful about *which* address has an account turns the form back into an account-existence oracle.
+
 ## The live demo
 
 `/demo` is a guided walkthrough, not a page: four beats across five routes — the hub, the demo
