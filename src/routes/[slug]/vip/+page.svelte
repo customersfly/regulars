@@ -141,6 +141,18 @@
             Use your offer now
             <ArrowRightIcon />
           </Button>
+          {#if data.restaurant.isDemo}
+            <!-- The walkthrough's own next step is the message, not the link
+                 inside it. Offered as the quieter of the two so the guest
+                 flow still reads first, but offered — otherwise the demo's
+                 second beat is only reachable by going back to the hub. -->
+            <a
+              href="/demo/messages"
+              class="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              Or read the message it came in
+            </a>
+          {/if}
         {:else if succeeded.status === 'resent' && anySent}
           <p class="text-sm text-muted-foreground">
             We just sent it to {inbox} — open it to view your offer.
