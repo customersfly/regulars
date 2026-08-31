@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { APIError } from 'better-auth/api';
 import type { Actions, PageServerLoad } from './$types';
-import { apiErrorCode, auth, sendSignInCode } from '$lib/server/auth';
+import { apiErrorCode, auth, sendSignInCode, OTP_EXPIRY_SECONDS } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
@@ -33,7 +33,11 @@ export const load: PageServerLoad = (event) => {
   if (event.locals.user) {
     redirect(302, safeRedirect(event.url.searchParams.get('redirect')) ?? landingPath(event.locals.user));
   }
-  return {};
+  // The page prints this lifetime twice — in the sentence under the heading and
+  // in the clock ticking on the code docket — and a component cannot import
+  // from `$lib/server`. Carried over rather than written out again, so the
+  // countdown cannot outlive the code it is counting.
+  return { codeExpirySeconds: OTP_EXPIRY_SECONDS };
 };
 
 export const actions: Actions = {
