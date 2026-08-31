@@ -86,6 +86,62 @@ and `--animate-draw` draws an SVG stroke on once — the element sets `--draw-le
 `stroke-dasharray` to the same path length, and the reduced-motion block clears the offset as well
 as the animation, or the stroke would never appear at all.
 
+## The live demo
+
+`/demo` is a guided walkthrough, not a page: four beats across five routes — the hub, the demo
+restaurant's own `/{slug}/vip`, `/demo/messages`, `/demo/ordering` (where `/go/{token}` lands) and
+`/demo/dashboard`. `docs/functional-spec.md` §8 is what it has to do; the rules below are how it is
+built.
+
+**The four beats are written once**, in `src/lib/components/demo/steps.ts`, and their **order is
+their number** — nothing carries a step number of its own. It imports no component, for the reason
+`pitch/deck.ts` does: that is what lets `steps.spec.ts` pin the arrangement in a suite that renders
+no `.svelte` file, and the arrangement needs pinning because the hub takes the owner act's step
+number from a fixed offset of 3. The icons live in the hub, the one surface that draws them.
+
+**`demo-stepper.svelte` carries two different numbers, and conflating them is the trap.** `step` is
+where the reader is; `done` is how many beats they have actually finished, and only `done` puts a
+tick on a chip. They come apart on the first click: the hub offers "read the messages first" to
+someone who has signed up for nothing, and `step - 1` would tick a signup that never happened. Each
+page passes what its own load can prove — `hasOffer`, `ownOffer`, `visitor.clickedAt` — and no
+more. The bar is sticky under the app header (`top-17`) on the app-themed pages and at `top-0` on
+the two guest-themed ones, which are `BARE_ROUTES` and have no header above it.
+
+**Progress comes from one signal, and the hub says so.** The only things recorded are that the
+offer exists and that its link has been tapped, so four beats collapse onto three positions —
+`none` / `offer` / `clicked`, off the `cf_demo_offer` cookie. Reading the message is recorded
+nowhere, which is why a tap settles the first three steps at once and why the fourth **never**
+settles: nothing marks a dashboard as read, and a mark invented for it would be invented progress.
+
+`step-card.svelte` draws a beat in one of four states, and the fourth is the one worth keeping.
+`done` collapses to a line with a Revisit link, `current` is the only card with a button, `locked`
+says what unlocks it rather than going grey — and `ready` is open but not next. The walkthrough
+really does open two doors after signup, since the confirmation page hands over the tracked link
+directly, so drawing step three shut would be a claim the visitor can disprove by clicking it.
+
+**Every message surface says whether it is really sent.** The demo sends the welcome pair — email
+and text, at signup, to whatever the visitor typed — and *nothing else*: a demo click is anyone's,
+so mailing follow-ups off one would mail strangers (§8). `/demo/messages` therefore previews all
+three stages and badges each with which it is, and `/demo/ordering` says the same thing under the
+three consequences of a tap. Do not write copy there that promises a follow-up will arrive.
+
+Which channels a stage uses is **read from the campaign's columns** (`channels`,
+`reminderChannels`, `reviewChannels`), never described in prose — the same rule
+`automation-preview.ts` follows for owners, and the reason the reminder's panel explains that its
+texts start switched off instead of showing a text nobody gets. The SMS previews build their own
+real-length `/go/{token}` and `/review/{token}` URLs for the reason that file does: a short
+placeholder leaves room the real send has to clamp and reports a segment count no real message has.
+
+`/demo/ordering` has a load because the promo code on it must be **the code in the guest's
+message** — the visitor's own offer when the cookie names one, the welcome template otherwise. It
+was a hard-coded `TIRAMISU` first, which is a string that goes stale the day the demo's offer is
+reworded.
+
+`/demo/dashboard` rebuilds the owner dashboard's header band — mark, "Your VIP club" eyebrow, name,
+live chip, segmented rail — rather than linking to it, because the last beat's whole claim is that
+this is the screen a real owner opens. The two tabs the demo does not carry are rendered as marked
+spans, not dead links. Below the band it is the same `results.svelte` every owner gets.
+
 ## Campaigns
 
 The campaigns surface lives at **one** URL — `/dashboard/[slug]/campaigns` — which an admin opens
