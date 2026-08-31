@@ -3966,3 +3966,69 @@ from it.
 **A deck built to be read rather than presented.** The pinning is right for something held up in a
 room. A deck someone opens alone, on their own screen, at night, has the opposite argument, and the
 `light` wrapper is one class to remove.
+
+---
+
+## 49. The sign-in page is an artefact beside a form, and the code is drawn as a docket
+
+`/login` was a centred card on the app's own chrome: header above, footer below, a `Card.Root`
+holding an email field, and the same card holding six OTP slots on the second step. It worked, and
+it was the one page in the product that said nothing about the product. An owner arriving from the
+marketing site — a page built out of printed card stock, ticket paper and a hand-drawn amber rule —
+landed on a form that could have belonged to anything.
+
+**The page is chrome-free, and the left half is a pinned artefact.** `/login` joins `/pitch`,
+`/[slug]/vip` and `/demo/ordering` in `BARE_ROUTES`. Two things forced it. Half-page artwork has
+nowhere to go under a fixed header that reserves `pt-17` and floats a pill over the top of it; and
+the header's nav is a scroll-spy over the landing sections, which is not what someone holding a
+six-digit code needs offered to them. The page owes what it took away, so it carries the wordmark
+(linking home, the way back out) and the two legal links itself.
+
+`sign-in-art.svelte` is pinned to an espresso night in **both** themes, the same call
+`table-card.svelte` and `signup-preview.svelte` make and the reason `.light` exists for the deck
+(§48): a picture that repaints itself because the reader flipped the site to dark is no longer the
+picture. Only the panel is fixed — the form beside it is fully themed, so a dark-mode owner still
+gets a dark form, and an amber hairline separates the two in either mode, since neither `--border`
+nor a literal grey reads against a cream page *and* an espresso one.
+
+**The artwork is the product's own paper, not a stock photograph.** Three dockets on a spike, one
+per beat of the loop — scan, send, click — because a restaurant already has that object on the
+counter and because the loop is what the owner is signing in to look at. Every figure on them is the
+same fictional restaurant the landing page uses, and, as everywhere else in the product, none of
+them claims revenue. The dockets are `aria-hidden` decoration and the spike is what goes below `lg`:
+a stack of paper squeezed above a form on a phone is a stack nobody can read, so the panel becomes a
+short band carrying the wordmark and the display line alone.
+
+**The code entry is a ticket, and that is the argument for the whole page.** The second step draws
+its six slots on a docket — an uppercase header, a dashed tear with a notch punched at each end,
+Fraunces numerals in the cells — because the sign-in code *is* the same kind of object the guest
+receives, and saying so is the one thing this page can say that no other page can. The caption
+beside it says it in words: six digits, the same way your guests get theirs.
+
+**The clock beside the code is the server's number, not a written-out ten.** `OTP_EXPIRY_SECONDS` is
+exported from `auth.ts` and carried over by the login `load`, because three surfaces state that
+lifetime — the plugin that enforces it, the email that promises it, and now the page that counts it
+down — and a countdown that outlives the code it is counting is worse than no countdown. The
+countdown and the thirty-second pause on *Send a new code* are both cosmetic: the server's expiry
+and its three rate limits are what actually hold. They earn their place by telling the reader
+whether to keep waiting or start again, which the old "Send a new code" did not.
+
+Two smaller behaviours came out of watching the step fail. `sentAt` is page state rather than
+anything derived from `form`, because a mistyped code re-renders the same step and must not restart
+a clock the server never restarted; and a rejected code is cleared from the slots, because leaving
+it there means the next keystroke lands on a full field.
+
+**None of this touched the server.** The account-existence answer is unchanged — an unknown address
+still reaches the code step having sent nothing — and the one message for every way a code can be
+wrong is still the one message. A redesign that made the page more helpful about *which* address
+has an account would have undone the reason the copy is worded the way it is.
+
+### What would change the answer
+
+**A second way in.** The page is built around one field and one code. An SSO or passkey button
+changes the form's shape enough that the docket, which is sized to the six slots, would need
+re-proportioning around it.
+
+**Sign-in on a phone becoming the normal case.** The spike is the desktop half of the idea, and
+below `lg` the page currently keeps only the band. If most owners sign in from the floor, the
+dockets deserve a horizontal arrangement rather than being dropped.
