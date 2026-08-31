@@ -4,6 +4,7 @@ import { customer, offer } from '$lib/server/db/schema';
 import {
   DEMO_BASELINE,
   DEMO_OFFER_COOKIE,
+  DEMO_SLUG,
   demoHistory,
   ensureDemoRestaurant,
   purgeDemoData
@@ -114,6 +115,9 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
   return {
     restaurantName: rest.name,
+    // The replay link is a route, so it comes from the constant the route is
+    // built from rather than being written out again.
+    demoSlug: DEMO_SLUG,
     stats,
     visitor
   };
