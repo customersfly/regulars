@@ -36,11 +36,11 @@
     <div class="relative mx-auto flex max-w-2xl flex-col items-center text-center">
       <p class="text-sm font-semibold tracking-[0.2em] uppercase opacity-80">Don't take our word for it</p>
       <h2
-        class="mt-4 font-display text-[clamp(2.4rem,6vw,4rem)] leading-[1.02] font-semibold tracking-tight text-balance"
+        class="mt-4 font-display text-[clamp(2.6rem,7vw,4.8rem)] leading-[0.98] font-semibold tracking-tight text-balance"
       >
         Try it yourself, right now.
       </h2>
-      <p class="mt-6 max-w-xl text-lg leading-relaxed text-pretty opacity-85">
+      <p class="mt-6 max-w-xl text-lg leading-relaxed text-pretty opacity-85 sm:text-xl">
         Sign up as a guest, use your own tracked ordering link, and watch the click land on the
         owner's dashboard. Real emails, real texts — about three minutes.
       </p>

@@ -25,6 +25,13 @@ export interface SlideProps {
   prospect?: Prospect | null;
   /** The raw `?for=` value, for the title badge when it names no known prospect. */
   preparedFor?: string | null;
+  /**
+   * 1-based position in the deck *as rendered*, which is what the numbered
+   * eyebrow draws. Passed down rather than written into each slide: a deck
+   * without the prospect-only "your block" slide is one shorter from there on,
+   * and a hardcoded numeral would disagree with the counter in the corner.
+   */
+  index?: number;
 }
 
 export interface PitchSlide extends DeckSlide {

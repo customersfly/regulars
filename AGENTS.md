@@ -191,6 +191,12 @@ a component cannot import `$lib/server`, so the page's load carries it over rath
 template writing the copy out twice. The list's filter appears only past six restaurants, and the schedule strip leads the page
 because this page is the last trigger in the job-health ring (see **Deployables**).
 
+The rail also carries **one door out of the console**: Pitch deck, an anchor to the public `/pitch`
+in a new tab, marked with the outward arrow the restaurant pages' doors wear. It is never the
+current tab — an admin reading the deck is not on an admin surface — and it is a link rather than a
+page under `/admin` because a second copy of the deck behind the guard is a second one to keep in
+step. Handbook stays last regardless.
+
 `/admin/leads` is the same console in list form: a lead is a restaurant owner to call, so the
 address and the number are the two controls on each row. `notifiedAt` there is **our** alert mail,
 not anything the lead received — a null means the row arrived and nobody was told, which is the one
@@ -522,6 +528,30 @@ The QR codes on the pieces slide are real: `uqr` renders `/{restaurantSlug}/vip`
 with the same colours as `$lib/server/qr.ts` (which a client component cannot import), so a profile
 carries the **provisioned restaurant slug** as well as its `?for=` key — the two are different
 things, and a wrong one prints a code that opens a 404.
+
+`PROSPECTS` currently ships **empty**; the machinery stays because the next prospect needs it, and
+the specs prove the shape rules against a **local fixture** rather than the map — a loop over an
+empty map passes vacuously, which is a rule that has stopped working with nobody hearing about it.
+
+Two more things carry the deck's design. `slide-shell.svelte` is the frame every non-bespoke slide
+is built in — numbered eyebrow, one heading scale, one lede scale, one gutter, plus a `split`
+layout for the slides whose body is a single mock; the opener, the closer and the demo block are
+full-bleed and centred and deliberately do **not** use it. And **the deck is one light artefact**:
+`+page.svelte` wraps the slides *and the fixed controls* in `light`, a class `layout.css` declares
+alongside `:root` rather than as a second copy of the values, so the deck reads the same whatever
+theme the presenter's laptop is in. It briefly alternated cream slides against a forced espresso
+band, which flipped the room between light and dark six times in twelve slides; the rhythm is a
+`WARM` half-step (`deck.ts`) and the amber demo block instead. `deck.spec.ts` fails on a slide that
+forces `dark`. See `docs/decisions.md` §48.
+
+**The copy is checkable, and it goes stale silently.** Reconcile every slide against
+`src/lib/components/admin/handbook/` before changing it — the deck claimed offers were "valid 30
+days" and single-use "enforced automatically" long after the tracked-links pivot removed both, and
+promised a monthly summary email that is still sent by hand. The owner slide draws the **real four
+tiles**, sharing its figures with `src/lib/components/landing/results.svelte` so a prospect who
+visits the site after the pitch meets the same restaurant, and the ROI slide is the one place in
+the product allowed to model a dollar figure — only because it says on its face that it is a model.
+Nothing else on the deck may claim revenue.
 
 ## Assets
 
