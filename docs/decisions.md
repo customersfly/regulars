@@ -3918,3 +3918,51 @@ become the page's *source* — generated or extracted — rather than its siblin
 
 **The handbook outgrowing one scroll.** At that point it is a hub of sub-pages rather than a page
 with a rail, and §44's reasoning about a second level of navigation applies to it directly.
+
+## 48. The pitch deck is one light artefact, and reached from the console's rail
+
+`/pitch` is not a page a reader visits; it is an instrument a salesperson holds up. That difference
+decided two things a page would have answered the other way.
+
+**The deck does not follow the viewer's theme, and does not contain one either.** It carries `light`
+on its container, which re-declares the light palette inside whatever tree it finds itself in — the
+same reasoning as `table-card.svelte` and `signup-preview.svelte`, which pin the guest cream because
+printed card stock does not repaint itself when the reader flips the site to dark. The wrapper
+covers the fixed controls as well as the slides, because they sit outside the scroll container and
+were otherwise the one part of the deck still wearing the app's theme.
+
+The rejected alternative was a second copy of the palette under a `.light` block. `:root, .light`
+was taken instead: two copies of a palette are two palettes, and the second goes stale in the first
+theme change nobody remembers to mirror.
+
+**The rhythm is a half-step, not a dark band.** The redesign first alternated cream slides against
+four slides forced onto the espresso band, on the reasoning that two neighbours sharing a tone read
+as one long slide across a table. Shown end to end that was wrong in a way a single slide could not
+reveal: twelve slides flipped the room between light and dark six times, and a presenter scrolling
+it is doing that to somebody's eyes in a restaurant. The contrast that survives is `WARM` in
+`deck.ts` — one shade off the background — plus the amber demo block, which is a colour field rather
+than a mode. `deck.spec.ts` fails on a slide that forces `dark`, so the band cannot come back by
+accident.
+
+Some of the espresso work paid for itself anyway: the slides built for a dark band are the ones
+carrying the biggest type and the least chrome, and they kept both.
+
+**The console reaches the deck from the rail, as a door out.** Nothing in the app linked to `/pitch`
+before, so an admin had to remember the URL. It sits before Handbook — reference material stays
+last (§44) — opens in a new tab, wears the outward arrow the restaurant pages' doors wear (§43),
+and is never the current tab, because an admin reading the deck is not on an admin surface at all.
+
+The rejected alternative was a page under `/admin` that framed or re-listed the deck. It would be a
+second copy of the thing to keep in step, and it would put the console's chrome around a surface
+whose whole point is that it has none.
+
+### What would change the answer
+
+**A prospect profile shipping again.** `PROSPECTS` is empty today, so the rail's link needs no
+argument. With profiles in the file the console link becomes a *chooser* — which prospect is this
+deck for — and that is a page under `/admin` after all, with the deck still opening in a new tab
+from it.
+
+**A deck built to be read rather than presented.** The pinning is right for something held up in a
+room. A deck someone opens alone, on their own screen, at night, has the opposite argument, and the
+`light` wrapper is one class to remove.

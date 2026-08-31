@@ -9,8 +9,8 @@
  *
  * `?for=` is matched as an exact slug. Anything else keeps the original
  * behaviour — the value is shown verbatim in the title slide's "Prepared for"
- * badge — so `?for=Lisa's` still works as a name and never silently becomes a
- * different restaurant's profile.
+ * badge — so `?for=Corner%20Pizza` still works as a name typed on the spot and
+ * never silently becomes a different restaurant's profile.
  */
 
 export interface BlockEntry {
@@ -159,142 +159,12 @@ export const GENERIC_PLACEMENTS: Placement[] = [
 ];
 
 /**
- * Lisa's Family Pizzeria, 368 Trapelo Rd, Belmont MA — Waverley Square.
- *
- * Block figures are Google Maps ratings and review counts for Trapelo Rd, read
- * August 2026. Traffic figures: MBTA route 73 is a Key Bus Route with a stop
- * (2133, "Trapelo Rd @ Waverley St") at the storefront, running every 15 min
- * or better since December 2025; its 6,424 weekday riders is the last
- * published route-wide count and is pre-COVID, which the copy says. Trapelo Rd
- * processes 2,500+ vehicles per peak hour at Lexington St (CTPS subarea
- * study). McLean Hospital: 1,900+ full-time staff, cafeteria open weekdays
- * until 3:30 PM. Butler Elementary: 321 students. Laundarama (354 Trapelo) is
- * the neighbouring storefront, open 5 AM to midnight.
+ * No profile ships today. The map is the extension point: add a `Prospect`
+ * here and `/pitch?for=<slug>` picks it up — the title badge names them, the
+ * placements and pieces slides speak about their street, and the `block` slide
+ * appears if they carry competitor figures (see `deck.ts`).
  */
-const LISAS: Prospect = {
-  slug: 'lisas',
-  restaurantSlug: 'lisas-family-pizzeria',
-  name: "Lisa's Family Pizzeria",
-  shortName: "Lisa's",
-  town: 'Belmont, MA',
-  offer: DEFAULT_OFFER,
-  block: [
-    { name: 'Belmont Pizza', rating: 4.5, reviews: 373 },
-    { name: "Theo's Pizza", rating: 4.3, reviews: 229 },
-    { name: "Lisa's Family Pizzeria", rating: 4.4, reviews: 204, you: true },
-    { name: "Domino's", rating: 4.0, reviews: 155 }
-  ],
-  blockNote:
-    'Di Fara Pizza by Wonder opened at 493 Trapelo in February 2026. Your Yelp listing is 3.3★ and unclaimed.',
-  placements: [
-    {
-      tier: 1,
-      group: 'yours',
-      place: 'Front window, facing bus stop 2133',
-      traffic:
-        'Route 73 stops at the door every 15 minutes — about 6,400 riders a weekday before COVID. Trapelo Rd carries 2,500+ vehicles an hour at peak, queuing at the Lexington St light.',
-      audience: 'Commuters waiting at the stop; drivers stopped at the light',
-      wording: `Waiting for the 73? ${DEFAULT_OFFER.headline}. ${SCAN}`,
-      hook: 'Waiting for the 73?'
-    },
-    {
-      tier: 2,
-      group: 'yours',
-      place: 'Counter, by the register',
-      traffic: 'Every pickup and walk-in',
-      audience: 'Takeout guests with two minutes to kill',
-      wording: `While you wait: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
-      hook: 'While you wait'
-    },
-    {
-      tier: 3,
-      group: 'yours',
-      place: 'Delivery bag / box sticker',
-      traffic: 'Every delivery, including Slice, DoorDash and Grubhub orders',
-      audience: 'Delivery guests who never see your counter',
-      wording: `Next one's on us — ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
-      hook: "Next one's on us"
-    },
-    {
-      tier: 4,
-      group: 'yours',
-      place: 'Catering tray card',
-      traffic: 'Office and McLean staff lunches',
-      audience: 'A room full of people who just ate your food',
-      wording: `Liked lunch? ${DEFAULT_OFFER.headline} at Lisa's. ${SCAN}`,
-      hook: 'Liked lunch?'
-    },
-    {
-      tier: 5,
-      group: 'yours',
-      place: 'Party room sign',
-      traffic: 'Birthdays, teams, family parties',
-      audience: 'Parents and guests who came for someone else',
-      wording: `Bring the party home: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
-      hook: 'Bring the party home'
-    },
-    {
-      tier: 6,
-      group: 'neighbours',
-      place: 'Laundarama, next door',
-      traffic: 'Open 5 AM to midnight',
-      audience: 'People with forty minutes and nothing to do',
-      wording: `Wash on? Dinner's sorted. ${DEFAULT_OFFER.headline} next door. ${SCAN}`
-    },
-    {
-      tier: 7,
-      group: 'neighbours',
-      place: 'Bus-loop shops, Waverley Square',
-      traffic: 'Counter cards at the neighbouring shops',
-      audience: 'Square regulars',
-      wording: `Your neighbour on Trapelo: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
-    },
-    {
-      tier: 8,
-      group: 'neighbours',
-      place: 'Star Market, 0.3 miles',
-      traffic: 'Community board',
-      audience: 'Weekly grocery shoppers',
-      wording: `Skip cooking tonight. ${DEFAULT_OFFER.headline} at Lisa's. ${SCAN}`
-    },
-    {
-      tier: 9,
-      group: 'institutions',
-      place: 'McLean Hospital',
-      traffic: '1,900+ staff; the cafeteria closes at 3:30 PM',
-      audience: 'Afternoon and evening shifts',
-      wording: `Cafeteria closed at 3:30? We're open till 9. ${DEFAULT_OFFER.headline}. ${SCAN}`
-    },
-    {
-      tier: 10,
-      group: 'institutions',
-      place: 'Butler Elementary PTO',
-      traffic: '321 students',
-      audience: 'Families on dine-out night',
-      wording: `Butler families: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
-    },
-    {
-      tier: 11,
-      group: 'institutions',
-      place: 'Town Field / Belmont Youth Baseball & Softball',
-      traffic: 'Banner QR at the field',
-      audience: 'Post-game families',
-      wording: `Post-game pizza: buy one, get one free. ${SCAN}`
-    },
-    {
-      tier: 12,
-      group: 'institutions',
-      place: 'Council on Aging',
-      traffic: 'Senior programs',
-      audience: 'Lunch and early-dinner regulars',
-      wording: `Senior lunch: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`
-    }
-  ]
-};
-
-export const PROSPECTS: Record<string, Prospect> = {
-  [LISAS.slug]: LISAS
-};
+export const PROSPECTS: Record<string, Prospect> = {};
 
 /**
  * Exact slug match after trim + lowercase; anything else is null, which the

@@ -84,28 +84,32 @@
 
 <svelte:window {onkeydown} />
 
-<div class="deck h-svh snap-y snap-mandatory overflow-y-auto overscroll-contain">
-  {#each slides as slide, i (slide.id)}
-    <section
-      id={slide.id}
-      bind:this={sections[i]}
-      aria-label={slide.label}
-      class={[
-        'relative flex min-h-full snap-start snap-always flex-col justify-center overflow-hidden',
-        slide.class
-      ]}
-    >
-      <slide.component prospect={data.prospect} preparedFor={data.preparedFor} />
-    </section>
-  {/each}
-</div>
+<!-- `light` pins the deck to the cream palette whatever theme the presenter's
+     browser is in; the slides that want the espresso band carry `dark`
+     themselves (see `ESPRESSO` in deck.ts) and win by proximity. Without it the
+     deck's alternation disappears the moment the laptop is in dark mode.
+     It wraps the controls as well as the slides — they are fixed, so they sit
+     outside the scroll container and would otherwise be the one part of the
+     deck still wearing the app's theme. -->
+<div class="light">
+  <div class="deck h-svh snap-y snap-mandatory overflow-y-auto overscroll-contain bg-background text-foreground">
+    {#each slides as slide, i (slide.id)}
+      <section
+        id={slide.id}
+        bind:this={sections[i]}
+        aria-label={slide.label}
+        class={[
+          'relative flex min-h-full snap-start snap-always flex-col justify-center overflow-hidden',
+          slide.class
+        ]}
+      >
+        <slide.component prospect={data.prospect} preparedFor={data.preparedFor} index={i + 1} />
+      </section>
+    {/each}
+  </div>
 
-<PitchControls
-  {current}
-  labels={slides.map((s) => s.label)}
-  {goTo}
-  hintVisible={!navigated}
-/>
+  <PitchControls {current} labels={slides.map((s) => s.label)} {goTo} hintVisible={!navigated} />
+</div>
 
 <style>
   @media print {
