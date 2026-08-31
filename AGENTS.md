@@ -86,6 +86,27 @@ and `--animate-draw` draws an SVG stroke on once — the element sets `--draw-le
 `stroke-dasharray` to the same path length, and the reduced-motion block clears the offset as well
 as the animation, or the stroke would never appear at all.
 
+### The contact page
+
+`/contact` is the one form on the public site that mails us, and it is **email-only** — it writes no
+row, so a send Resend refuses is a message nobody will ever read. That is why the failure copy says
+so and hands over the address instead of the usual "thanks, we'll be in touch", and why the same
+message never appears on `/admin/leads`: the inbox is the record (the handbook's *Demo leads*
+section says this to the admin). It goes to `platformNotifyRecipients()` — `LEAD_NOTIFY_EMAIL`, the
+same list the demo-lead alert and the job-health alarm use — with `replyTo` set to whoever wrote in,
+because `EMAIL_FROM` is send-only and Reply is the whole point of the alert.
+
+**Nothing is mailed back to the sender**, deliberately: a form that mails a stranger is a form that
+can be pointed at one. The success panel is therefore the only receipt there is, it says as much on
+its face, and an autoresponder added later has to change that copy in the same commit. The hidden
+`website` input is a honeypot and is answered with *success* — an error tells a bot which field gave
+it away — and three `contact:` rate limits (per IP, per address, per day) stand in front of the send,
+the same shape `/login` uses.
+
+`CONTACT_EMAIL` in `$lib/constants.ts` is the address the page prints, the copy button copies, the
+footer links and the failure message names. One literal, four readers. (The legal pages and the
+pitch deck still write it out; they are prose, and were not worth the import.)
+
 ## The live demo
 
 `/demo` is a guided walkthrough, not a page: four beats across five routes — the hub, the demo

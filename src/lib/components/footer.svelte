@@ -1,7 +1,7 @@
 <script lang="ts">
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Logo from '$lib/assets/logo.svelte';
-  import { SITE_NAME, TAGLINE } from '$lib/constants';
+  import { CONTACT_EMAIL, SITE_NAME, TAGLINE } from '$lib/constants';
 
   const year = new Date().getFullYear();
 
@@ -19,6 +19,7 @@
       title: 'Account',
       links: [
         { title: 'Log in', href: '/login' },
+        { title: 'Contact', href: '/contact' },
         { title: 'Privacy', href: '/privacy' },
         { title: 'Terms', href: '/terms' }
       ]
@@ -87,15 +88,29 @@
         <h3 class="text-[0.7rem] font-semibold tracking-[0.18em] text-foreground uppercase">
           Talk to us
         </h3>
+        <!-- The form first, the address under it: one of them reaches us with
+             the restaurant's name attached and one is a blank compose window,
+             and most people would rather be asked what to say. -->
+        <a
+          class="group inline-flex w-fit items-center gap-2 rounded-full border border-primary-ink/30 bg-accent/50 py-1.5 pr-2 pl-4 text-sm font-semibold transition-colors hover:bg-accent"
+          href="/contact"
+        >
+          Send us a message
+          <span
+            class="flex size-6 items-center justify-center rounded-full bg-primary/25 transition-transform duration-300 group-hover:translate-x-0.5"
+          >
+            <ArrowRightIcon class="size-3" />
+          </span>
+        </a>
         <a
           class="font-display text-lg font-semibold tracking-tight underline decoration-primary decoration-2 underline-offset-4 transition-colors hover:text-primary-ink"
-          href="mailto:will@customersfly.com"
+          href="mailto:{CONTACT_EMAIL}"
         >
-          will@customersfly.com
+          {CONTACT_EMAIL}
         </a>
         <p class="text-sm leading-relaxed text-muted-foreground">
-          Run a restaurant? The demo has a box for that — tick it and we'll come to you. Nobody can
-          sign themselves up; every account is one we create.
+          Run a restaurant? Write to us, or tick the box in the demo and we'll come to you. Nobody
+          can sign themselves up; every account is one we create.
         </p>
         <p class="text-sm text-muted-foreground">Belmont, Massachusetts</p>
       </div>
