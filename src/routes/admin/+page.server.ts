@@ -29,63 +29,64 @@ export const load: PageServerLoad = async ({ url }) => {
   //
   // New queries go before those two, never after: the trailing entries are the
   // ones nobody destructures, and that has to stay visible at a glance.
-  const [restaurants, members, activity, agedOutReminders, agedOutReviews, jobs] = await Promise.all([
-    db
-      .select({
-        id: restaurant.id,
-        name: restaurant.name,
-        slug: restaurant.slug,
-        logoKey: restaurant.logoKey,
-        pausedAt: restaurant.pausedAt,
-        isDemo: restaurant.isDemo,
-        // Read for the setup state rather than for display — a restaurant
-        // missing any of these still works, just quietly less well.
-        orderingUrl: restaurant.orderingUrl,
-        address: restaurant.address,
-        googleReviewUrl: restaurant.googleReviewUrl,
-        contactEmail: restaurant.contactEmail
-      })
-      .from(restaurant)
-      .orderBy(asc(restaurant.name)),
-    // One query for every restaurant's people, folded in memory below. Only
-    // whether each restaurant has an owner is wanted here — who they are is the
-    // restaurant's own page, which is also where they are invited and removed —
-    // so this reads the two columns that answer it and no identities at all.
-    db
-      .select({
-        role: user.role,
-        restaurantId: restaurantMember.restaurantId
-      })
-      .from(restaurantMember)
-      .innerJoin(user, eq(user.id, restaurantMember.userId))
-      .orderBy(asc(user.email)),
-    restaurantActivity(),
-    // Guests who reached the end of the sequence's window unsent. Recomputed
-    // here rather than read from anywhere: the run that noticed only ever wrote
-    // it to a log line, and re-deriving with the same function the sender uses
-    // is what keeps this page and the job from disagreeing about the rule.
-    // A day's band rather than the run's three hours — this is a page somebody
-    // opens occasionally, not a tick.
-    //
-    // Caught rather than allowed to reject, and this is the one query here that
-    // needs it: it is much the heaviest — four joins and two anti-joins over
-    // `offer`, which grows with every guest — while everything else on this page
-    // reads a handful of rows. A `Promise.all` rejects as a whole, so a
-    // statement timeout on this one alone would 500 the page that is the *last*
-    // trigger of the dead-man's switch, precisely when somebody is opening it to
-    // find out why nothing is sending. `runSequence` guards the same call for
-    // the same reason. `null` is not zero: the card says nothing rather than
-    // claiming nothing was lost.
-    countAgedOut('reminder', new Date(), 24 * 3_600_000).catch(agedOutUnknown('reminder')),
-    countAgedOut('review-request', new Date(), 24 * 3_600_000).catch(
-      agedOutUnknown('review-request')
-    ),
-    jobHealth(),
-    // Every job, driven by JOBS rather than named here: this is the trigger
-    // that fires when the schedules are all down together, so it is the one
-    // place that must not fall behind a job somebody added to the ring.
-    ...(Object.keys(JOBS) as JobName[]).map((job) => checkJobHealth(job, url.origin))
-  ]);
+  const [restaurants, members, activity, agedOutReminders, agedOutReviews, jobs] =
+    await Promise.all([
+      db
+        .select({
+          id: restaurant.id,
+          name: restaurant.name,
+          slug: restaurant.slug,
+          logoKey: restaurant.logoKey,
+          pausedAt: restaurant.pausedAt,
+          isDemo: restaurant.isDemo,
+          // Read for the setup state rather than for display — a restaurant
+          // missing any of these still works, just quietly less well.
+          orderingUrl: restaurant.orderingUrl,
+          address: restaurant.address,
+          googleReviewUrl: restaurant.googleReviewUrl,
+          contactEmail: restaurant.contactEmail
+        })
+        .from(restaurant)
+        .orderBy(asc(restaurant.name)),
+      // One query for every restaurant's people, folded in memory below. Only
+      // whether each restaurant has an owner is wanted here — who they are is the
+      // restaurant's own page, which is also where they are invited and removed —
+      // so this reads the two columns that answer it and no identities at all.
+      db
+        .select({
+          role: user.role,
+          restaurantId: restaurantMember.restaurantId
+        })
+        .from(restaurantMember)
+        .innerJoin(user, eq(user.id, restaurantMember.userId))
+        .orderBy(asc(user.email)),
+      restaurantActivity(),
+      // Guests who reached the end of the sequence's window unsent. Recomputed
+      // here rather than read from anywhere: the run that noticed only ever wrote
+      // it to a log line, and re-deriving with the same function the sender uses
+      // is what keeps this page and the job from disagreeing about the rule.
+      // A day's band rather than the run's three hours — this is a page somebody
+      // opens occasionally, not a tick.
+      //
+      // Caught rather than allowed to reject, and this is the one query here that
+      // needs it: it is much the heaviest — four joins and two anti-joins over
+      // `offer`, which grows with every guest — while everything else on this page
+      // reads a handful of rows. A `Promise.all` rejects as a whole, so a
+      // statement timeout on this one alone would 500 the page that is the *last*
+      // trigger of the dead-man's switch, precisely when somebody is opening it to
+      // find out why nothing is sending. `runSequence` guards the same call for
+      // the same reason. `null` is not zero: the card says nothing rather than
+      // claiming nothing was lost.
+      countAgedOut('reminder', new Date(), 24 * 3_600_000).catch(agedOutUnknown('reminder')),
+      countAgedOut('review-request', new Date(), 24 * 3_600_000).catch(
+        agedOutUnknown('review-request')
+      ),
+      jobHealth(),
+      // Every job, driven by JOBS rather than named here: this is the trigger
+      // that fires when the schedules are all down together, so it is the one
+      // place that must not fall behind a job somebody added to the ring.
+      ...(Object.keys(JOBS) as JobName[]).map((job) => checkJobHealth(job, url.origin))
+    ]);
 
   return {
     jobs,

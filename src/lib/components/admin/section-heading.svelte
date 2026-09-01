@@ -15,11 +15,8 @@
    * pages counts something in it, and a count that has to read well at zero,
    * one and four hundred is a sentence with markup in it.
    */
-  let {
-    title,
-    description,
-    actions
-  }: { title: string; description?: Snippet; actions?: Snippet } = $props();
+  let { title, description, actions }: { title: string; description?: Snippet; actions?: Snippet } =
+    $props();
 </script>
 
 <div class="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">

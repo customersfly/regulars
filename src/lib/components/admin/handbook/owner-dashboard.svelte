@@ -24,32 +24,32 @@
     </h4>
     <p>
       An owner signs in and lands on
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/dashboard/{'{slug}'}</code>
-      — the same URL an admin opens from the restaurant's band, not a copy of it. An account holding
-      several restaurants gets
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/dashboard/{'{slug}'}</code
+      >
+      — the same URL an admin opens from the restaurant's band, not a copy of it. An account holding several
+      restaurants gets
       <a class="font-medium underline underline-offset-4" href="/dashboard">a chooser</a>
       first, which is what an admin sees too, since an admin is an owner of every restaurant there.
     </p>
     <p>
-      The page is deliberately short — <strong>four numbers, then two charts</strong>. Each tile is a
-      lifetime total with the change across the selected period beneath it:
+      The page is deliberately short — <strong>four numbers, then two charts</strong>. Each tile is
+      a lifetime total with the change across the selected period beneath it:
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>Total VIP signups.</li>
       <li>Link clicks — offers whose tracked ordering link was used at least once.</li>
       <li>
-        Click-through rate, captioned with what it is a rate <em>of</em> ("X of Y welcome offers
-        sent").
+        Click-through rate, captioned with what it is a rate <em>of</em> ("X of Y welcome offers sent").
       </li>
       <li>Google reviews now, with the starting count and the net new.</li>
     </ul>
     <p>
-      One time-range control — 7, 30 or 90 days — scopes the whole block below the tiles: the deltas,
-      the sparklines and both charts. The charts are <strong>link clicks</strong>, by the day the
-      first click landed, and <strong>new Google reviews</strong>, plotted as the
-      <em>gain</em> across the period rather than the running total. Seven and thirty days are grouped
-      by day, ninety by week. Every chart carries a <strong>View as table</strong> twin, so no figure
-      on the page is reachable only by hovering.
+      One time-range control — 7, 30 or 90 days — scopes the whole block below the tiles: the
+      deltas, the sparklines and both charts. The charts are <strong>link clicks</strong>, by the
+      day the first click landed, and <strong>new Google reviews</strong>, plotted as the
+      <em>gain</em> across the period rather than the running total. Seven and thirty days are
+      grouped by day, ninety by week. Every chart carries a <strong>View as table</strong> twin, so no
+      figure on the page is reachable only by hovering.
     </p>
   </div>
 
@@ -74,14 +74,15 @@
     <p>Two figures are absent on purpose, and neither is an oversight to apologise for:</p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        <strong>Revenue.</strong> The order happens on the restaurant's own site. There is nothing to count.
+        <strong>Revenue.</strong> The order happens on the restaurant's own site. There is nothing to
+        count.
       </li>
       <li>
         <strong>Review-link clicks.</strong> Measuring them means switching on click tracking at the domain
         level, which would rewrite the links in every email we send for every restaurant — including the
         unsubscribe link, whose clicks would then read as engagement. The dashboard omits the figure rather
-        than showing a permanent zero, which would read as "nobody clicks our links" instead of "we do not
-        measure this".
+        than showing a permanent zero, which would read as "nobody clicks our links" instead of "we do
+        not measure this".
       </li>
     </ul>
   </div>
@@ -139,8 +140,8 @@
     </ul>
     <p>
       They also edit the welcome offer's own wording and promo code, from Campaigns rather than
-      Settings. The name, postal address, timezone, Google review link and place ID stay with us. The
-      slug is nobody's.
+      Settings. The name, postal address, timezone, Google review link and place ID stay with us.
+      The slug is nobody's.
     </p>
   </div>
 
@@ -161,8 +162,8 @@
       for one under this console.
     </Callout>
     <p>
-      The page holds the always-on automations and the one-time campaigns. Each automation has its own
-      page carrying its results — offers sent, links clicked, rate — and a preview of
+      The page holds the always-on automations and the one-time campaigns. Each automation has its
+      own page carrying its results — offers sent, links clicked, rate — and a preview of
       <strong>every message it sends</strong>, rendered by the same template functions the real send
       calls. Email is shown as a guest's client would render it; text as a message bubble with its
       segment count measured against a real-length link. A stage whose text channel is off says so
@@ -173,7 +174,9 @@
       <li><strong>Welcome text</strong> — on, for every restaurant.</li>
       <li><strong>Review request text</strong> — on.</li>
       <li><strong>Birthday text</strong> — on.</li>
-      <li><strong>Reminder texts</strong> — off. One switch each on the welcome and birthday pages.</li>
+      <li>
+        <strong>Reminder texts</strong> — off. One switch each on the welcome and birthday pages.
+      </li>
       <li><strong>One-time campaigns</strong> — off, chosen per campaign in the composer.</li>
     </ul>
     <p>
@@ -185,8 +188,8 @@
       windows on the very next hourly pass.
     </p>
     <p>
-      A <strong>paused</strong> restaurant sends nothing, and its campaigns page leads with that
-      rather than leaving "Active" over mail that is not moving.
+      A <strong>paused</strong> restaurant sends nothing, and its campaigns page leads with that rather
+      than leaving "Active" over mail that is not moving.
     </p>
   </div>
 
@@ -200,18 +203,18 @@
     </h4>
     <p>
       The owner's dashboard carries their signup QR code, shown with the address it opens and
-      downloadable as a print-ready PNG, and their <strong>table card PDF</strong> as a download
-      whenever one has been made.
+      downloadable as a print-ready PNG, and their <strong>table card PDF</strong> as a download whenever
+      one has been made.
     </p>
     <p>
-      The card is a <strong>download only</strong>. It is designed outside the app and uploaded by an
-      admin, so there is nothing there for an owner to upload and no way for them to replace one; a
-      restaurant that has not had a card made yet is told so rather than shown a control that would
-      promise a step it cannot take. If they want a different card, that is a request to us.
+      The card is a <strong>download only</strong>. It is designed outside the app and uploaded by
+      an admin, so there is nothing there for an owner to upload and no way for them to replace one;
+      a restaurant that has not had a card made yet is told so rather than shown a control that
+      would promise a step it cannot take. If they want a different card, that is a request to us.
     </p>
     <p>
-      Reprints are not. The slug never changes, so a code printed today keeps working forever, and an
-      owner replacing a card that got spilled on already has the file.
+      Reprints are not. The slug never changes, so a code printed today keeps working forever, and
+      an owner replacing a card that got spilled on already has the file.
     </p>
   </div>
 </div>

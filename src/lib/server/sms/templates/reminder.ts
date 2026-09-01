@@ -47,7 +47,8 @@ export function reminderSms(data: ReminderSmsData): SmsMessage {
   const withNudge = room >= septets(nudge) + 1 ? nudge : '';
   if (withNudge) room -= septets(withNudge) + 1;
 
-  const description = room - 1 >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room - 1) : '';
+  const description =
+    room - 1 >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room - 1) : '';
 
   const body = [lead, withNudge, description, tail].filter(Boolean).join(' ');
   if (segments(body) > 1) {

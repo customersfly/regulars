@@ -150,8 +150,8 @@
       </AlertDialog.Description>
       <AlertDialog.Description>
         Texts cost money to send, one message at a time, and reach only the guests who ticked the
-        box for them. A guest who replies STOP stops hearing from every restaurant on our number,
-        so this is not a switch to flip and forget.
+        box for them. A guest who replies STOP stops hearing from every restaurant on our number, so
+        this is not a switch to flip and forget.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

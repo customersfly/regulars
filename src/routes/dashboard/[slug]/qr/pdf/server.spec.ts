@@ -14,12 +14,7 @@ import { GET } from './+server';
  * reason its sibling `qr/server.spec.ts` exists.
  */
 
-const eventFor = (
-  user: unknown,
-  slug: string,
-  bucket: FakeBucket | null,
-  fallback?: FakeBucket
-) =>
+const eventFor = (user: unknown, slug: string, bucket: FakeBucket | null, fallback?: FakeBucket) =>
   ({
     locals: { user },
     params: { slug },

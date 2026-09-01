@@ -33,9 +33,9 @@
       <CirclePauseIcon />
       <Alert.Title>Automated messages are paused</Alert.Title>
       <Alert.Description>
-        Nothing is going out — no welcome offers, no reminders, no birthday treats. Your signup
-        page is still live and still collecting VIPs, so signups below keep climbing while clicks
-        will not.
+        Nothing is going out — no welcome offers, no reminders, no birthday treats. Your signup page
+        is still live and still collecting VIPs, so signups below keep climbing while clicks will
+        not.
       </Alert.Description>
     </Alert.Root>
   {/if}
@@ -55,7 +55,9 @@
   <div use:reveal class="mt-4">
     <Card.Root class="gap-0 py-0">
       <div class="grid sm:grid-cols-[auto_minmax(0,1fr)]">
-        <div class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6 sm:w-52">
+        <div
+          class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6 sm:w-52"
+        >
           <div
             class="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[22px_22px] opacity-70"
             aria-hidden="true"
@@ -82,8 +84,8 @@
             <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
               {#if data.card.ready}
                 Your card, made for you and kept here so you can reprint it whenever one gets
-                spilled on. It carries your signup code, your welcome offer and your name — print
-                it at half-Letter, or hand the file to a print shop.
+                spilled on. It carries your signup code, your welcome offer and your name — print it
+                at half-Letter, or hand the file to a print shop.
               {:else}
                 We design one for each restaurant: a half-Letter card for the table, carrying your
                 signup code and your welcome offer. Yours isn't ready yet.
@@ -125,7 +127,9 @@
   <div use:reveal class="mt-4">
     <Card.Root class="gap-0 py-0">
       <div class="grid sm:grid-cols-[auto_minmax(0,1fr)]">
-        <div class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6 sm:w-52">
+        <div
+          class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6 sm:w-52"
+        >
           <div
             class="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[22px_22px] opacity-70"
             aria-hidden="true"
@@ -133,7 +137,7 @@
           <!-- White backing, whatever the theme: the code is pinned dark-on-white
                and many scanners reject an inverted one. -->
           <div
-            class="relative w-40 rounded-2xl bg-white p-4 shadow-lg shadow-foreground/10 ring-1 ring-foreground/10 [&_svg]:size-full"
+            class="relative w-40 rounded-2xl bg-white p-4 shadow-lg ring-1 shadow-foreground/10 ring-foreground/10 [&_svg]:size-full"
           >
             {@html data.qrSvg}
           </div>
@@ -144,8 +148,8 @@
             <h2 class="font-display text-xl font-semibold tracking-tight">Your signup code</h2>
             <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
               Guests scan this to join your VIP club. It points at your signup page and never
-              changes, so a code printed today keeps working — put it on the table, the counter,
-              the window, a post.
+              changes, so a code printed today keeps working — put it on the table, the counter, the
+              window, a post.
             </p>
           </div>
 

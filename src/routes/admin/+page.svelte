@@ -64,9 +64,9 @@
   <Card.Content>
     <h2 class="font-display text-lg font-semibold">Scheduled jobs</h2>
     <p class="mt-1 text-sm text-muted-foreground">
-      The <span class="font-mono">customersfly-cron</span> worker drives all three. Each records
-      itself here on every successful run, so silence is the only sign one has stopped — nothing
-      else would show it.
+      The <span class="font-mono">customersfly-cron</span> worker drives all three. Each records itself
+      here on every successful run, so silence is the only sign one has stopped — nothing else would show
+      it.
     </p>
   </Card.Content>
 
@@ -120,10 +120,9 @@
   {#if agedOutTotal > 0}
     <Card.Content>
       <p class="text-sm text-muted-foreground">
-        <span class="font-medium text-foreground">{agedOutSentence}</span> reached the end of the
-        sending window unsent in the last 24 hours. Offers are entering the window faster than the
-        sequence drains it — these guests have no failed row to retry, because no send was ever
-        attempted.
+        <span class="font-medium text-foreground">{agedOutSentence}</span> reached the end of the sending
+        window unsent in the last 24 hours. Offers are entering the window faster than the sequence drains
+        it — these guests have no failed row to retry, because no send was ever attempted.
       </p>
     </Card.Content>
   {/if}

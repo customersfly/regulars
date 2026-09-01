@@ -13,13 +13,11 @@ import { actions, load } from './+page.server';
  * log on the fake bucket is what proves it held.
  */
 
-function eventFor(
-  id: string,
-  opts: { file?: File | null; bucket?: FakeBucket | null } = {}
-) {
+function eventFor(id: string, opts: { file?: File | null; bucket?: FakeBucket | null } = {}) {
   const form = new FormData();
   if (opts.file) form.set('pdf', opts.file);
-  const platform = opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
+  const platform =
+    opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
   return {
     params: { id },
     url: new URL(`https://test.local/admin/restaurants/${id}/qr`),
@@ -171,7 +169,9 @@ describe('uploadPdf', () => {
   });
 
   it('404s for a restaurant that does not exist', async () => {
-    const thrown = await thrownBy(() => actions.uploadPdf(eventFor('no-such-id', { file: pdfFile() })));
+    const thrown = await thrownBy(() =>
+      actions.uploadPdf(eventFor('no-such-id', { file: pdfFile() }))
+    );
     expect(thrown?.status).toBe(404);
   });
 });

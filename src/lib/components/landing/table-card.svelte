@@ -20,7 +20,7 @@
 -->
 <div
   class={[
-    'relative flex w-64 flex-col rounded-[1.25rem] p-6 shadow-2xl shadow-black/20 ring-1 ring-black/10',
+    'relative flex w-64 flex-col rounded-[1.25rem] p-6 shadow-2xl ring-1 shadow-black/20 ring-black/10',
     className
   ]}
   style="background: oklch(0.985 0.012 85); color: oklch(0.26 0.02 50)"

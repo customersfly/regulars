@@ -47,11 +47,13 @@ export const actions: Actions = {
    */
   saveOrderingUrl: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
-    const orderingUrl = ((await event.request.formData()).get('orderingUrl')?.toString() ?? '').trim();
+    const orderingUrl = (
+      (await event.request.formData()).get('orderingUrl')?.toString() ?? ''
+    ).trim();
 
     if (!orderingUrl) {
       return fail(400, {
-        orderingMessage: "Please enter the link to your online ordering site."
+        orderingMessage: 'Please enter the link to your online ordering site.'
       });
     }
     if (!isHttpUrl(orderingUrl)) {

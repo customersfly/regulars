@@ -27,7 +27,7 @@ declare global {
         // bind nothing here — which is what makes the fallback inert there.
         // Never written to; see $lib/server/uploads and decisions.md §42.
         UPLOADS_FALLBACK?: R2Bucket;
-      }
+      };
     }
   }
 }

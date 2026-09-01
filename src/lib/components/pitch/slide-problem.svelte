@@ -50,7 +50,9 @@
           {number}
         </p>
         <h3 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h3>
-        <p class="max-w-xl leading-relaxed text-pretty text-muted-foreground sm:col-span-2 lg:col-span-1">
+        <p
+          class="max-w-xl leading-relaxed text-pretty text-muted-foreground sm:col-span-2 lg:col-span-1"
+        >
           {copy}
         </p>
       </li>

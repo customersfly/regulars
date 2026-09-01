@@ -36,9 +36,9 @@ const TIMEOUT_MS = 8_000;
 export function isSmsConfigured(): boolean {
   return Boolean(
     env.TWILIO_ACCOUNT_SID &&
-      env.TWILIO_API_KEY_SID &&
-      env.TWILIO_API_KEY_SECRET &&
-      (env.TWILIO_MESSAGING_SERVICE_SID || env.TWILIO_FROM_NUMBER)
+    env.TWILIO_API_KEY_SID &&
+    env.TWILIO_API_KEY_SECRET &&
+    (env.TWILIO_MESSAGING_SERVICE_SID || env.TWILIO_FROM_NUMBER)
   );
 }
 

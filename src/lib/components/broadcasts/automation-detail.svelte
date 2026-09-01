@@ -244,7 +244,8 @@
           <AlertDialog.Root bind:open={offOpen}>
             <AlertDialog.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline" size="sm" class="rounded-full">Turn off</Button>
+                <Button {...props} variant="outline" size="sm" class="rounded-full">Turn off</Button
+                >
               {/snippet}
             </AlertDialog.Trigger>
             <AlertDialog.Content>
@@ -402,8 +403,8 @@
                   <p
                     class="rounded-lg border border-dashed p-4 text-xs leading-relaxed text-muted-foreground"
                   >
-                    Texts are off for this message, so only the email goes out. Switch them on
-                    below to see what the text would say.
+                    Texts are off for this message, so only the email goes out. Switch them on below
+                    to see what the text would say.
                   </p>
                 {/if}
               </div>
@@ -439,8 +440,8 @@
               required
             />
             <Field.FieldDescription>
-              Shown to guests exactly as written. Changing it changes what <em>new</em> guests
-              receive — offers already sent keep the wording they were sent with.
+              Shown to guests exactly as written. Changing it changes what <em>new</em> guests receive
+              — offers already sent keep the wording they were sent with.
             </Field.FieldDescription>
           </Field.Field>
           <Field.Field>

@@ -1,4 +1,18 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, lte, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  notExists,
+  or,
+  sql,
+  type SQL
+} from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
@@ -898,44 +912,46 @@ export async function sendTestBroadcast(
 
 /** Broadcasts with work outstanding, longest-waiting first. Used only by the drain. */
 export async function campaignsNeedingDrain(limit: number) {
-  return db
-    .select({
-      campaignId: campaign.id,
-      restaurantId: campaign.restaurantId,
-      // Needed before the run exists: the planned count has to be measured by
-      // the same rule the drain will send by, or the denominator is a lie —
-      // and since the audience widened to "reachable on either channel", the
-      // channels are that rule.
-      channels: campaign.channels,
-      runId: campaignRun.id,
-      startedAt: campaignRun.startedAt
-    })
-    .from(campaign)
-    .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
-    .leftJoin(
-      campaignRun,
-      and(eq(campaignRun.campaignId, campaign.id), eq(campaignRun.status, 'running'))
-    )
-    .where(
-      and(
-        eq(campaign.type, 'broadcast'),
-        eq(campaign.status, 'sending'),
-        // Demo restaurants never send, exactly as in the scheduled sequence and
-        // the review refresh. The demo restaurant collects real signups from the
-        // marketing site, and blasting those people is the one thing the demo
-        // must never do.
-        eq(restaurant.isDemo, false),
-        // Re-checked here as well as per-run: a restaurant paused mid-drain
-        // should stop being selected, not merely stop being sent to.
-        isNull(restaurant.pausedAt)
+  return (
+    db
+      .select({
+        campaignId: campaign.id,
+        restaurantId: campaign.restaurantId,
+        // Needed before the run exists: the planned count has to be measured by
+        // the same rule the drain will send by, or the denominator is a lie —
+        // and since the audience widened to "reachable on either channel", the
+        // channels are that rule.
+        channels: campaign.channels,
+        runId: campaignRun.id,
+        startedAt: campaignRun.startedAt
+      })
+      .from(campaign)
+      .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
+      .leftJoin(
+        campaignRun,
+        and(eq(campaignRun.campaignId, campaign.id), eq(campaignRun.status, 'running'))
       )
-    )
-    // NULLS FIRST is load-bearing. A campaign promoted a moment ago has no run
-    // yet, and Postgres sorts NULLs last by default — so with two long
-    // broadcasts already running it would sort behind them on every tick and
-    // never start. Creating its run is the cheap part; do that first.
-    .orderBy(sql`${campaignRun.startedAt} asc nulls first`)
-    .limit(limit);
+      .where(
+        and(
+          eq(campaign.type, 'broadcast'),
+          eq(campaign.status, 'sending'),
+          // Demo restaurants never send, exactly as in the scheduled sequence and
+          // the review refresh. The demo restaurant collects real signups from the
+          // marketing site, and blasting those people is the one thing the demo
+          // must never do.
+          eq(restaurant.isDemo, false),
+          // Re-checked here as well as per-run: a restaurant paused mid-drain
+          // should stop being selected, not merely stop being sent to.
+          isNull(restaurant.pausedAt)
+        )
+      )
+      // NULLS FIRST is load-bearing. A campaign promoted a moment ago has no run
+      // yet, and Postgres sorts NULLs last by default — so with two long
+      // broadcasts already running it would sort behind them on every tick and
+      // never start. Creating its run is the cheap part; do that first.
+      .orderBy(sql`${campaignRun.startedAt} asc nulls first`)
+      .limit(limit)
+  );
 }
 
 /**

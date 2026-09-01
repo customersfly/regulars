@@ -1,6 +1,6 @@
 # Decision Log
 
-Engineering decisions whose *reasoning* outlives the diff — the ones where the obvious
+Engineering decisions whose _reasoning_ outlives the diff — the ones where the obvious
 approach was rejected for a non-obvious reason, and where a future reader would otherwise
 "fix" it back. Behavior belongs in `functional-spec.md`; this is why the code is shaped the
 way it is.
@@ -18,7 +18,7 @@ Twilio offers two webhooks we would normally want:
 
 - **Status callback** — delivery updates as they happen: `queued` → `sent` → `delivered`, or
   `undelivered`/`failed` with an error code.
-- **Inbound handler** — messages sent *to* our number: `STOP`, `HELP`, or a guest replying
+- **Inbound handler** — messages sent _to_ our number: `STOP`, `HELP`, or a guest replying
   with a question.
 
 We use neither, and adding one is not a small change.
@@ -65,7 +65,7 @@ indefinitely. Disproportionate for a feature that currently fires on one demo re
 
 **STOP still works — Twilio handles it.** The Messaging Service performs opt-out management
 at its own layer: it auto-replies, adds the number to a block list, and blocks later sends.
-A subsequent send to that number fails at *create* time with error **21610**, which we catch
+A subsequent send to that number fails at _create_ time with error **21610**, which we catch
 synchronously and cache as `customer.smsOptedOutAt`. Compliance does not depend on the
 webhook.
 
@@ -79,7 +79,7 @@ would be a compliance bug rather than a bookkeeping one.
 ### What it costs
 
 **Twilio accepting a message is not delivery.** Carrier filtering (30007) and unverified
-toll-free sender rejection (30032) are `3xxxx` *delivery* errors that arrive **after** the
+toll-free sender rejection (30032) are `3xxxx` _delivery_ errors that arrive **after** the
 API call returns. They never reach us. So a `message` row can read `status = 'sent'` with an
 empty `error` for a message a carrier silently dropped — which is exactly the state to
 expect while a toll-free number is still pending verification.
@@ -123,7 +123,7 @@ matter) should be taken as sufficient rather than argued with. At that point do 
   hook, sequenced first, exempting only `/api/twilio/*`.
 - Validate `X-Twilio-Signature` on every exempted endpoint — HMAC-SHA1 over the full URL
   plus sorted POST parameters, keyed with the account **auth token** (not an API key
-  secret), compared in constant time. Once CSRF is off for those paths, the signature *is*
+  secret), compared in constant time. Once CSRF is off for those paths, the signature _is_
   the authentication.
 - Test against the built worker, not the dev server: `wrangler dev` runs with
   `__SVELTEKIT_DEV__` false, so the production CSRF behavior is reproducible locally. Also
@@ -170,7 +170,7 @@ that line is ever removed, this decision stops being defensible.
 
 Worth knowing: TCPA governs calls and texts, not email, so an email unsubscribe click is a
 CAN-SPAM opt-out rather than a TCPA revocation. Revocation guidance leans toward honoring a
-request through any reasonable means — which constrains us from *refusing* a revocation, not
+request through any reasonable means — which constrains us from _refusing_ a revocation, not
 from choosing which affordances to build. Offering STOP as the sole SMS opt-out, and saying
 so plainly, is the standard pattern.
 
@@ -234,7 +234,7 @@ replacement described in §1 — `trustedOrigins: ['*']` plus a hand-written che
 `hooks.server.ts` exempting `/unsubscribe`. That was rejected here as disproportionate: it
 moves a framework control protecting all five form actions into code we own, and the repo
 has **no tests**. Note the payoffs compound — doing that work once would restore one-click
-*and* unblock the Twilio webhooks in §1, so weigh them together rather than separately.
+_and_ unblock the Twilio webhooks in §1, so weigh them together rather than separately.
 
 Do not re-add `List-Unsubscribe-Post` without doing that work first; on its own it produces a
 button that fails 100% of the time, and only in production.
@@ -243,7 +243,7 @@ button that fails 100% of the time, and only in production.
 
 ## 4. Passwordless sign-in is an emailed code, not a magic link
 
-*Superseded in part by §40, the tracked-ordering-links entry (2026-08): the staff role and its shared password are gone, so no account has a password at all and the emailed code is the only sign-in — the code-not-link reasoning stands.*
+_Superseded in part by §40, the tracked-ordering-links entry (2026-08): the staff role and its shared password are gone, so no account has a password at all and the emailed code is the only sign-in — the code-not-link reasoning stands._
 
 **Decided:** July 2026, with the first real accounts (roles, owner invitations, staff logins).
 
@@ -322,7 +322,7 @@ It read well — no seed step, self-healing on a fresh database, and it mirrored
 
 A dev-only variant (allowlist honoured only when `dev`) was considered and rejected: this repo has
 already been bitten twice by auth-adjacent behaviour that differs between dev and production
-(§1, §3), and a divergence in *who is an administrator* is the worst possible place to add a third.
+(§1, §3), and a divergence in _who is an administrator_ is the worst possible place to add a third.
 
 ### What it costs
 
@@ -360,7 +360,7 @@ compounded:
    are the same product promise to a restaurant; recording them differently made "did this
    guest hear from us?" answerable only for email.
 3. **A one-offer-per-restaurant column cannot grow into a campaign.** Broadcasts, birthday
-   offers and win-backs all issue offers. Bolting `campaignId` on as *nullable* would have
+   offers and win-backs all issue offers. Bolting `campaignId` on as _nullable_ would have
    meant every future query carrying "…or it's the welcome one" in its WHERE clause.
 
 Making welcome a campaign like any other means broadcast machinery is exercised by the flow
@@ -434,12 +434,12 @@ what makes this index safe where the two below were not: an offer is a one-shot 
 perpetual automation can never collide with its own earlier run. `offer_id` is nullable and
 Postgres treats NULLs as distinct, so a future announcement broadcast stays unconstrained.
 
-Note `message_offer_kind_idx` remains despite looking redundant — the unique index is *partial* and
+Note `message_offer_kind_idx` remains despite looking redundant — the unique index is _partial_ and
 cannot serve a `kind = 'initial'` lookup, which is what the demo dashboard counts.
 
 A **batch fan-out** will need a second, different constraint — and must not try to reuse the one
 above. It has to be resumable: if a broadcast dies at recipient 4,000 of 10,000, the retry must not
-mail the first 4,000 again. That is a claim per *recipient per run*, not per offer stage, and
+mail the first 4,000 again. That is a claim per _recipient per run_, not per offer stage, and
 nothing fans out yet, so it is left to whoever builds it. What follows is written down because two
 plausible-looking versions of it were tried first, and both were wrong in ways much cheaper to read
 about than to rediscover.
@@ -461,7 +461,7 @@ Alice" from "Alice has been reached before". A one-shot broadcast can use any co
 that name; a perpetual automation needs the run's date.
 
 Whatever names the run, the guarantee is only as strong as the discipline to set it. The
-airtight alternative is a dedicated claim table, where inserting the row *is* the claim and
+airtight alternative is a dedicated claim table, where inserting the row _is_ the claim and
 cannot be skipped. That was weighed against keeping a single ledger and the ledger won, but
 the choice is worth re-opening when the fan-out is actually built — that is the point at
 which the cost of getting it wrong stops being hypothetical.
@@ -492,7 +492,7 @@ takes whatever wrangler's `main` points at and **deletes and rewrites it on ever
 point `main` at a hand-written entry that re-exports the SvelteKit worker and adds `scheduled` —
 does not survive a single `npm run build`.
 
-Writing that entry *outside* the adapter's path fails for a second, subtler reason.
+Writing that entry _outside_ the adapter's path fails for a second, subtler reason.
 `$env/dynamic/private` is not process env: it is a module the SvelteKit runtime populates during
 `Server.init()`. `src/lib/server/db` reads `DATABASE_URL` from it **at import time** and throws when
 it is missing. Code reached from a hand-written entry rather than through the Kit server bundle
@@ -532,6 +532,7 @@ and the second Worker simply goes away, since the endpoint is the part that does
 to Cloudflare Queues, which would want a different shape entirely.
 
 ---
+
 ## 8. The Resend webhook verifies a signature; the Twilio constraint does not apply to it
 
 **Decided:** July 2026, with the scheduled sequence.
@@ -563,9 +564,9 @@ as a category, and none of its machinery is needed here.
 Confirmed against the built worker, where `__SVELTEKIT_DEV__` is false and production behaviour
 reproduces — same route, same missing `Origin`:
 
-| `content-type` | Result |
-| --- | --- |
-| `application/json` | 200 |
+| `content-type`                      | Result                                             |
+| ----------------------------------- | -------------------------------------------------- |
+| `application/json`                  | 200                                                |
 | `application/x-www-form-urlencoded` | 403 Cross-site POST form submissions are forbidden |
 
 The corollary is what forces the rest of this entry: because the CSRF check never fires, it is also
@@ -573,8 +574,8 @@ not protecting this route. Nothing is, except what the handler checks itself.
 
 ### Why a signature and not a key in a header
 
-Because we do not make this request. Sending mail is *our* call to Resend, so `RESEND_API_KEY` goes
-in a header we compose. A webhook is Resend calling *us*: we are the server, and the only thing we
+Because we do not make this request. Sending mail is _our_ call to Resend, so `RESEND_API_KEY` goes
+in a header we compose. A webhook is Resend calling _us_: we are the server, and the only thing we
 configure in advance is the URL. Resend's webhook API accepts exactly `endpoint` and `events` —
 there is no field for custom headers, so `Authorization: Bearer …` is not available at any price.
 (Svix supports per-endpoint headers at its own API level; Resend does not expose that.)
@@ -614,7 +615,7 @@ Verification also means a wrongly-configured secret produces total silence rathe
 breakage: every event 401s, nothing is recorded, and the ledger simply never gains a `deliveredAt`.
 That failure looks exactly like "no webhook configured".
 
-Unmatched `email_id`s still answer 200 without writing or logging — that is the *common* case, not
+Unmatched `email_id`s still answer 200 without writing or logging — that is the _common_ case, not
 an error, because operational mail is deliberately outside the ledger (§6), so every invite and
 sign-in code Resend reports on will miss. A non-200 would make Svix retry it for hours.
 
@@ -661,7 +662,7 @@ Paused restaurants are skipped. Pausing means stop spending on this client, and 
 
 **A missing key is not an error.** `refreshReviewCounts` returns `skipped: true` and the run
 carries on. This is deliberately unlike the `isEmailConfigured` check that gates the sends, which
-*is* fatal — because claiming a send with no provider marks every due offer failed and poisons the
+_is_ fatal — because claiming a send with no provider marks every due offer failed and poisons the
 ledger. Nothing equivalent happens here: no key simply means no reading today, and taking the
 message sequence down over it would be a far worse outcome than a stale number.
 
@@ -697,7 +698,7 @@ enough to pay per view. Neither is close.
 
 ## 10. Staff passwords are set through Better Auth's internals, not its admin plugin
 
-*Superseded by §40, the tracked-ordering-links entry (2026-08): staff redemption and the shared staff login were removed outright, and with them `issueStaffCredential` and Better Auth's password sign-in.*
+_Superseded by §40, the tracked-ordering-links entry (2026-08): staff redemption and the shared staff login were removed outright, and with them `issueStaffCredential` and Better Auth's password sign-in._
 
 **Decided:** July 2026, when owners gained the ability to rotate their own staff password.
 
@@ -720,12 +721,12 @@ both declared `use: [adminMiddleware]`, and that middleware is:
 ```js
 const adminMiddleware = createAuthMiddleware(async (ctx) => {
   const session = await getAuthoritativeSessionFromCtx(ctx);
-  if (!session) throw APIError.fromStatus("UNAUTHORIZED");
+  if (!session) throw APIError.fromStatus('UNAUTHORIZED');
   return { session };
 });
 ```
 
-No headers means no session means 401. Note this is *not* the case the owner-invite comment
+No headers means no session means 401. Note this is _not_ the case the owner-invite comment
 warns about: `createUser` carries no such middleware and does its own
 `if (!session && (ctx.request || ctx.headers)) throw`, which genuinely does skip every check when
 called with no headers at all. That warning is specific to `createUser` and still stands.
@@ -733,8 +734,8 @@ called with no headers at all. That warning is specific to `createUser` and stil
 **Granting `owner` a narrow permission is far worse.** Better Auth's permission check is:
 
 ```js
-const roles = (input.role || input.options?.defaultRole || "user").split(",");
-for (const role of roles) if ((acRoles[role]?.authorize(input.permissions))?.success) return true;
+const roles = (input.role || input.options?.defaultRole || 'user').split(',');
+for (const role of roles) if (acRoles[role]?.authorize(input.permissions)?.success) return true;
 ```
 
 It reads the **caller's** role and never looks at the user being targeted, and these endpoints are
@@ -750,7 +751,7 @@ our own authorization in front. Ours is in one respect stricter than the plugin'
 a specific restaurant, which the plugin has no concept of.
 
 The restaurant id on the owner path used to come from `locals.user.restaurantId` and never from
-the request, and that absence *was* the security argument: there was nothing in a form for a
+the request, and that absence _was_ the security argument: there was nothing in a form for a
 crafted post to point at another restaurant.
 
 That argument is gone. An owner may now hold several restaurants, so they have to say which one,
@@ -792,7 +793,7 @@ Three things follow, and each is where a future reader will be tempted:
   issued, precisely so the writer and the reader are checked against each other; a spelled-out
   string would pass every test the moment both sides agreed on the wrong one.
 - **Migration 0026 backfills only `provider_id = 'credential'`, and only to `local:credential`.**
-  The upgrade guide is explicit that an issuer is *chosen* per provider, never derived, and this
+  The upgrade guide is explicit that an issuer is _chosen_ per provider, never derived, and this
   app has never configured a provider other than the credential one (auth.ts enables no social
   login). So the backfill names the one case it knows and lets `SET NOT NULL` fail loudly on any
   row it does not — a `'local:' || provider_id` that "handles everything" would silently mint an
@@ -810,7 +811,7 @@ accounts rather than one shared login, at which point none of this shape survive
 
 ## 11. A broadcast is a run, and the run names the claim
 
-*Superseded in part by §40, the tracked-ordering-links entry (2026-08): offers no longer expire or exclude their holders — `offer_customer_active_uq` is now a full unique index on `(customer_id, coalesce(run_id, campaign_id))` and the audience query's live-offer exclusion is gone; the run-names-the-claim machinery stands.*
+_Superseded in part by §40, the tracked-ordering-links entry (2026-08): offers no longer expire or exclude their holders — `offer_customer_active_uq` is now a full unique index on `(customer_id, coalesce(run_id, campaign_id))` and the audience query's live-offer exclusion is gone; the run-names-the-claim machinery stands._
 
 **Decided:** July 2026, building broadcast campaigns — the fan-out §6 deferred.
 
@@ -838,7 +839,7 @@ Alice?", which is the precise divergence §6 exists to prevent, plus a new state
 with no message row. And `message` is what the Resend webhook correlates against and what spec §7's
 failed-send view reads; a claim table would have to be joined into both.
 
-What the ledger *was* missing is a referential guarantee, and that comes free:
+What the ledger _was_ missing is a referential guarantee, and that comes free:
 
 ```sql
 ALTER TABLE campaign_run ADD CONSTRAINT campaign_run_id_campaign_uq UNIQUE (id, campaign_id);
@@ -856,7 +857,7 @@ caught that class of bug either.
 Because §6's second rejected design was keying on the campaign, and the reason it failed is
 structural: a perpetual automation reuses one campaign row forever, so a birthday campaign's 2027
 run collides with its 2026 row and the guest silently stops receiving anything. Only naming the
-*execution* separates "this run already reached Alice" from "Alice has been reached before". A
+_execution_ separates "this run already reached Alice" from "Alice has been reached before". A
 one-shot broadcast could have used a constant, but a table costs nothing extra and is what lets the
 same mechanism carry birthday and win-back later, one run per day.
 
@@ -870,7 +871,7 @@ CREATE UNIQUE INDEX message_broadcast_claim_uq
 NULLs are already distinct in a btree unique index, so dropping the predicate would behave
 identically. It earns its place by keeping the index off every non-broadcast row, which is most of
 the table. Anyone who "simplifies" it away believing it does correctness work has misread it — and
-anyone who *widens* it should re-read §6, where widening a predicate is exactly what went wrong twice.
+anyone who _widens_ it should re-read §6, where widening a predicate is exactly what went wrong twice.
 
 ### The active-offer index keys on the send, not the campaign
 
@@ -915,7 +916,7 @@ needs to be airtight, the answer is a written `closed_at` column rather than a c
 would be immutable, and could then carry the rule in the database.
 
 **A run's own offers never exclude their holder from that run** (`exemptRunId`). The drain mints an
-offer *before* it claims the send, so from the second tick onward a run keeps meeting offers it
+offer _before_ it claims the send, so from the second tick onward a run keeps meeting offers it
 minted itself. Left in, the rule eats its own tail: a recipient whose claim was given back — a 429
 refund, a crash between the mint and the claim — is dropped from the audience by the very offer that
 was cut for them, so the orphan is never adopted, the run closes a recipient short, and that guest is
@@ -969,7 +970,7 @@ throughput is ever wanted, is the deadline against the 60-second interval, and 4
 **`BATCH_SMS_ONLY` rose from 70 to 100**, the one value the correction changed. Its missing 30 was
 pure subrequest residue — a text costs ~6 subrequests against email's ~4 — and by time a text-only
 recipient is the same shape as an email one: one pacing slot, one provider call. The caveat is real
-and is recorded on the constant: the ~264ms figure is *measured for Resend* and **no Twilio latency
+and is recorded on the constant: the ~264ms figure is _measured for Resend_ and **no Twilio latency
 has ever been measured here**. If Twilio's round trip is nearer 500ms, a text-only tick truncates at
 the deadline and resumes — designed behaviour, not breakage, but it would mean the number quotes an
 optimism it has not earned. `sendSms` now logs its own duration so the next person can settle it
@@ -978,7 +979,7 @@ from production rather than from shape.
 **`MAX_RUNS_PER_TICK` stays at 2, and its stated reason was wrong twice over.** It said one run per
 tick would let `BATCH` roughly double "since it is subrequest-bound": the batch is deadline-bound,
 and one run already spends most of the deadline, so a single campaign would finish somewhat faster
-rather than twice as fast. What two actually buys is that a second restaurant's send *starts*.
+rather than twice as fast. What two actually buys is that a second restaurant's send _starts_.
 
 **Resend's limit is 10 requests/second per team** — fixed per team rather than per plan, and raised
 by request for trusted senders. An earlier version of this paced at 1.67/s against a figure of
@@ -1003,7 +1004,7 @@ and the paid plans are what remove the daily cap rather than what raise the per-
 ### Stopping is asked repeatedly, not once per batch
 
 The batch is chosen at the top of a tick, but pausing a restaurant and cancelling a broadcast are
-both things somebody does *while* mail is moving, and both expect to take effect now. An early
+both things somebody does _while_ mail is moving, and both expect to take effect now. An early
 version re-read only `restaurant.pausedAt`, once, before the loop — so cancelling a send did nothing
 until the batch ran out, and the confirmation dialog's promise that "nobody else will be emailed"
 was false for up to a hundred more guests.
@@ -1060,7 +1061,7 @@ and it surfaces the casualty on the admin retry worklist, where the cited dead o
 button rather than resending a dead code. The same throw covers a guest the window closed on before
 their first mint — mailing a code that is expired on arrival is not a send, it is a complaint.
 
-### Completion needs an empty batch *and* nothing in flight
+### Completion needs an empty batch _and_ nothing in flight
 
 A run is finished only when the due query returns nothing **and** no `pending` rows remain, settled
 by `update ... where status = 'running' returning id` so two concurrent drains cannot both finalize.
@@ -1077,7 +1078,7 @@ the run `done`, then the campaign's flip to `sent`. A Worker dying between them 
 leaves, and the drain's self-heal used to treat the two identically: create a run and drain it.
 
 For the flip crash that repair is the bug. The second run re-sends the broadcast — and for an
-announcement it re-sends it *in full*, because an announcement issues nothing and so excludes
+announcement it re-sends it _in full_, because an announcement issues nothing and so excludes
 nobody; the first run's claims are keyed to the first run's id and exclude nothing from the second.
 An offer drop is mostly shielded by the live-offer exclusion, but "mostly" is doing real work there
 (redeemed and expired offers stop excluding), and a full duplicate announcement to a restaurant's
@@ -1128,7 +1129,7 @@ once code generation is made collision-proof.
 
 ## 12. A retry is the same row, and it never stops being failed
 
-*Superseded in part by §40, the tracked-ordering-links entry (2026-08): redemption is gone, and with it the undo, the check amount and the expiry-extension control the later subsections here describe; the retry mechanics stand.*
+_Superseded in part by §40, the tracked-ordering-links entry (2026-08): redemption is gone, and with it the undo, the check amount and the expiry-extension control the later subsections here describe; the retry mechanics stand._
 
 **Decided:** July 2026, with the admin operations that spec §7 asks for.
 
@@ -1154,7 +1155,7 @@ for the whole retry, so a drain tick or a cron pass running in the same minute c
 same guest. It is also why deleting the row and re-sending is not an option, quite apart from losing
 the recipient from the broadcast's history.
 
-So `failed` is the correct state to sit in, and the retry needs some *other* way to stop two admins
+So `failed` is the correct state to sit in, and the retry needs some _other_ way to stop two admins
 double-clicking into two sends.
 
 ### What we do instead
@@ -1175,7 +1176,7 @@ and never a double-send.
 **It is an UPDATE for every kind, not just the ones that must be.** A fresh insert is legal only for
 `kind = 'initial'` with no run, since both unique indexes exempt it; an update is legal for all three
 because it touches no column either index is built on. `message.attempts`' own comment settled this
-before the code existed — *"A retry bumps this on the same row; a genuine re-send is a new row."*
+before the code existed — _"A retry bumps this on the same row; a genuine re-send is a new row."_
 Inserting would also double-count, because the owner dashboard counts `sent` rows, so one delivered
 welcome would read as two.
 
@@ -1186,13 +1187,13 @@ carelessness and is the opposite.
 
 **`delivered_at` and `clicked_at` must be cleared.** The webhook guards both with `is null` so a
 duplicate event cannot move a timestamp. A retried row that kept the previous attempt's values would
-therefore silently discard the *new* attempt's delivery and click events, permanently, and nothing
+therefore silently discard the _new_ attempt's delivery and click events, permanently, and nothing
 would look wrong until a number was quietly off.
 
 **The claim re-asserts everything, because nothing else can.** `message_scheduled_send_uq` exempts
 `kind = 'initial'`, deliberately: a guest who re-submits the signup form really was emailed twice and
 both rows are true. That means one offer can carry two failed welcome rows, and retrying both mails
-the same code twice — and checking for an already-`sent` sibling *before* the claim does not close
+the same code twice — and checking for an already-`sent` sibling _before_ the claim does not close
 it, because in the window where both admins are mid-request neither sibling has sent yet. Both reads
 say "clear", both compare-and-sets succeed on their own distinct row id, and the guest is mailed
 twice.
@@ -1213,19 +1214,19 @@ correlated `EXISTS` clauses evaluated by the database at the instant it takes th
 **The daily retry budget is spent last.** Every refusal that can be known in advance — a dead phone
 number, a cancelled broadcast, a sibling holding the claim — happens before `consumeRateLimit`.
 Consuming it first meant a row that could never succeed ate the restaurant's whole allowance one
-click at a time, and locked out the failures that *were* fixable.
+click at a time, and locked out the failures that _were_ fixable.
 
 **A 429 restores no state, but does correct the record.** There is no status to put back — the neat
 consequence of never having moved it, where the drain needs `releaseClaim` for the same case only
 because its row is `pending`. The error text still has to be rewritten, though: left alone it goes on
-describing the *original* failure, so an admin reading "hard bounce" would conclude the address is
+describing the _original_ failure, so an admin reading "hard bounce" would conclude the address is
 dead when the last attempt never reached the provider at all. `error` means "what happened most
 recently" everywhere else on the row, and this was the one path that quietly disagreed.
 
 **A cancelled broadcast stays cancelled.** `stillSending` stops the drain when a campaign or its run
 is `cancelled`, and the dialog somebody clicked through to get there promised nobody else would be
 emailed. A Retry button that ignored that would be the same hole through a different door — §11's
-review found the first one. Only `cancelled` blocks: a broadcast that merely *finished* is exactly
+review found the first one. Only `cancelled` blocks: a broadcast that merely _finished_ is exactly
 what this page is for, since retrying the forty that failed out of two thousand is the point.
 
 **Preconditions are computed once** and used for both the greyed-out button and the send itself, so
@@ -1254,7 +1255,7 @@ guarded on the column being null, so clearing it is what lets staff type the rig
 offer is redeemed again. And an amount on an unredeemed offer is not a fact about anything.
 
 The undo can also fail with 23505, which is not defensive coding: clearing `redeemed_at` moves the
-row back *into* `offer_customer_active_uq`, so the slot is occupied if the guest has since been
+row back _into_ `offer_customer_active_uq`, so the slot is occupied if the guest has since been
 issued another offer from the same send. It is caught on the bare error rather than the constraint
 name, which is right here specifically — the statement touches only those two columns, so no other
 unique index can fire, and `uniqueViolationConstraint` returns `''` when the driver does not name it.
@@ -1342,7 +1343,7 @@ successful run. Staleness there is what raises the alarm — not an error, not a
 
 ### What forces this
 
-Every other failure in this system is recorded *by a run that happened*: a send that fails writes a
+Every other failure in this system is recorded _by a run that happened_: a send that fails writes a
 `failed` message row the admin can see and retry. A run that never happens writes nothing at all,
 so the guests of every restaurant simply stop hearing from them, silently and indefinitely.
 
@@ -1354,7 +1355,7 @@ a failure rate cannot see this; only the absence of a success can.
 
 **An external uptime pinger was the obvious alternative and does not fit.** Both endpoints are POST
 and bearer-authenticated, so a pinger cannot exercise them without being handed the secret — and a
-green ping would only prove the app answers, not that the sequence *ran*. The thing worth watching
+green ping would only prove the app answers, not that the sequence _ran_. The thing worth watching
 is the schedule, and the schedule is exactly what a pinger cannot stand in for.
 
 **Each job checks another, rather than a third watchdog.** A job cannot notice its own silence:
@@ -1364,7 +1365,7 @@ trigger and the only one that fires when every schedule is down together.
 **Three jobs made that a ring** (`WATCHES` in `job-health.ts`), when the birthday automation left
 the sequence's invocation for its own schedule. Three properties hold and they are the whole design:
 every job is watched by exactly one other, no job watches itself, and every job performs exactly one
-check — so a fourth costs one write rather than N. It is *data* rather than three strings at three
+check — so a fourth costs one write rather than N. It is _data_ rather than three strings at three
 call sites, which is what lets those properties be asserted in a test instead of described here, and
 what stops a fourth job being added without saying where in the ring it goes.
 
@@ -1379,7 +1380,7 @@ watching, so its own death blinds the alarm for everything else.
 The topology is deliberately asymmetric. The per-minute drain notices a dead sequence within a
 minute of the threshold; the hourly sequence takes up to an hour to notice a dead drain. That is the
 right way round — the cheap frequent job watches the expensive rare one — but it means the drain's
-fifteen-minute threshold governs what the *dashboard* shows, not how fast mail arrives. Tuning it
+fifteen-minute threshold governs what the _dashboard_ shows, not how fast mail arrives. Tuning it
 down will not make alerts faster.
 
 **Alerts are claimed before they are sent**, like everything else here that mails: one `UPDATE`
@@ -1389,7 +1390,7 @@ doubles as the retry interval, where releasing it would turn a Resend outage int
 every minute from the drain.
 
 **The recovery edge is carried by a written column, not a CTE.** `recordJobSuccess` needs to report
-the *previous* alerting state from a single statement, and the obvious spelling — `WITH prev AS
+the _previous_ alerting state from a single statement, and the obvious spelling — `WITH prev AS
 (SELECT ...)` — is wrong: under READ COMMITTED the CTE holds the statement's snapshot while
 `ON CONFLICT DO UPDATE` blocks on the row lock and then re-reads the latest committed version, so
 two concurrent successes would both see the alert still open and both would mail. The `CASE WHEN
@@ -1408,7 +1409,7 @@ absence as its own neutral state. The alternative alerts on every fresh deploy.
 database and with no cron pointed at them, so their `job_run` is empty or stale by construction and
 every pull request would otherwise mail an outage.
 
-**Three residual gaps, accepted rather than closed.** Every schedule dead *and* nobody opening the
+**Three residual gaps, accepted rather than closed.** Every schedule dead _and_ nobody opening the
 dashboard means no alert — the cross-checks need one job still running. Every trigger lives in the
 app, so this detects a dead scheduler, not a dead app. And because all three cron endpoints refuse to
 run at all when email is unconfigured, that particular failure silences the alarm about itself and
@@ -1420,7 +1421,7 @@ rather than punctually and its windows are a day wide for review requests and th
 reminders (§25), so a missed tick costs a guest nothing. The drain is stale after 15
 minutes, far above its ~14-second batch, because it records a heartbeat on every tick whether or not
 there was work. The birthday job takes **120** minutes rather than the sequence's 150, and the
-difference is the one place a threshold has to account for *how it is observed* rather than only for
+difference is the one place a threshold has to account for _how it is observed_ rather than only for
 what it tolerates. Birthdays beat at `:37` and their watcher — the sequence — runs at `:07`, so this
 heartbeat's age is only ever sampled at 30, 90, 150, 210 minutes. A 150-minute threshold puts the
 decision exactly on the 150 sample, and since the claim uses a strict `<`, whether it fires depends
@@ -1436,8 +1437,8 @@ something until next year.
 
 ### What would change the answer
 
-Both halves of that trigger have since fired: the birthday automation is a third scheduled job *and*
-one whose lateness costs a guest something irrecoverable. A *fourth* job is the next point to
+Both halves of that trigger have since fired: the birthday automation is a third scheduled job _and_
+one whose lateness costs a guest something irrecoverable. A _fourth_ job is the next point to
 reconsider the thresholds — and the ring, which is where it would have to be placed. Closing the residual gaps needs a monitor that runs outside this
 system entirely — a hosted heartbeat service the cron Worker pings, or a scheduled GitHub Actions
 workflow checking a staleness endpoint. Either becomes worth its dependency once a paying restaurant
@@ -1460,7 +1461,7 @@ Deleting a restaurant therefore left its accounts pointing at an id that no long
 able to sign in, reaching nothing. Cleaning three test restaurants out of the dev database meant
 deleting their accounts by hand, which is what prompted this.
 
-A join table fixes both at once, and fixes the second one *properly*: `restaurant_member` is
+A join table fixes both at once, and fixes the second one _properly_: `restaurant_member` is
 hand-written in `schema.ts`, so both its foreign keys live in a file no generator rewrites.
 
 ### What it costs
@@ -1483,7 +1484,7 @@ conceal which restaurants exist, which a slug printed on a QR code cannot do, bu
 somebody holding no membership the two are the same answer.
 
 Role stays on `user` and says what kind of account this is; membership says which restaurants.
-There is deliberately no role on the membership row: a staff login's identity *is* a restaurant
+There is deliberately no role on the membership row: a staff login's identity _is_ a restaurant
 (`slug@staff.customersfly.com`), so owner-here-staff-there cannot arise, and putting a role there
 would invite someone to build it.
 
@@ -1503,7 +1504,7 @@ same guard by role alone — see §38.
 
 `--chart-1` through `--chart-5` are the Tailwind amber ramp shipped by shadcn-svelte's `amber`
 theme — but **light mode runs amber-600→950 and dark mode runs amber-300→700**, rather than the
-single shared set the registry actually publishes. The review chart plots reviews *gained* over the
+single shared set the registry actually publishes. The review chart plots reviews _gained_ over the
 period rather than the running total.
 
 ### What forces this
@@ -1514,19 +1515,19 @@ light card (`#fffdf9`), against the 3:1 WCAG floor for a graphical object. `--ch
 In dark mode both were near 10:1, which is what made this easy to ship without noticing: whichever
 mode you happen to have open, the chart looks fine.
 
-`--primary` is fine at that lightness because it is a *background* with `--primary-foreground` on
+`--primary` is fine at that lightness because it is a _background_ with `--primary-foreground` on
 top; contrast is a property of the pair, not of the colour. A chart mark sits directly on the card,
 so it needs its own ratio and cannot inherit one. That two tokens held the same value was the trap:
 it read as "the brand colour", and only one of the two uses was safe.
 
 **Adopting shadcn's `amber` verbatim would have reintroduced exactly that bug.** The registry
-publishes one set of five values used in *both* modes — amber-300/500/600/700/800. On this theme's
+publishes one set of five values used in _both_ modes — amber-300/500/600/700/800. On this theme's
 surfaces that is 1.42:1 for `--chart-1` in light mode, worse than the 1.87:1 originally being fixed,
 plus 2.11:1 for `--chart-2` light and 2.48:1 for `--chart-5` dark. Three of ten slots fail.
 
 This is not a shadcn bug, and it is the thing to understand before "correcting" the split below.
 Their chart palettes are single-hue **sequential ramps** built for stacked or multi-series charts,
-where the job is separating series *from each other*; they are not validated for contrast against
+where the job is separating series _from each other_; they are not validated for contrast against
 the surface, and amber-300 measures ~1.4:1 on shadcn's own white too. A ramp that spans light to
 dark cannot clear a floor against both a near-white and a near-black card at once — the light steps
 die on the light card and the dark steps die on the dark one. Splitting the ramp per mode is what
@@ -1538,12 +1539,12 @@ against `--background`. The tightest is `--chart-1` light at **3.03:1** on the p
 that passes, but it is a 1% margin, so it is the first thing to re-measure if the background is ever
 lightened or the ramp reordered.
 
-The palette still fails as a *categorical* set, and moving to a single-hue ramp is a deliberate
+The palette still fails as a _categorical_ set, and moving to a single-hue ramp is a deliberate
 trade rather than a fix. Every slot is now literally the same hue family, separated only by
 lightness: worst adjacent separation is 1.27:1 in light and 1.19:1 in dark, and the two slots
 actually in use — `--chart-1` for revenue, `--chart-3` for reviews — are 2.23:1 apart in light and
 1.48:1 in dark. That is better than the bespoke palette managed at its worst (`--chart-1` against
-`--chart-5` was 1.03:1, all but identical luminance) and it is at least *ordered*, which a ramp
+`--chart-5` was 1.03:1, all but identical luminance) and it is at least _ordered_, which a ramp
 gives you and a set of analogous hues did not. It still means **a chart on this theme cannot grow a
 second categorical series without new colours** — a hue outside amber, not another slot. Validate
 any pairing before shipping it, rather than trusting that two named slots must be distinct.
@@ -1555,17 +1556,17 @@ palette being derivable from shadcn-svelte's `amber` theme plus the per-mode spl
 **Plotting the review total would need a lying axis.** A count climbing 87 → 114 is a near-flat
 line on a zero-based axis: the growth, which is the entire point of the chart, is invisible. The
 usual fix is to truncate the y-axis, which is defensible for a bare line and not defensible under a
-filled area, where the area *is* the magnitude. Plotting the gain since the period opened gives a
+filled area, where the area _is_ the magnitude. Plotting the gain since the period opened gives a
 series that genuinely starts at zero, so the axis stays honest and the climb is still legible. The
 lifetime total keeps its place on the tile above.
 
 The chart's peak and that tile's delta are therefore the same number, and both are measured from the
-level on the day *before* the window — not the first day inside it. Computed separately they were
+level on the day _before_ the window — not the first day inside it. Computed separately they were
 off by one review, with the chart peaking below the badge sitting directly above it;
 `windowOpenedOn` and `levelAt` in `src/lib/dashboard/series.ts` exist so there is one answer.
 
 **A range whose opening level was never read is refused, not truncated** — and this is the bit that
-will look like a bug to whoever reads it next. Showing the readings we *do* have seems strictly more
+will look like a bug to whoever reads it next. Showing the readings we _do_ have seems strictly more
 generous, and it is what the code did first. It is wrong twice over: the gain would be measured from
 the first reading inside the window while the axis still says the window began earlier, and that is
 precisely the case where `levelDelta` returns null — so the card drew a climb underneath a badge
@@ -1577,11 +1578,11 @@ points the reader at.
 
 Two smaller traps in the same arithmetic, both of which shipped once:
 
-- `levelAt` walks back over the *data*, never a floor the caller computes. The floor used to be
+- `levelAt` walks back over the _data_, never a floor the caller computes. The floor used to be
   `today - HISTORY_DAYS`, which is exactly the day the previous window's opening level is read on,
   so that one lookup could not step back a single day and a solitary missed Places run turned the
   90-day tile's percentage off with no other symptom.
-- A provider must supply **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` *inclusive*, because
+- A provider must supply **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` _inclusive_, because
   that is the day the longest range's comparison opens on. `demoHistory` generated exactly
   `HISTORY_DAYS`, so the public demo lost that percentage on every single load while its other
   three tiles kept theirs.
@@ -1618,13 +1619,13 @@ not null`. Broadcasts leave it null and are untouched.
 
 ### What forces this
 
-§11 established that the *run* names the claim: `message_broadcast_claim_uq` is
+§11 established that the _run_ names the claim: `message_broadcast_claim_uq` is
 `(run_id, customer_id, channel)`, and `offer_customer_active_uq` keys on
 `coalesce(run_id, campaign_id)`. Both were built so a perpetual campaign's second year cannot
 collide with its first.
 
 That solves next year. It does not solve **this afternoon**. `campaign_run_live_uq` allows one
-*live* run per campaign, which is what makes `ensureRun` idempotent under two concurrent ticks —
+_live_ run per campaign, which is what makes `ensureRun` idempotent under two concurrent ticks —
 but the birthday job finishes its run inside the tick, and the moment it does the slot is free.
 The next hourly tick would create a second run for the same day, and because every dedup key is
 `run_id`, that second run collides with nothing: new run, new id, no message claim, no active
@@ -1646,7 +1647,7 @@ argument that inverted the meaning of a return value is how the double-send gets
 someone being helpful.
 
 It also has to sweep a previous day's run left `running` before inserting, or that row collides on
-`campaign_run_live_uq` — a *different* index, which the `onConflictDoNothing` on the key would not
+`campaign_run_live_uq` — a _different_ index, which the `onConflictDoNothing` on the key would not
 swallow — and wedges the campaign permanently.
 
 ### The run is resumed, not refused
@@ -1659,7 +1660,7 @@ limit — leaves the run open with guests unreached. Refusing any existing run w
 of them until their next birthday, silently, which is the same class of failure §11 was written to
 prevent and would have been reintroduced by the fix for it. Resuming is safe because the per-guest
 claim on `(run_id, customer_id, channel)` is what actually prevents a duplicate; the run only
-decides which *day* is in progress.
+decides which _day_ is in progress.
 
 The job therefore closes its run **only** when it ran out of guests, never when it ran out of
 budget, and hands a rate-limited claim back with `releaseClaim` rather than settling it `failed` —
@@ -1673,7 +1674,7 @@ day's `claimDailyRun` sweeps yesterday's still-`running` run to `done` (it must 
 index allows one), and the un-texted guests are gone until next year: the year anti-join
 correctly refuses to re-run a past date. This is accepted rather than fixed — carrying guests
 across a date boundary would mean a birthday text arriving days late, which is worse than absent
-— but it must not be *silent*: `BirthdaySummary.smsBudgetExhausted` and a per-restaurant
+— but it must not be _silent_: `BirthdaySummary.smsBudgetExhausted` and a per-restaurant
 `console.warn` in `runBirthdays` are the evidence, and a day that logs them is a day to check the
 budget against the list sizes. The birthday emails are unaffected throughout.
 
@@ -1709,8 +1710,8 @@ failure the drain had already solved:
    `offer_customer_active_uq` is partial on `redeemed_at is null`.
 
 Five bugs, all in the run lifecycle, none of them novel. The drain had the answer to every one of
-them in code, tested, at the time each was written. What was reused were its *pieces* — `ensureOffer`,
-`claimBroadcastMessage` — while its *control flow* was rebuilt from nothing. The pieces were never
+them in code, tested, at the time each was written. What was reused were its _pieces_ — `ensureOffer`,
+`claimBroadcastMessage` — while its _control flow_ was rebuilt from nothing. The pieces were never
 where the difficulty was.
 
 ### What it costs
@@ -1721,10 +1722,10 @@ and the thing that mails its guests.
 Against that: one drill on the engine now turns tests red in **both** suites, so the loop is
 covered twice over by tests written independently, and a third automation — win-back is next —
 inherits all five answers instead of rediscovering them. The birthday job also silently gained the
-drain's better pacing, which measures from the send's *start* so the provider's own latency counts
+drain's better pacing, which measures from the send's _start_ so the provider's own latency counts
 toward the interval, rather than sleeping a flat gap afterwards.
 
-Run *selection* deliberately stays outside. A broadcast is a campaign somebody set to `sending`; a
+Run _selection_ deliberately stays outside. A broadcast is a campaign somebody set to `sending`; a
 birthday is a date in a restaurant's own timezone reached at 9am local. Those are genuinely
 different questions, and folding them in would have produced a parameter that means two things.
 
@@ -1736,7 +1737,7 @@ does not.
 
 It was a callback first, taking the recipient and returning `PlannedOffer | null`. Two things were
 wrong with that. Neither caller ever read the recipient — the decision comes from the campaign, so
-it is per *run* — and because a callback's result cannot be correlated with another member's
+it is per _run_ — and because a callback's result cannot be correlated with another member's
 parameter, every `email` had to accept `IssuedOffer | null` and branch on a null half of them could
 never see. The birthday spec papered over that with `!`, which would have put the string
 "undefined" into a real guest's offer code and linked them to `/offer/undefined` had the invariant
@@ -1766,7 +1767,7 @@ Three things are genuinely new, and each is a rule the email path did not need:
 
 - **The budget is charged before the claim.** A text refused on our own daily spend cap has written
   nothing, so the recipient is simply still owed it and the run stays open — no claim to unwind, no
-  refund to get wrong. That is the opposite of the email 429, which happens *after* the claim and
+  refund to get wrong. That is the opposite of the email 429, which happens _after_ the claim and
   has to release it (§11), and the asymmetry is deliberate: the email limit is the provider's and is
   discovered by asking, while the spend cap is ours and can be asked about first.
 - **21610 settles `skipped`, not `failed`.** It is Twilio reporting an opt-out we did not know
@@ -1808,12 +1809,12 @@ re-date one already on record.
 ### What forces this
 
 The form is public, unauthenticated, and keyed on an email address, which is not a secret. Every
-existing-customer path therefore runs on a submission from *someone*, not necessarily the guest.
+existing-customer path therefore runs on a submission from _someone_, not necessarily the guest.
 
 The previous code cleared `emailOptedOutAt` on any re-submission with the consent box ticked, and
 the comment defending it argued that the tick was "the same strength of signal as an email
 unsubscribe click". It is not, and the difference is the whole entry: the unsubscribe link carries
-`unsubscribeToken`, a secret that only ever travels to that inbox, so clicking it *proves* the
+`unsubscribeToken`, a secret that only ever travels to that inbox, so clicking it _proves_ the
 clicker reads the mail. Ticking a box next to a typed-in address proves nothing.
 
 That asymmetry matters more for email than the equivalent for SMS, and this is the part worth
@@ -1921,7 +1922,7 @@ unverified submission, for the same reason as everything above.
 
 ## 20. Cancelling a run retires its undelivered offers
 
-*Superseded by §40, the tracked-ordering-links entry (2026-08): nothing retires offers any more — a tracked ordering link never dies and excludes nobody from later drops, so cancelling a broadcast now only stops its sends.*
+_Superseded by §40, the tracked-ordering-links entry (2026-08): nothing retires offers any more — a tracked ordering link never dies and excludes nobody from later drops, so cancelling a broadcast now only stops its sends._
 
 **Decided:** August 2026, reviewing the cancel path after the run-exemption fix.
 
@@ -1943,7 +1944,7 @@ An offer with no message row — minted, then the claim crashed or was refunded 
 is not normally a problem anymore. §11's `exemptRunId` keeps its holder selectable by their own
 run, so the next tick adopts the orphan and mails it. **Cancel is the one way a run ends with no
 next tick.** Its orphans will never be adopted, and the exemption does nothing for them once the
-run is dead: every *future* offer drop sees them as ordinary live offers and excludes their
+run is dead: every _future_ offer drop sees them as ordinary live offers and excludes their
 holders (§11's policy) until they expire. Weeks of reachability lost to a code that never left the
 building, from a broadcast the restaurant explicitly stopped — so the cancel cleans up after
 itself.
@@ -1994,7 +1995,7 @@ offer that had already lapsed on its own; when a code died is a fact too.
 
 **Completion retires too, but only the skipped-only offers.** Cancellation is not the only way an
 offer ends up undelivered: a `skipped` text — unusable number, cached STOP, a 21610 — is exactly
-what lets a run *drain normally* without delivering, so a text-only run can close with guests
+what lets a run _drain normally_ without delivering, so a text-only run can close with guests
 holding live codes they were never told about. `retireSkippedOnlyOffers` runs when the engine
 wins the close (once per run, every engine caller) and expires offers cited by nothing but
 `skipped` rows. It deliberately spares `failed`-only offers, where the cancel path expires them:
@@ -2053,7 +2054,7 @@ has no age. Repairing it stamps one, which starts its ordinary window.
 
 What remains open, on purpose:
 
-- An offer minted just *before* the sweep can still be deleted out from under the claim insert,
+- An offer minted just _before_ the sweep can still be deleted out from under the claim insert,
   which then fails that one recipient's FK and is counted by the per-row handler — correct, since
   the broadcast is cancelled, but it is log noise this sweep introduces.
 - Past `RETIRE_CANCELLED_HOURS`, whatever somehow slipped every pass keeps the backstop the
@@ -2063,7 +2064,7 @@ What remains open, on purpose:
 
 ## 21. Broadcast wall clocks belong to the restaurant, and the server converts them
 
-*Superseded in part by §40, the tracked-ordering-links entry (2026-08): offers no longer expire, so the fixed end date and everything about writing one are gone; the send-time scheduling in the restaurant's zone and the DST policy stand.*
+_Superseded in part by §40, the tracked-ordering-links entry (2026-08): offers no longer expire, so the fixed end date and everything about writing one are gone; the send-time scheduling in the restaurant's zone and the DST policy stand._
 
 **Decided:** August 2026, fixing the composer's timezone parsing.
 
@@ -2076,7 +2077,7 @@ the resulting UTC instant, which is what `promoteScheduled` and the redemption g
 ### Why not the browser's zone, or the server's
 
 Bare `new Date()` on these strings was the original bug, twice over. A `datetime-local` string
-parses in the *server's* zone — UTC on workerd, the developer's own zone under `npm run dev`, so
+parses in the _server's_ zone — UTC on workerd, the developer's own zone under `npm run dev`, so
 the four-hour shift was invisible locally. A date-only string parses as **midnight UTC per the
 ECMAScript spec, everywhere** — so "July 30" died at 8 PM on the 29th in New York, the email
 said "Valid until July 29", and dev showed the same thing had anyone looked. The browser's zone
@@ -2090,13 +2091,13 @@ A fixed `offerEndsAt` becomes the last moment of the picked day in the restauran
 very instant `offerExpiresAt` produces for a counted expiry, because both call the one
 `endOfDayInstant` (defined under the DST policy below). Anything else and the two kinds of
 expiry would make different promises through the same email template. End-of-day is also what
-lets an owner pick *today* as the end date; under midnight parsing, "today" was already past by
+lets an owner pick _today_ as the end date; under midnight parsing, "today" was already past by
 the afternoon and the form refused it.
 
 ### The offer must outlive the send, enforced at the writers
 
 `startBroadcast` refuses a send whose fixed end date has passed — or would have passed by the
-scheduled time — and `saveBroadcast` refuses an edit that moves a *scheduled* campaign's end
+scheduled time — and `saveBroadcast` refuses an edit that moves a _scheduled_ campaign's end
 date to or before its send time, which is reachable because scheduled campaigns stay editable.
 Those are the only two writes that can produce the scheduled state, so holding the invariant
 there is what lets `promoteScheduled` stay a pure time comparison, with no third copy of the
@@ -2114,14 +2115,14 @@ exists is exact; a spring-forward gap time keeps the pre-transition offset, shif
 by the width of the gap (02:30 in New York's gap sends when 03:30 does — never skipped, the same
 rule Java and Temporal chose); a fall-back time that occurs twice takes its **first** occurrence.
 
-"End of day" is deliberately **not** the wall clock 23:59:59.999 but *the first instant of the
-next local day, minus a millisecond* (`endOfDayInstant`). DST can deform a day's final hour:
+"End of day" is deliberately **not** the wall clock 23:59:59.999 but _the first instant of the
+next local day, minus a millisecond_ (`endOfDayInstant`). DST can deform a day's final hour:
 Greenland springs forward straight over midnight, so 23:59:59 never happens on that date and
 naming it would push the expiry an hour into the next day — the email then promises the wrong
 date; Chile falls back at midnight, so 23:59:59 happens twice and naming it would end the offer
 an hour before the day's clocks run out. "Just before tomorrow starts" is right in every case,
 and it costs nothing on ordinary days. One accepted edge remains, noted so nobody rediscovers it
-as a bug: an instant from the *second* pass of a doubled hour re-renders as a wall clock the
+as a bug: an instant from the _second_ pass of a doubled hour re-renders as a wall clock the
 parser resolves to the first, so re-confirming it through the editor would move it an hour — the
 composer itself can never store such an instant, so it is not worth code.
 
@@ -2143,7 +2144,7 @@ the two buttons cannot drift on what counts as a valid send time.
 
 ## 22. CSV date columns are rendered per what they mean, not per how they are stored
 
-*Superseded in part by §40, the tracked-ordering-links entry (2026-08): the offers export lost its `Expires` and `Redeemed` columns along with expiry and redemption themselves; the per-column rendering rule stands, and `Issued` and `Clicked` print as local wall clocks.*
+_Superseded in part by §40, the tracked-ordering-links entry (2026-08): the offers export lost its `Expires` and `Redeemed` columns along with expiry and redemption themselves; the per-column rendering rule stands, and `Issued` and `Clicked` print as local wall clocks._
 
 **Decision:** In the offers export, every date is rendered in the restaurant's timezone —
 `Expires` as a bare `YYYY-MM-DD`, `Issued` and `Redeemed` as local wall-clock
@@ -2152,14 +2153,14 @@ timestamps (`csvDate`). The split is per column, decided by what the value means
 carries one helper for each rendering.
 
 **Context:** An offer expiry is stored as the last millisecond of a local day
-(`offerExpiresAt`), so for any US timezone the stored instant falls on the *next* UTC calendar
+(`offerExpiresAt`), so for any US timezone the stored instant falls on the _next_ UTC calendar
 day. The export originally rendered it with `toISOString()`: an offer the owner set to end
 August 15 in New York exported as August 16, and a redemption from the evening of the 15th sat
 next to it looking like it was honored a day after expiry. The admin pages had already settled
 this — "dates belong to the restaurant, not to whoever is looking at them" — and the export is
 the same reader with a different file format.
 
-`Issued` and `Redeemed` are genuine instants, not owner-picked dates, so UTC would be *correct*
+`Issued` and `Redeemed` are genuine instants, not owner-picked dates, so UTC would be _correct_
 for them — but a UTC timestamp in the column next to a local date reintroduces the exact
 misreading the local date fixed (redeemed "Aug 16T03:30Z", expires "Aug 15"). Within one export
 every date column shares the restaurant's clock, and the wall-clock format is
@@ -2167,7 +2168,7 @@ spreadsheet-parseable where an ISO string with `Z` is not. The cost is the DST f
 two instants an hour apart print identically there, and a re-sort on the column can disagree
 with the true order. Accepted — one ambiguous hour a year against an off-by-a-day in every row.
 
-One expiry writer is *not* end-of-local-day: the cancel sweep retires a stopped broadcast's
+One expiry writer is _not_ end-of-local-day: the cancel sweep retires a stopped broadcast's
 undelivered offers at the sweep instant (§20). A bare date for those would assert a day of
 validity the guest never had — the exact dispute an export settles — so `Expires` prints the
 local date-time whenever the stored instant is not the end of its local day.
@@ -2211,7 +2212,7 @@ SMS on the job of reconciling them. This is that reconciliation, and it went to 
 question is per campaign, not per restaurant. A restaurant that wants its welcome text but not
 its birthday texts is the normal case, and `isDemo` cannot express it.
 
-**Sharing one sender is the part with teeth.** Twilio enforces STOP against the *number*, so a
+**Sharing one sender is the part with teeth.** Twilio enforces STOP against the _number_, so a
 guest on two client restaurants' lists who replies STOP to one has stopped both — a guest can
 silence a restaurant that never texted them anything they objected to, and no amount of care in
 our own code changes it. Sender identity is likewise CustomersFly's number rather than the
@@ -2239,7 +2240,7 @@ the abuse caps (per-phone, per-IP) still write nothing.
 Webhooks were **deliberately not** done as part of this: §1's cost — Twilio accepting a message
 is all we ever learn, so a row can read `sent` for a message a carrier dropped — is now paid at
 every restaurant rather than one, and it is paid knowingly. That is the follow-up, not an
-oversight. Until it lands, a Twilio request-level 429 is the one transient failure we *can* see,
+oversight. Until it lands, a Twilio request-level 429 is the one transient failure we _can_ see,
 and both send paths release the claim and refund the tokens for it rather than settling `failed`
 — the same rule the email leg applies to Resend 429s, because a `failed` row excludes its
 recipient from the run forever (§11). A timeout is deliberately still `failed`: the POST may
@@ -2273,10 +2274,10 @@ webhook work worth doing first.
 
 ## 24. A review-request text links through our own redirect, not to Google
 
-*Amended by §40, the tracked-ordering-links entry (2026-08): `/go/{token}` is a second redirect
+_Amended by §40, the tracked-ordering-links entry (2026-08): `/go/{token}` is a second redirect
 built on this one's pattern — same token reuse, same 302 — so "a shortener with exactly one entry"
 below is no longer literally true. Unlike this route, `/go` also writes (the click stamp); the
-reasoning here otherwise stands.*
+reasoning here otherwise stands._
 
 **Decision:** The review-request **text** carries `{origin}/review/{offer token}`, a route that
 302s to the restaurant's `googleReviewUrl`. The review-request **email** still links straight to
@@ -2311,9 +2312,9 @@ exactly one entry in it.
 
 ## 25. The reminder window is three days wide, and the sequence drains it under a budget
 
-*Superseded in part by §40, the tracked-ordering-links entry (2026-08): the reminder now selects unclicked rather than unredeemed offers, and the review stage selects first clicks one to three days old rather than redemptions; the window widths, the drain loop and the budget stand.*
+_Superseded in part by §40, the tracked-ordering-links entry (2026-08): the reminder now selects unclicked rather than unredeemed offers, and the review stage selects first clicks one to three days old rather than redemptions; the window widths, the drain loop and the budget stand._
 
-**Decision:** the reminder stage selects offers issued four to *seven* days ago rather than four to
+**Decision:** the reminder stage selects offers issued four to _seven_ days ago rather than four to
 five, and both stages now page through their window until it is empty or the run's budget is spent
 (`SEQUENCE_BUDGET`, `SEQUENCE_DEADLINE_MS` in `src/lib/server/sequence.ts`), instead of sending one
 fixed page per kind per tick.
@@ -2343,10 +2344,10 @@ not on the admin retry worklist, which lists `failed` rows by design (§12). The
 success every hour while dropping four fifths of a send.
 
 **Why looping was safe to add:** nothing about the claim needed changing. `claimMessage` writes the
-row *before* the send and any existing row blocks it, and `stillOwed` refuses to select an offer
+row _before_ the send and any existing row blocks it, and `stillOwed` refuses to select an offer
 that already holds a row for that stage and channel, so each pass sees strictly fewer rows than the
 last and no guest can be reached twice. What a loop has to add is what the claim cannot promise:
-that every pass *moves*. Two stops do that —
+that every pass _moves_. Two stops do that —
 
 - a **short page** means the window's tail, so there is nothing left to ask for;
 - **nothing claimed off a full page, and nothing learned** means every row was blocked by something
@@ -2356,12 +2357,12 @@ that every pass *moves*. Two stops do that —
 
 **Debt on a blocked channel must leave the query, not just the send.** This is the part that took
 three goes to get right, and the failure is worth stating exactly because it looks like it is about
-texting and is really about *email*.
+texting and is really about _email_.
 
 A text the run will not attempt — Twilio refused on its own rate limit, or the restaurant has spent
 its day's SMS budget — leaves its row owed. An owed row is selected again by the next pass, and
 being the oldest it wins the age-ordered page. Fifteen such rows are a whole page, held against
-everything behind them: the younger offers never get selected, including plain *email* to entirely
+everything behind them: the younger offers never get selected, including plain _email_ to entirely
 unrelated restaurants. One 429 was enough to cap a run at a single page of mail. `stillOwed`
 already refused to select SMS-owed rows when the environment has no Twilio secrets, with a comment
 saying precisely this would happen; the throttle and the spend cap are the same fact learned at run
@@ -2369,13 +2370,13 @@ time, so they belong in the same place. The SMS arm is now dropped for the rest 
 and exhausted restaurants are excluded from it one at a time.
 
 That exclusion alone still was not enough, and the spend-cap case is where it showed: the cap is
-refused *before* the claim, so the first page claims nothing, and the no-progress stop ended the
+refused _before_ the claim, so the first page claims nothing, and the no-progress stop ended the
 stage one query before the narrower page it had just earned — nothing sent at all. So a pass that
 learns something does not count as a pass that failed to move. It is not a hole in the termination
 argument: a throttle flips once and the exhausted set only grows, both bounded, and each one
 permanently removes a class of rows from every later query.
 
-**The stop a Twilio throttle does *not* get.** Ending the *stage* on the throttle flag was the first
+**The stop a Twilio throttle does _not_ get.** Ending the _stage_ on the throttle flag was the first
 attempt, and it was wrong for the same reason: the flag is per run, not per restaurant or per
 channel, so one restaurant's 429 ended the email drain for every restaurant sharing the tick.
 Verified rather than theorised — one texting restaurant plus one email-only restaurant with 25 due
@@ -2391,11 +2392,11 @@ younger email row, and the spend-cap twin of the same.
 **Why three days and not more:** the loop alone does not fix it. A cohort of 2,000 is not sendable
 in one tick at any budget this endpoint can afford — it shares ~90-100s of wall clock with the
 birthday job, the demo purge and the review refresh — so the window has to be wide enough for the
-drain to work across ticks. Three days is ~72 passes. *(Superseded in part by §29: this paragraph
+drain to work across ticks. Three days is ~72 passes. _(Superseded in part by §29: this paragraph
 went on to argue the review window stays a day because redemptions arrive spread out and a review
 request decays fast. Both facts still hold — the decay argument is now served by sending at the
 redemption rather than by a narrow window, and the arrival rate, which is what the flooding argument
-was about, has not changed.)*
+was about, has not changed.)_
 
 **Why the budget is charged in cost:** an email leg is ~4 subrequests and a text ~6, since the SMS
 spend cap costs two upserts on top. Counting recipients instead would let a sequence texting both
@@ -2408,7 +2409,7 @@ two stages share the budget, and reminders are what a broadcast floods: going fi
 the run before a single review request went out, and reviews have the less forgiving window. (Since
 §29 that is truer, not less so: every review request this job selects is already a send that should
 have gone out at the redemption and did not.) But first is not the same as all. Redemptions arrive spread out, so the review stage
-cannot flood the way a broadcast does; what it *can* do is take a share of every tick, and the
+cannot flood the way a broadcast does; what it _can_ do is take a share of every tick, and the
 reminder stage has no room for a share to be taken. A 2,000-guest cohort on both channels needs
 ~2,300 units' worth of the window against 168 x 72 available, so a redemption wave skimming a tenth
 of each tick pushes that cohort's tail past day 7 — unsent, unrecorded, exactly the failure this
@@ -2416,7 +2417,7 @@ section exists to end, arriving by the other road. The reserve turns the reminde
 into a number: never less than a quarter of every run. It is a share rather than a constant so a
 smaller budget still splits, which is also what keeps it testable.
 
-**A quarter of *both* currencies**, and the first version got this wrong in a way worth keeping on
+**A quarter of _both_ currencies**, and the first version got this wrong in a way worth keeping on
 the record, because the guarantee it bought was real and worthless. Only units were held back, while
 the two stages went on sharing one deadline. An email costs a single unit and half a second of
 pacing, so on an email-only sequence — which is what `reminder_channels` defaults to, the common
@@ -2437,7 +2438,7 @@ clean while past the ceiling. Stopping between a guest's two legs costs nothing 
 unclaimed and the next tick still owes it — which is the same state a throttle leaves behind.
 
 **The drain needed indexes of its own.** Re-querying after every page turns one query per kind per
-hour into up to ~98 an invocation, and both of them are *global* — every restaurant at once,
+hour into up to ~98 an invocation, and both of them are _global_ — every restaurant at once,
 windowed on a date and ordered by it. `offer_restaurant_issued_idx` cannot serve that: it leads with
 `restaurant_id`, so a scan naming no restaurant gets no range out of it, and `redeemed_at` had no
 index at all. Unindexed, each pass was a scan of the whole offer history plus a sort — read the
@@ -2454,10 +2455,10 @@ notice.
 
 **What it costs.** A reminder can now arrive as late as day 7 rather than never, which is the trade
 — late is worth more than absent for an offer that has not expired. `RunSummary.due` counts rows
-*selected*, so a row a pass could not progress is counted again by the next one; `claimed` is the
+_selected_, so a row a pass could not progress is counted again by the next one; `claimed` is the
 field that counts each guest once. And the honest limit: a cohort on both channels beyond roughly
 4,000 still partially ages out, because 168 units at 3 per guest is ~56 guests a tick over 72 ticks
-— and that figure is the *ceiling*, assuming the review stage is quiet. It is the reserve, not the
+— and that figure is the _ceiling_, assuming the review stage is quiet. It is the reserve, not the
 ceiling, that a busy tick is measured against: ~14 both-channel guests a tick, ~1,000 a cohort, or
 ~30 email-only ones a tick, ~2,160 a cohort — guaranteed whatever the review stage does. Email-only,
 the ceiling is the deadline at ~120 sends a tick, or ~8,600 a cohort.
@@ -2465,7 +2466,7 @@ the ceiling is the deadline at ~120 sends a tick, or ~8,600 a cohort.
 Those numbers roughly doubled when the birthday automation moved to its own schedule, which is the
 lever the paragraph below used to name as the next step. Nothing about the drain changed; it was
 simply given more of the hour. The 2,000-guest cohort that forced this section now fits inside the
-*guaranteed* figure on email and inside the ceiling on both channels.
+_guaranteed_ figure on email and inside the ceiling on both channels.
 
 **A correction, because the first version of this section reasoned from a dead number.** It said the
 lever was not a bigger budget, on the grounds that the endpoint had only ~160 subrequests of
@@ -2487,7 +2488,7 @@ were derived the same way and have not been re-checked against the current limit
 section necessary was not that offers aged out — it is that nobody could tell. `countAgedOut` closes
 that, and the two decisions inside it are the whole of it.
 
-It borrows the *sender's* rule rather than a second one written to resemble it: the same joins, the
+It borrows the _sender's_ rule rather than a second one written to resemble it: the same joins, the
 same `stillOwed`, the same demo, pause and expiry checks, with only the date range moved to a band
 below the window's lower bound. That is the `owedOn` / `countRemainingRecipients` discipline from
 the broadcast side — a count that answers a slightly different question than the send it describes
@@ -2496,7 +2497,7 @@ is worse than no count, because it will be believed.
 The exception is deliberate and is the one thing a future edit will want to "simplify": the counter
 builds a **pristine** `SmsPassState` instead of taking the run's. `stillOwed` drops the SMS arm once
 a run has been throttled, which is right for choosing what to send next and exactly wrong for
-counting what was lost — a guest whose text died to a 429 and who then aged out *is* the loss.
+counting what was lost — a guest whose text died to a 429 and who then aged out _is_ the loss.
 Sharing the run's state would silently subtract precisely the cases worth reporting, and every other
 test in the file would still pass. One in `sequence-sms.spec.ts` would not.
 
@@ -2544,7 +2545,7 @@ migration that tried would fail `npm test` first, because the suite migrates PGl
 identical code path.
 
 **Why not switch runners to get it.** Installing `pg` reaches a dialect that could run statements
-outside a transaction, and that trade is bad in this pipeline: production migrates *before* the new
+outside a transaction, and that trade is bad in this pipeline: production migrates _before_ the new
 code deploys, so an all-or-nothing migration is what keeps a failure from leaving the database in a
 shape the old code does not understand and the new code has not shipped for. Partially-applied
 migrations are a worse problem than a locked index build, and we would be buying one with the other.
@@ -2558,7 +2559,7 @@ definition passes the migration and leaves the queries slow. Neither is visible 
 tests, which only ever see PGlite.
 
 **The fuse is not the fix, and the comment in the migration says so.** `lock_timeout` bounds the wait
-to *acquire* the lock, never the build. It guards the case that actually hurts — queueing behind
+to _acquire_ the lock, never the build. It guards the case that actually hurts — queueing behind
 some long transaction while every signup's offer insert piles up behind us — and does nothing about
 a build that is simply slow. Five seconds, so no ordinary concurrent write can fail a deploy. It is
 `SET LOCAL`, which lasts the whole shared transaction and therefore fuses any other migration
@@ -2574,7 +2575,7 @@ boundary. It now checks its own pattern against four literals before trusting it
 **Hand-editing a generated migration is legitimate here, and worth writing down because it looks
 wrong.** drizzle records a sha256 of each migration file and never reads it back — the "has this
 run?" test compares recorded timestamps only. So an edited file is not detected, which cuts both
-ways: it is safe to edit one that has *not* been applied anywhere that keeps its data, and it is a
+ways: it is safe to edit one that has _not_ been applied anywhere that keeps its data, and it is a
 silent lie to edit one that has. `0022_sequence_due_indexes.sql` was edited before merge, while
 production had never seen it. Five earlier migrations carry hand-written statements for their own
 reasons (§6's backfill, §7's ledger move), so the practice is established; the precondition is the
@@ -2616,9 +2617,9 @@ one reader.
 
 ## 28. An unset average check falls back to the restaurant's own recorded checks
 
-*Superseded by §40, the tracked-ordering-links entry (2026-08): check amounts, revenue reporting and the average check left the product with redemption — no surface prices anything any more.*
+_Superseded by §40, the tracked-ordering-links entry (2026-08): check amounts, revenue reporting and the average check left the product with redemption — no surface prices anything any more._
 
-Revenue on the dashboard is the recorded checks plus every *other* redemption priced at the
+Revenue on the dashboard is the recorded checks plus every _other_ redemption priced at the
 restaurant's average check (functional spec §6). That average is an ordinary column an admin fills
 in at provisioning, it defaults to `0`, and nothing requires it.
 
@@ -2684,7 +2685,7 @@ phantom checks into the average.
 
 ## 29. The review request is sent at redemption, and the hourly window is its backstop
 
-*Superseded by §40, the tracked-ordering-links entry (2026-08): the review request now follows the guest's first click on their ordering link by one to three days, sent by the hourly job alone — there is no redemption and no inline send anywhere.*
+_Superseded by §40, the tracked-ordering-links entry (2026-08): the review request now follows the guest's first click on their ordering link by one to three days, sent by the hourly job alone — there is no redemption and no inline send anywhere._
 
 **Decision:** `sendReviewRequestNow` runs inline in the `redeem` action
 (`src/routes/redeem/+page.server.ts`), awaited, before the response. The hourly stage in
@@ -2713,7 +2714,7 @@ tick at 12:07 do not race, and adding a grace period would only delay the recove
 is protecting.
 
 `recordMessage` — the send-then-record helper the welcome path uses — would have been wrong twice
-over here, and it is the obvious thing to reach for. It writes *after* the provider call, so a
+over here, and it is the obvious thing to reach for. It writes _after_ the provider call, so a
 request dying mid-send leaves no row and the backstop mails the guest a second time. And it is an
 unconditional insert that swallows its own errors, so on a review request it collides with that
 unique index and silently discards the row it just failed to write. The index exempts `'initial'`
@@ -2724,16 +2725,16 @@ the claim instead would put a dead address back in the window for forty-eight ho
 keep it off the admin retry worklist, which is where an attempted-and-failed send belongs (§12).
 So the two recovery paths divide cleanly by whether a row exists at all:
 
-| The backstop catches | Because it wrote no row |
-| --- | --- |
-| no email provider configured | guarded before the claim |
-| no SMS provider, or the restaurant's daily texts spent | checked before the claim (§18) |
-| a review link added after the visit | `canRequestReview` gated before any leg |
-| sequence texts switched on after the visit | no SMS leg was built |
-| a restaurant unpaused since | `isPaused` gated before any leg |
-| the request died before claiming | nothing written |
+| The backstop catches                                   | Because it wrote no row                 |
+| ------------------------------------------------------ | --------------------------------------- |
+| no email provider configured                           | guarded before the claim                |
+| no SMS provider, or the restaurant's daily texts spent | checked before the claim (§18)          |
+| a review link added after the visit                    | `canRequestReview` gated before any leg |
+| sequence texts switched on after the visit             | no SMS leg was built                    |
+| a restaurant unpaused since                            | `isPaused` gated before any leg         |
+| the request died before claiming                       | nothing written                         |
 
-A request that died *after* claiming leaves a `pending` row, which `sweepStale` settles `failed`
+A request that died _after_ claiming leaves a `pending` row, which `sweepStale` settles `failed`
 within fifteen minutes and hands to the retry worklist. That mechanism already existed and already
 covered reminder and review rows; nothing here needed adding to it.
 
@@ -2746,7 +2747,7 @@ permanently, on the very environments used to test the change.
 **Why two days.** Wide enough that a provider outage has ~48 passes to recover in, and bounded
 below for the same reason every window is (§25): so a deploy after downtime does not mail an
 unbounded history. Widening it does not reintroduce the flooding §25 was about — that argument is
-about arrival *concentration*, and redemptions still arrive spread out — while the steady-state
+about arrival _concentration_, and redemptions still arrive spread out — while the steady-state
 demand on this stage collapses, since it now sees only what the inline send missed.
 `REMINDER_RESERVE` therefore stays at a quarter for a stronger reason than before: it normally
 costs the run nothing, and the case it exists for is the first tick after an outage, when up to two
@@ -2757,13 +2758,13 @@ days of unclaimed requests arrive at once.
 - A demo restaurant sends nothing at all. Anyone may redeem there — that is the walkthrough (spec
   §8) — so an inline send would be an unauthenticated button for mailing strangers. The check is
   inside `sendReviewRequestNow`, not at the call site, so there is one answer.
-- A guest who redeems at a *paused* restaurant now waits up to two days for the pause to lift
+- A guest who redeems at a _paused_ restaurant now waits up to two days for the pause to lift
   instead of one, since the backstop's lower bound is what they fall out of.
 - **Undoing a redemption can no longer call the request back.** A mis-scan used to be
   recoverable: `undoRedemption` clears `redeemed_at`, and the cron would then not select the offer
   at all, so nobody was mailed. Now the mail is out before the mistake is noticed. The `sent` row
   survives the undo — deliberately, because the ledger is the record that we mailed somebody and
-  deleting it would make the system forget — so a later re-redemption of *that* offer sends no
+  deleting it would make the system forget — so a later re-redemption of _that_ offer sends no
   second request. That part is right: the guest has already been asked. The unrecoverable part is
   the first message, and it is the price of sending at the moment of the visit.
 - An aged-out review request now means a redemption that got neither an inline send nor
@@ -2776,7 +2777,7 @@ days of unclaimed requests arrive at once.
 where the part no second caller may re-derive lives: claim, re-check, send, settle, and §18's three
 SMS rules. What legitimately differs is the run lifecycle — budget, pacing, stage reserve, the
 drain loop — which one guest in one request does not have. That is the same division §18 draws for
-the fan-out engine: the lifecycle is shared, selection is the caller's. The message *arguments* are
+the fan-out engine: the lifecycle is shared, selection is the caller's. The message _arguments_ are
 shared too, in `review-request.ts`, because the email carries the raw Google URL and the text
 carries the `/review/{token}` redirect (§24) and that asymmetric pair was already written out at
 two call sites before this change added a third.
@@ -2785,7 +2786,7 @@ two call sites before this change added a third.
 
 ## 30. Each follow-up stage has its own channel column, and each follows only some campaigns
 
-*Superseded in part by §40, the tracked-ordering-links entry (2026-08): the review request now triggers off the guest's link click, one to three days later, with no inline path — the per-stage columns and `STAGE_CAMPAIGN_TYPES` stand exactly as decided here.*
+_Superseded in part by §40, the tracked-ordering-links entry (2026-08): the review request now triggers off the guest's link click, one to three days later, with no inline path — the per-stage columns and `STAGE_CAMPAIGN_TYPES` stand exactly as decided here._
 
 **Decision:** `campaign.sequence_channels` split into `reminder_channels` (default `'email'`) and
 `review_channels` (default `'both'`), one per stage. And the stages stopped following every
@@ -2826,14 +2827,14 @@ welcome reminder is, and its page now carries the switch (default off, like ever
   sender and the page drift into disagreeing about whether a stage exists, with every test still
   green because each side pins its own copy.
 - The inline gate and the SQL filter are deliberately redundant: `sendReviewRequestNow` checks the
-  type itself *and* `dueReviewRequests` filters on it, because gating only one path would let the
+  type itself _and_ `dueReviewRequests` filters on it, because gating only one path would let the
   other reintroduce birthday and broadcast reviews.
 - `countAgedOut` applies the same type filter, or it would warn forever about broadcast offers
   that are now deliberately never sent.
 - §25's flood driver is gone but its machinery stays — see the amendment there.
 
 **What would change the answer:** a product decision that broadcasts should nudge non-redeemers
-(that is a *composed* second message with its own consent story, not this switch), or evidence
+(that is a _composed_ second message with its own consent story, not this switch), or evidence
 that birthday redemptions are first visits often enough to be worth the ask — either reopens
 `STAGE_CAMPAIGN_TYPES`, which is one constant precisely so this stays a one-line policy change.
 
@@ -2842,7 +2843,7 @@ that birthday redemptions are first visits often enough to be worth the ask — 
 **Decision:** `demo_lead.phone` stores the signup form's number normalized to E.164, is nullable,
 and is written only on the row's first insert — `captureDemoLead`'s `onConflictDoNothing` stands,
 so a returning prospect never adds or changes the phone on an existing row. The notification email
-reads the *stored row's* phone, not the submitted form's, and omits the line entirely when null.
+reads the _stored row's_ phone, not the submitted form's, and omits the line entirely when null.
 
 **Why E.164 where `customer.phone` stores raw:** the guest's row keeps what they typed because the
 number is re-normalized at every send anyway and the raw string is what they recognize on their own
@@ -2851,7 +2852,7 @@ CSV — there is no later send step to normalize it, so the clean value is store
 moment the validated form value is in hand.
 
 **Why insert-only:** a null phone is information — it says the lead predates phone collection —
-and a backfill would destroy it while attaching a number from a *later* submission to a lead
+and a backfill would destroy it while attaching a number from a _later_ submission to a lead
 recorded earlier under different circumstances. The same rule is why the notification builds from
 the stored row: the retry path (a lead whose first notification failed) may be notifying a
 pre-collection row, and mailing the team a phone the row does not hold would misreport what we
@@ -2866,7 +2867,7 @@ timestamp copied onto the lead at capture — not deleting the phone, which sale
 
 ## 32. The guest can redeem their own offer, and the safeguard is social, not technical
 
-*Superseded by §40, the tracked-ordering-links entry (2026-08): self-redemption and the hosted offer page are gone — the guest's only act is tapping the tracked ordering link, which `/go/{token}` records.*
+_Superseded by §40, the tracked-ordering-links entry (2026-08): self-redemption and the hosted offer page are gone — the guest's only act is tapping the tracked ordering link, which `/go/{token}` records._
 
 **Decision:** the offer page (`/offer/[token]`) carries a `selfRedeem` action: the guest can mark
 their own offer redeemed, for every restaurant, with no per-restaurant toggle and no login. The
@@ -2877,7 +2878,7 @@ awaited `sendReviewRequestNow` follows it (§29). The UI is where "in front of s
 confirmation dialog that says staff must be watching, and a live confirmation the page shows only
 while the redemption is recent.
 
-**Why no auth check:** the unguessable 24-byte token already *is* the guest's credential — it is
+**Why no auth check:** the unguessable 24-byte token already _is_ the guest's credential — it is
 minted at issue, delivered to their inbox and phone, and deliberately never selected onto any
 owner or admin surface (`redemptions.ts` and the CSV export both omit it). That last property is
 what keeps "owners cannot redeem" (§3 of the functional spec) intact: an owner has no path to any
@@ -2906,9 +2907,9 @@ authority.
 the page can do is make the honest case easy to verify and the dishonest one unattractive: while a
 redemption is **under two minutes old** the page shows a per-second ticking "Redeemed N seconds
 ago" beside the confirmed time; past that it drops to the plain "Redeemed on {date}" badge — the
-panel expires on its own even in a tab left open, so the privileged panel always *means* recent. A
+panel expires on its own even in a tab left open, so the privileged panel always _means_ recent. A
 screenshot of a past redemption shows a frozen counter; the live page counts. The window is keyed
-to the *stored* `redeemedAt` (the load returns the redemption's age), not to the action's
+to the _stored_ `redeemedAt` (the load returns the redemption's age), not to the action's
 transient form result — the threat model only requires that an **old** redemption can never claim
 to be fresh, and a threshold on the durable fact gives that while also letting a genuinely fresh
 confirmation survive the pull-to-refresh or tab reload that phones love to do at the exact
@@ -2927,7 +2928,7 @@ which is deliberately **not** the redeem page's consume-before-lookup shape. Tha
 before looking anything up because its codes are six guessable characters and the pre-lookup
 limit is the enumeration brake. Here the token is 24 random bytes and enumeration is hopeless, so
 a pre-lookup limit would only create a denial hole: behind a venue's guest Wi-Fi one NAT'd IP is
-*every* guest in the building, and one person's bogus flood would exhaust the shared budget and
+_every_ guest in the building, and one person's bogus flood would exhaust the shared budget and
 disable self-redemption for the whole room for an hour. Instead the miss path consumes a per-IP
 budget (60/hour — junk traffic alone pays it) and the valid path consumes a per-offer budget
 (10/hour — a flaky-tap retry fits easily, hammering one token for conditional-UPDATE writes does
@@ -2985,7 +2986,7 @@ another size passes it in code.
 
 ## 34. The redeem page's check-amount state is a writable derived, not `$state`
 
-*Superseded by §40, the tracked-ordering-links entry (2026-08): the `/redeem` page and check amounts were removed with redemption itself.*
+_Superseded by §40, the tracked-ordering-links entry (2026-08): the `/redeem` page and check amounts were removed with redemption itself._
 
 **Decision:** on `/redeem`, the flag that expands the optional check-amount form and the amount the
 staff member has typed are writable deriveds keyed on `data.code` —
@@ -3022,7 +3023,7 @@ month's compute allowance runs out.
 
 ### What forces this
 
-Neon bills compute by the hour the Postgres server is *running*, not by the query, and its pricing
+Neon bills compute by the hour the Postgres server is _running_, not by the query, and its pricing
 assumes scale-to-zero: a compute suspends after about five minutes idle and costs nothing until the
 next connection. The Free plan's 100 CU-hours a month is generous for a database that sleeps most of
 the day and about half of what one needs to stay awake — the smallest compute is 0.25 CU, and
@@ -3045,7 +3046,7 @@ touch no database, which is the tell to look for.
 
 **Both branches went down together.** Production and dev are branches of one project (README,
 "Database migrations"), and the quota is per project — so the outage was reproducible from a laptop
-against the *dev* connection string, which is how it was diagnosed without the production secret.
+against the _dev_ connection string, which is how it was diagnosed without the production secret.
 
 ### The blind spot it exposed
 
@@ -3056,7 +3057,7 @@ that entry hands to the admin dashboard — and the dashboard is a database-back
 returning the same 500. The cron Worker saw every failed response — `post()` logged a 500 sixty
 times an hour — into a log nobody watches.
 
-§ 14 rejected an external uptime pinger for *schedule* health, and that reasoning stands: a green
+§ 14 rejected an external uptime pinger for _schedule_ health, and that reasoning stands: a green
 ping proves the app answers, not that the sequence ran. But "does the app answer, with its
 database?" is exactly the question that was open for a day here, and it is one a pinger — or the
 cron Worker, which is already outside the database and already sees every response — can answer.
@@ -3076,9 +3077,9 @@ while a broadcast is actually running, which needs a signal it can read without 
 set when a broadcast is scheduled, say) — would let the compute sleep between the hourly jobs, at
 roughly 60 CU-hours a month, under the Free line. That trades broadcast latency (a run would start
 up to ten minutes after the owner sent it, and every batch would pay a cold start) for the bill, and
-it is a *cost* lever, not a fix: the moment a real restaurant's guests are hitting signup and offer
+it is a _cost_ lever, not a fix: the moment a real restaurant's guests are hitting signup and offer
 pages through the day, the compute is awake anyway. Reach for it if the bill matters, and read § 11
-and § 14 first — broadcast throughput is set by the drain's interval (6,000 an hour *because* it is
+and § 14 first — broadcast throughput is set by the drain's interval (6,000 an hour _because_ it is
 every minute), and the sequence's health threshold assumes the drain watches it continuously.
 
 ## 36. A 403 from the hook renders `src/error.html`, not `+error.svelte`
@@ -3096,7 +3097,7 @@ SvelteKit renders `+error.svelte` only for an error raised in a `load`. An `erro
 with the **fallback error page** — `src/error.html` if the project has one, otherwise the
 framework's bare built-in — and on a data request (a client-side navigation, or any client that
 accepts JSON) it is answered as JSON, which the client then shows through `+error.svelte`. So
-`+error.svelte` *can* display a hook 403, when an in-app link leads to one; the static page is
+`+error.svelte` _can_ display a hook 403, when an in-app link leads to one; the static page is
 what the browser's address bar and every bookmark get.
 Until this entry the project had none, which is why `/admin` showed "403 This area is for
 CustomersFly administrators." in unstyled black-on-white while a 404 showed the branded page with
@@ -3150,7 +3151,7 @@ served by `src/routes/[slug]/logo/+server.ts`. The pages use `/logos/<key>` — 
 cached immutably — and the first version of this email did too. That was a real bug: an email is
 delivered once and kept for years, and replacing a logo writes a new key **and deletes the old
 object**, so every message already in an inbox turned into a broken image the moment an owner
-uploaded a new mark. Named by slug, the same `<img>` shows whatever the logo is *today* — a swap
+uploaded a new mark. Named by slug, the same `<img>` shows whatever the logo is _today_ — a swap
 updates old mail, and a removal serves a 68-byte transparent PNG (hand-encoded; no raster library
 runs on workerd, §33) so the masthead goes blank over the still-printed name rather than showing
 a broken-image icon. The pages keep the key URL on purpose: they re-render with the new key at
@@ -3214,7 +3215,7 @@ same constraint as before this entry, now with Outlook's particular blind spots 
 ### The logo is `width:auto; height:auto` with both maxima, not a fixed height
 
 Email has no `object-fit`, so there is exactly one way to fit an image of unknown proportions into
-a box without cropping or distorting it: leave both dimensions `auto` and set `max-width` *and*
+a box without cropping or distorting it: leave both dimensions `auto` and set `max-width` _and_
 `max-height`, which CSS 2.1 §10.4 resolves for a replaced element while keeping its ratio. The
 first attempt fixed `height:64px` and capped `max-width:200px`, which reads the same and is not:
 any mark wider than about 3:1 — every wordmark — was squashed to 200×64. The `height="64"`
@@ -3258,13 +3259,13 @@ A second dashboard would need a second `resolve` per page and a second layout, a
 page added later would have to be added twice or quietly not be. That argument turned out to
 apply to the campaigns pair as well, which is why it is now a single URL — below. The owner surface is addressed by
 a public slug and already re-checks `requireMembership` on every load and every action (§15), so
-it is a single chokepoint: widen *that* and the admin has the whole surface, including pages that
+it is a single chokepoint: widen _that_ and the admin has the whole surface, including pages that
 do not exist yet.
 
 ### Why not membership rows for admins
 
 §15 settled that the role says what kind of account this is and membership says which restaurants.
-An admin's answer to "which" is *all of them*, and a row per restaurant would be a second copy of
+An admin's answer to "which" is _all of them_, and a row per restaurant would be a second copy of
 that answer to keep right on every create and delete — drift in a table that is the authorization.
 So `requireMembership` looks the slug up directly for an admin and through the join for an owner;
 the same 404 for a missing slug, and the restaurant id in the slug position is still a miss, since
@@ -3305,11 +3306,11 @@ back-link. The band is the better answer — it also says whether the restaurant
 
 ### What would change the answer
 
-A page on the owner surface that an admin must *not* be able to use — none exists, and the
+A page on the owner surface that an admin must _not_ be able to use — none exists, and the
 functional spec lists nothing of the kind. Or an admin who should see some restaurants and not
 others, which is a different role and would want rows after all.
 
-For the campaigns copy specifically: an admin-only control that belongs *on* the campaigns page and
+For the campaigns copy specifically: an admin-only control that belongs _on_ the campaigns page and
 must not be shown to an owner. That is a reason for admin-only markup inside the one page, not a
 reason for a second copy of it — the copy is the thing this entry exists to avoid.
 
@@ -3332,7 +3333,7 @@ evaluated module, with whatever imports it captured, alive across all the files 
 which is precisely what per-file mocks silently assume is not happening. Each file's
 `vi.mock` factory minted fresh spies, so a flow module cached during an earlier file recorded
 its sends on an instance the current file never read; a file that mocked fewer modules than its
-neighbours left *real* providers in the cache, and one shuffled-order run dialed the actual
+neighbours left _real_ providers in the cache, and one shuffled-order run dialed the actual
 Twilio API from inside the suite. The runtime can also re-run a registered factory after
 invalidating its cache mid-suite, which is why the instances are `globalThis` singletons rather
 than factory-scoped — same reasoning as the PGlite handle.
@@ -3355,7 +3356,7 @@ superseded note for: §§10, 20, 28, 29, 32 and 34 fell entirely, and §§4, 11,
 30 in part.
 
 Every guest still gets a unique `offer` row at signup, on their birthday, or from a broadcast
-drop — but what it *means* changed. Messages no longer carry a redeemable code and a hosted
+drop — but what it _means_ changed. Messages no longer carry a redeemable code and a hosted
 offer page; they carry `{origin}/go/{token}`, which 302s to the restaurant's own online-ordering
 site (`restaurant.orderingUrl`, a new required onboarding field, owner-editable in Settings) and
 stamps `offer.clickedAt` on the way through, first-click-wins. Campaigns can attach an optional
@@ -3407,7 +3408,7 @@ restaurant mid-provisioning taking signups is better than a dead form.
 
 ### Offers never die
 
-Expiry existed to bound a *liability*: a redeemable code is a promise of free food, and the
+Expiry existed to bound a _liability_: a redeemable code is a promise of free food, and the
 counter needed to know when to stop honoring it. A link to the restaurant's own ordering site
 promises nothing the restaurant doesn't control at its POS, so the whole expiry apparatus —
 the "valid for" window, end-of-local-day arithmetic on offers, broadcast end dates, offer
@@ -3466,7 +3467,7 @@ heuristics) before any interstitial is considered.
 The admin QR page (`/admin/restaurants/[id]/qr`) turns the signup code into a half-Letter
 (5.5 × 8.5 in) table card — but the app does not generate the PDF. No PDF or raster library runs
 on workerd (the constraint that already shaped `qr-png.ts`, §33), and a layout engine is a much
-bigger dependency than a PNG encoder. So the app's contribution is a *prompt*: `qrPdfPrompt` in
+bigger dependency than a PNG encoder. So the app's contribution is a _prompt_: `qrPdfPrompt` in
 `src/lib/server/qr-pdf.ts` bakes the restaurant's name, its postal address when one is stored
 (the email-footer field), its exact signup URL and the welcome offer text into short instructions
 an admin hands to whatever AI agent they use, together with the QR SVG downloaded from the same
@@ -3492,20 +3493,20 @@ otherwise "fix":
 
 - The download endpoints (`/admin/restaurants/[id]/qr/pdf` and `/dashboard/[slug]/qr/pdf`) are
   `no-store`, unlike `/logos/[key]`'s immutable year. The addresses differ in kind: a logo URL
-  names an object whose key is never reused, these name the *restaurant*, whose PDF gets replaced.
+  names an object whose key is never reused, these name the _restaurant_, whose PDF gets replaced.
   Caching them would serve the old card after a replace. The owner's adds `private`, since it sits
   behind a membership check and is never a shared cache's to keep.
 - Like every object in the bucket, the PDF is also incidentally fetchable at `/logos/<key>`.
   Accepted rather than engineered around: the key is an unguessable UUID, the same exposure class
   as the logos themselves, and the content is a thing designed to be printed and left on tables.
 
-The admin QR *downloads* moved to `/admin/restaurants/[id]/qr/download` when the page took the
+The admin QR _downloads_ moved to `/admin/restaurants/[id]/qr/download` when the page took the
 `qr/` URL — a clicked download link sends `accept: text/html`, which a sibling `+server.ts`
 loses to the page in content negotiation. The owner's routes never had that problem:
 `/dashboard/[slug]/qr` is itself an endpoint, so `qr/pdf` beside it competes with no page.
 
 **The finished card is the owner's to download** (`/dashboard/[slug]/qr/pdf`), added August 2026.
-It is designed *for* a restaurant, and an owner reprinting one after a spill was previously
+It is designed _for_ a restaurant, and an owner reprinting one after a spill was previously
 emailing us for a file already stored under their name. Only the download crosses the line:
 designing, uploading and replacing stay admin work, because the design step happens outside the
 app entirely — an upload slot on the owner's dashboard would promise a step they cannot take, and
@@ -3522,7 +3523,7 @@ since the page renders no link in that state.
 
 A preview deployment binds its own R2 bucket, `customersfly-uploads-preview`, so nothing a pull
 request does can touch a real restaurant's logo or printable card. That much was right from the
-start. What was missed is that the preview's *database* is a Neon **branch of production**
+start. What was missed is that the preview's _database_ is a Neon **branch of production**
 (`.github/workflows/deploy-preview.yml`), so it arrives holding production's rows — including
 every `restaurant.logo_key` and `restaurant.qr_pdf_key`. Those columns name objects that exist
 only in production's bucket. Neon gave us copy-on-write branching for free; R2 has no equivalent,
@@ -3546,9 +3547,9 @@ it:
 - **It is a snapshot.** A logo uploaded to production after the sync is missing again until
   something re-runs it. The read-through is never stale by construction.
 - **It needs an R2 access key pair in GitHub secrets** — a durable credential with write access to
-  production's bucket, held by CI, so that previews can *read*.
+  production's bucket, held by CI, so that previews can _read_.
 - **It costs time and storage on every PR**, for objects nothing may look at.
-- **It puts strictly *more* production data at rest in the preview bucket, not less.** The
+- **It puts strictly _more_ production data at rest in the preview bucket, not less.** The
   read-through copies nothing: production's objects stay in production's bucket and are streamed
   through on demand. A sync duplicates them into a second bucket where they then sit, including
   for restaurants no PR was ever going to open.
@@ -3561,7 +3562,7 @@ read-only path required changing no write path at all, which is why this is a sm
 than an audit.
 
 The consequence worth writing down, because it looks like a bug the first time it is read: on a
-preview, *replacing* a logo stores the new object under a fresh key in the preview's own bucket,
+preview, _replacing_ a logo stores the new object under a fresh key in the preview's own bucket,
 points the row at it, and then deletes the old key — which, being production's, is not in the
 preview's bucket, so the delete is a no-op miss. Production's object survives untouched and the
 preview serves its own. That is the correct outcome, and it falls out of the arrangement rather
@@ -3571,7 +3572,7 @@ than being special-cased.
 written to, so "read-only" here is a property of where the name is allowed to appear, enforced by
 two guards in `src/tests/meta.spec.ts`: `UPLOADS_FALLBACK` may be named in `src/app.d.ts` and
 `src/lib/server/uploads.ts` and nowhere else, and `wrangler.jsonc` must bind `UPLOADS` to the
-*preview* bucket under `env.preview`. The second is the one that matters most — the expensive
+_preview_ bucket under `env.preview`. The second is the one that matters most — the expensive
 mistake is not a missing fallback, which is merely broken images again, but a swapped or renamed
 entry that makes a preview **write into production**.
 
@@ -3641,7 +3642,7 @@ sees is mid-task on the list, not finished with it.
 
 The structural half of the fix would be undone by making the two surfaces look alike again, and
 the obvious "improvement" for anybody tidying up is to give the admin band the same warm wash the
-owner's has. It must keep the *shape* — one product, one rail, learned once — and must not keep
+owner's has. It must keep the _shape_ — one product, one rail, learned once — and must not keep
 the palette. The wash, the amber pill and the restaurant's own logo mean "this is the restaurant's
 view of itself"; a shield, a plain dot grid and an inverted pill mean "this is ours". Nothing else
 on either page carries that information at a glance.
@@ -3670,8 +3671,8 @@ access — and no navigation cards at all.
 
 ### What forces this
 
-The console had two levels of navigation and drew one. `/admin`'s own rail says which *section of
-the console* you are in, which is Restaurants or Demo leads. But a restaurant has five pages of its
+The console had two levels of navigation and drew one. `/admin`'s own rail says which _section of
+the console_ you are in, which is Restaurants or Demo leads. But a restaurant has five pages of its
 own, and those were reachable only as a column of cards halfway down the overview: "Dashboard",
 "Signup QR code" and "Records", each a heading over a lone outline button, interleaved with
 "Setup", "Campaign" and "Access", which are headings over a real decision. Nothing stood out
@@ -3684,14 +3685,14 @@ same restaurant at all, and nothing on screen naming the restaurant except a lin
 
 ### Why a band rather than a wider card grid
 
-The three facts that belong to a restaurant on every one of its pages are *which* restaurant, where
+The three facts that belong to a restaurant on every one of its pages are _which_ restaurant, where
 else it can be opened, and which of its pages you are on. Those are exactly the contents of a
 header band, and the app already has one that does this job at the same altitude —
 `dashboard/[slug]/+layout.svelte`. Building a second one differently would have been a second
 answer to a question already answered.
 
 So it is deliberately the same shape: mark, title, segmented rail, a searchable switcher that lands
-on the *same section* of the restaurant switched to. It is deliberately **not** the same palette —
+on the _same section_ of the restaurant switched to. It is deliberately **not** the same palette —
 §43 is about the console and the owner dashboard being told apart at a glance, and a band nested
 inside the console is still the console. No amber wash, an inverted pill under the current tab.
 
@@ -3733,7 +3734,7 @@ existing row, and the switch and the wording are still the owner's.
 
 The draft was defended on the guest's behalf: a birthday text is a second unprompted message on a
 channel the guest has heard from once, at signup, so the owner should choose it rather than inherit
-it. That reasoning is sound about the *message* and wrong about the *product*. This automation
+it. That reasoning is sound about the _message_ and wrong about the _product_. This automation
 fires on a day nobody at the restaurant is watching for — that is its entire value, and it is the
 one thing a restaurant cannot do by remembering to. Shipped off, it is a feature the client bought
 running at zero until someone happens to open a page they have no reason to open.
@@ -3743,7 +3744,7 @@ checkbox on the same signup form takes SMS consent for both (§23), and a birthd
 message that most wants the channel a guest actually reads.
 
 The offer text moved for the same reason the state did, and then moved again. A default that is
-only a *suggestion* can be anything; a default that is **actually sending** has to work in a
+only a _suggestion_ can be anything; a default that is **actually sending** has to work in a
 kitchen it was never shown. The first attempt was a sentence of ours —
 `Get 20% off your order! (up to $10 off)` — and it failed on the channel it now ships on: the
 birthday text spends its septets on the brand line, the greeting, the link and the STOP notice, and
@@ -3752,7 +3753,7 @@ characters the guest received `Get 20% off your order! (up`, and with a promo co
 `Get 20% off` — a dangling parenthetical, and an **uncapped** discount where the cap was the point.
 
 So the campaign carries **no wording of its own**. Provisioning hands it the welcome offer's text,
-which is better on all three counts: an admin typed it for *this* restaurant, it is a live offer
+which is better on all three counts: an admin typed it for _this_ restaurant, it is a live offer
 they are already honouring, and it has been through the same one-segment budget on the welcome
 text, so it fits. The promo code is deliberately not copied — a code minted for the welcome offer
 is not one this campaign may spend.
@@ -3795,7 +3796,7 @@ redirects straight through, and an admin always stops here because they are an o
 restaurant on that surface (§38). It used to be a name, a slug and a **See results** button per
 restaurant. It now carries the owner dashboard's own header band and gives each restaurant a card:
 its `brand-mark`, a pause or demo badge, a seven-day signup sparkline with the week stated beside
-it, when the last guest arrived, and its all-time VIPs and link clicks. The card *is* the link.
+it, when the last guest arrived, and its all-time VIPs and link clicks. The card _is_ the link.
 
 ### What forces this
 
@@ -3816,10 +3817,10 @@ way past a page they never see.
 ### Why one door per card, and no checklist
 
 The obvious next step is the admin console's card — the three labelled destinations (§43) and the
-setup chips. Both stay out. This is the *owner* surface: every card opens `/dashboard/{slug}`, so
+setup chips. Both stay out. This is the _owner_ surface: every card opens `/dashboard/{slug}`, so
 the band is the warm one and not the console's grave one, even when an admin is reading it, and an
 "Admin view" chip says why the list is that long. What is still missing from a restaurant's
-provisioning is work an admin does *to* it, and it has a page. Adding either here makes a second
+provisioning is work an admin does _to_ it, and it has a page. Adding either here makes a second
 console at a URL owners also reach, and the chooser stops being a fork.
 
 ### Why the demo shows an em dash rather than a zero
@@ -3914,7 +3915,7 @@ restaurants goes beside Restaurants and Demo leads rather than inside a restaura
 **A second operator who is not also an engineer.** Today the two documents have one author holding
 both in their head, which is what makes discipline a sufficient mechanism. With somebody onboarding
 restaurants who never opens the repository, the drift stops being tolerable and the runbook should
-become the page's *source* — generated or extracted — rather than its sibling.
+become the page's _source_ — generated or extracted — rather than its sibling.
 
 **The handbook outgrowing one scroll.** At that point it is a hub of sub-pages rather than a page
 with a rail, and §44's reasoning about a second level of navigation applies to it directly.
@@ -3959,7 +3960,7 @@ whose whole point is that it has none.
 ### What would change the answer
 
 **A prospect profile shipping again.** `PROSPECTS` is empty today, so the rail's link needs no
-argument. With profiles in the file the console link becomes a *chooser* — which prospect is this
+argument. With profiles in the file the console link becomes a _chooser_ — which prospect is this
 deck for — and that is a page under `/admin` after all, with the deck still opening in a new tab
 from it.
 
@@ -3989,7 +3990,7 @@ six-digit code needs offered to them. The page owes what it took away, so it car
 (§48): a picture that repaints itself because the reader flipped the site to dark is no longer the
 picture. Only the panel is fixed — the form beside it is fully themed, so a dark-mode owner still
 gets a dark form, and an amber hairline separates the two in either mode, since neither `--border`
-nor a literal grey reads against a cream page *and* an espresso one.
+nor a literal grey reads against a cream page _and_ an espresso one.
 
 **The artwork is the product's own paper, not a stock photograph.** Three dockets on a spike, one
 per beat of the loop — scan, send, click — because a restaurant already has that object on the
@@ -4001,7 +4002,7 @@ short band carrying the wordmark and the display line alone.
 
 **The code entry is a ticket, and that is the argument for the whole page.** The second step draws
 its six slots on a docket — an uppercase header, a dashed tear with a notch punched at each end,
-Fraunces numerals in the cells — because the sign-in code *is* the same kind of object the guest
+Fraunces numerals in the cells — because the sign-in code _is_ the same kind of object the guest
 receives, and saying so is the one thing this page can say that no other page can. The caption
 beside it says it in words: six digits, the same way your guests get theirs.
 
@@ -4009,7 +4010,7 @@ beside it says it in words: six digits, the same way your guests get theirs.
 exported from `auth.ts` and carried over by the login `load`, because three surfaces state that
 lifetime — the plugin that enforces it, the email that promises it, and now the page that counts it
 down — and a countdown that outlives the code it is counting is worse than no countdown. The
-countdown and the thirty-second pause on *Send a new code* are both cosmetic: the server's expiry
+countdown and the thirty-second pause on _Send a new code_ are both cosmetic: the server's expiry
 and its three rate limits are what actually hold. They earn their place by telling the reader
 whether to keep waiting or start again, which the old "Send a new code" did not.
 
@@ -4020,7 +4021,7 @@ it there means the next keystroke lands on a full field.
 
 **None of this touched the server.** The account-existence answer is unchanged — an unknown address
 still reaches the code step having sent nothing — and the one message for every way a code can be
-wrong is still the one message. A redesign that made the page more helpful about *which* address
+wrong is still the one message. A redesign that made the page more helpful about _which_ address
 has an account would have undone the reason the copy is worded the way it is.
 
 ### What would change the answer

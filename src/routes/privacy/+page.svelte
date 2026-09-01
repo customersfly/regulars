@@ -19,9 +19,9 @@
   <div class="mt-10 flex flex-col gap-8 text-foreground/90">
     <section class="flex flex-col gap-3">
       <p>
-        {SITE_NAME} helps independent restaurants stay in touch with their guests. This policy
-        explains what we collect when you join a restaurant's VIP club, how we use it, and how to
-        stop hearing from us.
+        {SITE_NAME} helps independent restaurants stay in touch with their guests. This policy explains
+        what we collect when you join a restaurant's VIP club, how we use it, and how to stop hearing
+        from us.
       </p>
     </section>
 
@@ -102,9 +102,7 @@
 
     <section class="flex flex-col gap-3">
       <h2 class="text-xl font-semibold tracking-tight">Changes</h2>
-      <p>
-        If we change this policy we will update the date at the top of this page.
-      </p>
+      <p>If we change this policy we will update the date at the top of this page.</p>
     </section>
 
     <section class="flex flex-col gap-3">

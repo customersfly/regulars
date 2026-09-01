@@ -589,7 +589,8 @@ function fromSms(r: Awaited<ReturnType<typeof sendSms>>): Delivered {
  * both claim their own row — the compare-and-set only serialises retries of the
  * *same* row — and both send.
  */
-function claimGuards(row: Joined & { campaignId: string; customerId: string; attempts: number },
+function claimGuards(
+  row: Joined & { campaignId: string; customerId: string; attempts: number },
   restaurantId: string
 ) {
   const one = { one: sql<number>`1` };
@@ -613,10 +614,7 @@ function claimGuards(row: Joined & { campaignId: string; customerId: string; att
             eq(sib.kind, row.kind),
             eq(sib.channel, row.channel),
             ne(sib.id, row.id),
-            or(
-              eq(sib.status, 'sent'),
-              and(eq(sib.status, 'failed'), lt(sib.id, row.id))
-            )
+            or(eq(sib.status, 'sent'), and(eq(sib.status, 'failed'), lt(sib.id, row.id)))
           )
         )
     ),
@@ -632,9 +630,7 @@ function claimGuards(row: Joined & { campaignId: string; customerId: string; att
       db
         .select(one)
         .from(campaign)
-        .where(
-          and(eq(campaign.id, row.campaignId), inArray(campaign.status, RESENDABLE_CAMPAIGN))
-        )
+        .where(and(eq(campaign.id, row.campaignId), inArray(campaign.status, RESENDABLE_CAMPAIGN)))
     ),
 
     // Only a broadcast row has a run to still be running.
@@ -643,9 +639,7 @@ function claimGuards(row: Joined & { campaignId: string; customerId: string; att
           db
             .select(one)
             .from(campaignRun)
-            .where(
-              and(eq(campaignRun.id, row.runId), inArray(campaignRun.status, RESENDABLE_RUN))
-            )
+            .where(and(eq(campaignRun.id, row.runId), inArray(campaignRun.status, RESENDABLE_RUN)))
         )
       : undefined,
 

@@ -96,7 +96,9 @@ describe('GET /[slug]/logo', () => {
       )
     };
 
-    const res = await GET(eventFor(rest.slug, { bucket, headers: { 'if-none-match': '"abc123"' } }));
+    const res = await GET(
+      eventFor(rest.slug, { bucket, headers: { 'if-none-match': '"abc123"' } })
+    );
 
     expect(res.status).toBe(304);
     expect(res.headers.get('etag')).toBe('"abc123"');

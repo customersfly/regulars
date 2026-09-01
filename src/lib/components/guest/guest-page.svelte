@@ -72,16 +72,8 @@
     background-image:
       radial-gradient(120% 60% at 50% -10%, oklch(0.8 0.152 78 / 0.22), transparent 65%),
       radial-gradient(90% 90% at 50% 110%, oklch(0.5632 0.1206 66 / 0.1), transparent 60%),
-      repeating-linear-gradient(
-        45deg,
-        oklch(0.3 0.03 50 / 0.022) 0 1px,
-        transparent 1px 4px
-      ),
-      repeating-linear-gradient(
-        -45deg,
-        oklch(0.3 0.03 50 / 0.022) 0 1px,
-        transparent 1px 4px
-      );
+      repeating-linear-gradient(45deg, oklch(0.3 0.03 50 / 0.022) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(-45deg, oklch(0.3 0.03 50 / 0.022) 0 1px, transparent 1px 4px);
   }
 
   /* Card stock: the panel every guest page puts its content on. Global on

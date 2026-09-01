@@ -72,7 +72,9 @@ describe('the review-request message pair', () => {
       logoKey: 'abc.png',
       origin: 'https://pr-142-customersfly-com.pages.dev'
     });
-    expect(email.html).toContain('<img src="https://pr-142-customersfly-com.pages.dev/testaurant/logo"');
+    expect(email.html).toContain(
+      '<img src="https://pr-142-customersfly-com.pages.dev/testaurant/logo"'
+    );
     expect(email.html).not.toContain('abc.png');
     expect(reviewRequestEmailFor(ctx).html).not.toContain('<img');
   });

@@ -238,8 +238,7 @@ describe('reserved slugs', () => {
     // forever. RESERVED_SLUGS is the blocklist the signup form checks; this is
     // what keeps it in step with src/routes when the next route is added.
     const routes = readdirSync('src/routes').filter(
-      (entry) =>
-        statSync(join('src/routes', entry)).isDirectory() && !entry.startsWith('[')
+      (entry) => statSync(join('src/routes', entry)).isDirectory() && !entry.startsWith('[')
     );
 
     const missing = routes.filter((route) => !isReservedSlug(route));
@@ -430,9 +429,7 @@ describe('the shared module registry', () => {
     // modules is paying it for nothing, and a renamed file would leave its
     // stale entry matching nothing while the renamed spec runs unisolated.
     const byFile = new Map(specs().map(({ file, code }) => [file, code]));
-    const stale = ISOLATED_SPECS.filter(
-      (entry) => !RESET_MODULES.test(byFile.get(entry) ?? '')
-    );
+    const stale = ISOLATED_SPECS.filter((entry) => !RESET_MODULES.test(byFile.get(entry) ?? ''));
 
     expect(stale).toEqual([]);
   });

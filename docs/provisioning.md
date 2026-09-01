@@ -30,13 +30,13 @@ The reminders start on email, and the owner turns them on from their **Campaigns
 reaches the same switches by opening the restaurant's own dashboard at
 `/dashboard/<slug>/campaigns`):
 
-| Switch | Turns on |
-| --- | --- |
-| Welcome text | already on for every restaurant |
-| Review request texts | already on — the ask sent one to three days after a guest first uses their ordering link (welcome offers only) |
-| Reminder texts | the reminder four days after signup, if the link is still unclicked; one switch each on the welcome and birthday pages |
-| Birthday text | already on — the birthday offer, at 9am local |
-| the composer's channel picker | one broadcast at a time |
+| Switch                        | Turns on                                                                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Welcome text                  | already on for every restaurant                                                                                        |
+| Review request texts          | already on — the ask sent one to three days after a guest first uses their ordering link (welcome offers only)         |
+| Reminder texts                | the reminder four days after signup, if the link is still unclicked; one switch each on the welcome and birthday pages |
+| Birthday text                 | already on — the birthday offer, at 9am local                                                                          |
+| the composer's channel picker | one broadcast at a time                                                                                                |
 
 Worth saying to a new client at handover: texts reach only the guests who ticked the box, they cost
 money per message, and a guest who replies STOP stops hearing from every restaurant on the shared
@@ -77,7 +77,7 @@ restaurant's send triggered it, since the block applies to every restaurant on t
 `/admin` → **New restaurant**.
 
 The form is **three steps and one save** — the restaurant, its welcome offer, then brand and
-contact. Nothing is written until *Create restaurant* on the last step, and the panel down the
+contact. Nothing is written until _Create restaurant_ on the last step, and the panel down the
 right draws the guest's side of what you are typing: the signup page they land on and the welcome
 offer they get. Use it. It is the only place the offer wording, the promo code and the ordering
 host are seen together before a guest sees them.
@@ -88,13 +88,13 @@ listing's website when the field is still empty. Everything stays editable.
 
 Then fill in by hand — the picker cannot know these:
 
-| Field | Notes |
-|---|---|
-| Welcome offer | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on. |
-| Ordering site link | **Required** — where every offer link sends guests. The picker may prefill it from the Google listing, but check it is the restaurant's actual online-ordering page, not just their homepage. The owner can change it later themselves, from Settings. |
-| Welcome promo code | Optional. A literal code the restaurant's own POS honors at checkout — letters, digits and dashes, 2–16 characters. Messages show it beside the ordering link. |
-| Contact email | Where guest replies go — `Reply-To` on every email we send for them. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. The owner can change it later themselves, from Settings, where the page shows them the From and Reply-To pair and warns when it is empty. |
-| Logo | Optional. PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to guests; without one both show the restaurant's initial in a badge. The owner can upload or change it later themselves, from Settings. |
+| Field              | Notes                                                                                                                                                                                                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Welcome offer      | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on.                                                                                                                                                         |
+| Ordering site link | **Required** — where every offer link sends guests. The picker may prefill it from the Google listing, but check it is the restaurant's actual online-ordering page, not just their homepage. The owner can change it later themselves, from Settings.                                                     |
+| Welcome promo code | Optional. A literal code the restaurant's own POS honors at checkout — letters, digits and dashes, 2–16 characters. Messages show it beside the ordering link.                                                                                                                                             |
+| Contact email      | Where guest replies go — `Reply-To` on every email we send for them. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. The owner can change it later themselves, from Settings, where the page shows them the From and Reply-To pair and warns when it is empty. |
+| Logo               | Optional. PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to guests; without one both show the restaurant's initial in a badge. The owner can upload or change it later themselves, from Settings.                                                                   |
 
 One thing is fixed at creation and worth pausing on:
 
@@ -124,12 +124,12 @@ same work on the same list of people, so they sit together on the page the owner
 adds the new restaurant to their account rather than refusing — they sign in once and switch
 between their restaurants from the dashboard.
 
-| | |
-|---|---|
-| Different emails, different restaurants | Fine. The normal case. |
-| Different emails, **same** restaurant | Fine — a restaurant can have several owners. |
-| **Same** email, several restaurants | Fine. That is what the invite now does. |
-| An **admin's** address | Refused — an admin already reaches every restaurant. |
+|                                         |                                                      |
+| --------------------------------------- | ---------------------------------------------------- |
+| Different emails, different restaurants | Fine. The normal case.                               |
+| Different emails, **same** restaurant   | Fine — a restaurant can have several owners.         |
+| **Same** email, several restaurants     | Fine. That is what the invite now does.              |
+| An **admin's** address                  | Refused — an admin already reaches every restaurant. |
 
 So an admin's own address still cannot double as an owner's, which is the first thing you hit
 onboarding a test restaurant under your own email. Use a separate address for that.
@@ -203,7 +203,7 @@ first click (welcome offers only, and only when the restaurant has a Google revi
 
 **Start at `/admin`.** The restaurant's row carries a **Setup** column that names anything still
 missing — no owner, no ordering site, no postal address, no review link, no contact email — and
-reads *Ready* when there is nothing left. The configuration gaps are worth finishing even
+reads _Ready_ when there is nothing left. The configuration gaps are worth finishing even
 though the restaurant takes signups without them: each degrades something quietly, with no error
 anywhere — a missing ordering site most of all, since every offer link answers 404 until it is set
 (see the table under step 1). The **Activity** column beside it shows signups, link clicks and how
@@ -212,11 +212,11 @@ visible without opening it.
 
 Opening the restaurant expands the same verdict into what each gap actually costs.
 
-The owner's dashboard is the confirmation the *restaurant* sees — the signup, and after the guest
+The owner's dashboard is the confirmation the _restaurant_ sees — the signup, and after the guest
 uses their link, the click and the click-through rate. The Google review count is baselined
 at provisioning, so net-new reviews only start appearing the following day.
 
-`/admin` also carries the **Scheduled jobs** card. If either job reads *Overdue*, the sequence isn't
+`/admin` also carries the **Scheduled jobs** card. If either job reads _Overdue_, the sequence isn't
 running: no reminder and no review request will go out for anyone. Welcome messages keep going out
 regardless — the signup sends them, not the cron — see
 [decisions.md, "A job proves it is alive by writing a row"](decisions.md).
@@ -228,13 +228,13 @@ would be felt. Below that, do nothing — the migration handles itself.
 
 The constraint: `drizzle-kit migrate` runs every pending migration in a single transaction, and
 Postgres refuses `CREATE INDEX CONCURRENTLY` inside one. So the concurrent build happens by hand,
-*before* the deploy, and the migration's `IF NOT EXISTS` then finds the index already there and does
+_before_ the deploy, and the migration's `IF NOT EXISTS` then finds the index already there and does
 nothing.
 
 1. **Check the migration says `IF NOT EXISTS`.** It is what makes step 5 a no-op, and `db:generate`
    does not emit it — someone has to add it by hand. A guard in `src/tests/meta.spec.ts` fails the
    suite if a new migration creates an index without it, so this should already be true; if it is
-   not, the migration has not merged yet and can still be edited. Once it *has* been applied
+   not, the migration has not merged yet and can still be edited. Once it _has_ been applied
    anywhere, editing it is a lie the migrator cannot notice (decisions.md §26) — at that point stop
    and take the plain lock, or ship a follow-up migration.
 

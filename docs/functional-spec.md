@@ -42,17 +42,17 @@ Each restaurant gets a branded signup page with its own QR code:
 
 Form fields:
 
-| Field | Required | Notes |
-| --- | --- | --- |
-| Full name | Yes | Stored as typed in `customer.name`. Messages greet the guest by the first word of it (`$lib/guest-name`); lists and exports show the whole name |
-| Email | Yes | Validated for format |
-| Phone number | Yes | Used for the welcome SMS. **Validated** to E.164 on submit, not merely required — an unparseable number is rejected rather than silently costing the guest the SMS channel. The parser is US-first, so an international guest must include their country code. Stored as typed and normalized again at send time |
-| Birthday | No | Month and day only — no year. Nudge copy: "so we can send you a birthday treat" |
-| Marketing consent | Yes | **One** checkbox covering both channels ("by email and text"). Single opt-in, no confirmation message. Must be checked to join. Copy must identify the sender, disclose that rates may apply, and give STOP/HELP. Records `emailConsentAt` and `smsConsentAt` together, so consent is still queryable per channel when they later diverge |
+| Field             | Required | Notes                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full name         | Yes      | Stored as typed in `customer.name`. Messages greet the guest by the first word of it (`$lib/guest-name`); lists and exports show the whole name                                                                                                                                                                                           |
+| Email             | Yes      | Validated for format                                                                                                                                                                                                                                                                                                                      |
+| Phone number      | Yes      | Used for the welcome SMS. **Validated** to E.164 on submit, not merely required — an unparseable number is rejected rather than silently costing the guest the SMS channel. The parser is US-first, so an international guest must include their country code. Stored as typed and normalized again at send time                          |
+| Birthday          | No       | Month and day only — no year. Nudge copy: "so we can send you a birthday treat"                                                                                                                                                                                                                                                           |
+| Marketing consent | Yes      | **One** checkbox covering both channels ("by email and text"). Single opt-in, no confirmation message. Must be checked to join. Copy must identify the sender, disclose that rates may apply, and give STOP/HELP. Records `emailConsentAt` and `smsConsentAt` together, so consent is still queryable per channel when they later diverge |
 
 Recorded automatically: restaurant, signup date and time, and a consent timestamp per channel.
 
-The two consent timestamps hold the **most recent** opt-in and move together whenever a subscribed customer re-submits the form; `emailConsentAt` also moves on its own when an opted-out guest confirms through `/resubscribe`, which is the only thing that restores email (§1). The original opt-in is not lost to that: consent is required to join and one checkbox covers both channels, so the row's `createdAt` *is* the first consent, for both. That split — `createdAt` for the original, per-channel columns for the current — is what a single timestamp per channel cannot express on its own. A full consent history (each opt-in and opt-out as its own append-only row, with the disclosure text shown) is a Phase 2 concern, alongside the preference centre.
+The two consent timestamps hold the **most recent** opt-in and move together whenever a subscribed customer re-submits the form; `emailConsentAt` also moves on its own when an opted-out guest confirms through `/resubscribe`, which is the only thing that restores email (§1). The original opt-in is not lost to that: consent is required to join and one checkbox covers both channels, so the row's `createdAt` _is_ the first consent, for both. That split — `createdAt` for the original, per-channel columns for the current — is what a single timestamp per channel cannot express on its own. A full consent history (each opt-in and opt-out as its own append-only row, with the disclosure text shown) is a Phase 2 concern, alongside the preference centre.
 
 Consent is recorded for **every** restaurant, and since the toll-free sender was verified every restaurant sends on it too (§4). The list of consenting guests collected while sending was demo-only became the list the first real texts went to.
 
@@ -63,7 +63,7 @@ After submission:
 3. **Existing customer:** update the limited set of fields an unverified submission may change (below) — do **not** issue a new offer.
    - Re-send the welcome-offer email, carrying their existing tracked link, and show: "You're already a VIP — we've re-sent your offer to your email." There is no refusal state: an offer never expires (§2) and a link already used is still that guest's link, so the re-send is always the right answer.
    - **If the address has unsubscribed**, nothing is written at all — no fields, no consent, no offer. One confirmation email goes out carrying a tokenised `/resubscribe` link, and only that click restores the subscription. The page shows: "Almost there — check your email." It deliberately does not say the address had unsubscribed; the reason belongs in the inbox, which only the address's owner can read. A paused restaurant sends nothing here either, and says the same thing.
-   - **What an unverified submission may change.** The form is public and keyed on an email address, which is not a secret, so a re-submission is treated as coming from *someone* rather than the guest. It may update the **name**, refresh both consent timestamps, and clear `smsOptedOutAt` (see §4 on why that one is safe — Twilio independently enforces a real STOP). It may **not** change the **phone number** (a messaging destination — otherwise an attacker could point a guest's texts at a number they control), may **not** clear `emailOptedOutAt` (that is the state every automated send filters on, and it has no provider-side list underneath it), and may set a **birthday only when none is on record** — a movable birthday is a repeatable birthday offer. Offer takeover was never possible: the offer token and demo cookie are withheld from any submitter whose email already exists, so the offer only ever goes to the inbox. Changing a phone number, and profile edits generally, wait on Phase 2 verification. See `docs/decisions.md` §19.
+   - **What an unverified submission may change.** The form is public and keyed on an email address, which is not a secret, so a re-submission is treated as coming from _someone_ rather than the guest. It may update the **name**, refresh both consent timestamps, and clear `smsOptedOutAt` (see §4 on why that one is safe — Twilio independently enforces a real STOP). It may **not** change the **phone number** (a messaging destination — otherwise an attacker could point a guest's texts at a number they control), may **not** clear `emailOptedOutAt` (that is the state every automated send filters on, and it has no provider-side list underneath it), and may set a **birthday only when none is on record** — a movable birthday is a repeatable birthday offer. Offer takeover was never possible: the offer token and demo cookie are withheld from any submitter whose email already exists, so the offer only ever goes to the inbox. Changing a phone number, and profile edits generally, wait on Phase 2 verification. See `docs/decisions.md` §19.
 
 Confirmation message for new signups:
 
@@ -144,7 +144,7 @@ For **email**, that history goes further than "we handed it to Resend": a webhoo
 
 Operational mail — owner invites, sign-in codes, lead alerts — is deliberately **not** in that ledger: it is one-off, its outcome is shown to whoever triggered it at the time, and Resend's own log covers it afterwards. See [decisions.md, "Every offer belongs to a campaign"](decisions.md).
 
-The re-subscribe confirmation (§1) sits with them, because it belongs to no campaign and `message.campaign_id` is `NOT NULL` to keep that table campaign mail. It is the one such message whose outcome is *not* shown to whoever triggered it — the page says "check your email" either way, deliberately, so the screen never reveals that the address had unsubscribed — so a failed send is logged by the worker instead, and the guest's recovery is to submit the form again. See [decisions.md, "Re-subscribing needs proof of inbox ownership"](decisions.md).
+The re-subscribe confirmation (§1) sits with them, because it belongs to no campaign and `message.campaign_id` is `NOT NULL` to keep that table campaign mail. It is the one such message whose outcome is _not_ shown to whoever triggered it — the page says "check your email" either way, deliberately, so the screen never reveals that the address had unsubscribed — so a failed send is logged by the worker instead, and the guest's recovery is to submit the form again. See [decisions.md, "Re-subscribing needs proof of inbox ownership"](decisions.md).
 
 ### SMS
 
@@ -152,20 +152,20 @@ Send SMS through Twilio, addressing a **Messaging Service** rather than a bare n
 
 Six switches decide, and they are separate because they mean different things:
 
-| Message | Default | Switched from |
-| --- | --- | --- |
-| Welcome offer | **On** | The welcome offer's page, "Welcome offer by text" |
-| Offer reminder | Off | Each automation's own page, "Reminder texts" |
-| Review request | **On** | The welcome offer's page, "Review request texts" |
-| Birthday offer | **On** | The birthday offer's page, "Birthday offer by text" |
-| Broadcast | Off | The composer, per broadcast |
+| Message        | Default | Switched from                                       |
+| -------------- | ------- | --------------------------------------------------- |
+| Welcome offer  | **On**  | The welcome offer's page, "Welcome offer by text"   |
+| Offer reminder | Off     | Each automation's own page, "Reminder texts"        |
+| Review request | **On**  | The welcome offer's page, "Review request texts"    |
+| Birthday offer | **On**  | The birthday offer's page, "Birthday offer by text" |
+| Broadcast      | Off     | The composer, per broadcast                         |
 
 Switching any of them **on** is confirmed first: it starts spending money, one message at a time, and a guest who replies STOP stops hearing from every restaurant on the shared number. Switching one off is not confirmed — it stops the spending and undoes nothing.
 
 The dialog says who the switch actually reaches, and that is **not** the size of the SMS list. Each switch is measured on its own terms, because the answers genuinely differ:
 
 - **Welcome text** — fires at signup, so turning it on texts nobody already on the list. Measured by how many guests joined in the last 30 days and agreed to texts.
-- **Reminder texts** — the opposite. A reminder is sent by the hourly job off offers *already sitting inside* its window, so the moment the column allows SMS, every guest four to seven days into an offer whose link is still unclicked is owed a text — the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on. Welcome and birthday each carry their own switch, writing their own campaign's column.
+- **Reminder texts** — the opposite. A reminder is sent by the hourly job off offers _already sitting inside_ its window, so the moment the column allows SMS, every guest four to seven days into an offer whose link is still unclicked is owed a text — the next pass sends it. Measured by exactly that cohort, and the dialog says these are not just guests from here on. Welcome and birthday each carry their own switch, writing their own campaign's column.
 - **Review request texts** — the same shape: the stage follows the guest's click by one to three days, so everyone whose click is already inside that window is owed a text the moment the column flips, and the next pass sends it. Measured by exactly that cohort.
 - **Birthday text** — reaches only guests whose birthday falls on the day the job runs. Measured by how many have a birthday on file and agreed to texts, at one text a year each.
 
@@ -177,7 +177,7 @@ The welcome text is on because the guest has just handed over their number and t
 
 The review-request text links to `/review/<token>`, a short redirect to the restaurant's Google review page, because a raw Google review URL is arbitrary, routinely over ninety characters, and cannot be shortened by trimming — a truncated URL is a dead one.
 
-**One sender, every restaurant.** All texts leave from the same verified toll-free number, and that has two consequences worth stating plainly. Sender identity is CustomersFly's number rather than the restaurant's, which is why every SMS template leads with the restaurant's name — the brand line is the only identification a guest gets. And STOP is enforced by Twilio against the *number*, so a guest who is on two client restaurants' lists and replies STOP to one has stopped both. Per-restaurant senders (each restaurant registered as its own brand) are what would separate them, and they remain Phase 3.
+**One sender, every restaurant.** All texts leave from the same verified toll-free number, and that has two consequences worth stating plainly. Sender identity is CustomersFly's number rather than the restaurant's, which is why every SMS template leads with the restaurant's name — the brand line is the only identification a guest gets. And STOP is enforced by Twilio against the _number_, so a guest who is on two client restaurants' lists and replies STOP to one has stopped both. Per-restaurant senders (each restaurant registered as its own brand) are what would separate them, and they remain Phase 3.
 
 Whether a campaign texts is `campaign.channels` — `'email' | 'sms' | 'both'` — and nothing else. Migration 0019 set every restaurant's welcome campaign to `'both'`, and newly provisioned ones are created that way; the signup form has asked for a phone number and taken SMS consent for it all along, so the list was already there. Birthday campaigns and broadcasts are created on `'email'`.
 
@@ -204,16 +204,17 @@ Everything a restaurant sends its VIP list lives on one **Campaigns** page, in t
 An automation's page shows, in this order:
 
 - **Results** — offers sent, links clicked, and the click-through rate for that campaign alone, with the last 30 days of its clicks as a chart. It leads the page because "is this worth having?" is the question the page is opened with, and the previews below it are tall enough — three stages of them on the welcome offer — to push the answer off the bottom of the screen. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays. The rate is computed the same way as the dashboard's own click-through tile (§6) — two ways of totalling one thing would put two answers on two pages of one dashboard.
-- **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. The birthday offer has two: the offer and its reminder. Email is shown as the guest's client would render it — the demo restaurant has no logo, so these previews show the monogram masthead every unbranded restaurant gets; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent — and a stage that cannot send at all says *that*: the review request needs a Google review link, and without one it is marked unsendable rather than promising a message the restaurant never makes.
+- **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. The birthday offer has two: the offer and its reminder. Email is shown as the guest's client would render it — the demo restaurant has no logo, so these previews show the monogram masthead every unbranded restaurant gets; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent — and a stage that cannot send at all says _that_: the review request needs a Google review link, and without one it is marked unsendable rather than promising a message the restaurant never makes.
 
   When the restaurant is **paused**, the page says so above everything else and the status reads "Paused" rather than "Active". A pause suppresses every automated send, so a page reporting what goes out has to lead with the fact that nothing does.
-- **The offer** — the guest-facing text, and the optional promo code the restaurant's POS honors at checkout (§2). Changing either changes what *new* guests receive; offers already issued keep the wording and code they were sent with.
+
+- **The offer** — the guest-facing text, and the optional promo code the restaurant's POS honors at checkout (§2). Changing either changes what _new_ guests receive; offers already issued keep the wording and code they were sent with.
 - **How it's sent** — email, which is always on, and a switch per text channel.
 
 The previews are the reason the page exists. These messages go out every day and had nowhere to be read before they were sent, so their wording was edited blind.
 
 - **The welcome offer** (§2), sent the moment a guest joins. Always on: a restaurant that took signups and sent nothing back would be broken, so this one has no off switch.
-- **The birthday offer**, sent on a guest's birthday. Created **active** when the restaurant is provisioned, **carrying the welcome offer's own text** — an offer an admin wrote for this restaurant, which the owner rewords on their Campaigns page. The automation fires on a day nobody at the restaurant is watching for, so one that waits to be switched on is a feature running at zero; and the wording is the restaurant's rather than ours because a default that actually sends has to work in a kitchen it was never shown. The welcome offer's promo code is not copied with it. Turning it **off** is confirmed, because nothing afterwards says it happened: guests who qualify from then on simply get nothing, and nobody is told. It goes out at **9am in the restaurant's own timezone** — the scheduled job runs hourly and each restaurant becomes due when its local clock reaches that hour, so a guest is never wished a happy birthday at one minute past midnight. A guest receives at most one birthday offer per year, and that is enforced rather than assumed: each day's send is its own campaign run named by the local date, and a guest is only selected if this campaign has not already reached them in a run from the same year. The year check is what closes the gap left by birthdays being editable (§1) — without it, moving a birthday to tomorrow would earn another offer tomorrow, and again the day after. Birthday is collected as month and day with no year, so nothing in the message refers to age. Created on **email and text**, like the welcome offer: the signup form takes SMS consent for exactly this, and a birthday wish is the message that most wants the channel a guest actually reads. The Campaigns page carries the switch for an owner who wants it otherwise. A restaurant provisioned *before* this automation existed is the exception: it gains its campaign as a **draft** the next time an admin saves its settings, because on-by-default describes restaurants set up from now on, not a row being filled in for an owner who has never been shown the feature.
+- **The birthday offer**, sent on a guest's birthday. Created **active** when the restaurant is provisioned, **carrying the welcome offer's own text** — an offer an admin wrote for this restaurant, which the owner rewords on their Campaigns page. The automation fires on a day nobody at the restaurant is watching for, so one that waits to be switched on is a feature running at zero; and the wording is the restaurant's rather than ours because a default that actually sends has to work in a kitchen it was never shown. The welcome offer's promo code is not copied with it. Turning it **off** is confirmed, because nothing afterwards says it happened: guests who qualify from then on simply get nothing, and nobody is told. It goes out at **9am in the restaurant's own timezone** — the scheduled job runs hourly and each restaurant becomes due when its local clock reaches that hour, so a guest is never wished a happy birthday at one minute past midnight. A guest receives at most one birthday offer per year, and that is enforced rather than assumed: each day's send is its own campaign run named by the local date, and a guest is only selected if this campaign has not already reached them in a run from the same year. The year check is what closes the gap left by birthdays being editable (§1) — without it, moving a birthday to tomorrow would earn another offer tomorrow, and again the day after. Birthday is collected as month and day with no year, so nothing in the message refers to age. Created on **email and text**, like the welcome offer: the signup form takes SMS consent for exactly this, and a birthday wish is the message that most wants the channel a guest actually reads. The Campaigns page carries the switch for an owner who wants it otherwise. A restaurant provisioned _before_ this automation existed is the exception: it gains its campaign as a **draft** the next time an admin saves its settings, because on-by-default describes restaurants set up from now on, not a row being filled in for an owner who has never been shown the feature.
 
   Like every send, the birthday offer **reaches a guest whatever offers they already hold**: an offer is a tracked link that costs nothing to sit on, so "already holding one" is never a reason to withhold the next (§2). A guest can hold a welcome offer and a birthday offer at once, each with its own link.
 
@@ -243,13 +244,12 @@ Opt-outs and pausing apply exactly as they do to the automated sequence, per cha
 A broadcast sends by **email, email and text, or text alone** — picked in the composer and stored as `campaign.channels`. Three rules follow from the guest's side of it:
 
 - **The text is its own field**, not the email cut down. One segment leaves a few dozen characters for the owner's copy once the restaurant's name, the tracked link, the offer's promo code and the STOP notice are counted (roughly 125 for an announcement, which carries no code or link) — and the budget **varies with the selected offer template**, since promo codes vary in length. The composer shows the exact budget as the owner types and refuses a message that would not fit, measured against the deployment actually running — a preview's longer link costs about 35 characters of it.
-- **Each guest is reached on the channels they agreed to.** Email is opt-out and text is opt-in, so a 'both' broadcast texts only the guests who ticked the box, and it still reaches a guest who unsubscribed from email but consented to texts. The recipient count and the progress figure both count *guests*, never messages.
+- **Each guest is reached on the channels they agreed to.** Email is opt-out and text is opt-in, so a 'both' broadcast texts only the guests who ticked the box, and it still reaches a guest who unsubscribed from email but consented to texts. The recipient count and the progress figure both count _guests_, never messages.
 - **The two channels are claimed separately over one offer.** A guest on both gets one offer delivered twice, and a text that fails costs the email nothing.
 
 Texts are additionally capped by the daily SMS spend limits (§4). A list larger than the day's remaining budget is not an error: the run sends what it can, stays open, and finishes on the next day's budget — nobody is texted twice, because the recipients that were skipped never got a claim. A limit of ten broadcasts per restaurant per day applies to owners and admins alike — the sending quota and the guest's inbox do not care who pressed the button.
 
 The mechanism, the claim, and the arithmetic behind the pacing are in [decisions.md, "A broadcast is a run, and the run names the claim"](decisions.md).
-
 
 ## 5. Review Request
 
@@ -260,7 +260,7 @@ A failed send is recorded and offered to the admin's retry list (§7), and — l
 Track:
 
 - Review request sent
-- Review link clicked (via Resend click tracking). **Not enabled, and not planned.** The webhook already handles the event, but it only fires once click tracking is switched on in the Resend dashboard, and that is a **domain-level** setting: it rewrites the links in *every* email we send, not only review requests. The owner dashboard (§6) deliberately omits the figure rather than showing a permanent zero, which would read as "nobody clicks our links" instead of "we don't measure this". If it is ever switched on, clicks on the unsubscribe link must not be counted — every automated email carries one, and counting it as engagement would make the number meaningless.
+- Review link clicked (via Resend click tracking). **Not enabled, and not planned.** The webhook already handles the event, but it only fires once click tracking is switched on in the Resend dashboard, and that is a **domain-level** setting: it rewrites the links in _every_ email we send, not only review requests. The owner dashboard (§6) deliberately omits the figure rather than showing a permanent zero, which would read as "nobody clicks our links" instead of "we don't measure this". If it is ever switched on, clicks on the unsubscribe link must not be counted — every automated email carries one, and counting it as engagement would make the number meaningless.
 
 Do not mark a review as completed unless there is reliable confirmation — Google will not identify which subscriber posted a review. Net-new reviews are measured from the totals the scheduled job refreshes from the Places API (see §6).
 
@@ -274,13 +274,13 @@ The four tiles, each a lifetime total with the change across the selected period
 
 - Total VIP signups (and new signups in the last 7 days)
 - Link clicks — offers whose tracked ordering link was used at least once (§3)
-- Click-through rate, captioned with what it is a rate *of* ("X of Y welcome offers sent")
+- Click-through rate, captioned with what it is a rate _of_ ("X of Y welcome offers sent")
 - Google reviews now, with the starting count and net new
 
 Then one time-range control — **7 / 30 / 90 days** — scoping two charts:
 
 - **Link clicks**, per period, by the day the first click landed.
-- **New Google reviews**, accumulated across the period. Plotted as the *gain* rather than the
+- **New Google reviews**, accumulated across the period. Plotted as the _gain_ rather than the
   running total: a total climbing 87 → 114 on a zero-based axis is a flat line, and the alternative
   — truncating the axis under a filled area — is how a chart flatters itself. The tile above carries
   the true total.
@@ -301,17 +301,17 @@ restaurant's own ordering site, and a modeled number with nothing measured under
 promise the dashboard cannot keep. The click is the honest boundary of what we can attest to.
 
 Offers whose link was never used stay in the click-rate denominator. Removing them would make the
-rate *rise* the more guests ignored their offer, which is the opposite of what the number is for.
+rate _rise_ the more guests ignored their offer, which is the opposite of what the number is for.
 
 Google review totals refresh **automatically**, once a day, on the scheduled run (§4) — read from the Places API through the place ID provisioning already stored. Nobody types them in. The first reading is that restaurant's baseline, so net-new only appears from the second day onward; until then the dashboard says it is tracking rather than showing a misleading zero. Figures are as of the last refresh, not live.
 
 Because the readings are snapshots of a running total rather than events, the review chart states its
 own gaps rather than filling them with zeroes: a day with no reading holds the previous level, a
-period before the first reading of all is *unknown* and not `0`, and a count that **falls** — a
+period before the first reading of all is _unknown_ and not `0`, and a count that **falls** — a
 guest deleted their review — is shown falling. Every period is measured in the restaurant's own
 timezone, so a Friday dinner service is not split across two columns by UTC.
 
-A range whose *opening* level was never read is **not charted at all** — the reader is told there is
+A range whose _opening_ level was never read is **not charted at all** — the reader is told there is
 not enough history yet and pointed at a shorter range, which for the same restaurant will often
 still draw. Plotting from the first reading inside the window instead would measure the gain from
 somewhere other than where the chart's own axis says the window began.
@@ -336,7 +336,7 @@ The CustomersFly administrator can:
 - Create or change the VIP offer and its promo code — as can the owner, from their own Campaigns page (§4) — and keep a library of further offers a broadcast can attach, each with its own optional code
 - Compose, schedule and send a **broadcast** to a restaurant's VIP list, and stop one partway (§4)
 - Generate the signup QR code, downloadable as SVG for a printer or PNG for anything else
-- Hold the restaurant's **printable table card**: no PDF library runs on the Worker, so the app's part is a *prompt* — built from the restaurant's name, address, signup URL and welcome offer — that an admin hands to an AI agent along with the QR SVG, plus storage for the finished PDF. Designing, uploading and replacing the card are the admin's; the owner gets the download (§6). A restaurant with no welcome offer gets no prompt at all, since a printed card must not advertise a gift that is neither configured nor claimable
+- Hold the restaurant's **printable table card**: no PDF library runs on the Worker, so the app's part is a _prompt_ — built from the restaurant's name, address, signup URL and welcome offer — that an admin hands to an AI agent along with the QR SVG, plus storage for the finished PDF. Designing, uploading and replacing the card are the admin's; the owner gets the download (§6). A restaurant with no welcome offer gets no prompt at all, since a printed card must not advertise a gift that is neither configured nor claimable
 - View customers by restaurant, with each guest's offer history and consent state
 - View a restaurant's offers as a **clicked / unclicked** list — which links were used and when, and which are still sitting in inboxes
 - View failed sends on either channel and retry them. A retry re-sends the same message on the same record rather than creating a second one, and re-checks everything the original send checked — the guest may have opted out, or clicked their link, since it failed (a reminder for a clicked offer is moot, and a review request for an unclicked one has no order to ask about). A failed recipient of a **stopped** broadcast cannot be retried, since stopping one promises nobody else is emailed from it; one from a broadcast that merely finished can. When the same message failed more than once (a guest who submitted the signup form twice), exactly one of the records is retryable and the others say so — retrying each would send the same offer twice. Sends that were deliberately skipped are not failures and are not listed. Nothing is ever retried automatically (§4)
@@ -354,10 +354,10 @@ The public demo is **Phase 1 of the build** — it ships before any real restaur
 
 The homepage carries a prominent CTA (e.g. **"Try the live demo"**) linking to a public, self-guided demo at `customersfly.com/demo`. The demo uses a fictional restaurant (working name: **Trattoria Sole** — placeholder branding, clearly not a real client) and walks the visitor through the entire loop in a few minutes, playing all three roles:
 
-1. **Guest — signup.** A short framing screen ("This is what your guests see"), then the real branded signup page for the demo restaurant. The form is identical to a real restaurant's, plus one extra optional checkbox: *"I run a restaurant — tell me about CustomersFly."*
-2. **Guest — the message.** The confirmation page appears and the **real welcome email is sent** to the address the visitor entered — the inbox moment is the point of the demo. A **real welcome text** goes out at the same time, to the phone number the form requires. Both carry the visitor's own tracked ordering link and the demo offer's promo code (*"A free tiramisù on your next visit"*, code `TIRAMISU`), and the flow shows the messages on-screen too — the welcome pair and both follow-ups, each shown on the channels it actually sends on and badged with whether the demo really sends it — so a slow inbox doesn't stall the walkthrough. A stage whose text channel is switched off says so in place of the message, as the owner's own automation preview does.
+1. **Guest — signup.** A short framing screen ("This is what your guests see"), then the real branded signup page for the demo restaurant. The form is identical to a real restaurant's, plus one extra optional checkbox: _"I run a restaurant — tell me about CustomersFly."_
+2. **Guest — the message.** The confirmation page appears and the **real welcome email is sent** to the address the visitor entered — the inbox moment is the point of the demo. A **real welcome text** goes out at the same time, to the phone number the form requires. Both carry the visitor's own tracked ordering link and the demo offer's promo code (_"A free tiramisù on your next visit"_, code `TIRAMISU`), and the flow shows the messages on-screen too — the welcome pair and both follow-ups, each shown on the channels it actually sends on and badged with whether the demo really sends it — so a slow inbox doesn't stall the walkthrough. A stage whose text channel is switched off says so in place of the message, as the owner's own automation preview does.
 3. **Guest — use the ordering link.** The visitor taps their own link like a guest ordering dinner. `/go/{token}` records the click and opens `/demo/ordering` — an on-brand stand-in for the restaurant's ordering site, since Trattoria Sole isn't real, announcing that the click was just recorded and the code is ready to use at checkout.
-4. **Owner — dashboard.** The final step shows the demo restaurant's dashboard, **seeded with realistic sample numbers**, with the visitor's own signup and click reflected on top of the seeded data and flagged *"That's you — used their ordering link"*.
+4. **Owner — dashboard.** The final step shows the demo restaurant's dashboard, **seeded with realistic sample numbers**, with the visitor's own signup and click reflected on top of the seeded data and flagged _"That's you — used their ordering link"_.
 
 The hub at `/demo` is the walkthrough's map: it names the four beats, splits them into the guest's three and the owner's one, and marks each as done, current, open or not yet reachable. Progress comes from the visitor's demo-offer cookie and the two things the system records — that the offer exists and that its link has been tapped — so a beat is only ever marked done when a row proves it, and the dashboard beat is never marked done at all. Every step page carries the same progress rail.
 
@@ -379,11 +379,11 @@ Alongside the demo, a presenter-oriented pitch deck lives at `customersfly.com/p
 
 ## User Roles
 
-| Role | Account | Signs in with | Capabilities |
-| --- | --- | --- | --- |
-| **Guest** | None | — | Signs up, receives an offer, and orders through its tracked link (§3). |
-| **Restaurant owner** | Individual, created by admin; may hold several restaurants | Six-digit code emailed on request | Views the dashboard of any restaurant they hold, switching between them; edits its welcome offer and ordering-site link and sends broadcasts to its VIP list; uploads or replaces its logo, and sets the reply-to address guest replies land in (§4). Downloads its signup QR code and its printable table card — designing or replacing that card stays with CustomersFly (§6). |
-| **CustomersFly administrator** | Individual | Six-digit code emailed on request | Manages every restaurant and account, and can open any restaurant's owner dashboard (§6) — results, campaigns, settings — exactly as its owner would, from the restaurant's admin page or by switching between restaurants inside the dashboard. |
+| Role                           | Account                                                    | Signs in with                     | Capabilities                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------ | ---------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Guest**                      | None                                                       | —                                 | Signs up, receives an offer, and orders through its tracked link (§3).                                                                                                                                                                                                                                                                                                           |
+| **Restaurant owner**           | Individual, created by admin; may hold several restaurants | Six-digit code emailed on request | Views the dashboard of any restaurant they hold, switching between them; edits its welcome offer and ordering-site link and sends broadcasts to its VIP list; uploads or replaces its logo, and sets the reply-to address guest replies land in (§4). Downloads its signup QR code and its printable table card — designing or replacing that card stays with CustomersFly (§6). |
+| **CustomersFly administrator** | Individual                                                 | Six-digit code emailed on request | Manages every restaurant and account, and can open any restaurant's owner dashboard (§6) — results, campaigns, settings — exactly as its owner would, from the restaurant's admin page or by switching between restaurants inside the dashboard.                                                                                                                                 |
 
 Restaurant owners must only see data belonging to a restaurant they hold; an administrator is exempt by role, being an owner of every restaurant on that surface. Which restaurants an account holds is a `restaurant_member` row per pair, so one owner login can cover several locations.
 
@@ -415,4 +415,4 @@ Documented so earlier phases don't paint us into a corner:
 - **Delivery-status ingestion** — folding Twilio's delivery events back onto the ledger the way the Resend webhook already does for email (see §4 on why there is no webhook today)
 - **Win-back campaigns** for inactive customers
 - **Automated monthly owner summary email** (replacing the manual send)
-- **Multi-location restaurants** under one brand — one *restaurant account* spanning locations, with combined reporting. An owner already reaches several restaurants from one login (§7); this is the deeper version, where the locations are one thing rather than several
+- **Multi-location restaurants** under one brand — one _restaurant account_ spanning locations, with combined reporting. An owner already reaches several restaurants from one login (§7); this is the deeper version, where the locations are one thing rather than several

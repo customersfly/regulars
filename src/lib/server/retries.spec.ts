@@ -83,28 +83,37 @@ describe('listFailedSends', () => {
   });
 
   it.each([
-    ['paused', async () => {
-      const s = await failedWelcome();
-      const db = await testDb();
-      await db.execute(sql`update "restaurant" set paused_at = now() where id = ${s.rest.id}`);
-      return s;
-    }],
-    ['opted-out', async () => {
-      const s = await failedWelcome();
-      const db = await testDb();
-      await db.execute(
-        sql`update "customer" set email_opted_out_at = now() where id = ${s.cust.id}`
-      );
-      return s;
-    }],
-    ['offer-clicked', async () => {
-      // The guest already used their ordering link, so re-sending the offer
-      // message would nag someone who has already ordered.
-      const s = await failedWelcome();
-      const db = await testDb();
-      await db.execute(sql`update "offer" set clicked_at = now() where id = ${s.off.id}`);
-      return s;
-    }]
+    [
+      'paused',
+      async () => {
+        const s = await failedWelcome();
+        const db = await testDb();
+        await db.execute(sql`update "restaurant" set paused_at = now() where id = ${s.rest.id}`);
+        return s;
+      }
+    ],
+    [
+      'opted-out',
+      async () => {
+        const s = await failedWelcome();
+        const db = await testDb();
+        await db.execute(
+          sql`update "customer" set email_opted_out_at = now() where id = ${s.cust.id}`
+        );
+        return s;
+      }
+    ],
+    [
+      'offer-clicked',
+      async () => {
+        // The guest already used their ordering link, so re-sending the offer
+        // message would nag someone who has already ordered.
+        const s = await failedWelcome();
+        const db = await testDb();
+        await db.execute(sql`update "offer" set clicked_at = now() where id = ${s.off.id}`);
+        return s;
+      }
+    ]
   ])('greys the button out for %s', async (reason, setup) => {
     const s = await setup();
     expect(await reasonFor(s.rest.id, s.row.id)).toBe(reason);
@@ -374,7 +383,10 @@ describe('retryMessage', () => {
     const { sendEmail } = await emailSpy();
     sendEmail.mockResolvedValue({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
 
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: false, reason: 'rate-limited' });
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
+      ok: false,
+      reason: 'rate-limited'
+    });
 
     const after = await rowById(row.id);
     expect(after.status).toBe('failed');
@@ -386,7 +398,10 @@ describe('retryMessage', () => {
     const { sendEmail } = await emailSpy();
     sendEmail.mockResolvedValue({ ok: false, error: 'x'.repeat(400) });
 
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: false, reason: 'send-failed' });
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
+      ok: false,
+      reason: 'send-failed'
+    });
 
     const after = await rowById(row.id);
     expect(after.status).toBe('failed');
@@ -397,14 +412,20 @@ describe('retryMessage', () => {
   it('refuses a message id belonging to another restaurant', async () => {
     const { row } = await failedWelcome();
     const other = await makeRestaurant();
-    expect(await retryMessage(other.id, row.id, ORIGIN)).toEqual({ ok: false, reason: 'not-failed' });
+    expect(await retryMessage(other.id, row.id, ORIGIN)).toEqual({
+      ok: false,
+      reason: 'not-failed'
+    });
     const { sendEmail } = await emailSpy();
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it('refuses a row that is no longer failed', async () => {
     const { rest, row } = await failedWelcome({ status: 'sent' });
-    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: false, reason: 'not-failed' });
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
+      ok: false,
+      reason: 'not-failed'
+    });
   });
 
   it('sends a reminder through the reminder template', async () => {
@@ -446,7 +467,9 @@ describe('retryMessage', () => {
     // subject line and no body at all.
     const db = await testDb();
     const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id, { description: 'A free dessert on your birthday' });
+    const template = await makeTemplate(rest.id, {
+      description: 'A free dessert on your birthday'
+    });
     const [birthday] = await db
       .insert(campaign)
       .values({

@@ -358,7 +358,12 @@ describe('tickKeys', () => {
   const thirtyDays = buildBuckets(TODAY, month).map((b) => b.start);
 
   it('labels every slot when they all fit', () => {
-    expect(tickKeys(buildBuckets(TODAY, day).map((b) => b.start), 600)).toHaveLength(7);
+    expect(
+      tickKeys(
+        buildBuckets(TODAY, day).map((b) => b.start),
+        600
+      )
+    ).toHaveLength(7);
   });
 
   it('thins a 30-slot axis to what the width allows', () => {

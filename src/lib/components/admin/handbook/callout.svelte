@@ -20,7 +20,11 @@
    * page low for the same reason: past a handful, a callout stops marking
    * anything.
    */
-  let { tone = 'trap', title, children }: {
+  let {
+    tone = 'trap',
+    title,
+    children
+  }: {
     tone?: 'trap' | 'note';
     title: string;
     children: Snippet;

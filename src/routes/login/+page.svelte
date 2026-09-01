@@ -101,7 +101,7 @@
           >
             Check your inbox.
           </h1>
-          <p class="mt-4 text-[0.95rem] leading-relaxed text-muted-foreground text-pretty">
+          <p class="mt-4 text-[0.95rem] leading-relaxed text-pretty text-muted-foreground">
             If <span class="font-medium text-foreground">{form?.email}</span> has an account, a
             six-digit code is on its way. It expires in {expiryMinutes} minutes.
           </p>
@@ -258,7 +258,7 @@
             </span>
             are waiting.
           </h1>
-          <p class="mt-5 text-[0.95rem] leading-relaxed text-muted-foreground text-pretty">
+          <p class="mt-5 text-[0.95rem] leading-relaxed text-pretty text-muted-foreground">
             Sign in to see who came back this week. We'll email you a six-digit code — there's no
             password to remember.
           </p>

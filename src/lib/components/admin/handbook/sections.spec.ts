@@ -17,7 +17,12 @@ import { HANDBOOK_SECTIONS } from './sections';
 const DIR = 'src/lib/components/admin/handbook';
 
 /** The section components — the files where topic headings are written. */
-const PROSE = ['how-it-works.svelte', 'onboarding.svelte', 'owner-dashboard.svelte', 'running-it.svelte'];
+const PROSE = [
+  'how-it-works.svelte',
+  'onboarding.svelte',
+  'owner-dashboard.svelte',
+  'running-it.svelte'
+];
 
 function read(file: string): string {
   return readFileSync(join(DIR, file), 'utf8');
