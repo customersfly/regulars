@@ -100,10 +100,7 @@ export interface SendResult {
  * internal alerts like lead notifications). Never throws — callers treat a
  * failed send as non-fatal and keep the on-screen flow going.
  */
-export async function sendEmail(
-  to: string | string[],
-  message: EmailMessage
-): Promise<SendResult> {
+export async function sendEmail(to: string | string[], message: EmailMessage): Promise<SendResult> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
     console.error('email: RESEND_API_KEY or EMAIL_FROM is not set, skipping send');
     return { ok: false, error: 'Email is not configured' };

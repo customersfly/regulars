@@ -41,8 +41,14 @@ describe('verifySvixSignature', () => {
   });
 
   it('refuses a signature made with a different secret', async () => {
-    const headers = signSvix({ secret: 'whsec_b3RoZXItc2VjcmV0LWVudGlyZWx5LTMyLWJ5dGVz', body: BODY, timestamp: AT });
-    expect(await verifySvixSignature({ secret: SECRET, headers, body: BODY, now: NOW })).toBe(false);
+    const headers = signSvix({
+      secret: 'whsec_b3RoZXItc2VjcmV0LWVudGlyZWx5LTMyLWJ5dGVz',
+      body: BODY,
+      timestamp: AT
+    });
+    expect(await verifySvixSignature({ secret: SECRET, headers, body: BODY, now: NOW })).toBe(
+      false
+    );
   });
 
   it('refuses when the body has been altered after signing', async () => {

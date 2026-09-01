@@ -46,7 +46,7 @@
   </svg>
 {/snippet}
 
-<section class="relative -mt-17 grain overflow-hidden pt-17">
+<section class="grain relative -mt-17 overflow-hidden pt-17">
   <!-- warm ambient background -->
   <div class="pointer-events-none absolute inset-0" aria-hidden="true">
     <div class="absolute -top-32 -right-40 size-144 rounded-full bg-primary/10 blur-3xl"></div>

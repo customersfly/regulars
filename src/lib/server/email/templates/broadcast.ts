@@ -43,14 +43,16 @@ export interface BroadcastEmailData {
 
 /** Blank-line-separated plain text to escaped paragraphs. */
 function paragraphs(body: string): string {
-  return body
-    .split(/\n\s*\n/)
-    .map((block) => block.trim())
-    .filter(Boolean)
-    // A single newline inside a paragraph is a line break the writer typed and
-    // expects to keep — an address, a list of times.
-    .map((block) => paragraph(escapeHtml(block).replaceAll('\n', '<br />')))
-    .join('\n');
+  return (
+    body
+      .split(/\n\s*\n/)
+      .map((block) => block.trim())
+      .filter(Boolean)
+      // A single newline inside a paragraph is a line break the writer typed and
+      // expects to keep — an address, a list of times.
+      .map((block) => paragraph(escapeHtml(block).replaceAll('\n', '<br />')))
+      .join('\n')
+  );
 }
 
 /**

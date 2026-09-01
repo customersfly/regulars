@@ -5,12 +5,7 @@ import { automationStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
 import { campaign, customer, message, offer } from './db/schema';
-import {
-  AUTOMATION_TYPES,
-  ensureCampaign,
-  findCampaign,
-  type AutomationType
-} from './offers';
+import { AUTOMATION_TYPES, ensureCampaign, findCampaign, type AutomationType } from './offers';
 import { sendsSms, smsEligible } from './sending';
 import { parsePromoCode } from './validation';
 // The reminder and review windows, from the job that selects on them — see the
@@ -37,9 +32,7 @@ import { stageFollows, windows } from './sequence';
  * would be six posts nothing on the page makes.
  */
 
-type Resolve = (
-  event: RequestEvent
-) => Promise<{
+type Resolve = (event: RequestEvent) => Promise<{
   id: string;
   timezone: string;
   pausedAt: Date | null;
@@ -280,8 +273,8 @@ export async function automationPageData(
     error(404, `This restaurant has no ${type} offer set up yet.`);
   }
 
-  const [preview, stats, ownAudience, reminderAudienceText, reviewAudienceText] =
-    await Promise.all([
+  const [preview, stats, ownAudience, reminderAudienceText, reviewAudienceText] = await Promise.all(
+    [
       previewAutomation(rest.id, type, found, origin),
       automationStats({
         campaignId: found.campaignId,
@@ -296,7 +289,8 @@ export async function automationPageData(
       AUTOMATION_COPY[type].hasReview
         ? reviewAudience(found.campaignId, Boolean(rest.googleReviewUrl))
         : Promise.resolve(null)
-    ]);
+    ]
+  );
 
   return {
     type,
@@ -350,9 +344,7 @@ export async function automationPageData(
  * Never creates a row. Provisioning creates these and the admin form heals
  * them, so a missing one is worth saying out loud rather than conjuring here.
  */
-type ToggleResult =
-  | { ok: true; texts: boolean }
-  | { ok: false; reason: 'missing' | 'text-only' };
+type ToggleResult = { ok: true; texts: boolean } | { ok: false; reason: 'missing' | 'text-only' };
 
 async function toggleTexts(
   restaurantId: string,

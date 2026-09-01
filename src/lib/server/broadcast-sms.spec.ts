@@ -522,9 +522,7 @@ describe('the test send', () => {
       smsBody: 'Tonight only.'
     });
 
-    expect(await sendTestBroadcast(rest.id, broadcast.id, 'owner@example.test', ORIGIN)).toBe(
-      true
-    );
+    expect(await sendTestBroadcast(rest.id, broadcast.id, 'owner@example.test', ORIGIN)).toBe(true);
     expect(await sentTo()).toEqual(['owner@example.test']);
   });
 });

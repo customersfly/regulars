@@ -19,7 +19,10 @@ function run(pathname: string, user: unknown) {
     url: new URL(`https://test.local${pathname}`),
     locals: { user }
   } as unknown as RequestEvent;
-  return { resolve, result: handleGuards({ event, resolve } as Parameters<typeof handleGuards>[0]) };
+  return {
+    resolve,
+    result: handleGuards({ event, resolve } as Parameters<typeof handleGuards>[0])
+  };
 }
 
 /** SvelteKit's `error`/`redirect` throw; this reads what they threw. */

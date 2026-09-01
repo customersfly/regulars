@@ -32,7 +32,8 @@ function eventFor(
   const form = new FormData();
   if (opts.file) form.set('logo', opts.file);
   for (const [k, v] of Object.entries(opts.fields ?? {})) form.set(k, v);
-  const platform = opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
+  const platform =
+    opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
   return {
     locals: { user },
     params: { slug },
@@ -53,7 +54,10 @@ async function thrownBy(fn: () => unknown) {
 }
 
 async function logoKeyOf(id: string) {
-  const [row] = await db.select({ logoKey: restaurant.logoKey }).from(restaurant).where(eq(restaurant.id, id));
+  const [row] = await db
+    .select({ logoKey: restaurant.logoKey })
+    .from(restaurant)
+    .where(eq(restaurant.id, id));
   return row?.logoKey;
 }
 
@@ -112,7 +116,10 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const admin = await makeUser({ role: 'admin' });
 
-      const data = (await load(eventFor(admin, rest.slug))) as { slug: string; logoKey: string | null };
+      const data = (await load(eventFor(admin, rest.slug))) as {
+        slug: string;
+        logoKey: string | null;
+      };
 
       expect(data.slug).toBe(rest.slug);
       expect(data.logoKey).toBe('old.png');
@@ -175,7 +182,7 @@ describe('/dashboard/[slug]/settings', () => {
       expect(await orderingUrlOf(rest.id)).toBe(rest.orderingUrl);
     });
 
-    it("will not save onto another restaurant", async () => {
+    it('will not save onto another restaurant', async () => {
       // A POST runs no parent load, so the action's own requireMembership is
       // the whole guard.
       const mine = await makeRestaurant();
@@ -334,7 +341,7 @@ describe('/dashboard/[slug]/settings', () => {
       expect(await logoKeyOf(rest.id)).toBeNull();
     });
 
-    it("will not upload onto another restaurant", async () => {
+    it('will not upload onto another restaurant', async () => {
       const mine = await makeRestaurant();
       const theirs = await makeRestaurant();
       const owner = await makeUser();

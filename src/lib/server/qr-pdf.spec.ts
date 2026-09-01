@@ -25,7 +25,10 @@ describe('readQrPdfUpload', () => {
     const fake = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])], 'card.pdf', {
       type: 'application/pdf'
     });
-    expect(await readQrPdfUpload(fake)).toEqual({ status: 'invalid', message: "That file isn't a PDF." });
+    expect(await readQrPdfUpload(fake)).toEqual({
+      status: 'invalid',
+      message: "That file isn't a PDF."
+    });
 
     // The reverse: real PDF bytes under an empty type (some browsers) pass.
     const real = new File(['%PDF-1.4\n…'], 'card.pdf', { type: '' });

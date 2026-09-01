@@ -56,7 +56,7 @@
       target={dest.external ? '_blank' : undefined}
       rel={dest.external ? 'noopener' : undefined}
       aria-label="{dest.label} — {name}"
-      class="group/dest flex items-center gap-3 px-4 py-3 transition-colors hover:bg-primary/12 focus-visible:bg-primary/12 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+      class="group/dest flex items-center gap-3 px-4 py-3 transition-colors hover:bg-primary/12 focus-visible:bg-primary/12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <span
         class="flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-muted-foreground ring-1 ring-foreground/10 transition-colors group-hover/dest:text-primary-ink group-focus-visible/dest:text-primary-ink"

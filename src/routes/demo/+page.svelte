@@ -96,7 +96,7 @@
   description="Play guest and owner — the full CustomersFly loop for a fictional restaurant, in about three minutes."
 />
 
-<section class="relative grain overflow-hidden border-b">
+<section class="grain relative overflow-hidden border-b">
   <div class="pointer-events-none absolute inset-0" aria-hidden="true">
     <div class="absolute -top-40 -right-32 size-128 rounded-full bg-primary/10 blur-3xl"></div>
     <div
@@ -153,7 +153,10 @@
         </span>
       </h1>
 
-      <p use:reveal={120} class="max-w-lg text-lg leading-relaxed text-pretty text-muted-foreground">
+      <p
+        use:reveal={120}
+        class="max-w-lg text-lg leading-relaxed text-pretty text-muted-foreground"
+      >
         {#if data.name}
           Welcome back, {data.name}. Pick up where you left off — the loop runs from the code on the
           table to the number on the owner's dashboard.
@@ -222,13 +225,18 @@
   <!-- Same column as the steps above it: two content blocks on one page with
        two different left edges reads as two pages. -->
   <div class="mx-auto w-full max-w-3xl px-4">
-    <h2 use:reveal class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+    <h2
+      use:reveal
+      class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl"
+    >
       What's real here, and what isn't
     </h2>
     <div class="mt-8 grid gap-6 sm:grid-cols-3">
       {#each truths as { icon: Icon, title, copy }, i (title)}
         <div use:reveal={i * 80} class="flex flex-col gap-2.5">
-          <span class="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary-ink">
+          <span
+            class="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary-ink"
+          >
             <Icon class="size-4.5" />
           </span>
           <p class="font-semibold">{title}</p>

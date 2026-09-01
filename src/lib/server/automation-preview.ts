@@ -88,11 +88,7 @@ export async function previewAutomation(
   found: AutomationCampaign,
   origin: string
 ): Promise<AutomationPreview | null> {
-  const [rest] = await db
-    .select()
-    .from(restaurant)
-    .where(eq(restaurant.id, restaurantId))
-    .limit(1);
+  const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
   if (!rest) return null;
 
   const unsubscribeUrl = `${origin}/unsubscribe?token=sample`;

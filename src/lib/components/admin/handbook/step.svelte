@@ -14,7 +14,12 @@
    * target and `sections.spec.ts` reads it as a literal out of the calling
    * file.
    */
-  let { id, n, title, children }: {
+  let {
+    id,
+    n,
+    title,
+    children
+  }: {
     id: string;
     n: number;
     title: string;

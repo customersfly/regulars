@@ -133,11 +133,9 @@ describe('getUpload', () => {
       const uploads = { get: vi.fn(async () => notModified) };
       const fallback = bucketWith('k.webp');
 
-      const object = await getUpload(
-        envOf(uploads as unknown as Fake, fallback),
-        'k.webp',
-        { onlyIf: { etagDoesNotMatch: 'abc123' } }
-      );
+      const object = await getUpload(envOf(uploads as unknown as Fake, fallback), 'k.webp', {
+        onlyIf: { etagDoesNotMatch: 'abc123' }
+      });
 
       expect(object).toBe(notModified);
       expect(fallback.calls).toEqual([]);

@@ -23,7 +23,7 @@
   -->
   <div
     use:reveal
-    class="relative mx-auto grain flex max-w-6xl flex-col overflow-hidden rounded-[2.5rem] bg-primary text-primary-foreground lg:flex-row"
+    class="grain relative mx-auto flex max-w-6xl flex-col overflow-hidden rounded-[2.5rem] bg-primary text-primary-foreground lg:flex-row"
   >
     <!-- decorative rings -->
     <div class="pointer-events-none absolute inset-0" aria-hidden="true">
@@ -38,8 +38,14 @@
       ></div>
     </div>
 
-    <div class="absolute top-0 right-80 z-10 hidden size-7 -translate-y-1/2 translate-x-1/2 rounded-full bg-background lg:block" aria-hidden="true"></div>
-    <div class="absolute right-80 bottom-0 z-10 hidden size-7 translate-x-1/2 translate-y-1/2 rounded-full bg-background lg:block" aria-hidden="true"></div>
+    <div
+      class="absolute top-0 right-80 z-10 hidden size-7 translate-x-1/2 -translate-y-1/2 rounded-full bg-background lg:block"
+      aria-hidden="true"
+    ></div>
+    <div
+      class="absolute right-80 bottom-0 z-10 hidden size-7 translate-x-1/2 translate-y-1/2 rounded-full bg-background lg:block"
+      aria-hidden="true"
+    ></div>
 
     <div class="relative flex-1 px-6 py-14 sm:px-12 sm:py-20 lg:py-24 lg:pl-16">
       <p class="text-sm font-semibold tracking-[0.2em] uppercase opacity-80">The live demo</p>

@@ -125,7 +125,9 @@
         </li>
       {/each}
 
-      <li class="mt-2 border-t pt-8 pl-13 text-sm leading-relaxed text-pretty text-muted-foreground">
+      <li
+        class="mt-2 border-t pt-8 pl-13 text-sm leading-relaxed text-pretty text-muted-foreground"
+      >
         After that, the birthday automation and any one-time campaigns you send keep the loop
         turning — the same offers, the same tracked links, the same numbers underneath.
       </li>

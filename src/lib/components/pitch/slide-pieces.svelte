@@ -54,7 +54,6 @@
       whiteColor: '#ffffff'
     })
   );
-
 </script>
 
 <!-- A pizza, drawn once: crust, sauce, cheese, pepperoni, the cut lines. -->
@@ -96,7 +95,9 @@
       <span class="absolute bottom-0 left-0 size-2 border-b-2 border-l-2 border-[#c8322b]"></span>
       <span class="absolute right-0 bottom-0 size-2 border-r-2 border-b-2 border-[#c8322b]"></span>
     </div>
-    <p class="mt-1 text-[0.55rem] font-bold tracking-[0.22em] text-[#c8322b] uppercase">{caption}</p>
+    <p class="mt-1 text-[0.55rem] font-bold tracking-[0.22em] text-[#c8322b] uppercase">
+      {caption}
+    </p>
   </div>
 {/snippet}
 
@@ -125,7 +126,7 @@
         {#if shape === 'poster'}
           <!-- window poster: portrait, gingham band, the biggest code -->
           <div
-            class="flex w-full max-w-64 flex-col overflow-hidden rounded-[3px] bg-[#f7efdf] shadow-2xl shadow-black/25 ring-1 ring-black/10"
+            class="flex w-full max-w-64 flex-col overflow-hidden rounded-[3px] bg-[#f7efdf] shadow-2xl ring-1 shadow-black/25 ring-black/10"
           >
             <div
               class="h-3 w-full bg-[repeating-linear-gradient(90deg,#c8322b_0_10px,#f7efdf_10px_20px)]"
@@ -135,7 +136,9 @@
                 {who.name}
               </p>
               {@render pizza('mt-3 size-20 drop-shadow-md')}
-              <p class="mt-3 font-display text-sm font-semibold tracking-wide text-[#c8322b] italic">
+              <p
+                class="mt-3 font-display text-sm font-semibold tracking-wide text-[#c8322b] italic"
+              >
                 {hookOf(placement)}
               </p>
               <p
@@ -163,7 +166,9 @@
             <p class="mt-1.5 font-display text-xs font-semibold text-[#c8322b] italic">
               {hookOf(placement)}
             </p>
-            <p class="mt-0.5 font-display text-base leading-[0.95] font-bold text-balance uppercase">
+            <p
+              class="mt-0.5 font-display text-base leading-[0.95] font-bold text-balance uppercase"
+            >
               {offer}
             </p>
             <div class="mt-2.5">{@render scan('size-14')}</div>
@@ -172,11 +177,15 @@
         {:else if shape === 'sticker'}
           <!-- box sticker: a round label on the lid, the least copy -->
           <div
-            class="relative flex aspect-square w-full max-w-40 flex-col items-center justify-center rounded-full bg-[#c8322b] p-4 text-center text-[#f7efdf] shadow-xl shadow-black/25 [transform:rotate(-6deg)]"
+            class="relative flex aspect-square w-full max-w-40 [transform:rotate(-6deg)] flex-col items-center justify-center rounded-full bg-[#c8322b] p-4 text-center text-[#f7efdf] shadow-xl shadow-black/25"
           >
-            <div class="absolute inset-1.5 rounded-full border-2 border-dashed border-[#f7efdf]/70"></div>
+            <div
+              class="absolute inset-1.5 rounded-full border-2 border-dashed border-[#f7efdf]/70"
+            ></div>
             <p class="text-[0.5rem] font-bold tracking-[0.24em] uppercase">{who.shortName}</p>
-            <p class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase">
+            <p
+              class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase"
+            >
               Buy one, get one free
             </p>
             <div class="mt-1.5 rounded-sm bg-white p-1">
@@ -187,7 +196,7 @@
         {:else if shape === 'tray'}
           <!-- tray card: landscape, lands in front of a table of coworkers -->
           <div
-            class="flex w-full max-w-56 items-center gap-3 rounded-[3px] bg-[#f7efdf] p-3 shadow-xl shadow-black/20 ring-1 ring-black/10"
+            class="flex w-full max-w-56 items-center gap-3 rounded-[3px] bg-[#f7efdf] p-3 shadow-xl ring-1 shadow-black/20 ring-black/10"
           >
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
@@ -199,10 +208,14 @@
               <p class="mt-1.5 font-display text-xs font-semibold text-[#c8322b] italic">
                 {hookOf(placement)}
               </p>
-              <p class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase">
+              <p
+                class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase"
+              >
                 {offer}
               </p>
-              <p class="mt-1.5 text-[0.5rem] text-[#1f1a17]/70">On your first visit · scan to claim</p>
+              <p class="mt-1.5 text-[0.5rem] text-[#1f1a17]/70">
+                On your first visit · scan to claim
+              </p>
             </div>
             <div class="shrink-0">{@render scan('size-12')}</div>
           </div>
@@ -210,19 +223,21 @@
           <!-- table tent: two faces, folded at the top -->
           <div class="w-full max-w-48 [perspective:600px]">
             <div
-              class="origin-bottom rounded-t-[3px] bg-[#2f6b3a] px-3 py-1.5 text-center text-[#f7efdf] [transform:rotateX(38deg)]"
+              class="origin-bottom [transform:rotateX(38deg)] rounded-t-[3px] bg-[#2f6b3a] px-3 py-1.5 text-center text-[#f7efdf]"
             >
               <p class="text-[0.5rem] font-bold tracking-[0.24em] uppercase">{who.shortName}</p>
             </div>
             <div
-              class="flex items-center gap-3 rounded-b-[3px] bg-[#f7efdf] p-3 shadow-xl shadow-black/25 ring-1 ring-black/10"
+              class="flex items-center gap-3 rounded-b-[3px] bg-[#f7efdf] p-3 shadow-xl ring-1 shadow-black/25 ring-black/10"
             >
               <div class="shrink-0">{@render scan('size-12')}</div>
               <div class="min-w-0">
                 <p class="font-display text-xs font-semibold text-[#c8322b] italic">
                   {hookOf(placement)}
                 </p>
-                <p class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase">
+                <p
+                  class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase"
+                >
                   {offer}
                 </p>
                 <p class="mt-1.5 font-mono text-[0.5rem] tracking-wider text-[#1f1a17]/60">

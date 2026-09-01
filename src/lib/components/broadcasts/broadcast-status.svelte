@@ -30,7 +30,9 @@
       cancelled: { text: 'Stopped', variant: 'destructive' }
     };
 
-  let label = $derived(LABELS[broadcast.status] ?? { text: broadcast.status, variant: 'secondary' });
+  let label = $derived(
+    LABELS[broadcast.status] ?? { text: broadcast.status, variant: 'secondary' }
+  );
   let total = $derived(broadcast.run?.plannedRecipients ?? 0);
   // `remaining` when the page has it — recipients still owed something on any
   // channel, counted by the drain's own due rule — because `worked` is only a

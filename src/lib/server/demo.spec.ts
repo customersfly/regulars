@@ -152,10 +152,7 @@ describe('ensureDemoRestaurant', () => {
     const ensure = await freshEnsure();
     const first = await ensure();
     const db = await testDb();
-    await db
-      .update(restaurant)
-      .set({ name: 'Renamed By Hand' })
-      .where(eq(restaurant.id, first.id));
+    await db.update(restaurant).set({ name: 'Renamed By Hand' }).where(eq(restaurant.id, first.id));
 
     const again = await (await freshEnsure())();
     expect(again.id).toBe(first.id);
@@ -196,8 +193,10 @@ describe('demoHistory', () => {
       const range = rangeFor(key);
       expect(flowDelta(h.signups, TODAY, range).ratio, `signups ${key}`).not.toBeNull();
       expect(flowDelta(h.clicks, TODAY, range).ratio, `clicks ${key}`).not.toBeNull();
-      expect(levelDelta(h.reviews, TODAY, range, h.reviewBaseline)?.ratio, `reviews ${key}`)
-        .not.toBeNull();
+      expect(
+        levelDelta(h.reviews, TODAY, range, h.reviewBaseline)?.ratio,
+        `reviews ${key}`
+      ).not.toBeNull();
     }
   });
 

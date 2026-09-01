@@ -10,11 +10,7 @@ import {
   makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
-import {
-  automationActions,
-  automationPageData,
-  automationTypeFrom
-} from './automation-routes';
+import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';
 import { ownerStats } from './dashboard-stats';
 import { campaign } from './db/schema';
 import { findWelcomeCampaign, type AutomationType } from './offers';

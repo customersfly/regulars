@@ -1,6 +1,14 @@
 import type { EmailMessage } from '../resend';
 import { firstName } from '$lib/guest-name';
-import { button, emailShell, escapeHtml, heading, offerTicket, paragraph, textFooter } from './layout';
+import {
+  button,
+  emailShell,
+  escapeHtml,
+  heading,
+  offerTicket,
+  paragraph,
+  textFooter
+} from './layout';
 import { offerTextLines } from './welcome-offer';
 
 export interface BirthdayEmailData {

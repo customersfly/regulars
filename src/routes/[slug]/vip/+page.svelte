@@ -126,8 +126,7 @@
         {#if continueToken}
           {#if !anySent}
             <p class="text-sm text-muted-foreground">
-              We couldn't send it just now — no problem, your offer is saved and waiting right
-              here.
+              We couldn't send it just now — no problem, your offer is saved and waiting right here.
             </p>
           {:else if data.restaurant.isDemo}
             <p class="text-sm text-muted-foreground">
@@ -167,7 +166,11 @@
     </section>
   {:else}
     <header class="mb-8 text-center">
-      <BrandMark name={data.restaurant.name} logoKey={data.restaurant.logoKey} class="mx-auto mb-6" />
+      <BrandMark
+        name={data.restaurant.name}
+        logoKey={data.restaurant.logoKey}
+        class="mx-auto mb-6"
+      />
       <p class="mb-3 text-[11px] font-semibold tracking-[0.32em] text-primary-ink uppercase">
         VIP Club
       </p>
@@ -286,19 +289,20 @@
             />
             <Field.FieldContent>
               <Field.FieldLabel for="consent" class="font-normal">
-                Yes — send me my welcome gift and occasional offers from {data.restaurant.name} by
-                email and text.
+                Yes — send me my welcome gift and occasional offers from {data.restaurant.name} by email
+                and text.
               </Field.FieldLabel>
               <Field.FieldDescription>
-                Sent by {data.restaurant.name} via CustomersFly. Up to about 4 messages a month. Msg
-                &amp; data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe anytime.
-                See our
+                Sent by {data.restaurant.name} via CustomersFly. Up to about 4 messages a month. Msg &amp;
+                data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe anytime. See our
                 <a class="underline underline-offset-2 hover:text-foreground" href="/privacy"
                   >Privacy Policy</a
                 >.
               </Field.FieldDescription>
               {#if consentError}
-                <Field.FieldError>Please tick the box so we can send you your gift.</Field.FieldError>
+                <Field.FieldError
+                  >Please tick the box so we can send you your gift.</Field.FieldError
+                >
               {/if}
             </Field.FieldContent>
           </Field.Field>

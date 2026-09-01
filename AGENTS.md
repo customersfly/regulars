@@ -24,7 +24,7 @@ Both deploy from `.github/workflows/deploy-production.yml`. Previews deploy only
 deliberately, so no live schedule ever points at a preview database. Note `triggers` is an
 inheritable wrangler key: keep the cron in the cron Worker's own config, never the root one.
 
-Each schedule records a heartbeat in `job_run` and checks *another* for staleness, since a job
+Each schedule records a heartbeat in `job_run` and checks _another_ for staleness, since a job
 cannot notice its own silence. With three jobs that is a ring — `WATCHES` in
 `src/lib/server/job-health.ts`, which is data precisely so a fourth job cannot be added without
 saying where it goes; the admin dashboard checks all of them and is the trigger when every schedule
@@ -91,7 +91,7 @@ as the animation, or the stroke would never appear at all.
 `/contact` is the one form on the public site that mails us, and it is **email-only** — it writes no
 row, so a send Resend refuses is a message nobody will ever read. That is why the failure copy says
 so and hands over the address instead of the usual "thanks, we'll be in touch", and why the same
-message never appears on `/admin/leads`: the inbox is the record (the handbook's *Demo leads*
+message never appears on `/admin/leads`: the inbox is the record (the handbook's _Demo leads_
 section says this to the admin). It goes to `platformNotifyRecipients()` — `LEAD_NOTIFY_EMAIL`, the
 same list the demo-lead alert and the job-health alarm use — with `replyTo` set to whoever wrote in,
 because `EMAIL_FROM` is send-only and Reply is the whole point of the alert.
@@ -99,7 +99,7 @@ because `EMAIL_FROM` is send-only and Reply is the whole point of the alert.
 **Nothing is mailed back to the sender**, deliberately: a form that mails a stranger is a form that
 can be pointed at one. The success panel is therefore the only receipt there is, it says as much on
 its face, and an autoresponder added later has to change that copy in the same commit. The hidden
-`website` input is a honeypot and is answered with *success* — an error tells a bot which field gave
+`website` input is a honeypot and is answered with _success_ — an error tells a bot which field gave
 it away — and three `contact:` rate limits (per IP, per address, per day) stand in front of the send,
 the same shape `/login` uses.
 
@@ -139,7 +139,7 @@ re-renders the same step and must not restart a clock the server never restarted
 
 **The server side is untouched and must stay that way.** An unknown address still reaches the code
 step having sent nothing, and one message covers every way a code can be wrong. Copy that gets more
-helpful about *which* address has an account turns the form back into an account-existence oracle.
+helpful about _which_ address has an account turns the form back into an account-existence oracle.
 
 ## The live demo
 
@@ -175,7 +175,7 @@ really does open two doors after signup, since the confirmation page hands over 
 directly, so drawing step three shut would be a claim the visitor can disprove by clicking it.
 
 **Every message surface says whether it is really sent.** The demo sends the welcome pair — email
-and text, at signup, to whatever the visitor typed — and *nothing else*: a demo click is anyone's,
+and text, at signup, to whatever the visitor typed — and _nothing else_: a demo click is anyone's,
 so mailing follow-ups off one would mail strangers (§8). `/demo/messages` therefore previews all
 three stages and badges each with which it is, and `/demo/ordering` says the same thing under the
 three consequences of a tap. Do not write copy there that promises a follow-up will arrive.
@@ -222,7 +222,7 @@ is off returns `sms: null` so the panel says why instead of showing a message th
 `src/lib/server/campaign-stats.ts` scopes counts to one `offer.campaignId` and reuses `localDay`
 and `BY_DAY` from `dashboard-history.ts` — a second `to_char(… at time zone …)` would be a second
 answer to which day a late-evening click fell on. `automationTotals` is the counts alone and
-`automationStats` adds the daily series; the campaigns *list* wants the former, because neon-http
+`automationStats` adds the daily series; the campaigns _list_ wants the former, because neon-http
 sends one HTTP round trip per statement and the list draws no chart.
 
 Two things the page must not misreport, both of which it did first: a **paused** restaurant sends
@@ -230,7 +230,7 @@ nothing (`canEmail`/`canSms` gate on `pausedAt`), so the badge and a banner say 
 leaving "Active" over mail that is not moving — `listPageData` carries `paused` for exactly this,
 and the always-on cards and the one-time list both state it, since `startBroadcast` refuses while
 it is set; and the confirmation before turning texts on is
-given the audience that switch *actually* reaches — not the SMS list, which none of these automations
+given the audience that switch _actually_ reaches — not the SMS list, which none of these automations
 sends to.
 
 Each text switch needs its **own** audience sentence, and this is the trap: the welcome text fires
@@ -290,14 +290,14 @@ per row would be a heavier drawing of a smaller claim, and that component's cont
 it does on a tile: it is `aria-hidden` decoration, so **the card must state the same figure in
 text** ("N signups in the last 7 days"), and that caption is summed from the series it sits beside
 rather than sent alongside it. The series comes from `restaurantActivity`, which buckets by each
-restaurant's *own* timezone through the same `localDay` the dashboard uses — the zone may be a
+restaurant's _own_ timezone through the same `localDay` the dashboard uses — the zone may be a
 column there, which is the only reason one query can serve a list of restaurants in many zones.
 Its window is cut from the `now` passed in, both ends, so the anchor and the cutoff cannot come
 from two clocks. `setup-gaps.svelte`
 is shared with the restaurant's own page in four variants — `chips` for the card, `full` for the
 detail page, `compact` for a table cell, and `checklist` for the settings page's opening panel —
 so the list and the detail page cannot disagree about "ready". `checklist` is the only one that
-lists the *settled* checks too, so it needs the full `SETUP_CHECKS` array as a `checks` prop:
+lists the _settled_ checks too, so it needs the full `SETUP_CHECKS` array as a `checks` prop:
 a component cannot import `$lib/server`, so the page's load carries it over rather than the
 template writing the copy out twice. The list's filter appears only past six restaurants, and the schedule strip leads the page
 because this page is the last trigger in the job-health ring (see **Deployables**).
@@ -333,7 +333,7 @@ what the owner is looking at afterwards and what running the thing costs, for a 
 and the handbook links the console rather than restating the detail. **Deployment procedure is not
 handbook material** — the `CREATE INDEX CONCURRENTLY` runbook and the `wrangler secret put` block
 address a reader holding production credentials, change with the pipeline rather than with the
-product, and would drift unwatched inside a `.svelte` file. The two adjacent facts that *do* belong
+product, and would drift unwatched inside a `.svelte` file. The two adjacent facts that _do_ belong
 are stated as behaviour rather than as commands: previews neither text nor run the schedules, and
 the Twilio console work is the only way to see the delivery failures the ledger cannot.
 
@@ -347,14 +347,14 @@ holding the changed fact — and why the reviewed date on the page moves only wh
 actually been walked again.
 
 The rail's anchors live in `handbook/sections.ts` while the headings are written in the section
-components, so the two *can* disagree; `sections.spec.ts` is what stops them, failing the suite on
+components, so the two _can_ disagree; `sections.spec.ts` is what stops them, failing the suite on
 a rail row that scrolls nowhere, a heading no row reaches, and a hard-coded link to a route that no
 longer exists. `docs/decisions.md` §47 has the rest.
 
 ### One restaurant, five pages
 
 Everything under `/admin/restaurants/[id]/` shares a band —
-`[id]/+layout.svelte` over `[id]/+layout.server.ts` — and that band is the *second* level of
+`[id]/+layout.svelte` over `[id]/+layout.server.ts` — and that band is the _second_ level of
 navigation the console has. `docs/decisions.md` §44 has the reasoning; three things live in it and
 each is true of every page below rather than of one of them:
 
@@ -363,13 +363,13 @@ each is true of every page below rather than of one of them:
   `dashboard/[slug]/+layout.svelte` follows.
 - **The doors out** — Owner view (`/dashboard/{slug}`) and Guest signup (`/{slug}/vip`), both new
   tabs, both labelled by whose screen it is (§43), and a **restaurant switcher** that lands on the
-  *same section* of another restaurant, exactly as the owner dashboard's does.
+  _same section_ of another restaurant, exactly as the owner dashboard's does.
 - **The rail** — Overview, Customers, Offers, Failed sends, QR & print. `failedSends` is loaded by
   the layout, not the overview page, because its count rides that tab everywhere.
 
 So a restaurant's sub-page carries **no back link and no restaurant name of its own** —
 `back-link.svelte` is gone, and `section-heading.svelte` (title, `description` snippet, `actions`
-snippet) is what those pages open with instead. The overview holds only what an admin *does* to a
+snippet) is what those pages open with instead. The overview holds only what an admin _does_ to a
 restaurant — setup, sending, access, settings — plus three linked counts; the doors it used to
 carry as look-alike cards are the rail's job now. **Do not put navigation cards back on it.**
 
@@ -426,15 +426,15 @@ check has no override on purpose; a flag would make it advisory, which is the sa
 it. A pre-existing restaurant on that slug has to be removed by hand.
 
 Separately it refuses to run at all when the database holds restaurants that are neither the
-fixture nor the demo — the "is this really a scratch database?" gate. That one *is* waivable with
+fixture nor the demo — the "is this really a scratch database?" gate. That one _is_ waivable with
 `SEED_FORCE=1`, since a dev branch carrying a provisioned restaurant is a real situation, and the
 marker still protects every one of those restaurants regardless.
 
 **The owner account is deleted by recorded id, never by inference.** The marker row carries the
 `user.id` of the one account the run created (in `campaign.body`, which means nothing on a row of
 that type). Selecting "every `role = 'owner'` member of the fixture" instead reads like a
-description of the fixture's own login and is actually a description of *anyone given a look at
-it* — and owners belong to several restaurants, so deleting one takes their sessions, their
+description of the fixture's own login and is actually a description of _anyone given a look at
+it_ — and owners belong to several restaurants, so deleting one takes their sessions, their
 credential and every other membership with it by cascade. If the address is already taken by an
 account the seed did not create, it refuses rather than clearing the way.
 
@@ -447,7 +447,7 @@ sign the owner in the way a real owner does, or mint a session row directly.
 
 The owner's address is the first entry of `LEAD_NOTIFY_EMAIL`, **plus-tagged** — owner sign-in is a
 one-time code by email, so a `.test` address cannot be signed in as, and the bare address is one
-the CustomersFly team already holds an *admin* account under. `user.email` is unique, so seeding on
+the CustomersFly team already holds an _admin_ account under. `user.email` is unique, so seeding on
 the bare address would collide, and the wipe's delete-by-address would remove a real administrator's
 login on every reseed. Both user deletes in `wipe()` are also restricted to `role = 'owner'`, so
 that failure needs two mistakes rather than one.
@@ -461,7 +461,7 @@ erasable TypeScript — Node strips the types itself, so no enums, namespaces or
 Values come from an FNV-1a hash of each day, never `Math.random()`, so reseeding produces
 byte-identical charts — same reasoning as `demoHistory`. It seeds **190** days because
 `dashboardHistory` fetches 182 and a provider owes `HISTORY_DAYS + 1`; the review readings
-deliberately start *before* that window so `reviewBaseline` is non-null.
+deliberately start _before_ that window so `reviewBaseline` is non-null.
 
 ## Tests
 
@@ -506,7 +506,7 @@ code, never seeded, because the demo purge would eat backdated rows).
 the mark, the name and whether the restaurant is sending; each page below leads with its own work
 and never repeats the name. That is also why the layout load returns `logoKey` and `paused` on
 `restaurant` — both are true of every tab, and a pause announced only on Results is a pause an owner
-meets on Campaigns without warning. A page that needs the *consequence* of a pause still says it
+meets on Campaigns without warning. A page that needs the _consequence_ of a pause still says it
 itself (Results explains that signups keep climbing while clicks will not).
 
 **`/dashboard` itself is the chooser**, not a dashboard: one restaurant redirects straight through,
@@ -527,13 +527,13 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
 - `src/lib/wall-clock.ts` is a second shared framework-free module, and the **one place that
   hands a timezone to Intl** — it sanitizes an unusable stored zone to UTC and caches the
   formatters. Render a restaurant-zone date through its `zonedDateFormat`, never a raw
-  `Intl.DateTimeFormat`; the wall-clock *parsers* stay in `$lib/server/time.ts`. See
+  `Intl.DateTimeFormat`; the wall-clock _parsers_ stay in `$lib/server/time.ts`. See
   `docs/decisions.md` §21 for the timezone and DST policy.
 - `src/lib/sms.ts` is the third, and the **one place that counts septets** — the GSM-7 fold,
   `SMS_LIMIT`, `STOP_NOTICE`, `septets`, `segments`, `clamp`. It is shared because the broadcast
   composer counts a message's budget in the browser as the owner types and the send counts it again
   on the server; two implementations of "does this fit in one segment?" is how a composer promises
-  one and the bill says two. The message *templates* stay in `$lib/server/sms/templates/`.
+  one and the bill says two. The message _templates_ stay in `$lib/server/sms/templates/`.
 - `src/lib/monogram.ts` is the fourth: `monogramLetter`, the initial a restaurant without a logo is
   shown under — on the signup page and the demo's stand-in ordering page
   (`src/lib/components/guest/brand-mark.svelte`, the one component they all render the mark
@@ -541,8 +541,8 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
   two match, and two implementations of "which letter" is how they would stop matching. The
   dashboard's own header band and the settings page's "where it appears" panel render
   `brand-mark.svelte` as well, deliberately: the owner is being shown the guest's mark, so it has
-  to *be* the guest's mark.
-- `src/lib/guest-name.ts` is the fifth: `firstName`, the word a guest is *greeted* by. Signup
+  to _be_ the guest's mark.
+- `src/lib/guest-name.ts` is the fifth: `firstName`, the word a guest is _greeted_ by. Signup
   collects a full name and `customer.name` stores it as typed; every template and page that speaks
   to the guest takes the first word through this one function, and every surface that speaks about
   them (customer lists, exports) shows the whole name.
@@ -550,7 +550,7 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a
-  `DashboardHistory` owes **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` *inclusive*, the day
+  `DashboardHistory` owes **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` _inclusive_, the day
   the longest comparison opens on. One day short and a tile silently loses its percentage, which is
   exactly how it shipped once (decisions.md §16).
 - The dashboard reports **signups, link clicks, click-through rate and Google reviews** — nothing
@@ -569,7 +569,7 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
   text and reachable in the chart's `View as table`, and a third rendering that only a mouse could
   read would be the one nobody could. `$props.id()` and not a random string for the gradient id —
   a random one changes at hydration, leaving `url(#…)` pointing at nothing. A tile whose number is
-  a *ratio* takes `meter` instead: a rate has no daily series, so it gets a bar of itself.
+  a _ratio_ takes `meter` instead: a rate has no daily series, so it gets a bar of itself.
 - `stat-tile.svelte` and `trend-card.svelte` are also what the automation pages draw their numbers
   with (`automation-detail.svelte`), so a campaign's figures and the restaurant's wear one shape.
   Each tile takes a `color` from the chart ramp and its matching chart takes the same slot — that
@@ -582,7 +582,7 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
   our surfaces. Light runs amber-600→950, dark runs amber-300→700, so every slot clears 3:1 against
   both `--card` and `--background` in its own mode. Do not "fix" the split by copying the registry
   back in, and re-check the numbers after any CLI `init`/theme update — light `--chart-1` has only a
-  1% margin. Contrast is *computed*, never eyeballed. The ramp is one hue, so it will not carry a
+  1% margin. Contrast is _computed_, never eyeballed. The ramp is one hue, so it will not carry a
   second categorical series without a colour from outside amber — validate any pairing rather than
   assuming two named slots are distinct.
 
@@ -601,7 +601,7 @@ unusable numbers settled `skipped`).
 
 `broadcast-drain.ts` and `birthdays.ts` are the two callers. **Do not write a third fan-out by
 hand.** The birthday job was written that way first and reproduced five bugs the drain had already
-solved, every one of them in the run lifecycle; `docs/decisions.md` §18 lists them. Run *selection*
+solved, every one of them in the run lifecycle; `docs/decisions.md` §18 lists them. Run _selection_
 is the part that legitimately differs and stays with each caller.
 
 ## Email templates
@@ -614,7 +614,7 @@ tokens, so the look lives in one file. `paragraph`/`detailRows` take **already-e
 everything else escapes its text. Guest templates take an optional `logoUrl` and pass it to the
 shell; it is built by `logoUrl(origin, { slug, logoKey })` in `src/lib/server/logos.ts` as
 `/{slug}/logo` on the **request origin** — never `SITE_URL`, and never the `/logos/<key>` URL the
-pages use, because mail outlives the object and that route serves the *current* logo — and a
+pages use, because mail outlives the object and that route serves the _current_ logo — and a
 restaurant without a logo gets an HTML monogram rather than a placeholder image. Platform mail
 passes `platform: true` (wordmark only, no "Powered by"). The
 reasons are in `docs/decisions.md` §37; `templates.spec.ts` keeps its guest fixtures logo-less so
@@ -633,7 +633,7 @@ attaches them by id; the `Record<SlideId, Component>` there is what makes a slid
 without a component a type error. Two rules from getting it wrong: slide **labels must be unique**
 (`pitch-controls.svelte` keys its dots by label), and every statistic on a slide carries its
 source in a code comment beside the number — vendor figures with no traceable study stay out.
-Prospect-aware slides declare their props as *optional*; a required prop makes the component
+Prospect-aware slides declare their props as _optional_; a required prop makes the component
 unassignable to the plain `Component` type the registry uses.
 The QR codes on the pieces slide are real: `uqr` renders `/{restaurantSlug}/vip` in the browser
 with the same colours as `$lib/server/qr.ts` (which a client component cannot import), so a profile
@@ -648,7 +648,7 @@ Two more things carry the deck's design. `slide-shell.svelte` is the frame every
 is built in — numbered eyebrow, one heading scale, one lede scale, one gutter, plus a `split`
 layout for the slides whose body is a single mock; the opener, the closer and the demo block are
 full-bleed and centred and deliberately do **not** use it. And **the deck is one light artefact**:
-`+page.svelte` wraps the slides *and the fixed controls* in `light`, a class `layout.css` declares
+`+page.svelte` wraps the slides _and the fixed controls_ in `light`, a class `layout.css` declares
 alongside `:root` rather than as a second copy of the values, so the deck reads the same whatever
 theme the presenter's laptop is in. It briefly alternated cream slides against a forced espresso
 band, which flipped the room between light and dark six times in twelve slides; the rhythm is a
@@ -693,7 +693,7 @@ reachable.
 The admin side has a dedicated QR page per restaurant at `/admin/restaurants/[id]/qr`; the
 downloads live under `qr/download` because a clicked download link negotiates as HTML and would
 otherwise land on the page. That page also owns the **printable table-card PDF**, which is an
-*upload*, never generated in the Worker (no PDF library runs on workerd): the page serves an AI
+_upload_, never generated in the Worker (no PDF library runs on workerd): the page serves an AI
 prompt built by `src/lib/server/qr-pdf.ts` and stores the resulting file in `UPLOADS` with the
 logo-save discipline. `docs/decisions.md` §41 has the reasoning.
 

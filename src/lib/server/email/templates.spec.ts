@@ -187,17 +187,20 @@ describe('the compliance footer', () => {
 });
 
 describe('the restaurant logo', () => {
-  it.each(GUEST_TEMPLATES)('%s shows it, named for the restaurant, when there is one', (_n, build) => {
-    const { html, text } = build(undefined, LOGO);
-    expect(html).toContain(`<img src="${LOGO}"`);
-    // With images blocked, the alt text is what stands in the masthead.
-    expect(html).toContain('alt="Testaurant"');
-    // Exactly one image — the logo. The hostile name is still text.
-    expect(html.split('<img').length - 1).toBe(1);
-    expect(html).toContain('&lt;img');
-    // The plain-text part carries no image.
-    expect(text).not.toContain('/logos/');
-  });
+  it.each(GUEST_TEMPLATES)(
+    '%s shows it, named for the restaurant, when there is one',
+    (_n, build) => {
+      const { html, text } = build(undefined, LOGO);
+      expect(html).toContain(`<img src="${LOGO}"`);
+      // With images blocked, the alt text is what stands in the masthead.
+      expect(html).toContain('alt="Testaurant"');
+      // Exactly one image — the logo. The hostile name is still text.
+      expect(html.split('<img').length - 1).toBe(1);
+      expect(html).toContain('&lt;img');
+      // The plain-text part carries no image.
+      expect(text).not.toContain('/logos/');
+    }
+  );
 
   it.each(GUEST_TEMPLATES)('%s falls back to a monogram, not an image', (_n, build) => {
     const { html } = build();

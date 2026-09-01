@@ -190,7 +190,9 @@
              so the row wears a stub and a torn edge rather than looking like
              another settings field — which is what it looked like, three
              lines of grey text above a form. -->
-        <div class="relative flex gap-4 overflow-hidden rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <div
+          class="relative flex gap-4 overflow-hidden rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+        >
           <div
             class="-my-4 -ml-4 flex w-11 shrink-0 items-center justify-center border-r border-dashed border-border bg-primary/10 text-primary-ink"
             aria-hidden="true"

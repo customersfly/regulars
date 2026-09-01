@@ -78,7 +78,7 @@
     class={cn(
       'group relative flex gap-4 overflow-hidden rounded-3xl border p-5 transition-all sm:gap-6 sm:p-7',
       state === 'current'
-        ? 'grain border-primary-ink/25 bg-card shadow-xl shadow-primary/10 ring-2 ring-primary/40 hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-primary/15'
+        ? 'grain border-primary-ink/25 bg-card shadow-xl ring-2 shadow-primary/10 ring-primary/40 hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-primary/15'
         : state === 'ready'
           ? 'border-dashed bg-card/40 hover:border-primary-ink/40 hover:bg-card'
           : 'border-dashed bg-card/40'
@@ -175,9 +175,7 @@
         {:else if state === 'ready'}
           <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-ink">
             {cta}
-            <ArrowRightIcon
-              class="size-3.5 transition-transform group-hover:translate-x-0.5"
-            />
+            <ArrowRightIcon class="size-3.5 transition-transform group-hover:translate-x-0.5" />
           </span>
           <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <ClockIcon class="size-3.5" />

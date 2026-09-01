@@ -69,8 +69,8 @@
          of the shared number an owner has to hear before they sign. -->
     <p use:reveal={540} class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
       Texts go out from one verified toll-free number shared by every restaurant we run — which is
-      why each message leads with your name, and why a guest who replies STOP stops hearing from
-      all of us, not only from you.
+      why each message leads with your name, and why a guest who replies STOP stops hearing from all
+      of us, not only from you.
     </p>
     <p use:reveal={600} class="mt-3 text-sm text-muted-foreground">
       Coming next: win-back campaigns and multi-location support — your list is already collecting

@@ -96,7 +96,7 @@
 -->
 {#snippet emailStub()}
   <div
-    class="relative grain overflow-hidden rounded-3xl border border-primary-ink/25 bg-accent/60 p-6 sm:p-7"
+    class="grain relative overflow-hidden rounded-3xl border border-primary-ink/25 bg-accent/60 p-6 sm:p-7"
   >
     <div
       class="absolute top-1/2 -left-3 size-6 -translate-y-1/2 rounded-full bg-card"
@@ -140,7 +140,7 @@
 {/snippet}
 
 <!-- ── Hero ─────────────────────────────────────────────────────────────── -->
-<section class="relative grain overflow-hidden border-b bg-card px-4 sm:px-6">
+<section class="grain relative overflow-hidden border-b bg-card px-4 sm:px-6">
   <div
     class="pointer-events-none absolute -top-56 left-1/2 h-96 w-240 -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
     aria-hidden="true"
@@ -165,7 +165,7 @@
         use:reveal={60}
         class="mt-6 max-w-4xl font-display text-[clamp(2.6rem,7vw,5rem)] leading-[1.02] font-semibold tracking-tight text-balance"
       >
-        Talk to the people who'd <span class="italic text-primary-ink">set it up</span>.
+        Talk to the people who'd <span class="text-primary-ink italic">set it up</span>.
       </h1>
 
       <p use:reveal={120} class="mt-7 max-w-2xl text-lg leading-relaxed text-pretty sm:text-xl">
@@ -204,7 +204,9 @@
 
 <!-- ── The form, and everything that answers "who reads this?" ──────────── -->
 <section class="px-4 py-16 sm:px-6 sm:py-24">
-  <div class="mx-auto grid w-full max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14">
+  <div
+    class="mx-auto grid w-full max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14"
+  >
     <!-- Left rail. Sticky from lg, where the form is tall enough to scroll
          past it. -->
     <div use:reveal class="flex flex-col gap-8 lg:sticky lg:top-24 lg:self-start">
@@ -228,8 +230,8 @@
       </div>
 
       <p class="text-sm leading-relaxed text-muted-foreground">
-        Prefer the phone? Leave a number and we'll call — the form is just the
-        quickest way to reach us with the restaurant's name attached.
+        Prefer the phone? Leave a number and we'll call — the form is just the quickest way to reach
+        us with the restaurant's name attached.
       </p>
     </div>
 
@@ -242,8 +244,12 @@
         aria-hidden="true"
       ></div>
 
-      <div class="relative grain overflow-hidden rounded-[2rem] border bg-card shadow-xl shadow-foreground/5">
-        <div class="flex items-center justify-between gap-4 border-b border-dashed px-6 py-4 sm:px-8">
+      <div
+        class="grain relative overflow-hidden rounded-[2rem] border bg-card shadow-xl shadow-foreground/5"
+      >
+        <div
+          class="flex items-center justify-between gap-4 border-b border-dashed px-6 py-4 sm:px-8"
+        >
           <p
             class="font-mono text-[0.7rem] font-semibold tracking-[0.18em] text-muted-foreground uppercase"
           >
@@ -404,7 +410,9 @@
                   </Alert.Root>
                 {/if}
 
-                <div class="flex flex-col gap-4 border-t border-dashed pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  class="flex flex-col gap-4 border-t border-dashed pt-6 sm:flex-row sm:items-center sm:justify-between"
+                >
                   <p class="max-w-xs text-sm leading-relaxed text-muted-foreground">
                     No list, no drip sequence — your address is used to answer you and nothing else.
                   </p>

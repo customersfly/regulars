@@ -32,11 +32,7 @@ async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
  * A signup submission. Defaults to a valid, consented form so each test only
  * writes down the field it is actually about.
  */
-function signUp(
-  slug: string,
-  over: Record<string, string> = {},
-  opts: { consent?: boolean } = {}
-) {
+function signUp(slug: string, over: Record<string, string> = {}, opts: { consent?: boolean } = {}) {
   const form = new FormData();
   form.set('name', 'Nadia');
   form.set('email', 'guest@example.test');

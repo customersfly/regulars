@@ -15,11 +15,14 @@ describe('csvCell', () => {
     expect(csvCell('line\nbreak')).toBe('"line\nbreak"');
   });
 
-  it.each(['=1+1', '+1', '-1', '@SUM(A1)'])('defuses %s so a spreadsheet reads it as text', (raw) => {
-    // A guest can choose their own name; without this, exporting the
-    // list and opening it is enough to execute what they typed.
-    expect(csvCell(raw)).toBe(`"'${raw}"`);
-  });
+  it.each(['=1+1', '+1', '-1', '@SUM(A1)'])(
+    'defuses %s so a spreadsheet reads it as text',
+    (raw) => {
+      // A guest can choose their own name; without this, exporting the
+      // list and opening it is enough to execute what they typed.
+      expect(csvCell(raw)).toBe(`"'${raw}"`);
+    }
+  );
 
   it('leaves a leading character that is merely unusual alone', () => {
     expect(csvCell('#1 fan')).toBe('"#1 fan"');

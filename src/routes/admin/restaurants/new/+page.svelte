@@ -345,8 +345,12 @@
         <SparklesIcon class="size-4 shrink-0 text-primary-ink" />
         On create
       </p>
-      <ul class="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs leading-relaxed text-muted-foreground">
-        <li>The signup page goes live at <span class="font-mono">/{values.slug || '…'}/vip</span>.</li>
+      <ul
+        class="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs leading-relaxed text-muted-foreground"
+      >
+        <li>
+          The signup page goes live at <span class="font-mono">/{values.slug || '…'}/vip</span>.
+        </li>
         <li>The welcome offer starts sending to anyone who signs up.</li>
         <li>The birthday automation opens on the same wording, already on.</li>
         <li>You land on the restaurant's page to invite its owner and order the table card.</li>

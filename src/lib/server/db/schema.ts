@@ -277,12 +277,16 @@ export const campaign = pgTable(
     index('campaign_restaurantId_idx').on(table.restaurantId),
     // Exactly one welcome campaign per restaurant. This is what makes "one live
     // welcome offer per customer" fall out of the offer index below.
-    uniqueIndex('campaign_welcome_uq').on(table.restaurantId).where(sql`type = 'welcome'`),
+    uniqueIndex('campaign_welcome_uq')
+      .on(table.restaurantId)
+      .where(sql`type = 'welcome'`),
     // The same for birthdays, and required rather than tidy: it is the arbiter
     // `ensureCampaign`'s ON CONFLICT infers, and without it two birthday
     // campaigns could exist for one restaurant — which would let one guest hold
     // two live birthday offers, since the offer index keys on the campaign.
-    uniqueIndex('campaign_birthday_uq').on(table.restaurantId).where(sql`type = 'birthday'`),
+    uniqueIndex('campaign_birthday_uq')
+      .on(table.restaurantId)
+      .where(sql`type = 'birthday'`),
     // Serves two scans the drain makes every minute: promoting a schedule
     // whose time has come, and finding a broadcast left `sending` with no live
     // run. Not partial, so one index does both.
@@ -336,7 +340,9 @@ export const campaignRun = pgTable(
     // At most one live run per campaign, which is also what makes `ensureRun`
     // idempotent under two concurrent cron ticks. It doubles as the index for
     // "which runs need draining?", so that query needs no index of its own.
-    uniqueIndex('campaign_run_live_uq').on(table.campaignId).where(sql`status = 'running'`),
+    uniqueIndex('campaign_run_live_uq')
+      .on(table.campaignId)
+      .where(sql`status = 'running'`),
     // One run per campaign per key, live or finished. Partial for size, the
     // same reasoning as `message_broadcast_claim_uq`: nulls are already
     // distinct in a btree, so this only keeps every broadcast run out of it.
@@ -649,7 +655,9 @@ export const message = pgTable(
      * 20k rows, growing linearly and unboundedly, every minute, to return
      * nothing. Measured at 0.03ms with it.
      */
-    index('message_stale_claim_idx').on(table.createdAt).where(sql`status = 'pending'`),
+    index('message_stale_claim_idx')
+      .on(table.createdAt)
+      .where(sql`status = 'pending'`),
     /**
      * A broadcast row can never cite a run belonging to a different campaign.
      * MATCH SIMPLE semantics mean this is not enforced at all while `run_id` is

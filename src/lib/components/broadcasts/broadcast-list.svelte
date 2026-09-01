@@ -32,7 +32,12 @@
   // Pinned to the restaurant's zone so SSR and the viewer's browser agree —
   // the same rule as the dashboard's results.svelte.
   let day = $derived(
-    zonedDateFormat(timezone, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    zonedDateFormat(timezone, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    })
   );
   const num = new Intl.NumberFormat('en-US');
 
@@ -102,8 +107,11 @@
         {/snippet}
         {#snippet right()}
           {#if sendTime}
-            <p class="hidden shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block">
-              {sendTime.label} {day.format(sendTime.at)}
+            <p
+              class="hidden shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block"
+            >
+              {sendTime.label}
+              {day.format(sendTime.at)}
             </p>
           {/if}
         {/snippet}
@@ -118,8 +126,8 @@
             No one-time campaigns yet
           </Empty.Title>
           <Empty.Description class="max-w-md leading-relaxed">
-            A slow Tuesday, a new menu, a holiday special — write it once and every VIP hears
-            about it.
+            A slow Tuesday, a new menu, a holiday special — write it once and every VIP hears about
+            it.
           </Empty.Description>
         </Empty.Header>
         <Empty.Content>

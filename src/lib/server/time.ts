@@ -20,19 +20,21 @@ export function formatOfferDate(date: Date, timeZone: string): string {
  * running cares about little else, so the zone is named rather than assumed.
  */
 export function formatTimestamp(date: Date, timeZone: string): string {
-  return zonedDateFormat(timeZone, {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZoneName: 'short'
-  })
-    .format(date)
-    // Only the comma before the clock time — "July 22, 2026, 21:30 UTC" has
-    // two, and taking the first turns the year into "July 22 at 2026".
-    .replace(/,\s(?=\d{1,2}:\d{2})/, ' at ');
+  return (
+    zonedDateFormat(timeZone, {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZoneName: 'short'
+    })
+      .format(date)
+      // Only the comma before the clock time — "July 22, 2026, 21:30 UTC" has
+      // two, and taking the first turns the year into "July 22 at 2026".
+      .replace(/,\s(?=\d{1,2}:\d{2})/, ' at ')
+  );
 }
 
 /**

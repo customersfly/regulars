@@ -286,7 +286,7 @@
               2,
               false,
               'Copy the prompt',
-              "It names the offer, the address and the QR rules, and leaves the design to the agent.",
+              'It names the offer, the address and the QR rules, and leaves the design to the agent.',
               promptStep
             )}
 
@@ -321,7 +321,12 @@
                   class="sr-only"
                   onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? null)}
                 />
-                <Button type="button" variant="outline" size="sm" onclick={() => fileInput?.click()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onclick={() => fileInput?.click()}
+                >
                   <UploadIcon />
                   Choose PDF
                 </Button>
@@ -333,7 +338,9 @@
                   </Button>
                 {:else}
                   <span class="text-xs text-muted-foreground">
-                    PDF, up to 10 MB.{data.pdf.uploaded ? ' Uploading replaces the stored card.' : ''}
+                    PDF, up to 10 MB.{data.pdf.uploaded
+                      ? ' Uploading replaces the stored card.'
+                      : ''}
                   </span>
                 {/if}
               </form>
