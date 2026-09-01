@@ -123,7 +123,6 @@ describe('the wall clocks the composer posts', () => {
     // 6 PM in New York in August is 22:00 UTC, not 18:00.
     expect(row.scheduledFor?.toISOString()).toBe('2030-08-15T22:00:00.000Z');
   });
-
 });
 
 describe('adding an offer to the library', () => {
@@ -187,10 +186,7 @@ describe('adding an offer to the library', () => {
     for (const [fields, message] of [
       [{ ...valid, templateName: '  ' }, 'Please name the offer.'],
       [{ ...valid, templateDescription: '' }, 'Please describe the offer.'],
-      [
-        { ...valid, templatePromoCode: 'X' },
-        'Promo codes are 2–16 letters, numbers or dashes.'
-      ],
+      [{ ...valid, templatePromoCode: 'X' }, 'Promo codes are 2–16 letters, numbers or dashes.'],
       [
         { ...valid, templatePromoCode: 'THIS-CODE-IS-FAR-TOO-LONG' },
         'Promo codes are 2–16 letters, numbers or dashes.'
@@ -208,4 +204,3 @@ describe('adding an offer to the library', () => {
     expect(await db.select().from(offerTemplate)).toEqual([]);
   });
 });
-

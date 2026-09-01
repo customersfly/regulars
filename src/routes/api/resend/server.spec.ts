@@ -138,8 +138,14 @@ describe('email.delivered', () => {
   it('does not let a duplicate event move the timestamp', async () => {
     // Svix retries, so duplicates are expected rather than exceptional.
     const { row } = await sentMessage();
-    const first = { type: 'email.delivered', data: { email_id: 're_known', created_at: '2026-07-22T10:00:05.000Z' } };
-    const later = { type: 'email.delivered', data: { email_id: 're_known', created_at: '2026-07-22T18:00:00.000Z' } };
+    const first = {
+      type: 'email.delivered',
+      data: { email_id: 're_known', created_at: '2026-07-22T10:00:05.000Z' }
+    };
+    const later = {
+      type: 'email.delivered',
+      data: { email_id: 're_known', created_at: '2026-07-22T18:00:00.000Z' }
+    };
 
     await post(first);
     await post(later);

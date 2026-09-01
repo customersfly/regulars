@@ -170,7 +170,9 @@ describe('removeOwner', () => {
 
     expect(result).toEqual({ removed: true, email: owner.email });
     expect((await membershipsOf(owner.id)).map((m) => m.restaurantId)).toEqual([elsewhere.id]);
-    expect(await db.select({ id: user.id }).from(user).where(eq(user.id, owner.id))).toHaveLength(1);
+    expect(await db.select({ id: user.id }).from(user).where(eq(user.id, owner.id))).toHaveLength(
+      1
+    );
   });
 
   it('leaves the other owners of the same restaurant alone', async () => {
@@ -217,7 +219,9 @@ describe('removeOwner', () => {
 
   it('404s for a restaurant that does not exist', async () => {
     const owner = await makeUser();
-    const thrown = await thrownBy(() => actions.removeOwner(eventFor('no-such-id', { userId: owner.id })));
+    const thrown = await thrownBy(() =>
+      actions.removeOwner(eventFor('no-such-id', { userId: owner.id }))
+    );
     expect(thrown?.status).toBe(404);
   });
 });

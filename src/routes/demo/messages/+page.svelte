@@ -45,9 +45,9 @@
     </h1>
     <p class="mt-4 text-lg leading-relaxed text-pretty text-muted-foreground">
       {#if data.sample}
-        This is what {data.restaurantName} sends a guest who joins — rendered right now by the same
-        template functions that send the real thing. Sign up and these become yours, with your own
-        tracked link inside.
+        This is what {data.restaurantName} sends a guest who joins — rendered right now by the same template
+        functions that send the real thing. Sign up and these become yours, with your own tracked link
+        inside.
       {:else}
         Here is what {data.restaurantName} has sent you, {data.name}, and what would follow if you
         were a real guest — every one of them rendered by the same template functions the real send
@@ -91,9 +91,7 @@
             <span
               class={cn(
                 'rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold',
-                stage.live
-                  ? 'bg-primary/15 text-primary-ink'
-                  : 'bg-muted text-muted-foreground'
+                stage.live ? 'bg-primary/15 text-primary-ink' : 'bg-muted text-muted-foreground'
               )}
             >
               <!-- The demo sends the welcome pair and nothing else (functional

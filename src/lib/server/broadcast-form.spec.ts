@@ -69,7 +69,6 @@ describe('parseBroadcastForm', () => {
     const { message } = parseBroadcastForm(form({ scheduledFor: 'tomorrow-ish' }), ctx());
     expect(message).toBe('Please enter a valid send time.');
   });
-
 });
 
 describe('the channels a broadcast sends on', () => {
@@ -84,10 +83,7 @@ describe('the channels a broadcast sends on', () => {
 
   it('accepts each of the three real values', () => {
     for (const channels of ['email', 'both', 'sms']) {
-      const { parsed } = parseBroadcastForm(
-        form({ channels, smsBody: 'Wings tonight.' }),
-        ctx()
-      );
+      const { parsed } = parseBroadcastForm(form({ channels, smsBody: 'Wings tonight.' }), ctx());
       expect(parsed.channels).toBe(channels);
     }
   });

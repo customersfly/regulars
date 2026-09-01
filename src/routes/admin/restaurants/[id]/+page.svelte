@@ -182,9 +182,7 @@
    * which is the only way to be right when two are on screen together.
    */
   $effect(() => {
-    const sections = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-settings-section]')
-    );
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-settings-section]'));
     if (sections.length === 0) return;
 
     function recompute() {
@@ -340,7 +338,8 @@
   <Alert.Root class="mb-6">
     <CircleCheckIcon />
     <Alert.Description>
-      {#if form.email}{form.email} no longer has access to this restaurant.{:else}That owner was already removed.{/if}
+      {#if form.email}{form.email} no longer has access to this restaurant.{:else}That owner was
+        already removed.{/if}
     </Alert.Description>
   </Alert.Root>
 {/if}
@@ -364,7 +363,7 @@
     {@const Icon = tile.icon}
     <a
       href={tile.href}
-      class="group/tile flex items-start gap-3 px-4 py-4 transition-colors hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+      class="group/tile flex items-start gap-3 px-4 py-4 transition-colors hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <span
         class={cn(
@@ -654,7 +653,12 @@
           <!-- Beside the owners it creates, and the only place an owner can be
                invited from — the restaurant list deliberately carries no second
                button for it. -->
-          <Button variant="outline" size="sm" class="self-start" onclick={() => (inviteOpen = true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            class="self-start"
+            onclick={() => (inviteOpen = true)}
+          >
             <MailPlusIcon />
             Invite owner
           </Button>
@@ -759,9 +763,9 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Remove {removing?.email}?</AlertDialog.Title>
       <AlertDialog.Description>
-        They lose access to {data.restaurant.name} straight away — the dashboard, its campaigns and
-        its settings. Their account stays, along with any other restaurant it holds, and inviting
-        them again gives this one back.
+        They lose access to {data.restaurant.name} straight away — the dashboard, its campaigns and its
+        settings. Their account stays, along with any other restaurant it holds, and inviting them again
+        gives this one back.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

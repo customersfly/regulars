@@ -373,13 +373,13 @@ export async function runBirthdays(
           sms: !texts
             ? undefined
             : (guest, issued) =>
-                  birthdaySms({
-                    restaurantName: work.restaurant.name,
-                    name: guest.name,
-                    offerDescription: work.description,
-                    promoCode: issued.promoCode,
-                    offerUrl: `${origin}/go/${issued.token}`
-                  })
+                birthdaySms({
+                  restaurantName: work.restaurant.name,
+                  name: guest.name,
+                  offerDescription: work.description,
+                  promoCode: issued.promoCode,
+                  offerUrl: `${origin}/go/${issued.token}`
+                })
           // No `stillRunning`: a birthday batch is a handful of guests, and
           // there is nothing to revoke mid-flight — turning the automation off
           // takes effect from the next tick, and pausing the restaurant is

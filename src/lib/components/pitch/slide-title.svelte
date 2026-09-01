@@ -85,8 +85,8 @@
     class="max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl"
   >
     The done-for-you system for independent restaurants — an exclusive offer wherever new people
-    already stand, a gift that brings them back, and the Google reviews that win your block. We
-    run all of it, and show you every signup and every click it produced.
+    already stand, a gift that brings them back, and the Google reviews that win your block. We run
+    all of it, and show you every signup and every click it produced.
   </p>
 </div>
 
@@ -94,7 +94,10 @@
      itself: `pitch-controls` parks the slide counter, the hint and the
      prev/next buttons down there, and a full-width band under them is a band
      with writing on top of it. -->
-<div class="absolute inset-x-0 bottom-28 border-y bg-card/70 py-3.5 sm:bottom-16" aria-hidden="true">
+<div
+  class="absolute inset-x-0 bottom-28 border-y bg-card/70 py-3.5 sm:bottom-16"
+  aria-hidden="true"
+>
   <div
     class="flex overflow-hidden mask-[linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]"
   >

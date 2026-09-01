@@ -242,7 +242,9 @@
   {:else if tested}
     <Alert.Root>
       <CircleCheckIcon />
-      <Alert.Description>Test sent to {tested.to}. Check how it looks before sending.</Alert.Description>
+      <Alert.Description
+        >Test sent to {tested.to}. Check how it looks before sending.</Alert.Description
+      >
     </Alert.Root>
   {:else if saved}
     <Alert.Root>
@@ -292,8 +294,8 @@
                 <NativeSelect.Option value="sms">Text only</NativeSelect.Option>
               </NativeSelect.Root>
               <Field.FieldDescription>
-                Guests hear from you on the channels they agreed to — everyone gets the email,
-                and the text goes to those who ticked the box for it.
+                Guests hear from you on the channels they agreed to — everyone gets the email, and
+                the text goes to those who ticked the box for it.
               </Field.FieldDescription>
             </Field.Field>
 
@@ -348,8 +350,8 @@
                   </span>
                   — your name, the {values.templateId
                     ? `ordering link${selectedTemplate?.promoCode ? ', the code' : ''} `
-                    : ''}and "Reply STOP to opt out" are added for you, and take the rest of the
-                  one message a text can be.
+                    : ''}and "Reply STOP to opt out" are added for you, and take the rest of the one
+                  message a text can be.
                 </Field.FieldDescription>
                 {#if values.smsBody}
                   <!-- The same phone mock the automation pages and the demo
@@ -360,7 +362,7 @@
                        nobody receives — the budget under the field above is
                        the send's own arithmetic. -->
                   <div class="pt-1">
-                    <SmsPreview restaurantName={restaurantName} body={smsPreview} />
+                    <SmsPreview {restaurantName} body={smsPreview} />
                   </div>
                 {/if}
               </Field.Field>
@@ -438,7 +440,9 @@
                             </Field.FieldDescription>
                           </Field.Field>
                           <Field.Field>
-                            <Field.FieldLabel for="newTemplatePromoCode">Promo code</Field.FieldLabel>
+                            <Field.FieldLabel for="newTemplatePromoCode"
+                              >Promo code</Field.FieldLabel
+                            >
                             <Input
                               id="newTemplatePromoCode"
                               name="templatePromoCode"
@@ -594,8 +598,8 @@
             <p class="text-sm text-muted-foreground">
               Sent to {num.format(broadcast.progress.sent)} guest{broadcast.progress.sent === 1
                 ? ''
-                : 's'}. To send again, make a new one-time campaign, so each send keeps its
-              own numbers.
+                : 's'}. To send again, make a new one-time campaign, so each send keeps its own
+              numbers.
             </p>
           {/if}
         </Card.Content>
@@ -611,11 +615,13 @@
       {#if sendsEmail}
         <Card.Root>
           <Card.Header>
-            <Card.Title class="font-display text-base font-semibold tracking-tight">Send a test</Card.Title>
+            <Card.Title class="font-display text-base font-semibold tracking-tight"
+              >Send a test</Card.Title
+            >
             <Card.Description>
               {#if sendsText}
-                Emails the email half to one address, with a sample link. The text is shown in
-                the preview under its field. Not recorded.
+                Emails the email half to one address, with a sample link. The text is shown in the
+                preview under its field. Not recorded.
               {:else}
                 Goes to one address, with a sample link. Not recorded.
               {/if}
@@ -628,7 +634,13 @@
                   <Field.FieldLabel for="to">Address</Field.FieldLabel>
                   <Input id="to" name="to" type="email" placeholder="you@example.com" required />
                 </Field.Field>
-                <Button type="submit" variant="outline" size="sm" disabled={submitting} class="w-fit">
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  disabled={submitting}
+                  class="w-fit"
+                >
                   {#if submitting}<Spinner />{/if}
                   Send test
                 </Button>
@@ -661,7 +673,9 @@
              subject was a badge in the card header before, which put the
              one line a guest reads first furthest from the thing it
              belongs to. -->
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border border-b-0 bg-muted/50 px-4 py-3">
+        <div
+          class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border border-b-0 bg-muted/50 px-4 py-3"
+        >
           <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
             <MailIcon class="size-3.5" />
             {restaurantName}

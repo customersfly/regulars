@@ -33,9 +33,8 @@
     {/if}
   {/snippet}
   {#snippet lede()}
-    One offer, one signup page, one QR code — printed wherever people already stand still, ranked
-    by how many eyes pass it. We print and place them for you; the pieces themselves are at the
-    end.
+    One offer, one signup page, one QR code — printed wherever people already stand still, ranked by
+    how many eyes pass it. We print and place them for you; the pieces themselves are at the end.
   {/snippet}
 
   <div class="grid gap-5 lg:grid-cols-3">

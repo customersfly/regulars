@@ -229,9 +229,13 @@ describe('the review-request stage', () => {
   });
 
   it('skips a restaurant with no review link, which is not an error', async () => {
-    await offerAged(6, { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) }, {
-      googleReviewUrl: null
-    });
+    await offerAged(
+      6,
+      { clickedAt: new Date(NOW.getTime() - 1.5 * DAYS) },
+      {
+        googleReviewUrl: null
+      }
+    );
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
     expect(reviewRequests.due).toBe(0);
   });

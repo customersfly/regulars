@@ -36,7 +36,7 @@
 </script>
 
 <div
-  class="relative grain overflow-hidden rounded-[2rem] border bg-card shadow-2xl shadow-foreground/10"
+  class="grain relative overflow-hidden rounded-[2rem] border bg-card shadow-2xl shadow-foreground/10"
 >
   <div class="relative px-6 pt-6 pb-7 sm:px-8">
     <div class="flex items-start justify-between gap-4">

@@ -2,11 +2,11 @@
 
 The schedules, and nothing else. Three of them, dispatched on `controller.cron`:
 
-| Schedule | Endpoint | What it does |
-| --- | --- | --- |
-| `7 * * * *` | `/api/cron/messages` | Reminders, review requests, the demo purge, the review-count refresh |
-| `37 * * * *` | `/api/cron/birthdays` | Birthday offers, for whichever restaurants have reached their local send hour |
-| `* * * * *` | `/api/cron/broadcasts` | Drains a batch of any broadcast that is sending |
+| Schedule     | Endpoint               | What it does                                                                  |
+| ------------ | ---------------------- | ----------------------------------------------------------------------------- |
+| `7 * * * *`  | `/api/cron/messages`   | Reminders, review requests, the demo purge, the review-count refresh          |
+| `37 * * * *` | `/api/cron/birthdays`  | Birthday offers, for whichever restaurants have reached their local send hour |
+| `* * * * *`  | `/api/cron/broadcasts` | Drains a batch of any broadcast that is sending                               |
 
 The two hourly jobs are half an hour apart deliberately: they used to share one
 invocation, and splitting them is what let each have its own wall-clock budget
@@ -37,12 +37,12 @@ slow broadcast to delay the sequence. See
 
 ## Configuration
 
-| Name | Kind | Notes |
-| --- | --- | --- |
-| `CRON_TARGET_URL` | var, in `wrangler.jsonc` | The app's hourly sequence endpoint |
-| `CRON_BROADCAST_URL` | var, in `wrangler.jsonc` | The app's broadcast drain endpoint |
-| `CRON_BIRTHDAYS_URL` | var, in `wrangler.jsonc` | The app's birthday endpoint |
-| `CRON_SECRET` | secret | Must match the value on the `customersfly` Worker |
+| Name                 | Kind                     | Notes                                             |
+| -------------------- | ------------------------ | ------------------------------------------------- |
+| `CRON_TARGET_URL`    | var, in `wrangler.jsonc` | The app's hourly sequence endpoint                |
+| `CRON_BROADCAST_URL` | var, in `wrangler.jsonc` | The app's broadcast drain endpoint                |
+| `CRON_BIRTHDAYS_URL` | var, in `wrangler.jsonc` | The app's birthday endpoint                       |
+| `CRON_SECRET`        | secret                   | Must match the value on the `customersfly` Worker |
 
 CI does not pass the secret, so it is set on the Worker directly and lives there
 until changed.

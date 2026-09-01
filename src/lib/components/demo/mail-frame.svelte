@@ -11,11 +11,7 @@
    * the two lines the template does not render for itself: who it comes from,
    * and the subject line the send actually sets.
    */
-  let {
-    from,
-    subject,
-    children
-  }: { from: string; subject: string; children: Snippet } = $props();
+  let { from, subject, children }: { from: string; subject: string; children: Snippet } = $props();
 </script>
 
 <div class="overflow-hidden rounded-2xl border bg-muted/40">

@@ -31,7 +31,10 @@ async function landingPathFor(email: string): Promise<string> {
 
 export const load: PageServerLoad = (event) => {
   if (event.locals.user) {
-    redirect(302, safeRedirect(event.url.searchParams.get('redirect')) ?? landingPath(event.locals.user));
+    redirect(
+      302,
+      safeRedirect(event.url.searchParams.get('redirect')) ?? landingPath(event.locals.user)
+    );
   }
   // The page prints this lifetime twice — in the sentence under the heading and
   // in the clock ticking on the code docket — and a component cannot import
@@ -47,7 +50,11 @@ export const actions: Actions = {
     const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
 
     if (!EMAIL_RE.test(email)) {
-      return fail(400, { step: 'email' as const, email, message: 'Please enter a valid email address.' });
+      return fail(400, {
+        step: 'email' as const,
+        email,
+        message: 'Please enter a valid email address.'
+      });
     }
 
     // Better Auth's own rate limiter only runs for requests routed through its

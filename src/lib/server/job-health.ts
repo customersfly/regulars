@@ -361,6 +361,8 @@ export async function alertAgedOut(
   } catch (e) {
     // Never throws: it runs after a sequence that has already delivered mail,
     // and an alert about a capacity problem must not turn that run into a 500.
-    console.error(`job-health: could not raise the age-out alert: ${e instanceof Error ? e.message : e}`);
+    console.error(
+      `job-health: could not raise the age-out alert: ${e instanceof Error ? e.message : e}`
+    );
   }
 }

@@ -189,7 +189,11 @@
     </Empty.Header>
     {#if data.customers.total}
       <Empty.Content>
-        <Button href="/admin/restaurants/{data.restaurant.id}/customers" variant="outline" size="sm">
+        <Button
+          href="/admin/restaurants/{data.restaurant.id}/customers"
+          variant="outline"
+          size="sm"
+        >
           Back to the first page
         </Button>
       </Empty.Content>

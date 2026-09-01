@@ -1,5 +1,13 @@
 import type { EmailMessage } from '../resend';
-import { button, emailShell, escapeHtml, heading, offerTicket, paragraph, textFooter } from './layout';
+import {
+  button,
+  emailShell,
+  escapeHtml,
+  heading,
+  offerTicket,
+  paragraph,
+  textFooter
+} from './layout';
 import { offerTextLines, type OfferEmailData } from './welcome-offer';
 import { firstName } from '$lib/guest-name';
 

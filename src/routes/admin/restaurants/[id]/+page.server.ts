@@ -42,10 +42,7 @@ export const load: PageServerLoad = async (event) => {
     // this restaurant already has, and both are counted here rather than
     // borrowed from `restaurantActivity`, which scans every restaurant's rows
     // to answer for a list of them.
-    db
-      .select({ total: count() })
-      .from(customer)
-      .where(eq(customer.restaurantId, row.id)),
+    db.select({ total: count() }).from(customer).where(eq(customer.restaurantId, row.id)),
     offerTotals(row.id)
   ]);
 
@@ -140,9 +137,7 @@ export const actions: Actions = {
       // the partial write: the old values could overwrite a concurrent edit by
       // another admin. So report what actually happened instead of claiming
       // nothing saved — this call is idempotent, so saving again finishes it.
-      console.error(
-        `admin: saving welcome offer failed: ${e instanceof Error ? e.message : e}`
-      );
+      console.error(`admin: saving welcome offer failed: ${e instanceof Error ? e.message : e}`);
       return fail(500, {
         values: form.values,
         message:
@@ -274,7 +269,9 @@ export const actions: Actions = {
         console.error(
           `admin: creating owner failed: ${apiErrorCode(e) ?? (e instanceof Error ? e.message : e)}`
         );
-        return fail(500, { inviteMessage: "Couldn't create that owner account. Please try again." });
+        return fail(500, {
+          inviteMessage: "Couldn't create that owner account. Please try again."
+        });
       }
     }
 

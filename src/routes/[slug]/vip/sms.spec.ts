@@ -74,10 +74,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
     await signUp(rest.slug);
 
     const rows = await ledger(rest.id);
-    expect(rows.map((r) => `${r.channel}:${r.status}`).sort()).toEqual([
-      'email:sent',
-      'sms:sent'
-    ]);
+    expect(rows.map((r) => `${r.channel}:${r.status}`).sort()).toEqual(['email:sent', 'sms:sent']);
     // One offer, cited by both — a guest holding two codes for one signup would
     // be able to redeem twice.
     expect(new Set(rows.map((r) => r.offerId)).size).toBe(1);

@@ -92,7 +92,9 @@
      outside the scroll container and would otherwise be the one part of the
      deck still wearing the app's theme. -->
 <div class="light">
-  <div class="deck h-svh snap-y snap-mandatory overflow-y-auto overscroll-contain bg-background text-foreground">
+  <div
+    class="deck h-svh snap-y snap-mandatory overflow-y-auto overscroll-contain bg-background text-foreground"
+  >
     {#each slides as slide, i (slide.id)}
       <section
         id={slide.id}

@@ -85,9 +85,7 @@ export function broadcastSms(data: BroadcastSmsData): SmsMessage {
   // one environment where an overflow costs money is the last place to go quiet
   // about it.
   if (segments(message) > 1) {
-    console.warn(
-      `sms: broadcast is ${segments(message)} segments (${septets(message)} septets)`
-    );
+    console.warn(`sms: broadcast is ${segments(message)} segments (${septets(message)} septets)`);
   }
   return { body: message };
 }

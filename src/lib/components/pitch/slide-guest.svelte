@@ -43,14 +43,16 @@
     A gift, not a newsletter.
   {/snippet}
   {#snippet lede()}
-    The moment a guest joins, the gift is already on its way — by email and by text. Free
-    tiramisu, an appetizer, whatever you choose.
+    The moment a guest joins, the gift is already on its way — by email and by text. Free tiramisu,
+    an appetizer, whatever you choose.
   {/snippet}
 
   {#snippet aside()}
     <ul class="flex flex-col gap-3 text-muted-foreground">
       {@render bullet('Branded to your restaurant, sent the moment they join')}
-      {@render bullet('A promo code your own checkout honours, and a link that proves they used it')}
+      {@render bullet(
+        'A promo code your own checkout honours, and a link that proves they used it'
+      )}
       {@render bullet('No expiry date to miss — the offer waits until they are ready')}
       {@render bullet('One email reminder on day four if the link goes unused')}
     </ul>
@@ -102,8 +104,7 @@
         <div>
           <p class="text-sm font-semibold">Order &amp; claim your gift &rarr;</p>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Use code <span class="font-mono font-semibold tracking-wider">TIRAMISU</span> at
-            checkout
+            Use code <span class="font-mono font-semibold tracking-wider">TIRAMISU</span> at checkout
           </p>
         </div>
       </div>

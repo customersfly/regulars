@@ -26,7 +26,7 @@
   dark-mode owner still gets a dark form; only the panel is fixed.
 -->
 <aside
-  class="panel relative flex grain flex-col justify-between overflow-hidden px-6 py-8 sm:px-10 lg:w-[46%] lg:shrink-0 lg:p-10 xl:w-[50%] xl:p-14"
+  class="panel grain relative flex flex-col justify-between overflow-hidden px-6 py-8 sm:px-10 lg:w-[46%] lg:shrink-0 lg:p-10 xl:w-[50%] xl:p-14"
 >
   <!-- Warm ambient light, the same composition the landing hero uses: two soft
        amber pools and a dot grid masked to the middle. -->
@@ -101,7 +101,9 @@
     </svg>
 
     {#if step === 'code'}
-      <p class="font-display text-[1.4rem] leading-[1.15] font-semibold text-balance lg:text-[1.75rem]">
+      <p
+        class="font-display text-[1.4rem] leading-[1.15] font-semibold text-balance lg:text-[1.75rem]"
+      >
         Six digits, the same way your guests get theirs.
       </p>
       <p
@@ -112,7 +114,9 @@
         clock beside it is the real one — and then it is paper in the bin.
       </p>
     {:else}
-      <p class="font-display text-[1.4rem] leading-[1.15] font-semibold text-balance lg:text-[1.75rem]">
+      <p
+        class="font-display text-[1.4rem] leading-[1.15] font-semibold text-balance lg:text-[1.75rem]"
+      >
         Every regular starts as a stranger who scanned a card.
       </p>
       <p

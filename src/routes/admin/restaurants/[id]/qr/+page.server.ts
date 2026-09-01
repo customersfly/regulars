@@ -5,7 +5,13 @@ import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { findWelcomeCampaign } from '$lib/server/offers';
 import { qrSvg } from '$lib/server/qr';
-import { QR_PDF_ACCEPT_ATTR, deleteQrPdf, putQrPdf, qrPdfPrompt, readQrPdfUpload } from '$lib/server/qr-pdf';
+import {
+  QR_PDF_ACCEPT_ATTR,
+  deleteQrPdf,
+  putQrPdf,
+  qrPdfPrompt,
+  readQrPdfUpload
+} from '$lib/server/qr-pdf';
 import type { Actions, PageServerLoad } from './$types';
 
 /**

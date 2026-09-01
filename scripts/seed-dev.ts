@@ -182,16 +182,51 @@ function signupsOn(day: string, index: number): number {
 }
 
 const FIRST_NAMES = [
-  'Sofia', 'Marcus', 'Priya', 'Elena', 'Jonah', 'Amara', 'Diego', 'Naomi',
-  'Tomas', 'Isabel', 'Hugo', 'Leila', 'Owen', 'Ruth', 'Kenji', 'Mira',
-  'Andre', 'Clara', 'Felix', 'Nadia', 'Ivan', 'Rosa', 'Samir', 'Talia'
+  'Sofia',
+  'Marcus',
+  'Priya',
+  'Elena',
+  'Jonah',
+  'Amara',
+  'Diego',
+  'Naomi',
+  'Tomas',
+  'Isabel',
+  'Hugo',
+  'Leila',
+  'Owen',
+  'Ruth',
+  'Kenji',
+  'Mira',
+  'Andre',
+  'Clara',
+  'Felix',
+  'Nadia',
+  'Ivan',
+  'Rosa',
+  'Samir',
+  'Talia'
 ];
 // Signup collects a full name, so the fixture carries one: a surname for most
 // guests, a second given name for some, and one word for the few who typed
 // only that — the shapes `firstName()` and the customer list have to cope with.
 const LAST_NAMES = [
-  'Rossi', 'Okafor', 'Nakamura', 'Haddad', 'Lindqvist', 'Moreau', 'Patel', 'Castillo',
-  'Novak', 'Mensah', 'Byrne', 'Almeida', 'Kowalski', 'Ferreira', 'Quinn', 'Adeyemi'
+  'Rossi',
+  'Okafor',
+  'Nakamura',
+  'Haddad',
+  'Lindqvist',
+  'Moreau',
+  'Patel',
+  'Castillo',
+  'Novak',
+  'Mensah',
+  'Byrne',
+  'Almeida',
+  'Kowalski',
+  'Ferreira',
+  'Quinn',
+  'Adeyemi'
 ];
 
 /* -------------------------------------------------------------------- wipe */
@@ -334,7 +369,8 @@ async function seed(): Promise<void> {
       orderingUrl: 'https://order.bellavista.test',
       // Set so `hasPlaceId` is true and the review tile offers to refresh.
       googlePlaceId: 'ChIJseed0000000000000000000',
-      googleReviewUrl: 'https://search.google.com/local/writereview?placeid=ChIJseed0000000000000000000',
+      googleReviewUrl:
+        'https://search.google.com/local/writereview?placeid=ChIJseed0000000000000000000',
       // Both feed the email previews: contactEmail becomes the Reply-To, and
       // address the CAN-SPAM footer. Without them the previews fall back to
       // CustomersFly's own, which is correct for the demo and wrong here.

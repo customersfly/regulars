@@ -14,23 +14,23 @@
   <div class="mt-10 flex flex-col gap-8 text-foreground/90">
     <section class="flex flex-col gap-3">
       <p>
-        These terms apply when you join a restaurant's VIP club through {SITE_NAME} or use anything
-        else on this site.
+        These terms apply when you join a restaurant's VIP club through {SITE_NAME} or use anything else
+        on this site.
       </p>
     </section>
 
     <section class="flex flex-col gap-3">
       <h2 class="text-xl font-semibold tracking-tight">The messaging program</h2>
       <p>
-        Restaurants use {SITE_NAME} to send guests a welcome offer and occasional promotions. You
-        join by filling in the signup form and ticking the consent box; we do not message anyone who
-        has not done that.
+        Restaurants use {SITE_NAME} to send guests a welcome offer and occasional promotions. You join
+        by filling in the signup form and ticking the consent box; we do not message anyone who has not
+        done that.
       </p>
       <p>
         Message frequency varies, typically up to around four messages a month. Message and data
         rates may apply. Reply <span class="font-semibold">STOP</span> to opt out or
-        <span class="font-semibold">HELP</span> for help. Carriers are not liable for delayed or
-        undelivered messages.
+        <span class="font-semibold">HELP</span> for help. Carriers are not liable for delayed or undelivered
+        messages.
       </p>
     </section>
 

@@ -372,34 +372,36 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 async function dueReminders(now: Date, sms: SmsPassState) {
   const { reminderFrom, reminderTo } = windows(now);
-  return db
-    .select({
-      offer,
-      customer,
-      restaurant,
-      stageChannels: campaign.reminderChannels,
-      campaignType: campaign.type
-    })
-    .from(offer)
-    .innerJoin(customer, eq(customer.id, offer.customerId))
-    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-    // The stages hang off the campaign that issued the offer, because `kind`
-    // is the stage, not the campaign (decisions.md §6). This join is the only
-    // way to ask whether the stage runs at all, and on which channels.
-    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
-    .where(
-      and(
-        inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES.reminder]),
-        isNull(offer.clickedAt),
-        gt(offer.issuedAt, reminderFrom),
-        lte(offer.issuedAt, reminderTo),
-        eq(restaurant.isDemo, false),
-        isNull(restaurant.pausedAt),
-        stillOwed('reminder', sms)
+  return (
+    db
+      .select({
+        offer,
+        customer,
+        restaurant,
+        stageChannels: campaign.reminderChannels,
+        campaignType: campaign.type
+      })
+      .from(offer)
+      .innerJoin(customer, eq(customer.id, offer.customerId))
+      .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+      // The stages hang off the campaign that issued the offer, because `kind`
+      // is the stage, not the campaign (decisions.md §6). This join is the only
+      // way to ask whether the stage runs at all, and on which channels.
+      .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+      .where(
+        and(
+          inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES.reminder]),
+          isNull(offer.clickedAt),
+          gt(offer.issuedAt, reminderFrom),
+          lte(offer.issuedAt, reminderTo),
+          eq(restaurant.isDemo, false),
+          isNull(restaurant.pausedAt),
+          stillOwed('reminder', sms)
+        )
       )
-    )
-    .orderBy(asc(offer.issuedAt))
-    .limit(SEQUENCE_PAGE);
+      .orderBy(asc(offer.issuedAt))
+      .limit(SEQUENCE_PAGE)
+  );
 }
 
 /**
@@ -1094,7 +1096,14 @@ export async function runSequence(
     reviewRow,
     reviewLimit
   );
-  await drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow, reminderLimit);
+  await drainStage(
+    budget,
+    reminders,
+    sms,
+    () => dueReminders(now, sms),
+    reminderRow,
+    reminderLimit
+  );
 
   // Last, and after both stages, so it sees the window as the run left it.
   // Two indexed counts, once per run rather than per pass.
@@ -1110,7 +1119,9 @@ export async function runSequence(
       summary.agedOut = await countAgedOut(kind, now);
     } catch (e) {
       summary.agedOut = null;
-      console.error(`sequence: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`);
+      console.error(
+        `sequence: could not count ${kind} age-out: ${e instanceof Error ? e.message : e}`
+      );
     }
     // `warn`, not `error`: nothing is broken and nothing failed. The system is
     // working exactly as designed and the design is now too small for the load,

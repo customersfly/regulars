@@ -185,12 +185,8 @@
           "name": "campaign_restaurant_id_restaurant_id_fk",
           "tableFrom": "campaign",
           "tableTo": "restaurant",
-          "columnsFrom": [
-            "restaurant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["restaurant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -198,12 +194,8 @@
           "name": "campaign_template_id_offer_template_id_fk",
           "tableFrom": "campaign",
           "tableTo": "offer_template",
-          "columnsFrom": [
-            "template_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["template_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -314,12 +306,8 @@
           "name": "campaign_run_campaign_id_campaign_id_fk",
           "tableFrom": "campaign_run",
           "tableTo": "campaign",
-          "columnsFrom": [
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["campaign_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -329,10 +317,7 @@
         "campaign_run_id_campaign_uq": {
           "name": "campaign_run_id_campaign_uq",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "campaign_id"
-          ]
+          "columns": ["id", "campaign_id"]
         }
       },
       "policies": {},
@@ -522,12 +507,8 @@
           "name": "customer_restaurant_id_restaurant_id_fk",
           "tableFrom": "customer",
           "tableTo": "restaurant",
-          "columnsFrom": [
-            "restaurant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["restaurant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -537,9 +518,7 @@
         "customer_unsubscribe_token_unique": {
           "name": "customer_unsubscribe_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "unsubscribe_token"
-          ]
+          "columns": ["unsubscribe_token"]
         }
       },
       "policies": {},
@@ -915,12 +894,8 @@
           "name": "message_restaurant_id_restaurant_id_fk",
           "tableFrom": "message",
           "tableTo": "restaurant",
-          "columnsFrom": [
-            "restaurant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["restaurant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -928,12 +903,8 @@
           "name": "message_customer_id_customer_id_fk",
           "tableFrom": "message",
           "tableTo": "customer",
-          "columnsFrom": [
-            "customer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["customer_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -941,12 +912,8 @@
           "name": "message_offer_id_offer_id_fk",
           "tableFrom": "message",
           "tableTo": "offer",
-          "columnsFrom": [
-            "offer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["offer_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -954,12 +921,8 @@
           "name": "message_campaign_id_campaign_id_fk",
           "tableFrom": "message",
           "tableTo": "campaign",
-          "columnsFrom": [
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["campaign_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -967,14 +930,8 @@
           "name": "message_run_campaign_fk",
           "tableFrom": "message",
           "tableTo": "campaign_run",
-          "columnsFrom": [
-            "run_id",
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id",
-            "campaign_id"
-          ],
+          "columnsFrom": ["run_id", "campaign_id"],
+          "columnsTo": ["id", "campaign_id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1160,12 +1117,8 @@
           "name": "offer_restaurant_id_restaurant_id_fk",
           "tableFrom": "offer",
           "tableTo": "restaurant",
-          "columnsFrom": [
-            "restaurant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["restaurant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1173,12 +1126,8 @@
           "name": "offer_customer_id_customer_id_fk",
           "tableFrom": "offer",
           "tableTo": "customer",
-          "columnsFrom": [
-            "customer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["customer_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1186,12 +1135,8 @@
           "name": "offer_campaign_id_campaign_id_fk",
           "tableFrom": "offer",
           "tableTo": "campaign",
-          "columnsFrom": [
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["campaign_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1199,14 +1144,8 @@
           "name": "offer_run_campaign_fk",
           "tableFrom": "offer",
           "tableTo": "campaign_run",
-          "columnsFrom": [
-            "run_id",
-            "campaign_id"
-          ],
-          "columnsTo": [
-            "id",
-            "campaign_id"
-          ],
+          "columnsFrom": ["run_id", "campaign_id"],
+          "columnsTo": ["id", "campaign_id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1216,16 +1155,12 @@
         "offer_token_unique": {
           "name": "offer_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         },
         "offer_code_unique": {
           "name": "offer_code_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "code"
-          ]
+          "columns": ["code"]
         }
       },
       "policies": {},
@@ -1301,12 +1236,8 @@
           "name": "offer_template_restaurant_id_restaurant_id_fk",
           "tableFrom": "offer_template",
           "tableTo": "restaurant",
-          "columnsFrom": [
-            "restaurant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["restaurant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1455,9 +1386,7 @@
         "restaurant_slug_unique": {
           "name": "restaurant_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
+          "columns": ["slug"]
         }
       },
       "policies": {},
@@ -1537,12 +1466,8 @@
           "name": "restaurant_member_user_id_user_id_fk",
           "tableFrom": "restaurant_member",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1550,12 +1475,8 @@
           "name": "restaurant_member_restaurant_id_restaurant_id_fk",
           "tableFrom": "restaurant_member",
           "tableTo": "restaurant",
-          "columnsFrom": [
-            "restaurant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["restaurant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1636,12 +1557,8 @@
           "name": "review_count_entry_restaurant_id_restaurant_id_fk",
           "tableFrom": "review_count_entry",
           "tableTo": "restaurant",
-          "columnsFrom": [
-            "restaurant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["restaurant_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1758,12 +1675,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1856,12 +1769,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1871,9 +1780,7 @@
         "session_token_unique": {
           "name": "session_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         }
       },
       "policies": {},
@@ -1962,9 +1869,7 @@
         "user_email_unique": {
           "name": "user_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         }
       },
       "policies": {},

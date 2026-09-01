@@ -47,8 +47,8 @@
     <span class="text-muted-foreground">They decide on Google.</span>
   {/snippet}
   {#snippet lede()}
-    Most of your next guests walk past or hear about you — then check your reviews before they
-    open the door.
+    Most of your next guests walk past or hear about you — then check your reviews before they open
+    the door.
   {/snippet}
 
   <!-- A wall of figures rather than three cards: on the espresso band the

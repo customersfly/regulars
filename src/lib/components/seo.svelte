@@ -15,9 +15,7 @@
     noindex = false
   }: Props = $props();
 
-  const fullTitle = $derived(
-    title ? `${title} - ${SITE_NAME}` : `${SITE_NAME} - ${TAGLINE}`
-  );
+  const fullTitle = $derived(title ? `${title} - ${SITE_NAME}` : `${SITE_NAME} - ${TAGLINE}`);
 </script>
 
 <svelte:head>

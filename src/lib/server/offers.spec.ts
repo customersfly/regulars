@@ -237,9 +237,7 @@ describe('releaseClaim', () => {
     expect(await db.select().from(message)).toHaveLength(0);
     // ...and the stage can be claimed afresh, which settling `failed` would
     // have prevented forever.
-    expect(
-      await claimMessage(claimFor(s))
-    ).toBeTypeOf('string');
+    expect(await claimMessage(claimFor(s))).toBeTypeOf('string');
   });
 
   it('never throws on an id that is already gone', async () => {

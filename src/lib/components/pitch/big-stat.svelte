@@ -19,19 +19,12 @@
   let { value, label, note, size = 'md', class: className }: Props = $props();
 
   const scale = $derived(
-    size === 'lg'
-      ? 'text-[clamp(3rem,7.5vw,5.5rem)]'
-      : 'text-[clamp(2rem,4.2vw,3rem)]'
+    size === 'lg' ? 'text-[clamp(3rem,7.5vw,5.5rem)]' : 'text-[clamp(2rem,4.2vw,3rem)]'
   );
 </script>
 
 <div class={className}>
-  <p
-    class={[
-      'font-display leading-[0.85] font-semibold tracking-tight text-primary-ink',
-      scale
-    ]}
-  >
+  <p class={['font-display leading-[0.85] font-semibold tracking-tight text-primary-ink', scale]}>
     {value}
   </p>
   <p class="mt-2.5 text-sm leading-snug text-pretty text-muted-foreground">
