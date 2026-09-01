@@ -5,7 +5,14 @@ import { resetDb, testDb } from '../../tests/support/db';
 import { setEnv } from '../../tests/support/env';
 import { emailSpy, resetProviders } from '../../tests/support/providers';
 import { jobRun } from './db/schema';
-import { JOBS, WATCHES, alertAgedOut, checkJobHealth, jobHealth, recordJobSuccess } from './job-health';
+import {
+  JOBS,
+  WATCHES,
+  alertAgedOut,
+  checkJobHealth,
+  jobHealth,
+  recordJobSuccess
+} from './job-health';
 
 // Two addresses so the comma-split is exercised; set through the suite-wide
 // env mock (tests/support/env.ts), which restores the baseline before every
@@ -273,7 +280,6 @@ describe('jobHealth', () => {
     expect(stale).toMatchObject({ status: 'stale' });
     expect(stale.ageLabel).toBe('3 hours ago');
   });
-
 });
 
 describe('the age-out alert', () => {

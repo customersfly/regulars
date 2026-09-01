@@ -188,7 +188,12 @@ describe('who gets a birthday offer', () => {
     // already has their claim, exactly as the dead invocation would have left it.
     const [run] = await db
       .insert(campaignRun)
-      .values({ campaignId: camp.id, status: 'running', plannedRecipients: 2, runKey: '2026-07-30' })
+      .values({
+        campaignId: camp.id,
+        status: 'running',
+        plannedRecipients: 2,
+        runKey: '2026-07-30'
+      })
       .returning();
     await db.insert(message).values({
       restaurantId: rest.id,

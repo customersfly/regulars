@@ -1,5 +1,9 @@
 import { requireMembership } from '$lib/server/membership';
-import { automationActions, automationPageData, automationTypeFrom } from '$lib/server/automation-routes';
+import {
+  automationActions,
+  automationPageData,
+  automationTypeFrom
+} from '$lib/server/automation-routes';
 import type { Actions, PageServerLoad } from './$types';
 
 // Wiring only. Which restaurant an owner may touch is decided by

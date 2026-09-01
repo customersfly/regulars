@@ -21,23 +21,28 @@
   const GAPS = [
     {
       label: 'No owner invited',
-      consequence: 'Nobody at the restaurant can see a thing. The loop still runs; they just cannot watch it.'
+      consequence:
+        'Nobody at the restaurant can see a thing. The loop still runs; they just cannot watch it.'
     },
     {
       label: 'No ordering site',
-      consequence: 'Every offer link answers 404. Signups keep working, so this fails silently and completely.'
+      consequence:
+        'Every offer link answers 404. Signups keep working, so this fails silently and completely.'
     },
     {
       label: 'No postal address',
-      consequence: "CustomersFly's address goes in the compliance footer of that restaurant's guest email instead of its own."
+      consequence:
+        "CustomersFly's address goes in the compliance footer of that restaurant's guest email instead of its own."
     },
     {
       label: 'No Google review link',
-      consequence: 'The review request is never sent at all — the stage is skipped rather than failed, so nothing appears anywhere.'
+      consequence:
+        'The review request is never sent at all — the stage is skipped rather than failed, so nothing appears anywhere.'
     },
     {
       label: 'No contact email',
-      consequence: 'A guest who replies reaches nobody. Our sending address does not receive mail, and nothing bounces to say so.'
+      consequence:
+        'A guest who replies reaches nobody. Our sending address does not receive mail, and nothing bounces to say so.'
     }
   ];
 </script>
@@ -164,8 +169,8 @@
                 <span class="mt-0.5 block text-xs font-normal text-muted-foreground">Optional</span>
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
-                Where the review request sends guests. Without it the review request is never sent at
-                all.
+                Where the review request sends guests. Without it the review request is never sent
+                at all.
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">Admin only</Table.Cell>
             </Table.Row>
@@ -187,8 +192,8 @@
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
                 PNG, JPEG or WebP up to 2 MB — SVG is rejected, being a scriptable document served
-                from our own origin. Shown on the signup page and atop every guest email; without one
-                both show the restaurant's initial, the same initial in each.
+                from our own origin. Shown on the signup page and atop every guest email; without
+                one both show the restaurant's initial, the same initial in each.
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">Owner, from Settings</Table.Cell>
             </Table.Row>
@@ -208,16 +213,16 @@
       </div>
 
       <Callout title="The slug cannot be changed afterwards">
-        It is fixed once the restaurant exists, enforced on the server rather than merely disabled in
-        the form, because the printed QR codes point at
+        It is fixed once the restaurant exists, enforced on the server rather than merely disabled
+        in the form, because the printed QR codes point at
         <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/{'{slug}'}/vip</code>. A
         slug typed wrong is a reprint of every table card. Read it once before saving.
       </Callout>
 
       <Callout title="No ordering site means every offer link answers 404">
         It is flagged on the setup list rather than gated at signup, deliberately — so a restaurant
-        with the field empty will happily take signups all evening and send every one of those guests
-        to a dead link, with no error raised anywhere. This is the gap worth closing first.
+        with the field empty will happily take signups all evening and send every one of those
+        guests to a dead link, with no error raised anywhere. This is the gap worth closing first.
       </Callout>
 
       <p>
@@ -229,11 +234,11 @@
         The birthday campaign is created carrying the same wording typed into the welcome offer box,
         so that box wants to be an offer the restaurant is happy to honour on any day of the year,
         not only at signup. The promo code is not copied across.
-        <strong>There is no admin step here — leave it alone.</strong> The wording and the switch are
-        the owner's, on their own Campaigns page. A restaurant provisioned before this automation
-        existed gains its campaign the next time anyone saves its settings, and that one arrives
-        switched <em>off</em>: its owner has never been shown the feature, and a save about something
-        else must not start texting their guests.
+        <strong>There is no admin step here — leave it alone.</strong> The wording and the switch
+        are the owner's, on their own Campaigns page. A restaurant provisioned before this
+        automation existed gains its campaign the next time anyone saves its settings, and that one
+        arrives switched <em>off</em>: its owner has never been shown the feature, and a save about
+        something else must not start texting their guests.
       </Callout>
     </Step>
 
@@ -261,19 +266,19 @@
         email. Use a separate address for that.
       </Callout>
       <p>
-        <strong>Taking a restaurant away from an owner</strong> — a sold restaurant, a partner who left,
-        a test owner you are done with — is the same card, <strong>Remove</strong> beside their email.
-        It removes that one link and nothing else: the account stays, any other restaurant it holds stays,
-        and an owner left with none simply has nothing to look at until they are invited somewhere. Nothing
-        is sent to them. A dashboard they have open loses the restaurant on its next click, since every
-        page re-checks the membership. Deleting an account outright is still a by-hand operation.
+        <strong>Taking a restaurant away from an owner</strong> — a sold restaurant, a partner who
+        left, a test owner you are done with — is the same card, <strong>Remove</strong> beside their
+        email. It removes that one link and nothing else: the account stays, any other restaurant it holds
+        stays, and an owner left with none simply has nothing to look at until they are invited somewhere.
+        Nothing is sent to them. A dashboard they have open loses the restaurant on its next click, since
+        every page re-checks the membership. Deleting an account outright is still a by-hand operation.
       </p>
     </Step>
 
     <Step id="qr-and-card" n={3} title="Print the QR code">
       <p>
-        The restaurant's <strong>QR &amp; print</strong> tab shows the code and serves the downloads.
-        It points at
+        The restaurant's <strong>QR &amp; print</strong> tab shows the code and serves the
+        downloads. It points at
         <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/{'{slug}'}/vip</code>.
         Send the printer the SVG; the PNG is the one that goes into a design tool or a post.
       </p>
@@ -282,13 +287,13 @@
         ready-made prompt for whatever AI agent you use — copy it, hand it over together with the
         downloaded SVG, and it comes back as a half-Letter (5.5 × 8.5 in) PDF in the restaurant's
         colours. Upload the finished PDF on the same page; it is kept there per restaurant, so a
-        reprint is a download rather than a redesign. The app never generates the PDF itself, because
-        no PDF library runs on the worker. A restaurant with no welcome offer gets no prompt at all —
-        a printed card must not advertise a gift that is neither configured nor claimable.
+        reprint is a download rather than a redesign. The app never generates the PDF itself,
+        because no PDF library runs on the worker. A restaurant with no welcome offer gets no prompt
+        at all — a printed card must not advertise a gift that is neither configured nor claimable.
       </p>
       <p>
-        The owner has the same code on their own dashboard, as a print-ready PNG, and the card PDF as
-        a download whenever one has been made. They never need to ask us for a reprint: the slug
+        The owner has the same code on their own dashboard, as a print-ready PNG, and the card PDF
+        as a download whenever one has been made. They never need to ask us for a reprint: the slug
         cannot change, so an old code and a new one are the same code.
       </p>
     </Step>
@@ -301,8 +306,8 @@
         </li>
         <li>
           The <strong>printed QR code</strong> for the table — the half-Letter card when one has been
-          made, the bare code otherwise — and a note that their dashboard holds both files, so
-          reprints do not come through us.
+          made, the bare code otherwise — and a note that their dashboard holds both files, so reprints
+          do not come through us.
         </li>
       </ul>
       <p>
@@ -314,9 +319,9 @@
         guest replies silently, and nothing bounces to tell them.
       </p>
       <p>
-        And the three facts about texts an owner should hear from us rather than discover: they reach
-        only the guests who ticked the box, they cost money per message, and a guest who replies STOP
-        stops hearing from every restaurant on the shared number — not only theirs.
+        And the three facts about texts an owner should hear from us rather than discover: they
+        reach only the guests who ticked the box, they cost money per message, and a guest who
+        replies STOP stops hearing from every restaurant on the shared number — not only theirs.
       </p>
     </Step>
   </ol>
@@ -330,9 +335,12 @@
       Verifying it worked
     </h4>
     <p>
-      <strong>Start at <a class="font-medium underline underline-offset-4" href="/admin">/admin</a>.</strong>
-      Each restaurant's card carries a <strong>Setup</strong> line naming anything still missing, and
-      reads <em>Ready</em> when there is nothing left. Beside it, seven days of signups, so a restaurant
+      <strong
+        >Start at <a class="font-medium underline underline-offset-4" href="/admin">/admin</a
+        >.</strong
+      >
+      Each restaurant's card carries a <strong>Setup</strong> line naming anything still missing,
+      and reads <em>Ready</em> when there is nothing left. Beside it, seven days of signups, so a restaurant
       whose QR code never made it onto the tables is visible without opening it. Opening the restaurant
       expands the same verdict into what each gap actually costs.
     </p>
@@ -358,18 +366,18 @@
       them.
     </p>
     <p>
-      The owner's dashboard is the confirmation the <em>restaurant</em> sees: the signup, and after
-      the guest uses their link, the click and the click-through rate.
+      The owner's dashboard is the confirmation the <em>restaurant</em> sees: the signup, and after the
+      guest uses their link, the click and the click-through rate.
     </p>
     <Callout tone="note" title="Do not promise review numbers on the first day">
       The Google review count is baselined at provisioning — the first reading is that restaurant's
-      starting total — so net-new reviews only start appearing from the following day. Until then the
-      dashboard says it is tracking rather than showing a zero that would read as failure.
+      starting total — so net-new reviews only start appearing from the following day. Until then
+      the dashboard says it is tracking rather than showing a zero that would read as failure.
     </Callout>
     <Callout tone="note" title="A signup that appears to do nothing is usually the phone field">
       The guest signup form gives no visible error when the phone number is missing or unparseable:
-      native validation blocks the submit silently. If a test signup seems to do nothing at all, that
-      is the usual cause.
+      native validation blocks the submit silently. If a test signup seems to do nothing at all,
+      that is the usual cause.
     </Callout>
   </div>
 </div>

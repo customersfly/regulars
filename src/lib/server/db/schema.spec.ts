@@ -14,7 +14,16 @@ import {
   makeWelcome
 } from '../../../tests/support/seed';
 import { uniqueViolationConstraint } from '../validation';
-import { campaign, campaignRun, customer, message, offer, restaurant, restaurantMember, user } from './schema';
+import {
+  campaign,
+  campaignRun,
+  customer,
+  message,
+  offer,
+  restaurant,
+  restaurantMember,
+  user
+} from './schema';
 
 /**
  * The constraints, exercised directly.
@@ -427,7 +436,6 @@ describe('check constraints', () => {
     const { campaign: welcome } = await makeWelcome(rest.id);
     expect(welcome.status).toBe('active');
   });
-
 });
 
 describe('per-restaurant uniqueness', () => {
@@ -446,9 +454,9 @@ describe('per-restaurant uniqueness', () => {
     const a = await makeRestaurant();
     const b = await makeRestaurant();
     await makeCustomer(a.id, { email: 'guest@example.test' });
-    expect(
-      await violation(() => makeCustomer(a.id, { email: 'guest@example.test' }))
-    ).toContain('customer_restaurant_email');
+    expect(await violation(() => makeCustomer(a.id, { email: 'guest@example.test' }))).toContain(
+      'customer_restaurant_email'
+    );
     // Signing up at a second restaurant is a different membership.
     const elsewhere = await makeCustomer(b.id, { email: 'guest@example.test' });
     expect(elsewhere.id).toBeTypeOf('string');
@@ -465,7 +473,10 @@ describe('per-restaurant uniqueness', () => {
     const first = await makeOffer({ restaurantId: a.id, customerId: ca.id, campaignId: wa.id });
 
     await expect(
-      makeOffer({ restaurantId: b.id, customerId: cb.id, campaignId: wb.id }, { token: first.token })
+      makeOffer(
+        { restaurantId: b.id, customerId: cb.id, campaignId: wb.id },
+        { token: first.token }
+      )
     ).rejects.toThrow();
   });
 });

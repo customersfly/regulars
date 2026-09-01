@@ -50,9 +50,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 // ones the actions need. `timezone` because the composer's wall clocks belong
 // to the restaurant, `name` because it is spent out of the SMS body's
 // 160-character budget and the validator has to know its length.
-type Resolve = (
-  event: RequestEvent
-) => Promise<{ id: string; name: string; timezone: string }>;
+type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string; timezone: string }>;
 
 /**
  * The restaurant's always-on campaigns — which template each owns, and whether
@@ -213,7 +211,15 @@ function emptyBroadcast(): BroadcastSummary {
     sentAt: null,
     createdAt: new Date(),
     run: null,
-    progress: { sent: 0, failed: 0, pending: 0, worked: 0, remaining: null, smsSent: 0, smsFailed: 0 }
+    progress: {
+      sent: 0,
+      failed: 0,
+      pending: 0,
+      worked: 0,
+      remaining: null,
+      smsSent: 0,
+      smsFailed: 0
+    }
   };
 }
 
@@ -397,21 +403,14 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
     test: async (event) => {
       const rest = await resolve(event);
-      const to = (
-        (await event.request.formData()).get('to')?.toString() ?? ''
-      )
+      const to = ((await event.request.formData()).get('to')?.toString() ?? '')
         .trim()
         .toLowerCase();
       if (!EMAIL_RE.test(to)) {
         return fail(400, { message: 'Please enter a valid address to send the test to.' });
       }
 
-      const sent = await sendTestBroadcast(
-        rest.id,
-        campaignId(event),
-        to,
-        event.url.origin
-      );
+      const sent = await sendTestBroadcast(rest.id, campaignId(event), to, event.url.origin);
       if (!sent) return fail(500, { message: "We couldn't send the test just now." });
       return { tested: true as const, to };
     },
@@ -427,7 +426,11 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       if (!description) return fail(400, { message: 'Please describe the offer.' });
       if (promo.message) return fail(400, { message: promo.message });
 
-      const templateId = await createTemplate(rest.id, { name, description, promoCode: promo.code });
+      const templateId = await createTemplate(rest.id, {
+        name,
+        description,
+        promoCode: promo.code
+      });
       return { templateAdded: true as const, templateId };
     },
 

@@ -117,7 +117,6 @@ describe('saveBroadcast', () => {
       reason: 'not-editable'
     });
   });
-
 });
 
 describe('deleteBroadcast', () => {
@@ -231,8 +230,9 @@ describe('startBroadcast', () => {
     const { rest, broadcast } = await ready();
     const when = daysFromNow(1);
 
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id, scheduledFor: when }))
-      .toEqual({ ok: true, scheduled: true });
+    expect(
+      await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id, scheduledFor: when })
+    ).toEqual({ ok: true, scheduled: true });
 
     const row = await statusOf(broadcast.id);
     expect(row.status).toBe('scheduled');

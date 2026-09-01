@@ -108,10 +108,13 @@ describe('the reminder stage by text', () => {
   it('texts a guest who unsubscribed from email but consented to texts', async () => {
     // The channels opt out independently (decisions.md §2), so an email
     // unsubscribe must not silence a channel it never covered.
-    const { off } = await reminderDue({}, {
-      smsConsentAt: new Date(),
-      emailOptedOutAt: new Date()
-    });
+    const { off } = await reminderDue(
+      {},
+      {
+        smsConsentAt: new Date(),
+        emailOptedOutAt: new Date()
+      }
+    );
 
     const { reminders } = await runSequence(ORIGIN, NOW);
 
@@ -169,10 +172,13 @@ describe('the reminder stage by text', () => {
     // pass already holds the SMS claim. The tokens the budget charged bought
     // no send, so they must go back — an hourly job re-charging the same
     // already-claimed row would bleed the day's budget on no-ops.
-    const { rest, cust, off } = await reminderDue({}, {
-      smsConsentAt: new Date(),
-      emailOptedOutAt: null
-    });
+    const { rest, cust, off } = await reminderDue(
+      {},
+      {
+        smsConsentAt: new Date(),
+        emailOptedOutAt: null
+      }
+    );
     await makeMessage(
       {
         restaurantId: rest.id,
@@ -207,7 +213,7 @@ describe('the reminder stage by text', () => {
 
     expect(reminders).toMatchObject({ due: 1, sent: 0, sentSms: 1 });
     expect(await sentTo()).toEqual([]);
-    expect((await rowsFor(off.id))).toHaveLength(2);
+    expect(await rowsFor(off.id)).toHaveLength(2);
   });
 
   it('selects nothing once both channels have been sent', async () => {
@@ -292,10 +298,14 @@ describe('the reminder stage by text', () => {
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
     try {
-      const { rest, welcome } = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
-        channels: 'both',
-        reminderChannels: 'sms'
-      });
+      const { rest, welcome } = await makeWelcomedGuest(
+        {},
+        { smsConsentAt: new Date() },
+        {
+          channels: 'both',
+          reminderChannels: 'sms'
+        }
+      );
       const offers = [];
       for (let i = 0; i < SEQUENCE_PAGE + 1; i++) {
         const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -339,10 +349,14 @@ describe('the reminder stage by text', () => {
 
     try {
       // Text-only, so there is no email leg on these rows to make progress with.
-      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
-        channels: 'both',
-        reminderChannels: 'sms'
-      });
+      const texter = await makeWelcomedGuest(
+        {},
+        { smsConsentAt: new Date() },
+        {
+          channels: 'both',
+          reminderChannels: 'sms'
+        }
+      );
       for (let i = 0; i < SEQUENCE_PAGE; i++) {
         const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
         await makeOffer(
@@ -388,10 +402,14 @@ describe('the reminder stage by text', () => {
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
     try {
-      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
-        channels: 'both',
-        reminderChannels: 'both'
-      });
+      const texter = await makeWelcomedGuest(
+        {},
+        { smsConsentAt: new Date() },
+        {
+          channels: 'both',
+          reminderChannels: 'both'
+        }
+      );
       for (let i = 0; i < SEQUENCE_PAGE; i++) {
         const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
         await makeOffer(
@@ -435,10 +453,14 @@ describe('the reminder stage by text', () => {
 
     try {
       // Oldest offer in the window, so its text is the first thing tried.
-      const texter = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
-        channels: 'both',
-        reminderChannels: 'both'
-      });
+      const texter = await makeWelcomedGuest(
+        {},
+        { smsConsentAt: new Date() },
+        {
+          channels: 'both',
+          reminderChannels: 'both'
+        }
+      );
       await makeOffer(
         { restaurantId: texter.rest.id, customerId: texter.cust.id, campaignId: texter.welcome.id },
         {
@@ -644,10 +666,14 @@ describe('counting age-out when the run could not text', () => {
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
     try {
-      const { rest, welcome } = await makeWelcomedGuest({}, { smsConsentAt: new Date() }, {
-        channels: 'both',
-        reminderChannels: 'sms'
-      });
+      const { rest, welcome } = await makeWelcomedGuest(
+        {},
+        { smsConsentAt: new Date() },
+        {
+          channels: 'both',
+          reminderChannels: 'sms'
+        }
+      );
 
       // One still due, whose text Twilio refuses — that is what throttles the run.
       const due = await makeCustomer(rest.id, { smsConsentAt: new Date() });

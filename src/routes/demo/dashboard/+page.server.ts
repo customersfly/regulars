@@ -63,7 +63,9 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const bumpToday = (series: { day: string; value: number }[], amount: number) =>
     amount === 0
       ? series
-      : series.map((point) => (point.day === today ? { ...point, value: point.value + amount } : point));
+      : series.map((point) =>
+          point.day === today ? { ...point, value: point.value + amount } : point
+        );
 
   const stats: DashboardStats = {
     today,

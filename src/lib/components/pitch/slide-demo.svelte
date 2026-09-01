@@ -34,7 +34,9 @@
     </div>
 
     <div class="relative mx-auto flex max-w-2xl flex-col items-center text-center">
-      <p class="text-sm font-semibold tracking-[0.2em] uppercase opacity-80">Don't take our word for it</p>
+      <p class="text-sm font-semibold tracking-[0.2em] uppercase opacity-80">
+        Don't take our word for it
+      </p>
       <h2
         class="mt-4 font-display text-[clamp(2.6rem,7vw,4.8rem)] leading-[0.98] font-semibold tracking-tight text-balance"
       >

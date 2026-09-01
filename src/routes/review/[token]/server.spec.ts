@@ -59,10 +59,7 @@ describe('the review redirect', () => {
   it('is a dead end once the restaurant clears its review URL', async () => {
     const { rest, off } = await offerFor();
     const db = await testDb();
-    await db
-      .update(restaurant)
-      .set({ googleReviewUrl: null })
-      .where(eq(restaurant.id, rest.id));
+    await db.update(restaurant).set({ googleReviewUrl: null }).where(eq(restaurant.id, rest.id));
 
     expect((await visit(off.token)).status).toBe(404);
   });

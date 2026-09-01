@@ -138,8 +138,8 @@
     </div>
     <p class="text-[0.7rem] leading-relaxed text-muted-foreground">
       {#if promo}
-        Sent with the code <span class="font-mono font-semibold text-foreground">{promo}</span> to
-        enter at checkout.
+        Sent with the code <span class="font-mono font-semibold text-foreground">{promo}</span> to enter
+        at checkout.
       {:else}
         Sent as the link alone — no checkout code.
       {/if}

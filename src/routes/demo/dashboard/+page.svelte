@@ -61,7 +61,7 @@
   <div class="pointer-events-none absolute inset-0" aria-hidden="true">
     <div class="absolute -top-40 -right-24 size-96 rounded-full bg-primary/10 blur-3xl"></div>
     <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[26px_26px] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] opacity-60"
+      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
     ></div>
   </div>
 
@@ -201,7 +201,7 @@
 
   <div
     use:reveal
-    class="relative mt-12 grain flex flex-col items-center gap-4 overflow-hidden rounded-[2rem] border bg-card px-6 py-12 text-center"
+    class="grain relative mt-12 flex flex-col items-center gap-4 overflow-hidden rounded-[2rem] border bg-card px-6 py-12 text-center"
   >
     <div
       class="pointer-events-none absolute -top-24 left-1/2 size-96 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"

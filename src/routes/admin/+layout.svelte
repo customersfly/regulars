@@ -76,7 +76,7 @@
        whole of the distinction and is meant to be felt rather than read. -->
   <div class="pointer-events-none absolute inset-0" aria-hidden="true">
     <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[26px_26px] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] opacity-60"
+      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
     ></div>
   </div>
 

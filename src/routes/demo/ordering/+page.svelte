@@ -48,7 +48,10 @@
      stands in for it and narrates what just happened: the click was recorded,
      and the guest is now where they place the order. -->
 
-<Seo title="{data.restaurantName} — order online" description="The demo's stand-in ordering site." />
+<Seo
+  title="{data.restaurantName} — order online"
+  description="The demo's stand-in ordering site."
+/>
 
 <GuestPage>
   {#snippet stepper()}
@@ -56,8 +59,8 @@
   {/snippet}
 
   <p class="mb-6 text-center text-sm text-muted-foreground">
-    This is where your own online-ordering site opens. {data.restaurantName} is fictional, so this
-    page stands in for it.
+    This is where your own online-ordering site opens. {data.restaurantName} is fictional, so this page
+    stands in for it.
   </p>
 
   <article class="paper-card overflow-hidden">
@@ -71,7 +74,9 @@
 
       <!-- The offer, drawn as the stub it is: the guest arrived holding
            something, and the ordering page is where they spend it. -->
-      <div class="relative mx-auto max-w-xs rounded-2xl border border-dashed border-primary-ink/40 bg-primary/8 px-5 py-4">
+      <div
+        class="relative mx-auto max-w-xs rounded-2xl border border-dashed border-primary-ink/40 bg-primary/8 px-5 py-4"
+      >
         <p class="text-[11px] font-semibold tracking-[0.2em] text-primary-ink uppercase">
           {data.ownOffer ? 'Your gift' : 'The gift they arrive with'}
         </p>
@@ -81,7 +86,8 @@
         {#if data.promoCode}
           <p class="mt-3 text-sm text-muted-foreground">
             Code at checkout
-            <span class="ms-1.5 rounded-md bg-card px-2 py-1 font-mono text-base font-semibold tracking-wider text-foreground"
+            <span
+              class="ms-1.5 rounded-md bg-card px-2 py-1 font-mono text-base font-semibold tracking-wider text-foreground"
               >{data.promoCode}</span
             >
           </p>
@@ -91,7 +97,9 @@
 
     <div class="border-t border-dashed px-6 py-7 sm:px-10">
       <p class="mb-4 flex items-center justify-center gap-2 text-sm font-semibold text-primary-ink">
-        <span class="flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+        <span
+          class="flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
+        >
           <CheckIcon class="size-3.5" />
         </span>
         Three things just happened
@@ -114,7 +122,9 @@
       <!-- The demo restaurant sends neither follow-up — a demo click is
            anyone's, and mailing review requests off those would mail strangers
            (functional spec §8). The previews are how they are shown instead. -->
-      <p class="mt-5 border-t border-dashed pt-4 text-xs leading-relaxed text-pretty text-muted-foreground">
+      <p
+        class="mt-5 border-t border-dashed pt-4 text-xs leading-relaxed text-pretty text-muted-foreground"
+      >
         Neither follow-up is actually sent during the demo — you have already read both on the
         <a href="/demo/messages" class="underline underline-offset-2 hover:text-foreground">
           messages page</a

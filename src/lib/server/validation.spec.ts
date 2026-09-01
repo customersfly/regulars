@@ -82,9 +82,9 @@ describe('isValidTimeZone', () => {
 
 describe('uniqueViolationConstraint', () => {
   it('names the constraint from a driver error', () => {
-    expect(uniqueViolationConstraint({ code: '23505', constraint: 'offer_customer_active_uq' })).toBe(
-      'offer_customer_active_uq'
-    );
+    expect(
+      uniqueViolationConstraint({ code: '23505', constraint: 'offer_customer_active_uq' })
+    ).toBe('offer_customer_active_uq');
   });
 
   it('looks inside `cause`, which is where the neon driver puts it', () => {

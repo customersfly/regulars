@@ -338,8 +338,7 @@ async function drainRun(
       campaignId: work.campaignId,
       restaurantId: work.restaurantId,
       label: 'broadcast',
-      due: (limit) =>
-        dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, channels),
+      due: (limit) => dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, channels),
       // An announcement issues nothing; the presence of a template IS the
       // distinction between the two shapes of broadcast.
       offer: ctx.t ? { description: ctx.t.description, promoCode: ctx.t.promoCode } : null,
@@ -431,9 +430,7 @@ export async function runDueBroadcasts(
           const [finished] = await db
             .select({ finishedAt: campaignRun.finishedAt })
             .from(campaignRun)
-            .where(
-              and(eq(campaignRun.campaignId, item.campaignId), eq(campaignRun.status, 'done'))
-            )
+            .where(and(eq(campaignRun.campaignId, item.campaignId), eq(campaignRun.status, 'done')))
             .limit(1);
           if (finished) {
             await db

@@ -118,7 +118,9 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
             Boolean(visitor)
           )
         : null,
-      smsOff: welcomeTexts ? null : 'Texts are switched off for this message, so it goes by email alone.'
+      smsOff: welcomeTexts
+        ? null
+        : 'Texts are switched off for this message, so it goes by email alone.'
     },
     {
       id: 'reminder',
@@ -166,7 +168,9 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       sms: reviewTexts
         ? withSms(reviewRequestSms({ restaurantName: rest.name, reviewUrl: smsReviewUrl }))
         : null,
-      smsOff: reviewTexts ? null : 'Texts are switched off for this stage, so it goes by email alone.'
+      smsOff: reviewTexts
+        ? null
+        : 'Texts are switched off for this stage, so it goes by email alone.'
     }
   ];
 

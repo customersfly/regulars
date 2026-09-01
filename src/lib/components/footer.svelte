@@ -27,7 +27,7 @@
   ];
 </script>
 
-<footer class="relative grain overflow-hidden border-t bg-card">
+<footer class="grain relative overflow-hidden border-t bg-card">
   <!-- warm glow -->
   <div
     class="pointer-events-none absolute -top-40 left-1/2 h-80 w-240 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"

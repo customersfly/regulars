@@ -43,7 +43,11 @@
 
   let message = $derived(form && 'message' in form ? form.message : null);
   let saved = $derived(
-    form && 'uploaded' in form ? 'Logo updated.' : form && 'removed' in form ? 'Logo removed.' : null
+    form && 'uploaded' in form
+      ? 'Logo updated.'
+      : form && 'removed' in form
+        ? 'Logo removed.'
+        : null
   );
   // Its own slot, like the admin page's removeMessage: an ordering-site
   // failure rendered inside the logo card would read as a failed upload.
@@ -204,9 +208,8 @@
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Guest replies</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Every email your guests get is sent under your restaurant's name, from our sending
-        address. That address does not receive mail — this is where a guest's reply is
-        delivered instead.
+        Every email your guests get is sent under your restaurant's name, from our sending address.
+        That address does not receive mail — this is where a guest's reply is delivered instead.
       </p>
     </div>
 
@@ -247,7 +250,9 @@
             <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <span class="w-14 shrink-0 text-muted-foreground">Reply to</span>
               {#if repliesLand}
-                <span class="rounded-md bg-primary/15 px-2 py-1 font-mono break-all text-primary-ink">
+                <span
+                  class="rounded-md bg-primary/15 px-2 py-1 font-mono break-all text-primary-ink"
+                >
                   {data.contactEmail}
                 </span>
               {:else}
@@ -312,10 +317,9 @@
             Nothing catches a reply
           </p>
           <p class="text-xs leading-relaxed text-muted-foreground">
-            A guest who hits reply on their welcome offer — to ask about a table, an allergy, or
-            the offer itself — is writing to an address nobody reads. Their message is not
-            bounced back to them either, so they are left waiting on an answer that will never
-            come.
+            A guest who hits reply on their welcome offer — to ask about a table, an allergy, or the
+            offer itself — is writing to an address nobody reads. Their message is not bounced back
+            to them either, so they are left waiting on an answer that will never come.
           </p>
         </aside>
       {:else}
@@ -332,8 +336,8 @@
             one-time campaigns. A guest hitting reply on any of them writes to you.
           </p>
           <p class="text-xs leading-relaxed text-muted-foreground">
-            Texts are a separate channel: they go out from a number we share across restaurants,
-            so this address is your answer for email only.
+            Texts are a separate channel: they go out from a number we share across restaurants, so
+            this address is your answer for email only.
           </p>
         </aside>
       {/if}
@@ -344,9 +348,8 @@
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Your mark</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        The logo at the top of your signup page and of every email your guests receive. Without
-        one, guests see your restaurant's initial instead — and it is the same initial in both
-        places.
+        The logo at the top of your signup page and of every email your guests receive. Without one,
+        guests see your restaurant's initial instead — and it is the same initial in both places.
       </p>
     </div>
 
@@ -472,7 +475,10 @@
              oklch tokens for the same reason mail clients give: no variables.
              Pinned rather than themed, because an inbox is not in dark mode
              just because this dashboard is. -->
-        <div class="flex flex-col gap-2 rounded-xl p-5 text-center" style="background-color: #fcf8f3">
+        <div
+          class="flex flex-col gap-2 rounded-xl p-5 text-center"
+          style="background-color: #fcf8f3"
+        >
           <div class="flex items-center justify-center">
             <BrandMark
               name={data.restaurantName}

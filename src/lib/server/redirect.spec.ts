@@ -28,7 +28,9 @@ describe('safeRedirect', () => {
     expect(safeRedirect('/\r/evil.example')).toBeNull();
     expect(safeRedirect('/\t\\evil.example')).toBeNull();
     // As it arrives in real traffic: percent-encoded in the query string.
-    expect(safeRedirect(new URLSearchParams('redirect=%2F%09%2Fevil.example').get('redirect'))).toBeNull();
+    expect(
+      safeRedirect(new URLSearchParams('redirect=%2F%09%2Fevil.example').get('redirect'))
+    ).toBeNull();
   });
 
   it('still passes ordinary paths through the parser check', () => {
@@ -61,7 +63,9 @@ describe('loginUrlFor', () => {
 
   it('keeps an ordinary query string from a load URL', () => {
     const url = new URL('https://customersfly.com/admin/restaurants?page=2');
-    expect(loginUrlFor(url)).toBe(`/login?redirect=${encodeURIComponent('/admin/restaurants?page=2')}`);
+    expect(loginUrlFor(url)).toBe(
+      `/login?redirect=${encodeURIComponent('/admin/restaurants?page=2')}`
+    );
   });
 
   it('strips the form-action marker from a POST URL', () => {

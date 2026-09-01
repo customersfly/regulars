@@ -140,10 +140,10 @@
           <span class="font-semibold text-foreground">{returns}</span> extra return visits a month.
         </p>
         <p class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
-          Your numbers, and the stated assumption that 40% of the guests who join tap their link
-          and order again. This is a sales model, not a report: the product itself carries no
-          revenue figure, because the order is placed on your site and we never see it. What your
-          dashboard reports is the clicks.
+          Your numbers, and the stated assumption that 40% of the guests who join tap their link and
+          order again. This is a sales model, not a report: the product itself carries no revenue
+          figure, because the order is placed on your site and we never see it. What your dashboard
+          reports is the clicks.
         </p>
       </div>
     </div>

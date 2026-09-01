@@ -3,10 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
-import {
-  ensureBirthdayCampaign,
-  ensureWelcomeCampaign
-} from '$lib/server/offers';
+import { ensureBirthdayCampaign, ensureWelcomeCampaign } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { uniqueViolationConstraint } from '$lib/server/validation';
@@ -76,7 +73,9 @@ export const actions: Actions = {
       // A restaurant that can't issue its welcome offer is worse than no
       // restaurant: its signup page would 500 for every guest. There are no
       // transactions here, so undo the parts that did land.
-      console.error(`admin: creating welcome campaign failed: ${e instanceof Error ? e.message : e}`);
+      console.error(
+        `admin: creating welcome campaign failed: ${e instanceof Error ? e.message : e}`
+      );
       await db.delete(restaurant).where(eq(restaurant.id, created.id));
       if (newLogo && bucket) await deleteLogo(bucket, newLogo.key);
       return fail(500, { values: form.values, message: "Couldn't create that restaurant." });

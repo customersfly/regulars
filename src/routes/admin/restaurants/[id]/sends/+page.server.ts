@@ -15,7 +15,8 @@ export const load: PageServerLoad = async (event) => {
 const RETRY_MESSAGES: Record<RetryFailure, string> = {
   'not-failed': 'That send is no longer failed — someone may have retried it already.',
   'already-retrying': 'That send is being retried right now.',
-  'already-delivered': 'This offer already went out on a separate send, so this one is a duplicate.',
+  'already-delivered':
+    'This offer already went out on a separate send, so this one is a duplicate.',
   superseded:
     'This guest has another failed attempt at the same message — retry that one, and this record follows it.',
   cancelled: 'That campaign was stopped, so nobody else is being emailed from it.',

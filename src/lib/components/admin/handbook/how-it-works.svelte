@@ -22,8 +22,8 @@
     </h4>
     <p>
       A guest scans the code on the table and lands on the restaurant's own signup page at
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/{'{slug}'}/vip</code>. They
-      give their name, email and phone — phone is required, birthday is optional — and tick one
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/{'{slug}'}/vip</code>.
+      They give their name, email and phone — phone is required, birthday is optional — and tick one
       consent box that covers both channels.
     </p>
     <p>
@@ -41,15 +41,15 @@
         unclicked.
       </li>
       <li>
-        A <strong>review request</strong> one to three days after the first click — the click is the
-        closest signal we have to "they ordered", and the day's delay puts the ask after the food rather
-        than while the cart is still open.
+        A <strong>review request</strong> one to three days after the first click — the click is the closest
+        signal we have to "they ordered", and the day's delay puts the ask after the food rather than
+        while the cart is still open.
       </li>
     </ul>
     <p>
       There is <strong>no hosted offer page</strong>: the email and the text are the offer's whole
-      surface. And <strong>offers never expire</strong> — there is no window to explain at handover,
-      and nothing retires one.
+      surface. And <strong>offers never expire</strong> — there is no window to explain at handover, and
+      nothing retires one.
     </p>
     <p>
       The fastest way to hold all of this at once is to walk it as a guest. The
@@ -79,9 +79,9 @@
     <p>
       There is <strong>deliberately no revenue figure anywhere in the product</strong>. The order is
       placed on the restaurant's own site, which we never see, and a modelled number with nothing
-      measured underneath it is a promise the dashboard cannot keep. The click is the honest boundary
-      of what we can attest to, and it is worth saying so plainly to an owner who asks for dollars
-      rather than letting the dashboard imply we chose not to bother.
+      measured underneath it is a promise the dashboard cannot keep. The click is the honest
+      boundary of what we can attest to, and it is worth saying so plainly to an owner who asks for
+      dollars rather than letting the dashboard imply we chose not to bother.
     </p>
   </div>
 
@@ -94,8 +94,8 @@
       The three schedules
     </h4>
     <p>
-      A separate worker drives everything that is not triggered by a guest. There are three schedules
-      and they do different work:
+      A separate worker drives everything that is not triggered by a guest. There are three
+      schedules and they do different work:
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>The <strong>message sequence</strong>, hourly — reminders and review requests.</li>
@@ -113,17 +113,17 @@
     </p>
     <p>
       Each job writes a heartbeat on every successful run, because a job that stops firing writes
-      nothing at all — no failed rows, nothing to retry — and would otherwise be invisible. Each also
-      checks another job for staleness, since a job cannot notice its own silence. That ring is why
-      the
+      nothing at all — no failed rows, nothing to retry — and would otherwise be invisible. Each
+      also checks another job for staleness, since a job cannot notice its own silence. That ring is
+      why the
       <a class="font-medium underline underline-offset-4" href="/admin">Scheduled jobs</a>
       card exists on the console's front page: it is the last trigger left when all three have stopped
       together.
     </p>
     <Callout tone="note" title="Previews do not run the schedules, and do not text">
       No cron points at a preview deployment, and the SMS credentials are deliberately left unset
-      there — a text is skipped before any spend is charged and the welcome email goes out as normal.
-      Neither is a misconfiguration to report. Anything time-based has to be checked against
+      there — a text is skipped before any spend is charged and the welcome email goes out as
+      normal. Neither is a misconfiguration to report. Anything time-based has to be checked against
       production.
     </Callout>
   </div>
@@ -147,21 +147,21 @@
         row, so a message a mailbox rejected reads as failed here.
       </li>
       <li>
-        <strong>Text has no webhook, deliberately.</strong> Twilio accepting the message is all the ledger
-        ever learns, so a row can read
+        <strong>Text has no webhook, deliberately.</strong> Twilio accepting the message is all the
+        ledger ever learns, so a row can read
         <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">sent</code>
         for a text a carrier silently dropped.
       </li>
     </ul>
     <p>
       Every restaurant texts from <strong>one shared verified toll-free number</strong>. That is why
-      every text leads with the restaurant's name — the brand line is the only identification a guest
-      gets — and it has one consequence worth stating at every handover:
+      every text leads with the restaurant's name — the brand line is the only identification a
+      guest gets — and it has one consequence worth stating at every handover:
       <strong>
         a guest who replies STOP to one restaurant has stopped hearing from every restaurant on the
         number
-      </strong>, not only theirs. Texts also cost money per message, and spend is capped per restaurant
-      per day and globally per day.
+      </strong>, not only theirs. Texts also cost money per message, and spend is capped per
+      restaurant per day and globally per day.
     </p>
   </div>
 
@@ -178,9 +178,10 @@
         Sees the dashboard of every restaurant they hold and nothing else.
       </li>
       <li>
-        <strong>CustomersFly administrator</strong> — created by hand, directly in the database, and belonging
-        to no restaurant. Reaches every restaurant through this console, and opens any restaurant's owner
-        dashboard at the <em>same</em> URL its owner uses rather than through a copy of it.
+        <strong>CustomersFly administrator</strong> — created by hand, directly in the database, and
+        belonging to no restaurant. Reaches every restaurant through this console, and opens any
+        restaurant's owner dashboard at the <em>same</em> URL its owner uses rather than through a copy
+        of it.
       </li>
     </ul>
     <p>

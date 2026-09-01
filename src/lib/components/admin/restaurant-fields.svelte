@@ -196,7 +196,13 @@
 {:else if section === 'offer'}
   <Field.Field>
     <Field.FieldLabel for="orderingUrl">Ordering site</Field.FieldLabel>
-    <Input id="orderingUrl" name="orderingUrl" type="url" bind:value={values.orderingUrl} required />
+    <Input
+      id="orderingUrl"
+      name="orderingUrl"
+      type="url"
+      bind:value={values.orderingUrl}
+      required
+    />
     <Field.FieldDescription>
       Where guests order online — every offer link sends them here.
     </Field.FieldDescription>

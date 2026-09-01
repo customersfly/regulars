@@ -110,12 +110,16 @@ describe('sendSms', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const timings = () => log.mock.calls.map(String).filter((l) => l.includes('took'));
 
-    server.use(http.post(TWILIO_SEND_URL, () => HttpResponse.json({ sid: 'SM1', status: 'queued' })));
+    server.use(
+      http.post(TWILIO_SEND_URL, () => HttpResponse.json({ sid: 'SM1', status: 'queued' }))
+    );
     await (await freshTwilio()).sendSms('+12125550100', message);
     expect(timings()).toHaveLength(1);
 
     // A Twilio-side rejection.
-    server.use(http.post(TWILIO_SEND_URL, () => HttpResponse.json({ code: 21610 }, { status: 400 })));
+    server.use(
+      http.post(TWILIO_SEND_URL, () => HttpResponse.json({ code: 21610 }, { status: 400 }))
+    );
     await (await freshTwilio()).sendSms('+12125550100', message);
     expect(timings()).toHaveLength(2);
 

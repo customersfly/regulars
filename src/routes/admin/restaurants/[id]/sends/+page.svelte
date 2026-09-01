@@ -89,8 +89,8 @@
   <SectionHeading title="Failed sends">
     {#snippet description()}
       {number.format(data.sends.total)}
-      {data.sends.total === 1 ? 'message' : 'messages'} did not reach their guest. Retrying sends
-      the same message again on the same record — nothing is duplicated.
+      {data.sends.total === 1 ? 'message' : 'messages'} did not reach their guest. Retrying sends the
+      same message again on the same record — nothing is duplicated.
     {/snippet}
   </SectionHeading>
 {:else}
@@ -123,7 +123,9 @@
           <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
             Why it failed
           </Table.Head>
-          <Table.Head class="w-40 text-right text-[11px] tracking-wide text-muted-foreground uppercase">
+          <Table.Head
+            class="w-40 text-right text-[11px] tracking-wide text-muted-foreground uppercase"
+          >
             <span class="sr-only">Retry</span>
           </Table.Head>
         </Table.Row>

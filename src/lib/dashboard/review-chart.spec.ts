@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { reviewChartState } from './review-chart';
-import { addDays, buildBuckets, levelDelta, rangeFor, windowOpenedOn, type DayPoint } from './series';
+import {
+  addDays,
+  buildBuckets,
+  levelDelta,
+  rangeFor,
+  windowOpenedOn,
+  type DayPoint
+} from './series';
 
 const TODAY = '2026-07-29';
 const week = rangeFor('7d');

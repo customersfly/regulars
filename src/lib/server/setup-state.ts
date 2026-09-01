@@ -25,12 +25,7 @@ import { addDays } from '$lib/dashboard/series';
  * upserts it back. A query for a state the code prevents is noise.
  */
 
-export type SetupCheckKey =
-  | 'ordering-url'
-  | 'address'
-  | 'review-link'
-  | 'contact-email'
-  | 'owner';
+export type SetupCheckKey = 'ordering-url' | 'address' | 'review-link' | 'contact-email' | 'owner';
 
 export interface SetupCheck {
   key: SetupCheckKey;
@@ -106,9 +101,7 @@ export const SETUP_CHECKS: readonly SetupCheck[] = [
 ];
 
 export type SetupState =
-  | { kind: 'demo' }
-  | { kind: 'ready' }
-  | { kind: 'gaps'; gaps: SetupCheck[] };
+  { kind: 'demo' } | { kind: 'ready' } | { kind: 'gaps'; gaps: SetupCheck[] };
 
 /**
  * Structurally typed rather than taking the `restaurant` row, following

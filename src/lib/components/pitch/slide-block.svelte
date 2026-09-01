@@ -44,11 +44,11 @@
   {/snippet}
   {#snippet lede()}
     {#if you && leader && gap > 0}
-      {ratingLine} — but {leader.name} has {gap} more reviews, and 74% of diners want a fresh one.
-      Every click on an ordering link becomes a review request.
+      {ratingLine} — but {leader.name} has {gap} more reviews, and 74% of diners want a fresh one. Every
+      click on an ordering link becomes a review request.
     {:else if you}
-      {ratingLine}, and leads on reviews. Keeping that lead takes a fresh one every week — and
-      every click on an ordering link becomes a review request.
+      {ratingLine}, and leads on reviews. Keeping that lead takes a fresh one every week — and every
+      click on an ordering link becomes a review request.
     {/if}
   {/snippet}
 

@@ -92,7 +92,9 @@ describe('requireMembership', () => {
     const rest = await makeRestaurant();
     const stranger = await makeUser();
 
-    expect((await thrownBy(() => requireMembership(eventFor(stranger), rest.slug)))?.status).toBe(404);
+    expect((await thrownBy(() => requireMembership(eventFor(stranger), rest.slug)))?.status).toBe(
+      404
+    );
   });
 
   it('answers an admin for a restaurant they hold no membership in', async () => {

@@ -545,9 +545,7 @@ export const actions: Actions = {
           [activeOffer] = await db
             .select()
             .from(offer)
-            .where(
-              and(eq(offer.customerId, cust!.id), eq(offer.campaignId, welcome.campaignId))
-            )
+            .where(and(eq(offer.customerId, cust!.id), eq(offer.campaignId, welcome.campaignId)))
             .orderBy(desc(offer.issuedAt))
             .limit(1);
           if (!activeOffer) throw e;
@@ -613,7 +611,12 @@ export const actions: Actions = {
 
     // Record what was actually attempted. A re-send is a new row, not an edit
     // of the first one — "we emailed this offer twice" is the history.
-    const ledger = { restaurantId: rest.id, customerId: cust!.id, offerId: activeOffer.id, campaignId: welcome.campaignId } as const;
+    const ledger = {
+      restaurantId: rest.id,
+      customerId: cust!.id,
+      offerId: activeOffer.id,
+      campaignId: welcome.campaignId
+    } as const;
     const records: Promise<void>[] = [];
     if (emailAllowed) {
       records.push(

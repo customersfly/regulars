@@ -127,7 +127,10 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
       .select({ value: reviewCountEntry.count })
       .from(reviewCountEntry)
       .where(
-        and(eq(reviewCountEntry.restaurantId, restaurantId), lt(reviewCountEntry.createdAt, window()))
+        and(
+          eq(reviewCountEntry.restaurantId, restaurantId),
+          lt(reviewCountEntry.createdAt, window())
+        )
       )
       .orderBy(desc(reviewCountEntry.createdAt))
       .limit(1)

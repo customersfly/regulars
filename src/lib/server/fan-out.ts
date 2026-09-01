@@ -133,10 +133,7 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
    * `email` and `sms` must be supplied; a spec with neither is a run that can
    * never drain, so the engine throws rather than looping on it.
    */
-  email?(
-    recipient: FanOutRecipient,
-    issued: Offer extends null ? null : IssuedOffer
-  ): EmailMessage;
+  email?(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): EmailMessage;
   /**
    * The text, on the same terms as `email`.
    *
@@ -581,7 +578,10 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
               smsBudgetHeld = false;
               await settleMessage(claimId, {
                 status: 'failed',
-                error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(0, 200)
+                error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(
+                  0,
+                  200
+                )
               });
               result.failedSms++;
             }

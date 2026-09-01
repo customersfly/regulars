@@ -20,7 +20,12 @@
    * which is the only thing pairing a tile to a drawing on the real page too.
    */
   const tiles = [
-    { label: 'Total VIP signups', value: '128', delta: '+18 in the last 30 days', dot: 'bg-chart-1' },
+    {
+      label: 'Total VIP signups',
+      value: '128',
+      delta: '+18 in the last 30 days',
+      dot: 'bg-chart-1'
+    },
     { label: 'Link clicks', value: '61', delta: '+9 in the last 30 days', dot: 'bg-chart-2' },
     {
       label: 'Click-through rate',
@@ -35,7 +40,9 @@
 
   // Thirty local days of first clicks. Fixed values, so the drawing is the same
   // on the server as it is after hydration.
-  const days = [1, 0, 2, 1, 3, 2, 1, 4, 2, 3, 5, 2, 4, 3, 6, 3, 5, 4, 7, 4, 6, 5, 8, 6, 5, 9, 7, 6, 9, 8];
+  const days = [
+    1, 0, 2, 1, 3, 2, 1, 4, 2, 3, 5, 2, 4, 3, 6, 3, 5, 4, 7, 4, 6, 5, 8, 6, 5, 9, 7, 6, 9, 8
+  ];
   const peak = Math.max(...days);
 </script>
 
@@ -55,7 +62,9 @@
       </li>
       <li class="flex items-start gap-3">
         <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary-ink"></span>
-        <span>Every chart has a <span class="font-medium text-foreground">View as table</span> twin</span>
+        <span
+          >Every chart has a <span class="font-medium text-foreground">View as table</span> twin</span
+        >
       </li>
       <li class="flex items-start gap-3">
         <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary-ink"></span>
@@ -111,9 +120,7 @@
 
       <div class="mt-3 rounded-2xl border bg-background/70 p-4">
         <div class="flex items-baseline justify-between gap-3">
-          <p class="text-xs text-muted-foreground">
-            Link clicks, by the day the first tap landed
-          </p>
+          <p class="text-xs text-muted-foreground">Link clicks, by the day the first tap landed</p>
           <span
             class="flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[0.6rem] text-muted-foreground"
           >
