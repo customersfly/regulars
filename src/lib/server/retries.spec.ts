@@ -113,6 +113,17 @@ describe('listFailedSends', () => {
         await db.execute(sql`update "offer" set clicked_at = now() where id = ${s.off.id}`);
         return s;
       }
+    ],
+    [
+      'offer-redeemed',
+      async () => {
+        // The other way a guest uses their gift: shown to staff at the
+        // counter. Same rule, its own word, so the admin can see which.
+        const s = await failedWelcome();
+        const db = await testDb();
+        await db.execute(sql`update "offer" set redeemed_at = now() where id = ${s.off.id}`);
+        return s;
+      }
     ]
   ])('greys the button out for %s', async (reason, setup) => {
     const s = await setup();

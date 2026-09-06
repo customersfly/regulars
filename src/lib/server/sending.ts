@@ -1,7 +1,7 @@
-import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { sendsEmail, sendsSms } from '$lib/sms';
 import { db } from './db';
-import { customer } from './db/schema';
+import { customer, offer } from './db/schema';
 
 /**
  * Who may receive an automated message, and when.
@@ -151,29 +151,57 @@ export function canRequestReview(rest: {
 }
 
 /** Why an offer's own state disqualifies a send. Null means it doesn't. */
-export type OfferBlock = 'offer-clicked' | 'offer-not-clicked';
+export type OfferBlock = 'offer-clicked' | 'offer-redeemed' | 'offer-not-clicked';
 
 /**
  * Whether the offer still deserves this stage.
  *
- * The one rule, in one place, and it turns on the click — the tracked link is
- * the only engagement signal there is. A reminder is for a guest who has not
- * used their link yet, so a click kills it; a review request is the mirror
- * image and needs the click to have happened. The welcome send behaves like
- * the reminder: a guest who already ordered does not need their offer resent.
+ * The one rule, in one place, and it turns on the guest's first engagement —
+ * either of the two signals the offer page records: the tap on the online
+ * door (`clickedAt`) or the in-store redemption (`redeemedAt`). A reminder is
+ * for a guest who has done neither, so either kills it; a review request is
+ * the mirror image and needs one of them to have happened. The welcome send
+ * behaves like the reminder: a guest who already used their gift does not
+ * need it resent. The two blocks are distinct so the admin retry page can say
+ * *which* thing the guest did.
  *
  * Both callers need this and neither can share the other's query: the cron
  * re-reads the offer mid-batch because rows go stale between the select and the
  * send, while the admin retry already holds a freshly joined row. Sharing the
  * *predicate* rather than the query is what keeps them from drifting — the same
- * reason `canEmail` above exists at all.
+ * reason `canEmail` above exists at all. The three SQL fragments below are the
+ * same rule for the selects, so a query and this function cannot disagree
+ * about what "engaged" means.
  */
 export function offerBlocksSend(
   kind: string,
-  offer: { clickedAt: Date | null }
+  offer: { clickedAt: Date | null; redeemedAt: Date | null }
 ): OfferBlock | null {
   if (kind === 'review-request') {
-    return offer.clickedAt === null ? 'offer-not-clicked' : null;
+    return offer.clickedAt === null && offer.redeemedAt === null ? 'offer-not-clicked' : null;
   }
-  return offer.clickedAt !== null ? 'offer-clicked' : null;
+  if (offer.clickedAt !== null) return 'offer-clicked';
+  if (offer.redeemedAt !== null) return 'offer-redeemed';
+  return null;
+}
+
+/** The reminder's side of the rule: neither signal has happened. */
+export function unengaged() {
+  return and(isNull(offer.clickedAt), isNull(offer.redeemedAt));
+}
+
+/** The review request's side: at least one has. Matches `offer_engaged_idx`. */
+export function engaged() {
+  return or(isNotNull(offer.clickedAt), isNotNull(offer.redeemedAt));
+}
+
+/**
+ * When the guest first engaged — the earlier of the two stamps, which
+ * `least()` gives since it skips nulls. Immutable once either is set, so a
+ * click on day one followed by a redemption on day five anchors the review
+ * window on day one and never re-opens it. Null only when `unengaged()`.
+ * The same expression `offer_engaged_idx` is built on.
+ */
+export function engagedAt() {
+  return sql<Date | null>`least(${offer.clickedAt}, ${offer.redeemedAt})`;
 }

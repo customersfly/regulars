@@ -61,7 +61,8 @@
     'bad-number': 'Unusable phone number',
     'offer-missing': 'Offer no longer exists',
     'offer-clicked': 'Link already used',
-    'offer-not-clicked': 'Link not used yet',
+    'offer-redeemed': 'Redeemed in store',
+    'offer-not-clicked': 'Gift not used yet',
     'no-review-url': 'No review link set',
     'rate-limited': 'Daily retry limit reached',
     'send-failed': 'Failed again'
