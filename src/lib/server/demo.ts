@@ -33,6 +33,9 @@ const DEMO_RESTAURANT = {
   // is where your ordering site opens" beat. Relative on purpose: it must work
   // on previews and localhost alike, and redirect() accepts a path.
   orderingUrl: '/demo/ordering',
+  // Both doors, so a prospect can try the in-store redemption as well as the
+  // tracked click. The upsert below migrates the existing demo row to it.
+  redemption: 'both',
   // A demo visitor who replies to a guest email is a prospect, so their reply
   // should reach us rather than a fictional restaurant (functional spec §4).
   contactEmail: 'will@customersfly.com',

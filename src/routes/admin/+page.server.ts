@@ -41,6 +41,7 @@ export const load: PageServerLoad = async ({ url }) => {
           isDemo: restaurant.isDemo,
           // Read for the setup state rather than for display — a restaurant
           // missing any of these still works, just quietly less well.
+          redemption: restaurant.redemption,
           orderingUrl: restaurant.orderingUrl,
           address: restaurant.address,
           googleReviewUrl: restaurant.googleReviewUrl,
