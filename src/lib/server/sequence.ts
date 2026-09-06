@@ -30,10 +30,13 @@ import {
   canRequestReview,
   canSms,
   emailEligible,
+  engaged,
+  engagedAt,
   offerBlocksSend,
   sendsEmail,
   sendsSms,
-  smsEligible
+  smsEligible,
+  unengaged
 } from './sending';
 import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
 import { toE164 } from './sms/phone';
@@ -364,7 +367,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Offers issued four to seven days ago whose guest still hasn't used their
- * ordering link.
+ * gift — neither tapped the online door nor redeemed it in store.
  *
  * Demo restaurants are excluded: spec §8 says the reminder and review-request
  * emails are not sent on their real multi-day schedule during the demo, which
@@ -391,7 +394,7 @@ async function dueReminders(now: Date, sms: SmsPassState) {
       .where(
         and(
           inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES.reminder]),
-          isNull(offer.clickedAt),
+          unengaged(),
           gt(offer.issuedAt, reminderFrom),
           lte(offer.issuedAt, reminderTo),
           eq(restaurant.isDemo, false),
@@ -405,12 +408,17 @@ async function dueReminders(now: Date, sms: SmsPassState) {
 }
 
 /**
- * Clicks from one to three days ago whose review request never got written.
+ * Engagements from one to three days ago whose review request never got
+ * written.
  *
- * The click on the tracked ordering link is the trigger: it is the closest
- * signal the system has to "this guest ordered", and the day's delay is what
- * puts the ask after the food rather than beside the open cart. `stillOwed`
- * selects on the absence of any ledger row for the stage.
+ * The guest's first engagement is the trigger — the tap on the online door or
+ * the in-store redemption, whichever came first (`engagedAt`): each is the
+ * closest signal the system has to "this guest ate", and the day's delay is
+ * what puts the ask after the food rather than beside the open cart or the
+ * counter. Anchoring on the *earlier* stamp is what makes a guest who did
+ * both get one ask: the window never re-opens for the second signal, and
+ * `claimMessage`'s unique index would refuse a second row anyway.
+ * `stillOwed` selects on the absence of any ledger row for the stage.
  *
  * What it must never be asked to do is retry a row that *was* written and
  * failed. A `failed` row is a claim, so it blocks this query by design — that
@@ -434,16 +442,16 @@ async function dueReviewRequests(now: Date, sms: SmsPassState) {
     .where(
       and(
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES['review-request']]),
-        isNotNull(offer.clickedAt),
-        gt(offer.clickedAt, reviewFrom),
-        lte(offer.clickedAt, reviewTo),
+        engaged(),
+        gt(engagedAt(), reviewFrom),
+        lte(engagedAt(), reviewTo),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         isNotNull(restaurant.googleReviewUrl),
         stillOwed('review-request', sms)
       )
     )
-    .orderBy(asc(offer.clickedAt))
+    .orderBy(asc(engagedAt()))
     .limit(SEQUENCE_PAGE);
 }
 
@@ -489,7 +497,7 @@ export async function countAgedOut(
   const { reminderFrom, reviewFrom } = windows(now);
   const reminders = kind === 'reminder';
   const bound = reminders ? reminderFrom : reviewFrom;
-  const anchor = reminders ? offer.issuedAt : offer.clickedAt;
+  const anchor = reminders ? offer.issuedAt : engagedAt();
 
   // Deliberately a *pristine* pass state, not the run's — the one place this
   // parts company with the sender. `stillOwed` drops the SMS arm once a run has
@@ -511,7 +519,7 @@ export async function countAgedOut(
         // The sender's own rule again: an offer from a campaign whose type the
         // stage never follows up on is deliberately unsent, not a loss.
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES[kind]]),
-        reminders ? isNull(offer.clickedAt) : isNotNull(offer.clickedAt),
+        reminders ? unengaged() : engaged(),
         reminders ? undefined : isNotNull(restaurant.googleReviewUrl),
         gt(anchor, new Date(bound.getTime() - bandMs)),
         lte(anchor, bound),
@@ -552,14 +560,14 @@ function reviewContext(row: Row, origin: string): ReviewRequestContext {
  * Whether the offer still deserves this stage, read fresh.
  *
  * The batch was selected seconds ago and is worked through one row at a time,
- * so a guest can click their link in the gap. Without this a guest who just
- * ordered is told their gift is still waiting. The row-level re-check above
- * only covers the guest's own consent and the restaurant's pause; this covers
- * the offer itself.
+ * so a guest can click their link — or redeem it at the counter — in the gap.
+ * Without this a guest who just ordered is told their gift is still waiting.
+ * The row-level re-check above only covers the guest's own consent and the
+ * restaurant's pause; this covers the offer itself.
  */
 async function stillEligible(offerId: string, kind: 'reminder' | 'review-request') {
   const [fresh] = await db
-    .select({ clickedAt: offer.clickedAt })
+    .select({ clickedAt: offer.clickedAt, redeemedAt: offer.redeemedAt })
     .from(offer)
     .where(eq(offer.id, offerId))
     .limit(1);

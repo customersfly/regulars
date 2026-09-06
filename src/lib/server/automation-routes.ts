@@ -6,7 +6,7 @@ import { localToday } from './dashboard-history';
 import { db } from './db';
 import { campaign, customer, message, offer } from './db/schema';
 import { AUTOMATION_TYPES, ensureCampaign, findCampaign, type AutomationType } from './offers';
-import { sendsSms, smsEligible } from './sending';
+import { engaged, engagedAt, sendsSms, smsEligible, unengaged } from './sending';
 import { parsePromoCode } from './validation';
 // The reminder and review windows, from the job that selects on them — see the
 // note on `windows` for why the campaigns page must not compute its own.
@@ -195,7 +195,7 @@ async function reminderAudience(campaignId: string): Promise<string> {
     .where(
       and(
         eq(offer.campaignId, campaignId),
-        isNull(offer.clickedAt),
+        unengaged(),
         gt(offer.issuedAt, reminderFrom),
         lte(offer.issuedAt, reminderTo),
         smsEligible(),
@@ -239,8 +239,9 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
     .where(
       and(
         eq(offer.campaignId, campaignId),
-        gt(offer.clickedAt, reviewFrom),
-        lte(offer.clickedAt, reviewTo),
+        engaged(),
+        gt(engagedAt(), reviewFrom),
+        lte(engagedAt(), reviewTo),
         smsEligible(),
         owedSmsFor('review-request')
       )
@@ -248,9 +249,9 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
 
   const waiting = Number(row?.n ?? 0);
   if (waiting === 0) {
-    return 'Nobody is currently owed a review text, so nothing goes out immediately — from here on, the text follows a day or two after a guest uses their ordering link.';
+    return 'Nobody is currently owed a review text, so nothing goes out immediately — from here on, the text follows a day or two after a guest uses their gift, online or in store.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their ordering link in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after the click.`;
+  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
 }
 
 const NUM = new Intl.NumberFormat('en-US');

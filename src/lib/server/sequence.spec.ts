@@ -129,6 +129,18 @@ describe('the reminder stage', () => {
     expect(reminders.due).toBe(0);
   });
 
+  it('leaves an offer alone once the guest has redeemed it in store', async () => {
+    // The other engagement signal, and the same rule: a guest who showed the
+    // gift to staff yesterday evening does not need reminding it exists.
+    await offerAged(4.5, { redeemedAt: new Date(NOW.getTime() - 12 * HOURS) });
+
+    const { reminders, reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders.due).toBe(0);
+    expect(reviewRequests.due).toBe(0);
+    expect(await sentTo()).toEqual([]);
+  });
+
   it('leaves an offer alone once the guest has used their link', async () => {
     // Clicked half a day ago — recent enough that the review stage is not yet
     // owed either, so this run selects nothing at all.
@@ -173,6 +185,48 @@ describe('the review-request stage', () => {
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
 
     expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
+    expect(await sentTo()).toEqual([cust.email]);
+  });
+
+  it('sends a day or two after an in-store redemption just the same', async () => {
+    const { cust } = await offerAged(6, {
+      redeemedAt: new Date(NOW.getTime() - (1 * DAYS + 1 * HOURS))
+    });
+
+    const { reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
+    expect(await sentTo()).toEqual([cust.email]);
+  });
+
+  it('anchors on the earlier of the two signals, so a guest who did both is asked once', async () => {
+    // Clicked five days ago and redeemed in store yesterday: the window opened
+    // on the click and has since closed, and the later redemption must not
+    // re-open it. (Had the click's own window been served, `claimMessage`
+    // would refuse a second row anyway — but the select must not even offer
+    // it.) The reverse order is the same rule with the stamps swapped.
+    await offerAged(8, {
+      clickedAt: new Date(NOW.getTime() - 5 * DAYS),
+      redeemedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+    });
+    await offerAged(8, {
+      redeemedAt: new Date(NOW.getTime() - 5 * DAYS),
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+    });
+
+    const { reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests.due).toBe(0);
+    expect(await sentTo()).toEqual([]);
+
+    // And when the earlier signal is the one inside the window, it is served
+    // once — the later one adds nothing.
+    const { cust } = await offerAged(6, {
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS),
+      redeemedAt: new Date(NOW.getTime() - 2 * HOURS)
+    });
+    const again = await runSequence(ORIGIN, NOW);
+    expect(again.reviewRequests).toMatchObject({ due: 1, sent: 1 });
     expect(await sentTo()).toEqual([cust.email]);
   });
 
@@ -497,13 +551,16 @@ describe('counting what left the window unsent', () => {
     await offerAged(JUST_LOST, {}, { pausedAt: NOW });
     await offerAged(JUST_LOST, {}, {}, { emailOptedOutAt: NOW });
     await offerAged(JUST_LOST, { clickedAt: new Date(NOW.getTime() - 4 * DAYS) });
+    await offerAged(JUST_LOST, { redeemedAt: new Date(NOW.getTime() - 4 * DAYS) });
 
     expect(await countAgedOut('reminder', NOW)).toBe(0);
   });
 
   it('counts a review request that fell out of its own window', async () => {
     await offerAged(6, { clickedAt: new Date(NOW.getTime() - (3 * DAYS + HOUR)) });
-    expect(await countAgedOut('review-request', NOW)).toBe(1);
+    // An in-store redemption ages out of the same window by the same rule.
+    await offerAged(6, { redeemedAt: new Date(NOW.getTime() - (3 * DAYS + HOUR)) });
+    expect(await countAgedOut('review-request', NOW)).toBe(2);
     // ...and not against the other stage, whose window it never entered.
     expect(await countAgedOut('reminder', NOW)).toBe(0);
   });

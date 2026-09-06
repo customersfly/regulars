@@ -86,6 +86,7 @@ export type RetryFailure =
   | 'bad-number'
   | 'offer-missing'
   | 'offer-clicked'
+  | 'offer-redeemed'
   | 'offer-not-clicked'
   | 'no-review-url'
   | 'rate-limited'
@@ -207,6 +208,7 @@ export async function listFailedSends(
         runStatus: campaignRun.status,
         offerId: offer.id,
         offerClickedAt: offer.clickedAt,
+        offerRedeemedAt: offer.redeemedAt,
         pausedAt: restaurant.pausedAt,
         googleReviewUrl: restaurant.googleReviewUrl
       })
@@ -344,8 +346,12 @@ function blockingReason(row: Joined): RetryFailure | null {
     if (!row.offerId) return 'offer-missing';
     // The rule itself is shared with the cron sequence, which asks the same
     // question of a freshly re-read offer: a reminder is dead once the guest
-    // clicked, and a review request needs the click to have happened.
-    const blocked = offerBlocksSend(row.kind, { clickedAt: row.offerClickedAt });
+    // used their gift, online or in store, and a review request needs one of
+    // those to have happened.
+    const blocked = offerBlocksSend(row.kind, {
+      clickedAt: row.offerClickedAt,
+      redeemedAt: row.offerRedeemedAt
+    });
     if (blocked) return blocked;
   }
 
@@ -402,6 +408,7 @@ export async function retryMessage(
       offerPromoCode: offer.promoCode,
       offerToken: offer.token,
       offerClickedAt: offer.clickedAt,
+      offerRedeemedAt: offer.redeemedAt,
       restaurantName: restaurant.name,
       slug: restaurant.slug,
       timezone: restaurant.timezone,
