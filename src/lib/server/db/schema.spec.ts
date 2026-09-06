@@ -84,6 +84,24 @@ describe('offer_customer_active_uq', () => {
     expect(constraint).toContain('offer_customer_active');
   });
 
+  it('keeps the slot taken after an in-store redemption too', async () => {
+    // A redeemed gift is a spent gift, not a vacated one: the guest has had
+    // this send's offer, and a second welcome offer minted into the freed
+    // slot would be exactly the double welcome the index exists to prevent.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const cust = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { redeemedAt: new Date() }
+    );
+
+    const constraint = await violation(() =>
+      makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id })
+    );
+    expect(constraint).toContain('offer_customer_active');
+  });
+
   it('keys on the run, so two sends of one campaign do not collide', async () => {
     // This is what makes a repeating automation possible at all: a birthday
     // campaign is one permanent row, and its 2027 run must not collide with
@@ -141,6 +159,49 @@ describe('offer_customer_active_uq', () => {
       runId: run.id
     });
     expect(second.id).toBeTypeOf('string');
+  });
+});
+
+describe('customer_restaurant_phone_uq', () => {
+  beforeEach(resetDb);
+
+  it('allows one guest per number per restaurant', async () => {
+    // The other half of "one welcome offer per person": the email index alone
+    // let anyone rejoin on a fresh address with the number they already gave.
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id, { phone: '+12125550123' });
+
+    const constraint = await violation(() =>
+      makeCustomer(rest.id, { phone: '+12125550123', email: 'other@example.test' })
+    );
+    // The signup flow's 23505 handler matches on the prefix both customer
+    // indexes share, so the name is load-bearing here as it is for offers.
+    expect(constraint).toContain('customer_restaurant_');
+  });
+
+  it('lets one person be a guest of two restaurants on one number', async () => {
+    const a = await makeRestaurant();
+    const b = await makeRestaurant();
+    await makeCustomer(a.id, { phone: '+12125550123' });
+    const second = await makeCustomer(b.id, { phone: '+12125550123' });
+    expect(second.id).toBeTypeOf('string');
+  });
+});
+
+describe('restaurant_redemption_valid', () => {
+  beforeEach(resetDb);
+
+  it('takes only the three modes', async () => {
+    const rest = await makeRestaurant({ redemption: 'both' });
+    expect(rest.redemption).toBe('both');
+    const db = await testDb();
+    const [row] = await db
+      .select()
+      .from(restaurant)
+      .where(sql`id = ${rest.id}`);
+    expect(row.redemption).toBe('both');
+
+    await expect(makeRestaurant({ redemption: 'counter' as never })).rejects.toThrow();
   });
 });
 
