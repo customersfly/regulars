@@ -497,7 +497,14 @@ export async function countAgedOut(
   const { reminderFrom, reviewFrom } = windows(now);
   const reminders = kind === 'reminder';
   const bound = reminders ? reminderFrom : reviewFrom;
-  const anchor = reminders ? offer.issuedAt : engagedAt();
+  // The stage's own anchor, in a band just below its lower bound. Built as a
+  // whole predicate per branch rather than over one `anchor` variable: a
+  // column and an SQL expression are different types to drizzle's `gt`, and a
+  // union of the two satisfies neither overload.
+  const lower = new Date(bound.getTime() - bandMs);
+  const inBand = reminders
+    ? and(gt(offer.issuedAt, lower), lte(offer.issuedAt, bound))
+    : and(gt(engagedAt(), lower), lte(engagedAt(), bound));
 
   // Deliberately a *pristine* pass state, not the run's — the one place this
   // parts company with the sender. `stillOwed` drops the SMS arm once a run has
@@ -521,8 +528,7 @@ export async function countAgedOut(
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES[kind]]),
         reminders ? unengaged() : engaged(),
         reminders ? undefined : isNotNull(restaurant.googleReviewUrl),
-        gt(anchor, new Date(bound.getTime() - bandMs)),
-        lte(anchor, bound),
+        inBand,
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         stillOwed(kind, sms)

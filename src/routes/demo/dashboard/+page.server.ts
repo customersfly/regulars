@@ -1,4 +1,4 @@
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { customer, offer } from '$lib/server/db/schema';
 import {
@@ -13,6 +13,7 @@ import { localToday } from '$lib/server/dashboard-history';
 import { findWelcomeCampaign } from '$lib/server/offers';
 import { HISTORY_DAYS, addDays, parseDay } from '$lib/dashboard/series';
 import type { DashboardStats } from '$lib/dashboard/stats';
+import { parseRedemption } from '$lib/redemption';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
@@ -31,7 +32,9 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const [off] = await db
     .select({
       issued: count(),
-      clicked: count(offer.clickedAt)
+      clicked: count(offer.clickedAt),
+      redeemed: count(offer.redeemedAt),
+      used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`
     })
     .from(offer)
     .where(
@@ -43,11 +46,15 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const liveSignups = Number(cust.signups);
   const liveIssued = Number(off.issued);
   const liveClicked = Number(off.clicked);
+  const liveRedeemed = Number(off.redeemed);
+  const liveUsed = Number(off.used);
 
   const b = DEMO_BASELINE;
   const signups = b.totalSignups + liveSignups;
   const issued = b.totalSignups + liveIssued;
   const clicked = b.offersClicked + liveClicked;
+  const redeemed = b.offersRedeemed + liveRedeemed;
+  const used = b.offersUsed + liveUsed;
 
   const today = localToday(rest.timezone);
 
@@ -70,13 +77,20 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const stats: DashboardStats = {
     today,
     timezone: rest.timezone,
+    // The demo restaurant is provisioned with both doors (`DEMO_RESTAURANT`),
+    // so a prospect sees the fuller dashboard. Read from the row rather than
+    // written here again, so the two cannot disagree.
+    redemption: parseRedemption(rest.redemption) ?? 'both',
     signups,
     signupsThisWeek: b.signupsThisWeek + liveSignups,
     issued,
     clicked,
+    redeemed,
+    used,
     // The baseline guarantees a non-zero denominator, but the rule is the same
     // one every dashboard follows: no offers, no rate.
     clickRate: issued > 0 ? clicked / issued : null,
+    useRate: issued > 0 ? used / issued : null,
     // The demo restaurant is fictional, so there is no Google listing behind it
     // and no place ID to refresh from. Its review figures come from the baseline
     // instead — which is why the review card gates on having readings rather than
@@ -93,7 +107,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
     history: {
       ...history,
       signups: bumpToday(history.signups, liveSignups),
-      clicks: bumpToday(history.clicks, liveClicked)
+      clicks: bumpToday(history.clicks, liveClicked),
+      redemptions: bumpToday(history.redemptions, liveRedeemed)
     }
   };
 
@@ -110,7 +125,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
     if (row) {
       visitor = {
         name: row.customer.name,
-        clickedAt: row.offer.clickedAt
+        clickedAt: row.offer.clickedAt,
+        redeemedAt: row.offer.redeemedAt
       };
     }
   }

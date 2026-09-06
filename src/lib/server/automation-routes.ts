@@ -37,6 +37,7 @@ type Resolve = (event: RequestEvent) => Promise<{
   timezone: string;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
+  redemption: string;
 }>;
 
 /**
@@ -262,6 +263,7 @@ export async function automationPageData(
     timezone: string;
     pausedAt: Date | null;
     googleReviewUrl: string | null;
+    redemption: string;
   },
   type: AutomationType,
   origin: string
@@ -318,6 +320,9 @@ export async function automationPageData(
     reviewChannels: found.reviewChannels,
     preview,
     stats,
+    // Which doors this restaurant's links have, so the panel draws the
+    // redemption figures only where a guest could produce one.
+    redemption: rest.redemption,
     reminderAudience: reminderAudienceText,
     reviewAudience: reviewAudienceText,
     smsAudience: ownAudience,

@@ -98,6 +98,8 @@ export async function listPageData(rest: {
   timezone: string;
   /** A paused restaurant sends nothing, whatever a campaign's status says. */
   pausedAt: Date | null;
+  /** Which doors the links have, so the cards caption their rate honestly. */
+  redemption: string;
 }) {
   const restaurantId = rest.id;
   const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
@@ -164,6 +166,8 @@ export async function listPageData(rest: {
           // for — how many offers went out, and how many links got used.
           issued: counts.get(type)?.issued ?? 0,
           clicked: counts.get(type)?.clicked ?? 0,
+          redeemed: counts.get(type)?.redeemed ?? 0,
+          used: counts.get(type)?.used ?? 0,
           rate: counts.get(type)?.rate ?? null
         }
       : undefined;
@@ -185,7 +189,8 @@ export async function listPageData(rest: {
      * campaign row and a false one about the guest — and the guest's answer is
      * the one an owner opens this page for.
      */
-    paused: rest.pausedAt !== null
+    paused: rest.pausedAt !== null,
+    redemption: rest.redemption
   };
 }
 

@@ -68,6 +68,7 @@ describe('setupGaps', () => {
   it('lists every gap in the declared order, not the order they were checked', () => {
     const state = setupGaps({
       isDemo: false,
+      redemption: 'online',
       orderingUrl: null,
       address: null,
       googleReviewUrl: null,
