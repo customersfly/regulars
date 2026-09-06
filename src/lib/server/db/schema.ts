@@ -22,58 +22,73 @@ const uuid = () => crypto.randomUUID();
 // the server's offset.
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
-export const restaurant = pgTable('restaurant', {
-  id: text('id').primaryKey().$defaultFn(uuid),
-  name: text('name').notNull(),
-  // Immutable once set — it is printed on the table QR codes. Reserved values
-  // live in RESERVED_SLUGS (src/lib/server/validation.ts), the single list.
-  slug: text('slug').notNull().unique(),
-  // The welcome offer's text lives on its offer_template, reached through this
-  // restaurant's `welcome` campaign — see offerTemplate/campaign below.
-  // IANA timezone; every date this restaurant sees is rendered in it, and the
-  // birthday automation fires by its local clock.
-  timezone: text('timezone').notNull().default('UTC'),
-  // R2 object key for the uploaded logo, served from /logos/<key>. Null falls
-  // back to a generic icon on the guest-facing pages.
-  logoKey: text('logo_key'),
-  // R2 object key for the printable QR PDF an admin uploaded — designed
-  // outside the app (no PDF library runs on workerd) and served only through
-  // the admin QR page. Null means none has been made yet.
-  qrPdfKey: text('qr_pdf_key'),
-  // When the current PDF was uploaded, so an admin replacing it can tell a
-  // stale file from a fresh one.
-  qrPdfUploadedAt: ts('qr_pdf_uploaded_at'),
-  // Where review requests send the guest. Built from googlePlaceId at
-  // provisioning time, but editable — a restaurant may prefer its own link.
-  googleReviewUrl: text('google_review_url'),
-  // The restaurant's own online-ordering site — where every guest offer link
-  // lands, via the tracked /go/{token} redirect. Absolute http(s), validated at
-  // the form. Nullable in the schema, but required on the create form and a
-  // setup gap when missing: a restaurant without it has nowhere to send guests,
-  // and /go answers 404.
-  orderingUrl: text('ordering_url'),
-  // Reply-To on guest-facing email, so a guest who replies reaches the
-  // restaurant rather than the send-only sending address.
-  contactEmail: text('contact_email'),
-  // Google Places (New) place ID, captured when the admin picks the restaurant
-  // from search. Kept so review counts can later be refreshed from the Places
-  // API instead of typed in by hand.
-  googlePlaceId: text('google_place_id'),
-  // Postal address in the footer of every guest-facing email — CAN-SPAM wants
-  // the advertiser's, and for a restaurant's offer that is the restaurant. The
-  // Places picker fills it in, but it is plain editable text and stored rather
-  // than resolved at send time: the sends run in the cron Worker, where a
-  // Places outage would mean no footer at all. Null falls back to
-  // COMPANY_ADDRESS, which is right for the demo restaurant — its mail is
-  // really CustomersFly's own marketing.
-  address: text('address'),
-  // When set, every automated send for this restaurant is suppressed — the
-  // signup page stays live and keeps recording customers, offers and consent.
-  pausedAt: ts('paused_at'),
-  // Every reporting/export/metrics query must exclude isDemo restaurants
-  isDemo: boolean('is_demo').notNull().default(false),
-  createdAt: ts('created_at').defaultNow().notNull()
-});
+export const restaurant = pgTable(
+  'restaurant',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    name: text('name').notNull(),
+    // Immutable once set — it is printed on the table QR codes. Reserved values
+    // live in RESERVED_SLUGS (src/lib/server/validation.ts), the single list.
+    slug: text('slug').notNull().unique(),
+    // The welcome offer's text lives on its offer_template, reached through this
+    // restaurant's `welcome` campaign — see offerTemplate/campaign below.
+    // IANA timezone; every date this restaurant sees is rendered in it, and the
+    // birthday automation fires by its local clock.
+    timezone: text('timezone').notNull().default('UTC'),
+    // R2 object key for the uploaded logo, served from /logos/<key>. Null falls
+    // back to a generic icon on the guest-facing pages.
+    logoKey: text('logo_key'),
+    // R2 object key for the printable QR PDF an admin uploaded — designed
+    // outside the app (no PDF library runs on workerd) and served only through
+    // the admin QR page. Null means none has been made yet.
+    qrPdfKey: text('qr_pdf_key'),
+    // When the current PDF was uploaded, so an admin replacing it can tell a
+    // stale file from a fresh one.
+    qrPdfUploadedAt: ts('qr_pdf_uploaded_at'),
+    // Where review requests send the guest. Built from googlePlaceId at
+    // provisioning time, but editable — a restaurant may prefer its own link.
+    googleReviewUrl: text('google_review_url'),
+    // The restaurant's own online-ordering site — where the "Order online" door
+    // of every guest offer link lands, via the tracked /go/{token} route.
+    // Absolute http(s), validated at the form. Nullable in the schema, but
+    // required on the form and a setup gap when missing *whenever `redemption`
+    // includes online*: a restaurant without it has nowhere to send guests, and
+    // /go answers 404 for an online-only one. An in-store-only restaurant has no
+    // use for it and may leave it empty.
+    orderingUrl: text('ordering_url'),
+    // How a guest uses their offer: 'online' (the link 302s straight to
+    // orderingUrl, as it always has), 'in-store' (the link opens the hosted
+    // offer page with a "Redeem in store" door alone) or 'both' (the page with
+    // both doors). Admin-set at provisioning; owners see it read-only, because it
+    // changes what every link in every inbox does and which tiles the dashboard
+    // draws. The CHECK below is the value list; `$lib/redemption` is its type.
+    redemption: text('redemption').notNull().default('online'),
+    // Reply-To on guest-facing email, so a guest who replies reaches the
+    // restaurant rather than the send-only sending address.
+    contactEmail: text('contact_email'),
+    // Google Places (New) place ID, captured when the admin picks the restaurant
+    // from search. Kept so review counts can later be refreshed from the Places
+    // API instead of typed in by hand.
+    googlePlaceId: text('google_place_id'),
+    // Postal address in the footer of every guest-facing email — CAN-SPAM wants
+    // the advertiser's, and for a restaurant's offer that is the restaurant. The
+    // Places picker fills it in, but it is plain editable text and stored rather
+    // than resolved at send time: the sends run in the cron Worker, where a
+    // Places outage would mean no footer at all. Null falls back to
+    // COMPANY_ADDRESS, which is right for the demo restaurant — its mail is
+    // really CustomersFly's own marketing.
+    address: text('address'),
+    // When set, every automated send for this restaurant is suppressed — the
+    // signup page stays live and keeps recording customers, offers and consent.
+    pausedAt: ts('paused_at'),
+    // Every reporting/export/metrics query must exclude isDemo restaurants
+    isDemo: boolean('is_demo').notNull().default(false),
+    createdAt: ts('created_at').defaultNow().notNull()
+  },
+  (table) => [
+    check('restaurant_redemption_valid', sql`${table.redemption} in ('online', 'in-store', 'both')`)
+  ]
+);
 
 export const customer = pgTable(
   'customer',
@@ -87,8 +102,11 @@ export const customer = pgTable(
     name: text('name').notNull(),
     // Always lowercased before insert/lookup
     email: text('email').notNull(),
-    // Required at signup and validated to E.164 before insert (the raw text is
-    // what's stored; normalization happens again at send time).
+    // Required at signup and validated to E.164 before insert. Stored in E.164
+    // since migration 0031, so the unique index below can see two spellings
+    // of one number as one; rows written before it may still hold the raw
+    // text (nothing can normalise them in SQL), and normalisation happens
+    // again at send time regardless.
     phone: text('phone').notNull(),
     birthdayMonth: integer('birthday_month'),
     birthdayDay: integer('birthday_day'),
@@ -145,6 +163,12 @@ export const customer = pgTable(
   },
   (table) => [
     uniqueIndex('customer_restaurant_email_uq').on(table.restaurantId, table.email),
+    // One guest per number per restaurant, the second half of "one welcome
+    // offer per person": the email index alone let anyone rejoin on a fresh
+    // address with the same phone. The signup flow looks a guest up by email
+    // and then by phone, and its 23505 handler matches both names — keep the
+    // `customer_restaurant_` prefix when touching either.
+    uniqueIndex('customer_restaurant_phone_uq').on(table.restaurantId, table.phone),
     // Supersedes a bare (restaurant_id) index, which it contains as its
     // leftmost prefix. The trailing column serves a broadcast's audience scan
     // — restaurant's guests, frozen at the run's start, in signup order — and
@@ -388,11 +412,21 @@ export const offer = pgTable(
     // guest must get the code they were originally promised even if the
     // template has since changed.
     promoCode: text('promo_code'),
-    // First click on this offer's /go/{token} link — first click wins, later
-    // ones only redirect. This is the engagement signal the reminder gates on
-    // (unclicked only) and the review request triggers from (1–2 days after).
-    // Distinct from message.clicked_at, which is Resend's email-click webhook.
+    // First tap of the "Order online" door on this offer's /go/{token} page
+    // (or the straight redirect, for an online-only restaurant) — first click
+    // wins, later ones only redirect. One of the two engagement signals: the
+    // reminder gates on neither having happened, and the review request
+    // triggers 1–3 days after the earlier of the two. Distinct from
+    // message.clicked_at, which is Resend's email-click webhook.
     clickedAt: ts('clicked_at'),
+    // The guest's own "Redeem in store" tap, made in front of staff. Written
+    // exactly once by a conditional UPDATE (`where redeemed_at is null`) —
+    // that statement is the whole of "one-time use"; there is no staff login
+    // and no technical proof staff watched, only the page's copy and a screen
+    // that ticks for ten minutes (decisions.md §50). The other engagement
+    // signal, alongside clickedAt. It never frees `offer_customer_active_uq`
+    // below: a spent gift is still this guest's gift for this send.
+    redeemedAt: ts('redeemed_at'),
     issuedAt: ts('issued_at').defaultNow().notNull()
     // Delivery lives in `message`, one row per channel per attempt — an offer
     // can be delivered by email and text, retried, or re-sent, and each of
@@ -421,10 +455,20 @@ export const offer = pgTable(
      * seek and no sort.
      *
      * Partial on the state each query already requires, which is also what
-     * keeps them cheap: the reminder only ever looks at unclicked offers, and
-     * the review request only at clicked ones — and a clicked offer leaves the
-     * first index for good the moment the guest uses the link, so neither
+     * keeps them cheap: the reminder only ever looks at unengaged offers, and
+     * the review request only at engaged ones — and an engaged offer leaves
+     * the first index for good the moment the guest uses the link, so neither
      * grows with the table's whole history.
+     *
+     * `offer_unclicked_issued_idx` predates `redeemed_at` and its predicate is
+     * a superset of the reminder's (`clicked_at is null and redeemed_at is
+     * null`): a redeemed-but-unclicked row stays in it, unread. Cheap while
+     * in-store redemptions are a minority of offers; tighten it in a later
+     * migration if the reminder scan ever slows. `offer_clicked_idx` still
+     * serves the dashboard's clicks-by-day scan; the review scan moved to
+     * `offer_engaged_idx`, which keys on the earlier of the two signals — the
+     * same expression `engagedAt()` in sending.ts renders, so the scan and
+     * the index agree on what "when the guest engaged" means.
      */
     index('offer_unclicked_issued_idx')
       .on(table.issuedAt)
@@ -432,12 +476,16 @@ export const offer = pgTable(
     index('offer_clicked_idx')
       .on(table.clickedAt)
       .where(sql`clicked_at is not null`),
+    index('offer_engaged_idx')
+      .on(sql`least(${table.clickedAt}, ${table.redeemedAt})`)
+      .where(sql`clicked_at is not null or redeemed_at is not null`),
     /**
      * One offer per customer **per send**, enforced in the database — forever.
-     * An offer is a tracked ordering link with no state that could free the
-     * slot: clicking does not spend it, and nothing expires. A future campaign
-     * that wants to re-drop to the same audience therefore needs a new *run*,
-     * never a second offer on an old one.
+     * An offer is a tracked link with no state that could free the slot:
+     * clicking does not spend it, an in-store redemption marks it used but
+     * does not vacate it, and nothing expires. A future campaign that wants to
+     * re-drop to the same audience therefore needs a new *run*, never a second
+     * offer on an old one.
      *
      * Keyed on `coalesce(run_id, campaign_id)`, not on the campaign, and the
      * difference is what decides whether a yearly automation can exist at all.

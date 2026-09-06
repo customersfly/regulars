@@ -143,7 +143,9 @@ describe('the shared framework-free modules', () => {
       'src/lib/wall-clock.ts',
       'src/lib/sms.ts',
       'src/lib/monogram.ts',
-      'src/lib/guest-name.ts'
+      'src/lib/guest-name.ts',
+      'src/lib/redemption.ts',
+      'src/lib/redeem-window.ts'
     ];
     const offenders = shared
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))
