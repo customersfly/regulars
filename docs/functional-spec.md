@@ -62,6 +62,7 @@ After submission:
 2. **New customer:** save to the database, issue their unique offer, trigger the welcome-offer email, show the confirmation page.
 3. **Existing customer:** update the limited set of fields an unverified submission may change (below) — do **not** issue a new offer.
    - Re-send the welcome-offer email, carrying their existing tracked link, and show: "You're already a VIP — we've re-sent your offer to your email." There is no refusal state: an offer never expires (§2) and a link already used is still that guest's link, so the re-send is always the right answer.
+   - **A phone number already on file is the same guest**, whatever address was typed: a guest is unique per restaurant by number as well as by email, so a new address with a known number is treated as a re-submission — nothing about the row is updated (the submitter proved ownership of neither detail), the offer is re-sent to the address **on file**, and the page says "You're already a VIP" without revealing which detail matched. Numbers are stored normalized (E.164), so two spellings of one number are one guest. See [decisions.md §50](decisions.md).
    - **If the address has unsubscribed**, nothing is written at all — no fields, no consent, no offer. One confirmation email goes out carrying a tokenised `/resubscribe` link, and only that click restores the subscription. The page shows: "Almost there — check your email." It deliberately does not say the address had unsubscribed; the reason belongs in the inbox, which only the address's owner can read. A paused restaurant sends nothing here either, and says the same thing.
    - **What an unverified submission may change.** The form is public and keyed on an email address, which is not a secret, so a re-submission is treated as coming from _someone_ rather than the guest. It may update the **name**, refresh both consent timestamps, and clear `smsOptedOutAt` (see §4 on why that one is safe — Twilio independently enforces a real STOP). It may **not** change the **phone number** (a messaging destination — otherwise an attacker could point a guest's texts at a number they control), may **not** clear `emailOptedOutAt` (that is the state every automated send filters on, and it has no provider-side list underneath it), and may set a **birthday only when none is on record** — a movable birthday is a repeatable birthday offer. Offer takeover was never possible: the offer token and demo cookie are withheld from any submitter whose email already exists, so the offer only ever goes to the inbox. Changing a phone number, and profile edits generally, wait on Phase 2 verification. See `docs/decisions.md` §19.
 
@@ -75,8 +76,9 @@ Every new signup receives exactly one offer, and an offer is a **tracked orderin
 
 - **The link:** every offer carries an unguessable token, and each message about the offer links to `{origin}/go/{token}` — a redirect to the restaurant's **own online-ordering site** (§3). The guest orders where they always order; the link is what tells us they went.
 - **Promo code (optional):** an offer template can carry a literal promo code — letters, digits and dashes, 2–16 characters, uppercased on save. Messages show it beside the link ("use code `TIRAMISU` at checkout"), and the restaurant's own POS is what honors it; CustomersFly never validates a code at order time. The welcome code can be set when the restaurant is created, and each automation's page and the offer library edit their own (§4, §7).
-- **No expiration:** offers never expire. There is no "valid for" window, no end date on a broadcast drop, and nothing that retires an offer — a link in an inbox keeps working for as long as the restaurant has an ordering site to send guests to.
-- **No hosted page:** there is nothing between the message and the ordering site. The email and the text are the offer's whole surface.
+- **No expiration:** offers never expire. There is no "valid for" window, no end date on a broadcast drop, and nothing that retires an offer — a link in an inbox keeps working for as long as the restaurant has somewhere to send guests.
+- **A hosted page only where there is an in-store door:** for an online-only restaurant there is nothing between the message and the ordering site — the email and the text are the offer's whole surface. For a restaurant whose guests may redeem in store, the link opens the offer page described in §3, and that page is where the gift is used.
+- **Used once, in store:** an in-store redemption stamps `offer.redeemedAt` exactly once, at the database level; a second tap is refused. An online click never "uses up" an offer — we never see the order — and neither stamp frees the guest's slot for a second welcome offer.
 
 The system records for each offer:
 
@@ -89,16 +91,25 @@ The system records for each offer:
 
 The first click is recorded exactly once, at the database level — a later tap still redirects, but moves nothing (§3).
 
-## 3. Ordering Link & Click Tracking
+## 3. The Offer Link: Online and In Store
 
-`/go/{token}` is the whole redemption story now: the guest taps the link in their message, we record that they did, and a **302** sends them on to `restaurant.orderingUrl` — the restaurant's own online-ordering site, a **required** provisioning field the owner can edit from their dashboard's Settings (§6).
+Every offer message links to `/go/{token}`, and what that link does follows the restaurant's **redemption mode** — `online`, `in-store` or `both`, set by the admin when the restaurant is created (§7) and shown read-only on the owner's Settings (§6).
+
+**Online-only** (the default): the link is a redirect and nothing more. The guest taps it, we record that they did, and a **302** sends them on to `restaurant.orderingUrl` — the restaurant's own online-ordering site, a required field for this mode that the owner can edit from Settings.
 
 - **First-click-wins.** The click stamps `offer.clickedAt` only if it is null; every later visit redirects without touching it. Recording never blocks the redirect — the guest is on their way to place an order, and our bookkeeping losing a race is not their problem.
 - **Prefetches are not clicks.** `HEAD` requests and requests marked `Sec-Purpose`/`Purpose: prefetch` skip the stamp, because mail clients and browsers fetch links the guest never tapped. A security scanner that issues a plain `GET` is indistinguishable from a guest and **does** count — an accepted pre-launch tradeoff, with its distortions written down in [decisions.md](decisions.md), "An offer is a tracked ordering link".
 - **A paused restaurant still redirects.** Pausing suppresses sends (§7), not links already sitting in guests' inboxes.
 - **An unknown token, or a restaurant with no ordering site, answers 404.** Both are the same answer to the guest: there is nowhere to send this person. The missing ordering site is flagged on the admin's setup list rather than gating the signup flow (§7).
 
-The click is the system's engagement signal, and three things hang off it: the reminder goes only to guests who have **not** clicked, the review request follows the click (§4, §5), and the dashboards count clicks and the click-through rate (§6). Nothing else is asked of the guest or of staff — there is no code to type at the counter, no confirmation step, and no way to "use up" an offer.
+**In-store and both**: the link opens a hosted **offer page** — chrome-free and on the guest "paper" palette like the signup page — showing the restaurant's mark, the gift and the promo code, with a button per door:
+
+- **Order online** (when the mode includes it and the restaurant has an ordering site) stamps the click exactly as above and sends the guest to the ordering site. It is a form POST, not a link, so nothing that merely fetches the page counts as a guest.
+- **Redeem in store** asks the guest to confirm — "only in front of a member of staff; it uses your one-time gift for good" — then stamps `offer.redeemedAt` **exactly once**, enforced by a conditional update at the database level, and turns the page into a screen for staff: the gift, the promo code for the till, and a **ten-minute countdown**. A screenshot shows a frozen number; the live page counts down, which is how staff tell a redemption that just happened from an old one. When the window closes the page settles to a stamped "Redeemed on {date}", and stays that way. A second tap is refused with "This gift has already been redeemed."
+- The countdown is measured from the server's clock, carried as an age rather than an instant, so a phone whose clock is wrong still counts down from the true moment. A reload inside the window keeps the countdown; a redemption older than ten minutes never shows it again.
+- A restaurant with both doors but no ordering site yet offers the in-store door alone (the setup list flags the gap); a paused restaurant still gets its page.
+
+There is no staff login, no code to type and no confirmation by staff: the safeguard that staff witness the tap is the page's own copy and the screen that follows, deliberately (see [decisions.md §50](decisions.md)). The two stamps — the click and the redemption — are the system's engagement signals, and three things hang off them: the reminder goes only to guests who have done **neither**, the review request follows the **earlier** of the two (§4, §5), and the dashboards count each door and the share of offers used (§6).
 
 ## 4. Messaging Automation
 
@@ -106,7 +117,7 @@ Do not build a custom email platform — send all email through Resend. Sequence
 
 Each due send is **claimed before it is attempted**: the ledger row is written first, so a run that repeats — a retry, an overlap, a replay — mails nobody twice. The trade is deliberate: a run that dies mid-send leaves a claimed row and the guest does not get that message on that pass, which is the better failure than mailing them twice. A claim left in flight is settled as failed once it is clearly abandoned, which is what surfaces it in the admin's retry list rather than leaving it stuck. A failed send is recorded and **never retried automatically**; retrying is an admin decision (§7).
 
-Both follow-up stages ride this job, anchored to what the guest did with their link (§3). The **reminder** selects offers issued four to seven days ago whose link is still **unclicked**. The **review request** selects offers whose first click landed one to three days ago — the click is the closest signal there is to "they ordered", and the day's delay puts the ask after the food rather than while the cart is still open. Nothing is sent inline at any event; the hourly pass is the only sender, and the claim is what keeps a repeat pass from sending twice.
+Both follow-up stages ride this job, anchored to what the guest did with their gift (§3). The **reminder** selects offers issued four to seven days ago that are still **unused** — neither clicked nor redeemed in store. The **review request** selects offers whose first engagement — the click or the in-store redemption, whichever came first — landed one to three days ago: each is the closest signal there is to "they ate", and the day's delay puts the ask after the food rather than while the cart is still open. A guest who does both gets one ask, since the window opens on the earlier signal and never re-opens. Nothing is sent inline at any event; the hourly pass is the only sender, and the claim is what keeps a repeat pass from sending twice.
 
 Neither stage follows every campaign. Reminders go to offers issued by the welcome and birthday automations; the review request follows welcome-issued offers alone; offers issued by a one-time campaign get no follow-ups at all — a blast is one message by definition, and asking a regular for a Google review on every visit wears the ask out (see [decisions.md §30](decisions.md)).
 
@@ -253,7 +264,7 @@ The mechanism, the claim, and the arithmetic behind the pacing are in [decisions
 
 ## 5. Review Request
 
-One to three days after a guest first uses their ordering link (§3), the hourly job (§4) sends the restaurant's Google review link. The click is the closest signal the system has to "they ordered", and the day's delay puts the ask after the food arrived rather than while the cart is still open. Only when the restaurant has a link to send: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the stage is skipped rather than failed. And only for a **welcome-issued** offer: the ask belongs to the first order, and a guest using a birthday or one-time-campaign offer is a regular already — asking on every visit wears the ask out (see [decisions.md §30](decisions.md)).
+One to three days after a guest first uses their gift — the online click or the in-store redemption, whichever came first (§3) — the hourly job (§4) sends the restaurant's Google review link. Each is the closest signal the system has to "they ate", and the day's delay puts the ask after the food rather than while the cart is still open. Only when the restaurant has a link to send: `googleReviewUrl` is optional, and a restaurant without it has no review to ask for, so the stage is skipped rather than failed. And only for a **welcome-issued** offer: the ask belongs to the first order, and a guest using a birthday or one-time-campaign offer is a regular already — asking on every visit wears the ask out (see [decisions.md §30](decisions.md)).
 
 A failed send is recorded and offered to the admin's retry list (§7), and — like every stage — the failed row blocks the hourly job from trying again on its own: retrying is an admin decision (§4). The two-day-wide window gives an outage ~48 hourly passes to recover in before a request ages out unsent. Demo restaurants send nothing: the demo's clicks come from walkthrough visitors (§8), and mailing review requests off those would mail strangers.
 
@@ -267,19 +278,25 @@ Do not mark a review as completed unless there is reliable confirmation — Goog
 ## 6. Restaurant Dashboard
 
 The owner logs in and lands on a live dashboard at `/dashboard`. It is built to be worth opening
-again tomorrow, so it is deliberately short: **four headline numbers, then two charts of how they
-have been moving.**
+again tomorrow, so it is deliberately short: **a handful of headline numbers, then charts of how
+they have been moving.** Which numbers follows the restaurant's redemption mode (§3): a tile and a
+chart for each door its links have.
 
-The four tiles, each a lifetime total with the change across the selected period beneath it:
+The tiles, each a lifetime total with the change across the selected period beneath it:
 
 - Total VIP signups (and new signups in the last 7 days)
-- Link clicks — offers whose tracked ordering link was used at least once (§3)
-- Click-through rate, captioned with what it is a rate _of_ ("X of Y welcome offers sent")
+- Link clicks — offers whose tracked ordering link was used at least once (§3). Online and both.
+- In-store redemptions — offers the guest redeemed in front of staff (§3). In-store and both.
+- The rate: click-through rate for an online restaurant ("X of Y welcome offers sent"), redemption
+  rate at a counter, and **offer use rate** — offers used through either door, each counted once —
+  when the restaurant has both.
 - Google reviews now, with the starting count and net new
 
-Then one time-range control — **7 / 30 / 90 days** — scoping two charts:
+So an online restaurant sees the four tiles it always has, and a restaurant with both doors sees
+five. Then one time-range control — **7 / 30 / 90 days** — scoping the charts:
 
 - **Link clicks**, per period, by the day the first click landed.
+- **In-store redemptions**, per period, by the day of the tap — where the restaurant has that door.
 - **New Google reviews**, accumulated across the period. Plotted as the _gain_ rather than the
   running total: a total climbing 87 → 114 on a zero-based axis is a flat line, and the alternative
   — truncating the axis under a filled area — is how a chart flatters itself. The tile above carries
@@ -293,6 +310,7 @@ The main calculations:
 
 ```
 Click-through rate     = Offers clicked ÷ Offers issued
+Offer use rate         = Offers clicked or redeemed (each once) ÷ Offers issued
 Net new Google reviews = Current reviews − Starting reviews
 ```
 
@@ -316,7 +334,7 @@ not enough history yet and pointed at a shorter range, which for the same restau
 still draw. Plotting from the first reading inside the window instead would measure the gain from
 somewhere other than where the chart's own axis says the window began.
 
-The dashboard also carries the owner's **campaigns** (§4), where they edit the welcome offer and compose one-off messages to their VIP list, and a **Settings** page where they edit the restaurant's **online-ordering site link** — the address every offer link sends their guests to (§3) — and the **reply-to address** a guest's reply to any of those emails lands in (§4), and upload, replace or remove the restaurant's **logo**, the one shown on the signup page and at the top of every email their guests receive (§4). Those three are what the owner can change from here; everything else on the page reports.
+The dashboard also carries the owner's **campaigns** (§4), where they edit the welcome offer and compose one-off messages to their VIP list, and a **Settings** page where they edit the restaurant's **online-ordering site link** — the address the online door of every offer link sends their guests to (§3) — and the **reply-to address** a guest's reply to any of those emails lands in (§4), and upload, replace or remove the restaurant's **logo**, the one shown on the signup page and at the top of every email their guests receive (§4). Those three are what the owner can change from here; everything else on the page reports — including the restaurant's **redemption mode** (§3), which the page states and says to ask CustomersFly to change, since it changes what every link already in guests' inboxes does.
 
 Alongside them are the restaurant's two printable files: its **signup QR code** (§1), shown with the address it opens and downloadable as a print-ready PNG, and its **printable table card** — the half-Letter PDF CustomersFly designs for it — offered as a download whenever one has been made. The slug never changes, so a code printed today keeps working; the owner does not have to ask us for either file to reprint a table tent, replace a card that got spilled on, or put the code in a post.
 
@@ -328,7 +346,7 @@ In addition to the dashboard, CustomersFly sends the owner a **monthly email sum
 
 The CustomersFly administrator can:
 
-- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, **online-ordering site link (required — where every offer link sends guests, §3)**, welcome offer description, optional welcome **promo code** (§2), timezone (IANA name; decides how dates read and when local-time sends fire), contact email (the Reply-To on guest-facing emails — see §4), postal address (the compliance footer on those same emails — see §4). A **Google Places search** on the form fills in the name, address, review link and timezone from the restaurant's listing — and prefills the ordering site from the listing's website when the field is still empty — and stores its **place ID**; every field stays editable, and with no Places key configured the search is hidden and everything is typed by hand
+- Create a restaurant account: name, URL slug, logo (uploaded to Cloudflare R2), Google review link, **redemption mode (online / in store / both — what the offer link does, §3)**, **online-ordering site link (required whenever the mode includes online — where that door sends guests, §3)**, welcome offer description, optional welcome **promo code** (§2), timezone (IANA name; decides how dates read and when local-time sends fire), contact email (the Reply-To on guest-facing emails — see §4), postal address (the compliance footer on those same emails — see §4). A **Google Places search** on the form fills in the name, address, review link and timezone from the restaurant's listing — and prefills the ordering site from the listing's website when the field is still empty — and stores its **place ID**; every field stays editable, and with no Places key configured the search is hidden and everything is typed by hand
 - The **URL slug is fixed once the restaurant exists**, because it is printed on the table QR codes. Enforced server-side, not merely disabled in the form
 - Logos are PNG, JPEG or WebP up to 2 MB. SVG is rejected: it is a scriptable document, and these are served from our own origin to guests. The logo appears on the signup page and in every guest email (§4); the owner can change it themselves from their dashboard's Settings (§6)
 - Invite the restaurant owner by email — creates their account and emails them the sign-in link (no token to accept; see [User Roles](#user-roles))
@@ -338,11 +356,11 @@ The CustomersFly administrator can:
 - Generate the signup QR code, downloadable as SVG for a printer or PNG for anything else
 - Hold the restaurant's **printable table card**: no PDF library runs on the Worker, so the app's part is a _prompt_ — built from the restaurant's name, address, signup URL and welcome offer — that an admin hands to an AI agent along with the QR SVG, plus storage for the finished PDF. Designing, uploading and replacing the card are the admin's; the owner gets the download (§6). A restaurant with no welcome offer gets no prompt at all, since a printed card must not advertise a gift that is neither configured nor claimable
 - View customers by restaurant, with each guest's offer history and consent state
-- View a restaurant's offers as a **clicked / unclicked** list — which links were used and when, and which are still sitting in inboxes
+- View a restaurant's offers as a **clicked / redeemed in store / not used** list — which gifts were used, through which door and when, and which are still sitting in inboxes; the export carries both dates
 - View failed sends on either channel and retry them. A retry re-sends the same message on the same record rather than creating a second one, and re-checks everything the original send checked — the guest may have opted out, or clicked their link, since it failed (a reminder for a clicked offer is moot, and a review request for an unclicked one has no order to ask about). A failed recipient of a **stopped** broadcast cannot be retried, since stopping one promises nobody else is emailed from it; one from a broadcast that merely finished can. When the same message failed more than once (a guest who submitted the signup form twice), exactly one of the records is retryable and the others say so — retrying each would send the same offer twice. Sends that were deliberately skipped are not failures and are not listed. Nothing is ever retried automatically (§4)
 - Export a restaurant's customers, and its offers, to CSV. The offers export carries Offer, Campaign, Guest, Email, Issued and Clicked; neither export carries the unsubscribe token or the offer token, which are live credentials for guest-facing URLs. The demo restaurant is excluded, as it is from all exports (§8)
 - Pause a restaurant's campaign — suppresses **every** automated send, the welcome offer included, since a paused client generating mail is the opposite of what pausing means. The signup page stays live and still records the customer, their consent timestamps and their offer; the guest simply reaches their ordering link on screen rather than by message, and links already delivered keep redirecting (§3). The scheduled sequence (§4) skips paused restaurants for the same reason
-- See, per restaurant, what its setup still lacks and whether guests are using it. Four fields silently degrade something when left empty — no ordering site makes every offer link answer 404 (flagged here, deliberately not gated at signup), no postal address puts CustomersFly's address on that restaurant's guest email instead of its own, no Google review link means a review request is never sent at all, and no contact email means a guest who replies reaches nobody — so the list names each gap rather than leaving it to be discovered. The demo restaurant is exempt and shown as such: it has no owner by design, and CustomersFly genuinely is the advertiser behind its mail. Alongside it, each restaurant's VIP count, link clicks, and how long ago the last guest signed up, so a restaurant whose QR code fell off the table is visible without opening it
+- See, per restaurant, what its setup still lacks and whether guests are using it. Four fields silently degrade something when left empty — no ordering site leaves the online door with nowhere to go — an online-only restaurant's links answer 404, one with both doors shows "Redeem in store" alone (flagged here, deliberately not gated at signup, and not a gap at all for an in-store-only restaurant), no postal address puts CustomersFly's address on that restaurant's guest email instead of its own, no Google review link means a review request is never sent at all, and no contact email means a guest who replies reaches nobody — so the list names each gap rather than leaving it to be discovered. The demo restaurant is exempt and shown as such: it has no owner by design, and CustomersFly genuinely is the advertiser behind its mail. Alongside it, each restaurant's VIP count, link clicks, and how long ago the last guest signed up, so a restaurant whose QR code fell off the table is visible without opening it
 - See when each scheduled job (the hourly sequence, the broadcast drain) last ran successfully. Each records a heartbeat on every run, because a job that stops firing writes nothing at all — no failed rows, nothing to retry — and would otherwise be invisible. CustomersFly is emailed when one goes quiet, and again when it recovers. A job that has never run is shown as such rather than as an outage, and a job that has succeeded at least once is the only kind that can raise the alarm. See [decisions.md, "A job proves it is alive by writing a row"](decisions.md) for what this deliberately cannot catch
 - View and export demo sales leads (see §8)
 
@@ -356,10 +374,10 @@ The homepage carries a prominent CTA (e.g. **"Try the live demo"**) linking to a
 
 1. **Guest — signup.** A short framing screen ("This is what your guests see"), then the real branded signup page for the demo restaurant. The form is identical to a real restaurant's, plus one extra optional checkbox: _"I run a restaurant — tell me about CustomersFly."_
 2. **Guest — the message.** The confirmation page appears and the **real welcome email is sent** to the address the visitor entered — the inbox moment is the point of the demo. A **real welcome text** goes out at the same time, to the phone number the form requires. Both carry the visitor's own tracked ordering link and the demo offer's promo code (_"A free tiramisù on your next visit"_, code `TIRAMISU`), and the flow shows the messages on-screen too — the welcome pair and both follow-ups, each shown on the channels it actually sends on and badged with whether the demo really sends it — so a slow inbox doesn't stall the walkthrough. A stage whose text channel is switched off says so in place of the message, as the owner's own automation preview does.
-3. **Guest — use the ordering link.** The visitor taps their own link like a guest ordering dinner. `/go/{token}` records the click and opens `/demo/ordering` — an on-brand stand-in for the restaurant's ordering site, since Trattoria Sole isn't real, announcing that the click was just recorded and the code is ready to use at checkout.
-4. **Owner — dashboard.** The final step shows the demo restaurant's dashboard, **seeded with realistic sample numbers**, with the visitor's own signup and click reflected on top of the seeded data and flagged _"That's you — used their ordering link"_.
+3. **Guest — use the gift.** The visitor opens their own link like a guest. The demo restaurant has both doors (§3), so `/go/{token}` opens the offer page: **Order online** records the click and opens `/demo/ordering` — an on-brand stand-in for the restaurant's ordering site, since Trattoria Sole isn't real, announcing that the click was just recorded and the code is ready to use at checkout — and **Redeem in store** runs the real confirmation and ten-minute countdown, so a prospect can see what their staff would.
+4. **Owner — dashboard.** The final step shows the demo restaurant's dashboard, **seeded with realistic sample numbers**, with the visitor's own signup and whichever door they took reflected on top of the seeded data and flagged _"That's you"_.
 
-The hub at `/demo` is the walkthrough's map: it names the four beats, splits them into the guest's three and the owner's one, and marks each as done, current, open or not yet reachable. Progress comes from the visitor's demo-offer cookie and the two things the system records — that the offer exists and that its link has been tapped — so a beat is only ever marked done when a row proves it, and the dashboard beat is never marked done at all. Every step page carries the same progress rail.
+The hub at `/demo` is the walkthrough's map: it names the four beats, splits them into the guest's three and the owner's one, and marks each as done, current, open or not yet reachable. Progress comes from the visitor's demo-offer cookie and the two things the system records — that the offer exists and that it has been used, through either door — so a beat is only ever marked done when a row proves it, and the dashboard beat is never marked done at all. Every step page carries the same progress rail.
 
 The reminder and review-request messages are **not** sent during the demo at all — not on the reminder's multi-day schedule, and not off a demo click either, which anyone at all can produce. Instead the guided flow shows on-screen previews of them, so the automation is visible without the wait and without a public button that mails strangers.
 
@@ -396,7 +414,8 @@ The owner dashboard therefore names its restaurant in the URL (`/dashboard/{slug
 ## Important Requirements
 
 - Mobile-first signup page and guest messages — a guest's whole journey happens on a phone
-- The first click on an offer's link recorded exactly once, enforced at the database level
+- The first click on an offer's link, and an in-store redemption, each recorded exactly once, enforced at the database level
+- One welcome offer per person: a guest is unique per restaurant by email and by phone, and the offer token reaches a real restaurant's guest only by message, never on the signup screen
 - Duplicate-contact handling as specified in §1
 - Timestamped customer activity throughout
 - Marketing consent recorded (single opt-in); unsubscribe status respected by every automated send

@@ -2845,9 +2845,11 @@ and is written only on the row's first insert — `captureDemoLead`'s `onConflic
 so a returning prospect never adds or changes the phone on an existing row. The notification email
 reads the _stored row's_ phone, not the submitted form's, and omits the line entirely when null.
 
-**Why E.164 where `customer.phone` stores raw:** the guest's row keeps what they typed because the
-number is re-normalized at every send anyway and the raw string is what they recognize on their own
-profile. A lead's phone is a callback number read by a human off an email, an admin table, or a
+**Why E.164 where `customer.phone` stores raw:** _(`customer.phone` stores E.164 too since §50 —
+the number became unique per restaurant, and two spellings of one number must be one row to the
+index. Rows written before that keep the raw text.)_ The guest's row kept what they typed because
+the number is re-normalized at every send anyway and the raw string is what they recognize on their
+own profile. A lead's phone is a callback number read by a human off an email, an admin table, or a
 CSV — there is no later send step to normalize it, so the clean value is stored once, at the only
 moment the validated form value is in hand.
 
@@ -2868,6 +2870,8 @@ timestamp copied onto the lead at capture — not deleting the phone, which sale
 ## 32. The guest can redeem their own offer, and the safeguard is social, not technical
 
 _Superseded by §40, the tracked-ordering-links entry (2026-08): self-redemption and the hosted offer page are gone — the guest's only act is tapping the tracked ordering link, which `/go/{token}` records._
+
+_Revived in part by §50 (2026-09): guest self-redemption is back, rebuilt on `offer.redeemed_at` for restaurants provisioned with an in-store door, with a ten-minute countdown in place of the two-minute "redeemed N seconds ago" panel. The "accepted hole" below — the token on the signup screen — is closed there for every real restaurant._
 
 **Decision:** the offer page (`/offer/[token]`) carries a `selfRedeem` action: the guest can mark
 their own offer redeemed, for every restaurant, with no per-restaurant toggle and no login. The
@@ -3455,7 +3459,9 @@ share: the numbers are honest about engagement, silent about food.
 
 A client whose guests genuinely order at the counter, not online — they would need something
 redemption-shaped again, and it should be rebuilt from this ledger rather than by reviving the
-old pages. Resend-side click tracking becoming per-message (not domain-level, §5 of the spec)
+old pages. _(That client arrived: §50 is the rebuild. The click stays the whole story for
+online-only restaurants, and "offers never die" stands — a redemption marks an offer used without
+freeing its slot.)_ Resend-side click tracking becoming per-message (not domain-level, §5 of the spec)
 would let email clicks corroborate `/go` clicks. And if scanner GETs ever visibly distort an
 owner's numbers, the fix on file is a lightweight bot filter at `/go` (user-agent and timing
 heuristics) before any interstitial is considered.
@@ -4033,3 +4039,150 @@ re-proportioning around it.
 **Sign-in on a phone becoming the normal case.** The spike is the desktop half of the idea, and
 below `lg` the page currently keeps only the band. If most owners sign in from the floor, the
 dockets deserve a horizontal arrangement rather than being dropped.
+
+## 50. In-store redemption is rebuilt from the ledger, and the guest performs it
+
+**Decided:** September 2026, pre-launch.
+
+**Decision:** a restaurant is provisioned with a **redemption mode** — `online`, `in-store` or
+`both` (`restaurant.redemption`, default `online`) — and the tracked link `/go/{token}` follows
+it. For an online-only restaurant it is exactly the redirect §40 built: stamp the click, 302 to
+the ordering site, no page. For a restaurant with an in-store door it renders a hosted offer page
+with a button per mode: **Order online** is a POST that stamps `clicked_at` and redirects;
+**Redeem in store** asks the guest to confirm in front of staff, stamps a new `offer.redeemed_at`
+exactly once, and shows a screen for staff — the gift, the promo code, and a ten-minute countdown.
+Both stamps are engagement signals: the reminder stops on either, the review request follows the
+earlier of the two, and the dashboard draws a tile and a chart per door the restaurant has. Two
+things tighten "one welcome offer per person" alongside it: a guest is unique per restaurant by
+**phone** as well as by email, and a real restaurant's signup screen no longer hands over the
+offer token.
+
+### What forces this
+
+§40 named the case in advance: "a client whose guests genuinely order at the counter, not online —
+they would need something redemption-shaped again, and it should be rebuilt from this ledger rather
+than by reviving the old pages." That client arrived. The two launch restaurants order online; the
+next ones take orders at a counter, and for them a link that 302s to an ordering site sends the
+guest nowhere they can use the gift.
+
+The old pages were not revived, and the reasons are the ones §40 gave for removing them. The
+staff login (a shared credential typed off a card), the staff redeem page, the offer codes and
+their prefix, the check amounts and the revenue estimate were each a thing that asked staff to
+take part in our bookkeeping mid-service. What comes back is the one piece §32 built at the end
+of that era and which needs no staff at all: the guest marks the gift redeemed themselves, in
+front of the person serving them. The write is `redeemOffer` in `redeem-offer.ts` — a conditional
+UPDATE, `where redeemed_at is null`, which is the whole of "one-time use" and the only atomic path
+neon-http allows. Nothing else happens in it; the review request is the hourly job's, below.
+
+### The doors are POSTs, and online-only restaurants skip the page
+
+A GET that stamped a click would count every mail scanner, link prefetcher and SvelteKit hover
+preload as a guest. The old redirect accepted that distortion (§40) because it had no page to hide
+behind; the hosted page does, so its doors are form POSTs — something only a person makes. The
+"Order online" form is a **plain** form, deliberately without `use:enhance`: its action answers
+with a redirect off this origin, which `applyAction` would hand to `goto()`, and `goto()` refuses
+to leave the site. Someone will add `enhance` for a spinner; the comment on the form says why not.
+
+An online-only restaurant's link stays the bare redirect rather than a page with one button. The
+launch clients' links are in guests' inboxes now, and a step added to every one of them for a
+feature none of their guests can use is a cost with no buyer. The load branches on the mode before
+it returns anything, and the old GET spec's cases run unchanged against that branch.
+
+### The safeguard is social, and the screen only means "recent"
+
+Nothing technical can prove staff watched the tap. What the page can do is make the claim it
+shows staff a claim only a live phone can make: after the tap the stub becomes one large
+countdown, ticking from ten minutes, and it settles to a stamped "Redeemed on {date}" when the
+window closes — on exit as well as entry, so a tab left open past the window does not keep showing
+the privileged screen. A screenshot shows a frozen number; the live page counts.
+
+Ten minutes rather than §32's two: that panel confirmed a scan-and-tap at the counter, this screen
+is shown _at_ the counter by someone who may have tapped at the table, and a window that lapses
+while they walk up teaches guests to tap at the last second and staff to distrust the screen.
+
+The server sends an **age**, never an instant. `redeemedAgoMs` is how old the redemption was when
+the response was produced; the client anchors it to its own clock (`redeem-window.ts`,
+`LiveAnchor`) and every tick is device-time arithmetic from there. A phone minutes off the server
+therefore still counts down from the true age instead of opening stale or freezing at ten. The
+action's response carries the same age, and the page sets its anchor from the response _before_
+awaiting the load re-fetch, so the staff screen appears the moment the tap lands rather than a
+round trip later. A reload at the counter keeps the countdown, since the load hands back the age
+again; an old redemption's age is past the window and can never bring the screen back.
+
+### The slot is never freed
+
+`offer_customer_active_uq` stays a full unique index. §11 built it with a `WHERE redeemed_at is
+null` predicate so a redeemed offer freed its slot; §40 removed the predicate when nothing could
+spend an offer any more. Redemption does not put it back. A redeemed gift is a spent gift, not a
+vacated one: the guest has had this send's offer, and a second welcome offer minted into the freed
+slot would be exactly the double welcome the index exists to prevent. A campaign that wants to
+re-drop to the same audience still needs a new _run_.
+
+### The review request anchors on the earlier signal
+
+`least(clicked_at, redeemed_at)` — `engagedAt()` in `sending.ts`, and the expression
+`offer_engaged_idx` is built on. It is immutable once either stamp exists, so a guest who clicks on
+day one and redeems in store on day five has one review window, opened by the click, and the
+redemption never re-opens it. (`claimMessage`'s unique on `(offer_id, kind, channel)` would refuse
+a second row regardless, §29; the anchor is what keeps the select from even offering one.) The
+reminder's predicate is the mirror: neither stamp. Both live in `sending.ts` in row form
+(`offerBlocksSend`) and SQL form (`unengaged`, `engaged`, `engagedAt`), so the hourly job, the
+age-out count, the campaigns page's audience sentences and the admin retry cannot disagree about
+what "engaged" means. `offer_unclicked_issued_idx` keeps its old predicate and is now a superset of
+the reminder's — a redeemed-but-unclicked row stays in it, unread. Cheap while redemptions are a
+minority of offers; tighten it in a later migration if the reminder scan slows.
+
+### The mode is set by us, not the owner
+
+The ordering site is owner-editable; the mode is not. Changing it changes what every link already
+in guests' inboxes does — a redirect becomes a page, or a page loses a door — and which tiles the
+dashboard draws, so it is a provisioning decision made once with the restaurant, and the owner's
+Settings page states it and says to ask us. The handbook's "exactly three things" stays true. If
+owners turn out to switch doors seasonally, that is the reason to reverse this; the field would
+join the ordering site on Settings and the handbook, this entry and the settings spec change
+together.
+
+### One welcome offer per person, tightened twice
+
+**The phone.** `customer_restaurant_email_uq` alone let anyone rejoin on a fresh address with the
+number they already gave, and the welcome text landing on that phone is the one thing that proves
+the number is theirs. So `customer_restaurant_phone_uq` — one guest per number per restaurant — and
+the signup flow looks a guest up by email and then by phone. A phone match with a new address is an
+existing guest in every respect but one: nothing about them is updated, since the submitter proved
+ownership of neither the address on the row nor the number, and the welcome goes to the address
+**on file**, never the one typed. The screen says "already a VIP", as it does for a re-submitted
+address, and reveals neither which detail matched nor the address it mailed — the same
+non-oracle standard §19 and the login page hold to. Two rows matching different guests — the typed
+address on one, the typed number on another — can only exist from rows written before the number
+was unique; the address wins, since that is the inbox the submitter can read.
+
+`customer.phone` now stores the parsed **E.164** at insert, amending §31's note that it kept the
+raw text: two spellings of one number must be one row to the index, and SQL cannot normalise the
+rows written before this. Those stay raw and match only by exact string — bounded, and the
+pre-flight in `docs/provisioning.md` finds any duplicates the unique index would refuse before the
+migration is deployed.
+
+**The token.** §32 called it "an accepted hole — for now": a new signup saw its offer token on
+screen, so anyone could invent details on a public signup page and immediately act on the offer.
+With an in-store door that act is a redemption, and the fix §32 named is taken — one step further
+than it wrote. The token is withheld from every real restaurant's signup response, not only when
+a channel delivered: the message is the only hand-over, and a guest who controls neither the inbox
+nor the phone it went to has no offer. The demo keeps the on-screen link, because its walkthrough
+hands the link over directly and a prospect's own signup is the only guest it has.
+
+### What it costs
+
+An in-store redemption is a tap, not a sale, exactly as a click was; the honesty boundary §40 drew
+around revenue is unmoved. The redemption is only as good as the copy that asks for it in front of
+staff, and a guest who taps it alone at home has spent a gift nobody honoured — the page says so
+before the tap and cannot stop it. The five-tile dashboard for a `both` restaurant is one tile past
+a tidy grid. And an existing restaurant's guest whose number was stored in a different spelling
+before 0031 can still rejoin under that spelling; the index sees two strings.
+
+### What would change the answer
+
+Owners switching modes themselves (above). A POS that can validate the promo code at the counter,
+which would make a redemption a fact the till records rather than a tap the guest performs. And
+guests redeeming at home and arriving to a spent gift often enough that the confirmation dialog
+is not doing its job — the fix on file is a second tap ("staff have seen it") rather than a staff
+login, which §40 will not have back.
