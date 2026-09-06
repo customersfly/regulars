@@ -546,6 +546,15 @@ async function seed(): Promise<void> {
         hashDay(day, `click:${salt}`) < 0.55 && clickDay <= 0
           ? instantOn(dayString(clickDay), `use:${salt}`)
           : null;
+      // The fixture has both doors: a further ~15% walk in and show the gift
+      // to staff instead, a few of them after clicking as well, which is what
+      // fills the redemptions chart and gives the use rate a reason to differ
+      // from the click rate. Same lag rule as the click, for the same reason.
+      const redeemDay = -(DAYS - i) + 1 + Math.floor(hashDay(day, `rlag:${salt}`) * 14);
+      const redeemedAt =
+        hashDay(day, `redeem:${salt}`) < 0.15 && redeemDay <= 0
+          ? instantOn(dayString(redeemDay), `show:${salt}`, 17, 21)
+          : null;
 
       offers.push({
         id: offerId,
@@ -557,7 +566,8 @@ async function seed(): Promise<void> {
         description: 'A free tiramisù on your next visit',
         promoCode: 'WELCOME10',
         issuedAt: joined,
-        clickedAt
+        clickedAt,
+        redeemedAt
       });
 
       messages.push({
