@@ -333,7 +333,11 @@ export const actions: Actions = {
     // guest the text half of a signup that now asks for it. The parser is
     // US-first, so an international guest has to include their country code —
     // a deliberate trade for a US restaurant product.
-    if (!toE164(phone)) {
+    // Kept as the E.164 the parser produced: it is what the row stores (so
+    // two spellings of one number are one guest to the unique index) and what
+    // the phone lookup below compares against.
+    const e164 = toE164(phone);
+    if (!e164) {
       return fail(400, {
         values,
         message:
@@ -367,15 +371,46 @@ export const actions: Actions = {
 
     const welcome = await requireWelcome(rest.id, rest.slug);
 
+    // The guest this submission is about, if they already exist: by email
+    // first, then by number. The number is the second half of "one welcome
+    // offer per person" (decisions.md §50) — keyed on email alone, anyone
+    // could rejoin on a fresh address with the phone they already gave, and
+    // the welcome text landing on that phone is the one thing that proves the
+    // number is theirs. A phone match is an existing guest in every respect
+    // below, with one difference: nothing about them is updated, since the
+    // submitter supplied neither the address on the row nor proof of the
+    // number.
+    const [byEmail] = await db
+      .select()
+      .from(customer)
+      .where(and(eq(customer.restaurantId, rest.id), eq(customer.email, email)))
+      .limit(1);
+    const [byPhone] = byEmail
+      ? [undefined]
+      : await db
+          .select()
+          .from(customer)
+          .where(and(eq(customer.restaurantId, rest.id), eq(customer.phone, e164)))
+          .limit(1);
+    const existing = byEmail ?? byPhone;
+
+    // Where anything this request sends goes: the address on file, never the
+    // one typed. Identical for an email match; for a phone match it is what
+    // keeps this from being an oracle — the screen says "already a VIP" as it
+    // does for a re-submitted address, and reveals neither which detail
+    // matched nor the address it mailed.
+    const inbox = existing?.email ?? email;
+
     // Every path from here that puts mail in an inbox passes through these, so
     // they are declared once and consumed at each such path (functional spec
     // §8). This must apply to every restaurant, not just the demo, or a real
     // restaurant's public signup POST becomes an uncapped mail cannon; the demo
-    // just runs tighter.
+    // just runs tighter. Keyed on the inbox actually mailed, so rotating typed
+    // addresses against one phone cannot fan re-sends at its owner.
     const [emailMax, ipMax, globalMax] = rest.isDemo ? [3, 10, 300] : [5, 30, 5000];
     const scope = rest.isDemo ? 'demo' : rest.id;
     const sendAllowed = async () =>
-      (await consumeRateLimit(`send:${scope}:email:${email}`, emailMax, 3600)) &&
+      (await consumeRateLimit(`send:${scope}:email:${inbox}`, emailMax, 3600)) &&
       (await consumeRateLimit(`send:${scope}:ip:${event.getClientAddress()}`, ipMax, 3600)) &&
       (await consumeRateLimit(`send:${scope}:global`, globalMax, 86_400));
     const tooManyRequests = () =>
@@ -385,12 +420,6 @@ export const actions: Actions = {
           ? "You've reached the demo's email limit — please try again in an hour."
           : "You've made too many requests — please try again in an hour."
       });
-
-    const [existing] = await db
-      .select()
-      .from(customer)
-      .where(and(eq(customer.restaurantId, rest.id), eq(customer.email, email)))
-      .limit(1);
 
     // An address that unsubscribed cannot be put back on the list by this form.
     // The form is public and proves nothing about who submitted it, while the
@@ -411,7 +440,7 @@ export const actions: Actions = {
       // `isPaused` still applies — a paused restaurant sends nothing at all.
       if (!isPaused(rest)) {
         const confirmation = await sendEmail(
-          email,
+          inbox,
           confirmResubscribeEmail({
             restaurantName: rest.name,
             resubscribeUrl: `${event.url.origin}/resubscribe?token=${existing.unsubscribeToken}`,
@@ -469,14 +498,19 @@ export const actions: Actions = {
     // to protect the Resend quota (functional spec §8).
     if (!(await sendAllowed())) return tooManyRequests();
 
-    // Whether this request is the one that first creates this email's row.
-    // Only a genuinely new signup may see its offer token on-screen; for an
-    // email that already exists we can't prove the submitter owns it, so the
-    // offer only goes to the inbox (prevents offer-takeover by email guess).
+    // Whether this request is the one that first creates this guest's row.
+    // Only a genuinely new *demo* signup sees its offer token on-screen; a
+    // real restaurant's never does, and an existing guest's goes only to the
+    // inbox (decisions.md §50, and §32 before it).
     const isNewCustomer = !existing;
 
     let cust = existing;
-    if (existing) {
+    if (byPhone) {
+      // Matched on the number alone: nothing is updated. The address on the
+      // row is not the one submitted, and a stranger who knows a guest's
+      // number must not be able to rename them or fill in a birthday.
+      cust = byPhone;
+    } else if (existing) {
       // Re-fetch via .returning() so the send guards below read the row as it
       // now stands rather than as it was selected.
       [cust] = await db
@@ -492,7 +526,7 @@ export const actions: Actions = {
             restaurantId: rest.id,
             name,
             email,
-            phone,
+            phone: e164,
             birthdayMonth,
             birthdayDay,
             emailConsentAt: new Date(),
@@ -501,7 +535,8 @@ export const actions: Actions = {
           })
           .returning();
       } catch (e) {
-        // Double submit race on the (restaurant, email) unique index
+        // Double submit race on either customer unique index — the address
+        // or the number; both carry the `customer_restaurant_` prefix.
         if (uniqueViolationConstraint(e) !== null) {
           return fail(409, {
             values,
@@ -580,10 +615,10 @@ export const actions: Actions = {
     const [sent, smsSent] = await Promise.all([
       emailAllowed
         ? sendEmail(
-            email,
+            inbox,
             welcomeOfferEmail({
               restaurantName: rest.name,
-              name,
+              name: cust!.name,
               offerDescription: activeOffer.description,
               promoCode: activeOffer.promoCode,
               offerUrl: `${event.url.origin}/go/${activeOffer.token}`,
@@ -624,7 +659,7 @@ export const actions: Actions = {
           ...ledger,
           channel: 'email',
           kind: 'initial',
-          recipient: email,
+          recipient: inbox,
           status: sent.ok ? 'sent' : 'failed',
           providerId: sent.ok ? (sent.id ?? null) : null,
           error: sent.ok ? null : (sent.error ?? null)
@@ -655,8 +690,14 @@ export const actions: Actions = {
     if (rest.isDemo && lead) await captureDemoLead(name, email, phone);
 
     // Hand the offer token to the browser (cookie + response) only for a
-    // genuinely new signup. For an email that already existed, the offer is
-    // re-sent to the inbox and the on-screen flow stops at "check your email".
+    // genuinely new signup **of the demo restaurant**, whose walkthrough hands
+    // the link over directly. A real restaurant's never reaches the screen:
+    // the token is the whole credential for the in-store door, and a public
+    // form that handed it to whoever typed in some details would let anyone
+    // mint and redeem a gift without ever controlling the inbox or the phone
+    // it went to (decisions.md §50; §32 called this the accepted hole). For an
+    // existing guest the offer is re-sent to the inbox and the on-screen flow
+    // stops at "check your email".
     if (rest.isDemo && isNewCustomer) {
       event.cookies.set(DEMO_OFFER_COOKIE, activeOffer.token, {
         path: '/',
@@ -664,10 +705,9 @@ export const actions: Actions = {
         sameSite: 'lax',
         maxAge: DEMO_COOKIE_MAX_AGE
       });
+      return { status, token: activeOffer.token, emailSent: sent.ok, smsSent: smsSent.ok };
     }
 
-    return isNewCustomer
-      ? { status, token: activeOffer.token, emailSent: sent.ok, smsSent: smsSent.ok }
-      : { status, emailSent: sent.ok, smsSent: smsSent.ok };
+    return { status, emailSent: sent.ok, smsSent: smsSent.ok };
   }
 };
