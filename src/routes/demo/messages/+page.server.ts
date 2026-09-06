@@ -180,7 +180,9 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     name: firstName(offerData.name),
     sample: !visitor,
     restaurantName: rest.name,
-    clicked: Boolean(visitor?.offer.clickedAt),
+    // Either door: the visitor has used their gift, so the next beat is the
+    // dashboard rather than the link.
+    clicked: Boolean(visitor?.offer.clickedAt || visitor?.offer.redeemedAt),
     hasOffer: Boolean(visitor),
     offerToken: visitor?.offer.token ?? null,
     demoSlug: DEMO_SLUG,

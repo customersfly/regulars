@@ -52,12 +52,14 @@ describe('listCustomers', () => {
 
     expect(byId.get(regular.id)).toMatchObject({
       offersIssued: 2,
-      offersClicked: 1
+      offersClicked: 1,
+      offersRedeemed: 0
     });
     // A guest with no offers reads as zeros, not as a missing row.
     expect(byId.get(newcomer.id)).toMatchObject({
       offersIssued: 0,
-      offersClicked: 0
+      offersClicked: 0,
+      offersRedeemed: 0
     });
   });
 

@@ -13,11 +13,12 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ cookies }) => {
   await ensureDemoRestaurant();
 
-  // Personalize the hub from the visitor's demo-offer cookie. `clickedAt` is
-  // the walkthrough's third beat: it flips the moment the visitor uses their
-  // tracked ordering link.
+  // Personalize the hub from the visitor's demo-offer cookie. The third beat
+  // settles on either engagement signal — the online door's click or the
+  // in-store redemption — since the demo restaurant has both doors and the
+  // walkthrough asks for whichever the visitor prefers.
   const token = cookies.get(DEMO_OFFER_COOKIE);
-  let progress: 'none' | 'offer' | 'clicked' = 'none';
+  let progress: 'none' | 'offer' | 'used' = 'none';
   let offerToken: string | null = null;
   let name: string | null = null;
   if (token) {
@@ -29,7 +30,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
       .limit(1);
     if (row) {
       offerToken = row.offer.token;
-      progress = row.offer.clickedAt ? 'clicked' : 'offer';
+      progress = row.offer.clickedAt || row.offer.redeemedAt ? 'used' : 'offer';
       // The cookie outlives the tab, so a visitor can come back to a hub that
       // knows them. Greeted by the first word of the name they typed, which is
       // the rule every guest-facing surface follows ($lib/guest-name).
