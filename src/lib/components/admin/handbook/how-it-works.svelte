@@ -28,28 +28,48 @@
     </p>
     <p>
       Submitting writes a customer row, issues one offer with its own unguessable token, and sends
-      the welcome message on both channels straight away: the tracked ordering link, plus the promo
-      code when the welcome offer carries one. Tapping that link hits
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/go/{'{token}'}</code>,
-      which records the click and redirects the guest to the restaurant's own online-ordering site
-      with the code in hand. The restaurant's POS is what honours the code; we never see the order.
+      the welcome message on both channels straight away: the tracked link, plus the promo code when
+      the welcome offer carries one. What tapping
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/go/{'{token}'}</code>
+      does follows how the restaurant was set up — <strong>online</strong>,
+      <strong>in store</strong>
+      or <strong>both</strong>:
     </p>
-    <p>Two follow-ups hang off that click, and only off that click:</p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        A <strong>reminder</strong> four days after the offer was issued, to a guest whose link is still
-        unclicked.
+        <strong>Online</strong> — the link records the click and redirects the guest to the restaurant's
+        own online-ordering site with the code in hand. No page, nothing for staff to do. The restaurant's
+        POS is what honours the code; we never see the order.
       </li>
       <li>
-        A <strong>review request</strong> one to three days after the first click — the click is the closest
-        signal we have to "they ordered", and the day's delay puts the ask after the food rather than
-        while the cart is still open.
+        <strong>In store</strong> — the link opens a hosted offer page. The guest taps
+        <strong>Redeem in store</strong>, confirms they are in front of staff, and the page becomes
+        a screen for staff: the gift, the code for the till, and a countdown from ten minutes. The
+        redemption is recorded once; a second tap is refused. A live countdown means it just
+        happened; a settled "Redeemed on" badge means the gift is spent.
+      </li>
+      <li>
+        <strong>Both</strong> — the same page with both buttons, and the guest picks.
       </li>
     </ul>
     <p>
-      There is <strong>no hosted offer page</strong>: the email and the text are the offer's whole
-      surface. And <strong>offers never expire</strong> — there is no window to explain at handover, and
-      nothing retires one.
+      Two follow-ups hang off those two signals — the click and the redemption — and only off them:
+    </p>
+    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+      <li>
+        A <strong>reminder</strong> four days after the offer was issued, to a guest who has done neither.
+      </li>
+      <li>
+        A <strong>review request</strong> one to three days after the first of the two — each is the closest
+        signal we have to "they ate", and the day's delay puts the ask after the food rather than while
+        the cart is still open. A guest who does both is asked once.
+      </li>
+    </ul>
+    <p>
+      <strong>Offers never expire</strong> — there is no window to explain at handover, and nothing retires
+      one. An in-store redemption marks a gift used; it does not free the guest's slot for a second welcome
+      offer, and there is deliberately no staff login and no code to type at the counter — the safeguard
+      that staff saw the tap is the page's copy and the countdown, nothing technical.
     </p>
     <p>
       The fastest way to hold all of this at once is to walk it as a guest. The
@@ -65,16 +85,22 @@
       data-handbook-anchor
       class="scroll-mt-24 text-base font-semibold tracking-tight"
     >
-      What the click proves, and what it does not
+      What a click or a redemption proves, and what it does not
     </h4>
     <p>
       The first click on an offer's link is stamped once, enforced at the database level. Later taps
       still redirect the guest, and move nothing. Prefetches are not clicks — a
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">HEAD</code>
-      request, or one carrying a prefetch header, skips the stamp — though a security scanner issuing
-      a plain
+      request, or one carrying a prefetch header, skips the stamp — though for an online-only restaurant
+      a security scanner issuing a plain
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">GET</code>
-      is indistinguishable from a guest and does count.
+      is indistinguishable from a guest and does count. On the hosted offer page both doors are button
+      presses, so nothing that merely fetches the page counts.
+    </p>
+    <p>
+      An in-store redemption is stamped once too, and it proves a tap in front of staff — not a
+      sale, and not that staff honoured it. A guest who taps it alone at home has spent a gift
+      nobody served; the page warns them before the tap and cannot stop them.
     </p>
     <p>
       There is <strong>deliberately no revenue figure anywhere in the product</strong>. The order is

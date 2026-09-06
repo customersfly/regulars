@@ -32,21 +32,30 @@
       first, which is what an admin sees too, since an admin is an owner of every restaurant there.
     </p>
     <p>
-      The page is deliberately short — <strong>four numbers, then two charts</strong>. Each tile is
+      The page is deliberately short — <strong>a few numbers, then a chart for each</strong>. Which
+      numbers follows the restaurant's redemption mode: a tile and a chart for each door its links
+      have, so an online restaurant sees four tiles and one with both doors sees five. Each tile is
       a lifetime total with the change across the selected period beneath it:
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>Total VIP signups.</li>
-      <li>Link clicks — offers whose tracked ordering link was used at least once.</li>
       <li>
-        Click-through rate, captioned with what it is a rate <em>of</em> ("X of Y welcome offers sent").
+        Link clicks — offers whose tracked ordering link was used at least once. Online and both.
+      </li>
+      <li>In-store redemptions — gifts the guest redeemed in front of staff. In store and both.</li>
+      <li>
+        The rate, captioned with what it is a rate <em>of</em>: click-through rate for an online
+        restaurant ("X of Y welcome offers sent"), redemption rate at a counter, and
+        <strong>offer use rate</strong> — used through either door, each gift counted once — when the
+        restaurant has both.
       </li>
       <li>Google reviews now, with the starting count and the net new.</li>
     </ul>
     <p>
       One time-range control — 7, 30 or 90 days — scopes the whole block below the tiles: the
-      deltas, the sparklines and both charts. The charts are <strong>link clicks</strong>, by the
-      day the first click landed, and <strong>new Google reviews</strong>, plotted as the
+      deltas, the sparklines and the charts. The charts are <strong>link clicks</strong>, by the day
+      the first click landed, <strong>in-store redemptions</strong> by the day of the tap, and
+      <strong>new Google reviews</strong>, plotted as the
       <em>gain</em> across the period rather than the running total. Seven and thirty days are
       grouped by day, ninety by week. Every chart carries a <strong>View as table</strong> twin, so no
       figure on the page is reachable only by hovering.
@@ -62,8 +71,9 @@
       The two formulas, and what is deliberately missing
     </h4>
     <p>
-      Click-through rate is offers clicked divided by offers issued. Net new reviews is the current
-      count minus the starting count. That is the whole of the arithmetic.
+      Click-through rate is offers clicked divided by offers issued; the offer use rate is offers
+      clicked or redeemed, each counted once, divided by offers issued. Net new reviews is the
+      current count minus the starting count. That is the whole of the arithmetic.
     </p>
     <p>
       <strong>Offers whose link was never used stay in the denominator.</strong> Removing them would
@@ -123,11 +133,15 @@
     >
       The three things an owner can change
     </h4>
-    <p>Their Settings page edits exactly three values. Everything else on it reports.</p>
+    <p>
+      Their Settings page edits exactly three values. Everything else on it reports — including how
+      their guests redeem (online, in store or both), which the page states and says to ask us to
+      change: it changes what every link already in guests' inboxes does, so it is set by us.
+    </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        The <strong>ordering site link</strong> — where every offer link in every message sends their
-        guests.
+        The <strong>ordering site link</strong> — where the online door of every offer link sends their
+        guests. An in-store-only restaurant has no such door and the field is optional for it.
       </li>
       <li>
         The <strong>reply-to address</strong> — where a guest who replies to any of those emails lands.
@@ -163,7 +177,8 @@
     </Callout>
     <p>
       The page holds the always-on automations and the one-time campaigns. Each automation has its
-      own page carrying its results — offers sent, links clicked, rate — and a preview of
+      own page carrying its results — offers sent, links clicked, in-store redemptions where the
+      restaurant has that door, and the rate — and a preview of
       <strong>every message it sends</strong>, rendered by the same template functions the real send
       calls. Email is shown as a guest's client would render it; text as a message bubble with its
       segment count measured against a real-length link. A stage whose text channel is off says so

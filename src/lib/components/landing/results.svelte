@@ -4,7 +4,9 @@
   import TableIcon from '@lucide/svelte/icons/table';
 
   /**
-   * The owner dashboard, drawn the way it actually is: four lifetime totals,
+   * The owner dashboard, drawn the way it actually is for an online-ordering
+   * restaurant (the fictional one here is online-only; a restaurant with an
+   * in-store door gets a fifth tile, decisions.md §50): four lifetime totals,
    * each with the change across the selected range beneath it, then the charts.
    * Nothing here is a number the real page does not carry — a mock that shows a
    * fifth tile is a mock that sells one.
