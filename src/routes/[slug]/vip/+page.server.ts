@@ -622,6 +622,7 @@ export const actions: Actions = {
               offerDescription: activeOffer.description,
               promoCode: activeOffer.promoCode,
               offerUrl: `${event.url.origin}/go/${activeOffer.token}`,
+              redemption: rest.redemption,
               unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
               contactEmail: rest.contactEmail ?? undefined,
               postalAddress: rest.address ?? undefined,

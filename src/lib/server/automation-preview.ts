@@ -111,6 +111,9 @@ export async function previewAutomation(
     restaurantName: rest.name,
     name: SAMPLE_NAME,
     offerDescription: found.description,
+    // The button's wording follows the restaurant's doors, exactly as the
+    // real send's does.
+    redemption: rest.redemption,
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,

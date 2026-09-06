@@ -417,6 +417,7 @@ export async function retryMessage(
       googleReviewUrl: restaurant.googleReviewUrl,
       address: restaurant.address,
       logoKey: restaurant.logoKey,
+      redemption: restaurant.redemption,
       pausedAt: restaurant.pausedAt,
       // The demo runs a tighter SMS spend cap, and a retried text answers to
       // the same ceiling the original send did.
@@ -689,6 +690,8 @@ interface BuildRow {
   googleReviewUrl: string | null;
   address: string | null;
   logoKey: string | null;
+  /** `restaurant.redemption` — the wording of the offer button follows it. */
+  redemption: string;
 }
 
 /**
@@ -740,6 +743,7 @@ function build(row: BuildRow, origin: string) {
       offerDescription: row.offerDescription!,
       promoCode: row.offerPromoCode,
       offerUrl: `${origin}/go/${row.offerToken}`,
+      redemption: row.redemption,
       unsubscribeUrl,
       contactEmail,
       postalAddress,
@@ -766,6 +770,7 @@ function build(row: BuildRow, origin: string) {
       offerDescription: row.offerDescription!,
       promoCode: row.offerPromoCode,
       offerUrl: `${origin}/go/${row.offerToken}`,
+      redemption: row.redemption,
       unsubscribeUrl,
       contactEmail,
       postalAddress,
@@ -787,7 +792,8 @@ function build(row: BuildRow, origin: string) {
         ? {
             description: row.offerDescription!,
             promoCode: row.offerPromoCode,
-            url: `${origin}/go/${row.offerToken}`
+            url: `${origin}/go/${row.offerToken}`,
+            redemption: row.redemption
           }
         : undefined
     });
@@ -799,6 +805,7 @@ function build(row: BuildRow, origin: string) {
     offerDescription: row.offerDescription!,
     promoCode: row.offerPromoCode,
     offerUrl: `${origin}/go/${row.offerToken}`,
+    redemption: row.redemption,
     unsubscribeUrl,
     contactEmail,
     postalAddress,

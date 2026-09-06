@@ -864,7 +864,8 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
       ? {
           description: template.description,
           promoCode: template.promoCode,
-          url: `${origin}/go/sample`
+          url: `${origin}/go/sample`,
+          redemption: rest.redemption
         }
       : undefined
   });

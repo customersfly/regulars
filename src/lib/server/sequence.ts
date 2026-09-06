@@ -1000,6 +1000,7 @@ export async function runSequence(
                 offerDescription: r.offer.description,
                 promoCode: r.offer.promoCode,
                 offerUrl: `${origin}/go/${r.offer.token}`,
+                redemption: r.restaurant.redemption,
                 unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
                 contactEmail: r.restaurant.contactEmail ?? undefined,
                 postalAddress: r.restaurant.address ?? undefined,

@@ -289,6 +289,57 @@ describe('offer-bearing emails', () => {
     expect(html).toContain('https://test.local/go/tok');
   });
 
+  it('word the button for the doors the restaurant has', () => {
+    // The online wording is byte-for-byte what every message said before the
+    // in-store door existed, so an online restaurant's mail is unchanged —
+    // and a missing mode reads as online for the same reason.
+    const base = {
+      restaurantName: 'Testaurant',
+      name: 'Alice',
+      offerDescription: 'A free starter',
+      promoCode: 'BOGOPIZZA',
+      offerUrl: 'https://test.local/go/tok',
+      unsubscribeUrl: UNSUBSCRIBE
+    };
+    for (const build of [welcomeOfferEmail, reminderEmail, birthdayEmail]) {
+      const online = build({ ...base, redemption: 'online' });
+      expect(online.html).toContain('Order now');
+      expect(online.html).toContain('enter the code at checkout');
+      expect(online.text).toContain('Order here: https://test.local/go/tok');
+      expect(build({ ...base })).toEqual(online);
+
+      const counter = build({ ...base, redemption: 'in-store' });
+      expect(counter.html).not.toContain('Order now');
+      expect(counter.html).toContain('show your');
+      expect(counter.html).toContain('member of staff');
+      expect(counter.text).toContain('https://test.local/go/tok');
+      expect(counter.text).toContain('Code for staff: BOGOPIZZA');
+
+      const both = build({ ...base, redemption: 'both' });
+      expect(both.html).toContain('order online');
+      expect(both.html).toContain('show it to staff');
+      expect(both.html).not.toContain('Order now');
+      expect(both.text).toContain('https://test.local/go/tok');
+    }
+
+    // The broadcast carries the mode on its offer.
+    const counter = broadcastEmail({
+      restaurantName: 'Testaurant',
+      name: 'Alice',
+      subject: 'Hi',
+      body: 'Hello.',
+      unsubscribeUrl: UNSUBSCRIBE,
+      offer: {
+        description: 'A free starter',
+        promoCode: null,
+        url: 'https://test.local/go/tok',
+        redemption: 'in-store'
+      }
+    });
+    expect(counter.html).not.toContain('Order now');
+    expect(counter.html).toContain('Show my offer');
+  });
+
   it('carry no expiry date — validity lives in the offer text itself', () => {
     for (const build of [welcome, reminder, birthday]) {
       const { html, text } = build();
