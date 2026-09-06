@@ -13,6 +13,7 @@ import { SETUP_CHECKS, restaurantActivity, setupGaps } from './setup-state';
 /** Everything present, so each test can knock out exactly one thing. */
 const COMPLETE = {
   isDemo: false,
+  redemption: 'online',
   orderingUrl: 'https://order.oleana.test',
   address: '134 Hampshire St, Cambridge, MA 02139',
   googleReviewUrl: 'https://g.page/r/test/review',
@@ -36,6 +37,20 @@ describe('setupGaps', () => {
 
     expect(state.kind).toBe('gaps');
     expect(state.kind === 'gaps' && state.gaps.map((g) => g.key)).toEqual([key]);
+  });
+
+  it('does not want an ordering site from an in-store-only restaurant', () => {
+    // No door lands there, so its absence costs nothing — and "ready" must be
+    // reachable for a counter restaurant that will never have one.
+    expect(setupGaps({ ...COMPLETE, redemption: 'in-store', orderingUrl: null })).toEqual({
+      kind: 'ready'
+    });
+    // Both doors still need it: the online one has nowhere to go.
+    const both = setupGaps({ ...COMPLETE, redemption: 'both', orderingUrl: null });
+    expect(both.kind === 'gaps' && both.gaps.map((g) => g.key)).toEqual(['ordering-url']);
+    // A mode the code does not know reads as online — the strict verdict.
+    const odd = setupGaps({ ...COMPLETE, redemption: 'counter', orderingUrl: null });
+    expect(odd.kind).toBe('gaps');
   });
 
   it('treats an empty string like a missing value', () => {

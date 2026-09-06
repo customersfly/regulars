@@ -66,6 +66,19 @@
   let repliesLand = $derived(data.contactEmail !== '');
 
   /**
+   * The mode is the column's raw string; an unknown value reads as online,
+   * the same strict fallback the server's setup check makes.
+   */
+  let inStoreOnly = $derived(data.redemption === 'in-store');
+  let redemptionLabel = $derived(
+    data.redemption === 'in-store'
+      ? 'in the restaurant'
+      : data.redemption === 'both'
+        ? 'online or in the restaurant'
+        : 'online'
+  );
+
+  /**
    * The host of the saved ordering site, for the chip beside the field.
    *
    * Reads the *saved* value rather than what is being typed: the chip is a
@@ -112,17 +125,41 @@
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-8 pb-14 sm:pb-20">
   <section use:reveal class="flex flex-col gap-4">
     <div>
-      <h2 class="font-display text-xl font-semibold tracking-tight">Ordering site</h2>
+      <h2 class="font-display text-xl font-semibold tracking-tight">
+        {inStoreOnly ? 'Offer links' : 'Ordering site'}
+      </h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Where guests order online. Every offer link in every message — welcome gifts, reminders,
-        birthday treats, one-time campaigns — sends them here.
+        {#if data.redemption === 'online'}
+          Where guests order online. Every offer link in every message — welcome gifts, reminders,
+          birthday treats, one-time campaigns — sends them here.
+        {:else if inStoreOnly}
+          Every offer link in every message opens a page where the guest taps
+          <span class="font-medium text-foreground">Redeem in store</span> in front of your staff. No
+          ordering site is needed.
+        {:else}
+          Every offer link in every message opens a page with two doors: order online, or redeem in
+          store in front of your staff. The online door sends guests here.
+        {/if}
+      </p>
+      <!-- Stated, not offered: the mode changes what every link already in
+           guests' inboxes does, so it is ours to set (§50). -->
+      <p class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span class="rounded-md bg-muted px-2 py-1">
+          Guests redeem: <span class="font-medium text-foreground">{redemptionLabel}</span>
+        </span>
+        <span
+          >Set by CustomersFly — <a
+            href="/contact"
+            class="underline underline-offset-2 hover:text-foreground">ask us</a
+          > to change it.</span
+        >
       </p>
     </div>
 
     <!-- The same two-column grid as the section below, with only the first
          column filled: it is what makes this card and the logo card line up
          on both edges instead of ending at two arbitrary widths. -->
-    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]" class:hidden={inStoreOnly}>
       <Card.Root>
         <Card.Content class="flex flex-col gap-6">
           {#if orderingMessage}

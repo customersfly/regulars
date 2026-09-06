@@ -4,6 +4,8 @@
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
+  import * as NativeSelect from '$lib/components/ui/native-select';
+  import { REDEMPTION_LABELS, REDEMPTION_MODES } from '$lib/redemption';
   import PlaceSearch, { type PlaceDetails } from './place-search.svelte';
   import type { RestaurantSectionId } from './restaurant-form-sections';
 
@@ -12,6 +14,7 @@
     slug: string;
     offerDescription: string;
     welcomePromoCode: string;
+    redemption: string;
     orderingUrl: string;
     timezone: string;
     contactEmail: string;
@@ -195,16 +198,47 @@
   <input type="hidden" name="googlePlaceId" value={values.googlePlaceId} />
 {:else if section === 'offer'}
   <Field.Field>
+    <Field.FieldLabel for="redemption">How guests use it</Field.FieldLabel>
+    <NativeSelect.Root
+      id="redemption"
+      name="redemption"
+      class="w-full sm:w-72"
+      bind:value={values.redemption}
+    >
+      {#each REDEMPTION_MODES as mode (mode)}
+        <NativeSelect.Option value={mode}>{REDEMPTION_LABELS[mode]}</NativeSelect.Option>
+      {/each}
+    </NativeSelect.Root>
+    <Field.FieldDescription>
+      {#if values.redemption === 'online'}
+        The link in every message opens the ordering site directly. Nothing for staff to do.
+      {:else if values.redemption === 'in-store'}
+        The link opens a page where the guest taps <strong class="font-medium"
+          >Redeem in store</strong
+        > in front of staff, then shows a ten-minute countdown. No ordering site needed.
+      {:else}
+        The link opens a page with both doors: order online, or redeem in store in front of staff.
+      {/if}
+      Owners see this on their Settings page but cannot change it — it changes what every link already
+      in guests' inboxes does.
+    </Field.FieldDescription>
+  </Field.Field>
+
+  <Field.Field>
     <Field.FieldLabel for="orderingUrl">Ordering site</Field.FieldLabel>
     <Input
       id="orderingUrl"
       name="orderingUrl"
       type="url"
       bind:value={values.orderingUrl}
-      required
+      required={values.redemption !== 'in-store'}
     />
     <Field.FieldDescription>
-      Where guests order online — every offer link sends them here.
+      {#if values.redemption === 'in-store'}
+        Optional for an in-store restaurant — nothing links to it until the mode above changes.
+      {:else}
+        Where guests order online — the online door of every offer link sends them here.
+      {/if}
     </Field.FieldDescription>
   </Field.Field>
 
@@ -238,8 +272,9 @@
       bind:value={values.welcomePromoCode}
     />
     <Field.FieldDescription>
-      Optional — the code guests enter at the ordering checkout. Printed in the welcome message
-      beside the ordering link; leave it empty to send the link alone.
+      Optional — the code guests enter at the ordering checkout, or that staff key into the till.
+      Printed in the welcome message beside the link and on the offer page; leave it empty to send
+      the link alone.
     </Field.FieldDescription>
   </Field.Field>
 {:else if section === 'brand'}

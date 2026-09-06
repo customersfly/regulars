@@ -367,6 +367,9 @@ async function seed(): Promise<void> {
       // Every seeded offer's /go link lands here — a .test host, so a clicked
       // link in dev fails loudly rather than reaching somebody's real site.
       orderingUrl: 'https://order.bellavista.test',
+      // Both doors, so the dashboard draws its in-store tiles and /go/{token}
+      // opens the chooser for any seeded offer.
+      redemption: 'both',
       // Set so `hasPlaceId` is true and the review tile offers to refresh.
       googlePlaceId: 'ChIJseed0000000000000000000',
       googleReviewUrl:

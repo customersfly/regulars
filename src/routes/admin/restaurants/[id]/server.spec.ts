@@ -232,6 +232,7 @@ describe('save', () => {
   const FIELDS = {
     name: 'Testaurant Renamed',
     offerDescription: 'A free tiramisù on your next visit',
+    redemption: 'online',
     orderingUrl: 'https://order.testaurant.test',
     timezone: 'America/New_York'
   };
@@ -312,6 +313,20 @@ describe('save', () => {
       description: 'Something the owner wrote',
       status: 'active'
     });
+  });
+
+  it('stores the redemption mode, and lets an in-store restaurant drop its ordering site', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+
+    const result = await actions.save(
+      saveEvent(rest.id, { ...FIELDS, redemption: 'in-store', orderingUrl: '' })
+    );
+
+    expect(result).toEqual({ saved: true });
+    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, rest.id));
+    expect(row.redemption).toBe('in-store');
+    expect(row.orderingUrl).toBeNull();
   });
 
   it('refuses to save without an ordering site', async () => {

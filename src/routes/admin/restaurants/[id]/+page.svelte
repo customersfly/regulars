@@ -84,6 +84,7 @@
       slug: data.restaurant.slug,
       offerDescription: data.restaurant.offerDescription,
       welcomePromoCode: data.restaurant.welcomePromoCode,
+      redemption: data.restaurant.redemption,
       orderingUrl: data.restaurant.orderingUrl ?? '',
       timezone: data.restaurant.timezone,
       contactEmail: data.restaurant.contactEmail ?? '',
@@ -109,6 +110,7 @@
       values.name.trim() !== stored.name ||
       values.offerDescription.trim() !== stored.offerDescription ||
       values.welcomePromoCode.trim().toUpperCase() !== stored.welcomePromoCode ||
+      values.redemption !== stored.redemption ||
       values.orderingUrl.trim() !== stored.orderingUrl ||
       values.timezone.trim() !== stored.timezone ||
       values.contactEmail.trim().toLowerCase() !== stored.contactEmail ||
@@ -533,6 +535,7 @@
                     slug={values.slug}
                     offerDescription={values.offerDescription}
                     welcomePromoCode={values.welcomePromoCode}
+                    redemption={values.redemption}
                     orderingUrl={values.orderingUrl}
                     logoKey={data.restaurant.logoKey}
                     {logoFile}

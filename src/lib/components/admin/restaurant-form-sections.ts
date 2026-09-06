@@ -45,7 +45,7 @@ export const RESTAURANT_SECTIONS: readonly RestaurantSection[] = [
     label: 'Welcome offer',
     title: 'Welcome offer',
     blurb:
-      'What a guest is given the moment they sign up, and the ordering site every tracked link in every message sends them to.',
+      'What a guest is given the moment they sign up, whether they use it online, at the counter or either, and the ordering site the online door sends them to.',
     icon: GiftIcon
   },
   {
