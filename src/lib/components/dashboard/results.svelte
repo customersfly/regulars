@@ -6,6 +6,7 @@
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import PercentIcon from '@lucide/svelte/icons/percent';
   import StarIcon from '@lucide/svelte/icons/star';
+  import StoreIcon from '@lucide/svelte/icons/store';
   import UsersIcon from '@lucide/svelte/icons/users';
   import {
     bucketSum,
@@ -22,19 +23,30 @@
   import type { DashboardStats } from '$lib/dashboard/stats';
 
   /**
-   * The whole results block — four headline numbers, one range control, two
+   * The whole results block — the headline numbers, one range control, the
    * charts. Both dashboards render this: the owner's from their restaurant's
    * rows, the public demo's from the demo restaurant plus its baseline, so the
    * page a prospect is shown is the page they would get.
    *
+   * ## Which tiles, decided by the restaurant's doors
+   *
+   * `stats.redemption` says how this restaurant's guests use their offer, and
+   * the block draws the engagement tile for each door it has: link clicks for
+   * an online door, in-store redemptions for an in-store door, both for
+   * `both` — four tiles for a restaurant with one door, five with two. The
+   * rate tile follows: a click-through rate where clicks are the only signal,
+   * a redemption rate at a counter, and an "offer use rate" over both when a
+   * guest could have gone either way. A click tile on a counter restaurant
+   * would sit at zero forever and read as a product that is not working.
+   *
    * ## Tiles are lifetime, everything else is the window
    *
-   * The four tiles carry all-time totals and never change with the range; their
+   * The tiles carry all-time totals and never change with the range; their
    * *deltas*, their sparklines and the charts all do. That split is what keeps
    * the page readable — "this is where we are" in the big number, "this is how
    * it has been going" in everything around it — and it is why the range
    * control sits above the tiles rather than between them and the charts:
-   * three of the four things on this page answer to it, so a control parked
+   * most of what is on this page answers to it, so a control parked
    * halfway down implied that the tiles above it did not.
    *
    * Switching ranges runs no query. The server sends every day of the longest
@@ -66,14 +78,57 @@
 
   let signupDelta = $derived(flowDelta(history.signups, stats.today, range));
   let clickDelta = $derived(flowDelta(history.clicks, stats.today, range));
+  let redemptionDelta = $derived(flowDelta(history.redemptions, stats.today, range));
   let reviewDelta = $derived(
     levelDelta(history.reviews, stats.today, range, history.reviewBaseline)
   );
 
+  /** Which doors the restaurant's links have — see the header comment. */
+  let showClicks = $derived(stats.redemption !== 'in-store');
+  let showRedemptions = $derived(stats.redemption !== 'online');
+  let tileCount = $derived(3 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
+
+  /** The rate tile, in the terms of the door(s) it counts. */
+  let rate = $derived.by(() => {
+    if (showClicks && showRedemptions) {
+      return {
+        label: 'Offer use rate',
+        value: stats.useRate,
+        count: stats.used,
+        how: 'used online or in store'
+      };
+    }
+    if (showRedemptions) {
+      return {
+        label: 'Redemption rate',
+        value: stats.useRate,
+        count: stats.used,
+        how: 'redeemed in store'
+      };
+    }
+    return {
+      label: 'Click-through rate',
+      value: stats.clickRate,
+      count: stats.clicked,
+      how: 'sent'
+    };
+  });
+
+  /** How a review request is earned, in the words of the door(s) this restaurant has. */
+  let engagement = $derived(
+    showClicks && showRedemptions
+      ? 'uses their gift, online or in store'
+      : showRedemptions
+        ? 'redeems their gift in store'
+        : 'uses their ordering link'
+  );
+
   /** Link clicks per bucket, for the flow chart beside the reviews. */
   let clickBuckets = $derived(bucketSum(history.clicks, buckets));
+  /** In-store redemptions per bucket, the other flow chart. */
+  let redemptionBuckets = $derived(bucketSum(history.redemptions, buckets));
   /** Signups per bucket. Drawn only in a tile's sparkline — there is no
-      signups chart, because the number an owner acts on is the click. */
+      signups chart, because the number an owner acts on is the engagement. */
   let signupBuckets = $derived(bucketSum(history.signups, buckets));
 
   // The bare values, which is all a sparkline takes. Derived from the same
@@ -81,6 +136,7 @@
   // under it cannot disagree.
   let signupSpark = $derived(signupBuckets.map((b) => b.value));
   let clickSpark = $derived(clickBuckets.map((b) => b.value));
+  let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
   /**
    * The review chart plots **new reviews accumulated across the window**, not the
@@ -118,7 +174,7 @@
           buckets: [],
           emptyTitle: `No new reviews in the last ${range.days} days`,
           emptyDescription: stats.reviews
-            ? `You're holding at ${num.format(stats.reviews.current)}. A review request follows a day or two after a guest uses their ordering link.`
+            ? `You're holding at ${num.format(stats.reviews.current)}. A review request follows a day or two after a guest ${engagement}.`
             : ''
         };
       default:
@@ -170,7 +226,10 @@
   </ToggleGroup.Root>
 </div>
 
-<div class="mt-4 grid gap-4 sm:grid-cols-2">
+<!-- Five tiles when the restaurant has both doors: two columns from `sm`
+     leaves one orphan, so the row goes to five across from `xl`, where each
+     tile still has room for its sparkline. Four tiles keep the 2×2. -->
+<div class={['mt-4 grid gap-4 sm:grid-cols-2', tileCount === 5 && 'xl:grid-cols-5']}>
   <div use:reveal>
     <StatTile
       icon={UsersIcon}
@@ -184,28 +243,45 @@
       color="var(--chart-2)"
     />
   </div>
-  <div use:reveal={60}>
-    <StatTile
-      icon={MousePointerClickIcon}
-      label="Link clicks"
-      value={num.format(stats.clicked)}
-      delta={clickDelta}
-      previousLabel={range.previousLabel}
-      deltaFormat={(n) => num.format(n)}
-      sub="Guests who opened their tracked ordering link"
-      spark={clickSpark}
-      color="var(--chart-1)"
-    />
-  </div>
+  {#if showClicks}
+    <div use:reveal={60}>
+      <StatTile
+        icon={MousePointerClickIcon}
+        label="Link clicks"
+        value={num.format(stats.clicked)}
+        delta={clickDelta}
+        previousLabel={range.previousLabel}
+        deltaFormat={(n) => num.format(n)}
+        sub="Guests who opened their tracked ordering link"
+        spark={clickSpark}
+        color="var(--chart-1)"
+      />
+    </div>
+  {/if}
+  {#if showRedemptions}
+    <div use:reveal={90}>
+      <StatTile
+        icon={StoreIcon}
+        label="In-store redemptions"
+        value={num.format(stats.redeemed)}
+        delta={redemptionDelta}
+        previousLabel={range.previousLabel}
+        deltaFormat={(n) => num.format(n)}
+        sub="Guests who showed their gift to staff"
+        spark={redemptionSpark}
+        color="var(--chart-5)"
+      />
+    </div>
+  {/if}
   <div use:reveal={120}>
     <StatTile
       icon={PercentIcon}
-      label="Click-through rate"
-      value={stats.clickRate === null ? '—' : pct.format(stats.clickRate)}
-      sub={stats.clickRate === null
+      label={rate.label}
+      value={rate.value === null ? '—' : pct.format(rate.value)}
+      sub={rate.value === null
         ? 'No welcome offers sent yet'
-        : `${num.format(stats.clicked)} of ${num.format(stats.issued)} welcome offers sent`}
-      meter={stats.clickRate}
+        : `${num.format(rate.count)} of ${num.format(stats.issued)} welcome offers ${rate.how}`}
+      meter={rate.value}
       color="var(--chart-4)"
     />
   </div>
@@ -235,27 +311,49 @@
   </div>
 </div>
 
-<div class="mt-4 grid gap-4 lg:grid-cols-2">
-  <div use:reveal>
-    <TrendCard
-      title="Link clicks"
-      description="Guests opening the tracked ordering link in their messages."
-      form="bar"
-      buckets={clickBuckets}
-      grain={range.grain}
-      color="var(--chart-1)"
-      seriesLabel="Clicks"
-      format={(v) => num.format(v)}
-      empty={stats.clicked === 0}
-      emptyTitle="No link clicks yet"
-      emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
-    />
-  </div>
+<!-- One flow chart per door, then the reviews. Three across from `xl` when
+     there are three; two columns otherwise. -->
+<div class={['mt-4 grid gap-4 lg:grid-cols-2', showClicks && showRedemptions && 'xl:grid-cols-3']}>
+  {#if showClicks}
+    <div use:reveal>
+      <TrendCard
+        title="Link clicks"
+        description="Guests opening the tracked ordering link in their messages."
+        form="bar"
+        buckets={clickBuckets}
+        grain={range.grain}
+        color="var(--chart-1)"
+        seriesLabel="Clicks"
+        format={(v) => num.format(v)}
+        empty={stats.clicked === 0}
+        emptyTitle="No link clicks yet"
+        emptyDescription="Clicks appear here as soon as a VIP uses the ordering link in their welcome message."
+      />
+    </div>
+  {/if}
+
+  {#if showRedemptions}
+    <div use:reveal={30}>
+      <TrendCard
+        title="In-store redemptions"
+        description="Guests tapping “Redeem in store” on their gift, in front of your staff."
+        form="bar"
+        buckets={redemptionBuckets}
+        grain={range.grain}
+        color="var(--chart-5)"
+        seriesLabel="Redemptions"
+        format={(v) => num.format(v)}
+        empty={stats.redeemed === 0}
+        emptyTitle="No in-store redemptions yet"
+        emptyDescription="Redemptions appear here as soon as a VIP shows their welcome gift to staff."
+      />
+    </div>
+  {/if}
 
   <div use:reveal={60}>
     <TrendCard
       title="New Google reviews"
-      description="Reviews gained since this window opened. A review request follows a day or two after a guest uses their ordering link."
+      description="Reviews gained since this window opened. A review request follows a day or two after a guest {engagement}."
       form="area"
       buckets={reviewChart.buckets}
       grain={range.grain}

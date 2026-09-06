@@ -82,9 +82,10 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
 
   const signupDay = localDay(customer.createdAt, timezone);
   const clickDay = localDay(offer.clickedAt, timezone);
+  const redemptionDay = localDay(offer.redeemedAt, timezone);
   const readingDay = localDay(reviewCountEntry.createdAt, timezone);
 
-  const [signups, clicks, readings, [baseline]] = await Promise.all([
+  const [signups, clicks, redemptions, readings, [baseline]] = await Promise.all([
     db
       .select({ day: signupDay, value: sql<number>`count(*)::int` })
       .from(customer)
@@ -103,6 +104,24 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
           eq(offer.restaurantId, restaurantId),
           isNotNull(offer.clickedAt),
           gte(offer.clickedAt, window()),
+          ...(campaignId ? [eq(offer.campaignId, campaignId)] : [])
+        )
+      )
+      .groupBy(BY_DAY)
+      .orderBy(BY_DAY),
+
+    // In-store redemptions, the other engagement signal, bucketed exactly as
+    // the clicks are. Fetched for every restaurant, online-only ones included,
+    // where it is a cheap empty scan: one shape for the contract, and the
+    // page decides from `redemption` whether to draw it.
+    db
+      .select({ day: redemptionDay, value: sql<number>`count(*)::int` })
+      .from(offer)
+      .where(
+        and(
+          eq(offer.restaurantId, restaurantId),
+          isNotNull(offer.redeemedAt),
+          gte(offer.redeemedAt, window()),
           ...(campaignId ? [eq(offer.campaignId, campaignId)] : [])
         )
       )
@@ -139,6 +158,7 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
   return {
     signups,
     clicks,
+    redemptions,
     reviews: lastPerDay(readings),
     reviewBaseline: baseline ? baseline.value : null
   };

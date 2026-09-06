@@ -29,7 +29,8 @@ const REST = {
   id: '',
   timezone: 'America/New_York',
   pausedAt: null as Date | null,
-  googleReviewUrl: null as string | null
+  googleReviewUrl: null as string | null,
+  redemption: 'online'
 };
 
 // `resolve` stays a closure rather than a plain rest object because one test

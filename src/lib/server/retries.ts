@@ -277,6 +277,7 @@ type Joined = {
   campaignTemplateId: string | null;
   offerId: string | null;
   offerClickedAt: Date | null;
+  offerRedeemedAt: Date | null;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
   /** Whether a sibling row already sent this, or outranks it — see `supersededSql`. */
