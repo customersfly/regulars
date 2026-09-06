@@ -43,15 +43,15 @@ export const DEMO_STEPS: DemoStep[] = [
     act: 'guest',
     role: 'Still the guest',
     title: 'Read what lands on your phone',
-    copy: 'Your text and your email both carry your own tracked ordering link and the promo code for checkout. The follow-ups that come days later are here too, rendered by the same templates that send the real ones.',
+    copy: 'Your text and your email both carry your own tracked link and the promo code. The follow-ups that come days later are here too, rendered by the same templates that send the real ones.',
     takes: 'a minute'
   },
   {
-    label: 'Order',
+    label: 'Use it',
     act: 'guest',
     role: 'Still the guest',
-    title: 'Tap your ordering link',
-    copy: "The link records the tap, then opens the restaurant's own ordering site — a stand-in page here, since Trattoria Sole is not real. That tap is the whole engagement signal: it is counted once, the first time.",
+    title: 'Open your link and choose a door',
+    copy: "The link opens your gift with two ways to use it. Order online sends you to the restaurant's ordering site — a stand-in page here, since Trattoria Sole is not real. Redeem in store shows staff a countdown on your phone. Either one is the engagement signal, counted once.",
     takes: 'a few seconds'
   },
   {
@@ -59,7 +59,7 @@ export const DEMO_STEPS: DemoStep[] = [
     act: 'owner',
     role: "Now you're the owner",
     title: 'Watch your own visit land',
-    copy: 'Your signup and your tap appear on the owner dashboard, on top of six months of sample numbers. Signups, link clicks, click-through rate and Google reviews — the four things it reports, and nothing else.',
+    copy: 'Your signup and whichever door you took appear on the owner dashboard, on top of six months of sample numbers. Signups, link clicks, in-store redemptions, the share of gifts used and Google reviews — the five things it reports for a restaurant with both doors, and nothing else.',
     takes: 'as long as you like'
   }
 ];

@@ -17,7 +17,8 @@
    *
    * The columns are what an admin is here to check rather than what the table
    * happens to hold: who they are, whether we can still reach them on each
-   * channel, and whether they have ever clicked. The consent state is the
+   * channel, and whether they have ever used a gift — clicked, or redeemed in
+   * store. The consent state is the
    * reason this page exists at all — a guest who opted out is one the sends
    * page will never explain, because nothing was ever attempted for them.
    */
@@ -79,7 +80,7 @@
             Joined
           </Table.Head>
           <Table.Head class="text-right text-[11px] tracking-wide text-muted-foreground uppercase">
-            Clicked
+            Used
           </Table.Head>
         </Table.Row>
       </Table.Header>
@@ -147,10 +148,17 @@
             <Table.Cell class="py-3 whitespace-nowrap text-muted-foreground">
               {dateFormat.format(guest.createdAt)}
             </Table.Cell>
+            <!-- Clicked and redeemed, side by side, rather than one "used"
+                 figure: an admin reading this list is asking which door a
+                 guest takes, and the sum would hide it. -->
             <Table.Cell class="py-3 text-right">
-              <span class="tabular-nums">
+              <span class="tabular-nums" title="clicked · redeemed in store, of offers issued">
                 <span class={guest.offersClicked ? 'font-medium' : 'text-muted-foreground'}>
                   {guest.offersClicked}
+                </span>
+                <span class="text-muted-foreground">·</span>
+                <span class={guest.offersRedeemed ? 'font-medium' : 'text-muted-foreground'}>
+                  {guest.offersRedeemed}
                 </span>
                 <span class="text-muted-foreground">/ {guest.offersIssued}</span>
               </span>

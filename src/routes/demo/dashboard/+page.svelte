@@ -10,6 +10,7 @@
   import { cn } from '$lib/utils';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import StarIcon from '@lucide/svelte/icons/star';
+  import StoreIcon from '@lucide/svelte/icons/store';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import ClockIcon from '@lucide/svelte/icons/clock';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -51,7 +52,10 @@
   description="The read-only results dashboard a restaurant owner sees, seeded with sample data."
 />
 
-<DemoStepper step={4} done={data.visitor?.clickedAt ? 3 : data.visitor ? 1 : 0} />
+<DemoStepper
+  step={4}
+  done={data.visitor?.clickedAt || data.visitor?.redeemedAt ? 3 : data.visitor ? 1 : 0}
+/>
 
 <!-- The owner dashboard's own header band, rebuilt here rather than linked to:
      the point of the last step is that this is the screen a real owner opens,
@@ -129,9 +133,13 @@
       <PartyPopperIcon class="size-5 shrink-0 text-primary-ink" />
       <p class="min-w-0 flex-1 text-sm leading-relaxed text-pretty">
         <span class="font-semibold">You are in these numbers.</span>
-        {data.visitor.clickedAt
-          ? 'Your signup and your link click are both counted below, on top of six months of sample data.'
-          : 'Your signup is counted below. Use your ordering link and the click tile moves too.'}
+        {data.visitor.clickedAt && data.visitor.redeemedAt
+          ? 'Your signup, your link click and your in-store redemption are all counted below, on top of six months of sample data.'
+          : data.visitor.clickedAt
+            ? 'Your signup and your link click are both counted below, on top of six months of sample data.'
+            : data.visitor.redeemedAt
+              ? 'Your signup and your in-store redemption are both counted below, on top of six months of sample data.'
+              : 'Your signup is counted below. Use your gift — online or in store — and its tile moves too.'}
       </p>
     </div>
   {:else}
@@ -156,6 +164,25 @@
       <Card.Content>
         <ul class="flex flex-col">
           {#if data.visitor}
+            {#if data.visitor.redeemedAt}
+              <li
+                class="flex items-start gap-3 rounded-xl bg-primary/8 px-3 py-2.5 ring-1 ring-primary-ink/15"
+              >
+                <StoreIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
+                <div class="min-w-0 flex-1 text-sm">
+                  {data.visitor.name} redeemed their gift in store
+                  <Badge class="ms-1 rounded-full">That's you</Badge>
+                  <a
+                    href="/demo/messages"
+                    class="mt-1 flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                  >
+                    <ClockIcon class="size-3" />
+                    Review request would follow in a day or two
+                  </a>
+                </div>
+                <span class="shrink-0 text-xs text-muted-foreground/70">just now</span>
+              </li>
+            {/if}
             {#if data.visitor.clickedAt}
               <li
                 class="flex items-start gap-3 rounded-xl bg-primary/8 px-3 py-2.5 ring-1 ring-primary-ink/15"

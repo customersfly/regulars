@@ -21,7 +21,7 @@
     data.clicked
       ? { href: '/demo/dashboard', label: 'See the owner dashboard' }
       : data.offerToken
-        ? { href: `/go/${data.offerToken}`, label: 'Use your ordering link' }
+        ? { href: `/go/${data.offerToken}`, label: 'Open your gift' }
         : { href: `/${data.demoSlug}/vip`, label: 'Start as the guest' }
   );
 </script>
