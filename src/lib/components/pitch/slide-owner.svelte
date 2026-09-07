@@ -68,6 +68,9 @@
       </li>
       <li class="flex items-start gap-3">
         <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary-ink"></span>
+        <!-- True of an online-ordering restaurant, which is who this deck is
+             pitched to. A counter restaurant's staff glance at a countdown on
+             the guest's phone (decisions.md §50) — still no hardware. -->
         <span>No POS connection, no new hardware, nothing for your staff to do</span>
       </li>
     </ul>

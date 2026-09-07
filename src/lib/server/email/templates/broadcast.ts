@@ -9,14 +9,16 @@ import {
   paragraph,
   textFooter
 } from './layout';
-import { offerTextLines } from './welcome-offer';
+import { offerCta, offerTextLines } from './welcome-offer';
 
 export interface BroadcastOffer {
   description: string;
   /** The literal code the guest uses at the ordering checkout, when there is one. */
   promoCode: string | null;
-  /** The tracked /go/{token} link to the restaurant's own ordering site. */
+  /** The tracked /go/{token} link — see `OfferEmailData`. */
   url: string;
+  /** `restaurant.redemption`, as the column's string — see `OfferEmailData`. */
+  redemption?: string;
 }
 
 export interface BroadcastEmailData {
@@ -65,17 +67,14 @@ function paragraphs(body: string): string {
  * identical, and the compliance footer is not optional on either.
  */
 export function broadcastEmail(data: BroadcastEmailData): EmailMessage {
-  const offerHtml = data.offer
-    ? `
+  const cta = data.offer ? offerCta(data.offer.redemption, data.offer.promoCode, 'offer') : null;
+  const offerHtml =
+    data.offer && cta
+      ? `
 ${offerTicket({ description: data.offer.description, promoCode: data.offer.promoCode })}
-${paragraph(
-  data.offer.promoCode
-    ? 'Use the link below to order and enter the code at checkout.'
-    : 'Use the link below to order — your offer comes with it.',
-  { muted: true }
-)}
-${button(data.offer.url, 'Order now')}`
-    : '';
+${paragraph(cta.lead, { muted: true })}
+${button(data.offer.url, cta.button)}`
+      : '';
 
   const html = emailShell({
     brandName: data.restaurantName,
@@ -94,7 +93,10 @@ ${paragraphs(data.body)}${offerHtml}`
 
 ${data.offer.description}
 
-${offerTextLines({ promoCode: data.offer.promoCode, offerUrl: data.offer.url })}`
+${offerTextLines(
+  { promoCode: data.offer.promoCode, offerUrl: data.offer.url, redemption: data.offer.redemption },
+  'offer'
+)}`
     : '';
 
   const text = `Hi ${firstName(data.name)},

@@ -8,7 +8,7 @@ import {
   paragraph,
   textFooter
 } from './layout';
-import { offerTextLines, type OfferEmailData } from './welcome-offer';
+import { offerCta, offerTextLines, type OfferEmailData } from './welcome-offer';
 import { firstName } from '$lib/guest-name';
 
 // Sent 4 days after an offer goes out, if its link is still unclicked.
@@ -22,6 +22,7 @@ import { firstName } from '$lib/guest-name';
 // birthday reminder keeps the requirement alive.
 export function reminderEmail(data: OfferEmailData): EmailMessage {
   const subject = `Your ${data.restaurantName} gift is still waiting`;
+  const cta = offerCta(data.redemption, data.promoCode);
   const html = emailShell({
     brandName: data.restaurantName,
     logoUrl: data.logoUrl,
@@ -32,13 +33,8 @@ export function reminderEmail(data: OfferEmailData): EmailMessage {
 ${heading(`Still saving it for you, ${firstName(data.name)}`)}
 ${paragraph(`Just a friendly reminder — your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
 ${offerTicket({ description: data.offerDescription, promoCode: data.promoCode })}
-${paragraph(
-  data.promoCode
-    ? 'Use the link below to order and enter the code at checkout.'
-    : 'Use the link below to order — your gift comes with it.',
-  { muted: true }
-)}
-${button(data.offerUrl, 'Order now')}`
+${paragraph(cta.lead, { muted: true })}
+${button(data.offerUrl, cta.button)}`
   });
   const text = `Still saving it for you, ${firstName(data.name)}.
 

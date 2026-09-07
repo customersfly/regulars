@@ -26,8 +26,9 @@ const RETRY_MESSAGES: Record<RetryFailure, string> = {
   'bad-number': "That phone number isn't in a form we can text.",
   'offer-missing': 'This send carried an offer that no longer exists.',
   'offer-clicked': 'This guest already used their ordering link, so the message is moot.',
+  'offer-redeemed': 'This guest already redeemed their gift in store, so the message is moot.',
   'offer-not-clicked':
-    'This guest has not used their ordering link, so there is no order to ask about.',
+    'This guest has not used their gift, online or in store, so there is no visit to ask about.',
   'no-review-url': 'This restaurant has no Google review link set.',
   'rate-limited': "That's as many retries as this restaurant gets today.",
   'send-failed': 'It failed again — the error on the row has been updated.'

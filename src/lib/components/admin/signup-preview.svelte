@@ -1,6 +1,7 @@
 <script lang="ts">
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
+  import StoreIcon from '@lucide/svelte/icons/store';
   import TicketIcon from '@lucide/svelte/icons/ticket';
 
   /**
@@ -25,6 +26,7 @@
     slug,
     offerDescription,
     welcomePromoCode,
+    redemption,
     orderingUrl,
     logoKey = null,
     logoFile = null
@@ -33,6 +35,8 @@
     slug: string;
     offerDescription: string;
     welcomePromoCode: string;
+    /** The form's raw select value; anything but the two in-store modes draws the online hop. */
+    redemption: string;
     orderingUrl: string;
     logoKey?: string | null;
     /** A logo picked but not yet uploaded — it has no key to be fetched by. */
@@ -57,6 +61,8 @@
   let displaySlug = $derived(slug.trim() || 'your-restaurant');
   let offer = $derived(offerDescription.trim());
   let promo = $derived(welcomePromoCode.trim().toUpperCase());
+  let inStore = $derived(redemption === 'in-store' || redemption === 'both');
+  let online = $derived(redemption !== 'in-store');
 
   // The host alone, because that is the part of an ordering link the admin is
   // checking — that it points at the ordering page and not the homepage. An
@@ -125,23 +131,40 @@
       <TicketIcon class="size-3.5 shrink-0 text-primary-ink" />
       Their welcome offer
     </p>
-    <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem] text-muted-foreground">
-      <span class="rounded-md bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
-      <ArrowUpRightIcon class="size-3 shrink-0" />
-      {#if ordering}
-        <span class="rounded-md bg-primary/15 px-2 py-1 font-mono break-all text-primary-ink">
-          {ordering}
+    <!-- One row per door the link has. The online hop names the host; the
+         in-store one names the screen, since there is no address to check. -->
+    {#if online}
+      <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem] text-muted-foreground">
+        <span class="rounded-md bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
+        <ArrowUpRightIcon class="size-3 shrink-0" />
+        {#if ordering}
+          <span class="rounded-md bg-primary/15 px-2 py-1 font-mono break-all text-primary-ink">
+            {ordering}
+          </span>
+        {:else}
+          <span class="rounded-md bg-destructive/10 px-2 py-1 text-destructive">nowhere yet</span>
+        {/if}
+      </div>
+    {/if}
+    {#if inStore}
+      <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem] text-muted-foreground">
+        <span class="rounded-md bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
+        <StoreIcon class="size-3 shrink-0" />
+        <span class="rounded-md bg-primary/15 px-2 py-1 text-primary-ink">
+          Redeem in store, in front of staff
         </span>
-      {:else}
-        <span class="rounded-md bg-destructive/10 px-2 py-1 text-destructive">nowhere yet</span>
-      {/if}
-    </div>
+      </div>
+    {/if}
     <p class="text-[0.7rem] leading-relaxed text-muted-foreground">
       {#if promo}
-        Sent with the code <span class="font-mono font-semibold text-foreground">{promo}</span> to enter
-        at checkout.
+        Sent with the code <span class="font-mono font-semibold text-foreground">{promo}</span>
+        {online && inStore
+          ? 'to enter at checkout or read out at the counter.'
+          : online
+            ? 'to enter at checkout.'
+            : 'for staff to key into the till.'}
       {:else}
-        Sent as the link alone — no checkout code.
+        Sent as the link alone — no code.
       {/if}
     </p>
   </div>

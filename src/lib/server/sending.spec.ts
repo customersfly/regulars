@@ -55,21 +55,30 @@ describe('canRequestReview', () => {
 });
 
 describe('offerBlocksSend', () => {
-  const unclicked = { clickedAt: null };
-  const clicked = { clickedAt: new Date('2026-07-20T12:00:00Z') };
+  const unclicked = { clickedAt: null, redeemedAt: null };
+  const clicked = { clickedAt: new Date('2026-07-20T12:00:00Z'), redeemedAt: null };
+  const redeemed = { clickedAt: null, redeemedAt: new Date('2026-07-20T19:30:00Z') };
+  const both = { clickedAt: clicked.clickedAt, redeemedAt: redeemed.redeemedAt };
 
-  it('lets a reminder through only while the guest has not used their link', () => {
+  it('lets a reminder through only while the guest has not used their gift', () => {
     expect(offerBlocksSend('reminder', unclicked)).toBeNull();
     expect(offerBlocksSend('reminder', clicked)).toBe('offer-clicked');
+    expect(offerBlocksSend('reminder', redeemed)).toBe('offer-redeemed');
+    // Named for the click when both happened: the retry page wants one word,
+    // and the click is the one the reminder has always been about.
+    expect(offerBlocksSend('reminder', both)).toBe('offer-clicked');
   });
 
-  it('is the mirror image for a review request, which needs the order to have happened', () => {
+  it('is the mirror image for a review request, which needs a visit to have happened', () => {
     expect(offerBlocksSend('review-request', clicked)).toBeNull();
+    expect(offerBlocksSend('review-request', redeemed)).toBeNull();
+    expect(offerBlocksSend('review-request', both)).toBeNull();
     expect(offerBlocksSend('review-request', unclicked)).toBe('offer-not-clicked');
   });
 
   it('treats a welcome or broadcast send like a reminder', () => {
     expect(offerBlocksSend('initial', unclicked)).toBeNull();
     expect(offerBlocksSend('initial', clicked)).toBe('offer-clicked');
+    expect(offerBlocksSend('initial', redeemed)).toBe('offer-redeemed');
   });
 });

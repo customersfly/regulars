@@ -1,4 +1,5 @@
 import type { DayPoint } from './series';
+import type { Redemption } from '$lib/redemption';
 
 /**
  * What the results dashboard is drawn from.
@@ -18,6 +19,12 @@ export interface DashboardHistory {
   signups: DayPoint[];
   /** First clicks on tracked ordering links, by the day the click landed. */
   clicks: DayPoint[];
+  /**
+   * In-store redemptions, by the day the guest tapped "Redeem in store".
+   * Always present, empty for an online-only restaurant, so the contract has
+   * one shape; `redemption` decides whether anything is drawn from it.
+   */
+  redemptions: DayPoint[];
   /** Google review totals as of each day one was read. A level, not a flow. */
   reviews: DayPoint[];
   /** The last reading before the window, so a chart can open at the right level. */
@@ -59,15 +66,34 @@ export interface DashboardStats {
    */
   timezone: string;
 
-  /** Lifetime totals, which is what the four tiles report. */
+  /**
+   * How this restaurant's guests use their offer, which decides which tiles
+   * the page draws: the click tile and chart for a restaurant with an online
+   * door, the redemption tile and chart for one with an in-store door, both
+   * for `both`. Carried rather than inferred from the counts, because a
+   * counter restaurant with no redemptions yet still wants the redemption
+   * tile at zero, not a click tile that can never move.
+   */
+  redemption: Redemption;
+
+  /** Lifetime totals, which is what the tiles report. */
   signups: number;
   signupsThisWeek: number;
-  /** Welcome offers sent — the click-through denominator, ≈ signups. */
+  /** Welcome offers sent — the rate denominators, ≈ signups. */
   issued: number;
   /** Offers whose tracked ordering link was clicked at least once. */
   clicked: number;
+  /** Offers the guest redeemed in store, in front of staff. */
+  redeemed: number;
+  /**
+   * Offers used either way — clicked or redeemed, each offer counted once
+   * however many of the two it did. The numerator of `useRate`.
+   */
+  used: number;
   /** Null rather than 0/0 — a restaurant that has issued nothing has no rate. */
   clickRate: number | null;
+  /** `used / issued`, the rate a restaurant with an in-store door reads. */
+  useRate: number | null;
 
   reviews: ReviewSummary | null;
   /**

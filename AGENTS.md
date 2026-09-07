@@ -143,9 +143,9 @@ helpful about _which_ address has an account turns the form back into an account
 
 ## The live demo
 
-`/demo` is a guided walkthrough, not a page: four beats across five routes — the hub, the demo
-restaurant's own `/{slug}/vip`, `/demo/messages`, `/demo/ordering` (where `/go/{token}` lands) and
-`/demo/dashboard`. `docs/functional-spec.md` §8 is what it has to do; the rules below are how it is
+`/demo` is a guided walkthrough, not a page: four beats across six routes — the hub, the demo
+restaurant's own `/{slug}/vip`, `/demo/messages`, `/go/{token}` (the offer page, since the demo
+restaurant has both doors), `/demo/ordering` (where its online door lands) and `/demo/dashboard`. `docs/functional-spec.md` §8 is what it has to do; the rules below are how it is
 built.
 
 **The four beats are written once**, in `src/lib/components/demo/steps.ts`, and their **order is
@@ -158,15 +158,16 @@ number from a fixed offset of 3. The icons live in the hub, the one surface that
 where the reader is; `done` is how many beats they have actually finished, and only `done` puts a
 tick on a chip. They come apart on the first click: the hub offers "read the messages first" to
 someone who has signed up for nothing, and `step - 1` would tick a signup that never happened. Each
-page passes what its own load can prove — `hasOffer`, `ownOffer`, `visitor.clickedAt` — and no
-more. The bar is sticky under the app header (`top-17`) on the app-themed pages and at `top-0` on
+page passes what its own load can prove — `hasOffer`, `ownOffer`, `visitor.clickedAt`,
+`visitor.redeemedAt` — and no more. The bar is sticky under the app header (`top-17`) on the app-themed pages and at `top-0` on
 the two guest-themed ones, which are `BARE_ROUTES` and have no header above it.
 
 **Progress comes from one signal, and the hub says so.** The only things recorded are that the
-offer exists and that its link has been tapped, so four beats collapse onto three positions —
-`none` / `offer` / `clicked`, off the `cf_demo_offer` cookie. Reading the message is recorded
-nowhere, which is why a tap settles the first three steps at once and why the fourth **never**
-settles: nothing marks a dashboard as read, and a mark invented for it would be invented progress.
+offer exists and that it has been used — through either door — so four beats collapse onto three
+positions — `none` / `offer` / `used`, off the `cf_demo_offer` cookie. Reading the message is
+recorded nowhere, which is why a tap settles the first three steps at once and why the fourth
+**never** settles: nothing marks a dashboard as read, and a mark invented for it would be invented
+progress.
 
 `step-card.svelte` draws a beat in one of four states, and the fourth is the one worth keeping.
 `done` collapses to a line with a Revisit link, `current` is the only card with a button, `locked`
@@ -196,6 +197,38 @@ reworded.
 live chip, segmented rail — rather than linking to it, because the last beat's whole claim is that
 this is the screen a real owner opens. The two tabs the demo does not carry are rendered as marked
 spans, not dead links. Below the band it is the same `results.svelte` every owner gets.
+
+## The offer page
+
+`/go/{token}` is the one URL every guest offer message carries, and it must stay that URL: the SMS
+templates are sized to it and it is already in inboxes. What it does follows
+`restaurant.redemption` (`docs/decisions.md` §50). For an **online-only** restaurant the `load`
+stamps `offer.clickedAt` and 302s to `orderingUrl`, exactly as the old GET handler did, and
+`server.spec.ts` runs every one of that handler's cases against the branch. For a restaurant with
+an **in-store** door it renders `+page.svelte`: a ticket (built from the one at commit `f750e4c`,
+tear line and stamp included) with a form per door.
+
+Four things there are load-bearing. **The doors are POSTs** — `?/online` stamps the click and
+redirects, `?/redeem` runs `redeemOffer` in `src/lib/server/redeem-offer.ts` — because a GET that
+stamped anything would count every mail scanner and hover preload as a guest. **The online form
+carries no `use:enhance`** and must not: its action redirects off this origin, and `applyAction`
+would hand that to `goto()`, which refuses. **The server sends an age, never an instant** —
+`redeemedAgoMs` from both the load and the action — and the page anchors it to the device clock
+through `$lib/redeem-window` _before_ awaiting the load re-fetch, so the staff screen appears the
+moment the tap lands and a skewed phone clock cannot distort the countdown. **The window is
+ten minutes on entry and exit**: a reload inside it keeps the countdown, a tab left open past it
+settles to the stamped badge, and an old redemption never shows the screen again.
+
+The route is in `RESERVED_SLUGS` and `BARE_ROUTES`; the payload carries no customer name and no
+token, since the URL is a bearer credential scanners prefetch. `redeemOffer` is one conditional
+UPDATE and nothing else — the review request is the hourly job's (`engagedAt`), and
+`offer_customer_active_uq` stays a full index: a redeemed gift is spent, not vacated.
+
+The signup screen hands the token over **only for the demo restaurant**; a real restaurant's guest
+gets it by message alone, which is what makes the token a credential worth having (§50). A guest
+is unique per restaurant by phone as well as by email — `customer_restaurant_phone_uq`, and the
+signup flow's lookup by email then by number — and `customer.phone` is stored as E.164 from 0031
+on.
 
 ## Campaigns
 
@@ -250,9 +283,13 @@ offers get **no follow-ups at all**. `STAGE_CAMPAIGN_TYPES` in `sequence.ts` is 
 place, applied in the due-queries and `countAgedOut`. See `docs/decisions.md` §30 before widening
 either list.
 
-The **review request is sent by the hourly job off the guest's click**, one to three days after
-`/go/{token}` stamps `offer.clickedAt` (the click is the closest signal to "they ordered", and the
-day's delay puts the ask after the food). There is no inline send at any event; `claimMessage` is
+The **review request is sent by the hourly job off the guest's first engagement**, one to three
+days after the earlier of `offer.clickedAt` (the online door) and `offer.redeemedAt` (the in-store
+door) — `engagedAt()` in `sending.ts`, immutable once either is set, so a guest who does both is
+asked once (each is the closest signal to "they ate", and the day's delay puts the ask after the
+food). The reminder's predicate is the mirror, `unengaged()`; both live in `sending.ts` beside
+`offerBlocksSend`, the same rule in row form, so the job, the age-out count, the audience sentences
+and the admin retry cannot disagree. There is no inline send at any event; `claimMessage` is
 what stops a repeated pass sending twice, and a `failed` row deliberately blocks the stage because
 that guest belongs to the admin retry worklist. Message arguments live in `review-request.ts`,
 which is the one place that knows the email carries the raw `googleReviewUrl` and the text carries
@@ -546,19 +583,29 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
   collects a full name and `customer.name` stores it as typed; every template and page that speaks
   to the guest takes the first word through this one function, and every surface that speaks about
   them (customer lists, exports) shows the whole name.
-- A `meta.spec.ts` guard fails the suite if any of these five modules imports `$lib/server`.
+- `src/lib/redemption.ts` is the sixth: the three redemption modes, their labels, and
+  `redeemsOnline`/`redeemsInStore`, read by the admin form's select, the setup gap, the offer page
+  and the dashboard alike. `src/lib/redeem-window.ts` is the seventh: the offer page's ten-minute
+  window as pure functions of numbers — `REDEEM_WINDOW_MS`, the `LiveAnchor` that maps a server-sent
+  _age_ onto the device clock, `isLive`, `remainingMs`, `countdown` — so the boundary is unit-tested
+  where the component cannot be.
+- A `meta.spec.ts` guard fails the suite if any of these seven modules imports `$lib/server`.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a
   `DashboardHistory` owes **`HISTORY_DAYS + 1`** days — `today - HISTORY_DAYS` _inclusive_, the day
   the longest comparison opens on. One day short and a tile silently loses its percentage, which is
   exactly how it shipped once (decisions.md §16).
-- The dashboard reports **signups, link clicks, click-through rate and Google reviews** — nothing
-  else. Redemption counts, check amounts and estimated revenue left with the tracked-ordering-link
-  pivot (`src/lib/server/avg-check.ts` went with them, superseding `docs/decisions.md` §28): the
-  only engagement signal is `offer.clickedAt`, first click wins. The click tile is the sum of the
-  click chart's bars, and the campaigns list's `issued`/`clicked`/`rate` must agree with the page
-  each row opens — all of them come from `campaign-stats.ts`, scoped to one campaign.
+- The dashboard reports **signups, an engagement tile per door the restaurant has, its rate, and
+  Google reviews** — nothing else. `stats.redemption` decides the doors: link clicks for an online
+  door, in-store redemptions for an in-store door, both for `both`, so an online restaurant keeps
+  its four tiles and one with both doors gets five. Check amounts and estimated revenue left with
+  the tracked-ordering-link pivot (`src/lib/server/avg-check.ts` went with them, superseding
+  `docs/decisions.md` §28): the engagement signals are `offer.clickedAt`, first click wins, and
+  `offer.redeemedAt`, written once (§50). Each engagement tile is the sum of its chart's bars, and
+  the campaigns list's `issued`/`clicked`/`redeemed`/`used`/`rate` must agree with the page each
+  row opens — all of them come from `campaign-stats.ts`, scoped to one campaign, and `rate` is
+  `used / issued` there so a counter restaurant's rate is not stuck at zero.
 - The range control scopes **the whole results block**, which is why it sits above the tiles rather
   than between them and the charts. The tiles' big numbers are all-time; their deltas, their
   sparklines and both charts follow the selected range.

@@ -9,25 +9,34 @@ import {
   FIRST_PAGE
 } from '../../tests/support/seed';
 
-import { listOffers, offerCsvRows, offerTotals } from './offer-list';
+import { listOffers, offerCsvRows, offerTotals, parseFilter } from './offer-list';
 
 const scene = makeWelcomedGuest;
 
 describe('listOffers', () => {
   beforeEach(resetDb);
 
-  it('separates clicked from unclicked', async () => {
+  it('separates clicked, redeemed and unused', async () => {
     const { rest, welcome, cust } = await scene();
     const other = await makeCustomer(rest.id);
+    const third = await makeCustomer(rest.id);
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
     await makeOffer(
       { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
       { clickedAt: new Date() }
     );
+    await makeOffer(
+      { restaurantId: rest.id, customerId: third.id, campaignId: welcome.id },
+      { redeemedAt: new Date() }
+    );
 
-    expect((await listOffers(rest.id, FIRST_PAGE, 'all')).total).toBe(2);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'all')).total).toBe(3);
     expect((await listOffers(rest.id, FIRST_PAGE, 'clicked')).total).toBe(1);
-    expect((await listOffers(rest.id, FIRST_PAGE, 'unclicked')).total).toBe(1);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'redeemed')).total).toBe(1);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'unused')).total).toBe(1);
+    // The old bookmark still means what it meant.
+    expect(parseFilter('unclicked')).toBe('unused');
+    expect(parseFilter('nonsense')).toBe('all');
   });
 
   it('carries the click instant, so the page can date it', async () => {
@@ -135,11 +144,11 @@ describe('offerTotals', () => {
     );
     await makeOffer({ restaurantId: rest.id, customerId: other.id, campaignId: welcome.id });
 
-    expect(await offerTotals(rest.id)).toEqual({ issued: 2, clicked: 1 });
+    expect(await offerTotals(rest.id)).toEqual({ issued: 2, clicked: 1, redeemed: 0 });
   });
 
   it('is all zeros for a restaurant that has issued nothing', async () => {
     const rest = await makeRestaurant();
-    expect(await offerTotals(rest.id)).toEqual({ issued: 0, clicked: 0 });
+    expect(await offerTotals(rest.id)).toEqual({ issued: 0, clicked: 0, redeemed: 0 });
   });
 });

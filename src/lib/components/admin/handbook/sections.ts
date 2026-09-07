@@ -41,11 +41,11 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     label: 'How it works',
     title: 'How the product works',
     blurb:
-      'The loop a guest walks, what the click does and does not prove, what runs on a schedule, and who can do what.',
+      'The loop a guest walks, the two doors a gift can go through and what each proves, what runs on a schedule, and who can do what.',
     icon: RouteIcon,
     topics: [
       { id: 'the-loop', label: 'The loop' },
-      { id: 'what-we-measure', label: 'What the click proves' },
+      { id: 'what-we-measure', label: 'What a click proves' },
       { id: 'the-schedules', label: 'The three schedules' },
       { id: 'channels', label: 'Email and text' },
       { id: 'roles', label: 'Who can do what' }

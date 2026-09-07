@@ -6,6 +6,7 @@ import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
 import { EMAIL_RE, isHttpUrl } from '$lib/server/validation';
+import { parseRedemption, redeemsOnline } from '$lib/redemption';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -25,6 +26,13 @@ export const load: PageServerLoad = async (event) => {
     restaurantName: rest.name,
     slug: rest.slug,
     logoKey: rest.logoKey,
+    /**
+     * Read-only here: the mode changes what every link already in guests'
+     * inboxes does, so it is set by us at provisioning and the page only says
+     * which it is. Carried as the column's string; the template compares it
+     * to the literal modes.
+     */
+    redemption: rest.redemption,
     orderingUrl: rest.orderingUrl ?? '',
     contactEmail: rest.contactEmail ?? '',
     /**
@@ -40,10 +48,11 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
   /**
-   * The ordering site. Every guest's /go/{token} link redirects here, so the
-   * validation matches the admin form exactly: required, absolute http(s).
-   * Each action re-checks the membership named in the URL; a POST runs no
-   * parent load.
+   * The ordering site. The online door of every guest's /go/{token} link
+   * lands here, so the validation matches the admin form exactly: required
+   * whenever the restaurant's mode has that door, absolute http(s) whenever
+   * present. Each action re-checks the membership named in the URL; a POST
+   * runs no parent load.
    */
   saveOrderingUrl: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
@@ -51,19 +60,22 @@ export const actions: Actions = {
       (await event.request.formData()).get('orderingUrl')?.toString() ?? ''
     ).trim();
 
-    if (!orderingUrl) {
+    if (!orderingUrl && redeemsOnline(parseRedemption(rest.redemption) ?? 'online')) {
       return fail(400, {
         orderingMessage: 'Please enter the link to your online ordering site.'
       });
     }
-    if (!isHttpUrl(orderingUrl)) {
+    if (orderingUrl && !isHttpUrl(orderingUrl)) {
       return fail(400, {
         orderingMessage: 'The ordering site link must be a full http(s) address.'
       });
     }
 
     try {
-      await db.update(restaurant).set({ orderingUrl }).where(eq(restaurant.id, rest.id));
+      await db
+        .update(restaurant)
+        .set({ orderingUrl: orderingUrl || null })
+        .where(eq(restaurant.id, rest.id));
     } catch (e) {
       console.error(`settings: saving ordering site failed: ${e instanceof Error ? e.message : e}`);
       return fail(500, { orderingMessage: "Couldn't save that link just now." });

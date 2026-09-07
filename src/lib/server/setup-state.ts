@@ -3,6 +3,7 @@ import { db } from './db';
 import { customer, offer, restaurant } from './db/schema';
 import { BY_DAY, localDay, localToday } from './dashboard-history';
 import { addDays } from '$lib/dashboard/series';
+import { parseRedemption, redeemsOnline } from '$lib/redemption';
 
 /**
  * What is still missing from a restaurant's setup, computed rather than
@@ -45,6 +46,14 @@ export interface SetupCheck {
 
 export interface SetupInput {
   isDemo: boolean;
+  /**
+   * Decides whether the ordering site is a gap at all: an in-store-only
+   * restaurant has no door that lands there. Typed as the column (`string`)
+   * rather than `Redemption` so a raw row spreads straight in, as every
+   * caller does; an unparseable value is treated as online, the strict
+   * reading, since a restaurant with a broken mode should not look ready.
+   */
+  redemption: string;
   orderingUrl: string | null;
   address: string | null;
   googleReviewUrl: string | null;
@@ -69,7 +78,7 @@ export const SETUP_CHECKS: readonly SetupCheck[] = [
     have: 'Ordering site',
     label: 'No ordering site',
     consequence:
-      'Every offer link a guest taps answers 404 — the tracked link has nowhere to send them. Welcome messages are still going out.'
+      'The online door of every offer link has nowhere to send guests — an online-only restaurant answers 404, and one with both doors shows only "Redeem in store". Welcome messages are still going out.'
   },
   {
     key: 'address',
@@ -121,7 +130,8 @@ export function setupGaps(input: SetupInput): SetupState {
   if (input.isDemo) return { kind: 'demo' };
 
   const missing: Record<SetupCheckKey, boolean> = {
-    'ordering-url': !input.orderingUrl,
+    'ordering-url':
+      redeemsOnline(parseRedemption(input.redemption) ?? 'online') && !input.orderingUrl,
     address: !input.address,
     'review-link': !input.googleReviewUrl,
     'contact-email': !input.contactEmail,

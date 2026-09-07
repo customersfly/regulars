@@ -7,10 +7,12 @@ import { paged, type PageRequest, type Paged } from './paging';
 /**
  * One restaurant's offers, for the admin list and its CSV export.
  *
- * An offer is a tracked ordering link now, so the one fact worth reporting
- * beside who got it is whether the link was ever used — `offer.clickedAt`,
- * first click wins. There is nothing left to correct by hand: no redemption to
- * undo, no check to record, no expiry to extend.
+ * An offer is a tracked link, so the facts worth reporting beside who got it
+ * are the two ways it can have been used — `offer.clickedAt`, first click
+ * wins, and `offer.redeemedAt`, the guest's own in-store tap. There is nothing
+ * to correct by hand: the redemption is the guest's, made in front of staff,
+ * and a wrong one is a conversation at the counter rather than an admin
+ * action.
  *
  * As in `customers.ts`, `restaurantId` is the first argument and goes into
  * every WHERE, so a posted id from another restaurant matches nothing.
@@ -21,11 +23,13 @@ import { paged, type PageRequest, type Paged } from './paging';
  * never made.
  */
 
-export type OfferFilter = 'all' | 'clicked' | 'unclicked';
+export type OfferFilter = 'all' | 'clicked' | 'redeemed' | 'unused';
 
-export const OFFER_FILTERS: OfferFilter[] = ['all', 'clicked', 'unclicked'];
+export const OFFER_FILTERS: OfferFilter[] = ['all', 'clicked', 'redeemed', 'unused'];
 
+/** `unclicked` was the old name for `unused`; a bookmarked URL still works. */
 export function parseFilter(value: string | null): OfferFilter {
+  if (value === 'unclicked') return 'unused';
   return OFFER_FILTERS.includes(value as OfferFilter) ? (value as OfferFilter) : 'all';
 }
 
@@ -34,6 +38,7 @@ export interface OfferRow {
   description: string;
   issuedAt: Date;
   clickedAt: Date | null;
+  redeemedAt: Date | null;
   customerId: string;
   name: string;
   email: string;
@@ -44,8 +49,10 @@ function filterWhere(filter: OfferFilter) {
   switch (filter) {
     case 'clicked':
       return isNotNull(offer.clickedAt);
-    case 'unclicked':
-      return isNull(offer.clickedAt);
+    case 'redeemed':
+      return isNotNull(offer.redeemedAt);
+    case 'unused':
+      return and(isNull(offer.clickedAt), isNull(offer.redeemedAt));
     default:
       return undefined;
   }
@@ -66,6 +73,7 @@ export async function listOffers(
         description: offer.description,
         issuedAt: offer.issuedAt,
         clickedAt: offer.clickedAt,
+        redeemedAt: offer.redeemedAt,
         customerId: offer.customerId,
         name: customer.name,
         email: customer.email,
@@ -88,10 +96,10 @@ export async function listOffers(
  * Every offer this restaurant has issued, for the CSV. Never the token.
  *
  * Dates are rendered in the restaurant's zone, like every other offer date an
- * admin sees. `Issued` and `Clicked` are real instants but print as local
- * wall-clock time so a late-evening click lands on the day the restaurant
- * lived it; `Clicked` is empty where the link was never used, rather than a
- * zero-looking value a spreadsheet would happily count.
+ * admin sees. `Issued`, `Clicked` and `Redeemed` are real instants but print
+ * as local wall-clock time so a late-evening click lands on the day the
+ * restaurant lived it; the last two are empty where the door was never used,
+ * rather than a zero-looking value a spreadsheet would happily count.
  */
 export async function offerCsvRows(restaurantId: string, timezone: string): Promise<string[][]> {
   const rows = await db
@@ -101,7 +109,8 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
       email: customer.email,
       campaignName: campaign.name,
       issuedAt: offer.issuedAt,
-      clickedAt: offer.clickedAt
+      clickedAt: offer.clickedAt,
+      redeemedAt: offer.redeemedAt
     })
     .from(offer)
     .innerJoin(customer, eq(offer.customerId, customer.id))
@@ -110,14 +119,15 @@ export async function offerCsvRows(restaurantId: string, timezone: string): Prom
     .orderBy(desc(offer.issuedAt));
 
   return [
-    ['Offer', 'Campaign', 'Guest', 'Email', 'Issued', 'Clicked'],
+    ['Offer', 'Campaign', 'Guest', 'Email', 'Issued', 'Clicked', 'Redeemed'],
     ...rows.map((r) => [
       r.description,
       r.campaignName,
       r.name,
       r.email,
       csvLocalDateTime(r.issuedAt, timezone),
-      csvLocalDateTime(r.clickedAt, timezone)
+      csvLocalDateTime(r.clickedAt, timezone),
+      csvLocalDateTime(r.redeemedAt, timezone)
     ])
   ];
 }
@@ -127,12 +137,14 @@ export async function offerTotals(restaurantId: string) {
   const [row] = await db
     .select({
       issued: count(),
-      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`
+      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`,
+      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)`
     })
     .from(offer)
     .where(eq(offer.restaurantId, restaurantId));
   return {
     issued: Number(row?.issued ?? 0),
-    clicked: Number(row?.clicked ?? 0)
+    clicked: Number(row?.clicked ?? 0),
+    redeemed: Number(row?.redeemed ?? 0)
   };
 }

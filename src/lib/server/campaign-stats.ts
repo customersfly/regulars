@@ -3,6 +3,7 @@ import { db } from './db';
 import { offer } from './db/schema';
 import { BY_DAY, localDay } from './dashboard-history';
 import type { DayPoint } from '$lib/dashboard/series';
+import { parseRedemption, usedFor } from '$lib/redemption';
 
 /**
  * How one campaign is doing, for the panel under its own messages.
@@ -26,10 +27,18 @@ export interface AutomationTotals {
   issued: number;
   /** How many of them had their tracked ordering link clicked. */
   clicked: number;
+  /** How many were redeemed in store, in front of staff. */
+  redeemed: number;
+  /** How many were used through either door, each offer counted once. */
+  used: number;
   /**
-   * `clicked / issued`, or null when nothing has been issued — there is no
-   * rate against nothing, and 0% would read as "this is not working" rather
-   * than "this has not run yet".
+   * The rate over the count the restaurant's mode names (`usedFor`): clicks
+   * for an online restaurant, redemptions for a counter, either-door use for
+   * `both` — divided by `issued`, or null when nothing has been issued: there
+   * is no rate against nothing, and 0% would read as "this is not working"
+   * rather than "this has not run yet". Keyed on the mode rather than always
+   * on `used` so a restaurant that switched modes does not have its old
+   * door's stamps counted under the new door's label.
    */
   rate: number | null;
 }
@@ -37,12 +46,16 @@ export interface AutomationTotals {
 export interface AutomationStats extends AutomationTotals {
   /** One point per local day, for the chart. Days with none are absent. */
   clicks: DayPoint[];
+  /** In-store redemptions by local day, the same way. */
+  redemptions: DayPoint[];
 }
 
 export interface StatsScope {
   campaignId: string;
   /** IANA zone from `restaurant.timezone`. */
   timezone: string;
+  /** `restaurant.redemption`, as the column's string — decides which count the rate is over. */
+  redemption: string;
 }
 
 /**
@@ -64,17 +77,24 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
   const [totals] = await db
     .select({
       issued: sql<number>`count(*)::int`,
-      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)::int`
+      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)::int`,
+      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)::int`,
+      used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)::int`
     })
     .from(offer)
     .where(eq(offer.campaignId, campaignId));
 
   const issued = totals?.issued ?? 0;
   const clicked = totals?.clicked ?? 0;
+  const redeemed = totals?.redeemed ?? 0;
+  const used = totals?.used ?? 0;
+  const mode = parseRedemption(scope.redemption) ?? 'online';
   return {
     issued,
     clicked,
-    rate: issued > 0 ? clicked / issued : null
+    redeemed,
+    used,
+    rate: issued > 0 ? usedFor(mode, { clicked, redeemed, used }) / issued : null
   };
 }
 
@@ -82,9 +102,10 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
 export async function automationStats(scope: StatsScope): Promise<AutomationStats> {
   const { campaignId, timezone } = scope;
   const clickDay = localDay(offer.clickedAt, timezone);
+  const redemptionDay = localDay(offer.redeemedAt, timezone);
   const window = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
 
-  const [totals, clicks] = await Promise.all([
+  const [totals, clicks, redemptions] = await Promise.all([
     automationTotals(scope),
     db
       .select({ day: clickDay, value: sql<number>`count(*)::int` })
@@ -97,8 +118,20 @@ export async function automationStats(scope: StatsScope): Promise<AutomationStat
         )
       )
       .groupBy(BY_DAY)
+      .orderBy(BY_DAY),
+    db
+      .select({ day: redemptionDay, value: sql<number>`count(*)::int` })
+      .from(offer)
+      .where(
+        and(
+          eq(offer.campaignId, campaignId),
+          isNotNull(offer.redeemedAt),
+          gte(offer.redeemedAt, window)
+        )
+      )
+      .groupBy(BY_DAY)
       .orderBy(BY_DAY)
   ]);
 
-  return { ...totals, clicks };
+  return { ...totals, clicks, redemptions };
 }

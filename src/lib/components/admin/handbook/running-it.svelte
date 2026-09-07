@@ -60,8 +60,9 @@
     <p>
       A retry re-sends the same message on the same record — never a second one — and re-checks
       everything the original send checked, because the world moved while it sat there. The guest
-      may have opted out since, or clicked their link: a reminder for an offer that has now been
-      clicked is moot, and a review request for an offer that never was has no order to ask about.
+      may have opted out since, or used their gift: a reminder for an offer that has since been
+      clicked or redeemed in store is moot, and a review request for one that never was has no visit
+      to ask about.
     </p>
     <p>Three cases the page will refuse, each for a reason:</p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
@@ -232,8 +233,9 @@
     </h4>
     <p>
       Each restaurant carries three record pages: <strong>Customers</strong>, with every guest's
-      offer history and per-channel consent state; <strong>Offers</strong>, as a clicked / unclicked
-      list of which links were used and when and which are still sitting in inboxes; and
+      offer history and per-channel consent state; <strong>Offers</strong>, as a clicked / redeemed
+      in store / not used list of which gifts were used, through which door and when, and which are
+      still sitting in inboxes; and
       <strong>Failed sends</strong>.
     </p>
     <p>

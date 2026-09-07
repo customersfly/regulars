@@ -16,6 +16,7 @@
   import PauseIcon from '@lucide/svelte/icons/circle-pause';
   import PercentIcon from '@lucide/svelte/icons/percent';
   import SendIcon from '@lucide/svelte/icons/send';
+  import StoreIcon from '@lucide/svelte/icons/store';
   import ChannelSwitch from './channel-switch.svelte';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
@@ -72,6 +73,12 @@
     /** Welcome carries three stages, birthday two. */
     preview: AutomationPreview | null;
     stats: AutomationStats;
+    /**
+     * The restaurant's redemption mode, as the column's string. The panel
+     * draws the redemption figures only where a guest could produce one, and
+     * drops the click figures where nobody can.
+     */
+    redemption: string;
     /** Who the automation's own text reaches — see `ownMessageAudience`. */
     smsAudience: string;
     /**
@@ -106,6 +113,7 @@
     reviewChannels,
     preview,
     stats,
+    redemption,
     smsAudience,
     reminderAudience,
     reviewAudience,
@@ -134,6 +142,19 @@
   let buckets = $derived(bucketSum(stats.clicks, buildBuckets(today, range)));
   // The same buckets as a shape, for the tile above the chart.
   let clickSpark = $derived(buckets.map((b) => b.value));
+  let redemptionBuckets = $derived(bucketSum(stats.redemptions, buildBuckets(today, range)));
+  let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
+
+  // Which doors the restaurant's links have. Both tiles for `both`, one for
+  // the others — a click tile on a counter restaurant would sit at zero
+  // forever and read as a campaign that is not working.
+  let showClicks = $derived(redemption !== 'in-store');
+  let showRedemptions = $derived(redemption === 'in-store' || redemption === 'both');
+  let tileCount = $derived(2 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
+  // The count `stats.rate` is over — the same choice `automationTotals` made.
+  let rated = $derived(
+    showClicks && showRedemptions ? stats.used : showRedemptions ? stats.redeemed : stats.clicked
+  );
 
   /**
    * Posts a form and says what happened.
@@ -287,51 +308,91 @@
   <div>
     <h3 class="font-display text-xl font-semibold tracking-tight">How it's doing</h3>
     <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-      The three numbers are all-time, for this campaign only. The shape under each and the chart
-      below them are the last 30 days.
+      The numbers are all-time, for this campaign only. The shape under each and the chart below
+      them are the last 30 days.
     </p>
   </div>
 
-  <div class="-mt-1 grid gap-4 sm:grid-cols-3">
+  <div
+    class={[
+      '-mt-1 grid gap-4',
+      tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+    ]}
+  >
     <StatTile
       icon={SendIcon}
       label="Offers sent"
       value={num.format(stats.issued)}
       color="var(--chart-2)"
     />
-    <StatTile
-      icon={MousePointerClickIcon}
-      label="Link clicks"
-      value={num.format(stats.clicked)}
-      sub="Counted once per offer, however often a guest comes back to it"
-      spark={clickSpark}
-      color="var(--chart-1)"
-    />
+    {#if showClicks}
+      <StatTile
+        icon={MousePointerClickIcon}
+        label="Link clicks"
+        value={num.format(stats.clicked)}
+        sub="Counted once per offer, however often a guest comes back to it"
+        spark={clickSpark}
+        color="var(--chart-1)"
+      />
+    {/if}
+    {#if showRedemptions}
+      <StatTile
+        icon={StoreIcon}
+        label="In-store redemptions"
+        value={num.format(stats.redeemed)}
+        sub="Guests who showed their gift to staff"
+        spark={redemptionSpark}
+        color="var(--chart-5)"
+      />
+    {/if}
     <StatTile
       icon={PercentIcon}
-      label="Click rate"
+      label={showClicks && showRedemptions
+        ? 'Use rate'
+        : showRedemptions
+          ? 'Redemption rate'
+          : 'Click rate'}
       value={stats.rate === null ? '—' : pct.format(stats.rate)}
       sub={stats.issued === 0
         ? 'Nothing sent yet'
-        : `${num.format(stats.clicked)} of ${num.format(stats.issued)} offers`}
+        : `${num.format(rated)} of ${num.format(stats.issued)} offers`}
       meter={stats.rate}
       color="var(--chart-4)"
     />
   </div>
 
-  <TrendCard
-    title="Link clicks"
-    description="The last 30 days."
-    form="bar"
-    {buckets}
-    grain={range.grain}
-    color="var(--chart-1)"
-    seriesLabel="Clicks"
-    format={(v) => num.format(v)}
-    empty={stats.clicked === 0}
-    emptyTitle="No link clicks yet"
-    emptyDescription="They appear here as guests use their ordering links."
-  />
+  <div class={['grid gap-4', showClicks && showRedemptions ? 'lg:grid-cols-2' : '']}>
+    {#if showClicks}
+      <TrendCard
+        title="Link clicks"
+        description="The last 30 days."
+        form="bar"
+        {buckets}
+        grain={range.grain}
+        color="var(--chart-1)"
+        seriesLabel="Clicks"
+        format={(v) => num.format(v)}
+        empty={stats.clicked === 0}
+        emptyTitle="No link clicks yet"
+        emptyDescription="They appear here as guests use their ordering links."
+      />
+    {/if}
+    {#if showRedemptions}
+      <TrendCard
+        title="In-store redemptions"
+        description="The last 30 days."
+        form="bar"
+        buckets={redemptionBuckets}
+        grain={range.grain}
+        color="var(--chart-5)"
+        seriesLabel="Redemptions"
+        format={(v) => num.format(v)}
+        empty={stats.redeemed === 0}
+        emptyTitle="No in-store redemptions yet"
+        emptyDescription="They appear here as guests tap “Redeem in store” in front of your staff."
+      />
+    {/if}
+  </div>
 
   <section class="flex flex-col gap-5">
     <div>

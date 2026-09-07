@@ -362,6 +362,7 @@ export async function runBirthdays(
                   offerDescription: work.description,
                   promoCode: issued.promoCode,
                   offerUrl: `${origin}/go/${issued.token}`,
+                  redemption: work.restaurant.redemption,
                   unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
                   contactEmail: work.restaurant.contactEmail ?? undefined,
                   postalAddress: work.restaurant.address ?? undefined,

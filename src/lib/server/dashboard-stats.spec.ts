@@ -154,6 +154,89 @@ describe('the review summary', () => {
   });
 });
 
+describe('the in-store figures', () => {
+  it('counts a redemption once, in redeemed and in used, and never as a click', async () => {
+    const rest = await makeRestaurant({ redemption: 'both' });
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const a = await makeCustomer(rest.id);
+    const b = await makeCustomer(rest.id);
+    const c = await makeCustomer(rest.id);
+    const d = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: a.id, campaignId: welcome.id },
+      { redeemedAt: new Date() }
+    );
+    await makeOffer(
+      { restaurantId: rest.id, customerId: b.id, campaignId: welcome.id },
+      { clickedAt: new Date() }
+    );
+    // Both doors: one offer, used once.
+    await makeOffer(
+      { restaurantId: rest.id, customerId: c.id, campaignId: welcome.id },
+      { clickedAt: new Date(), redeemedAt: new Date() }
+    );
+    await makeOffer({ restaurantId: rest.id, customerId: d.id, campaignId: welcome.id });
+
+    const stats = await ownerStats(rest);
+
+    expect(stats.redemption).toBe('both');
+    expect(stats.issued).toBe(4);
+    expect(stats.clicked).toBe(2);
+    expect(stats.redeemed).toBe(2);
+    expect(stats.used).toBe(3);
+    expect(stats.clickRate).toBe(0.5);
+    expect(stats.useRate).toBe(0.75);
+  });
+
+  it('leaves an in-store restaurant its clicks and redemptions apart, never summed', async () => {
+    // A counter restaurant that was `both` keeps its old online clicks; the
+    // tile it draws is over `redeemed`, and the page reads that from the
+    // separate counts, so the summed `used` must stay separate from both.
+    const rest = await makeRestaurant({ redemption: 'in-store' });
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    for (const stamps of [{ clickedAt: new Date() }, { redeemedAt: new Date() }]) {
+      const cust = await makeCustomer(rest.id);
+      await makeOffer(
+        { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+        stamps
+      );
+    }
+
+    const stats = await ownerStats(rest);
+    expect(stats).toMatchObject({ issued: 2, clicked: 1, redeemed: 1, used: 2 });
+  });
+
+  it('carries the mode, and reads an unknown one as online', async () => {
+    expect((await ownerStats(await makeRestaurant())).redemption).toBe('online');
+    expect((await ownerStats(await makeRestaurant({ redemption: 'in-store' }))).redemption).toBe(
+      'in-store'
+    );
+    const rest = await makeRestaurant();
+    expect((await ownerStats({ ...rest, redemption: 'counter' })).redemption).toBe('online');
+  });
+
+  it('charts a redemption on its day, and the chart sums to the tile', async () => {
+    const rest = await makeRestaurant({ redemption: 'in-store', timezone: 'America/New_York' });
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const redeemedAt = new Date();
+    for (let i = 0; i < 2; i++) {
+      const cust = await makeCustomer(rest.id);
+      await makeOffer(
+        { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+        { redeemedAt }
+      );
+    }
+
+    const stats = await ownerStats(rest);
+    expect(stats.history.redemptions).toEqual([
+      { day: localToday(rest.timezone, redeemedAt), value: 2 }
+    ]);
+    expect(stats.history.clicks).toEqual([]);
+    const charted = stats.history.redemptions.reduce((sum, p) => sum + p.value, 0);
+    expect(charted).toBe(stats.redeemed);
+  });
+});
+
 describe('the history handed to the charts', () => {
   it('carries a point for the day a link was clicked', async () => {
     const rest = await makeRestaurant({ timezone: 'America/New_York' });

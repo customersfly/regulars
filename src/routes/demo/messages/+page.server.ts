@@ -57,6 +57,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     offerDescription: visitor?.offer.description ?? welcome?.description ?? '',
     promoCode: visitor?.offer.promoCode ?? welcome?.promoCode ?? null,
     offerUrl: visitor ? `${url.origin}/go/${visitor.offer.token}` : `${url.origin}/demo`,
+    // The demo restaurant has both doors, and the button says so.
+    redemption: rest.redemption,
     unsubscribeUrl,
     // Carried so the preview keeps matching the real send, which sets this as
     // the Reply-To.
@@ -178,7 +180,9 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     name: firstName(offerData.name),
     sample: !visitor,
     restaurantName: rest.name,
-    clicked: Boolean(visitor?.offer.clickedAt),
+    // Either door: the visitor has used their gift, so the next beat is the
+    // dashboard rather than the link.
+    clicked: Boolean(visitor?.offer.clickedAt || visitor?.offer.redeemedAt),
     hasOffer: Boolean(visitor),
     offerToken: visitor?.offer.token ?? null,
     demoSlug: DEMO_SLUG,

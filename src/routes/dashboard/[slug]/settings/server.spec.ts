@@ -182,6 +182,35 @@ describe('/dashboard/[slug]/settings', () => {
       expect(await orderingUrlOf(rest.id)).toBe(rest.orderingUrl);
     });
 
+    it('lets an in-store-only restaurant clear the link, and no other', async () => {
+      // No door lands there, so an empty box is a real state rather than a
+      // mistake — the same rule the admin form applies. A restaurant with the
+      // online door keeps the requirement.
+      const counter = await makeRestaurant({ redemption: 'in-store' });
+      const owner = await makeUser();
+      await makeMember(owner.id, counter.id);
+
+      const cleared = await actions.saveOrderingUrl(
+        eventFor(owner, counter.slug, { fields: { orderingUrl: '' } })
+      );
+      expect(cleared).toEqual({ orderingSaved: true });
+      expect(await orderingUrlOf(counter.id)).toBeNull();
+
+      // Present but broken is still refused in every mode.
+      const broken = (await actions.saveOrderingUrl(
+        eventFor(owner, counter.slug, { fields: { orderingUrl: 'order.new.test' } })
+      )) as { status: number };
+      expect(broken.status).toBe(400);
+
+      const both = await makeRestaurant({ redemption: 'both' });
+      await makeMember(owner.id, both.id);
+      const refused = (await actions.saveOrderingUrl(
+        eventFor(owner, both.slug, { fields: { orderingUrl: '' } })
+      )) as { status: number };
+      expect(refused.status).toBe(400);
+      expect(await orderingUrlOf(both.id)).toBe(both.orderingUrl);
+    });
+
     it('will not save onto another restaurant', async () => {
       // A POST runs no parent load, so the action's own requireMembership is
       // the whole guard.

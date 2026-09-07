@@ -86,6 +86,7 @@ export type RetryFailure =
   | 'bad-number'
   | 'offer-missing'
   | 'offer-clicked'
+  | 'offer-redeemed'
   | 'offer-not-clicked'
   | 'no-review-url'
   | 'rate-limited'
@@ -207,6 +208,7 @@ export async function listFailedSends(
         runStatus: campaignRun.status,
         offerId: offer.id,
         offerClickedAt: offer.clickedAt,
+        offerRedeemedAt: offer.redeemedAt,
         pausedAt: restaurant.pausedAt,
         googleReviewUrl: restaurant.googleReviewUrl
       })
@@ -275,6 +277,7 @@ type Joined = {
   campaignTemplateId: string | null;
   offerId: string | null;
   offerClickedAt: Date | null;
+  offerRedeemedAt: Date | null;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
   /** Whether a sibling row already sent this, or outranks it — see `supersededSql`. */
@@ -344,8 +347,12 @@ function blockingReason(row: Joined): RetryFailure | null {
     if (!row.offerId) return 'offer-missing';
     // The rule itself is shared with the cron sequence, which asks the same
     // question of a freshly re-read offer: a reminder is dead once the guest
-    // clicked, and a review request needs the click to have happened.
-    const blocked = offerBlocksSend(row.kind, { clickedAt: row.offerClickedAt });
+    // used their gift, online or in store, and a review request needs one of
+    // those to have happened.
+    const blocked = offerBlocksSend(row.kind, {
+      clickedAt: row.offerClickedAt,
+      redeemedAt: row.offerRedeemedAt
+    });
     if (blocked) return blocked;
   }
 
@@ -402,6 +409,7 @@ export async function retryMessage(
       offerPromoCode: offer.promoCode,
       offerToken: offer.token,
       offerClickedAt: offer.clickedAt,
+      offerRedeemedAt: offer.redeemedAt,
       restaurantName: restaurant.name,
       slug: restaurant.slug,
       timezone: restaurant.timezone,
@@ -409,6 +417,7 @@ export async function retryMessage(
       googleReviewUrl: restaurant.googleReviewUrl,
       address: restaurant.address,
       logoKey: restaurant.logoKey,
+      redemption: restaurant.redemption,
       pausedAt: restaurant.pausedAt,
       // The demo runs a tighter SMS spend cap, and a retried text answers to
       // the same ceiling the original send did.
@@ -681,6 +690,8 @@ interface BuildRow {
   googleReviewUrl: string | null;
   address: string | null;
   logoKey: string | null;
+  /** `restaurant.redemption` — the wording of the offer button follows it. */
+  redemption: string;
 }
 
 /**
@@ -732,6 +743,7 @@ function build(row: BuildRow, origin: string) {
       offerDescription: row.offerDescription!,
       promoCode: row.offerPromoCode,
       offerUrl: `${origin}/go/${row.offerToken}`,
+      redemption: row.redemption,
       unsubscribeUrl,
       contactEmail,
       postalAddress,
@@ -758,6 +770,7 @@ function build(row: BuildRow, origin: string) {
       offerDescription: row.offerDescription!,
       promoCode: row.offerPromoCode,
       offerUrl: `${origin}/go/${row.offerToken}`,
+      redemption: row.redemption,
       unsubscribeUrl,
       contactEmail,
       postalAddress,
@@ -779,7 +792,8 @@ function build(row: BuildRow, origin: string) {
         ? {
             description: row.offerDescription!,
             promoCode: row.offerPromoCode,
-            url: `${origin}/go/${row.offerToken}`
+            url: `${origin}/go/${row.offerToken}`,
+            redemption: row.redemption
           }
         : undefined
     });
@@ -791,6 +805,7 @@ function build(row: BuildRow, origin: string) {
     offerDescription: row.offerDescription!,
     promoCode: row.offerPromoCode,
     offerUrl: `${origin}/go/${row.offerToken}`,
+    redemption: row.redemption,
     unsubscribeUrl,
     contactEmail,
     postalAddress,

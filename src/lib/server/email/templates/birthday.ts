@@ -9,7 +9,7 @@ import {
   paragraph,
   textFooter
 } from './layout';
-import { offerTextLines } from './welcome-offer';
+import { offerCta, offerTextLines } from './welcome-offer';
 
 export interface BirthdayEmailData {
   restaurantName: string;
@@ -17,8 +17,10 @@ export interface BirthdayEmailData {
   offerDescription: string;
   /** The literal code the guest uses at the ordering checkout, when there is one. */
   promoCode: string | null;
-  /** The tracked /go/{token} link to the restaurant's own ordering site. */
+  /** The tracked /go/{token} link — see `OfferEmailData`. */
   offerUrl: string;
+  /** `restaurant.redemption`, as the column's string — see `OfferEmailData`. */
+  redemption?: string;
   unsubscribeUrl: string;
   contactEmail?: string;
   /** The restaurant's postal address for the compliance footer — see emailShell. */
@@ -41,6 +43,7 @@ export interface BirthdayEmailData {
  * to guess, and guessing wrong is worse than staying quiet.
  */
 export function birthdayEmail(data: BirthdayEmailData): EmailMessage {
+  const cta = offerCta(data.redemption, data.promoCode, 'treat');
   const html = emailShell({
     brandName: data.restaurantName,
     logoUrl: data.logoUrl,
@@ -51,13 +54,8 @@ export function birthdayEmail(data: BirthdayEmailData): EmailMessage {
 ${heading(`Happy birthday, ${firstName(data.name)}!`)}
 ${paragraph(`Everyone at ${escapeHtml(data.restaurantName)} hopes you have a wonderful day. Here is something from us to mark it.`)}
 ${offerTicket({ description: data.offerDescription, promoCode: data.promoCode })}
-${paragraph(
-  data.promoCode
-    ? 'Use the link below to order and enter the code at checkout.'
-    : 'Use the link below to order — your treat comes with it.',
-  { muted: true }
-)}
-${button(data.offerUrl, 'Order now')}`
+${paragraph(cta.lead, { muted: true })}
+${button(data.offerUrl, cta.button)}`
   });
 
   const text = `Happy birthday, ${firstName(data.name)}!
@@ -66,7 +64,7 @@ Everyone at ${data.restaurantName} hopes you have a wonderful day. Here is somet
 
 ${data.offerDescription}
 
-${offerTextLines(data)}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
+${offerTextLines(data, 'treat')}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
 
   return {
     subject: `Happy birthday from ${data.restaurantName}`,

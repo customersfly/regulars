@@ -181,6 +181,7 @@ describe('demoHistory', () => {
     const h = demoHistory(TODAY);
     expect(h.signups).toHaveLength(HISTORY_DAYS + 1);
     expect(h.clicks).toHaveLength(HISTORY_DAYS + 1);
+    expect(h.redemptions).toHaveLength(HISTORY_DAYS + 1);
     expect(h.signups[0].day).toBe(addDays(TODAY, -HISTORY_DAYS));
     expect(h.signups.at(-1)!.day).toBe(TODAY);
   });
@@ -193,6 +194,7 @@ describe('demoHistory', () => {
       const range = rangeFor(key);
       expect(flowDelta(h.signups, TODAY, range).ratio, `signups ${key}`).not.toBeNull();
       expect(flowDelta(h.clicks, TODAY, range).ratio, `clicks ${key}`).not.toBeNull();
+      expect(flowDelta(h.redemptions, TODAY, range).ratio, `redemptions ${key}`).not.toBeNull();
       expect(
         levelDelta(h.reviews, TODAY, range, h.reviewBaseline)?.ratio,
         `reviews ${key}`
@@ -210,6 +212,14 @@ describe('demoHistory', () => {
     const h = demoHistory(TODAY);
     const signupsByDay = new Map(h.signups.map((p) => [p.day, p.value]));
     for (const point of h.clicks) {
+      expect(point.value, point.day).toBeLessThanOrEqual(signupsByDay.get(point.day) ?? 0);
+    }
+    // And the counter is the quieter door: fewer redemptions than clicks over
+    // the window, as the baseline's 27 against 131 says.
+    const sum = (points: { value: number }[]) => points.reduce((n, p) => n + p.value, 0);
+    expect(sum(h.redemptions)).toBeGreaterThan(0);
+    expect(sum(h.redemptions)).toBeLessThan(sum(h.clicks));
+    for (const point of h.redemptions) {
       expect(point.value, point.day).toBeLessThanOrEqual(signupsByDay.get(point.day) ?? 0);
     }
   });
