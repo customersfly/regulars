@@ -21,6 +21,7 @@
     timezone={data.timezone}
     smsBudget={data.smsBudget}
     restaurantName={data.restaurantName}
+    redemption={data.redemption}
     basePath="/dashboard/{data.restaurant.slug}/campaigns"
     {form}
   />
