@@ -7,6 +7,7 @@ import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { logoUrl } from './logos';
+import { parseRedemption, redeemsInStore } from '$lib/redemption';
 import type { AutomationCampaign, AutomationType } from './offers';
 import { sendsSms } from './sending';
 // The sender's own stage policy: which follow-ups this automation's offers
@@ -107,6 +108,12 @@ export async function previewAutomation(
   const smsOfferUrl = `${origin}/go/${generateOfferToken()}`;
   const smsReviewUrl = `${origin}/review/${generateOfferToken()}`;
 
+  // The stage captions name the guest's act in the restaurant's own terms: a
+  // counter restaurant's guests have no ordering link to use.
+  const gift = redeemsInStore(parseRedemption(rest.redemption) ?? 'online')
+    ? 'their gift'
+    : 'their ordering link';
+
   const shared = {
     restaurantName: rest.name,
     name: SAMPLE_NAME,
@@ -132,7 +139,7 @@ export async function previewAutomation(
   // showed it anyway would be promising a message the job never selects.
   const reminderStage = (offerEmail: Parameters<typeof reminderEmail>[0]): PreviewStage => ({
     label: 'Reminder',
-    when: 'A few days later, if their ordering link has not been used',
+    when: `A few days later, if ${gift} has not been used`,
     blocked: null,
     email: pick(reminderEmail(offerEmail)),
     sms: sendsSms(found.reminderChannels)
@@ -210,7 +217,7 @@ export async function previewAutomation(
         ? [
             {
               label: 'Review request',
-              when: 'A day or two after they use their ordering link',
+              when: `A day or two after they use ${gift}`,
               // `canRequestReview` refuses without somewhere to send the
               // guest, so for a restaurant with no review link this stage
               // renders but never sends — and its button would point at
