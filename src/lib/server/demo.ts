@@ -33,6 +33,9 @@ const DEMO_RESTAURANT = {
   // is where your ordering site opens" beat. Relative on purpose: it must work
   // on previews and localhost alike, and redirect() accepts a path.
   orderingUrl: '/demo/ordering',
+  // Both doors, so a prospect can try the in-store redemption as well as the
+  // tracked click. The upsert below migrates the existing demo row to it.
+  redemption: 'both',
   // A demo visitor who replies to a guest email is a prospect, so their reply
   // should reach us rather than a fictional restaurant (functional spec §4).
   contactEmail: 'will@customersfly.com',
@@ -126,12 +129,16 @@ export async function purgeDemoData(): Promise<void> {
 // Baseline sample numbers for the demo dashboard. Kept as code constants
 // (not DB rows) so the purge can't eat them; the dashboard layers live demo
 // activity on top. Values are self-consistent: every signup gets a welcome
-// offer, and 131 of 214 ordering links were clicked (≈61% — a strong but
-// believable click-through for a gift the guest asked for).
+// offer, 131 of 214 ordering links were clicked (≈61% — a strong but
+// believable click-through for a gift the guest asked for), 27 were redeemed
+// at the counter, and 9 guests did both — so 149 offers were used one way or
+// the other (≈70%). The demo restaurant has both doors.
 export const DEMO_BASELINE = {
   totalSignups: 214,
   signupsThisWeek: 9,
   offersClicked: 131,
+  offersRedeemed: 27,
+  offersUsed: 149,
   googleReviewsStart: 87,
   googleReviewsCurrent: 114
 };
@@ -163,6 +170,7 @@ export function demoHistory(today: string): DashboardHistory {
 
   const signups: DayPoint[] = [];
   const clicks: DayPoint[] = [];
+  const redemptions: DayPoint[] = [];
   const reviews: DayPoint[] = [];
 
   const reviewsGained = DEMO_BASELINE.googleReviewsCurrent - DEMO_BASELINE.googleReviewsStart;
@@ -185,6 +193,16 @@ export function demoHistory(today: string): DashboardHistory {
     // day's own signups so the two charts tell one story.
     clicks.push({ day, value: Math.round(joined * (0.5 + 0.2 * hashDay(day, 2))) });
 
+    // A smaller share walks in and shows the gift to staff — a fifth to a
+    // half of a day's signups, well under the clicks, in the spirit of the
+    // baseline's 27 against 131. Saturday always has at least one: every
+    // 7-day comparison window holds a Saturday, and a window that sums to
+    // zero would leave the redemption tile with no percentage (§16's trap
+    // again). Saturday's `joined` is never below one, so this stays under
+    // the day's signups.
+    const walkedIn = Math.round(joined * (0.2 + 0.3 * hashDay(day, 3)));
+    redemptions.push({ day, value: weekday === 6 ? Math.max(1, walkedIn) : walkedIn });
+
     // One reading a day, climbing from the baseline's starting count to its
     // current one. Monotonic by construction: `round` of a rising line.
     reviews.push({
@@ -195,7 +213,7 @@ export function demoHistory(today: string): DashboardHistory {
 
   // Null on purpose: the window's own first day is the opening level, so the
   // review chart has a floor without inventing a reading from before it.
-  return { signups, clicks, reviews, reviewBaseline: null };
+  return { signups, clicks, redemptions, reviews, reviewBaseline: null };
 }
 
 /**

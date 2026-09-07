@@ -60,7 +60,8 @@
 
   <p class="mb-6 text-center text-sm text-muted-foreground">
     This is where your own online-ordering site opens. {data.restaurantName} is fictional, so this page
-    stands in for it.
+    stands in for it. The other door on the page you just left — Redeem in store — shows staff a countdown
+    instead.
   </p>
 
   <article class="paper-card overflow-hidden">

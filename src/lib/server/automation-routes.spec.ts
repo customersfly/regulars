@@ -29,7 +29,8 @@ const REST = {
   id: '',
   timezone: 'America/New_York',
   pausedAt: null as Date | null,
-  googleReviewUrl: null as string | null
+  googleReviewUrl: null as string | null,
+  redemption: 'online'
 };
 
 // `resolve` stays a closure rather than a plain rest object because one test
@@ -498,9 +499,28 @@ describe('what an automation page is given', () => {
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
-    expect(data.reviewAudience).toMatch(/used their ordering link/i);
+    expect(data.reviewAudience).toMatch(/used their gift/i);
     expect(data.reviewAudience).toMatch(/\b1 guest has\b/);
     // A clicked offer is out of the reminder window by definition.
+    expect(data.reminderAudience).toMatch(/Nobody is currently inside the reminder window/i);
+  });
+
+  it('counts an in-store redemption in the review window the same way', async () => {
+    // The redemption is the other engagement signal, and the dialog prices
+    // the same select the job runs — so a guest who redeemed at the counter a
+    // day and a half ago is owed the text just as a guest who clicked is, and
+    // is out of the reminder window just the same.
+    const rest = await makeRestaurant({ redemption: 'both' });
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
+      { issuedAt: daysFromNow(-6), redeemedAt: daysFromNow(-1.5) }
+    );
+
+    const data = await automationPageData(rest, 'welcome', ORIGIN);
+
+    expect(data.reviewAudience).toMatch(/\b1 guest has\b/);
     expect(data.reminderAudience).toMatch(/Nobody is currently inside the reminder window/i);
   });
 

@@ -88,13 +88,14 @@ listing's website when the field is still empty. Everything stays editable.
 
 Then fill in by hand — the picker cannot know these:
 
-| Field              | Notes                                                                                                                                                                                                                                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Welcome offer      | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on.                                                                                                                                                         |
-| Ordering site link | **Required** — where every offer link sends guests. The picker may prefill it from the Google listing, but check it is the restaurant's actual online-ordering page, not just their homepage. The owner can change it later themselves, from Settings.                                                     |
-| Welcome promo code | Optional. A literal code the restaurant's own POS honors at checkout — letters, digits and dashes, 2–16 characters. Messages show it beside the ordering link.                                                                                                                                             |
-| Contact email      | Where guest replies go — `Reply-To` on every email we send for them. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. The owner can change it later themselves, from Settings, where the page shows them the From and Reply-To pair and warns when it is empty. |
-| Logo               | Optional. PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to guests; without one both show the restaurant's initial in a badge. The owner can upload or change it later themselves, from Settings.                                                                   |
+| Field              | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Welcome offer      | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on.                                                                                                                                                                                                                                                                                                                                  |
+| Guests redeem      | **Online only** (the default), **In the restaurant only**, or **Online or in the restaurant**. Decides what the offer link does: a straight redirect to the ordering site, or a hosted page with a "Redeem in store" door that shows staff a ten-minute countdown. Set here and here only — owners see it on Settings but cannot change it, because it changes what every link already in guests' inboxes does. Ask the restaurant how their guests actually order before choosing. |
+| Ordering site link | **Required whenever the mode above includes online** — where the online door sends guests. An in-store-only restaurant may leave it empty. The picker may prefill it from the Google listing, but check it is the restaurant's actual online-ordering page, not just their homepage. The owner can change it later themselves, from Settings.                                                                                                                                       |
+| Welcome promo code | Optional. A literal code the restaurant's own POS honors at checkout — letters, digits and dashes, 2–16 characters. Messages show it beside the ordering link.                                                                                                                                                                                                                                                                                                                      |
+| Contact email      | Where guest replies go — `Reply-To` on every email we send for them. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. The owner can change it later themselves, from Settings, where the page shows them the From and Reply-To pair and warns when it is empty.                                                                                                                                                                          |
+| Logo               | Optional. PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to guests; without one both show the restaurant's initial in a badge. The owner can upload or change it later themselves, from Settings.                                                                                                                                                                                                                                            |
 
 One thing is fixed at creation and worth pausing on:
 
@@ -191,13 +192,25 @@ On submit: a customer row, an offer with its own tracked ordering link, and a we
 both channels — the link, plus the promo code when the welcome offer carries one. The offer never
 expires; there is no window to explain at handover.
 
-When the guest taps the link, `/go/{token}` records the click and sends them on to the
-restaurant's own ordering site, code in hand; the restaurant's POS is what honors the code. The
-click is recorded once — later taps still redirect but move nothing.
+What the link does follows the mode the restaurant was created with. For an **online-only**
+restaurant, `/go/{token}` records the click and sends the guest on to the restaurant's own ordering
+site, code in hand; the restaurant's POS is what honors the code. The click is recorded once —
+later taps still redirect but move nothing. For a restaurant with an **in-store** door, the link
+opens a hosted offer page with a button per door: "Order online" does exactly the above, and
+"Redeem in store" asks the guest to confirm in front of staff, marks the gift redeemed once, and
+shows staff the gift, the code and a countdown from ten minutes. Tell the restaurant's staff what
+that screen looks like before the first guest shows it to them: a live countdown means it just
+happened, a settled "Redeemed on" badge means it is spent.
 
-The hourly job runs the rest of the sequence off that click: a **reminder** 4 days after issue to
-a guest whose link is still unclicked, and the **review request** one to three days after the
-first click (welcome offers only, and only when the restaurant has a Google review link).
+The hourly job runs the rest of the sequence off either signal: a **reminder** 4 days after issue
+to a guest who has done neither, and the **review request** one to three days after the first one
+— the click or the redemption, whichever came first (welcome offers only, and only when the
+restaurant has a Google review link).
+
+One guest per number as well as per address: a signup with a known phone and a new email is the
+existing guest, re-sent their gift at the address on file. And the signup screen never shows a real
+restaurant's guest their offer link — it arrives by message only, which is what stops anyone
+minting a gift from the public form and redeeming it on the spot.
 
 ## Verifying an onboarding worked
 
@@ -221,10 +234,28 @@ running: no reminder and no review request will go out for anyone. Welcome messa
 regardless — the signup sends them, not the cron — see
 [decisions.md, "A job proves it is alive by writing a row"](decisions.md).
 
+## Before deploying migration 0031 (in-store redemption)
+
+`0031_in_store_redemption.sql` adds a **unique** index on `(restaurant_id, phone)` over `customer`.
+The deploy rolls back — safely, nothing ships — if production already holds two guests on one
+number at one restaurant. Run this first:
+
+```sql
+select restaurant_id, phone, count(*) from customer group by 1, 2 having count(*) > 1;
+```
+
+Resolve any rows it returns by hand (they are the same person twice; keep the older row, whose
+offer is the one in their inbox) and re-run until it returns nothing. Rows written before 0031
+keep the phone as the guest typed it; only rows from 0031 on are stored normalized, so the query
+can only see duplicates that are byte-identical. That is the bound, and it is accepted
+(decisions.md §50).
+
 ## Deploying a migration that builds an index
 
 Only needed once `offer` (or any table a migration indexes) is big enough that building the index
-would be felt. Below that, do nothing — the migration handles itself.
+would be felt. Below that, do nothing — the migration handles itself. The indexes this applies to
+so far: the two partial indexes 0022 built on `offer`, and 0031's `offer_engaged_idx` and
+`customer_restaurant_phone_uq`.
 
 The constraint: `drizzle-kit migrate` runs every pending migration in a single transaction, and
 Postgres refuses `CREATE INDEX CONCURRENTLY` inside one. So the concurrent build happens by hand,

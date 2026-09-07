@@ -12,11 +12,13 @@
    * the guests who join, this share tap their ordering link and order again in
    * a month. Kept below the 48% click-through the sample dashboard shows.
    *
-   * It is a *return* rate, not a redemption rate. Nothing is redeemed anywhere
-   * in this product — the promo code is honoured by the restaurant's own
-   * checkout and we never see the order (docs/decisions.md, the tracked-links
-   * pivot). This slide is the one place in the product allowed to model a
-   * dollar figure, and only because it says on its face that it is a model.
+   * It is a *return* rate, not a redemption rate. For an online-ordering
+   * restaurant nothing is redeemed anywhere — the promo code is honoured by
+   * the restaurant's own checkout and we never see the order (docs/decisions.md,
+   * the tracked-links pivot); a counter restaurant records a redemption on the
+   * guest's own phone (§50), which is still a tap and not a sale. This slide is
+   * the one place in the product allowed to model a dollar figure, and only
+   * because it says on its face that it is a model.
    */
   const returnRate = 0.4;
 

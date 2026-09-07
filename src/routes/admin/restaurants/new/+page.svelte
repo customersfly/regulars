@@ -107,6 +107,7 @@
     slug: '',
     offerDescription: '',
     welcomePromoCode: '',
+    redemption: 'online',
     orderingUrl: '',
     timezone: 'America/New_York',
     contactEmail: '',
@@ -126,7 +127,11 @@
    */
   let done = $derived([
     Boolean(values.name.trim() && values.slug.trim() && values.timezone.trim()),
-    Boolean(values.orderingUrl.trim() && values.offerDescription.trim()),
+    // The ordering site is required only while the link has an online door.
+    Boolean(
+      (values.redemption === 'in-store' || values.orderingUrl.trim()) &&
+      values.offerDescription.trim()
+    ),
     // The last step is entirely optional, so it is never outstanding.
     true
   ]);
@@ -336,6 +341,7 @@
       slug={values.slug}
       offerDescription={values.offerDescription}
       welcomePromoCode={values.welcomePromoCode}
+      redemption={values.redemption}
       orderingUrl={values.orderingUrl}
       {logoFile}
     />

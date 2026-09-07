@@ -18,7 +18,7 @@ import { actions } from './+page.server';
  * have caught it being removed by accident rather than on purpose.
  */
 
-const PHONE = '+12125551234';
+const PHONE = '+12125550123';
 
 /** A real (non-demo) restaurant whose welcome campaign texts. */
 async function textingRestaurant(over: Parameters<typeof makeRestaurant>[0] = {}) {

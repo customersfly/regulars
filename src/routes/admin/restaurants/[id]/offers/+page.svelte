@@ -8,6 +8,7 @@
   import * as Table from '$lib/components/ui/table';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
+  import StoreIcon from '@lucide/svelte/icons/store';
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import { cn } from '$lib/utils';
   import type { OfferFilter } from '$lib/server/offer-list';
@@ -32,11 +33,15 @@
     zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
-  const FILTERS: { value: OfferFilter; label: string }[] = [
+  // The redemption filter is offered only where a guest could produce one; an
+  // online-only restaurant's list would show an empty chip forever.
+  let inStore = $derived(data.redemption === 'in-store' || data.redemption === 'both');
+  let filters = $derived<{ value: OfferFilter; label: string }[]>([
     { value: 'all', label: 'All' },
     { value: 'clicked', label: 'Clicked' },
-    { value: 'unclicked', label: 'Not clicked' }
-  ];
+    ...(inStore ? [{ value: 'redeemed' as const, label: 'Redeemed in store' }] : []),
+    { value: 'unused', label: 'Not used' }
+  ]);
 
   const number = new Intl.NumberFormat('en-US');
   // Guarded rather than left to divide by zero: a restaurant with no offers is
@@ -51,7 +56,11 @@
 <SectionHeading title="Offers">
   {#snippet description()}
     {number.format(data.totals.clicked)} of {number.format(data.totals.issued)} ordering links have been
-    clicked{rate === null ? '' : ` — ${rate}%`}. First click wins; a second one changes nothing.
+    clicked{rate === null ? '' : ` — ${rate}%`}{inStore
+      ? `, and ${number.format(data.totals.redeemed)} redeemed in store`
+      : ''}. First click wins; a second one changes nothing.{inStore
+      ? ' A redemption is the guest’s own tap, made in front of staff, once.'
+      : ''}
   {/snippet}
   {#snippet actions()}
     {#if data.totals.issued && !data.restaurant.isDemo}
@@ -67,7 +76,7 @@
      drawn as one control. Each is a real link, so a filtered view is
      shareable and the back button works. -->
 <div class="mb-4 inline-flex gap-1 rounded-full border bg-card p-1">
-  {#each FILTERS as f (f.value)}
+  {#each filters as f (f.value)}
     {@const current = data.filter === f.value}
     <a
       href={f.value === 'all' ? base : `${base}?filter=${f.value}`}
@@ -128,13 +137,26 @@
               {dateFormat.format(row.issuedAt)}
             </Table.Cell>
             <Table.Cell class="py-3">
-              {#if row.clickedAt}
-                <span class="flex items-center gap-1.5 whitespace-nowrap">
-                  <MousePointerClickIcon class="size-3.5 text-primary-ink" aria-hidden="true" />
-                  <span class="font-medium">Clicked</span>
-                  <span class="text-xs text-muted-foreground">
-                    {dateFormat.format(row.clickedAt)}
-                  </span>
+              {#if row.clickedAt || row.redeemedAt}
+                <span class="flex flex-col gap-1">
+                  {#if row.clickedAt}
+                    <span class="flex items-center gap-1.5 whitespace-nowrap">
+                      <MousePointerClickIcon class="size-3.5 text-primary-ink" aria-hidden="true" />
+                      <span class="font-medium">Clicked</span>
+                      <span class="text-xs text-muted-foreground">
+                        {dateFormat.format(row.clickedAt)}
+                      </span>
+                    </span>
+                  {/if}
+                  {#if row.redeemedAt}
+                    <span class="flex items-center gap-1.5 whitespace-nowrap">
+                      <StoreIcon class="size-3.5 text-primary-ink" aria-hidden="true" />
+                      <span class="font-medium">Redeemed in store</span>
+                      <span class="text-xs text-muted-foreground">
+                        {dateFormat.format(row.redeemedAt)}
+                      </span>
+                    </span>
+                  {/if}
                 </span>
               {:else}
                 <span class="text-sm text-muted-foreground">Not yet</span>
@@ -171,8 +193,10 @@
           An offer is issued the moment a guest signs up, and again by each automation that runs.
         {:else if data.filter === 'clicked'}
           None of this restaurant's ordering links have been used.
+        {:else if data.filter === 'redeemed'}
+          None of this restaurant's gifts have been redeemed in store.
         {:else}
-          Every ordering link this restaurant has issued has been used.
+          Every gift this restaurant has issued has been used, one way or the other.
         {/if}
       </Empty.Description>
     </Empty.Header>

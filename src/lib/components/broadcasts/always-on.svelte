@@ -14,7 +14,11 @@
     issued: number;
     /** How many of those offers had their ordering link clicked. */
     clicked: number;
-    /** `clicked / issued`, null before anything has been issued. */
+    /** How many were redeemed in store. */
+    redeemed: number;
+    /** How many were used through either door, each counted once. */
+    used: number;
+    /** The rate over the count the restaurant's mode names, null before anything has been issued. */
     rate: number | null;
   }
 
@@ -27,13 +31,29 @@
     /** Where the campaigns list lives, so each card can link below it. */
     basePath,
     /** The restaurant is paused, so none of these is sending. */
-    paused = false
+    paused = false,
+    /**
+     * The restaurant's redemption mode, as the column's string. Decides the
+     * caption under the rate: "clicked" is the whole story for an online
+     * restaurant and a lie beside a rate that counts redemptions too.
+     */
+    redemption = 'online'
   }: {
     welcome: Automation | undefined;
     birthday: Automation | undefined;
     basePath: string;
     paused?: boolean;
+    redemption?: string;
   } = $props();
+
+  // Which count the rate is over, so the caption is the figure's own working.
+  let counted = $derived(
+    redemption === 'both'
+      ? { key: 'used' as const, word: 'used' }
+      : redemption === 'in-store'
+        ? { key: 'redeemed' as const, word: 'redeemed in store' }
+        : { key: 'clicked' as const, word: 'clicked' }
+  );
 
   const num = new Intl.NumberFormat('en-US');
   // Whole percentages, matching the dashboard's click-through tile — a
@@ -159,10 +179,11 @@
         </p>
 
         <!--
-          The click rate leads, and the counts explain it. An owner scanning
+          The use rate leads, and the counts explain it. An owner scanning
           this list is asking which automation is worth having, and "61%" is
           that answer where "228 of 439" is the working. "—", not "0%", before
-          anything has been sent: no rate is not a bad rate.
+          anything has been sent: no rate is not a bad rate. The caption names
+          the door(s) the rate counts, so the working matches the figure.
         -->
         <div class="mt-auto flex flex-col gap-2">
           <div class="flex items-baseline justify-between gap-3">
@@ -170,7 +191,8 @@
               {card.a.rate === null ? '—' : pct.format(card.a.rate)}
             </span>
             <span class="text-xs text-muted-foreground tabular-nums">
-              {num.format(card.a.clicked)} of {num.format(card.a.issued)} clicked
+              {num.format(card.a[counted.key])} of {num.format(card.a.issued)}
+              {counted.word}
             </span>
           </div>
 

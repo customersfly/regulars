@@ -360,7 +360,8 @@ async function drainRun(
                   ? {
                       description: ctx.t.description,
                       promoCode: issued.promoCode,
-                      url: `${origin}/go/${issued.token}`
+                      url: `${origin}/go/${issued.token}`,
+                      redemption: ctx.r.redemption
                     }
                   : undefined
             })

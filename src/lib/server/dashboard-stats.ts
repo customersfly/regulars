@@ -4,6 +4,7 @@ import { customer, offer, reviewCountEntry } from './db/schema';
 import { dashboardHistory, localToday } from './dashboard-history';
 import { findWelcomeCampaign } from './offers';
 import type { DashboardStats } from '$lib/dashboard/stats';
+import { parseRedemption } from '$lib/redemption';
 
 /**
  * Everything the results dashboard reports, for one restaurant.
@@ -25,6 +26,8 @@ export interface StatsRestaurant {
   id: string;
   timezone: string;
   googlePlaceId: string | null;
+  /** The column's string; an unknown value reads as online, the strict case. */
+  redemption: string;
 }
 
 export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats> {
@@ -46,12 +49,16 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
 
     // Scoped to the welcome campaign, like the demo dashboard, so these stay a
     // welcome-funnel story once broadcasts can issue offers too. `clicked_at`
-    // is first-click-wins, so this counts guests who used their link, not taps.
+    // is first-click-wins, so this counts guests who used their link, not
+    // taps; `redeemed_at` is written once, so likewise. `used` counts each
+    // offer once whichever door — or both — the guest went through.
     welcomeCampaign.then((welcome) =>
       db
         .select({
           issued: count(),
-          clicked: count(offer.clickedAt)
+          clicked: count(offer.clickedAt),
+          redeemed: count(offer.redeemedAt),
+          used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`
         })
         .from(offer)
         .where(
@@ -94,19 +101,25 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
 
   const issued = Number(offers.issued);
   const clicked = Number(offers.clicked);
+  const redeemed = Number(offers.redeemed);
+  const used = Number(offers.used);
 
   return {
     // The restaurant's day, not the server's and not the viewer's — every bucket
     // boundary on the page is measured from it.
     today: localToday(rest.timezone),
     timezone: rest.timezone,
+    redemption: parseRedemption(rest.redemption) ?? 'online',
     signups: Number(signups.total),
     signupsThisWeek: Number(signups.thisWeek),
     issued,
     clicked,
+    redeemed,
+    used,
     // Null rather than 0/0. A restaurant that has issued nothing has no rate,
     // and NaN renders as "NaN%".
     clickRate: issued > 0 ? clicked / issued : null,
+    useRate: issued > 0 ? used / issued : null,
     hasPlaceId: Boolean(rest.googlePlaceId),
     reviews: latestReading
       ? {

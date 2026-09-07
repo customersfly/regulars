@@ -20,17 +20,18 @@
   /**
    * How far the visitor has actually got, from the one signal there is.
    *
-   * Only two things are recorded — the offer exists, and its link has been
-   * tapped — so the walkthrough's four beats collapse onto three positions.
-   * Reading the message is not recorded anywhere, but a visitor who has used
-   * the link has necessarily been past it, which is why `clicked` settles the
-   * first three steps at once. The fourth can never settle: nothing marks the
-   * dashboard as read, and inventing a mark for it would be inventing progress.
+   * Only two things are recorded — the offer exists, and it has been used,
+   * through either door — so the walkthrough's four beats collapse onto three
+   * positions. Reading the message is not recorded anywhere, but a visitor
+   * who has used the gift has necessarily been past it, which is why `used`
+   * settles the first three steps at once. The fourth can never settle:
+   * nothing marks the dashboard as read, and inventing a mark for it would be
+   * inventing progress.
    */
-  let done = $derived(data.progress === 'clicked' ? 3 : data.progress === 'offer' ? 1 : 0);
+  let done = $derived(data.progress === 'used' ? 3 : data.progress === 'offer' ? 1 : 0);
 
   let states = $derived.by((): ('done' | 'current' | 'ready' | 'locked')[] => {
-    if (data.progress === 'clicked') return ['done', 'done', 'done', 'current'];
+    if (data.progress === 'used') return ['done', 'done', 'done', 'current'];
     // Signed up: the message is next, and the link inside it is already live —
     // the confirmation page hands it over directly, so pretending it is shut
     // would be a claim the visitor can disprove.
@@ -42,21 +43,16 @@
     `/${data.demoSlug}/vip`,
     data.offerToken ? '/demo/messages' : null,
     data.offerToken ? `/go/${data.offerToken}` : null,
-    data.progress === 'clicked' ? '/demo/dashboard' : null
+    data.progress === 'used' ? '/demo/dashboard' : null
   ]);
 
-  const ctas = [
-    'Start as the guest',
-    'Open your message',
-    'Use your ordering link',
-    'See the dashboard'
-  ];
+  const ctas = ['Start as the guest', 'Open your message', 'Use your gift', 'See the dashboard'];
 
   let unlocks = $derived([
     '',
     'Sign up first — the message is yours',
     'Sign up first — the link is yours',
-    data.progress === 'none' ? 'Sign up first' : 'Use your ordering link first'
+    data.progress === 'none' ? 'Sign up first' : 'Use your gift first'
   ]);
 
   // The pass repeats whichever card is `current`, on purpose: it is the one

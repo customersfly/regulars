@@ -1,4 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { restaurantFromParams } from '$lib/server/admin-routes';
+import { db } from '$lib/server/db';
+import { restaurant } from '$lib/server/db/schema';
 import { parsePage } from '$lib/server/paging';
 import { listOffers, offerTotals, parseFilter } from '$lib/server/offer-list';
 import type { PageServerLoad } from './$types';
@@ -13,9 +16,17 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
   const filter = parseFilter(event.url.searchParams.get('filter'));
-  const [offers, totals] = await Promise.all([
+  const [offers, totals, [mode]] = await Promise.all([
     listOffers(rest.id, parsePage(event.url), filter),
-    offerTotals(rest.id)
+    offerTotals(rest.id),
+    // Which doors the links have, so the page offers the redemption filter
+    // only where a guest could produce one. `restaurantFromParams` selects
+    // the identity columns alone, deliberately, so this is read here.
+    db
+      .select({ redemption: restaurant.redemption })
+      .from(restaurant)
+      .where(eq(restaurant.id, rest.id))
+      .limit(1)
   ]);
-  return { restaurant: rest, filter, offers, totals };
+  return { restaurant: rest, filter, offers, totals, redemption: mode?.redemption ?? 'online' };
 };

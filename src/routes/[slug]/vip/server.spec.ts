@@ -20,6 +20,10 @@ import { actions } from './+page.server';
 
 const OPTED_OUT = new Date('2026-07-01T12:00:00Z');
 const BIRTHDAY = { birthdayMonth: 3, birthdayDay: 14 };
+// Outside the +1212555{1000..9999} range `makeCustomer` mints from, so a
+// seeded guest can never collide with the form's number under the unique
+// index on (restaurant, phone).
+const PHONE = '+12125550123';
 
 /** A real (non-demo) restaurant with its welcome campaign. */
 async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
@@ -36,7 +40,7 @@ function signUp(slug: string, over: Record<string, string> = {}, opts: { consent
   const form = new FormData();
   form.set('name', 'Nadia');
   form.set('email', 'guest@example.test');
-  form.set('phone', '+12125551234');
+  form.set('phone', PHONE);
   if (opts.consent !== false) form.set('consent', 'on');
   for (const [key, value] of Object.entries(over)) form.set(key, value);
 
@@ -138,6 +142,117 @@ describe('a re-submission for an address that unsubscribed', () => {
   });
 });
 
+describe('a signup whose number is already on file', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  it('is the existing guest: nothing written, the gift re-sent to the address on file', async () => {
+    // The second half of "one welcome offer per person": a fresh address with
+    // the number already given is not a new guest. Nothing about the row is
+    // touched — the submitter proved ownership of neither detail — and the
+    // welcome goes to the inbox on file, never the one typed.
+    const { rest, welcome } = await restaurantWith();
+    const cust = await makeCustomer(rest.id, {
+      email: 'first@example.test',
+      name: 'Nadia',
+      phone: PHONE,
+      ...BIRTHDAY
+    });
+    const held = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: welcome.id
+    });
+
+    const result = await signUp(rest.slug, {
+      email: 'second@example.test',
+      name: 'Somebody Else',
+      birthdayMonth: '12',
+      birthdayDay: '25'
+    });
+
+    expect(result).toMatchObject({ status: 'resent', emailSent: true });
+    expect(result && 'token' in (result as object)).toBe(false);
+
+    const after = await row(cust.id);
+    expect(after.name).toBe('Nadia');
+    expect(after.email).toBe('first@example.test');
+    expect(after.birthdayMonth).toBe(BIRTHDAY.birthdayMonth);
+    expect(await offerCount(cust.id)).toBe(1);
+
+    const db = await testDb();
+    const guests = await db.select().from(customer).where(eq(customer.restaurantId, rest.id));
+    expect(guests).toHaveLength(1);
+
+    expect(await sentTo()).toEqual(['first@example.test']);
+    const { sendEmail } = await emailSpy();
+    const [, message] = sendEmail.mock.calls[0];
+    expect(message.html).toContain(`/go/${held.token}`);
+  });
+
+  it('matches the number as dialled, not as typed', async () => {
+    const { rest, welcome } = await restaurantWith();
+    const cust = await makeCustomer(rest.id, { email: 'first@example.test', phone: PHONE });
+    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
+
+    const result = await signUp(rest.slug, { email: 'second@example.test', phone: '212-555-0123' });
+
+    expect(result).toMatchObject({ status: 'resent' });
+    const db = await testDb();
+    expect(await db.select().from(customer).where(eq(customer.restaurantId, rest.id))).toHaveLength(
+      1
+    );
+  });
+
+  it('lets one person join two restaurants on one number', async () => {
+    const a = await restaurantWith();
+    const b = await restaurantWith();
+    await makeCustomer(a.rest.id, { email: 'first@example.test', phone: PHONE });
+
+    expect(await signUp(b.rest.slug, { email: 'second@example.test' })).toMatchObject({
+      status: 'new'
+    });
+  });
+
+  it('never matches on the number for the demo restaurant', async () => {
+    // The demo's one list is shared by every prospect; a prospect running it
+    // again with a second address and the same phone must be a new guest, or
+    // the welcome mails the earlier run's inbox and the walkthrough dead-ends.
+    const { rest } = await restaurantWith({ isDemo: true });
+    const earlier = await makeCustomer(rest.id, { email: 'first@example.test', phone: PHONE });
+
+    const result = await signUp(rest.slug, { email: 'second@example.test' });
+
+    expect(result).toMatchObject({ status: 'new' });
+    expect(result && 'token' in (result as object)).toBe(true);
+    expect(await sentTo()).toEqual(['second@example.test']);
+    // The earlier run's row made way — the unique index would otherwise have
+    // refused the new guest — and only the new one holds the number now.
+    const db = await testDb();
+    const holders = await db.select().from(customer).where(eq(customer.restaurantId, rest.id));
+    expect(holders.map((c) => c.email)).toEqual(['second@example.test']);
+    expect(await row(earlier.id)).toBeUndefined();
+  });
+
+  it('defers to the address when both match different guests', async () => {
+    // Two rows, one holding the typed address and another the typed number:
+    // the address wins, since that is the guest the submitter can read mail
+    // for. (A restaurant can only reach this state from rows written before
+    // the number was unique.)
+    const { rest } = await restaurantWith();
+    const byEmail = await makeCustomer(rest.id, { email: 'guest@example.test', name: 'Mail' });
+    await makeCustomer(rest.id, { email: 'other@example.test', phone: PHONE, name: 'Phone' });
+
+    const result = await signUp(rest.slug, { name: 'Renamed' });
+
+    expect(result).toMatchObject({ status: 'new' });
+    expect((await row(byEmail.id)).name).toBe('Renamed');
+    expect(await sentTo()).toEqual(['guest@example.test']);
+  });
+});
+
 describe('a re-submission for a subscribed address', () => {
   beforeEach(async () => {
     await resetDb();
@@ -227,6 +342,30 @@ describe('a re-submission for a subscribed address', () => {
     const { sendEmail } = await emailSpy();
     const [, message] = sendEmail.mock.calls[0];
     expect(message.html).toContain(`/go/${held.token}`);
+  });
+
+  it('stores a new guest’s number as E.164, whatever they typed', async () => {
+    const { rest } = await restaurantWith();
+
+    const result = await signUp(rest.slug, { phone: '(212) 555-0123' });
+
+    expect(result).toMatchObject({ status: 'new' });
+    const db = await testDb();
+    const [created] = await db.select().from(customer).where(eq(customer.restaurantId, rest.id));
+    expect(created.phone).toBe(PHONE);
+  });
+
+  it('keeps the offer token off the screen for a real restaurant, new signup included', async () => {
+    // The token is the whole credential for the in-store door. A public form
+    // that handed it to whoever typed in some details would let anyone mint
+    // and redeem a gift without controlling the inbox or the phone it went
+    // to; the message is the only hand-over (decisions.md §50).
+    const { rest } = await restaurantWith();
+
+    const result = await signUp(rest.slug);
+
+    expect(result).toMatchObject({ status: 'new', emailSent: true });
+    expect(result && 'token' in (result as object)).toBe(false);
   });
 
   it('never accepts a new phone number, which is a messaging destination', async () => {

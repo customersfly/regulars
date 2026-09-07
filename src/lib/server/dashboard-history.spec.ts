@@ -105,6 +105,39 @@ describe('signups', () => {
   });
 });
 
+describe('in-store redemptions', () => {
+  it('counts a day’s redemptions as one point, scoped like the clicks', async () => {
+    const { rest, welcome, cust } = await makeWelcomedGuest({ timezone: 'America/New_York' });
+    const second = await makeCustomer(rest.id);
+    const redeemedAt = new Date();
+
+    await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { redeemedAt }
+    );
+    // A clicked-but-not-redeemed offer is a click, not a redemption.
+    await makeOffer(
+      { restaurantId: rest.id, customerId: second.id, campaignId: welcome.id },
+      { clickedAt: redeemedAt }
+    );
+
+    const history = await dashboardHistory({
+      restaurantId: rest.id,
+      timezone: rest.timezone,
+      campaignId: welcome.id
+    });
+
+    expect(history.redemptions).toEqual([{ day: localToday(rest.timezone, redeemedAt), value: 1 }]);
+    expect(history.clicks).toEqual([{ day: localToday(rest.timezone, redeemedAt), value: 1 }]);
+  });
+
+  it('is an empty series, not a missing one, for a restaurant with none', async () => {
+    const { rest } = await makeWelcomedGuest();
+    const history = await dashboardHistory({ restaurantId: rest.id, timezone: rest.timezone });
+    expect(history.redemptions).toEqual([]);
+  });
+});
+
 describe('link clicks', () => {
   it('counts a day’s clicks as one point', async () => {
     const { rest, welcome, cust } = await makeWelcomedGuest({ timezone: 'America/New_York' });
@@ -279,6 +312,7 @@ describe('a restaurant with no history at all', () => {
     expect(history).toEqual({
       signups: [],
       clicks: [],
+      redemptions: [],
       reviews: [],
       reviewBaseline: null
     });

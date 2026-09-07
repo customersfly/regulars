@@ -38,7 +38,9 @@
   let submitting = $state(false);
   let consentError = $state(false);
   let succeeded = $derived(form && 'status' in form ? form : null);
-  // Only present for a genuinely new signup; existing emails get no token.
+  // Only present for a genuinely new signup of the demo restaurant, whose
+  // walkthrough hands the link over directly. A real restaurant's guest is
+  // sent it and shown nothing here — the token is the credential.
   let continueToken = $derived(succeeded && 'token' in succeeded ? succeeded.token : null);
 
   // Which channels actually delivered. Both can fail independently and neither
@@ -92,7 +94,9 @@
         <p class="mt-3 text-base text-muted-foreground">
           {anySent
             ? `Check ${inbox} for your complimentary gift.`
-            : 'Your welcome gift is ready below.'}
+            : continueToken
+              ? 'Your welcome gift is ready below.'
+              : "We couldn't send your gift just now. Please try again in a few minutes."}
         </p>
       {:else if succeeded.status === 'confirm'}
         <!-- This address had unsubscribed, so nothing has been changed yet
@@ -134,10 +138,10 @@
               continue right here.
             </p>
           {/if}
-          <!-- The same tracked link the message carries, so continuing here
-               counts as the click exactly as opening the text would. -->
+          <!-- The same tracked link the message carries: it opens the same
+               offer page the text and the email do. -->
           <Button href="/go/{continueToken}" size="lg" class="rounded-full px-7">
-            Use your offer now
+            Open your gift
             <ArrowRightIcon />
           </Button>
           {#if data.restaurant.isDemo}

@@ -64,8 +64,8 @@
       <strong>There is nothing to provision per restaurant for texts.</strong> Every restaurant sends
       from the same number inside one messaging service, and the welcome and birthday campaigns are both
       created on email and text. A restaurant provisioned by the steps below texts its first guest the
-      moment it takes a signup, asks for the review a day or two after that guest uses their ordering
-      link, and wishes them a happy birthday — with no extra step from anyone.
+      moment it takes a signup, asks for the review a day or two after that guest uses their gift — online
+      or in store — and wishes them a happy birthday — with no extra step from anyone.
     </p>
   </div>
 
@@ -121,12 +121,27 @@
             </Table.Row>
             <Table.Row>
               <Table.Cell class="align-top font-medium whitespace-normal">
-                Ordering site link
+                How guests use it
                 <span class="mt-0.5 block text-xs font-normal text-muted-foreground">Required</span>
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
-                Where every offer link sends guests. Check it is the actual online-ordering page and
-                not just the homepage.
+                Online only, in the restaurant only, or either. Decides what every offer link does:
+                a straight redirect to the ordering site, or a hosted page with a "Redeem in store"
+                button that shows staff a ten-minute countdown. Ask how their guests actually order
+                before choosing.
+              </Table.Cell>
+              <Table.Cell class="align-top whitespace-normal">CustomersFly only</Table.Cell>
+            </Table.Row>
+            <Table.Row>
+              <Table.Cell class="align-top font-medium whitespace-normal">
+                Ordering site link
+                <span class="mt-0.5 block text-xs font-normal text-muted-foreground"
+                  >Required when the mode includes online</span
+                >
+              </Table.Cell>
+              <Table.Cell class="align-top whitespace-normal">
+                Where the online door sends guests. Check it is the actual online-ordering page and
+                not just the homepage. An in-store-only restaurant may leave it empty.
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">Owner, from Settings</Table.Cell>
             </Table.Row>
@@ -219,10 +234,12 @@
         slug typed wrong is a reprint of every table card. Read it once before saving.
       </Callout>
 
-      <Callout title="No ordering site means every offer link answers 404">
-        It is flagged on the setup list rather than gated at signup, deliberately — so a restaurant
-        with the field empty will happily take signups all evening and send every one of those
-        guests to a dead link, with no error raised anywhere. This is the gap worth closing first.
+      <Callout title="No ordering site means the online door has nowhere to go">
+        For an online-only restaurant every offer link answers 404; for one with both doors the page
+        shows "Redeem in store" alone. It is flagged on the setup list rather than gated at signup,
+        deliberately — so a restaurant with the field empty will happily take signups all evening
+        and send every one of those guests to a dead link, with no error raised anywhere. This is
+        the gap worth closing first. An in-store-only restaurant has no such door, and no such gap.
       </Callout>
 
       <p>
@@ -367,7 +384,9 @@
     </p>
     <p>
       The owner's dashboard is the confirmation the <em>restaurant</em> sees: the signup, and after the
-      guest uses their link, the click and the click-through rate.
+      guest uses their gift, the click or the in-store redemption and the rate. For a restaurant with
+      an in-store door, show its staff the countdown screen on your own phone before the first guest does
+      — from the demo, which has both doors.
     </p>
     <Callout tone="note" title="Do not promise review numbers on the first day">
       The Google review count is baselined at provisioning — the first reading is that restaurant's

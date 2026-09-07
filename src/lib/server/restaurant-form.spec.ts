@@ -12,6 +12,7 @@ const VALID = {
   name: 'Testaurant',
   slug: 'testaurant',
   offerDescription: 'A free starter on your next visit',
+  redemption: 'online',
   orderingUrl: 'https://order.testaurant.test',
   timezone: 'America/New_York'
 };
@@ -34,10 +35,35 @@ describe('parseRestaurantForm', () => {
     expect(result.parsed.welcomePromoCode).toBeNull();
   });
 
-  it('requires the ordering site', () => {
-    expect(parse({ orderingUrl: '' }).message).toBe(
-      "Please enter the link to the restaurant's online ordering site."
+  it('requires the ordering site whenever the link has an online door', () => {
+    for (const redemption of ['online', 'both']) {
+      expect(parse({ redemption, orderingUrl: '' }).message).toBe(
+        "Please enter the link to the restaurant's online ordering site."
+      );
+    }
+  });
+
+  it('lets an in-store-only restaurant leave the ordering site empty', () => {
+    const result = parse({ redemption: 'in-store', orderingUrl: '' });
+    expect(result.message).toBeNull();
+    expect(result.parsed.redemption).toBe('in-store');
+    expect(result.parsed.orderingUrl).toBeNull();
+  });
+
+  it('still refuses a broken ordering site on an in-store-only restaurant', () => {
+    // A present address is checked in every mode, so switching the mode later
+    // can never expose a link /go cannot redirect to.
+    expect(parse({ redemption: 'in-store', orderingUrl: 'order.testaurant.test' }).message).toBe(
+      'The ordering site link must be a full http(s) address.'
     );
+  });
+
+  it('insists on a redemption mode it knows', () => {
+    expect(parse({ redemption: '' }).message).toBe('Please choose how guests redeem their offer.');
+    expect(parse({ redemption: 'counter' }).message).toBe(
+      'Please choose how guests redeem their offer.'
+    );
+    expect(parse({ redemption: 'both' }).parsed.redemption).toBe('both');
   });
 
   it.each([
