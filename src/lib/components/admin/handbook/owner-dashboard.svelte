@@ -141,7 +141,9 @@
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
         The <strong>ordering site link</strong> — where the online door of every offer link sends their
-        guests. An in-store-only restaurant has no such door and the field is optional for it.
+        guests, unless an offer carries a link of its own (each offer can, from Campaigns: an item page,
+        or a POS link that applies the discount). An in-store-only restaurant has no such door and the
+        field is optional for it.
       </li>
       <li>
         The <strong>reply-to address</strong> — where a guest who replies to any of those emails lands.

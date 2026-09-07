@@ -219,6 +219,12 @@ moment the tap lands and a skewed phone clock cannot distort the countdown. **Th
 ten minutes on entry and exit**: a reload inside it keeps the countdown, a tab left open past it
 settles to the stamped badge, and an old redemption never shows the screen again.
 
+The online door lands on `coalesce(offer.ordering_url, restaurant.ordering_url)`: an offer
+template may carry its own link (an item page, a POS deep link), snapshotted onto each offer at
+issue like the description and promo code, and the restaurant's page is the fallback read live.
+Every issuer — the signup action, `fan-out.ts`'s `ensureOffer` via the drain and the birthday job —
+copies it; a new issuer that forgets sends its guests to the restaurant page (§51).
+
 The route is in `RESERVED_SLUGS` and `BARE_ROUTES`; the payload carries no customer name and no
 token, since the URL is a bearer credential scanners prefetch. `redeemOffer` is one conditional
 UPDATE and nothing else — the review request is the hourly job's (`engagedAt`), and

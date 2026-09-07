@@ -15,6 +15,7 @@
     copy={data.copy}
     description={data.description}
     promoCode={data.promoCode}
+    orderingUrl={data.orderingUrl}
     status={data.status}
     paused={data.paused}
     channels={data.channels}

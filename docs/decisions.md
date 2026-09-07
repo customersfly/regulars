@@ -4200,3 +4200,45 @@ which would make a redemption a fact the till records rather than a tap the gues
 guests redeeming at home and arriving to a spent gift often enough that the confirmation dialog
 is not doing its job — the fix on file is a second tap ("staff have seen it") rather than a staff
 login, which §40 will not have back.
+
+## 51. An offer's online destination belongs to the offer, not the restaurant
+
+**Decided:** September 2026, pre-launch.
+
+**Decision:** `offer_template.ordering_url`, optional, snapshotted onto `offer.ordering_url` at
+issue; the online door lands on `coalesce(offer.ordering_url, restaurant.ordering_url)`. Owners set
+it per offer beside the description and promo code — in the offer library, on each automation's
+page, and so on every one-time campaign that attaches the offer. The restaurant's URL stays on
+Settings and the admin form as the fallback, and the docs now say to put the generic ordering page
+there.
+
+### What forces this
+
+§40 gave a restaurant one ordering URL and every offer the same redirect, on the assumption that
+the promo code did the work at checkout. Some ordering sites do better: an item's own page, or a
+link that applies the discount on arrival. An admin who set one of those as the restaurant's URL —
+for the welcome offer, the only offer at provisioning time — sent every later birthday offer and
+one-time campaign to the welcome item as well, with a code in the message that did not match the
+page. The destination varies by offer; storing it per restaurant was a modelling error the launch
+clients were already at risk of.
+
+### Why snapshot, and why the fallback stays live
+
+The description and the promo code are snapshotted so a template edit never changes what a guest
+was promised; the link follows them, so an inbox link keeps landing where it did when it was sent.
+The restaurant's URL is deliberately _not_ snapshotted and never was: §40 made `/go` a 302 rather
+than a 301 precisely so an edited ordering page takes effect on links already sent. The two rules
+meet at `coalesce`: an offer with its own link is pinned, one without follows the restaurant.
+
+### What it costs
+
+One more optional field on three forms, and a fourth thing the SMS cannot carry — the text still
+sends the fixed-length `/go` link, which is the point of it. The welcome offer's link is edited on
+the welcome automation's page rather than the admin form: the admin form treats the welcome text as
+restaurant fields, and a fourth one there would drift from the three other places offers are
+edited.
+
+### What would change the answer
+
+A POS whose deep links carry the guest's own code, which would make the link per _offer instance_
+rather than per template — that would need a URL template with the code interpolated at issue.

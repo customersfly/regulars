@@ -29,6 +29,20 @@ export const PROMO_CODE_RE = /^[A-Z0-9-]{2,16}$/;
  * Normalizes and validates a promo code as typed. Empty means "no code"
  * (`{ code: null }`); anything invalid returns a message for the form.
  */
+/**
+ * An offer template's own link, from a form. Empty is the ordinary case and
+ * means "the restaurant's ordering page"; anything else has to be somewhere
+ * /go can redirect to, by the same rule `restaurant.orderingUrl` follows.
+ */
+export function parseOfferLink(raw: string): { url: string | null; message: string | null } {
+  const url = raw.trim();
+  if (!url) return { url: null, message: null };
+  if (!isHttpUrl(url)) {
+    return { url: null, message: 'The offer link must be a full http(s) address.' };
+  }
+  return { url, message: null };
+}
+
 export function parsePromoCode(raw: string): { code: string | null; message: string | null } {
   const code = raw.trim().toUpperCase();
   if (!code) return { code: null, message: null };

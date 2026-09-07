@@ -131,7 +131,8 @@
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
         {#if data.redemption === 'online'}
           Where guests order online. Every offer link in every message — welcome gifts, reminders,
-          birthday treats, one-time campaigns — sends them here.
+          birthday treats, one-time campaigns — sends them here, unless the offer carries a link of
+          its own (set on the offer, from Campaigns).
         {:else if inStoreOnly}
           Every offer link in every message opens a page where the guest taps
           <span class="font-medium text-foreground">Redeem in store</span> in front of your staff. No

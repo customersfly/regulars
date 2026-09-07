@@ -341,7 +341,13 @@ async function drainRun(
       due: (limit) => dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, channels),
       // An announcement issues nothing; the presence of a template IS the
       // distinction between the two shapes of broadcast.
-      offer: ctx.t ? { description: ctx.t.description, promoCode: ctx.t.promoCode } : null,
+      offer: ctx.t
+        ? {
+            description: ctx.t.description,
+            promoCode: ctx.t.promoCode,
+            orderingUrl: ctx.t.orderingUrl
+          }
+        : null,
       // Handing the engine a builder is what turns a channel on, so the
       // campaign's `channels` is consulted here and nowhere else in this file.
       email: sendsEmail(channels)

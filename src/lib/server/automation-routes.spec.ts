@@ -10,6 +10,7 @@ import {
   makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
+import { findCampaign } from './offers';
 import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';
 import { ownerStats } from './dashboard-stats';
 import { campaign } from './db/schema';
@@ -48,9 +49,14 @@ function eventPosting(fields: Record<string, string>) {
   } as unknown as RequestEvent;
 }
 
-function save(restaurantId: string, description: string, type: AutomationType = 'welcome') {
+function save(
+  restaurantId: string,
+  description: string,
+  type: AutomationType = 'welcome',
+  fields: Record<string, string> = {}
+) {
   return actionsFor(async () => ({ ...REST, id: restaurantId }), type).save(
-    eventPosting({ description })
+    eventPosting({ description, ...fields })
   );
 }
 
@@ -100,6 +106,30 @@ describe('which automation the URL names', () => {
 
 describe('editing an automation offer', () => {
   beforeEach(resetDb);
+
+  it('stores the offer’s own link, and an emptied box clears it', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+
+    await save(rest.id, 'A free tiramisù', 'welcome', {
+      orderingUrl: 'https://order.example/items/tiramisu'
+    });
+    expect((await findCampaign(rest.id, 'welcome'))?.orderingUrl).toBe(
+      'https://order.example/items/tiramisu'
+    );
+
+    const refused = (await save(rest.id, 'A free tiramisù', 'welcome', {
+      orderingUrl: 'not a link'
+    })) as { status: number; data: { message: string } };
+    expect(refused.status).toBe(400);
+    expect(refused.data.message).toContain('full http(s) address');
+
+    // The form shows the field, so an emptied box means "back to the
+    // ordering page" — unlike the admin form, which never mentions it and
+    // leaves it alone.
+    await save(rest.id, 'A free tiramisù', 'welcome', { orderingUrl: '' });
+    expect((await findCampaign(rest.id, 'welcome'))?.orderingUrl).toBeNull();
+  });
 
   it('rewrites the text future guests will receive', async () => {
     const rest = await makeRestaurant();
