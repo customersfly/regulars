@@ -49,6 +49,7 @@
     timezone,
     smsBudget,
     restaurantName,
+    redemption,
     form
   }: {
     broadcast: BroadcastSummary;
@@ -58,6 +59,12 @@
     previewHtml: string;
     /** The restaurant's IANA zone — every wall clock in this form lives in it. */
     timezone: string;
+    /**
+     * `restaurant.redemption`, as the column's string. The offer link is the
+     * same URL whatever the mode; what it opens is not, and the copy under the
+     * offer picker has to say which.
+     */
+    redemption: string;
     /**
      * Septets left for the text: without an offer, and per template when one is
      * attached — templates' promo codes differ in length, so each has its own
@@ -70,6 +77,18 @@
     restaurantName: string;
     form: Record<string, unknown> | null;
   } = $props();
+
+  // What the offer link is, in the owner's own terms: a straight ordering
+  // link for an online restaurant, a gift page with a door per mode otherwise.
+  let inStore = $derived(redemption === 'in-store' || redemption === 'both');
+  let linkWord = $derived(inStore ? 'gift link' : 'ordering link');
+  let linkOpens = $derived(
+    redemption === 'both'
+      ? 'to their gift — order online, or redeem in store in front of your staff'
+      : redemption === 'in-store'
+        ? 'to their gift, redeemed in store in front of your staff'
+        : 'to your ordering site'
+  );
 
   const num = new Intl.NumberFormat('en-US');
 
@@ -349,7 +368,7 @@
                     {smsUsed}/{smsRoom} characters
                   </span>
                   — your name, the {values.templateId
-                    ? `ordering link${selectedTemplate?.promoCode ? ', the code' : ''} `
+                    ? `${linkWord}${selectedTemplate?.promoCode ? ', the code' : ''} `
                     : ''}and "Reply STOP to opt out" are added for you, and take the rest of the one
                   message a text can be.
                 </Field.FieldDescription>
@@ -384,7 +403,7 @@
                 {/each}
               </NativeSelect.Root>
               <Field.FieldDescription>
-                With an offer, every guest gets their own tracked link to your ordering site{selectedTemplate?.promoCode
+                With an offer, every guest gets their own tracked link {linkOpens}{selectedTemplate?.promoCode
                   ? ` and the code ${selectedTemplate.promoCode}`
                   : ''}. Without one, this is an announcement.
               </Field.FieldDescription>

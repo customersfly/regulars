@@ -243,7 +243,7 @@ function emptyBroadcast(): BroadcastSummary {
  * the three-query batch and throw the result away.
  */
 export async function editorPageData(
-  rest: { id: string; name: string; timezone: string },
+  rest: { id: string; name: string; timezone: string; redemption: string },
   campaignId: string,
   origin: string
 ) {
@@ -290,6 +290,7 @@ export async function editorPageData(
       previewHtml: '',
       timezone,
       restaurantName: rest.name,
+      redemption: rest.redemption,
       smsBudget: budgetsFor(templates)
     };
   }
@@ -315,6 +316,9 @@ export async function editorPageData(
     previewHtml,
     timezone,
     restaurantName: rest.name,
+    // Which doors the links have, so the composer describes the link a guest
+    // actually gets rather than assuming the ordering site.
+    redemption: rest.redemption,
     smsBudget: budgetsFor(templates)
   };
 }
