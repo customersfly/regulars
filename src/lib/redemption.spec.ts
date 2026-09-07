@@ -4,7 +4,8 @@ import {
   REDEMPTION_MODES,
   parseRedemption,
   redeemsInStore,
-  redeemsOnline
+  redeemsOnline,
+  usedFor
 } from './redemption';
 
 describe('the redemption modes', () => {
@@ -26,6 +27,13 @@ describe('the redemption modes', () => {
     expect(parseRedemption(undefined)).toBeNull();
     expect(parseRedemption('Online')).toBeNull();
     expect(parseRedemption('counter')).toBeNull();
+  });
+
+  it('rate each mode over the count its doors name', () => {
+    const counts = { clicked: 40, redeemed: 5, used: 43 };
+    expect(usedFor('online', counts)).toBe(40);
+    expect(usedFor('in-store', counts)).toBe(5);
+    expect(usedFor('both', counts)).toBe(43);
   });
 
   it('label every mode, so the select cannot draw a blank option', () => {

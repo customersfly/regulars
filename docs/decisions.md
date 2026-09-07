@@ -4156,6 +4156,20 @@ non-oracle standard §19 and the login page hold to. Two rows matching different
 address on one, the typed number on another — can only exist from rows written before the number
 was unique; the address wins, since that is the inbox the submitter can read.
 
+**Except on the demo.** Its one list is shared by every prospect who ever tried it, so a number
+matching there is as likely a colleague's second run — or the same prospect with a second address —
+as a returning guest, and merging them would mail the _first_ prospect's inbox, hand the second no
+offer cookie, and dead-end the walkthrough at its first beat (the first review of this change
+caught exactly that). Nothing on that list is a real guest, so a returning number starts over: the
+earlier run's row is deleted before the insert (its offer cascades; the purge would have taken it
+within the week regardless) and the unique index then admits the new one.
+
+**The rate follows the mode, not the sum.** `usedFor` in `$lib/redemption` picks the numerator a
+restaurant's rate is over — clicks, redemptions, or either-door use — and both the dashboard tile
+and `automationTotals` go through it. A restaurant switched between modes keeps the stamps from its
+old door, and a rate over `used` on a counter restaurant would have counted its old online clicks
+as redemptions under a "redeemed in store" caption — the second thing that review caught.
+
 `customer.phone` now stores the parsed **E.164** at insert, amending §31's note that it kept the
 raw text: two spellings of one number must be one row to the index, and SQL cannot normalise the
 rows written before this. Those stay raw and match only by exact string — bounded, and the

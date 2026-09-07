@@ -281,7 +281,8 @@ export async function automationPageData(
       previewAutomation(rest.id, type, found, origin),
       automationStats({
         campaignId: found.campaignId,
-        timezone: rest.timezone
+        timezone: rest.timezone,
+        redemption: rest.redemption
       }),
       ownMessageAudience(rest.id, type),
       // The switches on this page reach different people, and two of them

@@ -42,7 +42,8 @@ describe('automationStats', () => {
 
     const stats = await automationStats({
       campaignId: welcome.id,
-      timezone: rest.timezone
+      timezone: rest.timezone,
+      redemption: rest.redemption
     });
 
     expect(stats.issued).toBe(2);
@@ -68,11 +69,19 @@ describe('automationStats', () => {
     await makeOffer(await where(), { clickedAt: new Date(), redeemedAt: new Date() });
     await makeOffer(await where());
 
-    const stats = await automationStats({ campaignId: welcome.id, timezone: rest.timezone });
+    const scope = { campaignId: welcome.id, timezone: rest.timezone };
+    const stats = await automationStats({ ...scope, redemption: rest.redemption });
 
     expect(stats).toMatchObject({ issued: 4, clicked: 2, redeemed: 2, used: 3, rate: 0.75 });
     expect(stats.redemptions).toHaveLength(1);
     expect(stats.redemptions[0].value).toBe(2);
+
+    // The rate is over the count the mode names, so the same rows read as a
+    // click rate for an online restaurant and a redemption rate at a counter
+    // — a restaurant switched between modes keeps its old door's stamps, and
+    // they must not be counted under the new door's label.
+    expect((await automationStats({ ...scope, redemption: 'online' })).rate).toBe(0.5);
+    expect((await automationStats({ ...scope, redemption: 'in-store' })).rate).toBe(0.5);
   });
 
   it('reports no rate rather than 0% before anything has been issued', async () => {
@@ -83,7 +92,8 @@ describe('automationStats', () => {
 
     const stats = await automationStats({
       campaignId: welcome.id,
-      timezone: rest.timezone
+      timezone: rest.timezone,
+      redemption: rest.redemption
     });
 
     expect(stats).toMatchObject({
@@ -117,7 +127,8 @@ describe('automationStats', () => {
 
     const stats = await automationStats({
       campaignId: welcome.id,
-      timezone: rest.timezone
+      timezone: rest.timezone,
+      redemption: rest.redemption
     });
 
     const utcDay = evening.toISOString().slice(0, 10);

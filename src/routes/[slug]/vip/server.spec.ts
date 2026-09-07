@@ -216,6 +216,26 @@ describe('a signup whose number is already on file', () => {
     });
   });
 
+  it('never matches on the number for the demo restaurant', async () => {
+    // The demo's one list is shared by every prospect; a prospect running it
+    // again with a second address and the same phone must be a new guest, or
+    // the welcome mails the earlier run's inbox and the walkthrough dead-ends.
+    const { rest } = await restaurantWith({ isDemo: true });
+    const earlier = await makeCustomer(rest.id, { email: 'first@example.test', phone: PHONE });
+
+    const result = await signUp(rest.slug, { email: 'second@example.test' });
+
+    expect(result).toMatchObject({ status: 'new' });
+    expect(result && 'token' in (result as object)).toBe(true);
+    expect(await sentTo()).toEqual(['second@example.test']);
+    // The earlier run's row made way — the unique index would otherwise have
+    // refused the new guest — and only the new one holds the number now.
+    const db = await testDb();
+    const holders = await db.select().from(customer).where(eq(customer.restaurantId, rest.id));
+    expect(holders.map((c) => c.email)).toEqual(['second@example.test']);
+    expect(await row(earlier.id)).toBeUndefined();
+  });
+
   it('defers to the address when both match different guests', async () => {
     // Two rows, one holding the typed address and another the typed number:
     // the address wins, since that is the guest the submitter can read mail

@@ -18,7 +18,7 @@
     redeemed: number;
     /** How many were used through either door, each counted once. */
     used: number;
-    /** `used / issued`, null before anything has been issued. */
+    /** The rate over the count the restaurant's mode names, null before anything has been issued. */
     rate: number | null;
   }
 
@@ -46,7 +46,14 @@
     redemption?: string;
   } = $props();
 
-  let inStore = $derived(redemption === 'in-store' || redemption === 'both');
+  // Which count the rate is over, so the caption is the figure's own working.
+  let counted = $derived(
+    redemption === 'both'
+      ? { key: 'used' as const, word: 'used' }
+      : redemption === 'in-store'
+        ? { key: 'redeemed' as const, word: 'redeemed in store' }
+        : { key: 'clicked' as const, word: 'clicked' }
+  );
 
   const num = new Intl.NumberFormat('en-US');
   // Whole percentages, matching the dashboard's click-through tile — a
@@ -184,11 +191,8 @@
               {card.a.rate === null ? '—' : pct.format(card.a.rate)}
             </span>
             <span class="text-xs text-muted-foreground tabular-nums">
-              {#if inStore}
-                {num.format(card.a.used)} of {num.format(card.a.issued)} used
-              {:else}
-                {num.format(card.a.clicked)} of {num.format(card.a.issued)} clicked
-              {/if}
+              {num.format(card.a[counted.key])} of {num.format(card.a.issued)}
+              {counted.word}
             </span>
           </div>
 

@@ -3,6 +3,7 @@ import { db } from './db';
 import { offer } from './db/schema';
 import { BY_DAY, localDay } from './dashboard-history';
 import type { DayPoint } from '$lib/dashboard/series';
+import { parseRedemption, usedFor } from '$lib/redemption';
 
 /**
  * How one campaign is doing, for the panel under its own messages.
@@ -31,11 +32,13 @@ export interface AutomationTotals {
   /** How many were used through either door, each offer counted once. */
   used: number;
   /**
-   * `used / issued` — offers used through either door, each counted once —
-   * or null when nothing has been issued: there is no rate against nothing,
-   * and 0% would read as "this is not working" rather than "this has not run
-   * yet". For an online-only restaurant `used` is `clicked`, so this is the
-   * click rate it has always been.
+   * The rate over the count the restaurant's mode names (`usedFor`): clicks
+   * for an online restaurant, redemptions for a counter, either-door use for
+   * `both` — divided by `issued`, or null when nothing has been issued: there
+   * is no rate against nothing, and 0% would read as "this is not working"
+   * rather than "this has not run yet". Keyed on the mode rather than always
+   * on `used` so a restaurant that switched modes does not have its old
+   * door's stamps counted under the new door's label.
    */
   rate: number | null;
 }
@@ -51,6 +54,8 @@ export interface StatsScope {
   campaignId: string;
   /** IANA zone from `restaurant.timezone`. */
   timezone: string;
+  /** `restaurant.redemption`, as the column's string — decides which count the rate is over. */
+  redemption: string;
 }
 
 /**
@@ -83,12 +88,13 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
   const clicked = totals?.clicked ?? 0;
   const redeemed = totals?.redeemed ?? 0;
   const used = totals?.used ?? 0;
+  const mode = parseRedemption(scope.redemption) ?? 'online';
   return {
     issued,
     clicked,
     redeemed,
     used,
-    rate: issued > 0 ? used / issued : null
+    rate: issued > 0 ? usedFor(mode, { clicked, redeemed, used }) / issued : null
   };
 }
 
