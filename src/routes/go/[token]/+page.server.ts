@@ -39,6 +39,12 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
  * hide behind, and this one keeps it for them, byte for byte. A POST is
  * something only a person makes.
  *
+ * Where the online door lands is the offer's own link when its template had
+ * one at issue (`offer.ordering_url`, a snapshot — the link in the inbox keeps
+ * landing where it did) and the restaurant's ordering page otherwise, read
+ * live. One restaurant URL for every offer was how a welcome-item deep link
+ * ended up under every birthday and campaign offer too (decisions.md §51).
+ *
  * A **paused** restaurant still gets its page and its redirect: pausing
  * suppresses sends, not links already sitting in guests' inboxes. And the
  * redirect is a 302, never a 301: the ordering URL is an editable field, and a
@@ -66,7 +72,9 @@ async function lookup(token: string) {
       restaurantName: restaurant.name,
       logoKey: restaurant.logoKey,
       timezone: restaurant.timezone,
-      orderingUrl: restaurant.orderingUrl,
+      // The offer's own destination first, the restaurant's page as the
+      // fallback — resolved here so every reader below asks one question.
+      orderingUrl: sql<string | null>`coalesce(${offer.orderingUrl}, ${restaurant.orderingUrl})`,
       redemption: restaurant.redemption,
       isDemo: restaurant.isDemo
     })

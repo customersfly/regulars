@@ -20,6 +20,17 @@
     name: string;
     description: string;
     promoCode: string | null;
+    /** This offer's own online destination; null means the restaurant's ordering page. */
+    orderingUrl: string | null;
+  }
+
+  /** The host alone — the part of a link a reader checks at a glance. */
+  function host(url: string): string {
+    try {
+      return new URL(url).host;
+    } catch {
+      return url;
+    }
   }
 
   let { templates }: { templates: Template[] } = $props();
@@ -169,6 +180,19 @@
               />
               <Field.FieldDescription>Shown to guests exactly as written.</Field.FieldDescription>
             </Field.Field>
+            <Field.Field>
+              <Field.FieldLabel for="templateOrderingUrl">Link</Field.FieldLabel>
+              <Input
+                id="templateOrderingUrl"
+                name="templateOrderingUrl"
+                type="url"
+                placeholder="https://order.yourrestaurant.com/starters"
+              />
+              <Field.FieldDescription>
+                Optional — where this offer's online link lands, such as the item's own page or a
+                link that applies the discount. Leave it empty to use your ordering site.
+              </Field.FieldDescription>
+            </Field.Field>
           </Field.FieldGroup>
           <Dialog.Footer class="mt-6">
             <Dialog.Close>
@@ -212,6 +236,11 @@
                 </span>
               {:else}
                 <span class="text-xs text-muted-foreground">No checkout code — link only</span>
+              {/if}
+              {#if t.orderingUrl}
+                <span class="ms-2 text-xs text-muted-foreground">
+                  Opens <span class="font-mono text-foreground">{host(t.orderingUrl)}</span>
+                </span>
               {/if}
             </p>
           </div>

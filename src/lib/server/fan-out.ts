@@ -88,6 +88,8 @@ export interface PlannedOffer {
   description: string;
   /** The campaign's ordering-site promo code, snapshotted onto each offer. */
   promoCode: string | null;
+  /** The template's own link, snapshotted likewise; null means the restaurant's page. */
+  orderingUrl: string | null;
 }
 
 /**
@@ -238,6 +240,7 @@ export async function ensureOffer(args: {
   runId: string;
   description: string;
   promoCode: string | null;
+  orderingUrl: string | null;
 }): Promise<IssuedOffer> {
   // Returns everything the message needs, so the per-recipient path stays at
   // one query here. Re-reading the row for its token would put a batch over
@@ -259,7 +262,8 @@ export async function ensureOffer(args: {
           campaignId: args.campaignId,
           runId: args.runId,
           description: args.description,
-          promoCode: args.promoCode
+          promoCode: args.promoCode,
+          orderingUrl: args.orderingUrl
         })
         .returning(columns);
       return created;
@@ -441,7 +445,8 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
           campaignId: spec.campaignId,
           runId: spec.runId,
           description: spec.offer.description,
-          promoCode: spec.offer.promoCode
+          promoCode: spec.offer.promoCode,
+          orderingUrl: spec.offer.orderingUrl
         });
       }
 

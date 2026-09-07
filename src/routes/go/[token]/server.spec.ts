@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
-import { makeOffer, makeWelcomedGuest } from '../../../tests/support/seed';
+import { makeCustomer, makeOffer, makeWelcomedGuest } from '../../../tests/support/seed';
 import { offer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
 
@@ -129,6 +129,28 @@ describe('an online-only restaurant’s link', () => {
     expect((await visit(off.token)).status).toBe(302);
   });
 
+  it('lands on the offer’s own link when it has one, the restaurant’s page otherwise', async () => {
+    // The destination is the offer's: a template that deep-links to its item
+    // sends its guests there, and every other offer of the same restaurant
+    // still goes to the ordering page. Snapshotted on the offer, so the
+    // template can be edited later without moving a link already sent.
+    const { rest, welcome, cust } = await makeWelcomedGuest();
+    const own = await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { orderingUrl: 'https://order.example/items/tiramisu' }
+    );
+
+    expect((await visit(own.token)).location).toBe('https://order.example/items/tiramisu');
+
+    const other = await makeCustomer(rest.id);
+    const plain = await makeOffer({
+      restaurantId: rest.id,
+      customerId: other.id,
+      campaignId: welcome.id
+    });
+    expect((await visit(plain.token)).location).toBe(rest.orderingUrl);
+  });
+
   it('is a dead end for a token that means nothing', async () => {
     expect((await visit('not-a-real-token')).status).toBe(404);
   });
@@ -213,6 +235,30 @@ describe('a restaurant with an in-store door', () => {
       const again = await online(off.token);
       expect(again.status).toBe(302);
       expect((await stampsOf(off.id)).clickedAt).toEqual(stamped);
+    });
+
+    it('lands on the offer’s own link too', async () => {
+      const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
+      const own = await makeOffer(
+        { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+        { orderingUrl: 'https://order.example/items/tiramisu' }
+      );
+      expect((await online(own.token)).location).toBe('https://order.example/items/tiramisu');
+      // An offer with its own link has a door even before the restaurant's
+      // page is filled in.
+      const {
+        rest: bare,
+        welcome: w2,
+        cust: c2
+      } = await makeWelcomedGuest({
+        redemption: 'both',
+        orderingUrl: null
+      });
+      const linked = await makeOffer(
+        { restaurantId: bare.id, customerId: c2.id, campaignId: w2.id },
+        { orderingUrl: 'https://order.example/items/tiramisu' }
+      );
+      expect((await runLoad(linked.token)).canOrderOnline).toBe(true);
     });
 
     it('is a dead end for a counter restaurant', async () => {

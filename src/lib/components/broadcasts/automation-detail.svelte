@@ -61,6 +61,8 @@
     description: string;
     /** The optional checkout promo code the messages carry beside the link. */
     promoCode: string | null;
+    /** This offer's own online destination; null means the restaurant's ordering page. */
+    orderingUrl: string | null;
     status: string;
     /** The restaurant is paused, so nothing here is sending whatever it says. */
     paused: boolean;
@@ -106,6 +108,7 @@
     copy,
     description,
     promoCode,
+    orderingUrl,
     status,
     paused,
     channels,
@@ -526,6 +529,23 @@
               to send the link alone.
             </Field.FieldDescription>
           </Field.Field>
+          {#if showClicks}
+            <Field.Field>
+              <Field.FieldLabel for="orderingUrl">Link</Field.FieldLabel>
+              <Input
+                id="orderingUrl"
+                name="orderingUrl"
+                type="url"
+                value={orderingUrl ?? ''}
+                placeholder="https://order.yourrestaurant.com/tiramisu"
+              />
+              <Field.FieldDescription>
+                Optional — where this offer's online link lands, such as the item's own page or a
+                link that applies the discount. Leave it empty to use your ordering site. Offers
+                already sent keep the link they were sent with.
+              </Field.FieldDescription>
+            </Field.Field>
+          {/if}
           <Button type="submit" variant="outline" size="sm" class="w-fit rounded-full">
             Save offer
           </Button>
