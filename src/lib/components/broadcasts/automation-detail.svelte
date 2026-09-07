@@ -151,6 +151,10 @@
   let showClicks = $derived(redemption !== 'in-store');
   let showRedemptions = $derived(redemption === 'in-store' || redemption === 'both');
   let tileCount = $derived(2 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
+  // The guest's act, in the owner's terms: a counter restaurant's guests have
+  // no ordering link to use.
+  let usesGift = $derived(showRedemptions ? 'uses their gift' : 'uses their ordering link');
+
   // The count `stats.rate` is over — the same choice `automationTotals` made.
   let rated = $derived(
     showClicks && showRedemptions ? stats.used : showRedemptions ? stats.redeemed : stats.clicked
@@ -374,7 +378,7 @@
         format={(v) => num.format(v)}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
-        emptyDescription="They appear here as guests use their ordering links."
+        emptyDescription="They appear here as guests use the online door of their gift."
       />
     {/if}
     {#if showRedemptions}
@@ -516,8 +520,10 @@
               class="w-48 font-mono tracking-wider uppercase"
             />
             <Field.FieldDescription>
-              Optional — the code guests enter at your ordering checkout. Printed in the message
-              beside the ordering link; leave it empty to send the link alone.
+              Optional — the code guests enter at your ordering checkout{showRedemptions
+                ? ', or that your staff key into the till'
+                : ''}. Printed in the message beside the link and on the gift page; leave it empty
+              to send the link alone.
             </Field.FieldDescription>
           </Field.Field>
           <Button type="submit" variant="outline" size="sm" class="w-fit rounded-full">
@@ -602,7 +608,7 @@
           action="?/toggleReviewText"
           on={reviewTexts}
           label="Review request texts"
-          hint="Follows a day or two after a guest uses their ordering link, by text as well as email."
+          hint="Follows a day or two after a guest {usesGift}, by text as well as email."
           audience={reviewAudience ?? smsAudience}
         />
       {/if}
