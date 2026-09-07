@@ -100,6 +100,22 @@ describe('runDueBroadcasts', () => {
     expect(issued.promoCode).toBe('WINGS50');
   });
 
+  it('snapshots the template’s own link onto each offer it issues', async () => {
+    // The link in the inbox must keep landing where it did when it was sent,
+    // whatever the template says later — the same rule as the code.
+    const { template } = await sending(1, { offerDrop: true });
+    const db = await testDb();
+    await db
+      .update(offerTemplate)
+      .set({ orderingUrl: 'https://order.example/items/wings' })
+      .where(eq(offerTemplate.id, template!.id));
+
+    await runDueBroadcasts(ORIGIN);
+
+    const [issued] = await db.select().from(offer);
+    expect(issued.orderingUrl).toBe('https://order.example/items/wings');
+  });
+
   it('leaves out a guest who signed up after the run started', async () => {
     // The audience is frozen at the run's start, or the run has no defined
     // terminating set and can never be finished.

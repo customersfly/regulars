@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../tests/support/providers';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
-import { customer, offer } from '$lib/server/db/schema';
+import { customer, offer, offerTemplate } from '$lib/server/db/schema';
 import { actions } from './+page.server';
 
 /**
@@ -353,6 +353,20 @@ describe('a re-submission for a subscribed address', () => {
     const db = await testDb();
     const [created] = await db.select().from(customer).where(eq(customer.restaurantId, rest.id));
     expect(created.phone).toBe(PHONE);
+  });
+
+  it('snapshots the welcome template’s own link onto the offer it issues', async () => {
+    const { rest, welcome } = await restaurantWith();
+    const db = await testDb();
+    await db
+      .update(offerTemplate)
+      .set({ orderingUrl: 'https://order.example/items/tiramisu' })
+      .where(eq(offerTemplate.id, welcome.templateId!));
+
+    await signUp(rest.slug);
+
+    const [issued] = await db.select().from(offer).where(eq(offer.restaurantId, rest.id));
+    expect(issued.orderingUrl).toBe('https://order.example/items/tiramisu');
   });
 
   it('keeps the offer token off the screen for a real restaurant, new signup included', async () => {

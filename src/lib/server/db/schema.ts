@@ -217,6 +217,14 @@ export const offerTemplate = pgTable(
     // it. Uppercase A–Z/0–9/dash, capped at 16 characters because it spends the
     // SMS septet budget. Null means the message carries the link alone.
     promoCode: text('promo_code'),
+    // Where this offer's online door lands, when it is not the restaurant's
+    // ordering page: an item page, or a link that pre-applies the discount on
+    // a POS that supports one. Null falls back to `restaurant.orderingUrl`.
+    // Per template rather than per restaurant because the destination is a
+    // property of the *offer* — a welcome-item deep link set as the
+    // restaurant's one URL sent every birthday and campaign offer to the
+    // welcome item (decisions.md §51). Absolute http(s), validated at the form.
+    orderingUrl: text('ordering_url'),
     createdAt: ts('created_at').defaultNow().notNull()
   },
   (table) => [index('offer_template_restaurant_idx').on(table.restaurantId)]
@@ -412,6 +420,12 @@ export const offer = pgTable(
     // guest must get the code they were originally promised even if the
     // template has since changed.
     promoCode: text('promo_code'),
+    // Snapshot of the template's orderingUrl at issue time, for the same
+    // reason again: the link in a guest's inbox must keep landing where it
+    // did when it was sent, whatever the template says later. Null means the
+    // restaurant's own ordering page, read live — that one *is* meant to
+    // follow edits (§40: a 302, never a 301).
+    orderingUrl: text('ordering_url'),
     // First tap of the "Order online" door on this offer's /go/{token} page
     // (or the straight redirect, for an online-only restaurant) — first click
     // wins, later ones only redirect. One of the two engagement signals: the
