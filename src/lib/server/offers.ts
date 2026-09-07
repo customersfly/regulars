@@ -31,6 +31,8 @@ export interface AutomationCampaign {
   description: string;
   /** Optional literal code the guest uses at the restaurant's ordering site. */
   promoCode: string | null;
+  /** This offer's own online destination; null means the restaurant's ordering page. */
+  orderingUrl: string | null;
   channels: string;
   /**
    * The reminder and review-request stages' channels, one column each. The
@@ -58,6 +60,7 @@ export async function findCampaign(
       templateId: offerTemplate.id,
       description: offerTemplate.description,
       promoCode: offerTemplate.promoCode,
+      orderingUrl: offerTemplate.orderingUrl,
       channels: campaign.channels,
       reminderChannels: campaign.reminderChannels,
       reviewChannels: campaign.reviewChannels,
@@ -125,6 +128,8 @@ export async function ensureCampaign(
     name?: string;
     description: string;
     promoCode?: string | null;
+    /** Same three-way contract as `promoCode`: undefined leaves it, null clears it. */
+    orderingUrl?: string | null;
     channels?: string;
     statusOnCreate?: string;
   }
@@ -139,7 +144,8 @@ export async function ensureCampaign(
   const templateValues = {
     name,
     description: values.description,
-    ...(values.promoCode === undefined ? {} : { promoCode: values.promoCode })
+    ...(values.promoCode === undefined ? {} : { promoCode: values.promoCode }),
+    ...(values.orderingUrl === undefined ? {} : { orderingUrl: values.orderingUrl })
   };
 
   if (existing) {
@@ -162,7 +168,8 @@ export async function ensureCampaign(
       restaurantId,
       name,
       description: values.description,
-      promoCode: values.promoCode ?? null
+      promoCode: values.promoCode ?? null,
+      orderingUrl: values.orderingUrl ?? null
     })
     .returning({ id: offerTemplate.id });
 
@@ -224,6 +231,7 @@ export function ensureWelcomeCampaign(
     name?: string;
     description: string;
     promoCode?: string | null;
+    orderingUrl?: string | null;
     channels?: string;
   }
 ): Promise<void> {
@@ -248,6 +256,7 @@ export function ensureBirthdayCampaign(
     name?: string;
     description: string;
     promoCode?: string | null;
+    orderingUrl?: string | null;
     channels?: string;
     statusOnCreate?: string;
   }

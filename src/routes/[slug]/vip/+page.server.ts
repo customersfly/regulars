@@ -580,8 +580,10 @@ export const actions: Actions = {
             campaignId: welcome.campaignId,
             description: welcome.description,
             // Snapshotted like the description, so a later template edit never
-            // changes the code a guest was already promised.
-            promoCode: welcome.promoCode
+            // changes the code a guest was already promised — nor where their
+            // link lands.
+            promoCode: welcome.promoCode,
+            orderingUrl: welcome.orderingUrl
           })
           .returning();
       } catch (e) {

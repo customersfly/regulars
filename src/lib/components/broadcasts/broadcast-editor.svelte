@@ -38,6 +38,8 @@
     name: string;
     description: string;
     promoCode: string | null;
+    /** This offer's own online destination; null means the restaurant's ordering page. */
+    orderingUrl: string | null;
   }
 
   let {
@@ -82,12 +84,25 @@
   // link for an online restaurant, a gift page with a door per mode otherwise.
   let inStore = $derived(redemption === 'in-store' || redemption === 'both');
   let linkWord = $derived(inStore ? 'gift link' : 'ordering link');
+  // Where the online door lands for the picked offer: its own link when it
+  // has one, the restaurant's ordering site otherwise.
+  let onlineHost = $derived.by(() => {
+    const url = selectedTemplate?.orderingUrl;
+    if (!url) return null;
+    try {
+      return new URL(url).host;
+    } catch {
+      return url;
+    }
+  });
   let linkOpens = $derived(
     redemption === 'both'
-      ? 'to their gift — order online, or redeem in store in front of your staff'
+      ? `to their gift — order online${onlineHost ? ` at ${onlineHost}` : ''}, or redeem in store in front of your staff`
       : redemption === 'in-store'
         ? 'to their gift, redeemed in store in front of your staff'
-        : 'to your ordering site'
+        : onlineHost
+          ? `to ${onlineHost}, this offer's own link`
+          : 'to your ordering site'
   );
 
   const num = new Intl.NumberFormat('en-US');

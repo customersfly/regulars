@@ -106,7 +106,8 @@ async function activeBirthdayCampaigns() {
       campaignId: campaign.id,
       channels: campaign.channels,
       description: offerTemplate.description,
-      promoCode: offerTemplate.promoCode
+      promoCode: offerTemplate.promoCode,
+      orderingUrl: offerTemplate.orderingUrl
     })
     .from(campaign)
     .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
@@ -351,7 +352,8 @@ export async function runBirthdays(
           // than one it has to null-check and could never see null.
           offer: {
             description: work.description,
-            promoCode: work.promoCode
+            promoCode: work.promoCode,
+            orderingUrl: work.orderingUrl
           },
           email: !sendsEmail(work.channels)
             ? undefined

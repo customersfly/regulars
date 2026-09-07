@@ -23,7 +23,7 @@ import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
 import { AUTOMATION_TYPES, type AutomationType } from './offers';
-import { EMAIL_RE, parsePromoCode } from './validation';
+import { EMAIL_RE, parseOfferLink, parsePromoCode } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
 /**
@@ -431,15 +431,18 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const name = (formData.get('templateName')?.toString() ?? '').trim();
       const description = (formData.get('templateDescription')?.toString() ?? '').trim();
       const promo = parsePromoCode(formData.get('templatePromoCode')?.toString() ?? '');
+      const link = parseOfferLink(formData.get('templateOrderingUrl')?.toString() ?? '');
 
       if (!name) return fail(400, { message: 'Please name the offer.' });
       if (!description) return fail(400, { message: 'Please describe the offer.' });
       if (promo.message) return fail(400, { message: promo.message });
+      if (link.message) return fail(400, { message: link.message });
 
       const templateId = await createTemplate(rest.id, {
         name,
         description,
-        promoCode: promo.code
+        promoCode: promo.code,
+        orderingUrl: link.url
       });
       return { templateAdded: true as const, templateId };
     },

@@ -128,6 +128,42 @@ describe('the wall clocks the composer posts', () => {
 describe('adding an offer to the library', () => {
   beforeEach(resetDb);
 
+  it('stores the offer’s own link, and refuses one /go could not redirect to', async () => {
+    const rest = await makeRestaurant();
+    const post = (templateOrderingUrl: string) =>
+      actionsFor(async () => rest).addTemplate(
+        eventPosting({
+          templateName: 'Tiramisu night',
+          templateDescription: 'A free tiramisù',
+          templatePromoCode: '',
+          templateOrderingUrl
+        })
+      );
+
+    const added = (await post('https://order.example/items/tiramisu')) as { templateId: string };
+    const db = await testDb();
+    const [row] = await db
+      .select()
+      .from(offerTemplate)
+      .where(eq(offerTemplate.id, added.templateId));
+    expect(row.orderingUrl).toBe('https://order.example/items/tiramisu');
+
+    const refused = (await post('order.example/tiramisu')) as {
+      status: number;
+      data: { message: string };
+    };
+    expect(refused.status).toBe(400);
+    expect(refused.data.message).toContain('full http(s) address');
+
+    // Empty is the ordinary case and means the restaurant's ordering page.
+    const bare = (await post('')) as { templateId: string };
+    const [plain] = await db
+      .select()
+      .from(offerTemplate)
+      .where(eq(offerTemplate.id, bare.templateId));
+    expect(plain.orderingUrl).toBeNull();
+  });
+
   it('returns the new id, so the composer can select what it just created', async () => {
     const rest = await makeRestaurant();
 

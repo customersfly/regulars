@@ -7,7 +7,7 @@ import { db } from './db';
 import { campaign, customer, message, offer } from './db/schema';
 import { AUTOMATION_TYPES, ensureCampaign, findCampaign, type AutomationType } from './offers';
 import { engaged, engagedAt, sendsSms, smsEligible, unengaged } from './sending';
-import { parsePromoCode } from './validation';
+import { parseOfferLink, parsePromoCode } from './validation';
 // The reminder and review windows, from the job that selects on them — see the
 // note on `windows` for why the campaigns page must not compute its own.
 // `stageFollows` for the same reason: which stages an automation has is the
@@ -301,6 +301,7 @@ export async function automationPageData(
     copy: AUTOMATION_COPY[type],
     description: found.description,
     promoCode: found.promoCode,
+    orderingUrl: found.orderingUrl,
     status: found.status,
     // A paused restaurant sends nothing at all — `canEmail` and `canSms` both
     // gate on it — so a page reading "Active" over a full set of previews would
@@ -429,14 +430,28 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       const formData = await event.request.formData();
       const description = (formData.get('description')?.toString() ?? '').trim();
       const promo = parsePromoCode(formData.get('promoCode')?.toString() ?? '');
+      // A missing field and an emptied one are different answers. The page
+      // renders the Link field only where the restaurant has an online door,
+      // so a counter restaurant's save carries no field at all — and turning
+      // that into null would wipe a link the owner set before the mode
+      // changed, silently, from a page that never showed it. Absent means
+      // "leave it"; present and empty means "back to the ordering page".
+      const link = formData.has('orderingUrl')
+        ? parseOfferLink(formData.get('orderingUrl')?.toString() ?? '')
+        : { url: undefined, message: null };
       // The admin form's wording, deliberately, so the two ways of editing the
       // same text cannot start disagreeing about what is wrong with it.
       if (!description) {
         return fail(400, { message: `Please describe the ${kind} offer.` });
       }
       if (promo.message) return fail(400, { message: promo.message });
+      if (link.message) return fail(400, { message: link.message });
 
-      await ensureCampaign(rest.id, kind, { description, promoCode: promo.code });
+      await ensureCampaign(rest.id, kind, {
+        description,
+        promoCode: promo.code,
+        orderingUrl: link.url
+      });
       return { saved: true as const };
     },
 

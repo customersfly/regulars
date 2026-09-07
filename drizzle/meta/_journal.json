@@ -225,6 +225,13 @@
       "when": 1788733646820,
       "tag": "0031_in_store_redemption",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1788814293066,
+      "tag": "0032_offer_links",
+      "breakpoints": true
     }
   ]
 }
