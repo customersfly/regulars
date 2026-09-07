@@ -430,7 +430,15 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       const formData = await event.request.formData();
       const description = (formData.get('description')?.toString() ?? '').trim();
       const promo = parsePromoCode(formData.get('promoCode')?.toString() ?? '');
-      const link = parseOfferLink(formData.get('orderingUrl')?.toString() ?? '');
+      // A missing field and an emptied one are different answers. The page
+      // renders the Link field only where the restaurant has an online door,
+      // so a counter restaurant's save carries no field at all — and turning
+      // that into null would wipe a link the owner set before the mode
+      // changed, silently, from a page that never showed it. Absent means
+      // "leave it"; present and empty means "back to the ordering page".
+      const link = formData.has('orderingUrl')
+        ? parseOfferLink(formData.get('orderingUrl')?.toString() ?? '')
+        : { url: undefined, message: null };
       // The admin form's wording, deliberately, so the two ways of editing the
       // same text cannot start disagreeing about what is wrong with it.
       if (!description) {
@@ -439,8 +447,6 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       if (promo.message) return fail(400, { message: promo.message });
       if (link.message) return fail(400, { message: link.message });
 
-      // Explicit null clears the link: this form shows the field, so an
-      // emptied box means "back to the ordering page", never "leave it".
       await ensureCampaign(rest.id, kind, {
         description,
         promoCode: promo.code,
