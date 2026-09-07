@@ -129,7 +129,8 @@ export async function listPageData(rest: {
             a.type,
             await automationTotals({
               campaignId: a.campaignId,
-              timezone: rest.timezone
+              timezone: rest.timezone,
+              redemption: rest.redemption
             })
           ] as const
       )

@@ -385,13 +385,29 @@ export const actions: Actions = {
       .from(customer)
       .where(and(eq(customer.restaurantId, rest.id), eq(customer.email, email)))
       .limit(1);
-    const [byPhone] = byEmail
-      ? [undefined]
-      : await db
-          .select()
-          .from(customer)
-          .where(and(eq(customer.restaurantId, rest.id), eq(customer.phone, e164)))
-          .limit(1);
+    //
+    // Never for the demo. Its one list is shared by every prospect who ever
+    // tried it, so a number matching there is as likely a colleague's second
+    // run — or the same prospect with a second address — as a returning
+    // guest; merging them would mail the *first* prospect's inbox, hand the
+    // second no offer cookie, and dead-end the walkthrough at its first beat.
+    // Nothing on that list is a real guest, so a returning number starts
+    // over instead: the earlier run's row goes (its offer cascades with it,
+    // and the purge would have taken it within the week regardless), and the
+    // unique index then lets this one in as a new guest.
+    const [byPhone] =
+      byEmail || rest.isDemo
+        ? [undefined]
+        : await db
+            .select()
+            .from(customer)
+            .where(and(eq(customer.restaurantId, rest.id), eq(customer.phone, e164)))
+            .limit(1);
+    if (rest.isDemo && !byEmail) {
+      await db
+        .delete(customer)
+        .where(and(eq(customer.restaurantId, rest.id), eq(customer.phone, e164)));
+    }
     const existing = byEmail ?? byPhone;
 
     // Where anything this request sends goes: the address on file, never the

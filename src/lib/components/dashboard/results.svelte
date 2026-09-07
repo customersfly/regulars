@@ -20,6 +20,7 @@
   } from '$lib/dashboard/series';
   import { reviewChartState } from '$lib/dashboard/review-chart';
   import { zonedDateFormat } from '$lib/wall-clock';
+  import { usedFor } from '$lib/redemption';
   import type { DashboardStats } from '$lib/dashboard/stats';
 
   /**
@@ -88,30 +89,22 @@
   let showRedemptions = $derived(stats.redemption !== 'online');
   let tileCount = $derived(3 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
 
-  /** The rate tile, in the terms of the door(s) it counts. */
+  /**
+   * The rate tile, in the terms of the door(s) it counts. The numerator is
+   * `usedFor`, the same choice the campaign pages make, so a restaurant
+   * switched from `both` to `in-store` is not shown its old online clicks as
+   * redemptions — and the caption is always the figure's own working.
+   */
   let rate = $derived.by(() => {
+    const count = usedFor(stats.redemption, stats);
+    const value = stats.issued > 0 ? count / stats.issued : null;
     if (showClicks && showRedemptions) {
-      return {
-        label: 'Offer use rate',
-        value: stats.useRate,
-        count: stats.used,
-        how: 'used online or in store'
-      };
+      return { label: 'Offer use rate', value, count, how: 'used online or in store' };
     }
     if (showRedemptions) {
-      return {
-        label: 'Redemption rate',
-        value: stats.useRate,
-        count: stats.used,
-        how: 'redeemed in store'
-      };
+      return { label: 'Redemption rate', value, count, how: 'redeemed in store' };
     }
-    return {
-      label: 'Click-through rate',
-      value: stats.clickRate,
-      count: stats.clicked,
-      how: 'sent'
-    };
+    return { label: 'Click-through rate', value, count, how: 'sent' };
   });
 
   /** How a review request is earned, in the words of the door(s) this restaurant has. */

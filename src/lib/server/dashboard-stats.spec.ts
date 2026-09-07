@@ -188,6 +188,24 @@ describe('the in-store figures', () => {
     expect(stats.useRate).toBe(0.75);
   });
 
+  it('leaves an in-store restaurant its clicks and redemptions apart, never summed', async () => {
+    // A counter restaurant that was `both` keeps its old online clicks; the
+    // tile it draws is over `redeemed`, and the page reads that from the
+    // separate counts, so the summed `used` must stay separate from both.
+    const rest = await makeRestaurant({ redemption: 'in-store' });
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    for (const stamps of [{ clickedAt: new Date() }, { redeemedAt: new Date() }]) {
+      const cust = await makeCustomer(rest.id);
+      await makeOffer(
+        { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+        stamps
+      );
+    }
+
+    const stats = await ownerStats(rest);
+    expect(stats).toMatchObject({ issued: 2, clicked: 1, redeemed: 1, used: 2 });
+  });
+
   it('carries the mode, and reads an unknown one as online', async () => {
     expect((await ownerStats(await makeRestaurant())).redemption).toBe('online');
     expect((await ownerStats(await makeRestaurant({ redemption: 'in-store' }))).redemption).toBe(

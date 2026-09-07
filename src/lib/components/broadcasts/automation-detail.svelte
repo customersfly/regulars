@@ -151,6 +151,10 @@
   let showClicks = $derived(redemption !== 'in-store');
   let showRedemptions = $derived(redemption === 'in-store' || redemption === 'both');
   let tileCount = $derived(2 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
+  // The count `stats.rate` is over — the same choice `automationTotals` made.
+  let rated = $derived(
+    showClicks && showRedemptions ? stats.used : showRedemptions ? stats.redeemed : stats.clicked
+  );
 
   /**
    * Posts a form and says what happened.
@@ -351,7 +355,7 @@
       value={stats.rate === null ? '—' : pct.format(stats.rate)}
       sub={stats.issued === 0
         ? 'Nothing sent yet'
-        : `${num.format(stats.used)} of ${num.format(stats.issued)} offers`}
+        : `${num.format(rated)} of ${num.format(stats.issued)} offers`}
       meter={stats.rate}
       color="var(--chart-4)"
     />

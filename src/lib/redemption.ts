@@ -35,6 +35,23 @@ export const REDEMPTION_LABELS: Record<Redemption, string> = {
   both: 'Online or in the restaurant'
 };
 
+/**
+ * The numerator of a restaurant's engagement rate, in the terms of its doors:
+ * clicks for an online restaurant, redemptions for a counter, and offers used
+ * through either door — each counted once — when a guest could have gone
+ * either way. One function because the dashboard tile and the campaign pages
+ * both caption a rate with what it is a rate *of*, and a restaurant switched
+ * between modes keeps the stamps from its old door; a rate over `used` on a
+ * counter restaurant would count those old clicks as redemptions.
+ */
+export function usedFor(
+  mode: Redemption,
+  counts: { clicked: number; redeemed: number; used: number }
+): number {
+  if (mode === 'both') return counts.used;
+  return mode === 'in-store' ? counts.redeemed : counts.clicked;
+}
+
 /** A form value as a mode, or null for anything that is not one. */
 export function parseRedemption(value: string | null | undefined): Redemption | null {
   return (REDEMPTION_MODES as readonly string[]).includes(value ?? '')
