@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { offer } from '$lib/server/db/schema';
+import { offer, offerItem } from '$lib/server/db/schema';
 import { DEMO_OFFER_COOKIE, DEMO_SLUG, ensureDemoRestaurant } from '$lib/server/demo';
 import { findWelcomeCampaign } from '$lib/server/offers';
 import type { PageServerLoad } from './$types';
@@ -22,10 +22,16 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const token = cookies.get(DEMO_OFFER_COOKIE);
   let own;
   if (token) {
+    // The visitor's first gift. The demo's welcome carries one, deliberately
+    // (its walkthrough is about the loop, not about how many vouchers fit on a
+    // page), and this stand-in ordering site shows one code the way a real
+    // one would.
     const [row] = await db
-      .select({ description: offer.description, promoCode: offer.promoCode })
-      .from(offer)
+      .select({ description: offerItem.description, promoCode: offerItem.promoCode })
+      .from(offerItem)
+      .innerJoin(offer, eq(offer.id, offerItem.offerId))
       .where(eq(offer.token, token))
+      .orderBy(asc(offerItem.position), asc(offerItem.id))
       .limit(1);
     own = row;
   }

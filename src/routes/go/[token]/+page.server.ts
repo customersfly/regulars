@@ -1,7 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offer, restaurant } from '$lib/server/db/schema';
+import { offerItemsJson, parseItems, stampItemClick } from '$lib/server/offer-items';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { REDEEM_REFUSED, redeemOffer } from '$lib/server/redeem-offer';
 import { parseRedemption, redeemsInStore, redeemsOnline } from '$lib/redemption';
@@ -17,13 +18,21 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
  * What it does depends on how the restaurant's guests use their offer
  * (`restaurant.redemption`, decisions.md §50):
  *
- * - **online**: exactly what it always did. The load stamps the click and
- *   302s to the ordering site; there is no page. The launch clients are
- *   online, and their links must not gain a step.
- * - **in-store** and **both**: the load renders a page with a door per mode.
- *   "Order online" is a POST that stamps the click and redirects; "Redeem in
- *   store" is a POST that stamps `redeemed_at` once and shows the guest a
- *   screen for staff.
+ * - **online**, one gift: exactly what it always did. The load stamps the
+ *   click and 302s to the ordering site; there is no page. The launch clients
+ *   are online, and their links must not gain a step.
+ * - **in-store** and **both**: the load renders a page with a door per mode,
+ *   on a ticket per gift. "Order online" is a POST that stamps the click and
+ *   redirects; "Redeem in store" is a POST that stamps that gift's
+ *   `redeemed_at` once and shows the guest a screen for staff.
+ * - **online** with more than one gift: the page too, online doors only. One
+ *   link cannot 302 to several destinations, and redirecting to the first
+ *   would hide the rest behind a jump the guest never sees.
+ *
+ * An offer carries a **gift per `offer_item`** — a welcome offer hands over
+ * every active welcome template at once (decisions.md §52) — so both doors take
+ * the item's id in the POST body, checked against the offer the URL's token
+ * resolved to. The token stays the only credential.
  *
  * The token is the guest's own offer token, already unguessable and already
  * minted; a second kind of token would be a second thing to expire and
@@ -66,15 +75,13 @@ async function lookup(token: string) {
   const [row] = await db
     .select({
       id: offer.id,
-      description: offer.description,
-      promoCode: offer.promoCode,
-      redeemedAt: offer.redeemedAt,
+      items: offerItemsJson(),
       restaurantName: restaurant.name,
       logoKey: restaurant.logoKey,
       timezone: restaurant.timezone,
-      // The offer's own destination first, the restaurant's page as the
-      // fallback — resolved here so every reader below asks one question.
-      orderingUrl: sql<string | null>`coalesce(${offer.orderingUrl}, ${restaurant.orderingUrl})`,
+      // The fallback for a gift that carries no link of its own. Resolved per
+      // gift below rather than in SQL, since each has its own destination.
+      restaurantOrderingUrl: restaurant.orderingUrl,
       redemption: restaurant.redemption,
       isDemo: restaurant.isDemo
     })
@@ -82,24 +89,20 @@ async function lookup(token: string) {
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
     .where(eq(offer.token, token))
     .limit(1);
-  return row;
+  if (!row) return undefined;
+  const items = parseItems(row.items);
+  // An offer with no gifts is nothing to show. It is not a state any issuer can
+  // produce — offer and gifts are written in one statement — so this is the
+  // same answer as an unknown token rather than a case with copy of its own.
+  if (items.length === 0) return undefined;
+  return { ...row, items };
 }
 
-/**
- * First click wins, and the stamp never blocks the redirect — the guest is on
- * their way to place an order, and our bookkeeping losing a race is not their
- * problem.
- */
-async function stampClick(offerId: string): Promise<void> {
-  try {
-    await db
-      .update(offer)
-      .set({ clickedAt: sql`now()` })
-      .where(and(eq(offer.id, offerId), isNull(offer.clickedAt)));
-  } catch (e) {
-    console.error('offer click stamp failed', e);
-  }
-}
+/** Where one gift's online door lands: its own link, else the restaurant's. */
+const destinationOf = (
+  item: { orderingUrl: string | null },
+  row: { restaurantOrderingUrl: string | null }
+) => item.orderingUrl ?? row.restaurantOrderingUrl;
 
 /** How old the redemption is at response time — an age, never an instant. */
 const ageOf = (redeemedAt: Date) => Date.now() - redeemedAt.getTime();
@@ -109,62 +112,93 @@ export const load: PageServerLoad = async ({ params, request }) => {
   if (!row) error(404, 'That link is no longer available.');
 
   const mode = parseRedemption(row.redemption) ?? 'online';
+  const online = redeemsOnline(mode);
 
-  if (!redeemsInStore(mode)) {
-    // The online-only restaurant: today's redirect, unchanged. No row and no
-    // ordering URL are the same answer to the guest — there is nowhere to
-    // send this person.
-    if (!row.orderingUrl) error(404, 'That link is no longer available.');
-    if (!isPrefetch(request)) await stampClick(row.id);
-    redirect(302, row.orderingUrl);
+  // The online-only restaurant with one gift: today's redirect, unchanged. It
+  // is the launch clients' link and it must not gain a step. Several gifts
+  // cannot take that path — there is one link and more than one destination,
+  // and picking one would hide the others behind a redirect the guest never
+  // sees — so those render the page with online doors alone.
+  if (!redeemsInStore(mode) && row.items.length === 1) {
+    const only = row.items[0];
+    const destination = destinationOf(only, row);
+    // No row and no ordering URL are the same answer to the guest — there is
+    // nowhere to send this person.
+    if (!destination) error(404, 'That link is no longer available.');
+    if (!isPrefetch(request)) await stampItemClick(row.id, only.id);
+    redirect(302, destination);
   }
 
   // No customer join and no guest name in this payload: everything a load
   // returns is serialized into the page, and this URL is a bearer credential
-  // that link scanners prefetch.
+  // that link scanners prefetch. The item ids are in it because the doors post
+  // one back — they name a gift inside an offer the holder of this token
+  // already has, and every action re-checks that they do.
   return {
     restaurantName: row.restaurantName,
     logoKey: row.logoKey,
     timezone: row.timezone,
     isDemo: row.isDemo,
-    description: row.description,
-    promoCode: row.promoCode,
-    /**
-     * Whether the online door is drawn. `both` without an ordering site is a
-     * restaurant the setup gap already flags; a guest holding a working gift
-     * gets the one door that works rather than a dead link.
-     */
-    canOrderOnline: redeemsOnline(mode) && Boolean(row.orderingUrl),
-    /**
-     * The stored instant, for the settled "Redeemed on {date}" badge, and its
-     * age, for the live screen. The age rather than the instant is what the
-     * countdown anchors on: the client maps it onto its own clock, so a phone
-     * minutes off the server still counts down from the true age instead of
-     * opening stale or freezing (see $lib/redeem-window).
-     */
-    redeemedAt: row.redeemedAt?.toISOString() ?? null,
-    redeemedAgoMs: row.redeemedAt ? ageOf(row.redeemedAt) : null
+    /** Whether any gift can be redeemed at the counter — the mode, per page. */
+    canRedeemInStore: redeemsInStore(mode),
+    items: row.items.map((item) => ({
+      id: item.id,
+      description: item.description,
+      promoCode: item.promoCode,
+      /**
+       * Whether this gift's online door is drawn. `both` without an ordering
+       * site is a restaurant the setup gap already flags; a guest holding a
+       * working gift gets the one door that works rather than a dead link.
+       */
+      canOrderOnline: online && Boolean(destinationOf(item, row)),
+      /**
+       * The stored instant, for the settled "Redeemed on {date}" badge, and its
+       * age, for the live screen. The age rather than the instant is what the
+       * countdown anchors on: the client maps it onto its own clock, so a phone
+       * minutes off the server still counts down from the true age instead of
+       * opening stale or freezing (see $lib/redeem-window).
+       */
+      redeemedAt: item.redeemedAt?.toISOString() ?? null,
+      redeemedAgoMs: item.redeemedAt ? ageOf(item.redeemedAt) : null
+    }))
   };
 };
 
 const TOO_MANY = 'Too many attempts — please try again in a little while.';
 
+/**
+ * Which gift the posted form names, or a 404.
+ *
+ * The token in the URL is the credential and stays the only one: this looks the
+ * posted id up **inside the offer that token resolved to**, so an id from
+ * another guest's offer — or another restaurant's — matches nothing. The same
+ * answer as a bad token, because to anyone posting one it is the same mistake.
+ */
+function itemFrom<T extends { id: string }>(row: { items: T[] }, body: FormData): T {
+  const id = body.get('item')?.toString() ?? '';
+  const found = row.items.find((item) => item.id === id);
+  if (!found) error(404, 'That link is no longer available.');
+  return found;
+}
+
 export const actions: Actions = {
   /**
-   * The online door. Stamps the click (first click wins, never on a
-   * prefetch — but a POST is never prefetched) and sends the guest to the
-   * ordering site. A plain form submit, not `enhance`: the redirect leaves
+   * The online door on one gift. Stamps that gift's click (first click wins,
+   * never on a prefetch — but a POST is never prefetched) and sends the guest
+   * to its destination. A plain form submit, not `enhance`: the redirect leaves
    * this origin, and `applyAction` would hand it to `goto()`, which refuses.
    */
-  online: async ({ params }: RequestEvent) => {
+  online: async ({ params, request }: RequestEvent) => {
     const row = await lookup(params.token);
     if (!row) error(404, 'That link is no longer available.');
     const mode = parseRedemption(row.redemption) ?? 'online';
-    if (!redeemsOnline(mode) || !row.orderingUrl) {
+    const item = itemFrom(row, await request.formData());
+    const destination = destinationOf(item, row);
+    if (!redeemsOnline(mode) || !destination) {
       error(404, 'That link is no longer available.');
     }
-    await stampClick(row.id);
-    redirect(302, row.orderingUrl);
+    await stampItemClick(row.id, item.id);
+    redirect(302, destination);
   },
 
   /**
@@ -182,7 +216,7 @@ export const actions: Actions = {
    * one token for writes does not. Replays are harmless regardless — the
    * conditional UPDATE inside `redeemOffer` turns them into 409s.
    */
-  redeem: async ({ params, getClientAddress }: RequestEvent) => {
+  redeem: async ({ params, request, getClientAddress }: RequestEvent) => {
     const row = await lookup(params.token);
 
     if (!row) {
@@ -198,15 +232,26 @@ export const actions: Actions = {
       error(404, 'That link is no longer available.');
     }
 
+    const item = itemFrom(row, await request.formData());
+
+    // Per offer, not per gift: a guest holding several redeems each of them
+    // once, and ten writes an hour covers a full set plus retries on a flaky
+    // tap while still bounding what hammering one token can do.
     if (!(await consumeRateLimit(`go-redeem:offer:${row.id}`, 10, 3600))) {
-      return fail(429, { message: TOO_MANY });
+      return fail(429, { message: TOO_MANY, item: item.id });
     }
 
-    const result = await redeemOffer(row.id);
-    if (!result.ok) return fail(409, { message: REDEEM_REFUSED });
+    const result = await redeemOffer(row.id, item.id);
+    // Every failure names the gift it was about, so the page raises the message
+    // on that ticket rather than over all of them.
+    if (!result.ok) return fail(409, { message: REDEEM_REFUSED, item: item.id });
 
     // The age at response time rather than zero, so any latency between the
     // stamp and this response shortens the window instead of extending it.
-    return { redeemed: true as const, redeemedAgoMs: ageOf(result.redeemedAt) };
+    return {
+      redeemed: true as const,
+      item: item.id,
+      redeemedAgoMs: ageOf(result.redeemedAt)
+    };
   }
 };

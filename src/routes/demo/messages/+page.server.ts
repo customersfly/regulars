@@ -2,6 +2,8 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { customer, offer } from '$lib/server/db/schema';
 import { generateOfferToken } from '$lib/server/codes';
+import { offerItemsJson, parseItems } from '$lib/server/offer-items';
+import { smsOfferText } from '$lib/offer-text';
 import { DEMO_OFFER_COOKIE, DEMO_SLUG, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
@@ -39,23 +41,35 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   let visitor;
   if (token) {
     const [row] = await db
-      .select({ offer, customer })
+      .select({ offer, items: offerItemsJson(), customer })
       .from(offer)
       .innerJoin(customer, eq(offer.customerId, customer.id))
       .where(eq(offer.token, token))
       .limit(1);
-    visitor = row;
+    visitor = row && { ...row, items: parseItems(row.items) };
   }
 
   // Without a visitor offer, preview what the welcome campaign would send.
   const welcome = await findWelcomeCampaign(rest.id);
 
   const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.customer.unsubscribeToken ?? 'sample'}`;
+  // The gifts on the visitor's own offer, or what the welcome campaign would
+  // hand them. Every offer-bearing preview below is built from this list rather
+  // than from one description, the same way the real sends are: the welcome
+  // carries the whole set, and each gift keeps its own code (decisions.md §52).
+  // The demo's own set is one — its walkthrough is about the loop, not about
+  // how many vouchers fit in a message — so these previews normally draw one.
+  const offers = visitor
+    ? visitor.items
+    : (welcome?.offers ?? []).map((o) => ({
+        description: o.description,
+        promoCode: o.promoCode
+      }));
+
   const offerData = {
     restaurantName: rest.name,
     name: visitor?.customer.name ?? 'Sofia',
-    offerDescription: visitor?.offer.description ?? welcome?.description ?? '',
-    promoCode: visitor?.offer.promoCode ?? welcome?.promoCode ?? null,
+    offers,
     offerUrl: visitor ? `${url.origin}/go/${visitor.offer.token}` : `${url.origin}/demo`,
     // The demo restaurant has both doors, and the button says so.
     redemption: rest.redemption,
@@ -111,8 +125,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
         ? withSms(
             welcomeOfferSms({
               restaurantName: rest.name,
-              offerDescription: offerData.offerDescription,
-              promoCode: offerData.promoCode,
+              ...smsOfferText(offers),
               offerUrl: smsOfferUrl
             }),
             // Only the visitor's own offer link goes anywhere; the placeholder
@@ -138,8 +151,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
         ? withSms(
             reminderSms({
               restaurantName: rest.name,
-              offerDescription: offerData.offerDescription,
-              promoCode: offerData.promoCode,
+              ...smsOfferText(offers),
               offerUrl: smsOfferUrl
             })
           )

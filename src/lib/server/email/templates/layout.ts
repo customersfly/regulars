@@ -116,6 +116,21 @@ export function offerTicket(opts: { description: string; promoCode?: string | nu
 </td></tr></table>`;
 }
 
+/**
+ * A guest's gifts, one ticket each.
+ *
+ * Stacked rather than merged into one block: each gift has its own description
+ * and its own checkout code, and a single ticket listing three codes gives a
+ * guest no way to tell which belongs to which. One ticket per gift is also what
+ * the offer page draws, so the message and the page it links to are the same
+ * object twice (decisions.md §52).
+ */
+export function offerTickets(
+  offers: Array<{ description: string; promoCode?: string | null }>
+): string {
+  return offers.map((offer) => offerTicket(offer)).join('\n');
+}
+
 /** A bare code in the ticket's frame — the sign-in code, which has no offer. */
 export function codeBlock(code: string, label = 'Your offer code'): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>

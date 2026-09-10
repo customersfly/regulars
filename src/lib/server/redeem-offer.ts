@@ -1,41 +1,23 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { offer } from '$lib/server/db/schema';
+import { redeemOfferItem, type RedeemOutcome } from './offer-items';
 
-export type RedeemOutcome = { ok: true; redeemedAt: Date } | { ok: false; reason: 'redeemed' };
+export type { RedeemOutcome };
 
 /**
- * Marks an offer redeemed in store, exactly once.
+ * Marks one of an offer's gifts redeemed in store, exactly once.
  *
- * One-time use is enforced here and nowhere else: a conditional UPDATE that
- * lands only while `redeemed_at` is still null. neon-http has no interactive
- * transactions, so a read-then-write would be a race, and this single
- * statement is the atomic path — two taps a millisecond apart produce one
- * stamp and one refusal, whichever order the database takes them in.
+ * The write itself is `redeemOfferItem` in `offer-items.ts`, where the rest of
+ * the item statements live — a conditional UPDATE on the gift, and the offer's
+ * roll-up stamp in the same statement. This stays the name the offer page
+ * imports, and carries the refusal's wording, because "redeem this gift" is
+ * what the route is doing and the ledger of *why* it can be refused belongs
+ * beside it.
  *
- * Nothing else happens in here, deliberately. The old redemption sent the
- * review request inline and awaited it (decisions.md §29); the request is the
- * hourly sequence's job now, keyed on the earlier of the two engagement
- * signals (`engagedAt` in sending.ts), and a redemption is just the second of
- * those signals landing. Keeping this to the one write is what lets the
- * offer page answer in the time a tap deserves.
- *
- * Reports the real reason on refusal by re-reading: the caller's snapshot is
- * from before the update, so in a redeem race the loser's row still looks
- * unredeemed. Today the only reason is "already redeemed" — offers never
- * expire (§40) — and the union is kept so a future reason lands on the
- * callers as a type error rather than a wrong sentence.
+ * Scoped by both ids: the item must belong to this offer. The offer is named by
+ * the URL's token and the item by the form body, so this is what stops a posted
+ * id from another guest's offer being redeemed by whoever holds this link.
  */
-export async function redeemOffer(offerId: string): Promise<RedeemOutcome> {
-  const redeemedAt = new Date();
-  const updated = await db
-    .update(offer)
-    .set({ redeemedAt })
-    .where(and(eq(offer.id, offerId), isNull(offer.redeemedAt)))
-    .returning({ id: offer.id });
-
-  if (updated.length === 0) return { ok: false, reason: 'redeemed' };
-  return { ok: true, redeemedAt };
+export function redeemOffer(offerId: string, itemId: string): Promise<RedeemOutcome> {
+  return redeemOfferItem(offerId, itemId);
 }
 
 /** The refusal's wording, once, for every surface that shows it. */

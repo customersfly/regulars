@@ -1,0 +1,65 @@
+/**
+ * Naming a set of offers in one line of prose.
+ *
+ * A welcome offer can carry several gifts (decisions.md §52), and three
+ * surfaces have to say so in running text: the signup page's pitch line, the
+ * email preheader, and the welcome text message. One module because they must
+ * agree — a guest who reads "a free starter, a free dessert and a drink on the
+ * house" on the signup page and something differently punctuated in the text
+ * has caught us describing the same gift set twice.
+ *
+ * Framework-free and outside `$lib/server` on purpose: the signup page and the
+ * admin preview join the list in the browser, and the templates join it on the
+ * server. Same rule as `$lib/sms` — this module must never import from
+ * `$lib/server`.
+ */
+
+/** The kind of thing every caller has: a gift's text and its optional code. */
+export interface OfferLike {
+  description: string;
+  promoCode: string | null;
+}
+
+/**
+ * "A", "A and B", "A, B and C" — the serial comma left out deliberately, since
+ * these are offer descriptions written by restaurants and often contain commas
+ * of their own.
+ *
+ * Empty strings are dropped rather than punctuated around: a set with a blank
+ * description is a provisioning fault, and "A,  and C" would put it in front of
+ * a guest.
+ */
+export function joinOffers(descriptions: string[]): string {
+  const parts = descriptions.map((d) => d.trim()).filter(Boolean);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0];
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * What a text message says about a set of gifts.
+ *
+ * One gift keeps today's message exactly: its own description, its own code
+ * beside the link. **Several drop the code**, and that is the interesting part
+ * — one GSM-7 segment has room for a sentence once the brand, the link and the
+ * STOP notice are counted (`$lib/sms`), and two codes plus a joined description
+ * cannot fit. So the text carries the link, the page behind it carries every
+ * gift with its own code, and nothing is promised that will not arrive.
+ * Dropping the codes rather than the descriptions is the right way round: a
+ * guest who knows what they have been given will open the link, and the code is
+ * useless to them until they do.
+ */
+export function smsOfferText(offers: OfferLike[]): {
+  offerDescription: string;
+  promoCode: string | null;
+} {
+  if (offers.length === 1) {
+    return { offerDescription: offers[0].description, promoCode: offers[0].promoCode };
+  }
+  return { offerDescription: joinOffers(offers.map((o) => o.description)), promoCode: null };
+}
+
+/** "gift" or "gifts", for copy that has to agree with the set it describes. */
+export function giftWord(count: number, singular = 'gift'): string {
+  return count === 1 ? singular : `${singular}s`;
+}

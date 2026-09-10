@@ -98,20 +98,32 @@ export interface BirthdaySummary {
   stopped: boolean;
 }
 
-/** Every restaurant with a live birthday automation, and the text it sends. */
+/**
+ * Every restaurant with a live birthday automation, and the text it sends.
+ *
+ * `DISTINCT ON` because an automation owns a *set* of offers now
+ * (`offer_template.campaign_id`) and the birthday's is one by policy rather
+ * than by any index: a plain join would emit one work row per template, and the
+ * second would try to resume the same day's run carrying different text. The
+ * present is the first active offer, which is the one the owner's page edits.
+ */
 async function activeBirthdayCampaigns() {
   return db
-    .select({
+    .selectDistinctOn([campaign.id], {
       restaurant,
       campaignId: campaign.id,
       channels: campaign.channels,
+      templateId: offerTemplate.id,
       description: offerTemplate.description,
       promoCode: offerTemplate.promoCode,
       orderingUrl: offerTemplate.orderingUrl
     })
     .from(campaign)
     .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
-    .innerJoin(offerTemplate, eq(offerTemplate.id, campaign.templateId))
+    .innerJoin(
+      offerTemplate,
+      and(eq(offerTemplate.campaignId, campaign.id), isNull(offerTemplate.retiredAt))
+    )
     .where(
       and(
         eq(campaign.type, 'birthday'),
@@ -126,7 +138,11 @@ async function activeBirthdayCampaigns() {
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt)
       )
-    );
+    )
+    // `DISTINCT ON` keeps the first row per campaign, so this is what decides
+    // which offer that is: the set's own order, the same one the owner's page
+    // and the welcome issuer read.
+    .orderBy(campaign.id, asc(offerTemplate.position), asc(offerTemplate.createdAt));
 }
 
 /**
@@ -351,6 +367,7 @@ export async function runBirthdays(
           // callback, so `email` below receives a real `IssuedOffer` rather
           // than one it has to null-check and could never see null.
           offer: {
+            templateId: work.templateId,
             description: work.description,
             promoCode: work.promoCode,
             orderingUrl: work.orderingUrl

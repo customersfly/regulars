@@ -19,6 +19,8 @@ import { sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { logoUrl } from './logos';
 import { claimMessage, releaseClaim, settleMessage } from './offers';
+import { offerItemsJson, parseItems } from './offer-items';
+import { smsOfferText } from '$lib/offer-text';
 import {
   reviewRequestEmailFor,
   reviewRequestSmsFor,
@@ -375,10 +377,14 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 async function dueReminders(now: Date, sms: SmsPassState) {
   const { reminderFrom, reminderTo } = windows(now);
-  return (
+  const rows = await (
     db
       .select({
         offer,
+        // The gifts on the offer, so the reminder lists what the guest is
+        // holding. One correlated subquery rather than a join: the page is one
+        // row per offer and a join would fan it out to be regrouped by hand.
+        items: offerItemsJson(),
         customer,
         restaurant,
         stageChannels: campaign.reminderChannels,
@@ -405,6 +411,7 @@ async function dueReminders(now: Date, sms: SmsPassState) {
       .orderBy(asc(offer.issuedAt))
       .limit(SEQUENCE_PAGE)
   );
+  return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 
 /**
@@ -427,9 +434,12 @@ async function dueReminders(now: Date, sms: SmsPassState) {
  */
 async function dueReviewRequests(now: Date, sms: SmsPassState) {
   const { reviewFrom, reviewTo } = windows(now);
-  return db
+  const rows = await db
     .select({
       offer,
+      // Carried for the same reason `dueReminders` carries it: `Row` is one
+      // type for both stages, and the review email is built from the same row.
+      items: offerItemsJson(),
       customer,
       restaurant,
       stageChannels: campaign.reviewChannels,
@@ -453,6 +463,7 @@ async function dueReviewRequests(now: Date, sms: SmsPassState) {
     )
     .orderBy(asc(engagedAt()))
     .limit(SEQUENCE_PAGE);
+  return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 
 /**
@@ -997,8 +1008,10 @@ export async function runSequence(
               reminderEmail({
                 restaurantName: r.restaurant.name,
                 name: r.customer.name,
-                offerDescription: r.offer.description,
-                promoCode: r.offer.promoCode,
+                // Every gift on the offer. The stage's own predicate is
+                // `unengaged()` on the offer, so reaching here means none of
+                // them has been used — there is no subset to chase.
+                offers: r.items,
                 offerUrl: `${origin}/go/${r.offer.token}`,
                 redemption: r.restaurant.redemption,
                 unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
@@ -1026,8 +1039,9 @@ export async function runSequence(
             (r) =>
               reminderSms({
                 restaurantName: r.restaurant.name,
-                offerDescription: r.offer.description,
-                promoCode: r.offer.promoCode,
+                // One gift keeps its code in the text; several are joined and
+                // the codes left to the page, which is all a segment fits.
+                ...smsOfferText(r.items),
                 offerUrl: `${origin}/go/${r.offer.token}`
               }),
             reminders,
