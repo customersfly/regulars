@@ -3,6 +3,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
+  import SignpostIcon from '@lucide/svelte/icons/signpost';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
   import { sendsEmail, sendsSms } from '$lib/sms';
 
@@ -25,9 +26,23 @@
   // Both optional: a restaurant provisioned before an automation existed has
   // no row for it until the admin form's self-heal runs. Rendering nothing is
   // the honest answer — better than an empty box that saves into the void.
+  /** One partner sign, in the same shape a card reads plus what names its page. */
+  interface PartnerSign extends Automation {
+    /** The URL segment of the sign, and of its own page under this list. */
+    key: string;
+    /** The partner business's name — the card's title. */
+    name: string;
+  }
+
   let {
     welcome,
     birthday,
+    /**
+     * The restaurant's partner signs, oldest first. Empty for almost every
+     * restaurant, which is why nothing here is conditional on a count: a card
+     * per sign simply joins the two automations in the same grid.
+     */
+    partners = [],
     /** Where the campaigns list lives, so each card can link below it. */
     basePath,
     /** The restaurant is paused, so none of these is sending. */
@@ -41,6 +56,7 @@
   }: {
     welcome: Automation | undefined;
     birthday: Automation | undefined;
+    partners?: PartnerSign[];
     basePath: string;
     paused?: boolean;
     redemption?: string;
@@ -74,24 +90,38 @@
     [
       welcome
         ? {
-            type: 'welcome',
+            id: 'welcome',
             title: 'Welcome offer',
             when: 'Sent the moment a guest joins',
             icon: SparklesIcon,
             color: 'var(--chart-2)',
+            href: `${basePath}/automations/welcome`,
             a: welcome
           }
         : null,
       birthday
         ? {
-            type: 'birthday',
+            id: 'birthday',
             title: 'Birthday offer',
             when: 'Sent on the morning of their birthday',
             icon: CakeIcon,
             color: 'var(--chart-3)',
+            href: `${basePath}/automations/birthday`,
             a: birthday
           }
-        : null
+        : null,
+      // A sign is always-on in exactly the sense this section means: a guest
+      // scans it and the offer goes out with nobody pressing send. So it is a
+      // card here rather than a section of its own, drawn by the same markup.
+      ...partners.map((p) => ({
+        id: `partner:${p.key}`,
+        title: p.name,
+        when: 'Sent when a guest joins from this sign',
+        icon: SignpostIcon,
+        color: 'var(--chart-4)',
+        href: `${basePath}/partners/${p.key}`,
+        a: p
+      }))
     ].filter((r) => r !== null)
   );
 
@@ -130,7 +160,7 @@
   </div>
 
   <div class="grid gap-4 sm:grid-cols-2">
-    {#each cards as card (card.type)}
+    {#each cards as card (card.id)}
       {@const status = state(card.a.status)}
       {@const Icon = card.icon}
       <!-- The link is stretched over the card (`after:absolute after:inset-0`)
@@ -151,7 +181,7 @@
 
           <div class="min-w-0 flex-1">
             <a
-              href="{basePath}/automations/{card.type}"
+              href={card.href}
               class="font-display text-lg font-semibold tracking-tight outline-none after:absolute after:inset-0"
             >
               {card.title}

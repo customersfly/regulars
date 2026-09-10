@@ -5,6 +5,7 @@ import {
   makeBroadcast,
   makeCustomer,
   makeOffer,
+  makePartner,
   makeRestaurant,
   makeRun,
   makeWelcome,
@@ -14,13 +15,18 @@ import { campaign, message, offerTemplate } from './db/schema';
 import {
   claimBroadcastMessage,
   claimMessage,
+  createPartnerCampaign,
   ensureBirthdayCampaign,
   ensureWelcomeCampaign,
   findBirthdayCampaign,
+  findPartnerCampaign,
   findWelcomeCampaign,
+  listPartnerCampaigns,
   recordMessage,
   releaseClaim,
+  savePartnerCampaign,
   settleMessage,
+  signupCampaignIds,
   type BroadcastClaim,
   type MessageClaim
 } from './offers';
@@ -417,5 +423,160 @@ describe('ensureBirthdayCampaign', () => {
 
     expect((await findWelcomeCampaign(rest.id))?.description).toBe('A free starter');
     expect((await findBirthdayCampaign(rest.id))?.description).toBe('A free dessert');
+  });
+});
+
+describe('partner signs', () => {
+  beforeEach(resetDb);
+
+  it('creates a sign with its own template and an active campaign', async () => {
+    const rest = await makeRestaurant();
+    await ensureWelcomeCampaign(rest.id, { description: 'A free starter' });
+
+    const created = await createPartnerCampaign(rest.id, {
+      key: 'main-street-barber',
+      name: 'Main Street Barber',
+      description: 'A free coffee on your next visit',
+      promoCode: 'BARBER'
+    });
+
+    expect(created).toMatchObject({ ok: true });
+    expect(await findPartnerCampaign(rest.id, 'main-street-barber')).toMatchObject({
+      key: 'main-street-barber',
+      name: 'Main Street Barber',
+      description: 'A free coffee on your next visit',
+      promoCode: 'BARBER',
+      status: 'active'
+    });
+  });
+
+  it('copies the welcome campaign channels rather than defaulting them', async () => {
+    // A sign is the welcome offer through another door. Starting one on
+    // channels the owner has already declined would decide for them.
+    const rest = await makeRestaurant();
+    await ensureWelcomeCampaign(rest.id, { description: 'A free starter', channels: 'both' });
+    const db = await testDb();
+    await db
+      .update(campaign)
+      .set({ reminderChannels: 'both', reviewChannels: 'email' })
+      .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, 'welcome')));
+
+    await createPartnerCampaign(rest.id, {
+      key: 'iron-works-gym',
+      name: 'Iron Works Gym',
+      description: 'A free side'
+    });
+
+    expect(await findPartnerCampaign(rest.id, 'iron-works-gym')).toMatchObject({
+      channels: 'both',
+      reminderChannels: 'both',
+      reviewChannels: 'email'
+    });
+  });
+
+  it('refuses a key already in use, leaving no orphan template behind', async () => {
+    // The alternative silently repoints a code already hanging in a window.
+    const rest = await makeRestaurant();
+    await ensureWelcomeCampaign(rest.id, { description: 'A free starter' });
+    await createPartnerCampaign(rest.id, {
+      key: 'main-street-barber',
+      name: 'Main Street Barber',
+      description: 'A free coffee'
+    });
+
+    const db = await testDb();
+    const before = await db.select().from(offerTemplate);
+
+    expect(
+      await createPartnerCampaign(rest.id, {
+        key: 'main-street-barber',
+        name: 'Someone Else',
+        description: 'A free dessert'
+      })
+    ).toEqual({ ok: false, reason: 'key-taken' });
+
+    expect(await db.select().from(offerTemplate)).toHaveLength(before.length);
+    // The sign that exists is untouched.
+    expect((await findPartnerCampaign(rest.id, 'main-street-barber'))?.name).toBe(
+      'Main Street Barber'
+    );
+  });
+
+  it('refuses to create a sign for a restaurant with no welcome offer', async () => {
+    const rest = await makeRestaurant();
+
+    expect(
+      await createPartnerCampaign(rest.id, {
+        key: 'main-street-barber',
+        name: 'Main Street Barber',
+        description: 'A free coffee'
+      })
+    ).toEqual({ ok: false, reason: 'no-welcome' });
+  });
+
+  it("lists a restaurant's signs alone, oldest first", async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makeBroadcast(rest.id);
+    const first = await makePartner(rest.id, { key: 'aaa', name: 'First' });
+    const second = await makePartner(rest.id, { key: 'bbb', name: 'Second' });
+    // Another restaurant's sign never appears.
+    const other = await makeRestaurant();
+    await makePartner(other.id, { key: 'ccc' });
+
+    const listed = await listPartnerCampaigns(rest.id);
+    expect(listed.map((p) => p.campaignId)).toEqual([first.campaign.id, second.campaign.id]);
+  });
+
+  it('names every campaign that issues an offer at signup, and no others', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const { campaign: sign } = await makePartner(rest.id);
+    const broadcast = await makeBroadcast(rest.id);
+    await ensureBirthdayCampaign(rest.id, { description: 'A free dessert' });
+
+    const ids = await signupCampaignIds(rest.id);
+
+    expect([...ids].sort()).toEqual([welcome.id, sign.id].sort());
+    expect(ids).not.toContain(broadcast.id);
+  });
+
+  it("edits a sign's wording without touching another sign", async () => {
+    const rest = await makeRestaurant();
+    const a = await makePartner(rest.id, { key: 'aaa' });
+    const b = await makePartner(rest.id, { key: 'bbb' });
+
+    expect(await savePartnerCampaign(rest.id, 'aaa', { description: 'A free cannoli' })).toBe(true);
+
+    expect((await findPartnerCampaign(rest.id, 'aaa'))?.description).toBe('A free cannoli');
+    expect((await findPartnerCampaign(rest.id, 'bbb'))?.description).toBe(b.template.description);
+    expect(a.template.description).not.toBe('A free cannoli');
+  });
+
+  it('leaves a field alone when the form never carried it, and clears it on an explicit null', async () => {
+    // §51's rule: absent means "leave it", present and empty means "clear it".
+    const rest = await makeRestaurant();
+    await makePartner(rest.id, { key: 'aaa' });
+    await savePartnerCampaign(rest.id, 'aaa', {
+      description: 'A free coffee',
+      promoCode: 'BARBER',
+      orderingUrl: 'https://example.test/coffee'
+    });
+
+    await savePartnerCampaign(rest.id, 'aaa', { description: 'A free latte' });
+    expect(await findPartnerCampaign(rest.id, 'aaa')).toMatchObject({
+      promoCode: 'BARBER',
+      orderingUrl: 'https://example.test/coffee'
+    });
+
+    await savePartnerCampaign(rest.id, 'aaa', { description: 'A free latte', promoCode: null });
+    expect((await findPartnerCampaign(rest.id, 'aaa'))?.promoCode).toBeNull();
+  });
+
+  it('reports a save against a key that names no sign', async () => {
+    const rest = await makeRestaurant();
+    expect(await savePartnerCampaign(rest.id, 'nobody', { description: 'A free coffee' })).toBe(
+      false
+    );
   });
 });

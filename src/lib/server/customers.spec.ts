@@ -5,6 +5,7 @@ import {
   makeBroadcast,
   makeCustomer,
   makeOffer,
+  makePartner,
   makeRestaurant,
   makeRun,
   makeWelcome
@@ -104,5 +105,67 @@ describe('customerCsvRows', () => {
     const [header, row] = await customerCsvRows(rest.id);
     expect(header[0]).toBe('Name');
     expect(row).toContain('02-29');
+  });
+});
+
+describe('which door a guest came through', () => {
+  beforeEach(resetDb);
+
+  it('names the partner sign that brought them, and nothing for the rest', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const sign = await makePartner(rest.id, { name: 'Main Street Barber' });
+    const atTheTable = await makeCustomer(rest.id);
+    const viaSign = await makeCustomer(rest.id);
+    await makeOffer({ restaurantId: rest.id, customerId: atTheTable.id, campaignId: welcome.id });
+    await makeOffer({
+      restaurantId: rest.id,
+      customerId: viaSign.id,
+      campaignId: sign.campaign.id
+    });
+
+    const rows = (await listCustomers(rest.id, page())).rows;
+    const byId = new Map(rows.map((r) => [r.id, r.joinedVia]));
+
+    expect(byId.get(viaSign.id)).toBe('Main Street Barber');
+    // Joining at the restaurant itself is the absence of a sign, not a sign.
+    expect(byId.get(atTheTable.id)).toBeNull();
+  });
+
+  it('keeps naming the sign after a later campaign issues them another offer', async () => {
+    const rest = await makeRestaurant();
+    const sign = await makePartner(rest.id, { name: 'Main Street Barber' });
+    const broadcast = await makeBroadcast(rest.id);
+    const run = await makeRun(broadcast.id);
+    const guest = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: sign.campaign.id },
+      { issuedAt: daysFromNow(-30) }
+    );
+    await makeOffer({
+      restaurantId: rest.id,
+      customerId: guest.id,
+      campaignId: broadcast.id,
+      runId: run.id
+    });
+
+    const [row] = (await listCustomers(rest.id, page())).rows;
+    expect(row.joinedVia).toBe('Main Street Barber');
+  });
+
+  it('carries the same answer into the export', async () => {
+    const rest = await makeRestaurant();
+    const sign = await makePartner(rest.id, { name: 'Iron Works Gym' });
+    const guest = await makeCustomer(rest.id);
+    await makeOffer({
+      restaurantId: rest.id,
+      customerId: guest.id,
+      campaignId: sign.campaign.id
+    });
+
+    const [header, ...rows] = await customerCsvRows(rest.id);
+
+    expect(header).toContain('Joined via');
+    expect(rows[0][header.indexOf('Joined via')]).toBe('Iron Works Gym');
   });
 });

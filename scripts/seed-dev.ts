@@ -426,6 +426,21 @@ async function seed(): Promise<void> {
         restaurantId: rest.id,
         name: 'Bring a friend',
         description: 'Two starters for the price of one'
+      },
+      // The two partner signs. Each hands out its own offer with its own promo
+      // code, which is what makes a sign's guests visible in the till as well
+      // as on the dashboard.
+      {
+        restaurantId: rest.id,
+        name: 'Main Street Barber',
+        description: 'A free tiramisù on your next visit',
+        promoCode: 'BARBER'
+      },
+      {
+        restaurantId: rest.id,
+        name: 'Iron Works Gym',
+        description: 'A free side with any main',
+        promoCode: 'IRONWORKS'
       }
     ])
     .returning({ id: offerTemplate.id, name: offerTemplate.name });
@@ -479,13 +494,45 @@ async function seed(): Promise<void> {
         subject: 'The autumn menu is here',
         body: 'Six new dishes, and the mushroom ragù is back.',
         status: 'draft'
+      },
+      // Two signs in local businesses' windows. Channels copied from the
+      // welcome campaign above, which is what `createPartnerCampaign` does for
+      // a real one.
+      {
+        restaurantId: rest.id,
+        type: 'partner',
+        key: 'main-street-barber',
+        name: 'Main Street Barber',
+        templateId: templateId('Main Street Barber'),
+        channels: 'both',
+        reminderChannels: 'email',
+        reviewChannels: 'both',
+        status: 'active'
+      },
+      {
+        restaurantId: rest.id,
+        type: 'partner',
+        key: 'iron-works-gym',
+        name: 'Iron Works Gym',
+        templateId: templateId('Iron Works Gym'),
+        channels: 'both',
+        reminderChannels: 'email',
+        reviewChannels: 'both',
+        status: 'active'
       }
     ])
-    .returning({ id: campaign.id, type: campaign.type, name: campaign.name });
+    .returning({
+      id: campaign.id,
+      type: campaign.type,
+      name: campaign.name,
+      key: campaign.key
+    });
 
   const welcome = campaignRows.find((c) => c.type === 'welcome')!;
   const birthday = campaignRows.find((c) => c.type === 'birthday')!;
-  console.log(`  4 templates, ${campaignRows.length} campaigns`);
+  const barber = campaignRows.find((c) => c.key === 'main-street-barber')!;
+  const gym = campaignRows.find((c) => c.key === 'iron-works-gym')!;
+  console.log(`  6 templates, ${campaignRows.length} campaigns`);
 
   /* --- guests, offers and the ledger ----------------------------------- */
 
@@ -533,7 +580,27 @@ async function seed(): Promise<void> {
         updatedAt: joined
       });
 
-      // The welcome offer, issued at signup. ~55% of guests use their tracked
+      // Which door this guest came through. The signs went up 75 days ago, so
+      // everything before that is the restaurant's own — which is what makes
+      // the partner cards' figures look like a thing that started, rather than
+      // a constant share of all history.
+      const daysAgo = DAYS - i;
+      const door =
+        daysAgo > 75
+          ? welcome
+          : hashDay(day, `door:${salt}`) < 0.12
+            ? barber
+            : hashDay(day, `door:${salt}`) < 0.22
+              ? gym
+              : welcome;
+      const doorTemplate =
+        door === barber
+          ? { description: 'A free tiramisù on your next visit', promoCode: 'BARBER' }
+          : door === gym
+            ? { description: 'A free side with any main', promoCode: 'IRONWORKS' }
+            : { description: 'A free tiramisù on your next visit', promoCode: 'WELCOME10' };
+
+      // The signup offer, issued at signup. ~55% of guests use their tracked
       // ordering link a few days later, which is what fills the clicks chart.
       const offerId = crypto.randomUUID();
       const afterDays = 1 + Math.floor(hashDay(day, `lag:${salt}`) * 12);
@@ -561,10 +628,10 @@ async function seed(): Promise<void> {
         token: `seed-${offerId}`,
         restaurantId: rest.id,
         customerId,
-        campaignId: welcome.id,
+        campaignId: door.id,
         runId: null,
-        description: 'A free tiramisù on your next visit',
-        promoCode: 'WELCOME10',
+        description: doorTemplate.description,
+        promoCode: doorTemplate.promoCode,
         issuedAt: joined,
         clickedAt,
         redeemedAt
@@ -574,7 +641,7 @@ async function seed(): Promise<void> {
         restaurantId: rest.id,
         customerId,
         offerId,
-        campaignId: welcome.id,
+        campaignId: door.id,
         channel: 'email',
         kind: 'initial',
         recipient: `${first.toLowerCase()}.${seq}@example.test`,
@@ -587,7 +654,7 @@ async function seed(): Promise<void> {
           restaurantId: rest.id,
           customerId,
           offerId,
-          campaignId: welcome.id,
+          campaignId: door.id,
           channel: 'sms',
           kind: 'initial',
           recipient: `+1212555${String(1000 + (seq % 9000)).padStart(4, '0')}`,

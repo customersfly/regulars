@@ -222,7 +222,8 @@ settles to the stamped badge, and an old redemption never shows the screen again
 The online door lands on `coalesce(offer.ordering_url, restaurant.ordering_url)`: an offer
 template may carry its own link (an item page, a POS deep link), snapshotted onto each offer at
 issue like the description and promo code, and the restaurant's page is the fallback read live.
-Every issuer — the signup action, `fan-out.ts`'s `ensureOffer` via the drain and the birthday job —
+Every issuer — the signup action (from the welcome campaign or the partner sign in the URL),
+`fan-out.ts`'s `ensureOffer` via the drain and the birthday job —
 copies it; a new issuer that forgets sends its guests to the restaurant page (§51).
 
 The route is in `RESERVED_SLUGS` and `BARE_ROUTES`; the payload carries no customer name and no
@@ -230,7 +231,9 @@ token, since the URL is a bearer credential scanners prefetch. `redeemOffer` is 
 UPDATE and nothing else — the review request is the hourly job's (`engagedAt`), and
 `offer_customer_active_uq` stays a full index: a redeemed gift is spent, not vacated.
 
-The signup screen hands the token over **only for the demo restaurant**; a real restaurant's guest
+The signup route is `src/routes/[slug]/vip/[[partner]]/` — one file for both doors, the optional
+last segment naming a partner sign — so `BARE_ROUTES` in `+layout.svelte` keys on
+`/[slug]/vip/[[partner]]`. The signup screen hands the token over **only for the demo restaurant**; a real restaurant's guest
 gets it by message alone, which is what makes the token a credential worth having (§50). A guest
 is unique per restaurant by phone as well as by email — `customer_restaurant_phone_uq`, and the
 signup flow's lookup by email then by number — and `customer.phone` is stored as E.164 from 0031
@@ -242,6 +245,22 @@ The campaigns surface lives at **one** URL — `/dashboard/[slug]/campaigns` —
 for any restaurant through `requireMembership` (`docs/decisions.md` §38). It had an admin twin at
 `/admin/restaurants/[id]/campaigns`, built when an admin could not reach the owner surface at all;
 §38 removed the reason and the copy went with it. **Do not add a second URL for it.**
+
+**A partner sign is a campaign of type `partner`, many per restaurant**, keyed by `campaign.key` —
+the URL segment of `/{slug}/vip/{key}`, immutable because it is printed on the sign. It is
+deliberately not a second `welcome` row: `campaign_welcome_uq` is the arbiter `ensureCampaign`
+infers, and nine callers read "the welcome campaign" through a `.limit(1)`. A new type is invisible
+to every existing query until widened on purpose, and the widenings are countable —
+`STAGE_CAMPAIGN_TYPES` (a sign's guest is on their first visit, so both follow-ups follow it),
+`SIGNUP_CAMPAIGN_TYPES` in `offers.ts` (the signup flow's repeat-guest lookup and the dashboard's
+scope), and `automationCampaigns` in `broadcast-routes.ts`. **That last one is the trap**: it looks
+like it draws the campaigns page's cards, but it is also what `libraryTemplates` subtracts, so a
+sign left out of it appears in the offer library as an editable offer that silently rewrites what a
+printed sign hands out. The owner's page for a sign is
+`/dashboard/[slug]/campaigns/partners/[key]`, drawn by the same `automation-detail.svelte` through
+`campaignPageData`/`campaignActions`; an admin creates and retires signs at
+`/admin/restaurants/[id]/partners`. `docs/decisions.md` §52 has the rest, including why one welcome
+offer per person is now held by the signup flow rather than by `offer_customer_active_uq`.
 
 The routes are wiring only. `src/lib/server/broadcast-routes.ts` owns the list and the composer;
 `src/lib/server/automation-routes.ts` owns the always-on campaigns, one page each at
@@ -394,7 +413,7 @@ components, so the two _can_ disagree; `sections.spec.ts` is what stops them, fa
 a rail row that scrolls nowhere, a heading no row reaches, and a hard-coded link to a route that no
 longer exists. `docs/decisions.md` §47 has the rest.
 
-### One restaurant, five pages
+### One restaurant, six pages
 
 Everything under `/admin/restaurants/[id]/` shares a band —
 `[id]/+layout.svelte` over `[id]/+layout.server.ts` — and that band is the _second_ level of
@@ -407,7 +426,7 @@ each is true of every page below rather than of one of them:
 - **The doors out** — Owner view (`/dashboard/{slug}`) and Guest signup (`/{slug}/vip`), both new
   tabs, both labelled by whose screen it is (§43), and a **restaurant switcher** that lands on the
   _same section_ of another restaurant, exactly as the owner dashboard's does.
-- **The rail** — Overview, Customers, Offers, Failed sends, QR & print. `failedSends` is loaded by
+- **The rail** — Overview, Customers, Offers, Failed sends, Partner signs, QR & print. `failedSends` is loaded by
   the layout, not the overview page, because its count rides that tab everywhere.
 
 So a restaurant's sub-page carries **no back link and no restaurant name of its own** —
@@ -594,8 +613,10 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
   and the dashboard alike. `src/lib/redeem-window.ts` is the seventh: the offer page's ten-minute
   window as pure functions of numbers — `REDEEM_WINDOW_MS`, the `LiveAnchor` that maps a server-sent
   _age_ onto the device clock, `isLive`, `remainingMs`, `countdown` — so the boundary is unit-tested
-  where the component cannot be.
-- A `meta.spec.ts` guard fails the suite if any of these seven modules imports `$lib/server`.
+  where the component cannot be. `src/lib/slugify.ts` is the eighth: the one name-to-URL-segment
+  suggestion, used by the restaurant form's slug and the partner sign's key. It is a *suggestion* —
+  the server never invents either, it validates the submitted one through `slugProblem`.
+- A `meta.spec.ts` guard fails the suite if any of these eight modules imports `$lib/server`.
 - `src/lib/server/dashboard-history.ts` supplies one point per **local** day, in the restaurant's own
   timezone. `HISTORY_DAYS` is the longest range twice over, so every window has one to compare
   against; the bucketing is client-side, so changing the range costs no query. Anything filling a

@@ -4,6 +4,7 @@ import {
   makeBroadcast,
   makeCustomer,
   makeOffer,
+  makePartner,
   makeRestaurant,
   makeWelcome,
   makeWelcomedGuest
@@ -82,7 +83,7 @@ describe('the headline figures', () => {
     expect(stats.clickRate).toBe(0.5);
   });
 
-  it('scopes the offer figures to the welcome campaign', async () => {
+  it('scopes the offer figures to the campaigns that issue at signup', async () => {
     const { rest, welcome, cust } = await makeWelcomedGuest();
     const other = await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id);
@@ -95,6 +96,24 @@ describe('the headline figures', () => {
     const stats = await ownerStats(rest);
     expect(stats.issued).toBe(1);
     expect(stats.clicked).toBe(0);
+  });
+
+  it("counts a guest who joined from a partner sign as the restaurant's own", async () => {
+    // The sign is a second door onto the same funnel, so its clicks belong on
+    // the restaurant's tiles — scoped to the welcome campaign alone they
+    // silently vanished (§52).
+    const { rest, welcome, cust } = await makeWelcomedGuest();
+    const viaSign = await makeCustomer(rest.id);
+    const sign = await makePartner(rest.id);
+    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: viaSign.id, campaignId: sign.campaign.id },
+      { clickedAt: new Date() }
+    );
+
+    const stats = await ownerStats(rest);
+    expect(stats.issued).toBe(2);
+    expect(stats.clicked).toBe(1);
   });
 
   it('excludes another restaurant entirely', async () => {

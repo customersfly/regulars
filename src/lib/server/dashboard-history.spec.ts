@@ -4,6 +4,7 @@ import {
   makeBroadcast,
   makeCustomer,
   makeOffer,
+  makePartner,
   makeRestaurant,
   makeWelcome,
   makeWelcomedGuest
@@ -124,7 +125,7 @@ describe('in-store redemptions', () => {
     const history = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      campaignId: welcome.id
+      campaignIds: [welcome.id]
     });
 
     expect(history.redemptions).toEqual([{ day: localToday(rest.timezone, redeemedAt), value: 1 }]);
@@ -156,7 +157,7 @@ describe('link clicks', () => {
     const history = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      campaignId: welcome.id
+      campaignIds: [welcome.id]
     });
 
     expect(history.clicks).toEqual([{ day: localToday(rest.timezone, clickedAt), value: 2 }]);
@@ -169,7 +170,7 @@ describe('link clicks', () => {
     const history = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      campaignId: welcome.id
+      campaignIds: [welcome.id]
     });
     expect(history.clicks).toEqual([]);
   });
@@ -191,20 +192,28 @@ describe('link clicks', () => {
     const history = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      campaignId: welcome.id
+      campaignIds: [welcome.id]
     });
     expect(history.clicks[0].day).toBe(localToday('America/New_York', lateShift));
     expect(history.clicks[0].day).not.toBe(lateShift.toISOString().slice(0, 10));
   });
 
-  it('scopes to the welcome campaign, so the chart matches the total above it', async () => {
+  it('scopes to the signup campaigns, so the chart matches the total above it', async () => {
+    // The welcome campaign and every partner sign count; a broadcast's clicks
+    // do not, exactly as the headline figures above the chart have it.
     const { rest, welcome, cust } = await makeWelcomedGuest();
+    const viaSign = await makeCustomer(rest.id);
     const other = await makeCustomer(rest.id);
+    const sign = await makePartner(rest.id);
     const broadcast = await makeBroadcast(rest.id);
     const clickedAt = new Date();
 
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+      { clickedAt }
+    );
+    await makeOffer(
+      { restaurantId: rest.id, customerId: viaSign.id, campaignId: sign.campaign.id },
       { clickedAt }
     );
     await makeOffer(
@@ -215,17 +224,17 @@ describe('link clicks', () => {
     const scoped = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone,
-      campaignId: welcome.id
+      campaignIds: [welcome.id, sign.campaign.id]
     });
-    expect(scoped.clicks).toEqual([{ day: localToday(rest.timezone, clickedAt), value: 1 }]);
+    expect(scoped.clicks).toEqual([{ day: localToday(rest.timezone, clickedAt), value: 2 }]);
 
-    // Without a welcome campaign to scope to, every campaign's clicks count —
-    // the same fallback the dashboard's headline figures use.
+    // With no campaigns to scope to, every campaign's clicks count — the same
+    // fallback the dashboard's headline figures use.
     const all = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone
     });
-    expect(all.clicks[0].value).toBe(2);
+    expect(all.clicks[0].value).toBe(3);
   });
 });
 

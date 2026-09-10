@@ -8,7 +8,7 @@ import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { logoUrl } from './logos';
 import { parseRedemption, redeemsInStore } from '$lib/redemption';
-import type { AutomationCampaign, AutomationType } from './offers';
+import { PARTNER_TYPE, type AutomationCampaign, type AutomationType } from './offers';
 import { sendsSms } from './sending';
 // The sender's own stage policy: which follow-ups this automation's offers
 // get is decided by `STAGE_CAMPAIGN_TYPES`, and the preview derives its stage
@@ -85,9 +85,17 @@ const SAMPLE_NAME = 'Sofia';
  */
 export async function previewAutomation(
   restaurantId: string,
-  type: AutomationType,
+  /**
+   * The campaign's own `type`. A partner sign renders through the welcome
+   * branch below — it sends the same three messages, built from the same
+   * template functions — with only the first stage's label naming the sign
+   * instead of the VIP list (decisions.md §52).
+   */
+  type: AutomationType | typeof PARTNER_TYPE,
   found: AutomationCampaign,
-  origin: string
+  origin: string,
+  /** The partner's name, when `type` is a sign. Used only in the first stage's copy. */
+  partnerName?: string
 ): Promise<AutomationPreview | null> {
   const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
   if (!rest) return null;
@@ -184,7 +192,8 @@ export async function previewAutomation(
     };
   }
 
-  // Welcome carries three stages, on three switches: its own message follows
+  // Welcome — and a partner sign, which is the welcome offer through another
+  // door — carries three stages, on three switches: its own message follows
   // `channels`, the reminder `reminderChannels` and the review request
   // `reviewChannels` — and showing all three here is what makes each switch
   // mean something on screen.
@@ -197,8 +206,10 @@ export async function previewAutomation(
     restaurantName: rest.name,
     stages: [
       {
-        label: 'Welcome offer',
-        when: 'The moment a guest joins your VIP list',
+        label: partnerName ? `${partnerName} offer` : 'Welcome offer',
+        when: partnerName
+          ? `The moment a guest joins from the sign at ${partnerName}`
+          : 'The moment a guest joins your VIP list',
         blocked: null,
         email: pick(welcomeOfferEmail(offerEmail)),
         sms: texts

@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { qrPng } from '$lib/server/qr-png';
 import { resetDb } from '../../../../tests/support/db';
-import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
+import {
+  makeMember,
+  makePartner,
+  makeRestaurant,
+  makeUser
+} from '../../../../tests/support/seed';
 import { GET } from './+server';
 
 /**
@@ -106,5 +111,59 @@ describe('GET /dashboard/[slug]/qr', () => {
     const thrown = await thrownBy(() => GET(eventFor(staff, rest.slug)));
 
     expect(thrown?.status).toBe(403);
+  });
+});
+
+describe('a partner sign’s own code', () => {
+  beforeEach(resetDb);
+
+  /** A member of a restaurant that has one sign. */
+  async function ownerWithSign(key = 'main-street-barber', over: Record<string, unknown> = {}) {
+    const rest = await makeRestaurant();
+    const owner = await makeUser();
+    await makeMember(owner.id, rest.id);
+    await makePartner(rest.id, { key, ...over });
+    return { rest, owner };
+  }
+
+  const withPartner = (user: unknown, slug: string, key: string) =>
+    ({
+      locals: { user },
+      params: { slug },
+      url: new URL(`https://test.local/dashboard/${slug}/qr?partner=${key}`)
+    }) as unknown as Parameters<typeof GET>[0];
+
+  it('encodes the sign’s page and names the file after it', async () => {
+    const { rest, owner } = await ownerWithSign();
+
+    const res = await GET(withPartner(owner, rest.slug, 'main-street-barber'));
+    const body = new Uint8Array(await res.arrayBuffer());
+
+    expect(res.headers.get('content-disposition')).toBe(
+      `attachment; filename="${rest.slug}-main-street-barber-signup-qr.png"`
+    );
+    expect(body).toEqual(
+      await qrPng(`https://test.local/${rest.slug}/vip/main-street-barber`)
+    );
+  });
+
+  it('still serves a sign that has been switched off', async () => {
+    const { rest, owner } = await ownerWithSign('between-seasons', { status: 'draft' });
+
+    expect((await GET(withPartner(owner, rest.slug, 'between-seasons'))).status).toBe(200);
+  });
+
+  it('404s an address that names no sign, rather than printing a dead code', async () => {
+    const { rest, owner } = await ownerWithSign();
+
+    expect((await thrownBy(() => GET(withPartner(owner, rest.slug, 'nobody'))))?.status).toBe(404);
+  });
+
+  it('never serves another restaurant’s sign', async () => {
+    const { rest, owner } = await ownerWithSign();
+    const theirs = await makeRestaurant();
+    await makePartner(theirs.id, { key: 'theirs' });
+
+    expect((await thrownBy(() => GET(withPartner(owner, rest.slug, 'theirs'))))?.status).toBe(404);
   });
 });

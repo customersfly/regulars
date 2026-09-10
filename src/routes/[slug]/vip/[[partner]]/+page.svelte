@@ -182,6 +182,14 @@
         {data.restaurant.name}
       </h1>
       <MenuRule class="mx-auto my-6 max-w-40" />
+      <!-- Only on a partner sign's page. It says the sign in the window and
+           the page in the hand are the same thing, which is the one fact a
+           guest standing at a partner's counter cannot otherwise check. -->
+      {#if data.partnerName}
+        <p class="mx-auto mb-3 max-w-sm text-sm text-muted-foreground">
+          A gift for <span class="font-medium text-foreground">{data.partnerName}</span> customers
+        </p>
+      {/if}
       <p class="mx-auto max-w-sm text-lg leading-snug text-foreground/85">
         Join the VIP club and get
         <span class="font-display text-[1.35em] leading-none text-primary-ink italic"

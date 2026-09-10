@@ -22,7 +22,7 @@ import {
 import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
-import { AUTOMATION_TYPES, type AutomationType } from './offers';
+import { AUTOMATION_TYPES, PARTNER_TYPE, type AutomationType } from './offers';
 import { EMAIL_RE, parseOfferLink, parsePromoCode } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -53,13 +53,19 @@ import { and, eq, inArray } from 'drizzle-orm';
 type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string; timezone: string }>;
 
 /**
- * The restaurant's always-on campaigns — which template each owns, and whether
- * it is switched on.
+ * The restaurant's always-on campaigns — the two automations and every partner
+ * sign: which template each owns, and whether it is switched on.
  *
- * One query for both, because every caller wants the same thing: the offer
- * library must hide *all* automation templates, and the campaigns page shows
- * them as their own cards. Splitting this per type would put the list one
- * round trip further behind for each automation added.
+ * One query for all of them, because every caller wants the same thing: the
+ * offer library must hide *all* of these templates, and the campaigns page
+ * shows them as their own cards. Splitting this per type would put the list one
+ * round trip further behind for each kind added.
+ *
+ * **The signs belong in it for the library's sake, not only the cards'.** Left
+ * out, a sign's template appeared in the offer library as an ordinary offer a
+ * broadcast could attach and an owner could reword — silently rewriting what a
+ * printed sign hands out — and deleting it failed on the RESTRICT foreign key
+ * with a message about a one-time campaign it does not belong to.
  */
 async function automationCampaigns(restaurantId: string) {
   return db
@@ -68,11 +74,18 @@ async function automationCampaigns(restaurantId: string) {
       type: campaign.type,
       status: campaign.status,
       templateId: campaign.templateId,
-      channels: campaign.channels
+      channels: campaign.channels,
+      // Null on the two automations; the sign's URL segment and the partner's
+      // own name on a sign, which is what its card is titled and linked by.
+      key: campaign.key,
+      name: campaign.name
     })
     .from(campaign)
     .where(
-      and(eq(campaign.restaurantId, restaurantId), inArray(campaign.type, [...AUTOMATION_TYPES]))
+      and(
+        eq(campaign.restaurantId, restaurantId),
+        inArray(campaign.type, [...AUTOMATION_TYPES, PARTNER_TYPE])
+      )
     );
 }
 
@@ -121,12 +134,16 @@ export async function listPageData(rest: {
   // the fuller call also fetches a 35-day daily series for a chart this page
   // does not draw. Over neon-http that is one wasted HTTP round trip per
   // automation on every load of the campaigns page.
+  //
+  // Keyed by campaign id rather than by type: a restaurant has one welcome and
+  // one birthday campaign but as many signs as it has partners, and keying by
+  // type would collapse every one of them onto a single set of figures.
   const counts = new Map(
     await Promise.all(
       automations.map(
         async (a) =>
           [
-            a.type,
+            a.campaignId,
             await automationTotals({
               campaignId: a.campaignId,
               timezone: rest.timezone,
@@ -145,6 +162,14 @@ export async function listPageData(rest: {
   // status the broadcast badge cannot render, and an id `getBroadcast`
   // deliberately 404s — which is why they arrive as their own fields.
   const owned = new Set(automations.map((a) => a.templateId));
+  /** One row's figures, or zeroes — the same shape every card reads. */
+  const figures = (campaignId: string) => ({
+    issued: counts.get(campaignId)?.issued ?? 0,
+    clicked: counts.get(campaignId)?.clicked ?? 0,
+    redeemed: counts.get(campaignId)?.redeemed ?? 0,
+    used: counts.get(campaignId)?.used ?? 0,
+    rate: counts.get(campaignId)?.rate ?? null
+  });
   const automation = (type: AutomationType) => {
     const row = automations.find((a) => a.type === type);
     const template = allTemplates.find((t) => t.id === row?.templateId);
@@ -165,14 +190,34 @@ export async function listPageData(rest: {
           // What the row says about how it is going. The full series is on the
           // automation's own page; the list wants the numbers an owner scans
           // for — how many offers went out, and how many links got used.
-          issued: counts.get(type)?.issued ?? 0,
-          clicked: counts.get(type)?.clicked ?? 0,
-          redeemed: counts.get(type)?.redeemed ?? 0,
-          used: counts.get(type)?.used ?? 0,
-          rate: counts.get(type)?.rate ?? null
+          ...figures(row!.campaignId)
         }
       : undefined;
   };
+
+  /**
+   * The partner signs, in the same shape the two automation cards read, so the
+   * list draws them through one card component rather than a second one.
+   *
+   * `issued` is the count an owner reads as "signups from this sign": every
+   * offer this campaign issued was issued to a guest who joined through it.
+   */
+  const partners = automations
+    .filter((a) => a.type === PARTNER_TYPE)
+    .map((row) => {
+      const template = allTemplates.find((t) => t.id === row.templateId);
+      return template
+        ? {
+            key: row.key!,
+            name: row.name,
+            description: template.description,
+            status: row.status,
+            channels: row.channels,
+            ...figures(row.campaignId)
+          }
+        : undefined;
+    })
+    .filter((p) => p !== undefined);
 
   return {
     broadcasts,
@@ -180,6 +225,9 @@ export async function listPageData(rest: {
     recipients,
     welcome: automation('welcome'),
     birthday: automation('birthday'),
+    // Empty for almost every restaurant; the list draws the section only when
+    // there is something in it.
+    partners,
     // Raw — everything that hands a zone to Intl goes through $lib/wall-clock,
     // which is where an unusable stored value falls back to UTC.
     timezone: rest.timezone,

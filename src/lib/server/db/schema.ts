@@ -244,10 +244,22 @@ export const campaign = pgTable(
     restaurantId: text('restaurant_id')
       .notNull()
       .references(() => restaurant.id, { onDelete: 'cascade' }),
-    // 'welcome' (system automation) | 'broadcast' (composed send).
-    // Later: 'birthday', 'winback' — new values, not new tables.
+    // 'welcome' (system automation) | 'birthday' (system automation) |
+    // 'partner' (one branded sign at a partner business) | 'broadcast'
+    // (composed send). Later: 'winback' — new values, not new tables.
     type: text('type').notNull(),
     name: text('name').notNull(),
+    /**
+     * The URL segment of a partner sign: `/{slug}/vip/{key}`, the page a guest
+     * lands on from the sign in that partner's window.
+     *
+     * Null on every other type — a restaurant's own signup page is `/{slug}/vip`
+     * and needs no key. **Immutable once created**, for the reason
+     * `restaurant.slug` is: it is printed on the sign, so changing it retires
+     * every code already in a partner's window. Nothing in the app writes it
+     * after the insert; the admin create form is the only writer.
+     */
+    key: text('key'),
     // For a broadcast, presence IS the distinction: null = announcement,
     // set = offer drop. Always set for 'welcome'. RESTRICT so a template that
     // has been sent can't be deleted out from under its history.
@@ -319,6 +331,19 @@ export const campaign = pgTable(
     uniqueIndex('campaign_birthday_uq')
       .on(table.restaurantId)
       .where(sql`type = 'birthday'`),
+    /**
+     * One partner sign per key per restaurant.
+     *
+     * Deliberately *not* an `ensureCampaign` arbiter — a restaurant has as many
+     * partner campaigns as it has signs, and they are created explicitly by an
+     * admin rather than upserted into existence. What this index does is make
+     * `/{slug}/vip/{key}` name exactly one row, which is the whole of the
+     * signup route's lookup: a second row on one key would make a printed sign
+     * ambiguous, and which offer a guest got would depend on row order.
+     */
+    uniqueIndex('campaign_partner_key_uq')
+      .on(table.restaurantId, table.key)
+      .where(sql`type = 'partner'`),
     // Serves two scans the drain makes every minute: promoting a schedule
     // whose time has come, and finding a broadcast left `sending` with no live
     // run. Not partial, so one index does both.
@@ -511,7 +536,8 @@ export const offer = pgTable(
      *
      * The NAME is load-bearing: the signup flow tells this race apart from a
      * token collision with `constraint.includes('offer_customer_active')`
-     * (src/routes/[slug]/vip/+page.server.ts, and fan-out.ts's `ensureOffer`).
+     * (src/routes/[slug]/vip/[[partner]]/+page.server.ts, and fan-out.ts's
+     * `ensureOffer`).
      * Renaming it silently turns the adopt-concurrent-offer path into three
      * wasted retries and a 500.
      */

@@ -7,6 +7,7 @@ import {
   makeMessage,
   makeOffer,
   makeMember,
+  makePartner,
   makeRestaurant,
   makeRun,
   makeTemplate,
@@ -402,6 +403,56 @@ describe('campaign_birthday_uq', () => {
     });
 
     expect(await db.select().from(campaign)).toHaveLength(2);
+  });
+});
+
+describe('campaign_partner_key_uq', () => {
+  beforeEach(resetDb);
+
+  it('allows one partner sign per key per restaurant', async () => {
+    // What makes `/{slug}/vip/{key}` name one row. A second row on one key
+    // would make a printed sign ambiguous — which offer the guest got would
+    // depend on row order.
+    const rest = await makeRestaurant();
+    await makePartner(rest.id, { key: 'main-street-barber' });
+
+    expect(
+      await violation(() => makePartner(rest.id, { key: 'main-street-barber' }))
+    ).toContain('campaign_partner_key');
+  });
+
+  it('lets one restaurant have as many signs as it has partners', async () => {
+    const rest = await makeRestaurant();
+    await makePartner(rest.id, { key: 'main-street-barber' });
+    await makePartner(rest.id, { key: 'iron-works-gym' });
+
+    const db = await testDb();
+    const rows = await db.select().from(campaign);
+    expect(rows).toHaveLength(2);
+  });
+
+  it('scopes the key to the restaurant, so two restaurants may share a partner', async () => {
+    // A barber on the corner may hang a sign for both restaurants on the
+    // street; the URLs differ by slug, so the keys need not.
+    const a = await makeRestaurant();
+    const b = await makeRestaurant();
+    await makePartner(a.id, { key: 'main-street-barber' });
+    const second = await makePartner(b.id, { key: 'main-street-barber' });
+
+    expect(second.campaign.id).toBeTypeOf('string');
+  });
+
+  it('leaves every other campaign type free of it', async () => {
+    // The index is partial on `type = 'partner'`, and every other row has a
+    // null key — which would collide on a non-partial index in Postgres only
+    // if nulls were equal, but the predicate is what makes that irrelevant.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makeBroadcast(rest.id);
+    await makeBroadcast(rest.id);
+
+    const db = await testDb();
+    expect(await db.select().from(campaign)).toHaveLength(3);
   });
 });
 

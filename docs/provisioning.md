@@ -166,6 +166,39 @@ PDF library runs on workerd.
 The owner has the same code on their own dashboard, as a print-ready PNG. They never need to ask us
 for a reprint — the slug cannot change, so an old code and a new one are the same code.
 
+### 3b. Partner signs, when the restaurant has partners
+
+A restaurant putting branded signs in local businesses' windows gets one **partner sign** per
+window, on its **Partner signs** tab (`/admin/restaurants/{id}/partners`). Each is a signup page of
+its own at `/{slug}/vip/{key}`, handing out its own offer, so every signup and click from that sign
+is counted against it — that is the whole point of them, and there is no other way to tell a
+barber's guests from a table's.
+
+Filling the form in:
+
+- **Partner business** — the name a guest reads on the page ("A gift for Main Street Barber
+  customers"). It is also the title of the sign's card on the owner's Campaigns page.
+- **Sign address** — the `{key}` in the URL, suggested from the name. **It cannot be changed
+  afterwards**, for the reason the slug cannot: it is printed on the sign. Read it once before
+  saving.
+- **Offer** — prefilled with the restaurant's own welcome offer. Reword it for that partner's
+  customers if the restaurant wants to.
+- **Promo code** — optional, but usually worth setting a different one per sign: a code of its own
+  is what makes a sign's guests visible in the till as well as on the dashboard.
+
+Each sign's code downloads from the same row, SVG for the printer and PNG for anything else. A sign
+is created live and the channels are copied from the restaurant's welcome offer, so there is nothing
+else to switch on.
+
+When a partnership ends, **switch the sign off** rather than asking for it to be deleted. The
+printed sign keeps working: a guest who scans it lands on the ordinary signup page and gets the
+restaurant's welcome offer, and the sign's own figures stay where they are. Switching it back on is
+one click.
+
+The owner edits what a sign says, and can switch one off themselves, from Campaigns — the sign gets
+a card there beside the welcome and birthday offers, with its own page, its own previews and its own
+figures.
+
 ### 4. Hand over
 
 The restaurant needs two things:

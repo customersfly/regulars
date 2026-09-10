@@ -186,13 +186,28 @@
       segment count measured against a real-length link. A stage whose text channel is off says so
       rather than showing a message that will not be sent.
     </p>
+    <p>
+      A restaurant with <strong>partner signs</strong> gets a card for each one beside those two,
+      titled by the partner. A sign is the welcome offer through another door, so its page is the
+      same page: the same previews, the same three text switches, the same figures — scoped to that
+      sign, where <em>offers sent</em> is the number of guests who joined from it. The owner can
+      reword a sign's offer and switch it off; the address it answers on is ours, and set when we
+      create it. Switching one off leaves the printed sign working: its guests land on the ordinary
+      signup page and get the welcome offer.
+    </p>
     <p>Where the text switches start:</p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li><strong>Welcome text</strong> — on, for every restaurant.</li>
       <li><strong>Review request text</strong> — on.</li>
       <li><strong>Birthday text</strong> — on.</li>
       <li>
-        <strong>Reminder texts</strong> — off. One switch each on the welcome and birthday pages.
+        <strong>Reminder texts</strong> — off. One switch each on the welcome, birthday and partner
+        sign pages.
+      </li>
+      <li>
+        <strong>A partner sign</strong> — whatever the restaurant's welcome offer uses, copied when
+        we create the sign. It is the same offer through another door, so it does not start on a
+        channel the owner has already switched off.
       </li>
       <li><strong>One-time campaigns</strong> — off, chosen per campaign in the composer.</li>
     </ul>

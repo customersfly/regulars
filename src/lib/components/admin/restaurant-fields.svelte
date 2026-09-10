@@ -6,6 +6,7 @@
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import { REDEMPTION_LABELS, REDEMPTION_MODES } from '$lib/redemption';
+  import { slugify } from '$lib/slugify';
   import PlaceSearch, { type PlaceDetails } from './place-search.svelte';
   import type { RestaurantSectionId } from './restaurant-form-sections';
 
@@ -84,22 +85,9 @@
   // choice is never overwritten by a later name change.
   function onNameInput() {
     if (editingSlug || slugTouched) return;
-    values.slug = slugifyClient(values.name);
+    values.slug = slugify(values.name);
   }
 
-  // The only slug-suggestion implementation — the server never invents slugs,
-  // it only validates the submitted one (slugProblem in $lib/server/validation),
-  // so this just has to produce a good starting point.
-  function slugifyClient(name: string): string {
-    return name
-      .normalize('NFKD')
-      .replace(/\p{Diacritic}/gu, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40)
-      .replace(/-+$/, '');
-  }
 
   function applyPlace(details: PlaceDetails) {
     values.name = details.name;
@@ -107,7 +95,7 @@
     values.googleReviewUrl = details.reviewUrl;
     if (details.address) values.address = details.address;
     if (details.timeZone) values.timezone = details.timeZone;
-    if (!editingSlug && !slugTouched) values.slug = slugifyClient(details.name);
+    if (!editingSlug && !slugTouched) values.slug = slugify(details.name);
     // A starting point, never an overwrite: the listing's website is usually
     // the restaurant's homepage, and the admin refines it to the ordering page.
     if (!values.orderingUrl && details.websiteUri) values.orderingUrl = details.websiteUri;

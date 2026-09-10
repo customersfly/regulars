@@ -344,10 +344,16 @@ export function windows(now: Date) {
  * is a second campaign nobody composed. The review request follows the welcome
  * offer alone: the ask belongs to the first-visit loop, and a birthday or
  * broadcast redemption is a regular already (decisions.md §30).
+ *
+ * A **partner sign** follows both, because it is the welcome offer through a
+ * different door: the guest joined from a sign in a partner's window and is on
+ * their first visit exactly as a guest who scanned the table card is. Leaving
+ * it out would have given a restaurant's partner-sourced guests a quieter
+ * sequence than its own, for no reason a guest could perceive (§52).
  */
 export const STAGE_CAMPAIGN_TYPES = {
-  reminder: ['welcome', 'birthday'],
-  'review-request': ['welcome']
+  reminder: ['welcome', 'birthday', 'partner'],
+  'review-request': ['welcome', 'partner']
 } as const;
 
 /**

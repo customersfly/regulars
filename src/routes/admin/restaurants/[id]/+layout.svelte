@@ -13,6 +13,7 @@
   import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
   import MailWarningIcon from '@lucide/svelte/icons/mail-warning';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
+  import SignpostIcon from '@lucide/svelte/icons/signpost';
   import TicketIcon from '@lucide/svelte/icons/ticket';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import UsersIcon from '@lucide/svelte/icons/users';
@@ -24,7 +25,7 @@
    *
    * It exists because /admin had two levels of navigation and only ever drew
    * one. The console rail says which *section of the console* you are in; below
-   * it, a restaurant has five pages of its own, and those were reachable only
+   * it, a restaurant has six pages of its own, and those were reachable only
    * as a column of look-alike cards halfway down the overview — so "where do I
    * find this restaurant's guests" was answered by scrolling, and every
    * sub-page then opened with a lone grey back link and no way to reach the
@@ -40,7 +41,7 @@
    *   by whose screen each is rather than by what it contains (decisions.md
    *   §43), and the switcher, which lands on the *same section* of another
    *   restaurant.
-   * - **The rail** — the five pages this restaurant has, with the failed-send
+   * - **The rail** — the six pages this restaurant has, with the failed-send
    *   count riding on its tab, since that is the one of them that can be
    *   urgent while nothing on the page you are reading says so.
    *
@@ -64,6 +65,7 @@
       icon: MailWarningIcon,
       count: data.failedSends
     },
+    { href: `${base}/partners`, label: 'Partner signs', icon: SignpostIcon, count: 0 },
     { href: `${base}/qr`, label: 'QR & print', icon: QrCodeIcon, count: 0 }
   ]);
 

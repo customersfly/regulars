@@ -313,6 +313,25 @@
         as a download whenever one has been made. They never need to ask us for a reprint: the slug
         cannot change, so an old code and a new one are the same code.
       </p>
+      <p>
+        A restaurant putting branded signs in <strong>local partners' windows</strong> — a barber, a
+        gym — gets one sign per window on its <strong>Partner signs</strong> tab. Each is a signup
+        page of its own at
+        <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]"
+          >/{'{slug}'}/vip/{'{key}'}</code
+        >
+        handing out its own offer, which is the only way to tell a barber's guests from a table's. The
+        address is suggested from the partner's name and
+        <strong>cannot be changed afterwards</strong>, for the reason the slug cannot: it is printed
+        on the sign. Give each one its own promo code if the restaurant wants those guests visible in
+        the till as well as on the dashboard, and download its code from the same row.
+      </p>
+      <p>
+        When a partnership ends, <strong>switch the sign off</strong> rather than deleting it. The
+        printed sign keeps working — a guest who scans it lands on the ordinary signup page and gets
+        the restaurant's welcome offer — and the sign's own figures stay where they are. The owner
+        edits what a sign says, and can switch one off, from their Campaigns page.
+      </p>
     </Step>
 
     <Step id="handover" n={4} title="Hand over">

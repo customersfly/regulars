@@ -6,15 +6,22 @@ import {
   daysFromNow,
   makeCustomer,
   makeOffer,
+  makePartner,
   makeRestaurant,
   makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
 import { findCampaign } from './offers';
-import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';
+import {
+  automationActions,
+  automationPageData,
+  automationTypeFrom,
+  partnerActions,
+  partnerPageData
+} from './automation-routes';
 import { ownerStats } from './dashboard-stats';
 import { campaign } from './db/schema';
-import { findWelcomeCampaign, type AutomationType } from './offers';
+import { findPartnerCampaign, findWelcomeCampaign, type AutomationType } from './offers';
 
 /**
  * One automation's own page — its offer text, its on/off, and its text
@@ -26,8 +33,11 @@ import { findWelcomeCampaign, type AutomationType } from './offers';
  * with the actions themselves, when the automations got pages of their own.
  */
 
+const ORIGIN = 'https://customersfly.com';
+
 const REST = {
   id: '',
+  slug: 'testaurant',
   timezone: 'America/New_York',
   pausedAt: null as Date | null,
   googleReviewUrl: null as string | null,
@@ -661,5 +671,147 @@ describe('what an automation page is given', () => {
     const body = data.preview!.stages[0].sms!.body;
     expect(body).not.toContain('/go/sample');
     expect(body).toMatch(/\/go\/[A-Za-z0-9_-]{8,}/);
+  });
+});
+
+/**
+ * A partner sign's own page — the same page an automation gets, keyed on the
+ * sign in its URL instead of a type (decisions.md §52).
+ */
+describe("a partner sign's page", () => {
+  beforeEach(resetDb);
+
+  const partnerFor = (restaurantId: string, key: string) =>
+    partnerActions({ resolve: async () => ({ ...REST, id: restaurantId }), key: () => key });
+
+  it('introduces itself by the partner, and carries both follow-up stages', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makePartner(rest.id, { key: 'main-street-barber', name: 'Main Street Barber' });
+
+    const data = await partnerPageData(
+      { ...REST, id: rest.id, slug: rest.slug },
+      'main-street-barber',
+      ORIGIN
+    );
+
+    expect(data.copy.title).toBe('Main Street Barber');
+    expect(data.copy.canSwitchOff).toBe(true);
+    // A sign's guest is on their first visit exactly as the table card's is.
+    expect(data.copy.hasReminder).toBe(true);
+    expect(data.copy.hasReview).toBe(true);
+    // What an owner reprints the code from.
+    expect(data.signupUrl).toBe(`${ORIGIN}/${rest.slug}/vip/main-street-barber`);
+  });
+
+  it('scopes its figures to this sign alone', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const sign = await makePartner(rest.id, { key: 'aaa' });
+    const a = await makeCustomer(rest.id);
+    const b = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: a.id, campaignId: sign.campaign.id },
+      { clickedAt: new Date() }
+    );
+    // The restaurant's own welcome offer is a different funnel.
+    await makeOffer({ restaurantId: rest.id, customerId: b.id, campaignId: welcome.id });
+
+    const data = await partnerPageData({ ...REST, id: rest.id }, 'aaa', ORIGIN);
+
+    expect(data.stats).toMatchObject({ issued: 1, clicked: 1 });
+  });
+
+  it('previews the message a guest of that sign really gets', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makePartner(rest.id, {
+      key: 'aaa',
+      name: 'Main Street Barber'
+    });
+
+    const data = await partnerPageData({ ...REST, id: rest.id }, 'aaa', ORIGIN);
+
+    expect(data.preview?.stages[0].label).toBe('Main Street Barber offer');
+    expect(data.preview?.stages[0].when).toContain('Main Street Barber');
+  });
+
+  it('404s a key that names no sign', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+
+    await expect(partnerPageData({ ...REST, id: rest.id }, 'nobody', ORIGIN)).rejects.toMatchObject(
+      { status: 404 }
+    );
+  });
+
+  it('edits this sign’s wording and nothing else', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome, template } = await makeWelcome(rest.id);
+    await makePartner(rest.id, { key: 'aaa' });
+    const other = await makePartner(rest.id, { key: 'bbb' });
+
+    await partnerFor(rest.id, 'aaa').save(eventPosting({ description: 'A free cannoli' }));
+
+    expect((await findPartnerCampaign(rest.id, 'aaa'))?.description).toBe('A free cannoli');
+    expect((await findPartnerCampaign(rest.id, 'bbb'))?.description).toBe(
+      other.template.description
+    );
+    expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
+    expect(welcome.id).toBeTypeOf('string');
+  });
+
+  it('refuses a save with no offer text, in the words the admin form uses', async () => {
+    const rest = await makeRestaurant();
+    await makePartner(rest.id, { key: 'aaa' });
+
+    const result = (await partnerFor(rest.id, 'aaa').save(eventPosting({ description: '  ' }))) as {
+      status: number;
+    };
+
+    expect(result.status).toBe(400);
+  });
+
+  it('switches one sign off and back on without touching another', async () => {
+    const rest = await makeRestaurant();
+    await makePartner(rest.id, { key: 'aaa' });
+    await makePartner(rest.id, { key: 'bbb' });
+
+    expect(await partnerFor(rest.id, 'aaa').toggle(eventPosting({}))).toEqual({ active: false });
+    expect((await findPartnerCampaign(rest.id, 'aaa'))?.status).toBe('draft');
+    expect((await findPartnerCampaign(rest.id, 'bbb'))?.status).toBe('active');
+
+    expect(await partnerFor(rest.id, 'aaa').toggle(eventPosting({}))).toEqual({ active: true });
+  });
+
+  it('flips this sign’s texts, and not the welcome campaign’s', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, { channels: 'email' });
+    await makePartner(rest.id, { key: 'aaa', channels: 'email' });
+
+    expect(await partnerFor(rest.id, 'aaa').toggleText(eventPosting({}))).toEqual({ texts: true });
+
+    expect((await findPartnerCampaign(rest.id, 'aaa'))?.channels).toBe('both');
+    expect((await findWelcomeCampaign(rest.id))?.channels).toBe('email');
+  });
+
+  it('flips each follow-up stage on its own column', async () => {
+    const rest = await makeRestaurant();
+    await makePartner(rest.id, { key: 'aaa', reminderChannels: 'email', reviewChannels: 'email' });
+
+    await partnerFor(rest.id, 'aaa').toggleReminderText(eventPosting({}));
+
+    const after = await findPartnerCampaign(rest.id, 'aaa');
+    expect(after?.reminderChannels).toBe('both');
+    // The review request's own switch is untouched by the reminder's.
+    expect(after?.reviewChannels).toBe('email');
+  });
+
+  it('refuses every action against a key that names no sign', async () => {
+    const rest = await makeRestaurant();
+
+    await expect(partnerFor(rest.id, 'nobody').toggle(eventPosting({}))).rejects.toMatchObject({
+      status: 404
+    });
   });
 });

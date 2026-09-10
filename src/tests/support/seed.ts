@@ -147,6 +147,39 @@ export async function makeWelcome(restaurantId: string, over: Insert<typeof camp
   return { campaign: row, template };
 }
 
+/**
+ * A partner sign and the template it points at, the same pair `makeWelcome`
+ * builds — a restaurant may have many of these, so the key and the name are
+ * numbered rather than fixed.
+ *
+ * `channels` and `reviewChannels` are pinned to 'email' for the reason they are
+ * there: production copies them from the welcome campaign, which ships on
+ * 'both', and a spec that texts should say so.
+ */
+export async function makePartner(restaurantId: string, over: Insert<typeof campaign> = {}) {
+  const db = await testDb();
+  const n = uniq();
+  const template = await makeTemplate(restaurantId, {
+    name: `Partner gift ${n}`,
+    description: 'A free coffee on your next visit'
+  });
+  const [row] = await db
+    .insert(campaign)
+    .values({
+      restaurantId,
+      name: `Partner ${n}`,
+      type: 'partner',
+      key: `partner-${n}`,
+      status: 'active',
+      templateId: template.id,
+      channels: 'email',
+      reviewChannels: 'email',
+      ...over
+    })
+    .returning();
+  return { campaign: row, template };
+}
+
 /** A broadcast. Pass `templateId` for an offer drop, leave it for an announcement. */
 export async function makeBroadcast(restaurantId: string, over: Insert<typeof campaign> = {}) {
   const db = await testDb();

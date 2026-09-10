@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import type { Snippet } from 'svelte';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
@@ -124,7 +125,9 @@
     <div>
       <h2 class="font-display text-2xl font-semibold">Signup QR code</h2>
       <p class="mt-1 text-sm text-muted-foreground">
-        The code guests scan to join the VIP club, and the table card it gets printed on.
+        The code guests scan to join the VIP club, and the table card it gets printed on. A sign for
+        a partner business gets its own code, on
+        <a class="underline" href="/admin/restaurants/{page.params.id}/partners">Partner signs</a>.
       </p>
     </div>
     <Badge variant={data.pdf.uploaded ? 'secondary' : 'outline'} class="rounded-full">

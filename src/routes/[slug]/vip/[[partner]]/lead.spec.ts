@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
-import { emailSpy, resetProviders } from '../../../tests/support/providers';
-import { makeRestaurant, makeWelcome } from '../../../tests/support/seed';
+import { resetDb, testDb } from '../../../../tests/support/db';
+import { emailSpy, resetProviders } from '../../../../tests/support/providers';
+import { makeRestaurant, makeWelcome } from '../../../../tests/support/seed';
 import type { EmailMessage } from '$lib/server/email/resend';
 import { demoLead } from '$lib/server/db/schema';
 import { actions } from './+page.server';

@@ -1,7 +1,8 @@
 import { count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { csvDate } from './csv';
 import { db } from './db';
-import { customer, offer } from './db/schema';
+import { campaign, customer, offer } from './db/schema';
+import { PARTNER_TYPE } from './offers';
 import { paged, type PageRequest, type Paged } from './paging';
 
 /**
@@ -50,6 +51,11 @@ export interface CustomerRow {
   offersIssued: number;
   offersClicked: number;
   offersRedeemed: number;
+  /**
+   * The partner sign this guest joined from, or null for one who joined at the
+   * restaurant itself — which is most of them (decisions.md §52).
+   */
+  joinedVia: string | null;
 }
 
 /**
@@ -85,9 +91,19 @@ export async function listCustomers(
   );
 }
 
-const EMPTY_STATS = { offersIssued: 0, offersClicked: 0, offersRedeemed: 0 };
+const EMPTY_STATS = { offersIssued: 0, offersClicked: 0, offersRedeemed: 0, joinedVia: null };
 
-/** Offer counts for a page of guests, in one grouped query. */
+/**
+ * Offer counts for a page of guests, in one grouped query — plus which partner
+ * sign brought them, if one did.
+ *
+ * `joinedVia` rides along rather than running a query of its own: this join
+ * already has every one of the guest's offers in hand, and which door they came
+ * through is a property of the campaign that issued their first one. Filtered
+ * to `type = 'partner'` so it is null for the great majority of guests, who
+ * joined at the table — "the restaurant itself" is the absence of a sign, not a
+ * sign of its own.
+ */
 async function offerStats(customerIds: string[]) {
   if (customerIds.length === 0) return new Map<string, typeof EMPTY_STATS>();
   const rows = await db
@@ -95,9 +111,11 @@ async function offerStats(customerIds: string[]) {
       customerId: offer.customerId,
       issued: count(),
       clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`,
-      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)`
+      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)`,
+      joinedVia: signName()
     })
     .from(offer)
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
     .where(inArray(offer.customerId, customerIds))
     .groupBy(offer.customerId);
   return new Map(
@@ -106,11 +124,23 @@ async function offerStats(customerIds: string[]) {
       {
         offersIssued: Number(r.issued),
         offersClicked: Number(r.clicked),
-        offersRedeemed: Number(r.redeemed)
+        offersRedeemed: Number(r.redeemed),
+        joinedVia: r.joinedVia
       }
     ])
   );
 }
+
+/**
+ * The name of the partner sign a guest joined from, aggregated over their
+ * offers — `min` by issue order, so a guest who later received a second sign's
+ * offer still reads as brought by the first. Null when no sign issued any of
+ * them.
+ */
+const signName = () =>
+  sql<
+    string | null
+  >`(array_agg(${campaign.name} order by ${offer.issuedAt}) filter (where ${campaign.type} = ${PARTNER_TYPE}))[1]`;
 
 /** A birthday as `MM-DD`, or empty — there is no year to render. */
 function birthday(month: number | null, day: number | null): string {
@@ -124,11 +154,23 @@ function birthday(month: number | null, day: number | null): string {
  * for) and no limit.
  */
 export async function customerCsvRows(restaurantId: string): Promise<string[][]> {
-  const rows = await db
-    .select(columns)
-    .from(customer)
-    .where(eq(customer.restaurantId, restaurantId))
-    .orderBy(desc(customer.createdAt));
+  const [rows, signs] = await Promise.all([
+    db
+      .select(columns)
+      .from(customer)
+      .where(eq(customer.restaurantId, restaurantId))
+      .orderBy(desc(customer.createdAt)),
+    // Which sign brought each guest, over the whole list rather than a page —
+    // the same expression the list uses, so the export and the screen cannot
+    // disagree about who a partner brought.
+    db
+      .select({ customerId: offer.customerId, joinedVia: signName() })
+      .from(offer)
+      .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+      .where(eq(offer.restaurantId, restaurantId))
+      .groupBy(offer.customerId)
+  ]);
+  const joinedVia = new Map(signs.map((s) => [s.customerId, s.joinedVia]));
 
   return [
     [
@@ -137,6 +179,7 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
       'Phone',
       'Birthday',
       'Signed up',
+      'Joined via',
       'Email consent',
       'Email opted out',
       'SMS consent',
@@ -152,6 +195,9 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
       r.phone,
       birthday(r.birthdayMonth, r.birthdayDay),
       csvDate(r.createdAt),
+      // The partner sign they scanned, or empty for the great majority who
+      // joined at the restaurant itself.
+      joinedVia.get(r.id) ?? '',
       csvDate(r.emailConsentAt),
       csvDate(r.emailOptedOutAt),
       csvDate(r.smsConsentAt),

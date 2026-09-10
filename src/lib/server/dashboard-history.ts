@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, gte, isNotNull, lt, sql, type AnyColumn } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  sql,
+  type AnyColumn
+} from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { HISTORY_DAYS, type DayPoint } from '$lib/dashboard/series';
@@ -32,11 +43,17 @@ export interface HistoryScope {
   /** IANA zone from `restaurant.timezone`. */
   timezone: string;
   /**
-   * The welcome campaign, when the restaurant has one. Present so the charts are
-   * scoped exactly as the headline figures are — a chart that counted broadcast
-   * clicks the total above it excluded would read as a bug in one of them.
+   * The campaigns that issue an offer at signup — the welcome campaign and
+   * every partner sign (`signupCampaignIds`). Present so the charts are scoped
+   * exactly as the headline figures are: a chart that counted broadcast clicks
+   * the total above it excluded would read as a bug in one of them.
+   *
+   * A list rather than one id since partner signs arrived. Scoped to the
+   * welcome campaign alone, every guest who joined from a sign in a partner's
+   * window would have vanished from the restaurant's own engagement charts —
+   * the clicks are still the restaurant's, whichever door produced them (§52).
    */
-  campaignId?: string;
+  campaignIds?: string[];
 }
 
 /** Today in the restaurant's zone, as the `'YYYY-MM-DD'` the series work in. */
@@ -78,7 +95,7 @@ export const localDay = (column: AnyColumn, timezone: AnyColumn | string) =>
 export const BY_DAY = sql`1`;
 
 export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHistory> {
-  const { restaurantId, timezone, campaignId } = scope;
+  const { restaurantId, timezone, campaignIds } = scope;
 
   const signupDay = localDay(customer.createdAt, timezone);
   const clickDay = localDay(offer.clickedAt, timezone);
@@ -104,7 +121,7 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
           eq(offer.restaurantId, restaurantId),
           isNotNull(offer.clickedAt),
           gte(offer.clickedAt, window()),
-          ...(campaignId ? [eq(offer.campaignId, campaignId)] : [])
+          ...(campaignIds ? [inArray(offer.campaignId, campaignIds)] : [])
         )
       )
       .groupBy(BY_DAY)
@@ -122,7 +139,7 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
           eq(offer.restaurantId, restaurantId),
           isNotNull(offer.redeemedAt),
           gte(offer.redeemedAt, window()),
-          ...(campaignId ? [eq(offer.campaignId, campaignId)] : [])
+          ...(campaignIds ? [inArray(offer.campaignId, campaignIds)] : [])
         )
       )
       .groupBy(BY_DAY)

@@ -1,6 +1,7 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, message, offerTemplate } from './db/schema';
+import { uniqueViolationConstraint } from './validation';
 
 /**
  * Campaigns and the message ledger.
@@ -24,6 +25,38 @@ import { campaign, message, offerTemplate } from './db/schema';
 export const AUTOMATION_TYPES = ['welcome', 'birthday'] as const;
 
 export type AutomationType = (typeof AUTOMATION_TYPES)[number];
+
+/**
+ * One branded sign in a partner business's window, and the offer it hands out.
+ *
+ * Deliberately **not** an entry in `AUTOMATION_TYPES` above, which is a list of
+ * campaigns a restaurant owns exactly one of: `AUTOMATION_DEFAULTS`, the
+ * `[type]` route's validation and `ensureCampaign`'s ON CONFLICT arbiter are
+ * all keyed on that shape. A restaurant has as many partner campaigns as it
+ * has signs, they are created explicitly rather than upserted, and
+ * `campaign_partner_key_uq` is what makes one URL name one row.
+ *
+ * The type is its own value rather than a column on the welcome campaign
+ * because that is what keeps it invisible: every existing query filters
+ * `campaign.type` to a literal or a list, so a partner row reaches only the
+ * surfaces widened for it on purpose (decisions.md §52).
+ */
+export const PARTNER_TYPE = 'partner';
+
+/**
+ * The campaigns whose offer is issued **at signup**, from a page a guest
+ * scanned: the restaurant's own welcome campaign and every partner sign.
+ *
+ * One constant because two questions have to give the same answer, and both
+ * would otherwise be written as a filter. "Which offer does a returning guest
+ * already hold?" — the signup flow re-sends whichever of these they were given
+ * first, whichever door they came back through, which is what keeps one
+ * welcome offer per person true across many signs. And "which offers are a
+ * restaurant's signup funnel?" — the dashboard's engagement tiles, which would
+ * silently drop every partner-sourced click if they stayed scoped to the
+ * welcome campaign alone.
+ */
+export const SIGNUP_CAMPAIGN_TYPES = ['welcome', PARTNER_TYPE] as const;
 
 export interface AutomationCampaign {
   campaignId: string;
@@ -262,6 +295,199 @@ export function ensureBirthdayCampaign(
   }
 ): Promise<void> {
   return ensureCampaign(restaurantId, 'birthday', values);
+}
+
+/**
+ * A partner sign: an automation campaign plus the two things that make it a
+ * sign rather than an automation — the URL segment it answers on and the
+ * partner's own name, which is what the guest reads and what the owner's card
+ * is titled.
+ */
+export interface PartnerCampaign extends AutomationCampaign {
+  /** The URL segment: `/{slug}/vip/{key}`. Immutable — it is printed. */
+  key: string;
+  /** The partner business's name, as an admin typed it. */
+  name: string;
+  createdAt: Date;
+}
+
+/** The select every partner lookup shares — `findCampaign`'s, plus the sign's own columns. */
+const partnerColumns = {
+  campaignId: campaign.id,
+  templateId: offerTemplate.id,
+  description: offerTemplate.description,
+  promoCode: offerTemplate.promoCode,
+  orderingUrl: offerTemplate.orderingUrl,
+  channels: campaign.channels,
+  reminderChannels: campaign.reminderChannels,
+  reviewChannels: campaign.reviewChannels,
+  status: campaign.status,
+  key: sql<string>`${campaign.key}`,
+  name: campaign.name,
+  createdAt: campaign.createdAt
+};
+
+/**
+ * The sign at `/{slug}/vip/{key}`, or undefined.
+ *
+ * `campaign_partner_key_uq` is what makes this one row rather than the first of
+ * several — the signup route hands an attacker-controlled segment straight to
+ * it, and a printed sign must resolve to one offer or none.
+ */
+export async function findPartnerCampaign(
+  restaurantId: string,
+  key: string
+): Promise<PartnerCampaign | undefined> {
+  const [row] = await db
+    .select(partnerColumns)
+    .from(campaign)
+    .innerJoin(offerTemplate, eq(offerTemplate.id, campaign.templateId))
+    .where(
+      and(
+        eq(campaign.restaurantId, restaurantId),
+        eq(campaign.type, PARTNER_TYPE),
+        eq(campaign.key, key)
+      )
+    )
+    .limit(1);
+  return row;
+}
+
+/** Every sign this restaurant has, oldest first — the order they went up in. */
+export async function listPartnerCampaigns(restaurantId: string): Promise<PartnerCampaign[]> {
+  return db
+    .select(partnerColumns)
+    .from(campaign)
+    .innerJoin(offerTemplate, eq(offerTemplate.id, campaign.templateId))
+    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, PARTNER_TYPE)))
+    .orderBy(campaign.createdAt);
+}
+
+/**
+ * Every campaign of this restaurant that issues an offer at signup — its
+ * welcome campaign and each of its signs.
+ *
+ * Ids rather than rows: both callers want them for an `inArray` and neither
+ * reads the text. An empty array means the data is broken (every restaurant
+ * has a welcome campaign), which each caller answers in its own terms.
+ */
+export async function signupCampaignIds(restaurantId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: campaign.id })
+    .from(campaign)
+    .where(
+      and(
+        eq(campaign.restaurantId, restaurantId),
+        inArray(campaign.type, [...SIGNUP_CAMPAIGN_TYPES])
+      )
+    );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Creates one partner sign: its offer template and the campaign that points at
+ * it. Admin-only, and the only writer of `campaign.key`.
+ *
+ * Not `ensureCampaign`: that helper is an upsert keyed on "this restaurant's
+ * campaign of this type", which is exactly the shape a restaurant with many
+ * signs does not have. A key already in use is a *refusal* rather than an
+ * update, because the alternative silently repoints a code already printed and
+ * hanging in someone's window.
+ *
+ * The three channel columns are copied from the welcome campaign rather than
+ * defaulted, so a sign sends what the restaurant's own signup page sends —
+ * including a restaurant whose owner turned the welcome text off. It is the
+ * same offer through a different door, and starting a sign on channels the
+ * owner has already declined would be a decision made for them.
+ */
+export async function createPartnerCampaign(
+  restaurantId: string,
+  values: {
+    key: string;
+    name: string;
+    description: string;
+    promoCode?: string | null;
+    orderingUrl?: string | null;
+  }
+): Promise<{ ok: true; campaignId: string } | { ok: false; reason: 'key-taken' | 'no-welcome' }> {
+  // A sign is a second door onto the welcome offer, so a restaurant without one
+  // has nothing for it to be a door onto — and no channels to copy.
+  const welcome = await findWelcomeCampaign(restaurantId);
+  if (!welcome) return { ok: false, reason: 'no-welcome' };
+
+  const [template] = await db
+    .insert(offerTemplate)
+    .values({
+      restaurantId,
+      name: values.name,
+      description: values.description,
+      promoCode: values.promoCode ?? null,
+      orderingUrl: values.orderingUrl ?? null
+    })
+    .returning({ id: offerTemplate.id });
+
+  try {
+    const [created] = await db
+      .insert(campaign)
+      .values({
+        restaurantId,
+        type: PARTNER_TYPE,
+        key: values.key,
+        name: values.name,
+        templateId: template.id,
+        channels: welcome.channels,
+        reminderChannels: welcome.reminderChannels,
+        reviewChannels: welcome.reviewChannels,
+        // A sign goes up switched on: an admin creates one because a sign is
+        // about to hang in a window, and a draft would take scans and give
+        // the guest the ordinary welcome offer with nobody told.
+        status: 'active'
+      })
+      .returning({ id: campaign.id });
+    return { ok: true, campaignId: created.id };
+  } catch (e) {
+    // The template is committed and nothing points at it — drop it, the same
+    // clean-up `ensureCampaign` does on its own losing path.
+    try {
+      await db.delete(offerTemplate).where(eq(offerTemplate.id, template.id));
+    } catch (cleanup) {
+      console.error('offers: could not remove an orphaned partner template', cleanup);
+    }
+    if (uniqueViolationConstraint(e)?.includes('campaign_partner_key')) {
+      return { ok: false, reason: 'key-taken' };
+    }
+    throw e;
+  }
+}
+
+/**
+ * Edits one sign's offer text, the owner's half of a partner campaign.
+ *
+ * Same three-way contract as `ensureCampaign`'s template write — undefined
+ * leaves a field alone, an explicit null clears it — so a form that does not
+ * render the Link field cannot wipe a link (§51's lesson, applied here too).
+ * False when there is no sign on that key.
+ */
+export async function savePartnerCampaign(
+  restaurantId: string,
+  key: string,
+  values: {
+    description: string;
+    promoCode?: string | null;
+    orderingUrl?: string | null;
+  }
+): Promise<boolean> {
+  const found = await findPartnerCampaign(restaurantId, key);
+  if (!found) return false;
+  await db
+    .update(offerTemplate)
+    .set({
+      description: values.description,
+      ...(values.promoCode === undefined ? {} : { promoCode: values.promoCode }),
+      ...(values.orderingUrl === undefined ? {} : { orderingUrl: values.orderingUrl })
+    })
+    .where(eq(offerTemplate.id, found.templateId));
+  return true;
 }
 
 export interface MessageRecord {

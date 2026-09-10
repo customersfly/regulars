@@ -145,8 +145,17 @@
                 <span class="text-muted-foreground">—</span>
               {/if}
             </Table.Cell>
-            <Table.Cell class="py-3 whitespace-nowrap text-muted-foreground">
-              {dateFormat.format(guest.createdAt)}
+            <!-- The sign they scanned sits under the date rather than in a
+                 column of its own: it is empty for most guests, and a sixth
+                 column would push the counts off a narrow screen (the cells
+                 are `whitespace-nowrap`, so the overflow is silent). -->
+            <Table.Cell class="py-3 text-muted-foreground">
+              <span class="whitespace-nowrap">{dateFormat.format(guest.createdAt)}</span>
+              {#if guest.joinedVia}
+                <span class="block max-w-40 truncate text-xs" title="Joined from this sign">
+                  via {guest.joinedVia}
+                </span>
+              {/if}
             </Table.Cell>
             <!-- Clicked and redeemed, side by side, rather than one "used"
                  figure: an admin reading this list is asking which door a

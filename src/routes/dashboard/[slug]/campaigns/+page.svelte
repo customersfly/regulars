@@ -32,6 +32,7 @@
   <AlwaysOn
     welcome={data.welcome}
     birthday={data.birthday}
+    partners={data.partners}
     paused={data.paused}
     redemption={data.redemption}
     {basePath}

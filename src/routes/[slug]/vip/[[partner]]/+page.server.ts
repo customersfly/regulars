@@ -1,7 +1,7 @@
-import { error, fail } from '@sveltejs/kit';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { customer, demoLead, offer, restaurant } from '$lib/server/db/schema';
+import { campaign, customer, demoLead, offer, restaurant } from '$lib/server/db/schema';
 import { generateOfferToken } from '$lib/server/codes';
 import {
   DEMO_COOKIE_MAX_AGE,
@@ -21,7 +21,13 @@ import { consumeSignupSmsBudget, refundSendSmsBudget } from '$lib/server/sms/lim
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
-import { findWelcomeCampaign, recordMessage } from '$lib/server/offers';
+import {
+  SIGNUP_CAMPAIGN_TYPES,
+  findPartnerCampaign,
+  findWelcomeCampaign,
+  recordMessage,
+  type AutomationCampaign
+} from '$lib/server/offers';
 import {
   cacheSmsOptOut,
   canEmail,
@@ -287,18 +293,59 @@ async function requireWelcome(restaurantId: string, slug: string) {
   return welcome;
 }
 
+/**
+ * Which campaign this page issues from: the restaurant's own welcome campaign,
+ * or the partner sign named by the optional last URL segment (decisions.md §52).
+ *
+ * The two modes differ on exactly one case, a sign the owner has switched off.
+ * The **load** 302s to the ordinary signup page: the sign is hanging in a
+ * window and the guest standing in front of it must still be able to join, so
+ * a dead end is not on offer. The **action** falls back to the welcome campaign
+ * instead of redirecting — a sign switched off between the page rendering and
+ * the guest pressing Join would otherwise throw away a form they have just
+ * filled in, which is a worse answer than quietly giving them the offer the
+ * redirect would have shown them anyway.
+ *
+ * A key naming no sign is a 404 in both modes: it is a mistyped URL rather than
+ * a retired one, and answering it with the ordinary page would make every
+ * typo look like a working sign that credits nobody.
+ */
+async function resolveSignupCampaign(
+  rest: Restaurant,
+  partnerKey: string | undefined,
+  mode: 'load' | 'action'
+): Promise<{ campaign: AutomationCampaign; partnerName: string | null }> {
+  if (!partnerKey) {
+    return { campaign: await requireWelcome(rest.id, rest.slug), partnerName: null };
+  }
+  // The demo restaurant has no signs and never will: its walkthrough is one
+  // route through one offer, and its purge would eat a sign's guests anyway.
+  if (rest.isDemo) error(404, 'Page not found');
+
+  const sign = await findPartnerCampaign(rest.id, partnerKey);
+  if (!sign) error(404, 'Page not found');
+  if (sign.status !== 'active') {
+    if (mode === 'load') redirect(302, `/${rest.slug}/vip`);
+    return { campaign: await requireWelcome(rest.id, rest.slug), partnerName: null };
+  }
+  return { campaign: sign, partnerName: sign.name };
+}
+
 export const load: PageServerLoad = async ({ params }) => {
   const found = await findRestaurant(params.slug);
   if (!found) error(404, 'Restaurant not found');
-  const welcome = await requireWelcome(found.id, found.slug);
+  const signup = await resolveSignupCampaign(found, params.partner, 'load');
   return {
     restaurant: {
       name: found.name,
       slug: found.slug,
-      offerDescription: welcome.description,
+      offerDescription: signup.campaign.description,
       logoKey: found.logoKey,
       isDemo: found.isDemo
-    }
+    },
+    // Named on the page so the guest can see that the sign they scanned and the
+    // page they landed on are the same thing. Null on the restaurant's own page.
+    partnerName: signup.partnerName
   };
 };
 
@@ -369,7 +416,7 @@ export const actions: Actions = {
 
     if (rest.isDemo) await purgeDemoData();
 
-    const welcome = await requireWelcome(rest.id, rest.slug);
+    const { campaign: signup } = await resolveSignupCampaign(rest, event.params.partner, 'action');
 
     // The guest this submission is about, if they already exist: by email
     // first, then by number. The number is the second half of "one welcome
@@ -496,18 +543,32 @@ export const actions: Actions = {
 
     let latestOffer;
     if (existing) {
-      // Scoped to the welcome campaign: a broadcast or birthday offer the guest
-      // is holding is a different offer, and must not stand in for — or be
-      // re-sent as — their welcome one. An offer is a tracked ordering link
-      // that never lapses, so whatever this row's state, it is the one the
-      // guest is re-sent — a guest who already used their link is simply sent
-      // the same working link again.
+      // Scoped to the campaigns that issue an offer at signup — this
+      // restaurant's welcome campaign and every partner sign — and deliberately
+      // **not** to the campaign this page issues from. A broadcast or birthday
+      // offer the guest is holding is a different offer and must not stand in
+      // for their welcome one; but a guest who joined from the sign at the
+      // barber and comes back through the table card already has their one
+      // welcome gift, and is re-sent it rather than given a second (§52). The
+      // oldest match is the one they were first given, so `asc` here: a guest
+      // is re-sent the gift they were promised, not the newest text for it.
+      //
+      // An offer is a tracked ordering link that never lapses, so whatever this
+      // row's state, it is the one the guest is re-sent — a guest who already
+      // used their link is simply sent the same working link again.
       [latestOffer] = await db
         .select()
         .from(offer)
-        .where(and(eq(offer.customerId, existing.id), eq(offer.campaignId, welcome.campaignId)))
-        .orderBy(desc(offer.issuedAt))
-        .limit(1);
+        .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+        .where(
+          and(
+            eq(offer.customerId, existing.id),
+            inArray(campaign.type, [...SIGNUP_CAMPAIGN_TYPES])
+          )
+        )
+        .orderBy(asc(offer.issuedAt))
+        .limit(1)
+        .then((rows) => rows.map((r) => r.offer));
     }
 
     // Every remaining path sends an email, so rate-limit before doing any work
@@ -577,13 +638,13 @@ export const actions: Actions = {
             token: generateOfferToken(),
             restaurantId: rest.id,
             customerId: cust!.id,
-            campaignId: welcome.campaignId,
-            description: welcome.description,
+            campaignId: signup.campaignId,
+            description: signup.description,
             // Snapshotted like the description, so a later template edit never
             // changes the code a guest was already promised — nor where their
             // link lands.
-            promoCode: welcome.promoCode,
-            orderingUrl: welcome.orderingUrl
+            promoCode: signup.promoCode,
+            orderingUrl: signup.orderingUrl
           })
           .returning();
       } catch (e) {
@@ -598,7 +659,7 @@ export const actions: Actions = {
           [activeOffer] = await db
             .select()
             .from(offer)
-            .where(and(eq(offer.customerId, cust!.id), eq(offer.campaignId, welcome.campaignId)))
+            .where(and(eq(offer.customerId, cust!.id), eq(offer.campaignId, signup.campaignId)))
             .orderBy(desc(offer.issuedAt))
             .limit(1);
           if (!activeOffer) throw e;
@@ -623,7 +684,7 @@ export const actions: Actions = {
     // consulted for email exactly as they are for SMS: 'sms' is a legal value
     // of the column, and a welcome campaign somebody sets text-only must not
     // keep emailing just because no current UI writes that value.
-    const emailAllowed = sendsEmail(welcome.channels) && canEmail(rest, cust!);
+    const emailAllowed = sendsEmail(signup.channels) && canEmail(rest, cust!);
 
     // The real "inbox moment". A failed send on either channel is non-fatal:
     // the on-screen flow continues regardless, and email is the reliable one.
@@ -656,7 +717,7 @@ export const actions: Actions = {
             restaurant: rest,
             customer: cust!,
             offer: activeOffer,
-            channels: welcome.channels,
+            channels: signup.channels,
             isNewCustomer,
             origin: event.url.origin,
             clientAddress: event.getClientAddress()
@@ -669,7 +730,7 @@ export const actions: Actions = {
       restaurantId: rest.id,
       customerId: cust!.id,
       offerId: activeOffer.id,
-      campaignId: welcome.campaignId
+      campaignId: signup.campaignId
     } as const;
     const records: Promise<void>[] = [];
     if (emailAllowed) {

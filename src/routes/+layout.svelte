@@ -21,7 +21,7 @@
   // and only while the route's own page is what renders: an error on one of
   // them (a retired offer link, an unknown slug) shows the app's error page,
   // which wants its header and footer back.
-  const BARE_ROUTES = new Set(['/pitch', '/[slug]/vip', '/go/[token]', '/demo/ordering', '/login']);
+  const BARE_ROUTES = new Set(['/pitch', '/[slug]/vip/[[partner]]', '/go/[token]', '/demo/ordering', '/login']);
   const bare = $derived(!page.error && BARE_ROUTES.has(page.route.id ?? ''));
 </script>
 

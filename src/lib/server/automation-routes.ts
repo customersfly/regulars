@@ -5,7 +5,16 @@ import { automationStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
 import { campaign, customer, message, offer } from './db/schema';
-import { AUTOMATION_TYPES, ensureCampaign, findCampaign, type AutomationType } from './offers';
+import {
+  AUTOMATION_TYPES,
+  PARTNER_TYPE,
+  ensureCampaign,
+  findCampaign,
+  findPartnerCampaign,
+  savePartnerCampaign,
+  type AutomationCampaign,
+  type AutomationType
+} from './offers';
 import { engaged, engagedAt, sendsSms, smsEligible, unengaged } from './sending';
 import { parseOfferLink, parsePromoCode } from './validation';
 // The reminder and review windows, from the job that selects on them — see the
@@ -34,11 +43,23 @@ import { stageFollows, windows } from './sequence';
 
 type Resolve = (event: RequestEvent) => Promise<{
   id: string;
+  /** The restaurant's slug — a sign's page prints its own `/{slug}/vip/{key}` URL. */
+  slug: string;
   timezone: string;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
   redemption: string;
 }>;
+
+/** What every campaign page below is given about the restaurant it belongs to. */
+type PageRestaurant = {
+  id: string;
+  slug: string;
+  timezone: string;
+  pausedAt: Date | null;
+  googleReviewUrl: string | null;
+  redemption: string;
+};
 
 /**
  * The type in the URL, or a 404.
@@ -73,6 +94,16 @@ export interface AutomationCopy {
   hasReminder: boolean;
   hasReview: boolean;
   /**
+   * What switching this campaign off costs, in the dialog that asks.
+   *
+   * Per campaign because the answers differ in kind: a birthday offer switched
+   * off means guests get nothing on the day and nobody is told, while a
+   * partner sign switched off keeps working as a sign — the guest who scans it
+   * lands on the ordinary signup page and gets the welcome offer. One sentence
+   * covering both said the wrong thing about one of them.
+   */
+  offWarning: string;
+  /**
    * Who gets the email, in this campaign's own terms.
    *
    * Per-campaign because the honest answer differs and the generic one was
@@ -92,6 +123,9 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     // A restaurant that stopped sending this would take signups and silently
     // give nothing back, which is not a state worth offering.
     canSwitchOff: false,
+    // Never rendered — the welcome offer has no off switch — but the field is
+    // required rather than optional so a new campaign kind cannot forget it.
+    offWarning: 'The welcome offer cannot be switched off.',
     // The reminder and the review request hang off this campaign rather than
     // owning one (decisions.md §6), which is why it has more text switches.
     hasReminder: stageFollows('reminder', 'welcome'),
@@ -103,11 +137,36 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     subtitle: "Sent on a guest's birthday, in the morning.",
     placeholder: 'A free dessert to celebrate your birthday',
     canSwitchOff: true,
+    offWarning:
+      'Guests who qualify from now on get nothing, and nobody is told. Offers already sent keep working. You can turn it back on whenever you like.',
     hasReminder: stageFollows('reminder', 'birthday'),
     hasReview: stageFollows('review-request', 'birthday'),
     emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
   }
 };
+
+/**
+ * How one partner sign introduces itself, in the guest's terms.
+ *
+ * Built per sign rather than held in a record, because the copy is written
+ * around the partner's own name — the whole point of a sign's page is that an
+ * owner reading it knows which window it hangs in. Everything else it shares
+ * with the welcome offer, which is what it is (decisions.md §52).
+ */
+export function partnerCopy(name: string): AutomationCopy {
+  return {
+    title: name,
+    subtitle: `Sent the moment a guest joins from the sign at ${name}.`,
+    placeholder: 'A free coffee on your next visit',
+    // Unlike the welcome offer, a sign can be switched off: a partnership ends
+    // long before the sign comes out of the window.
+    canSwitchOff: true,
+    offWarning: `The sign keeps working — guests who scan it land on your ordinary signup page and get your welcome offer instead. Offers already sent keep working, and you can turn it back on whenever you like.`,
+    hasReminder: stageFollows('reminder', PARTNER_TYPE),
+    hasReview: stageFollows('review-request', PARTNER_TYPE),
+    emailAudience: `Every guest who joins from the sign at ${name} is emailed this.`
+  };
+}
 
 /**
  * What turning this automation's texts on would actually reach, in words.
@@ -124,7 +183,32 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
  * So each switch is given the number that genuinely bounds it, and says what
  * the number is.
  */
-async function ownMessageAudience(restaurantId: string, type: AutomationType): Promise<string> {
+async function ownMessageAudience(
+  restaurantId: string,
+  type: AutomationType | typeof PARTNER_TYPE,
+  campaignId: string
+): Promise<string> {
+  if (type === PARTNER_TYPE) {
+    // Bounded by this sign's own recent traffic, not the restaurant's: an
+    // owner deciding whether to text from one window wants that window's
+    // number. Counted off the sign's offers, since every one of them was
+    // issued to a guest who joined through it.
+    const [row] = await db
+      .select({ n: count() })
+      .from(offer)
+      .innerJoin(customer, eq(customer.id, offer.customerId))
+      .where(
+        and(
+          eq(offer.campaignId, campaignId),
+          gte(offer.issuedAt, sql`now() - interval '30 days'`),
+          isNotNull(customer.smsConsentAt),
+          isNull(customer.smsOptedOutAt)
+        )
+      );
+    const n = Number(row?.n ?? 0);
+    return `Guests already on your list are not texted by this — it goes out as people join from this sign. ${NUM.format(n)} joined through it in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
+  }
+
   if (type === 'birthday') {
     // The pool over a year: a guest is texted on their birthday, once.
     const [row] = await db
@@ -257,40 +341,37 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
 
 const NUM = new Intl.NumberFormat('en-US');
 
-export async function automationPageData(
-  rest: {
-    id: string;
-    timezone: string;
-    pausedAt: Date | null;
-    googleReviewUrl: string | null;
-    redemption: string;
-  },
-  type: AutomationType,
-  origin: string
+/**
+ * Everything one campaign's own page draws, given the campaign already
+ * resolved and the copy it introduces itself with.
+ *
+ * Split out when partner signs arrived: an automation is found by its type and
+ * a sign by its key, but from there the page is the same page — the same
+ * preview of every message, the same figures, the same three audience
+ * sentences in front of the same three switches. Keeping one body is what
+ * stops the two drifting into two pages that merely look alike.
+ */
+async function campaignPageData(
+  rest: PageRestaurant,
+  type: AutomationType | typeof PARTNER_TYPE,
+  found: AutomationCampaign,
+  copy: AutomationCopy,
+  origin: string,
+  partnerName?: string
 ) {
-  const found = await findCampaign(rest.id, type);
-  // Nothing to show. A restaurant provisioned before this automation existed
-  // has no row until the admin form's self-heal runs, and a page that saved
-  // into the void would be worse than saying so.
-  if (!found) {
-    error(404, `This restaurant has no ${type} offer set up yet.`);
-  }
-
   const [preview, stats, ownAudience, reminderAudienceText, reviewAudienceText] = await Promise.all(
     [
-      previewAutomation(rest.id, type, found, origin),
+      previewAutomation(rest.id, type, found, origin, partnerName),
       automationStats({
         campaignId: found.campaignId,
         timezone: rest.timezone,
         redemption: rest.redemption
       }),
-      ownMessageAudience(rest.id, type),
+      ownMessageAudience(rest.id, type, found.campaignId),
       // The switches on this page reach different people, and two of them
       // reach guests who are already on the list. Each gets its own answer.
-      AUTOMATION_COPY[type].hasReminder
-        ? reminderAudience(found.campaignId)
-        : Promise.resolve(null),
-      AUTOMATION_COPY[type].hasReview
+      copy.hasReminder ? reminderAudience(found.campaignId) : Promise.resolve(null),
+      copy.hasReview
         ? reviewAudience(found.campaignId, Boolean(rest.googleReviewUrl))
         : Promise.resolve(null)
     ]
@@ -298,7 +379,7 @@ export async function automationPageData(
 
   return {
     type,
-    copy: AUTOMATION_COPY[type],
+    copy,
     description: found.description,
     promoCode: found.promoCode,
     orderingUrl: found.orderingUrl,
@@ -337,6 +418,44 @@ export async function automationPageData(
   };
 }
 
+/** One always-on automation's page, found by the type in its URL. */
+export async function automationPageData(rest: PageRestaurant, type: AutomationType, origin: string) {
+  const found = await findCampaign(rest.id, type);
+  // Nothing to show. A restaurant provisioned before this automation existed
+  // has no row until the admin form's self-heal runs, and a page that saved
+  // into the void would be worse than saying so.
+  if (!found) {
+    error(404, `This restaurant has no ${type} offer set up yet.`);
+  }
+  return campaignPageData(rest, type, found, AUTOMATION_COPY[type], origin);
+}
+
+/**
+ * One partner sign's page, found by the key in its URL.
+ *
+ * Carries two things an automation's page has no use for: the sign's own
+ * signup URL, which is what an owner reprints a code from, and its key, which
+ * every action on the page posts back to.
+ */
+export async function partnerPageData(rest: PageRestaurant, key: string, origin: string) {
+  const found = await findPartnerCampaign(rest.id, key);
+  if (!found) error(404, 'There is no partner sign with that name.');
+  const data = await campaignPageData(
+    rest,
+    PARTNER_TYPE,
+    found,
+    partnerCopy(found.name),
+    origin,
+    found.name
+  );
+  return {
+    ...data,
+    key: found.key,
+    name: found.name,
+    signupUrl: `${origin}/${rest.slug}/vip/${found.key}`
+  };
+}
+
 /**
  * Flips one automation's texts on or off, by moving the named column between
  * 'email' and 'both'.
@@ -354,9 +473,32 @@ export async function automationPageData(
  */
 type ToggleResult = { ok: true; texts: boolean } | { ok: false; reason: 'missing' | 'text-only' };
 
+/**
+ * Which campaign an action is about: this restaurant's campaign of a type, and
+ * — for a partner sign, of which there are many — the key naming one of them.
+ *
+ * A pair rather than a resolved id because both halves come from the route: the
+ * type from which factory built the action, the key from the path. Nothing here
+ * is read from the posted body, which is what keeps a form from naming a
+ * campaign the URL does not.
+ */
+interface CampaignTarget {
+  restaurantId: string;
+  type: AutomationType | typeof PARTNER_TYPE;
+  /** Set for a partner sign, absent for the two automations. */
+  key?: string;
+}
+
+/** The `where` every action's lookup shares. */
+const targets = (target: CampaignTarget) =>
+  and(
+    eq(campaign.restaurantId, target.restaurantId),
+    eq(campaign.type, target.type),
+    ...(target.key ? [eq(campaign.key, target.key)] : [])
+  );
+
 async function toggleTexts(
-  restaurantId: string,
-  type: AutomationType,
+  target: CampaignTarget,
   column: 'channels' | 'reminderChannels' | 'reviewChannels'
 ): Promise<ToggleResult> {
   const [row] = await db
@@ -367,7 +509,7 @@ async function toggleTexts(
       reviewChannels: campaign.reviewChannels
     })
     .from(campaign)
-    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
+    .where(targets(target))
     .limit(1);
   if (!row) return { ok: false, reason: 'missing' };
 
@@ -394,8 +536,14 @@ async function toggleTexts(
 }
 
 /** What a refused toggle tells the owner. */
-const TOGGLE_MESSAGES: Record<'missing' | 'text-only', (type: AutomationType) => string> = {
-  missing: (type) => `This restaurant has no ${type} offer set up yet.`,
+const TOGGLE_MESSAGES: Record<
+  'missing' | 'text-only',
+  (type: AutomationType | typeof PARTNER_TYPE) => string
+> = {
+  missing: (type) =>
+    type === PARTNER_TYPE
+      ? 'There is no partner sign with that name.'
+      : `This restaurant has no ${type} offer set up yet.`,
   'text-only': () =>
     'This campaign is set to send by text only, so this switch cannot turn texts off — that would leave it with no way to reach anyone. Change its channels first.'
 };
@@ -407,16 +555,46 @@ export interface AutomationRouteContext {
   type: (event: RequestEvent) => AutomationType;
 }
 
-/** Every action an automation page exposes. */
-export function automationActions({ resolve, type }: AutomationRouteContext) {
+/** Whose restaurant, and which of its campaigns, an action is about. */
+interface CampaignRouteContext {
+  resolve: Resolve;
+  /**
+   * The campaign this page is about, read from the **route**. A posted field
+   * naming it would be a field somebody can post something else in.
+   */
+  target: (event: RequestEvent, restaurantId: string) => CampaignTarget;
+  /** How that campaign introduces itself — the flags decide which posts are accepted. */
+  copy: (event: RequestEvent) => Promise<AutomationCopy> | AutomationCopy;
+  /** Writes the offer's text. Automations upsert; a sign updates its own template. */
+  save: (
+    event: RequestEvent,
+    restaurantId: string,
+    values: { description: string; promoCode: string | null; orderingUrl?: string | null }
+  ) => Promise<boolean>;
+  /** What the offer is called in a validation message: "the welcome offer". */
+  noun: (event: RequestEvent) => string;
+}
+
+/**
+ * Every action a campaign's own page exposes — an automation's or a partner
+ * sign's.
+ *
+ * One body for both, because the page is one page: the same three switches over
+ * the same three columns, the same wording form, the same on/off. Only *which
+ * row* differs, and that is what `target` answers. Two copies of this were the
+ * alternative, and the three-column toggle logic is exactly the kind of thing
+ * that would then be fixed in one of them.
+ */
+function campaignActions({ resolve, target, copy, save, noun }: CampaignRouteContext) {
   const actions: Actions = {
     /**
      * The offer's text and its optional checkout promo code.
      *
-     * Goes through `ensureCampaign` rather than updating the template directly:
-     * it is the one writer of these two rows, it is idempotent, and it survives
-     * a concurrent create without a transaction (neon-http has none). The
-     * admin's restaurant form calls exactly the same helper.
+     * An automation goes through `ensureCampaign` rather than updating the
+     * template directly: it is the one writer of those two rows, it is
+     * idempotent, and it survives a concurrent create without a transaction
+     * (neon-http has none). A sign is never upserted into existence — an admin
+     * creates it — so it writes its own template through `savePartnerCampaign`.
      *
      * The promo code is passed explicitly, cleared included: this form shows
      * the field, so an emptied box genuinely means "no code" — unlike the
@@ -426,7 +604,6 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
      */
     save: async (event) => {
       const rest = await resolve(event);
-      const kind = type(event);
       const formData = await event.request.formData();
       const description = (formData.get('description')?.toString() ?? '').trim();
       const promo = parsePromoCode(formData.get('promoCode')?.toString() ?? '');
@@ -442,40 +619,41 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       // The admin form's wording, deliberately, so the two ways of editing the
       // same text cannot start disagreeing about what is wrong with it.
       if (!description) {
-        return fail(400, { message: `Please describe the ${kind} offer.` });
+        return fail(400, { message: `Please describe the ${noun(event)}.` });
       }
       if (promo.message) return fail(400, { message: promo.message });
       if (link.message) return fail(400, { message: link.message });
 
-      await ensureCampaign(rest.id, kind, {
+      const saved = await save(event, rest.id, {
         description,
         promoCode: promo.code,
         orderingUrl: link.url
       });
+      if (!saved) {
+        return fail(404, { message: TOGGLE_MESSAGES.missing(target(event, rest.id).type) });
+      }
       return { saved: true as const };
     },
 
     /**
-     * Turns the automation on or off, following `togglePause`'s shape: the new
+     * Turns the campaign on or off, following `togglePause`'s shape: the new
      * state is derived from the stored row, never posted, so a stale page
      * cannot flip it the wrong way — and so the confirmation dialog in front of
      * it is a courtesy to the owner rather than part of the contract.
      */
     toggle: async (event) => {
       const rest = await resolve(event);
-      const kind = type(event);
-      if (!AUTOMATION_COPY[kind].canSwitchOff) {
+      const which = target(event, rest.id);
+      if (!(await copy(event)).canSwitchOff) {
         return fail(400, { message: 'The welcome offer cannot be switched off.' });
       }
 
       const [row] = await db
         .select({ id: campaign.id, status: campaign.status })
         .from(campaign)
-        .where(and(eq(campaign.restaurantId, rest.id), eq(campaign.type, kind)))
+        .where(targets(which))
         .limit(1);
-      if (!row) {
-        return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
-      }
+      if (!row) return fail(404, { message: TOGGLE_MESSAGES.missing(which.type) });
 
       const status = row.status === 'active' ? 'draft' : 'active';
       await db.update(campaign).set({ status }).where(eq(campaign.id, row.id));
@@ -487,11 +665,11 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     // is a field somebody can post something else in.
     toggleText: async (event) => {
       const rest = await resolve(event);
-      const kind = type(event);
-      const result = await toggleTexts(rest.id, kind, 'channels');
+      const which = target(event, rest.id);
+      const result = await toggleTexts(which, 'channels');
       if (!result.ok) {
         return fail(result.reason === 'missing' ? 404 : 409, {
-          message: TOGGLE_MESSAGES[result.reason](kind)
+          message: TOGGLE_MESSAGES[result.reason](which.type)
         });
       }
       return { texts: result.texts };
@@ -502,14 +680,14 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     // row — the same flags that decide which switches the page renders.
     toggleReminderText: async (event) => {
       const rest = await resolve(event);
-      const kind = type(event);
-      if (!AUTOMATION_COPY[kind].hasReminder) {
-        return fail(400, { message: `The ${kind} offer sends no reminder.` });
+      const which = target(event, rest.id);
+      if (!(await copy(event)).hasReminder) {
+        return fail(400, { message: `The ${noun(event)} sends no reminder.` });
       }
-      const result = await toggleTexts(rest.id, kind, 'reminderChannels');
+      const result = await toggleTexts(which, 'reminderChannels');
       if (!result.ok) {
         return fail(result.reason === 'missing' ? 404 : 409, {
-          message: TOGGLE_MESSAGES[result.reason](kind)
+          message: TOGGLE_MESSAGES[result.reason](which.type)
         });
       }
       return { reminderTexts: result.texts };
@@ -517,18 +695,63 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
 
     toggleReviewText: async (event) => {
       const rest = await resolve(event);
-      const kind = type(event);
-      if (!AUTOMATION_COPY[kind].hasReview) {
-        return fail(400, { message: 'Only the welcome offer sends review request texts.' });
+      const which = target(event, rest.id);
+      if (!(await copy(event)).hasReview) {
+        return fail(400, { message: `The ${noun(event)} sends no review request.` });
       }
-      const result = await toggleTexts(rest.id, kind, 'reviewChannels');
+      const result = await toggleTexts(which, 'reviewChannels');
       if (!result.ok) {
         return fail(result.reason === 'missing' ? 404 : 409, {
-          message: TOGGLE_MESSAGES[result.reason](kind)
+          message: TOGGLE_MESSAGES[result.reason](which.type)
         });
       }
       return { reviewTexts: result.texts };
     }
   };
   return actions;
+}
+
+/** Every action an automation page exposes. */
+export function automationActions({ resolve, type }: AutomationRouteContext) {
+  return campaignActions({
+    resolve,
+    target: (event, restaurantId) => ({ restaurantId, type: type(event) }),
+    copy: (event) => AUTOMATION_COPY[type(event)],
+    noun: (event) => `${type(event)} offer`,
+    save: async (event, restaurantId, values) => {
+      await ensureCampaign(restaurantId, type(event), values);
+      return true;
+    }
+  });
+}
+
+/** Every action a partner sign's page exposes, keyed on the sign in its URL. */
+export function partnerActions({
+  resolve,
+  key
+}: {
+  resolve: Resolve;
+  /** The sign's URL segment, from the route. */
+  key: (event: RequestEvent) => string;
+}) {
+  return campaignActions({
+    resolve,
+    target: (event, restaurantId) => ({
+      restaurantId,
+      type: PARTNER_TYPE,
+      key: key(event)
+    }),
+    // Read rather than held: the copy is written around the partner's name,
+    // which lives on the row. One extra lookup per post, on a page whose posts
+    // are a handful a month.
+    copy: async (event) => {
+      const rest = await resolve(event);
+      const found = await findPartnerCampaign(rest.id, key(event));
+      if (!found) error(404, 'There is no partner sign with that name.');
+      return partnerCopy(found.name);
+    },
+    noun: () => 'offer for this sign',
+    save: (event, restaurantId, values) =>
+      savePartnerCampaign(restaurantId, key(event), values)
+  });
 }

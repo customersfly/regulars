@@ -6,6 +6,7 @@ import {
   makeBroadcast,
   makeCustomer,
   makeOffer,
+  makePartner,
   makeRestaurant,
   makeWelcome
 } from '../../tests/support/seed';
@@ -238,5 +239,68 @@ describe('adding an offer to the library', () => {
 
     const db = await testDb();
     expect(await db.select().from(offerTemplate)).toEqual([]);
+  });
+});
+
+describe('the partner signs on the list', () => {
+  beforeEach(resetDb);
+
+  it('carries one row per sign, with its own figures', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    const barber = await makePartner(rest.id, { key: 'main-street-barber', name: 'Barber' });
+    await makePartner(rest.id, { key: 'iron-works-gym', name: 'Gym' });
+    // Sequential: PGlite is single-connection, so seeding in parallel races.
+    const a = await makeCustomer(rest.id);
+    const b = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: a.id, campaignId: barber.campaign.id },
+      { clickedAt: new Date() }
+    );
+    await makeOffer({ restaurantId: rest.id, customerId: b.id, campaignId: barber.campaign.id });
+
+    const data = await listPageData(rest);
+
+    expect(data.partners.map((p) => p.key)).toEqual(['main-street-barber', 'iron-works-gym']);
+    // Two guests joined through the barber's sign and one used their gift.
+    expect(data.partners[0]).toMatchObject({ name: 'Barber', issued: 2, clicked: 1, rate: 0.5 });
+    // The gym's sign is its own row, and its own zero.
+    expect(data.partners[1]).toMatchObject({ name: 'Gym', issued: 0, rate: null });
+  });
+
+  it('leaves the welcome and birthday figures alone', async () => {
+    // Keyed by type once, which collapsed every sign onto one set of counts.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const sign = await makePartner(rest.id);
+    const a = await makeCustomer(rest.id);
+    const b = await makeCustomer(rest.id);
+    await makeOffer({ restaurantId: rest.id, customerId: a.id, campaignId: welcome.id });
+    await makeOffer({ restaurantId: rest.id, customerId: b.id, campaignId: sign.campaign.id });
+
+    const data = await listPageData(rest);
+
+    expect(data.welcome?.issued).toBe(1);
+    expect(data.partners[0].issued).toBe(1);
+  });
+
+  it('keeps a sign’s offer out of the library', async () => {
+    // In the library it would be an offer a broadcast could attach and an owner
+    // could reword — silently rewriting what a printed sign hands out — and
+    // deleting it would fail on the RESTRICT foreign key.
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    const sign = await makePartner(rest.id);
+
+    const data = await listPageData(rest);
+
+    expect(data.templates.map((t) => t.id)).not.toContain(sign.template.id);
+  });
+
+  it('is empty for a restaurant with no signs, which is most of them', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+
+    expect((await listPageData(rest)).partners).toEqual([]);
   });
 });

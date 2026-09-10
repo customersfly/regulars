@@ -1,10 +1,16 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
-import { emailSpy, resetProviders, sentTo } from '../../../tests/support/providers';
-import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
-import { customer, offer, offerTemplate } from '$lib/server/db/schema';
-import { actions } from './+page.server';
+import { resetDb, testDb } from '../../../../tests/support/db';
+import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
+import {
+  makeCustomer,
+  makeOffer,
+  makePartner,
+  makeRestaurant,
+  makeWelcome
+} from '../../../../tests/support/seed';
+import { campaign, customer, message, offer, offerTemplate } from '$lib/server/db/schema';
+import { actions, load } from './+page.server';
 
 /**
  * What a public, unauthenticated signup POST is allowed to do to a guest who
@@ -390,5 +396,227 @@ describe('a re-submission for a subscribed address', () => {
 
     await signUp(rest.slug, { phone: '+13105559999' });
     expect((await row(cust.id)).phone).toBe(cust.phone);
+  });
+});
+
+/**
+ * A partner sign: the same signup page, reached from a branded sign in a local
+ * business's window, issuing that sign's own offer so the restaurant can see
+ * which partner brought which guests (decisions.md §52).
+ */
+describe('a partner sign', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  /** A restaurant with its welcome campaign and one sign at `key`. */
+  async function withSign(key = 'main-street-barber', over: Record<string, unknown> = {}) {
+    const { rest, welcome } = await restaurantWith();
+    const sign = await makePartner(rest.id, {
+      key,
+      name: 'Main Street Barber',
+      ...over
+    });
+    return { rest, welcome, sign };
+  }
+
+  /** A submission on the sign's own URL. */
+  function signUpVia(slug: string, partner: string, over: Record<string, string> = {}) {
+    const form = new FormData();
+    form.set('name', 'Nadia');
+    form.set('email', 'guest@example.test');
+    form.set('phone', PHONE);
+    form.set('consent', 'on');
+    for (const [key, value] of Object.entries(over)) form.set(key, value);
+
+    return actions.default({
+      params: { slug, partner },
+      url: new URL(`https://test.local/${slug}/vip/${partner}`),
+      request: { formData: async () => form },
+      getClientAddress: () => '203.0.113.7',
+      cookies: { set: () => {}, get: () => undefined }
+    } as unknown as Parameters<(typeof actions)['default']>[0]);
+  }
+
+  /**
+   * The page's own load. Its declared return type is SvelteKit's widened
+   * `void | …` union, which no assertion here can narrow — so the awaited
+   * value is cast to what the function actually returns.
+   */
+  const loadPage = async (slug: string, partner?: string) =>
+    (await load({
+      params: { slug, partner },
+      url: new URL(`https://test.local/${slug}/vip${partner ? `/${partner}` : ''}`)
+    } as unknown as Parameters<typeof load>[0])) as {
+      restaurant: { name: string; slug: string; offerDescription: string };
+      partnerName: string | null;
+    };
+
+  /** SvelteKit's `error` and `redirect` both throw; this reads what they threw. */
+  async function thrown(fn: () => unknown) {
+    try {
+      await fn();
+      return null;
+    } catch (e) {
+      return e as { status?: number; location?: string };
+    }
+  }
+
+  it("shows the sign owner's offer and names the partner", async () => {
+    const { rest, sign } = await withSign();
+
+    const data = await loadPage(rest.slug, 'main-street-barber');
+
+    expect(data.partnerName).toBe('Main Street Barber');
+    expect(data.restaurant.offerDescription).toBe(sign.template.description);
+  });
+
+  it("leaves the restaurant's own page unchanged", async () => {
+    const { rest, welcome } = await withSign();
+
+    const data = await loadPage(rest.slug);
+
+    expect(data.partnerName).toBeNull();
+    const db = await testDb();
+    const [text] = await db
+      .select()
+      .from(offerTemplate)
+      .where(eq(offerTemplate.id, welcome.templateId!));
+    expect(data.restaurant.offerDescription).toBe(text.description);
+  });
+
+  it("issues the sign's own offer, so the partner can be credited", async () => {
+    const { rest, sign } = await withSign();
+
+    const result = await signUpVia(rest.slug, 'main-street-barber');
+    expect(result).toMatchObject({ status: 'new' });
+
+    const db = await testDb();
+    const [issued] = await db.select().from(offer);
+    // The campaign is what every per-partner figure is scoped by, and the text
+    // is snapshotted from the sign's template rather than the welcome one.
+    expect(issued.campaignId).toBe(sign.campaign.id);
+    expect(issued.description).toBe(sign.template.description);
+    expect(issued.promoCode).toBe(sign.template.promoCode);
+    expect(issued.orderingUrl).toBe(sign.template.orderingUrl);
+  });
+
+  it('ledgers the send against the sign, not the welcome campaign', async () => {
+    const { rest, sign } = await withSign();
+
+    await signUpVia(rest.slug, 'main-street-barber');
+
+    const db = await testDb();
+    const rows = await db.select().from(message);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].campaignId).toBe(sign.campaign.id);
+  });
+
+  it('re-sends a returning guest their original offer instead of a second one', async () => {
+    // "One welcome offer per person" across every door. The guest joined at the
+    // table, came back through the barber's sign, and holds one gift.
+    const { rest, welcome } = await withSign();
+    const cust = await makeCustomer(rest.id, { email: 'guest@example.test', phone: PHONE });
+    const first = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: welcome.id
+    });
+
+    const result = await signUpVia(rest.slug, 'main-street-barber');
+
+    expect(result).toMatchObject({ status: 'resent' });
+    expect(await offerCount(cust.id)).toBe(1);
+    const db = await testDb();
+    const [only] = await db.select().from(offer).where(eq(offer.customerId, cust.id));
+    expect(only.id).toBe(first.id);
+  });
+
+  it('re-sends a sign guest their sign offer when they come back to the main page', async () => {
+    // The mirror of the case above: the first offer wins whichever door the
+    // guest returns through.
+    const { rest, sign } = await withSign();
+    const cust = await makeCustomer(rest.id, { email: 'guest@example.test', phone: PHONE });
+    const first = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: sign.campaign.id
+    });
+
+    const result = await signUp(rest.slug);
+
+    expect(result).toMatchObject({ status: 'resent' });
+    expect(await offerCount(cust.id)).toBe(1);
+    const db = await testDb();
+    const [only] = await db.select().from(offer).where(eq(offer.customerId, cust.id));
+    expect(only.id).toBe(first.id);
+  });
+
+  it('ignores a birthday offer the guest is holding, and issues theirs', async () => {
+    // Only signup campaigns stand in for the welcome offer — a birthday gift
+    // is a different offer and must not be re-sent as this one.
+    const { rest } = await withSign();
+    const db = await testDb();
+    const [template] = await db
+      .insert(offerTemplate)
+      .values({ restaurantId: rest.id, name: 'Birthday', description: 'A free dessert' })
+      .returning();
+    const [birthday] = await db
+      .insert(campaign)
+      .values({
+        restaurantId: rest.id,
+        type: 'birthday',
+        name: 'Birthday offer',
+        templateId: template.id,
+        status: 'active'
+      })
+      .returning();
+    const cust = await makeCustomer(rest.id, { email: 'guest@example.test', phone: PHONE });
+    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: birthday.id });
+
+    const result = await signUpVia(rest.slug, 'main-street-barber');
+
+    expect(result).toMatchObject({ status: 'new' });
+    expect(await offerCount(cust.id)).toBe(2);
+  });
+
+  it('404s a key that names no sign, so a typo never looks like a working sign', async () => {
+    const { rest } = await withSign();
+
+    const failed = await thrown(() => loadPage(rest.slug, 'no-such-partner'));
+    expect(failed?.status).toBe(404);
+  });
+
+  it('sends a switched-off sign to the ordinary signup page rather than a dead end', async () => {
+    // The sign is still hanging in the window; the guest in front of it must
+    // still be able to join.
+    const { rest } = await withSign('main-street-barber', { status: 'draft' });
+
+    const failed = await thrown(() => loadPage(rest.slug, 'main-street-barber'));
+    expect(failed?.status).toBe(302);
+    expect(failed?.location).toBe(`/${rest.slug}/vip`);
+  });
+
+  it('gives the welcome offer to a form posted at a sign switched off mid-visit', async () => {
+    // A redirect here would throw away a form the guest has just filled in.
+    const { rest, welcome } = await withSign('main-street-barber', { status: 'draft' });
+
+    const result = await signUpVia(rest.slug, 'main-street-barber');
+
+    expect(result).toMatchObject({ status: 'new' });
+    const db = await testDb();
+    const [issued] = await db.select().from(offer);
+    expect(issued.campaignId).toBe(welcome.id);
+  });
+
+  it('has no signs on the demo restaurant', async () => {
+    // Its walkthrough is one route through one offer, and the purge would eat
+    // a sign's guests within the week regardless.
+    const rest = await makeRestaurant({ slug: 'trattoria-sole', isDemo: true });
+    await makeWelcome(rest.id);
+
+    const failed = await thrown(() => loadPage(rest.slug, 'anything'));
+    expect(failed?.status).toBe(404);
   });
 });

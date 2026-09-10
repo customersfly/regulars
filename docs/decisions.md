@@ -4242,3 +4242,113 @@ edited.
 
 A POS whose deep links carry the guest's own code, which would make the link per _offer instance_
 rather than per template — that would need a URL template with the code interpolated at issue.
+
+---
+
+## 52. A partner sign is a campaign of its own type, not a second welcome row
+
+**Decided:** September 2026, pre-launch.
+
+A restaurant's branded signs in local businesses' windows — a barber, a gym — each get their own
+signup page at `/{slug}/vip/{key}` handing out their own offer, so the restaurant can see which
+partner brought which guests. Each sign is a `campaign` row of a **new type, `partner`**, with its
+own `offer_template` and a new `campaign.key` column that is the URL segment.
+
+### Why not simply a second welcome campaign
+
+The obvious shape — many `type = 'welcome'` rows, one per sign — is blocked in the database and
+would be wrong even if it were not. `campaign_welcome_uq` is a partial unique index on
+`campaign (restaurant_id) where type = 'welcome'`, and it is not decoration: it is the arbiter
+`ensureCampaign`'s `ON CONFLICT` infers, so dropping it would turn every automation upsert into a
+42P10. And nine callers reach for "the welcome campaign" through `findCampaign(restaurantId, type)`
+with a `.limit(1)` — the signup route, the dashboard's figures, the admin overview, the admin QR
+page, three demo pages. Each of those would have silently started answering "whichever row came
+back first".
+
+A new `type` value is invisible by construction. Every query in the app filters `campaign.type` to a
+literal or a list, so a partner row reaches only the surfaces deliberately widened for it — the same
+property the seed's marker campaign relies on (§27). The widenings are countable, and each is a
+one-line change: `STAGE_CAMPAIGN_TYPES` in `sequence.ts`, `SIGNUP_CAMPAIGN_TYPES` in `offers.ts`
+(read by the signup flow and the dashboard), and `automationCampaigns` in `broadcast-routes.ts`.
+
+### The one non-obvious widening: the offer library
+
+`automationCampaigns` looks like it exists to draw the campaigns page's cards. It is also what
+`libraryTemplates` subtracts to hide the automations' own templates from the offer library. Left
+unwidened, a sign's template appeared there as an ordinary offer — editable, which would silently
+rewrite what a printed sign hands out, and attachable to a broadcast — while deleting it failed on
+the RESTRICT foreign key with a message about a one-time campaign it does not belong to. A query
+whose second reader is a *subtraction* is the kind that gets widened for its first reader alone.
+
+### One welcome offer per person is no longer a database invariant, and that is the trade
+
+`offer_customer_active_uq` keys on `(customer_id, coalesce(run_id, campaign_id))`, so with several
+signup campaigns per restaurant it stops meaning "one welcome offer per guest, ever" and starts
+meaning "one per campaign". Tightening the index instead — one signup offer per guest across every
+signup campaign — was considered and rejected: it is not expressible as a partial unique index
+without naming the types, and a guest who legitimately holds a birthday offer as well makes the
+predicate a join.
+
+What holds the rule instead is the signup flow, in two layers that were already there:
+
+- **A returning guest is found before anything is issued.** The lookup is by email, then by phone
+  (§50), and neither is scoped to the campaign — so the guest who joined at the table and later
+  scans the barber's sign is the same row. Their existing offer is re-sent rather than a second
+  issued, and the lookup for it spans `SIGNUP_CAMPAIGN_TYPES` and takes the **oldest**: the gift they
+  were first promised, whichever door they come back through.
+- **A genuinely new guest submitting at two doors at once** is stopped at the customer insert, which
+  is where it was already stopped: `customer_restaurant_email_uq` / `customer_restaurant_phone_uq`
+  answer 23505 and the action returns "looks like you just signed up".
+
+So a partner never gets credit for a guest it did not bring, and no guest holds two welcome gifts.
+The database still refuses two offers from *one* sign, which is the case a retry or a double submit
+actually produces.
+
+### A sign switched off redirects; a sign that never existed 404s
+
+The two failure modes look alike in the URL and are opposite in the world. A **retired** sign is
+still hanging in a window and somebody is standing in front of it: its page 302s to `/{slug}/vip`,
+the guest joins, and they get the restaurant's own welcome offer. A **mistyped** key is a URL nobody
+printed, and answering it with a working page would make every typo look like a sign that credits
+nobody — so it is a 404.
+
+The redirect is in the **load** only. The action falls back to the welcome campaign instead, because
+a 302 from a form post throws away a form the guest has just filled in — the window between
+rendering the page and pressing Join is exactly when an owner switches a sign off.
+
+### Why an admin creates a sign and an owner edits it
+
+The key is printed on the artwork, so it is immutable once created, for the reason
+`restaurant.slug` is (§15). Creating one is therefore our work, on the admin console's own tab,
+alongside the code downloads. What a sign *says* — its offer text, its promo code, its link, its
+three channel switches, and whether it runs at all — is the owner's, on the same Campaigns page
+they edit the welcome offer on, through the same page component and the same actions.
+
+A new sign copies its three channel columns from the restaurant's welcome campaign rather than
+taking a default. It is the same offer through a different door, and starting one on a channel the
+owner has already switched off would be a decision made for them.
+
+### Follow-ups follow a sign
+
+`STAGE_CAMPAIGN_TYPES` gains `partner` in both stages. A guest who joined from a sign is on their
+first visit exactly as one who scanned the table card, so the reminder and the review request are
+theirs too; leaving them out would have given a restaurant's partner-sourced guests a quieter
+sequence than its own, for no reason a guest could perceive. §30 said this is a one-line policy
+change, and it was.
+
+### What it costs
+
+The restaurant's dashboard figures had to widen with it: `ownerStats` and `dashboardHistory` were
+scoped to the welcome campaign, and a sign's clicks would have vanished from the restaurant's own
+tiles. They now scope to `signupCampaignIds` — the welcome campaign plus every sign — which is one
+query where there was one before.
+
+There is no per-sign table card. The printable PDF is one column on `restaurant` (§41), and a sign
+gets its QR code alone. The prompt-and-upload flow would need a key of its own to grow per sign;
+nothing needs it yet.
+
+### What would change the answer
+
+A restaurant wanting a *different* follow-up sequence per sign — a sign whose guests get no review
+request, say — which would make the stage policy per campaign rather than per type. The columns are
+already per campaign; only `STAGE_CAMPAIGN_TYPES` is not.

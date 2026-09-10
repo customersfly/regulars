@@ -2,7 +2,13 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
-import { makeCustomer, makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import {
+  makeCustomer,
+  makeMessage,
+  makeOffer,
+  makePartner,
+  makeWelcomedGuest
+} from '../../tests/support/seed';
 import { message, offer } from './db/schema';
 import { AGE_OUT_BAND_MS, GAP_MS, SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
 
@@ -592,5 +598,50 @@ describe('counting what left the window unsent', () => {
 
     expect(reminders).toMatchObject({ sent: 1, agedOut: 0 });
     expect(warn.mock.calls.filter((c) => String(c[0]).includes('unsent'))).toEqual([]);
+  });
+});
+
+/**
+ * A partner sign's offers follow the same two stages the welcome offer's do —
+ * it is the welcome offer through another door, and a guest who joined from a
+ * sign in a partner's window is on their first visit exactly as one who
+ * scanned the table card is (`STAGE_CAMPAIGN_TYPES`, decisions.md §52).
+ */
+describe('offers issued by a partner sign', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await resetProviders();
+  });
+
+  /** A guest who joined from a sign, holding an offer issued `daysAgo` days ago. */
+  async function signOfferAged(daysAgo: number, over: Parameters<typeof makeOffer>[1] = {}) {
+    const { rest } = await makeWelcomedGuest();
+    const sign = await makePartner(rest.id);
+    const cust = await makeCustomer(rest.id);
+    const off = await makeOffer(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: sign.campaign.id },
+      { issuedAt: new Date(NOW.getTime() - daysAgo * DAYS), ...over }
+    );
+    return { rest, sign, cust, off };
+  }
+
+  it('gets the reminder, four days after an unused offer', async () => {
+    const { cust } = await signOfferAged(4 + 1 / 24);
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders).toMatchObject({ due: 1, sent: 1, failed: 0 });
+    expect(await sentTo()).toEqual([cust.email]);
+  });
+
+  it('gets the review request, a day or two after the guest uses their link', async () => {
+    const { cust } = await signOfferAged(6, {
+      clickedAt: new Date(NOW.getTime() - (1 * DAYS + 1 * HOURS))
+    });
+
+    const { reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
+    expect(await sentTo()).toEqual([cust.email]);
   });
 });

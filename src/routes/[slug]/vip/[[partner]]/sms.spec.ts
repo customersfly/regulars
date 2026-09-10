@@ -1,8 +1,8 @@
 import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
-import { resetProviders, sentTo, smsSpy } from '../../../tests/support/providers';
-import { makeCustomer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
+import { resetDb, testDb } from '../../../../tests/support/db';
+import { resetProviders, sentTo, smsSpy } from '../../../../tests/support/providers';
+import { makeCustomer, makeRestaurant, makeWelcome } from '../../../../tests/support/seed';
 import { campaign, customer, message } from '$lib/server/db/schema';
 import { actions } from './+page.server';
 

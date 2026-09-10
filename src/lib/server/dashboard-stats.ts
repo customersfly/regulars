@@ -1,8 +1,8 @@
-import { asc, count, desc, eq, sql, and } from 'drizzle-orm';
+import { asc, count, desc, eq, inArray, sql, and } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { dashboardHistory, localToday } from './dashboard-history';
-import { findWelcomeCampaign } from './offers';
+import { signupCampaignIds } from './offers';
 import type { DashboardStats } from '$lib/dashboard/stats';
 import { parseRedemption } from '$lib/redemption';
 
@@ -34,7 +34,7 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
   // Only the campaign-scoped queries wait on this; the rest start now. Awaiting
   // it up front would have put a whole round trip in front of queries that never
   // look at the result.
-  const welcomeCampaign = findWelcomeCampaign(rest.id);
+  const signupCampaigns = signupCampaignIds(rest.id);
 
   const [[signups], [offers], [firstReading], [latestReading], history] = await Promise.all([
     // Both signup figures in one pass; customer_restaurant_created_idx serves
@@ -47,12 +47,14 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
       .from(customer)
       .where(eq(customer.restaurantId, rest.id)),
 
-    // Scoped to the welcome campaign, like the demo dashboard, so these stay a
-    // welcome-funnel story once broadcasts can issue offers too. `clicked_at`
-    // is first-click-wins, so this counts guests who used their link, not
-    // taps; `redeemed_at` is written once, so likewise. `used` counts each
-    // offer once whichever door — or both — the guest went through.
-    welcomeCampaign.then((welcome) =>
+    // Scoped to the campaigns that issue an offer at signup — the welcome
+    // campaign and every partner sign — so these stay a signup-funnel story
+    // rather than counting a broadcast's clicks, and so a guest who joined
+    // from a sign in a partner's window still counts as this restaurant's
+    // (§52). `clicked_at` is first-click-wins, so this counts guests who used
+    // their link, not taps; `redeemed_at` is written once, so likewise. `used`
+    // counts each offer once whichever door — or both — the guest went through.
+    signupCampaigns.then((ids) =>
       db
         .select({
           issued: count(),
@@ -62,8 +64,11 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
         })
         .from(offer)
         .where(
-          welcome
-            ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
+          // An empty list means the restaurant has no welcome campaign, which
+          // is broken data rather than a state to model — the restaurant's
+          // own offers are the honest fallback, exactly as before.
+          ids.length > 0
+            ? and(eq(offer.restaurantId, rest.id), inArray(offer.campaignId, ids))
             : eq(offer.restaurantId, rest.id)
         )
     ),
@@ -88,13 +93,13 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
       .limit(1),
 
     // The daily series behind the charts and the period deltas, scoped to the
-    // same welcome campaign as the aggregate above — a chart that counted
-    // clicks the total over it excluded would read as a bug in one of them.
-    welcomeCampaign.then((welcome) =>
+    // same campaigns as the aggregate above — a chart that counted clicks the
+    // total over it excluded would read as a bug in one of them.
+    signupCampaigns.then((ids) =>
       dashboardHistory({
         restaurantId: rest.id,
         timezone: rest.timezone,
-        campaignId: welcome?.campaignId
+        campaignIds: ids.length > 0 ? ids : undefined
       })
     )
   ]);
