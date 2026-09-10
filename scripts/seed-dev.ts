@@ -126,6 +126,7 @@ const {
   customer,
   message,
   offer,
+  offerItem,
   offerTemplate,
   restaurant,
   restaurantMember,
@@ -318,8 +319,12 @@ async function wipe(): Promise<void> {
     const ids = campaigns.map((c) => c.id);
 
     await db.delete(message).where(eq(message.restaurantId, existing.id));
+    // `offer_item` cascades with its offer, which is what frees the RESTRICT
+    // from a gift to the offer it was issued from.
     await db.delete(offer).where(eq(offer.restaurantId, existing.id));
     if (ids.length) await db.delete(campaignRun).where(inArray(campaignRun.campaignId, ids));
+    // The automations' own offers cascade with their campaign
+    // (`offer_template.campaign_id`); the sweep below takes the library ones.
     await db.delete(campaign).where(eq(campaign.restaurantId, existing.id));
     await db.delete(offerTemplate).where(eq(offerTemplate.restaurantId, existing.id));
     // customer, review_count_entry and restaurant_member all cascade.
@@ -402,44 +407,16 @@ async function seed(): Promise<void> {
 
   /* --- campaigns ------------------------------------------------------- */
 
-  const templateRows = await db
-    .insert(offerTemplate)
-    .values([
-      {
-        restaurantId: rest.id,
-        name: 'Welcome offer',
-        description: 'A free tiramisù on your next visit',
-        // The message previews then show the promo-code shape too.
-        promoCode: 'WELCOME10'
-      },
-      {
-        restaurantId: rest.id,
-        name: 'Birthday offer',
-        description: 'A free dessert to celebrate your birthday'
-      },
-      {
-        restaurantId: rest.id,
-        name: 'Slow Tuesday',
-        description: 'A complimentary glass of house wine with any main'
-      },
-      {
-        restaurantId: rest.id,
-        name: 'Bring a friend',
-        description: 'Two starters for the price of one'
-      }
-    ])
-    .returning({ id: offerTemplate.id, name: offerTemplate.name });
-
-  const templateId = (name: string) => templateRows.find((t) => t.name === name)!.id;
-
-  const campaignRows = await db
+  // The automations first, because their offers point *at* them
+  // (`offer_template.campaign_id`) — and a CHECK refuses an automation row
+  // that fills in `template_id`, which is a broadcast's column alone.
+  const automationRows = await db
     .insert(campaign)
     .values([
       {
         restaurantId: rest.id,
         type: 'welcome',
         name: 'Welcome offer',
-        templateId: templateId('Welcome offer'),
         // 'both' so the text previews render out of the box — the whole point
         // of seeding this is to look at them. The stage columns are written
         // explicitly to match production's defaults: review texts on, the
@@ -453,18 +430,82 @@ async function seed(): Promise<void> {
         restaurantId: rest.id,
         type: 'birthday',
         name: 'Birthday offer',
-        templateId: templateId('Birthday offer'),
         // 'both' for the same reason, and because it is what a provisioned
         // restaurant now gets (decisions.md §45).
         channels: 'both',
         reminderChannels: 'email',
         status: 'active'
+      }
+    ])
+    .returning({ id: campaign.id, type: campaign.type });
+
+  const welcome = automationRows.find((c) => c.type === 'welcome')!;
+  const birthday = automationRows.find((c) => c.type === 'birthday')!;
+
+  // The welcome sends **two** offers, which is the shape worth having in a
+  // fixture: one offer exercises nothing the per-offer figures or the
+  // stacked tickets are for (decisions.md §52). The birthday sends one.
+  const welcomeOffers = await db
+    .insert(offerTemplate)
+    .values([
+      {
+        restaurantId: rest.id,
+        campaignId: welcome.id,
+        position: 0,
+        name: 'Welcome offer',
+        description: 'A free tiramisù on your next visit',
+        // The message previews then show the promo-code shape too.
+        promoCode: 'WELCOME10'
       },
+      {
+        restaurantId: rest.id,
+        campaignId: welcome.id,
+        position: 1,
+        name: 'Welcome offer 2',
+        description: 'A complimentary limoncello with your first order',
+        promoCode: 'LIMONCELLO'
+      }
+    ])
+    .returning({ id: offerTemplate.id, description: offerTemplate.description, promoCode: offerTemplate.promoCode });
+
+  const [birthdayOfferTemplate] = await db
+    .insert(offerTemplate)
+    .values({
+      restaurantId: rest.id,
+      campaignId: birthday.id,
+      position: 0,
+      name: 'Birthday offer',
+      description: 'A free dessert to celebrate your birthday'
+    })
+    .returning({ id: offerTemplate.id });
+
+  // The library: offers a one-time campaign attaches, owned by no campaign.
+  const libraryRows = await db
+    .insert(offerTemplate)
+    .values([
+      {
+        restaurantId: rest.id,
+        name: 'Slow Tuesday',
+        description: 'A complimentary glass of house wine with any main'
+      },
+      {
+        restaurantId: rest.id,
+        name: 'Bring a friend',
+        description: 'Two starters for the price of one'
+      }
+    ])
+    .returning({ id: offerTemplate.id, name: offerTemplate.name });
+
+  const libraryId = (name: string) => libraryRows.find((t) => t.name === name)!.id;
+
+  const broadcastRows = await db
+    .insert(campaign)
+    .values([
       {
         restaurantId: rest.id,
         type: 'broadcast',
         name: 'August slow week',
-        templateId: templateId('Slow Tuesday'),
+        templateId: libraryId('Slow Tuesday'),
         channels: 'email',
         subject: 'A glass on us this Tuesday',
         body: "It's been quiet this week, so we're pouring.\n\nCome by any Tuesday this month.",
@@ -481,16 +522,19 @@ async function seed(): Promise<void> {
         status: 'draft'
       }
     ])
-    .returning({ id: campaign.id, type: campaign.type, name: campaign.name });
+    .returning({ id: campaign.id });
 
-  const welcome = campaignRows.find((c) => c.type === 'welcome')!;
-  const birthday = campaignRows.find((c) => c.type === 'birthday')!;
-  console.log(`  4 templates, ${campaignRows.length} campaigns`);
+  console.log(
+    `  5 offers, ${automationRows.length + broadcastRows.length} campaigns (welcome sends ${welcomeOffers.length})`
+  );
 
   /* --- guests, offers and the ledger ----------------------------------- */
 
   const customers: Array<Record<string, unknown>> = [];
   const offers: Array<Record<string, unknown>> = [];
+  // One row per gift on each offer — a welcome offer carries one per active
+  // welcome offer, and the stamps live here as well as rolled up on the offer.
+  const items: Array<Record<string, unknown>> = [];
   const messages: Array<Record<string, unknown>> = [];
   let seq = 0;
 
@@ -563,11 +607,31 @@ async function seed(): Promise<void> {
         customerId,
         campaignId: welcome.id,
         runId: null,
-        description: 'A free tiramisù on your next visit',
-        promoCode: 'WELCOME10',
         issuedAt: joined,
+        // The roll-up: the offer's own stamps are the *first* of its gifts'
+        // (`stampItemClick`, `redeemOfferItem`), which is what every counter
+        // and the review request's window read.
         clickedAt,
         redeemedAt
+      });
+
+      // The gifts. The guest's engagement lands on the first — a guest who
+      // used one of two counts once against that one, which is the whole point
+      // of the per-offer figures — and the second is left unused, so the
+      // fixture has an offer whose take-up genuinely differs from its
+      // neighbour's rather than two identical rows.
+      const secondUsed = hashDay(day, `second:${salt}`) < 0.3;
+      welcomeOffers.forEach((template, index) => {
+        items.push({
+          id: crypto.randomUUID(),
+          offerId,
+          templateId: template.id,
+          position: index,
+          description: template.description,
+          promoCode: template.promoCode,
+          clickedAt: index === 0 ? clickedAt : secondUsed ? clickedAt : null,
+          redeemedAt: index === 0 ? redeemedAt : null
+        });
       });
 
       messages.push({
@@ -601,7 +665,11 @@ async function seed(): Promise<void> {
 
   await insertChunked(customer, customers);
   await insertChunked(offer, offers);
-  console.log(`  ${customers.length} guests, ${offers.length} welcome offers`);
+  // After the offers: `offer_item.offer_id` is a foreign key.
+  await insertChunked(offerItem, items);
+  console.log(
+    `  ${customers.length} guests, ${offers.length} welcome offers, ${items.length} gifts`
+  );
 
   /* --- birthday offers -------------------------------------------------- */
 
@@ -641,6 +709,7 @@ async function seed(): Promise<void> {
   const runFor = new Map(runRows.map((r) => [r.runKey, r.id]));
 
   const birthdayOffers: Array<Record<string, unknown>> = [];
+  const birthdayItems: Array<Record<string, unknown>> = [];
   birthdayGuests.forEach((guest, index) => {
     const day = dayOf(index);
     const runId = runFor.get(day)!;
@@ -657,8 +726,17 @@ async function seed(): Promise<void> {
       customerId: guest.id,
       campaignId: birthday.id,
       runId,
-      description: 'A free dessert to celebrate your birthday',
       issuedAt: issued,
+      clickedAt
+    });
+
+    // One present, one gift.
+    birthdayItems.push({
+      id: crypto.randomUUID(),
+      offerId: id,
+      templateId: birthdayOfferTemplate.id,
+      position: 0,
+      description: 'A free dessert to celebrate your birthday',
       clickedAt
     });
 
@@ -678,6 +756,7 @@ async function seed(): Promise<void> {
   });
 
   await insertChunked(offer, birthdayOffers);
+  await insertChunked(offerItem, birthdayItems);
   await insertChunked(message, messages);
   console.log(`  ${birthdayOffers.length} birthday offers, ${messages.length} ledger rows`);
 
