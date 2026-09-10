@@ -15,7 +15,7 @@ import {
 } from '../../tests/support/seed';
 import { runDueBroadcasts, STALE_PENDING_MINUTES } from './broadcast-drain';
 import { cancelBroadcast } from './broadcasts';
-import { campaign, campaignRun, message, offer, offerTemplate } from './db/schema';
+import { campaign, campaignRun, message, offer, offerItem, offerTemplate } from './db/schema';
 
 const ORIGIN = 'https://test.local';
 
@@ -96,8 +96,9 @@ describe('runDueBroadcasts', () => {
     expect(to).toBe(customers[0].email);
     expect(payload.html).toContain('WINGS50');
     expect(payload.html).toContain(`${ORIGIN}/go/${issued.token}`);
-    // Snapshotted onto the offer, so a retry re-renders the same promise.
-    expect(issued.promoCode).toBe('WINGS50');
+    // Snapshotted onto the offer's gift, so a retry re-renders the same promise.
+    const [gift] = await db.select().from(offerItem).where(eq(offerItem.offerId, issued.id));
+    expect(gift.promoCode).toBe('WINGS50');
   });
 
   it('snapshots the template’s own link onto each offer it issues', async () => {
@@ -113,7 +114,8 @@ describe('runDueBroadcasts', () => {
     await runDueBroadcasts(ORIGIN);
 
     const [issued] = await db.select().from(offer);
-    expect(issued.orderingUrl).toBe('https://order.example/items/wings');
+    const [gift] = await db.select().from(offerItem).where(eq(offerItem.offerId, issued.id));
+    expect(gift.orderingUrl).toBe('https://order.example/items/wings');
   });
 
   it('leaves out a guest who signed up after the run started', async () => {

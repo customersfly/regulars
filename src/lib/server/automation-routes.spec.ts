@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import {
   daysFromNow,
+  makeAutomation,
   makeCustomer,
   makeOffer,
   makeRestaurant,
@@ -62,16 +63,12 @@ function save(
 
 /** A birthday campaign the owner has switched off: a draft, email only. */
 async function makeBirthday(restaurantId: string, over: Record<string, unknown> = {}) {
-  const db = await testDb();
-  const template = await makeTemplate(restaurantId, { name: 'Birthday offer' });
-  await db.insert(campaign).values({
+  const { template } = await makeAutomation(
     restaurantId,
-    type: 'birthday',
-    name: 'Birthday offer',
-    templateId: template.id,
-    status: 'draft',
-    ...over
-  });
+    'birthday',
+    { name: 'Birthday offer', status: 'draft', ...over },
+    [{ name: 'Birthday offer' }]
+  );
   return template;
 }
 

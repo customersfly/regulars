@@ -23,6 +23,8 @@ import { broadcastEmail } from './email/templates/broadcast';
 import { reminderEmail } from './email/templates/reminder';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { logoUrl } from './logos';
+import { offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
+import { smsOfferText } from '$lib/offer-text';
 import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
 import {
@@ -405,8 +407,7 @@ export async function retryMessage(
       campaignTemplateId: campaign.templateId,
       campaignStatus: campaign.status,
       runStatus: campaignRun.status,
-      offerDescription: offer.description,
-      offerPromoCode: offer.promoCode,
+      offerItems: offerItemsJson(),
       offerToken: offer.token,
       offerClickedAt: offer.clickedAt,
       offerRedeemedAt: offer.redeemedAt,
@@ -490,10 +491,13 @@ export async function retryMessage(
     return { ok: false, reason: 'already-retrying' };
   }
 
+  // The gifts as real snapshots — `json_agg` hands their timestamps back as
+  // strings, and the builders below take the same shape the live sends do.
+  const rendered = { ...row, offerItems: parseItems(row.offerItems) };
   const sent =
     row.channel === 'sms'
-      ? fromSms(await sendSms(to, buildSms(row, origin)))
-      : fromEmail(await sendEmail(to, build(row, origin)));
+      ? fromSms(await sendSms(to, buildSms(rendered, origin)))
+      : fromEmail(await sendEmail(to, build(rendered, origin)));
 
   if (!sent.ok && sent.rateLimited) {
     // Nothing left the building, and the row never moved off `failed`, so there
@@ -680,8 +684,16 @@ interface BuildRow {
   campaignSubject: string | null;
   campaignBody: string | null;
   campaignSmsBody: string | null;
-  offerDescription: string | null;
-  offerPromoCode: string | null;
+  /**
+   * The gifts on the offer this row was about, snapshotted at issue.
+   *
+   * Re-rendered from these and never from the templates the drain reads: the
+   * drain joins a template because it is *creating* an offer, whereas here the
+   * offer exists and its items are what this guest was actually issued.
+   * Re-rendering from a template that has since been edited — or retired —
+   * would mail them something they were never given.
+   */
+  offerItems: OfferItemSnapshot[];
   offerToken: string | null;
   restaurantName: string;
   slug: string;
@@ -740,8 +752,7 @@ function build(row: BuildRow, origin: string) {
     return reminderEmail({
       restaurantName: row.restaurantName,
       name: row.name,
-      offerDescription: row.offerDescription!,
-      promoCode: row.offerPromoCode,
+      offers: row.offerItems,
       offerUrl: `${origin}/go/${row.offerToken}`,
       redemption: row.redemption,
       unsubscribeUrl,
@@ -767,8 +778,9 @@ function build(row: BuildRow, origin: string) {
     return birthdayEmail({
       restaurantName: row.restaurantName,
       name: row.name,
-      offerDescription: row.offerDescription!,
-      promoCode: row.offerPromoCode,
+      // A birthday present is one present, so its offer carries one gift.
+      offerDescription: row.offerItems[0].description,
+      promoCode: row.offerItems[0].promoCode,
       offerUrl: `${origin}/go/${row.offerToken}`,
       redemption: row.redemption,
       unsubscribeUrl,
@@ -790,8 +802,9 @@ function build(row: BuildRow, origin: string) {
       logoUrl: logo,
       offer: row.offerId
         ? {
-            description: row.offerDescription!,
-            promoCode: row.offerPromoCode,
+            // A broadcast attaches one template, so likewise one gift.
+            description: row.offerItems[0].description,
+            promoCode: row.offerItems[0].promoCode,
             url: `${origin}/go/${row.offerToken}`,
             redemption: row.redemption
           }
@@ -802,8 +815,7 @@ function build(row: BuildRow, origin: string) {
   return welcomeOfferEmail({
     restaurantName: row.restaurantName,
     name: row.name,
-    offerDescription: row.offerDescription!,
-    promoCode: row.offerPromoCode,
+    offers: row.offerItems,
     offerUrl: `${origin}/go/${row.offerToken}`,
     redemption: row.redemption,
     unsubscribeUrl,
@@ -830,8 +842,7 @@ function buildSms(row: BuildRow, origin: string) {
   if (row.kind === 'reminder') {
     return reminderSms({
       restaurantName: row.restaurantName,
-      offerDescription: row.offerDescription!,
-      promoCode: row.offerPromoCode,
+      ...smsOfferText(row.offerItems),
       offerUrl: `${origin}/go/${row.offerToken}`
     });
   }
@@ -844,8 +855,8 @@ function buildSms(row: BuildRow, origin: string) {
     return birthdaySms({
       restaurantName: row.restaurantName,
       name: row.name,
-      offerDescription: row.offerDescription!,
-      promoCode: row.offerPromoCode,
+      offerDescription: row.offerItems[0].description,
+      promoCode: row.offerItems[0].promoCode,
       offerUrl: `${origin}/go/${row.offerToken}`
     });
   }
@@ -855,15 +866,14 @@ function buildSms(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       body: row.campaignSmsBody ?? '',
       offer: row.offerId
-        ? { promoCode: row.offerPromoCode, url: `${origin}/go/${row.offerToken}` }
+        ? { promoCode: row.offerItems[0].promoCode, url: `${origin}/go/${row.offerToken}` }
         : undefined
     });
   }
 
   return welcomeOfferSms({
     restaurantName: row.restaurantName,
-    offerDescription: row.offerDescription!,
-    promoCode: row.offerPromoCode,
+    ...smsOfferText(row.offerItems),
     offerUrl: `${origin}/go/${row.offerToken}`
   });
 }

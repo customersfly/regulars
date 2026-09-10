@@ -31,8 +31,7 @@ const welcome = (postalAddress?: string, logoUrl?: string) =>
   welcomeOfferEmail({
     restaurantName: 'Testaurant',
     name: HOSTILE_NAME,
-    offerDescription: HOSTILE,
-    promoCode: 'BOGOPIZZA',
+    offers: [{ description: HOSTILE, promoCode: 'BOGOPIZZA' }],
     offerUrl: 'https://test.local/go/tok',
     unsubscribeUrl: UNSUBSCRIBE,
     postalAddress,
@@ -43,8 +42,7 @@ const reminder = (postalAddress?: string, logoUrl?: string) =>
   reminderEmail({
     restaurantName: 'Testaurant',
     name: HOSTILE_NAME,
-    offerDescription: HOSTILE,
-    promoCode: 'BOGOPIZZA',
+    offers: [{ description: HOSTILE, promoCode: 'BOGOPIZZA' }],
     offerUrl: 'https://test.local/go/tok',
     unsubscribeUrl: UNSUBSCRIBE,
     postalAddress,
@@ -278,8 +276,7 @@ describe('offer-bearing emails', () => {
     const { html, text } = welcomeOfferEmail({
       restaurantName: 'Testaurant',
       name: 'Alice',
-      offerDescription: 'A free starter',
-      promoCode: null,
+      offers: [{ description: 'A free starter', promoCode: null }],
       offerUrl: 'https://test.local/go/tok',
       unsubscribeUrl: UNSUBSCRIBE
     });
@@ -296,26 +293,48 @@ describe('offer-bearing emails', () => {
     const base = {
       restaurantName: 'Testaurant',
       name: 'Alice',
-      offerDescription: 'A free starter',
-      promoCode: 'BOGOPIZZA',
       offerUrl: 'https://test.local/go/tok',
       unsubscribeUrl: UNSUBSCRIBE
     };
-    for (const build of [welcomeOfferEmail, reminderEmail, birthdayEmail]) {
-      const online = build({ ...base, redemption: 'online' });
+    // The welcome and its reminder take a *set* of gifts and the birthday one
+    // present, so each is wrapped to a common single-gift signature — the same
+    // wording has to come out of all three.
+    const builders = [
+      (extra: { redemption?: string }) =>
+        welcomeOfferEmail({
+          ...base,
+          ...extra,
+          offers: [{ description: 'A free starter', promoCode: 'BOGOPIZZA' }]
+        }),
+      (extra: { redemption?: string }) =>
+        reminderEmail({
+          ...base,
+          ...extra,
+          offers: [{ description: 'A free starter', promoCode: 'BOGOPIZZA' }]
+        }),
+      (extra: { redemption?: string }) =>
+        birthdayEmail({
+          ...base,
+          ...extra,
+          offerDescription: 'A free starter',
+          promoCode: 'BOGOPIZZA'
+        })
+    ];
+    for (const build of builders) {
+      const online = build({ redemption: 'online' });
       expect(online.html).toContain('Order now');
       expect(online.html).toContain('enter the code at checkout');
       expect(online.text).toContain('Order here: https://test.local/go/tok');
-      expect(build({ ...base })).toEqual(online);
+      expect(build({})).toEqual(online);
 
-      const counter = build({ ...base, redemption: 'in-store' });
+      const counter = build({ redemption: 'in-store' });
       expect(counter.html).not.toContain('Order now');
       expect(counter.html).toContain('show your');
       expect(counter.html).toContain('member of staff');
       expect(counter.text).toContain('https://test.local/go/tok');
-      expect(counter.text).toContain('Code for staff: BOGOPIZZA');
+      expect(counter.text).toContain('BOGOPIZZA');
 
-      const both = build({ ...base, redemption: 'both' });
+      const both = build({ redemption: 'both' });
       expect(both.html).toContain('order online');
       expect(both.html).toContain('show it to staff');
       expect(both.html).not.toContain('Order now');

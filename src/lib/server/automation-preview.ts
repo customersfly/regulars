@@ -7,6 +7,7 @@ import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { logoUrl } from './logos';
+import { smsOfferText } from '$lib/offer-text';
 import { parseRedemption, redeemsInStore } from '$lib/redemption';
 import type { AutomationCampaign, AutomationType } from './offers';
 import { sendsSms } from './sending';
@@ -97,6 +98,15 @@ export async function previewAutomation(
   // the SMS budget is measured against the one this campaign actually sends.
   const promoCode = found.promoCode;
 
+  // Every offer in the set, which is what the welcome message and its reminder
+  // hand the guest — the same shape the real send builds from, so a campaign
+  // carrying three offers previews as three vouchers rather than as its first
+  // (decisions.md §52).
+  const offers = found.offers.map((o) => ({
+    description: o.description,
+    promoCode: o.promoCode
+  }));
+
   // The email link is a readable placeholder; the text link is a real token.
   //
   // A text is assembled against a 160-septet budget, so the length of the URL
@@ -117,7 +127,6 @@ export async function previewAutomation(
   const shared = {
     restaurantName: rest.name,
     name: SAMPLE_NAME,
-    offerDescription: found.description,
     // The button's wording follows the restaurant's doors, exactly as the
     // real send's does.
     redemption: rest.redemption,
@@ -146,8 +155,7 @@ export async function previewAutomation(
       ? withSms(
           reminderSms({
             restaurantName: rest.name,
-            offerDescription: found.description,
-            promoCode,
+            ...smsOfferText(offers),
             offerUrl: smsOfferUrl
           })
         )
@@ -164,7 +172,17 @@ export async function previewAutomation(
           label: 'Birthday offer',
           when: "On the guest's birthday, in the morning",
           blocked: null,
-          email: pick(birthdayEmail({ ...shared, promoCode, offerUrl: emailOfferUrl })),
+          // The birthday present is one present, so this template takes the
+          // single shape and reads the set's first offer — which is the one
+          // the owner's page edits.
+          email: pick(
+            birthdayEmail({
+              ...shared,
+              offerDescription: found.description,
+              promoCode,
+              offerUrl: emailOfferUrl
+            })
+          ),
           sms: texts
             ? withSms(
                 birthdaySms({
@@ -178,7 +196,7 @@ export async function previewAutomation(
             : null
         },
         ...(stageFollows('reminder', type)
-          ? [reminderStage({ ...shared, promoCode, offerUrl: emailOfferUrl })]
+          ? [reminderStage({ ...shared, offers, offerUrl: emailOfferUrl })]
           : [])
       ]
     };
@@ -190,7 +208,7 @@ export async function previewAutomation(
   // mean something on screen.
   const texts = sendsSms(found.channels);
   const reviewTexts = sendsSms(found.reviewChannels);
-  const offerEmail = { ...shared, promoCode, offerUrl: emailOfferUrl };
+  const offerEmail = { ...shared, offers, offerUrl: emailOfferUrl };
 
   return {
     name: SAMPLE_NAME,
@@ -205,8 +223,10 @@ export async function previewAutomation(
           ? withSms(
               welcomeOfferSms({
                 restaurantName: rest.name,
-                offerDescription: found.description,
-                promoCode,
+                // One offer keeps its code in the text; a set is joined and the
+                // codes left to the page, which is all a segment fits — the
+                // same call the real send makes.
+                ...smsOfferText(offers),
                 offerUrl: smsOfferUrl
               })
             )

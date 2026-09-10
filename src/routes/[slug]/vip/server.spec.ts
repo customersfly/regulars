@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../tests/support/providers';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
-import { customer, offer, offerTemplate } from '$lib/server/db/schema';
+import { customer, offer, offerItem, offerTemplate } from '$lib/server/db/schema';
 import { actions } from './+page.server';
 
 /**
@@ -28,8 +28,11 @@ const PHONE = '+12125550123';
 /** A real (non-demo) restaurant with its welcome campaign. */
 async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
   const rest = await makeRestaurant(over);
-  const { campaign: welcome } = await makeWelcome(rest.id);
-  return { rest, welcome };
+  // The offer set comes back too: an automation's offers point at their
+  // campaign now, so `welcome.templateId` is null on the row by design and a
+  // test editing the offer names the template itself.
+  const { campaign: welcome, template, templates } = await makeWelcome(rest.id);
+  return { rest, welcome, template, templates };
 }
 
 /**
@@ -356,17 +359,18 @@ describe('a re-submission for a subscribed address', () => {
   });
 
   it('snapshots the welcome template’s own link onto the offer it issues', async () => {
-    const { rest, welcome } = await restaurantWith();
+    const { rest, template } = await restaurantWith();
     const db = await testDb();
     await db
       .update(offerTemplate)
       .set({ orderingUrl: 'https://order.example/items/tiramisu' })
-      .where(eq(offerTemplate.id, welcome.templateId!));
+      .where(eq(offerTemplate.id, template.id));
 
     await signUp(rest.slug);
 
     const [issued] = await db.select().from(offer).where(eq(offer.restaurantId, rest.id));
-    expect(issued.orderingUrl).toBe('https://order.example/items/tiramisu');
+    const [gift] = await db.select().from(offerItem).where(eq(offerItem.offerId, issued.id));
+    expect(gift.orderingUrl).toBe('https://order.example/items/tiramisu');
   });
 
   it('keeps the offer token off the screen for a real restaurant, new signup included', async () => {

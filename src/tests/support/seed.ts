@@ -1,9 +1,11 @@
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import {
   campaign,
   campaignRun,
   customer,
   message,
   offer,
+  offerItem,
   offerTemplate,
   restaurant,
   restaurantMember,
@@ -103,6 +105,12 @@ export async function makeCustomer(restaurantId: string, over: Insert<typeof cus
   return row;
 }
 
+/**
+ * A library offer — one a broadcast can attach, owned by no campaign.
+ *
+ * Pass `campaignId` to make it an automation's instead; `makeAutomation` is the
+ * builder that does that, and the one to reach for.
+ */
 export async function makeTemplate(restaurantId: string, over: Insert<typeof offerTemplate> = {}) {
   const db = await testDb();
   const [row] = await db
@@ -118,33 +126,74 @@ export async function makeTemplate(restaurantId: string, over: Insert<typeof off
 }
 
 /**
- * The welcome campaign and the template it points at — they always come as a
- * pair.
+ * An automation campaign and the ordered set of offers it issues.
  *
- * `channels` stays 'email' here even though provisioning now creates welcome
- * campaigns on 'both': a spec that texts should say so, rather than inheriting
- * a send it never mentions. The specs that care pass `{ channels: 'both' }`.
- * `reviewChannels` is pinned to 'email' for the same reason — its production
- * default is 'both', which would put a review text inside every redemption
- * test that never mentioned texting.
+ * The offers point at the campaign (`offer_template.campaign_id`) and the
+ * campaign's own `template_id` stays null — a CHECK enforces that on
+ * automations, so a fixture that fills it in fails loudly rather than building
+ * a row no query finds.
+ *
+ * `templates` is one entry per offer, defaulting to a single offer. Pass
+ * several for the case this whole shape exists for: a welcome that hands a
+ * guest more than one gift.
+ *
+ * `channels` stays 'email' even though provisioning now creates automations on
+ * 'both': a spec that texts should say so, rather than inheriting a send it
+ * never mentions. The specs that care pass `{ channels: 'both' }`. Everything
+ * else is left at its column default, so a spec asserting one reads the
+ * production value.
  */
-export async function makeWelcome(restaurantId: string, over: Insert<typeof campaign> = {}) {
+export async function makeAutomation(
+  restaurantId: string,
+  type: 'welcome' | 'birthday',
+  over: Insert<typeof campaign> = {},
+  templates: Insert<typeof offerTemplate>[] = [{}]
+) {
   const db = await testDb();
-  const template = await makeTemplate(restaurantId);
   const [row] = await db
     .insert(campaign)
     .values({
       restaurantId,
-      name: 'Welcome',
-      type: 'welcome',
+      name: type === 'welcome' ? 'Welcome' : 'Birthday',
+      type,
       status: 'active',
-      templateId: template.id,
       channels: 'email',
-      reviewChannels: 'email',
-      ...over
+      ...over,
+      // Never on an automation, whatever a caller passes: its offers point the
+      // other way, and the CHECK would refuse the row.
+      templateId: null
     })
     .returning();
-  return { campaign: row, template };
+
+  const made = [];
+  for (const [index, template] of templates.entries()) {
+    made.push(
+      await makeTemplate(restaurantId, {
+        campaignId: row.id,
+        position: index,
+        name: index === 0 ? 'Welcome gift' : `Welcome gift ${index + 1}`,
+        ...template
+      })
+    );
+  }
+  return { campaign: row, template: made[0], templates: made };
+}
+
+/**
+ * The welcome campaign and its offer set — the pair almost every spec needs.
+ *
+ * `reviewChannels` is pinned to 'email' here and not in `makeAutomation`: the
+ * review stage is the welcome offer's alone, and its production default is
+ * 'both', which would put a review text inside every redemption test that
+ * never mentioned texting. On a birthday row the column means nothing, so it
+ * is left at the default a spec asserting it should see.
+ */
+export async function makeWelcome(
+  restaurantId: string,
+  over: Insert<typeof campaign> = {},
+  templates: Insert<typeof offerTemplate>[] = [{}]
+) {
+  return makeAutomation(restaurantId, 'welcome', { reviewChannels: 'email', ...over }, templates);
 }
 
 /** A broadcast. Pass `templateId` for an offer drop, leave it for an announcement. */
@@ -175,11 +224,46 @@ export async function makeRun(campaignId: string, over: Insert<typeof campaignRu
   return row;
 }
 
+/** One gift to put inside a built offer. */
+type ItemOver = Insert<typeof offerItem> & { templateId?: string };
+
+/**
+ * An offer, and the gifts inside it.
+ *
+ * The gifts come from the campaign's own offer set by default — one
+ * `offer_item` per active template, which is what a real issue does — so a spec
+ * that built a welcome with three offers gets an offer with three gifts without
+ * saying so again. A campaign with no set of its own (a broadcast) uses its
+ * attached template, and one with neither gets a library template minted for
+ * it, because an offer with no gifts is a state nothing can produce.
+ *
+ * `description`, `promoCode` and `orderingUrl` are accepted on `over` even
+ * though they are the *item's* columns now, and land on the first gift. Nearly
+ * every spec that names one means "the gift this guest was given", and reading
+ * `makeOffer(..., { description: 'A free tiramisù' })` is clearer than a third
+ * positional argument for the common case. So are `clickedAt` and `redeemedAt`,
+ * which stamp the first gift as well as the offer's roll-up — the two levels
+ * agree in production, and a fixture where they disagree would be testing a
+ * state the code cannot reach.
+ */
 export async function makeOffer(
-  where: { restaurantId: string; customerId: string; campaignId: string; runId?: string | null },
-  over: Insert<typeof offer> = {}
+  where: {
+    restaurantId: string;
+    customerId: string;
+    campaignId: string;
+    runId?: string | null;
+    /** Issue from this one template instead of the campaign's set. */
+    templateId?: string;
+  },
+  over: Insert<typeof offer> & {
+    description?: string;
+    promoCode?: string | null;
+    orderingUrl?: string | null;
+  } = {},
+  items?: ItemOver[]
 ) {
   const db = await testDb();
+  const { description, promoCode, orderingUrl, ...offerOver } = over;
   const [row] = await db
     .insert(offer)
     .values({
@@ -188,11 +272,67 @@ export async function makeOffer(
       campaignId: where.campaignId,
       runId: where.runId ?? null,
       token: generateOfferToken(),
-      description: 'A free starter on your next visit',
-      ...over
+      ...offerOver
     })
     .returning();
-  return row;
+
+  const planned: ItemOver[] = items ?? (where.templateId ? [{ templateId: where.templateId }] : []);
+  if (planned.length === 0) {
+    // The campaign's own set, then its attached template, then a fresh one.
+    const owned = await db
+      .select({ id: offerTemplate.id })
+      .from(offerTemplate)
+      .where(
+        and(eq(offerTemplate.campaignId, where.campaignId), isNull(offerTemplate.retiredAt))
+      )
+      .orderBy(asc(offerTemplate.position), asc(offerTemplate.createdAt));
+    if (owned.length > 0) {
+      planned.push(...owned.map((t) => ({ templateId: t.id })));
+    } else {
+      const [attached] = await db
+        .select({ templateId: campaign.templateId })
+        .from(campaign)
+        .where(eq(campaign.id, where.campaignId))
+        .limit(1);
+      planned.push({
+        templateId:
+          attached?.templateId ?? (await makeTemplate(where.restaurantId)).id
+      });
+    }
+  }
+
+  const made = [];
+  for (const [index, item] of planned.entries()) {
+    const templateId = item.templateId ?? (await makeTemplate(where.restaurantId)).id;
+    const [template] = await db
+      .select()
+      .from(offerTemplate)
+      .where(eq(offerTemplate.id, templateId))
+      .limit(1);
+    const first = index === 0;
+    made.push(
+      (
+        await db
+          .insert(offerItem)
+          .values({
+            offerId: row.id,
+            position: index,
+            description: template?.description ?? 'A free starter on your next visit',
+            promoCode: template?.promoCode ?? null,
+            orderingUrl: template?.orderingUrl ?? null,
+            ...(first && description !== undefined ? { description } : {}),
+            ...(first && promoCode !== undefined ? { promoCode } : {}),
+            ...(first && orderingUrl !== undefined ? { orderingUrl } : {}),
+            ...(first ? { clickedAt: row.clickedAt, redeemedAt: row.redeemedAt } : {}),
+            ...item,
+            templateId
+          })
+          .returning()
+      )[0]
+    );
+  }
+
+  return { ...row, items: made };
 }
 
 export async function makeMessage(
@@ -237,12 +377,17 @@ export async function makeMessage(
 export async function makeWelcomedGuest(
   restaurantOver: Insert<typeof restaurant> = {},
   customerOver: Insert<typeof customer> = {},
-  welcomeOver: Insert<typeof campaign> = {}
+  welcomeOver: Insert<typeof campaign> = {},
+  templates: Insert<typeof offerTemplate>[] = [{}]
 ) {
   const rest = await makeRestaurant(restaurantOver);
-  const { campaign: welcome, template } = await makeWelcome(rest.id, welcomeOver);
+  const { campaign: welcome, template, templates: offers } = await makeWelcome(
+    rest.id,
+    welcomeOver,
+    templates
+  );
   const cust = await makeCustomer(rest.id, customerOver);
-  return { rest, welcome, template, cust };
+  return { rest, welcome, template, offers, cust };
 }
 
 /**
