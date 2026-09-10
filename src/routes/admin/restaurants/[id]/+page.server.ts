@@ -50,12 +50,18 @@ export const load: PageServerLoad = async (event) => {
 
   return {
     // The form edits the welcome text and its promo code as though they were
-    // restaurant fields; both live on the welcome campaign's template.
+    // restaurant fields; both live on the welcome campaign's first offer.
     restaurant: {
       ...row,
       offerDescription: welcome?.description ?? '',
       welcomePromoCode: welcome?.promoCode ?? ''
     },
+    /**
+     * How many offers the welcome sends, so the field can say it is editing
+     * the first of several rather than "the" offer (decisions.md §52). The
+     * owner's Campaigns page is where the rest are managed.
+     */
+    welcomeOfferCount: welcome?.offers.length ?? 0,
     owners,
     // The same call the list makes, so the two pages can never reach different
     // verdicts about whether this restaurant is ready.
