@@ -1,11 +1,23 @@
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { and, count, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
-import { automationStats } from './campaign-stats';
+import { automationStats, offerStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
 import { campaign, customer, message, offer } from './db/schema';
-import { AUTOMATION_TYPES, ensureCampaign, findCampaign, type AutomationType } from './offers';
+import {
+  AUTOMATION_TYPES,
+  MAX_WELCOME_OFFERS,
+  addAutomationTemplate,
+  automationTemplates,
+  findCampaign,
+  moveAutomationTemplate,
+  restoreAutomationTemplate,
+  retireAutomationTemplate,
+  saveAutomationTemplate,
+  type AutomationType,
+  type OfferSetFailure
+} from './offers';
 import { engaged, engagedAt, sendsSms, smsEligible, unengaged } from './sending';
 import { parseOfferLink, parsePromoCode } from './validation';
 // The reminder and review windows, from the job that selects on them — see the
@@ -276,14 +288,21 @@ export async function automationPageData(
     error(404, `This restaurant has no ${type} offer set up yet.`);
   }
 
-  const [preview, stats, ownAudience, reminderAudienceText, reviewAudienceText] = await Promise.all(
-    [
+  const scope = {
+    campaignId: found.campaignId,
+    timezone: rest.timezone,
+    redemption: rest.redemption
+  };
+  const [preview, stats, offers, retired, ownAudience, reminderAudienceText, reviewAudienceText] =
+    await Promise.all([
       previewAutomation(rest.id, type, found, origin),
-      automationStats({
-        campaignId: found.campaignId,
-        timezone: rest.timezone,
-        redemption: rest.redemption
-      }),
+      automationStats(scope),
+      // How each offer in the set is doing, and the retired ones the owner can
+      // put back. Both only mean anything where a set is plural, but they are
+      // fetched for either type: the birthday page draws its one offer through
+      // the same list, so there is one shape of "the offers" rather than two.
+      offerStats(scope),
+      automationTemplates(found.campaignId, { includeRetired: true }),
       ownMessageAudience(rest.id, type),
       // The switches on this page reach different people, and two of them
       // reach guests who are already on the list. Each gets its own answer.
@@ -293,15 +312,40 @@ export async function automationPageData(
       AUTOMATION_COPY[type].hasReview
         ? reviewAudience(found.campaignId, Boolean(rest.googleReviewUrl))
         : Promise.resolve(null)
-    ]
-  );
+    ]);
 
   return {
     type,
     copy: AUTOMATION_COPY[type],
-    description: found.description,
-    promoCode: found.promoCode,
-    orderingUrl: found.orderingUrl,
+    /**
+     * The offers this automation issues, in the set's own order, and the
+     * retired ones underneath.
+     *
+     * A *set*, because a welcome offer hands a guest every active one at once
+     * (decisions.md §52). The scalar `description`/`promoCode`/`orderingUrl`
+     * this page carried are gone with it: there is no one offer to name any
+     * more, and a page that showed the first as though it were the offer is
+     * how an owner would come to believe they had edited all of them.
+     */
+    offers: found.offers,
+    retired: retired.filter((t) => t.retiredAt !== null),
+    /** The same figures as the tiles, per offer. */
+    offerStats: offers,
+    maxOffers: MAX_WELCOME_OFFERS,
+    /**
+     * Whether "Add an offer" is drawn. The birthday present is one present —
+     * the cap on that set is policy rather than schema, applied here and in
+     * the action.
+     */
+    canAddOffer: type === 'welcome' && found.offers.length < MAX_WELCOME_OFFERS,
+    /**
+     * Whether this automation may send more than one offer at all.
+     *
+     * The same policy `canAddOffer` and the `addOffer` action apply, sent once
+     * so the page draws "The offers" and its reordering controls from the same
+     * fact rather than inferring it from how many offers happen to exist.
+     */
+    plural: type === 'welcome',
     status: found.status,
     // A paused restaurant sends nothing at all — `canEmail` and `canSms` both
     // gate on it — so a page reading "Active" over a full set of previews would
@@ -407,52 +451,197 @@ export interface AutomationRouteContext {
   type: (event: RequestEvent) => AutomationType;
 }
 
+/** What a refused edit to the offer set tells the owner. */
+const OFFER_SET_MESSAGES: Record<OfferSetFailure, (type: AutomationType) => string> = {
+  missing: () => 'That offer is no longer here — reload the page.',
+  cap: () =>
+    `You can send up to ${MAX_WELCOME_OFFERS} welcome offers at once. Retire one to make room.`,
+  last: (type) =>
+    `The ${type} offer needs at least one offer to send. Add another before retiring this one.`
+};
+
+const OFFER_SET_STATUS: Record<OfferSetFailure, number> = { missing: 404, cap: 400, last: 400 };
+
 /** Every action an automation page exposes. */
 export function automationActions({ resolve, type }: AutomationRouteContext) {
+  /**
+   * The campaign this page is about, and the offer named by the form.
+   *
+   * The template id arrives from a hidden input, so it is never trusted: every
+   * writer in `offers.ts` scopes its WHERE by restaurant *and* campaign, and
+   * this hands them both. An id from another restaurant's page matches nothing
+   * rather than being looked up and then checked.
+   */
+  async function offerEdit(event: RequestEvent) {
+    const rest = await resolve(event);
+    const kind = type(event);
+    const formData = await event.request.formData();
+    const found = await findCampaign(rest.id, kind);
+    if (!found) {
+      return {
+        rest,
+        kind,
+        formData,
+        campaignId: null,
+        templateId: formData.get('templateId')?.toString() ?? ''
+      };
+    }
+    return {
+      rest,
+      kind,
+      formData,
+      campaignId: found.campaignId,
+      templateId: formData.get('templateId')?.toString() ?? ''
+    };
+  }
+
+  /**
+   * The three fields an offer carries, validated.
+   *
+   * A missing Link field and an emptied one are different answers. The page
+   * renders it only where the restaurant has an online door, so a counter
+   * restaurant's save carries no field at all — and turning that into null
+   * would wipe a link the owner set before the mode changed, silently, from a
+   * page that never showed it. Absent means "leave it"; present and empty means
+   * "back to the ordering page".
+   *
+   * The wording is the admin form's, deliberately, so the two ways of editing
+   * the same text cannot start disagreeing about what is wrong with it.
+   */
+  function offerFields(formData: FormData, kind: AutomationType) {
+    const description = (formData.get('description')?.toString() ?? '').trim();
+    const promo = parsePromoCode(formData.get('promoCode')?.toString() ?? '');
+    const link = formData.has('orderingUrl')
+      ? parseOfferLink(formData.get('orderingUrl')?.toString() ?? '')
+      : { url: undefined, message: null };
+    if (!description) return { message: `Please describe the ${kind} offer.` } as const;
+    if (promo.message) return { message: promo.message } as const;
+    if (link.message) return { message: link.message } as const;
+    return { values: { description, promoCode: promo.code, orderingUrl: link.url } } as const;
+  }
+
   const actions: Actions = {
     /**
-     * The offer's text and its optional checkout promo code.
+     * Edits one offer in the set: its text, its optional checkout code, and
+     * where its online door lands.
      *
-     * Goes through `ensureCampaign` rather than updating the template directly:
-     * it is the one writer of these two rows, it is idempotent, and it survives
-     * a concurrent create without a transaction (neon-http has none). The
-     * admin's restaurant form calls exactly the same helper.
+     * Named rather than implied, which is the change a set forces: this page
+     * used to have one Save that meant "the offer", and it went through
+     * `ensureCampaign`. That helper still exists and still writes the *first*
+     * offer for the admin form and provisioning, but an owner editing their
+     * third offer has to say which one.
      *
-     * The promo code is passed explicitly, cleared included: this form shows
-     * the field, so an emptied box genuinely means "no code" — unlike the
-     * admin restaurant form, which never mentions it and must leave it alone.
-     * `ensureCampaign` never writes `status` on an existing row, so editing a
-     * draft's wording cannot switch the automation on by accident.
+     * Offers already issued are untouched: a guest's gift carries its own
+     * snapshot of this text.
      */
-    save: async (event) => {
-      const rest = await resolve(event);
-      const kind = type(event);
-      const formData = await event.request.formData();
-      const description = (formData.get('description')?.toString() ?? '').trim();
-      const promo = parsePromoCode(formData.get('promoCode')?.toString() ?? '');
-      // A missing field and an emptied one are different answers. The page
-      // renders the Link field only where the restaurant has an online door,
-      // so a counter restaurant's save carries no field at all — and turning
-      // that into null would wipe a link the owner set before the mode
-      // changed, silently, from a page that never showed it. Absent means
-      // "leave it"; present and empty means "back to the ordering page".
-      const link = formData.has('orderingUrl')
-        ? parseOfferLink(formData.get('orderingUrl')?.toString() ?? '')
-        : { url: undefined, message: null };
-      // The admin form's wording, deliberately, so the two ways of editing the
-      // same text cannot start disagreeing about what is wrong with it.
-      if (!description) {
-        return fail(400, { message: `Please describe the ${kind} offer.` });
+    saveOffer: async (event) => {
+      const { rest, kind, formData, campaignId, templateId } = await offerEdit(event);
+      if (!campaignId) {
+        return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
       }
-      if (promo.message) return fail(400, { message: promo.message });
-      if (link.message) return fail(400, { message: link.message });
+      const parsed = offerFields(formData, kind);
+      if ('message' in parsed) return fail(400, { message: parsed.message });
 
-      await ensureCampaign(rest.id, kind, {
-        description,
-        promoCode: promo.code,
-        orderingUrl: link.url
-      });
+      const result = await saveAutomationTemplate(rest.id, campaignId, templateId, parsed.values);
+      if (!result.ok) {
+        return fail(OFFER_SET_STATUS[result.reason], {
+          message: OFFER_SET_MESSAGES[result.reason](kind)
+        });
+      }
       return { saved: true as const };
+    },
+
+    /**
+     * Adds an offer to the set.
+     *
+     * Welcome only. The birthday present is one present — its page draws no Add
+     * button, and this is what makes that a rule rather than a missing control.
+     */
+    addOffer: async (event) => {
+      const { rest, kind, formData, campaignId } = await offerEdit(event);
+      if (kind !== 'welcome') {
+        return fail(400, { message: 'The birthday offer sends one offer.' });
+      }
+      if (!campaignId) {
+        return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
+      }
+      const parsed = offerFields(formData, kind);
+      if ('message' in parsed) return fail(400, { message: parsed.message });
+
+      const result = await addAutomationTemplate(rest.id, campaignId, {
+        label: AUTOMATION_COPY[kind].title,
+        description: parsed.values.description,
+        promoCode: parsed.values.promoCode,
+        orderingUrl: parsed.values.orderingUrl ?? null
+      });
+      if (!result.ok) {
+        return fail(OFFER_SET_STATUS[result.reason], {
+          message: OFFER_SET_MESSAGES[result.reason](kind)
+        });
+      }
+      return { added: true as const };
+    },
+
+    /**
+     * Moves one offer up or down the set.
+     *
+     * The direction is posted and the position is not: a stale page can name a
+     * neighbour that has moved, and "up" still means up.
+     */
+    moveOffer: async (event) => {
+      const { rest, kind, formData, campaignId, templateId } = await offerEdit(event);
+      if (!campaignId) {
+        return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
+      }
+      const direction = formData.get('direction')?.toString();
+      if (direction !== 'up' && direction !== 'down') {
+        return fail(400, { message: 'That is not a direction.' });
+      }
+
+      const result = await moveAutomationTemplate(rest.id, campaignId, templateId, direction);
+      if (!result.ok) {
+        return fail(OFFER_SET_STATUS[result.reason], {
+          message: OFFER_SET_MESSAGES[result.reason](kind)
+        });
+      }
+      return { moved: true as const };
+    },
+
+    /**
+     * Retires an offer: it stops going out to new guests and keeps its figures.
+     *
+     * Never a delete — the gifts already issued from it point at it, and the
+     * per-offer numbers on this page are its history (`retireAutomationTemplate`).
+     */
+    retireOffer: async (event) => {
+      const { rest, kind, campaignId, templateId } = await offerEdit(event);
+      if (!campaignId) {
+        return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
+      }
+
+      const result = await retireAutomationTemplate(rest.id, campaignId, templateId);
+      if (!result.ok) {
+        return fail(OFFER_SET_STATUS[result.reason], {
+          message: OFFER_SET_MESSAGES[result.reason](kind)
+        });
+      }
+      return { retired: true as const };
+    },
+
+    /** Puts a retired offer back at the end of the set, if there is room. */
+    restoreOffer: async (event) => {
+      const { rest, kind, campaignId, templateId } = await offerEdit(event);
+      if (!campaignId) {
+        return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
+      }
+
+      const result = await restoreAutomationTemplate(rest.id, campaignId, templateId);
+      if (!result.ok) {
+        return fail(OFFER_SET_STATUS[result.reason], {
+          message: OFFER_SET_MESSAGES[result.reason](kind)
+        });
+      }
+      return { restored: true as const };
     },
 
     /**

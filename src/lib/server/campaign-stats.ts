@@ -1,6 +1,6 @@
-import { and, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
-import { offer } from './db/schema';
+import { offer, offerItem, offerTemplate } from './db/schema';
 import { BY_DAY, localDay } from './dashboard-history';
 import type { DayPoint } from '$lib/dashboard/series';
 import { parseRedemption, usedFor } from '$lib/redemption';
@@ -96,6 +96,67 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
     used,
     rate: issued > 0 ? usedFor(mode, { clicked, redeemed, used }) / issued : null
   };
+}
+
+/** How one offer in an automation's set is doing, all time. */
+export interface OfferStat extends AutomationTotals {
+  templateId: string;
+  /** Where it sits in the set, and what the guest is shown. */
+  position: number;
+  description: string;
+  /** Set once the owner retired it: no longer issued, figures kept. */
+  retiredAt: Date | null;
+}
+
+/**
+ * The same figures as `automationTotals`, per offer in the set.
+ *
+ * Grouped by `offer_item.template_id`, which is the whole reason gifts carry
+ * one: "which of my three welcome offers do guests actually use" is the
+ * question a set makes askable, and it cannot be answered from the offer rows
+ * — each of those carries every gift at once (decisions.md §52).
+ *
+ * The counts are the item's own stamps rather than the offer's roll-up, so a
+ * guest who used one gift of three counts once against that one. That does
+ * mean the rows do not sum to the campaign's totals, deliberately: the campaign
+ * counts *guests reached* and these count *gifts used*, and adding them
+ * together would be adding two different things.
+ *
+ * Driven from the template side with a LEFT JOIN, so an offer that has issued
+ * nothing still appears — an owner who just added one needs to see it in the
+ * list with a dash rather than not at all. A retired offer appears only while
+ * it has history to show; retiring one that never went out simply removes it.
+ */
+export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
+  const mode = parseRedemption(scope.redemption) ?? 'online';
+  const rows = await db
+    .select({
+      templateId: offerTemplate.id,
+      position: offerTemplate.position,
+      description: offerTemplate.description,
+      retiredAt: offerTemplate.retiredAt,
+      issued: sql<number>`count(${offerItem.id})::int`,
+      clicked: sql<number>`count(*) filter (where ${offerItem.clickedAt} is not null)::int`,
+      redeemed: sql<number>`count(*) filter (where ${offerItem.redeemedAt} is not null)::int`,
+      used: sql<number>`count(*) filter (where ${offerItem.clickedAt} is not null or ${offerItem.redeemedAt} is not null)::int`
+    })
+    .from(offerTemplate)
+    .leftJoin(offerItem, eq(offerItem.templateId, offerTemplate.id))
+    .where(eq(offerTemplate.campaignId, scope.campaignId))
+    .groupBy(offerTemplate.id)
+    .having(sql`count(${offerItem.id}) > 0 or ${offerTemplate.retiredAt} is null`)
+    // Active first, then the set's own order — the same order the owner's list
+    // and the issuer read it in.
+    .orderBy(sql`${offerTemplate.retiredAt} is not null`, asc(offerTemplate.position));
+
+  return rows.map((row) => ({
+    ...row,
+    rate:
+      row.issued > 0
+        ? usedFor(mode, { clicked: row.clicked, redeemed: row.redeemed, used: row.used }) /
+          row.issued
+        : null
+  }));
 }
 
 /** The totals, plus the daily series the automation's own page charts. */

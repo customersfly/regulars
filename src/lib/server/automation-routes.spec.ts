@@ -50,14 +50,29 @@ function eventPosting(fields: Record<string, string>) {
   } as unknown as RequestEvent;
 }
 
-function save(
+async function save(
   restaurantId: string,
   description: string,
   type: AutomationType = 'welcome',
   fields: Record<string, string> = {}
 ) {
-  return actionsFor(async () => ({ ...REST, id: restaurantId }), type).save(
-    eventPosting({ description, ...fields })
+  // The set's first offer unless a caller names another — which is what
+  // `ensureCampaign` and the admin form mean by "the offer" too.
+  const found = await findCampaign(restaurantId, type);
+  return actionsFor(async () => ({ ...REST, id: restaurantId }), type).saveOffer(
+    eventPosting({ description, templateId: found?.templateId ?? '', ...fields })
+  );
+}
+
+/** One of the offer-set actions, posted with the fields it reads. */
+async function offerAction(
+  action: 'addOffer' | 'moveOffer' | 'retireOffer' | 'restoreOffer',
+  restaurantId: string,
+  fields: Record<string, string> = {},
+  type: AutomationType = 'welcome'
+) {
+  return actionsFor(async () => ({ ...REST, id: restaurantId }), type)[action](
+    eventPosting(fields)
   );
 }
 
@@ -190,9 +205,9 @@ describe('editing an automation offer', () => {
       throw new Error('not yours');
     });
 
-    await expect(actions.save(eventPosting({ description: 'Sneaky rewrite' }))).rejects.toThrow(
-      'not yours'
-    );
+    await expect(
+      actions.saveOffer(eventPosting({ description: 'Sneaky rewrite', templateId: template.id }))
+    ).rejects.toThrow('not yours');
     expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
   });
 });
@@ -229,6 +244,149 @@ describe('switching an automation on and off', () => {
     const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
 
     expect(await actions.toggle(eventPosting({}))).toMatchObject({ status: 404 });
+  });
+});
+
+describe('an automation’s offer set', () => {
+  beforeEach(resetDb);
+
+  /** The welcome set as the owner's page reads it: active, in order. */
+  async function setOf(restaurantId: string) {
+    const found = await findCampaign(restaurantId, 'welcome');
+    return (found?.offers ?? []).map((o) => o.description);
+  }
+
+  it('adds an offer to the end, and issues every one of them', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, {}, [{ description: 'A free starter' }]);
+
+    expect(await offerAction('addOffer', rest.id, { description: 'A free dessert' })).toMatchObject({
+      added: true
+    });
+
+    expect(await setOf(rest.id)).toEqual(['A free starter', 'A free dessert']);
+    // The first offer stays the one `ensureCampaign` and the admin form edit.
+    expect((await findWelcomeCampaign(rest.id))?.description).toBe('A free starter');
+  });
+
+  it('stops at the cap, and retiring one makes room', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, {}, [{ description: 'Offer 1' }]);
+    for (const description of ['Offer 2', 'Offer 3', 'Offer 4', 'Offer 5']) {
+      expect(await offerAction('addOffer', rest.id, { description })).toMatchObject({ added: true });
+    }
+
+    const refused = (await offerAction('addOffer', rest.id, { description: 'Offer 6' })) as {
+      status: number;
+      data: { message: string };
+    };
+    expect(refused.status).toBe(400);
+    expect(refused.data.message).toContain('up to 5');
+
+    const { offers } = (await findCampaign(rest.id, 'welcome'))!;
+    await offerAction('retireOffer', rest.id, { templateId: offers[4].id });
+    expect(await offerAction('addOffer', rest.id, { description: 'Offer 6' })).toMatchObject({
+      added: true
+    });
+  });
+
+  it('refuses to add a second birthday present', async () => {
+    // One present, and the page draws no Add button — this is what makes that
+    // a rule rather than a missing control.
+    const rest = await makeRestaurant();
+    await makeBirthday(rest.id);
+
+    const refused = (await offerAction(
+      'addOffer',
+      rest.id,
+      { description: 'A second dessert' },
+      'birthday'
+    )) as { status: number; data: { message: string } };
+
+    expect(refused.status).toBe(400);
+    expect(refused.data.message).toContain('one offer');
+  });
+
+  it('moves an offer up and down, and does nothing at the ends', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, {}, [
+      { description: 'First' },
+      { description: 'Second' },
+      { description: 'Third' }
+    ]);
+    const { offers } = (await findCampaign(rest.id, 'welcome'))!;
+
+    await offerAction('moveOffer', rest.id, { templateId: offers[2].id, direction: 'up' });
+    expect(await setOf(rest.id)).toEqual(['First', 'Third', 'Second']);
+
+    await offerAction('moveOffer', rest.id, { templateId: offers[2].id, direction: 'down' });
+    expect(await setOf(rest.id)).toEqual(['First', 'Second', 'Third']);
+
+    // Already at the top: a success that writes nothing, because the button is
+    // disabled there and reaching this is a stale page.
+    expect(
+      await offerAction('moveOffer', rest.id, { templateId: offers[0].id, direction: 'up' })
+    ).toMatchObject({ moved: true });
+    expect(await setOf(rest.id)).toEqual(['First', 'Second', 'Third']);
+  });
+
+  it('refuses a direction it does not recognise', async () => {
+    const rest = await makeRestaurant();
+    const { templates } = await makeWelcome(rest.id);
+
+    const refused = (await offerAction('moveOffer', rest.id, {
+      templateId: templates[0].id,
+      direction: 'sideways'
+    })) as { status: number };
+
+    expect(refused.status).toBe(400);
+  });
+
+  it('retires an offer, keeps its gifts, and puts it back on request', async () => {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id, {}, [{ description: 'A free starter' }, { description: 'A free dessert' }]);
+    const { offers } = (await findCampaign(rest.id, 'welcome'))!;
+
+    expect(await offerAction('retireOffer', rest.id, { templateId: offers[1].id })).toMatchObject({
+      retired: true
+    });
+    expect(await setOf(rest.id)).toEqual(['A free starter']);
+
+    expect(await offerAction('restoreOffer', rest.id, { templateId: offers[1].id })).toMatchObject({
+      restored: true
+    });
+    expect(await setOf(rest.id)).toEqual(['A free starter', 'A free dessert']);
+  });
+
+  it('refuses to retire the last offer, which would leave nothing to send', async () => {
+    // An automation that can issue nothing reads as absent, which turns the
+    // signup page into a 500 — not something a tidy-up button may do.
+    const rest = await makeRestaurant();
+    const { templates } = await makeWelcome(rest.id);
+
+    const refused = (await offerAction('retireOffer', rest.id, {
+      templateId: templates[0].id
+    })) as { status: number; data: { message: string } };
+
+    expect(refused.status).toBe(400);
+    expect(refused.data.message).toContain('at least one');
+    expect(await setOf(rest.id)).toHaveLength(1);
+  });
+
+  it('matches nothing for an offer belonging to another restaurant', async () => {
+    // The template id arrives from a hidden input, and every writer scopes its
+    // WHERE by restaurant and campaign — so this is a miss, not a rewrite.
+    const mine = await makeRestaurant();
+    await makeWelcome(mine.id);
+    const theirs = await makeRestaurant();
+    const { templates } = await makeWelcome(theirs.id, {}, [{ description: 'Theirs' }]);
+
+    const refused = (await actionsFor(async () => ({ ...REST, id: mine.id })).saveOffer(
+      eventPosting({ description: 'Sneaky rewrite', templateId: templates[0].id })
+    )) as { status: number };
+
+    expect(refused.status).toBe(404);
+    expect(await setOf(theirs.id)).toEqual(['Theirs']);
   });
 });
 

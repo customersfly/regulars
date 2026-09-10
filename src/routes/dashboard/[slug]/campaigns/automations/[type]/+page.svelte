@@ -13,9 +13,12 @@
     backHref="/dashboard/{data.restaurant.slug}/campaigns"
     backLabel="Campaigns"
     copy={data.copy}
-    description={data.description}
-    promoCode={data.promoCode}
-    orderingUrl={data.orderingUrl}
+    offers={data.offers}
+    retired={data.retired}
+    offerStats={data.offerStats}
+    maxOffers={data.maxOffers}
+    canAddOffer={data.canAddOffer}
+    plural={data.plural}
     status={data.status}
     paused={data.paused}
     channels={data.channels}
