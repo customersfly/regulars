@@ -17,6 +17,16 @@ import { actions, load } from './+page.server';
 
 type Thrown = { status: number; location?: string };
 
+/** One gift as the page payload carries it — see the load. */
+type Gift = {
+  id: string;
+  description: string;
+  promoCode: string | null;
+  canOrderOnline: boolean;
+  redeemedAt: string | null;
+  redeemedAgoMs: number | null;
+};
+
 /**
  * `item` is the gift the doors post back — an offer carries one per welcome
  * offer, and the URL's token names the offer while the body names the gift.
@@ -223,7 +233,7 @@ describe('an online-only restaurant’s link', () => {
 
     expect(data.canRedeemInStore).toBe(false);
     expect(data.items).toHaveLength(2);
-    expect(data.items.every((i) => i.canOrderOnline)).toBe(true);
+    expect(data.items.every((gift: Gift) => gift.canOrderOnline)).toBe(true);
     // Nothing is stamped by opening it, exactly as the page never is.
     expect((await stampsOf(off.id)).clickedAt).toBeNull();
   });
@@ -299,11 +309,11 @@ describe('a restaurant with an in-store door', () => {
 
     const data = await runLoad(off.token);
 
-    expect(data.items.map((i) => i.description)).toEqual([
+    expect(data.items.map((gift: Gift) => gift.description)).toEqual([
       'A free starter',
       'A free dessert'
     ]);
-    expect(data.items.map((i) => i.promoCode)).toEqual(['STARTER', 'DESSERT']);
+    expect(data.items.map((gift: Gift) => gift.promoCode)).toEqual(['STARTER', 'DESSERT']);
     // Still no bearer-adjacent data, however many gifts there are.
     expect(JSON.stringify(data)).not.toContain(off.token);
   });

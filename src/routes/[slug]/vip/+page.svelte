@@ -5,6 +5,7 @@
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import MenuRule from '$lib/components/guest/menu-rule.svelte';
+  import { joinOffers } from '$lib/offer-text';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Checkbox } from '$lib/components/ui/checkbox';
@@ -185,7 +186,7 @@
       <p class="mx-auto max-w-sm text-lg leading-snug text-foreground/85">
         Join the VIP club and get
         <span class="font-display text-[1.35em] leading-none text-primary-ink italic"
-          >{data.restaurant.offerDescription.toLowerCase()}</span
+          >{joinOffers(data.restaurant.offerDescriptions).toLowerCase()}</span
         >
         — plus the occasional treat, only for VIPs.
       </p>
