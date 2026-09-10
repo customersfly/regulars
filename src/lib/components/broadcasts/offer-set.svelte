@@ -95,16 +95,19 @@
   /**
    * Posts a form and says what happened.
    *
-   * `closes` dismisses a confirmation as the request goes out.
-   * `AlertDialog.Action` closes on click by itself, but only while it *is* the
-   * button — given `type="submit"` inside a form it becomes the form's
-   * submitter and that behaviour goes with it, leaving the dialog sitting open
-   * over a row that is no longer there.
+   * `closes` dismisses a confirmation, and does it **from the callback on a
+   * success** rather than as the request goes out. `AlertDialog.Action` closes
+   * on click by itself, but only while it *is* the button — given
+   * `type="submit"` inside a form it becomes the form's submitter and that
+   * behaviour goes with it, so closing is this function's job. Closing
+   * optimistically was worse than not closing at all: a retire the server
+   * refuses (the last active offer, a stale id) would dismiss the dialog and
+   * drop its message into the page-level alert, which by then is scrolled off
+   * the screen — the same failure `addError` below exists to avoid.
    */
   function track(success: string, opts: { closes?: boolean; collapses?: boolean } = {}) {
-    return () => {
-      if (opts.closes) confirming = null;
-      return async ({
+    return () =>
+      async ({
         result,
         update
       }: {
@@ -116,16 +119,17 @@
         // leave their saved text in it.
         await update({ reset: false });
         if (result.type !== 'success') return;
+        if (opts.closes) confirming = null;
         if (opts.collapses) editing = null;
         toast.success(success);
       };
-    };
   }
 
   /**
    * The add dialog closes only on a success, so a rejected offer keeps what was
-   * typed and says why. `update` still runs on both, which is what refreshes
-   * the list underneath and clears the fields for the next one.
+   * typed and says why — the failure branch returns before `update()`, which is
+   * what leaves the box alone. A success runs it, refreshing the list
+   * underneath and clearing the fields for the next one.
    */
   function trackAdd() {
     addError = null;
@@ -427,7 +431,7 @@
       {/each}
     </ol>
 
-    {#if retired.length}
+    {#if plural && retired.length}
       <!-- Kept on the page rather than hidden behind a filter: an owner who
            retired last season's dessert comes back looking for it, and the
            whole reason it was retired and not deleted is that it can return. -->

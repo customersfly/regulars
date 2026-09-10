@@ -268,6 +268,9 @@ for any restaurant through `requireMembership` (`docs/decisions.md` §38). It ha
 The routes are wiring only. `src/lib/server/broadcast-routes.ts` owns the list and the composer;
 `src/lib/server/automation-routes.ts` owns the always-on campaigns, one page each at
 `…/campaigns/automations/[type]` (`[type]` validated against `AUTOMATION_TYPES`, 404 otherwise).
+Both are factories taking a `resolve` that names the restaurant, and that seam stays with one
+caller: a POST runs no parent load, so the `resolve` a route passes is the whole authorization in
+front of every action — and it is what the specs drive the actions through, rather than the page.
 
 **An automation owns an ordered set of offers**, through `offer_template.campaign_id` — so
 `campaign.template_id` is a **broadcast's alone**, enforced by the `campaign_template_broadcast_only`
@@ -281,11 +284,14 @@ offer's history — which is also why `deleteTemplate` and `saveBroadcast` had t
 `campaign_id is null`, since `campaign.template_id`'s RESTRICT no longer protects an automation's
 offers from the library. `ensureCampaign` still writes the **first** offer, for the admin form and
 provisioning; it is campaign-first now and derives the seed template's id from the campaign
-(`seedTemplateId`) so two concurrent provisioning requests converge on one row. See
+(`seedTemplateId`) so two concurrent provisioning requests converge on one row.
+
+**An automation with no active offer is a signup page that 500s**, so `retireAutomationTemplate`
+counts the set inside its own UPDATE rather than checking first — and the offer-set actions resolve
+their campaign through `findCampaignRow`, not `findCampaign`, because the latter reports that state
+as no campaign at all and would 404 the one action that fixes it. The residual window is two
+statements overlapping, and `ensureCampaign` un-retiring the seed is the way back. See
 `docs/decisions.md` §52.
-Both are factories taking a `resolve` that names the restaurant, and that seam stays with one
-caller: a POST runs no parent load, so the `resolve` a route passes is the whole authorization in
-front of every action — and it is what the specs drive the actions through, rather than the page.
 
 An automation's page previews **every message it sends** through
 `src/lib/server/automation-preview.ts`, which calls the real template functions rather than

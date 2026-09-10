@@ -11,6 +11,7 @@ import {
   addAutomationTemplate,
   automationTemplates,
   findCampaign,
+  findCampaignRow,
   moveAutomationTemplate,
   restoreAutomationTemplate,
   retireAutomationTemplate,
@@ -454,8 +455,8 @@ export interface AutomationRouteContext {
 /** What a refused edit to the offer set tells the owner. */
 const OFFER_SET_MESSAGES: Record<OfferSetFailure, (type: AutomationType) => string> = {
   missing: () => 'That offer is no longer here — reload the page.',
-  cap: () =>
-    `You can send up to ${MAX_WELCOME_OFFERS} welcome offers at once. Retire one to make room.`,
+  cap: (type) =>
+    `You can send up to ${MAX_WELCOME_OFFERS} ${type} offers at once. Retire one to make room.`,
   last: (type) =>
     `The ${type} offer needs at least one offer to send. Add another before retiring this one.`
 };
@@ -476,21 +477,12 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     const rest = await resolve(event);
     const kind = type(event);
     const formData = await event.request.formData();
-    const found = await findCampaign(rest.id, kind);
-    if (!found) {
-      return {
-        rest,
-        kind,
-        formData,
-        campaignId: null,
-        templateId: formData.get('templateId')?.toString() ?? ''
-      };
-    }
+    const found = await findCampaignRow(rest.id, kind);
     return {
       rest,
       kind,
       formData,
-      campaignId: found.campaignId,
+      campaignId: found?.id ?? null,
       templateId: formData.get('templateId')?.toString() ?? ''
     };
   }
@@ -628,9 +620,19 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       return { retired: true as const };
     },
 
-    /** Puts a retired offer back at the end of the set, if there is room. */
+    /**
+     * Puts a retired offer back at the end of the set, if there is room.
+     *
+     * Welcome only, like `addOffer` and for the same reason: a birthday present
+     * is one present, and a second active birthday offer is one the job would
+     * silently drop (`activeBirthdayCampaigns` keeps the first per campaign).
+     * The page draws no Restore for it either; this is what makes that a rule.
+     */
     restoreOffer: async (event) => {
       const { rest, kind, campaignId, templateId } = await offerEdit(event);
+      if (kind !== 'welcome') {
+        return fail(400, { message: 'The birthday offer sends one offer.' });
+      }
       if (!campaignId) {
         return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
       }

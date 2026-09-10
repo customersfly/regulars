@@ -119,14 +119,18 @@ export const load: PageServerLoad = async ({ params, request }) => {
   // cannot take that path — there is one link and more than one destination,
   // and picking one would hide the others behind a redirect the guest never
   // sees — so those render the page with online doors alone.
-  if (!redeemsInStore(mode) && row.items.length === 1) {
-    const only = row.items[0];
-    const destination = destinationOf(only, row);
+  if (!redeemsInStore(mode)) {
     // No row and no ordering URL are the same answer to the guest — there is
-    // nowhere to send this person.
-    if (!destination) error(404, 'That link is no longer available.');
-    if (!isPrefetch(request)) await stampItemClick(row.id, only.id);
-    redirect(302, destination);
+    // nowhere to send this person, and a page of gifts with no working door on
+    // any of them is that same answer with more steps.
+    if (!row.items.some((item) => destinationOf(item, row))) {
+      error(404, 'That link is no longer available.');
+    }
+    if (row.items.length === 1) {
+      const only = row.items[0];
+      if (!isPrefetch(request)) await stampItemClick(row.id, only.id);
+      redirect(302, destinationOf(only, row)!);
+    }
   }
 
   // No customer join and no guest name in this payload: everything a load

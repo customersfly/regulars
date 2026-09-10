@@ -466,12 +466,13 @@ export async function listTemplates(restaurantId: string) {
       orderingUrl: offerTemplate.orderingUrl,
       /** Set on an automation's own offers; null on a library one. */
       campaignId: offerTemplate.campaignId,
-      // Both meaningful on an automation's offers alone, and carried so the
-      // campaigns list can pick out an automation's set in the set's own order
-      // without a second query. A library template is always position 0 and
-      // never retired.
+      // All three meaningful on an automation's offers alone, and carried so the
+      // campaigns list can pick out an automation's set in the set's own order —
+      // `automationTemplates`' order, `createdAt` tiebreak included — without a
+      // second query. A library template is always position 0 and never retired.
       position: offerTemplate.position,
-      retiredAt: offerTemplate.retiredAt
+      retiredAt: offerTemplate.retiredAt,
+      createdAt: offerTemplate.createdAt
     })
     .from(offerTemplate)
     .where(eq(offerTemplate.restaurantId, restaurantId))

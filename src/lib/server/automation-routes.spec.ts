@@ -373,6 +373,25 @@ describe('an automation’s offer set', () => {
     expect(await setOf(rest.id)).toHaveLength(1);
   });
 
+  it('refuses to restore a birthday offer, like it refuses to add one', async () => {
+    // The gate is on both, and for the same reason: two active birthday
+    // offers is a state the job resolves by silently issuing the first.
+    const rest = await makeRestaurant();
+    const { template } = await makeAutomation(rest.id, 'birthday', { status: 'active' }, [
+      { name: 'Birthday offer' }
+    ]);
+
+    const refused = (await offerAction(
+      'restoreOffer',
+      rest.id,
+      { templateId: template.id },
+      'birthday'
+    )) as { status: number; data: { message: string } };
+
+    expect(refused.status).toBe(400);
+    expect(refused.data.message).toContain('one offer');
+  });
+
   it('matches nothing for an offer belonging to another restaurant', async () => {
     // The template id arrives from a hidden input, and every writer scopes its
     // WHERE by restaurant and campaign — so this is a miss, not a rewrite.

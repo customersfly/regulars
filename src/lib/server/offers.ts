@@ -239,8 +239,16 @@ const AUTOMATION_DEFAULTS: Record<
  */
 const seedTemplateId = (campaignId: string) => `${campaignId}-offer-1`;
 
-/** A restaurant's campaign row of one type, whatever offers it has. */
-async function findCampaignRow(restaurantId: string, type: AutomationType) {
+/**
+ * A restaurant's campaign row of one type, **whatever offers it has** —
+ * including none active.
+ *
+ * `findCampaign` reports that state as absent, which is right for anything that
+ * wants to issue an offer and wrong for anything that wants to fix it. Exported
+ * so the offer-set actions can resolve their campaign here: an owner whose set
+ * is somehow all retired has to be able to restore one.
+ */
+export async function findCampaignRow(restaurantId: string, type: AutomationType) {
   const [row] = await db
     .select({ id: campaign.id, channels: campaign.channels })
     .from(campaign)
@@ -458,6 +466,17 @@ export async function addAutomationTemplate(
     orderingUrl: string | null;
   }
 ): Promise<OfferSetResult> {
+  // The one writer here with nothing of the restaurant's to scope by — it
+  // inserts rather than updates — so the pair is checked outright. Without it
+  // a caller passing one restaurant's id with another's campaign would create
+  // a template that campaign then issues to its own guests.
+  const [owned] = await db
+    .select({ id: campaign.id })
+    .from(campaign)
+    .where(and(eq(campaign.id, campaignId), eq(campaign.restaurantId, restaurantId)))
+    .limit(1);
+  if (!owned) return { ok: false, reason: 'missing' };
+
   const all = await automationTemplates(campaignId, { includeRetired: true });
   const active = all.filter((t) => t.retiredAt === null);
   if (active.length >= MAX_WELCOME_OFFERS) return { ok: false, reason: 'cap' };
@@ -565,12 +584,27 @@ export async function retireAutomationTemplate(
   if (!active.some((t) => t.id === templateId)) return { ok: false, reason: 'missing' };
   if (active.length <= 1) return { ok: false, reason: 'last' };
 
-  const retired = await db
-    .update(offerTemplate)
-    .set({ retiredAt: new Date() })
-    .where(and(eq(offerTemplate.id, templateId), ownedBy(restaurantId, campaignId)))
-    .returning({ id: offerTemplate.id });
-  if (retired.length === 0) return { ok: false, reason: 'missing' };
+  // The count is inside the statement, not only in the check above: a
+  // read-then-write would let two retires issued a moment apart each see two
+  // active offers and each stamp one, leaving the automation with none — and
+  // an automation that can issue nothing is a signup page that 500s. neon-http
+  // has no transactions, so this is as tight as it gets: the residual window is
+  // two statements whose snapshots both open before either commits, rather than
+  // two page loads. If it ever does happen, the admin form's save heals it —
+  // `ensureCampaign` un-retires the seed offer (see `seedTemplateId`).
+  const retired = await db.execute<{ id: string }>(sql`
+    update ${offerTemplate} set "retired_at" = now()
+    where "id" = ${templateId}
+      and "restaurant_id" = ${restaurantId}
+      and "campaign_id" = ${campaignId}
+      and "retired_at" is null
+      and (
+        select count(*) from ${offerTemplate} others
+        where others."campaign_id" = ${campaignId} and others."retired_at" is null
+      ) > 1
+    returning "id"
+  `);
+  if (retired.rows.length === 0) return { ok: false, reason: 'last' };
 
   // Close the gap it left, so the remaining offers keep 0..n-1.
   await renumber(
