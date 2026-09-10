@@ -4242,3 +4242,81 @@ edited.
 
 A POS whose deep links carry the guest's own code, which would make the link per _offer instance_
 rather than per template — that would need a URL template with the code interpolated at issue.
+
+## 52. A welcome hands over several gifts on one offer, not several offers
+
+**Decided:** September 2026, pre-launch.
+
+**Decision:** the welcome campaign owns an **ordered set** of offer templates, and a guest's
+welcome offer carries one `offer_item` per active one — a gift, with its own snapshot of the
+description, promo code and link, and its own `clicked_at` and `redeemed_at`. The `offer` row stays
+the guest's single grant: one token, one `/go/{token}` link in one message, one reminder, one review
+request, one slot. An item's stamp writes the offer's own column in the same statement when it was
+still null, so the offer's two dates are the earlier of its gifts' and keep meaning "this guest
+used their gift".
+
+Automations own their templates through a new `offer_template.campaign_id` (with `position` and
+`retired_at`); `campaign.template_id` becomes a broadcast's alone, enforced by a CHECK. The owner
+adds, reorders and retires offers on the automation's own page, capped at five active. Retire,
+never delete. Only the welcome sends a set: a birthday present is one present and a one-time
+campaign attaches one offer.
+
+### What forces this
+
+The ask was several offers on one QR code, each tracked. The obvious shape — several `offer` rows
+per guest — is refused by the database and by half the system built on top of it:
+
+- **`offer_customer_active_uq`** is a full unique index on `(customer_id, coalesce(run_id,
+  campaign_id))`. A welcome offer has no run, so its bucket is the one permanent welcome campaign
+  row: one welcome offer per guest, forever, deliberately (§40). Three offers would need a run per
+  gift, a second campaign per gift, or the index gone — and the index is what stops a double
+  welcome.
+- **Every counter reads the offer row.** The dashboard's tiles and history, the campaign totals, the
+  admin offer list and its export, the customer list, the setup gaps. Three rows per guest would
+  have tripled `issued` overnight and divided every rate by three, and a guest who used one gift of
+  three would have read as 33% engaged rather than as a guest who came back.
+- **The follow-ups are per offer.** The reminder selects unengaged offers inside a window and the
+  review request selects engaged ones; `message_scheduled_send_uq` keys on the offer. Three rows
+  would have sent three reminders four days later and asked for three reviews — the exact spam the
+  windows exist to prevent.
+- **One message carries one link.** The SMS templates are assembled against `/go/{token}`'s fixed
+  length, and a text has no room for three links or three codes.
+
+An item is none of those things. It is the part that genuinely varies per gift — what it says, what
+code it carries, where it lands, and whether it has been used — and nothing above had to be
+widened to accommodate it.
+
+### What it costs
+
+The parent's stamps are a **roll-up**, which is a second place the truth lives. Every write to a
+gift's stamp therefore has to write the parent in the same statement, which means raw
+data-modifying CTEs rather than the ORM (neon-http has no transactions, so a two-step write would
+leave a used gift under an unengaged offer — a reminder telling a guest to use what they just
+used, and a review request that never fires). Those statements are in one module,
+`src/lib/server/offer-items.ts`, and nothing else may stamp an item.
+
+Three snapshot columns left `offer` for `offer_item`, so every reader of them moved: the sequence's
+send legs, the admin retry worklist, the offer list and its CSV, the demo's two message surfaces.
+The migration backfills a gift per existing offer before dropping them, with a guard that raises if
+the counts do not match.
+
+The **per-offer figures do not sum to the campaign's**. The tiles count guests reached and the table
+counts gifts used, and the table has to say so on its face — two sets of numbers under one heading
+that deliberately disagree is a thing a reader has to be told once.
+
+The welcome's **text message drops the promo codes** when the offer carries more than one. One
+GSM-7 segment cannot hold two codes and a joined description, so the text names the gifts and the
+page behind the link carries each code beside its own. Dropping the codes rather than the
+descriptions is the right way round: a guest who knows what they were given will open the link, and
+a code is useless until they do.
+
+`ensureCampaign` had to flip to campaign-first, since an automation's templates now point at their
+campaign. The race it used to handle by ordering (template first, so the winner's template exists
+before its campaign row does) is handled by deriving the seed template's id from the campaign's
+instead — two concurrent provisioning requests insert the same primary key, and one updates.
+
+### What would change the answer
+
+A campaign whose gifts genuinely need separate lifecycles — a gift that expires while its siblings
+do not, or one that can be revoked. Both are properties of the *grant*, and an item is not a grant:
+it has no token, no message and no slot of its own. That is the shape that would want offers.
