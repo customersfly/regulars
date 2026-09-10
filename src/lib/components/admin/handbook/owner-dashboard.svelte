@@ -156,8 +156,11 @@
     </ul>
     <p>
       They also edit the welcome offer's own wording and promo code, from Campaigns rather than
-      Settings. The name, postal address, timezone, Google review link and place ID stay with us.
-      The slug is nobody's.
+      Settings — and the <strong>set</strong> of welcome offers: adding one (up to five), ordering
+      them, and retiring one when a season ends. A retired offer stops going out to new guests, keeps
+      its figures, and can be sent again; the last one cannot be retired, since a signup page with
+      nothing to issue is a broken signup page. The name, postal address, timezone, Google review
+      link and place ID stay with us. The slug is nobody's.
     </p>
   </div>
 
@@ -180,7 +183,10 @@
     <p>
       The page holds the always-on automations and the one-time campaigns. Each automation has its
       own page carrying its results — offers sent, links clicked, in-store redemptions where the
-      restaurant has that door, and the rate — and a preview of
+      restaurant has that door, and the rate, plus a <strong>By offer</strong> table once it has ever
+      sent more than one, which is where "do guests take the dessert or the starter" gets answered.
+      That table counts gifts where the tiles count guests, so its rows do not add up to the totals
+      above it — a guest is handed every offer at once — and a preview of
       <strong>every message it sends</strong>, rendered by the same template functions the real send
       calls. Email is shown as a guest's client would render it; text as a message bubble with its
       segment count measured against a real-length link. A stage whose text channel is off says so

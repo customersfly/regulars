@@ -202,33 +202,55 @@ spans, not dead links. Below the band it is the same `results.svelte` every owne
 
 `/go/{token}` is the one URL every guest offer message carries, and it must stay that URL: the SMS
 templates are sized to it and it is already in inboxes. What it does follows
-`restaurant.redemption` (`docs/decisions.md` §50). For an **online-only** restaurant the `load`
-stamps `offer.clickedAt` and 302s to `orderingUrl`, exactly as the old GET handler did, and
-`server.spec.ts` runs every one of that handler's cases against the branch. For a restaurant with
-an **in-store** door it renders `+page.svelte`: a ticket (built from the one at commit `f750e4c`,
-tear line and stamp included) with a form per door.
+`restaurant.redemption` (`docs/decisions.md` §50) **and how many gifts the offer carries** (§52).
+For an **online-only** restaurant handing over one gift the `load` stamps the click and 302s to the
+ordering URL, exactly as the old GET handler did, and `server.spec.ts` runs every one of that
+handler's cases against the branch. Otherwise it renders `+page.svelte`: one
+`src/lib/components/guest/gift-ticket.svelte` per gift (built from the ticket at commit `f750e4c`,
+tear line and stamp included), with a form per door. An **online-only** restaurant whose guest holds
+several gifts gets the page too, online doors only — one link cannot 302 to several destinations.
 
-Four things there are load-bearing. **The doors are POSTs** — `?/online` stamps the click and
+An offer carries a **gift per `offer_item`**, so both doors take the item's id in the POST body,
+matched against the offer the URL's token resolved to (`itemFrom`); the token stays the only
+credential and a foreign id is a 404. A guest holding one gift sees exactly the page the component
+was extracted from — the mark and the name inside the ticket's own header, via the `masthead`
+snippet — and a set puts them above the stack with a "Gift 2 of 3" eyebrow on each ticket.
+
+Six things there are load-bearing. **The doors are POSTs** — `?/online` stamps the click and
 redirects, `?/redeem` runs `redeemOffer` in `src/lib/server/redeem-offer.ts` — because a GET that
 stamped anything would count every mail scanner and hover preload as a guest. **The online form
 carries no `use:enhance`** and must not: its action redirects off this origin, and `applyAction`
 would hand that to `goto()`, which refuses. **The server sends an age, never an instant** —
-`redeemedAgoMs` from both the load and the action — and the page anchors it to the device clock
-through `$lib/redeem-window` _before_ awaiting the load re-fetch, so the staff screen appears the
-moment the tap lands and a skewed phone clock cannot distort the countdown. **The window is
+`redeemedAgoMs` per gift from the load, and from the action — and the page anchors it to the device
+clock through `$lib/redeem-window` _before_ awaiting the load re-fetch, so the staff screen appears
+the moment the tap lands and a skewed phone clock cannot distort the countdown. **The window is
 ten minutes on entry and exit**: a reload inside it keeps the countdown, a tab left open past it
-settles to the stamped badge, and an old redemption never shows the screen again.
+settles to the stamped badge, and an old redemption never shows the screen again. **The anchors
+live on the page, keyed by gift**, because one interval has to drive every live countdown — a
+ticker per ticket is a ticker per ticket. And **every refusal names its gift** (`fail(409, {
+message, item })`), so a 409 on the second ticket is raised on the second rather than over all of
+them.
 
-The online door lands on `coalesce(offer.ordering_url, restaurant.ordering_url)`: an offer
-template may carry its own link (an item page, a POS deep link), snapshotted onto each offer at
-issue like the description and promo code, and the restaurant's page is the fallback read live.
-Every issuer — the signup action, `fan-out.ts`'s `ensureOffer` via the drain and the birthday job —
-copies it; a new issuer that forgets sends its guests to the restaurant page (§51).
+The online door lands on a gift's own link, else the restaurant's page read live: an offer
+template may carry one (an item page, a POS deep link), snapshotted onto each `offer_item` at issue
+like the description and promo code. Every issuer — the signup action, `fan-out.ts`'s `ensureOffer`
+via the drain and the birthday job — copies it; a new issuer that forgets sends its guests to the
+restaurant page (§51).
+
+**Every write to a gift's stamp goes through `src/lib/server/offer-items.ts`, and nowhere else.**
+The offer's own `clicked_at`/`redeemed_at` are a **roll-up** of its gifts' — written in the same
+statement, which is why those functions are raw data-modifying CTEs rather than the ORM: neon-http
+has no transactions, and a two-step write would leave a used gift under an unengaged offer, which
+is a reminder telling a guest to use what they just used and a review request that never fires
+(§52). That roll-up is what let every counter, `unengaged()`, `engaged()` and `engagedAt()` stay
+exactly as they were.
 
 The route is in `RESERVED_SLUGS` and `BARE_ROUTES`; the payload carries no customer name and no
 token, since the URL is a bearer credential scanners prefetch. `redeemOffer` is one conditional
-UPDATE and nothing else — the review request is the hourly job's (`engagedAt`), and
-`offer_customer_active_uq` stays a full index: a redeemed gift is spent, not vacated.
+UPDATE on the **gift** plus the parent's roll-up in the same statement, and nothing else — the
+review request is the hourly job's (`engagedAt`), and `offer_customer_active_uq` stays a full
+index: a redeemed gift is spent, not vacated. A guest holding three gifts redeems each of them
+once, and the offer's stamp carries the first.
 
 The signup screen hands the token over **only for the demo restaurant**; a real restaurant's guest
 gets it by message alone, which is what makes the token a credential worth having (§50). A guest
@@ -246,6 +268,21 @@ for any restaurant through `requireMembership` (`docs/decisions.md` §38). It ha
 The routes are wiring only. `src/lib/server/broadcast-routes.ts` owns the list and the composer;
 `src/lib/server/automation-routes.ts` owns the always-on campaigns, one page each at
 `…/campaigns/automations/[type]` (`[type]` validated against `AUTOMATION_TYPES`, 404 otherwise).
+
+**An automation owns an ordered set of offers**, through `offer_template.campaign_id` — so
+`campaign.template_id` is a **broadcast's alone**, enforced by the `campaign_template_broadcast_only`
+CHECK, and `libraryTemplates` is a `campaign_id is null` filter rather than an anti-join. The
+welcome sends every active one at once, up to `MAX_WELCOME_OFFERS`; the birthday sends one, enforced
+in the actions rather than by an index. `offers.ts` holds the five writers
+(`add`/`save`/`move`/`retire`/`restoreAutomationTemplate`), each scoped by restaurant **and**
+campaign so a posted template id from another restaurant's page matches nothing. Offers are
+**retired, never deleted**: `offer_item.template_id` is RESTRICT and the per-offer figures are the
+offer's history — which is also why `deleteTemplate` and `saveBroadcast` had to add
+`campaign_id is null`, since `campaign.template_id`'s RESTRICT no longer protects an automation's
+offers from the library. `ensureCampaign` still writes the **first** offer, for the admin form and
+provisioning; it is campaign-first now and derives the seed template's id from the campaign
+(`seedTemplateId`) so two concurrent provisioning requests converge on one row. See
+`docs/decisions.md` §52.
 Both are factories taking a `resolve` that names the restaurant, and that seam stays with one
 caller: a POST runs no parent load, so the `resolve` a route passes is the whole authorization in
 front of every action — and it is what the specs drive the actions through, rather than the page.
@@ -253,16 +290,30 @@ front of every action — and it is what the specs drive the actions through, ra
 An automation's page previews **every message it sends** through
 `src/lib/server/automation-preview.ts`, which calls the real template functions rather than
 re-rendering their content — they are pure functions of plain scalars, so there is no second
-rendering path to drift. Two things there are load-bearing: the SMS preview builds its own
+rendering path to drift. Three things there are load-bearing: the SMS preview builds its own
 `generateOfferToken()` URL (a short placeholder leaves room the send has to clamp and reports a
-segment count no real message has — `/demo/messages` learned this first), and a stage whose channel
-is off returns `sms: null` so the panel says why instead of showing a message that will not be sent.
+segment count no real message has — `/demo/messages` learned this first), a stage whose channel
+is off returns `sms: null` so the panel says why instead of showing a message that will not be sent,
+and the welcome and reminder previews take the **whole offer set** while the birthday's takes the
+set's first — the same split the templates themselves make.
+
+The **welcome and reminder emails take `offers: OfferLike[]`** and draw a voucher each
+(`offerTickets`); the birthday and broadcast templates keep the single shape, because their offers
+are single. The **text** goes through `smsOfferText` in `src/lib/offer-text.ts`: one gift keeps its
+own code, several are joined into one description with **no code at all**, since a segment cannot
+hold two and the page behind the link carries each code beside its own gift. Every caller — the
+signup send, the sequence's reminder leg, the retry worklist, the preview and `/demo/messages` —
+goes through that one function.
 
 `src/lib/server/campaign-stats.ts` scopes counts to one `offer.campaignId` and reuses `localDay`
 and `BY_DAY` from `dashboard-history.ts` — a second `to_char(… at time zone …)` would be a second
 answer to which day a late-evening click fell on. `automationTotals` is the counts alone and
 `automationStats` adds the daily series; the campaigns _list_ wants the former, because neon-http
-sends one HTTP round trip per statement and the list draws no chart.
+sends one HTTP round trip per statement and the list draws no chart. `offerStats` is the third, and
+the one a set makes possible: the same figures grouped by `offer_item.template_id`. It counts
+**gifts** where the others count **guests reached**, so its rows deliberately do not sum to the
+totals — `offer-results.svelte` says so on its face, because two sets of numbers under one heading
+that disagree is something a reader has to be told once.
 
 Two things the page must not misreport, both of which it did first: a **paused** restaurant sends
 nothing (`canEmail`/`canSms` gate on `pausedAt`), so the badge and a banner say so rather than
@@ -438,9 +489,14 @@ submitted empty.
   the stored row **through `parseRestaurantForm`'s own normalisations** — trim throughout, upper on
   the promo code, lower on the contact email — or a save comes back still claiming to be unsaved.
 
+The offer group writes the **first** welcome offer and says so — a welcome can send up to five, and
+the rest are the owner's, on their Campaigns page (§52). `ensureWelcomeCampaign` is what enforces
+that: it edits offer #0 and never reaches past it.
+
 `signup-preview.svelte` draws the guest's side of those values live on both pages, and is pinned to
 the guest cream rather than themed: a guest scanning a table card gets that palette whatever mode
-their phone is in. It is the reason `brand-mark.svelte` takes an optional `src` — a logo picked but
+their phone is in. It draws that **one** offer, deliberately — it renders the form's own live
+values, and the form has one box. It is the reason `brand-mark.svelte` takes an optional `src` — a logo picked but
 not uploaded has no key to be fetched by, and the preview still has to be the component a guest
 meets.
 
@@ -456,7 +512,9 @@ dropped straight into one gets stretched — the logo preview in `restaurant-fie
 `npm run db:seed` is **dev only** — it deletes and rebuilds a restaurant wholesale, belongs in no
 deploy workflow, and must never be pointed at production. It builds a fake restaurant
 (`bella-vista-kitchen`) with ~190 days of guests, offers, link clicks, ledger rows and review
-readings, plus an owner login it prints at the end. It wipes and rebuilds only its own restaurant
+readings, plus an owner login it prints at the end. Its welcome sends **two** offers with different
+take-up, which is the shape worth fixturing: one offer exercises neither the stacked tickets nor
+the per-offer figures. It wipes and rebuilds only its own restaurant
 and owner, and refuses to touch the demo.
 
 **Two guards stand in front of the wipe, because it deletes a restaurant and everything under it.**
