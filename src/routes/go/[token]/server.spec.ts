@@ -199,6 +199,27 @@ describe('an online-only restaurant’s link', () => {
     expect((await visit(off.token)).status).toBe(404);
   });
 
+  it('is a dead end with several gifts and nowhere to send them either', async () => {
+    // The same answer as the single-gift case, rather than a page of tickets
+    // with no working button on any of them.
+    const { off } = await offerFor({ orderingUrl: null }, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    expect((await visit(off.token)).status).toBe(404);
+  });
+
+  it('opens the page when one gift of a set has a link of its own', async () => {
+    const { off } = await offerFor({ orderingUrl: null }, [
+      { description: 'A free starter' },
+      { description: 'A free dessert', orderingUrl: 'https://order.example/items/dessert' }
+    ]);
+
+    const data = await runLoad(off.token);
+
+    expect(data.items.map((gift: Gift) => gift.canOrderOnline)).toEqual([false, true]);
+  });
+
   it('still redirects for a paused restaurant', async () => {
     // Pausing suppresses sends, not links already sitting in guests' inboxes.
     const { rest, off } = await offerFor({ pausedAt: new Date() });

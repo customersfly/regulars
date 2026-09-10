@@ -4310,6 +4310,15 @@ page behind the link carries each code beside its own. Dropping the codes rather
 descriptions is the right way round: a guest who knows what they were given will open the link, and
 a code is useless until they do.
 
+**Retiring the last active offer has to be refused, and cannot be refused perfectly.** An automation
+with no active offer reads as absent, which turns its signup page into a 500 — so the count lives
+inside the retire's own UPDATE rather than in a check before it, which narrows the window from two
+page loads to two statements overlapping. It does not close it: neon-http has no transactions and
+the two statements touch different rows, so READ COMMITTED will not serialise them. The residual
+state is recoverable rather than terminal — the offer-set actions resolve their campaign by its row
+so Restore still works, and `ensureCampaign` un-retires the seed offer, which is a second reason
+that template's id is derived rather than random.
+
 `ensureCampaign` had to flip to campaign-first, since an automation's templates now point at their
 campaign. The race it used to handle by ordering (template first, so the winner's template exists
 before its campaign row does) is handled by deriving the seed template's id from the campaign's

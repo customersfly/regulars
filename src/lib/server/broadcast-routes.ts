@@ -150,7 +150,13 @@ export async function listPageData(rest: {
     const owned = row
       ? allTemplates
           .filter((t) => t.campaignId === row.campaignId && t.retiredAt === null)
-          .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
+          // `automationTemplates`' order, tiebreak included: this row names the
+          // set's first offer, and the issuer reads the same one. Ordering the
+          // tie any other way would let the list and the guest disagree about
+          // which offer that is.
+          .sort(
+            (a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime()
+          )
       : [];
     const template = owned[0];
     return template
