@@ -54,17 +54,27 @@ export interface OfferRow {
 }
 
 /**
- * This offer's gifts as one cell: "A free starter \u00b7 A free dessert".
+ * This offer's gifts as one cell: the gift the guest picked once they have
+ * (decisions.md \u00a752), and every option until then \u2014 "A free starter \u00b7 A
+ * free dessert".
+ *
+ * One row per offer either way. The pick is read first because an admin looking
+ * at a used offer is asking what the guest took, and a list of three gifts under
+ * a "clicked" badge would say they took all three. The same rule every other
+ * surface follows through `giftsToShow`, written as SQL here because this list
+ * pages and exports in the database.
  *
  * A separator no offer description is likely to contain, and the set's own
  * order, so the column reads as the thing the guest was handed rather than as
  * a sentence we assembled.
  */
 function giftList() {
-  return sql<string>`coalesce((
-    select string_agg(i."description", ' \u00b7 ' order by i."position", i."id")
-    from ${offerItem} i where i."offer_id" = ${offer.id}
-  ), '')`;
+  return sql<string>`coalesce(
+    (select p."description" from ${offerItem} p where p."id" = ${offer.chosenItemId}),
+    (select string_agg(i."description", ' \u00b7 ' order by i."position", i."id")
+     from ${offerItem} i where i."offer_id" = ${offer.id}),
+    ''
+  )`;
 }
 
 function filterWhere(filter: OfferFilter) {
