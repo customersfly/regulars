@@ -166,6 +166,14 @@ PDF library runs on workerd.
 The owner has the same code on their own dashboard, as a print-ready PNG. They never need to ask us
 for a reprint — the slug cannot change, so an old code and a new one are the same code.
 
+**Partner codes.** When a local business agrees to put a card in its window, add it under
+**Partner codes** on the same page: the business's name, and a code name that becomes the key on the
+URL (`/{slug}/vip?via=main-street-barber`). The key is printed, so it cannot be changed afterwards —
+create a new code rather than renaming one. Each code has its own page with the same four-step card
+recipe (the prompt says the card hangs in that partner's window) and its own SVG, PNG and PDF
+downloads. Retire a code when the partnership ends; guests who still scan it are still credited to
+it. The owner sees the live codes on their Campaigns page, with the PNG and the card.
+
 ### 4. Hand over
 
 The restaurant needs two things:
