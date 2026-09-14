@@ -118,7 +118,7 @@
             </span>
             <span>
               <span class="font-display text-xl font-semibold">{r.activity.clicks}</span>
-              <span class="text-xs text-muted-foreground">clicked</span>
+              <span class="text-xs text-muted-foreground">clicked, all offers</span>
             </span>
           </p>
           <p class="text-xs text-muted-foreground">

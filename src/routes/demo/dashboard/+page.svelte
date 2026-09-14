@@ -159,7 +159,13 @@
     <Card.Root class="gap-2">
       <Card.Header>
         <Card.Title class="text-base">Recent activity</Card.Title>
-        <Card.Description>The last few things guests did, newest first.</Card.Description>
+        <!-- The rows below "That's you" are written by hand, not read from the
+             generated history, so the card says so rather than passing them
+             off as events. -->
+        <Card.Description>
+          The last few things guests did, newest first. Your own rows are real; the rest are
+          sample entries.
+        </Card.Description>
       </Card.Header>
       <Card.Content>
         <ul class="flex flex-col">
@@ -243,7 +249,7 @@
       Card on the table, number on the screen.
     </h2>
     <p class="relative max-w-lg text-sm leading-relaxed text-pretty text-muted-foreground">
-      Signup, welcome offer, reminder, the tap, the review request, and the four numbers underneath.
+      Signup, welcome offer, reminder, the tap, the review request, and the numbers underneath.
       CustomersFly sets it up and runs it for your restaurant — you serve the food.
     </p>
     <div class="relative mt-1 flex flex-wrap items-center justify-center gap-3">

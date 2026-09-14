@@ -10,7 +10,7 @@
       title: 'Product',
       links: [
         { title: 'How it works', href: '/#how-it-works' },
-        { title: 'The proof', href: '/#results' },
+        { title: 'The dashboard', href: '/#results' },
         { title: "What's included", href: '/#included' },
         { title: 'Live demo', href: '/demo' }
       ]

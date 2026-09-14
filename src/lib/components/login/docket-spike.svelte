@@ -13,7 +13,8 @@
       kind: 'Scan',
       time: '8:02 PM',
       line: 'Nadia joined the VIP club',
-      foot: 'Table 6 · card scanned',
+      // Not "Table 6": nothing in the product knows which table a card was on.
+      foot: 'Table card scanned',
       rotate: '-5deg',
       float: 'animate-float'
     },

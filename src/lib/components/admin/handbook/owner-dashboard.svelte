@@ -40,9 +40,12 @@
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>Total VIP signups.</li>
       <li>
-        Link clicks — offers whose tracked ordering link was used at least once. Online and both.
+        Link clicks — <strong>welcome</strong> offers whose tracked ordering link was used at least once.
+        Online and both.
       </li>
-      <li>In-store redemptions — gifts the guest redeemed in front of staff. In store and both.</li>
+      <li>
+        In-store redemptions — welcome gifts the guest redeemed in front of staff. In store and both.
+      </li>
       <li>
         The rate, captioned with what it is a rate <em>of</em>: click-through rate for an online
         restaurant ("X of Y welcome offers sent"), redemption rate at a counter, and
@@ -51,6 +54,12 @@
       </li>
       <li>Google reviews now, with the starting count and the net new.</li>
     </ul>
+    <Callout tone="note" title="The chooser and the console count more clicks than Results">
+      The tiles follow the welcome offer alone, so the funnel stays a welcome story once birthdays and
+      one-time campaigns issue offers too. The <code>/dashboard</code> chooser and the console's restaurant
+      cards count clicks across <em>every</em> offer and say "all offers" beside the number. An owner
+      comparing the two is not looking at a bug.
+    </Callout>
     <p>
       One time-range control — 7, 30 or 90 days — scopes the whole block below the tiles: the
       deltas, the sparklines and the charts. The charts are <strong>link clicks</strong>, by the day

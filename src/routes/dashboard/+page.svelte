@@ -221,7 +221,9 @@
       </div>
       <div class="px-4 py-3">
         <p class="font-display text-2xl font-semibold tabular-nums">{num.format(total.clicks)}</p>
-        <p class="text-xs text-muted-foreground">link clicks, all time</p>
+        <!-- Every offer, not only the welcome: which is why this reads higher
+             than the Results tile, which counts the welcome offer alone. -->
+        <p class="text-xs text-muted-foreground">link clicks, all offers</p>
       </div>
       <div class="px-4 py-3">
         <p class="font-display text-2xl font-semibold tabular-nums">{num.format(weekTotal)}</p>
@@ -362,7 +364,7 @@
                     {rest.isDemo ? '—' : num.format(rest.clicks)}
                   </p>
                   <p class="text-xs text-muted-foreground">
-                    {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}
+                    {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}, all offers
                   </p>
                 </div>
               </Card.Footer>

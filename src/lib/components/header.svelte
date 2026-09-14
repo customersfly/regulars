@@ -28,7 +28,9 @@
   // where the reader is. `path` is for links that are real routes instead.
   const navLinks = [
     { title: 'How it works', href: '/#how-it-works', section: 'how-it-works' },
-    { title: 'The proof', href: '/#results', section: 'results' },
+    // Not "The proof": the band draws a sample restaurant, and a label that
+    // calls sample figures proof is a claim nobody can check.
+    { title: 'The dashboard', href: '/#results', section: 'results' },
     { title: "What's included", href: '/#included', section: 'included' },
     { title: 'Demo', href: '/demo', path: '/demo' }
   ];

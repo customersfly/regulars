@@ -27,13 +27,14 @@
       ]
     },
     {
-      title: 'What tips it',
+      title: 'What happens next',
       stats: [
-        // PYMNTS / Paytronix restaurant loyalty research.
-        { value: '1 in 3', label: 'pick one restaurant over another for an offer' },
         // Bikky first-visit cohort data (Dave's Hot Chicken): ~18% of
-        // first-time guests return unprompted.
-        { value: '1 in 5', label: 'first-time guests ever come back on their own' }
+        // first-time guests return unprompted. One chain's cohort, so the label
+        // says one chain rather than stating it as true of every restaurant.
+        // The PYMNTS / Paytronix "1 in 3 pick a restaurant for an offer" figure
+        // was cut: it named no report, which is the deck's own bar for a number.
+        { value: '1 in 5', label: 'first-time guests came back on their own, at one chain' }
       ]
     }
   ];
@@ -71,6 +72,7 @@
 
   <p use:reveal={560} class="mt-7 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
     Sources: Toast, how guests discover new restaurants (2025) · BrightLocal Local Consumer Review
-    Survey (2026) · Harvard Business School, Luca · PYMNTS / Paytronix · Bikky.
+    Survey (2026) · Harvard Business School, Luca · Bikky first-visit cohort data (Dave's Hot
+    Chicken).
   </p>
 </SlideShell>
