@@ -21,6 +21,8 @@
   import { reviewChartState } from '$lib/dashboard/review-chart';
   import { zonedDateFormat } from '$lib/wall-clock';
   import { usedFor } from '$lib/redemption';
+  import { Badge } from '$lib/components/ui/badge';
+  import * as Table from '$lib/components/ui/table';
   import type { DashboardStats } from '$lib/dashboard/stats';
 
   /**
@@ -185,6 +187,30 @@
   // Empty in every other `reviewChartState` — a sparkline with nothing behind
   // it renders nothing, which is the right answer beside a "—".
   let reviewSpark = $derived(reviewChart.buckets.map((b) => b.value));
+
+  /**
+   * Signups by source over the selected range: the restaurant's own tables and
+   * each partner code, summed with the same buckets as the signups tile's
+   * sparkline, so the table and the tile cannot disagree about a range
+   * (decisions.md §53). "Used" is by the day the guest joined — of the guests
+   * who came from here in this range, how many have used their gift.
+   *
+   * Empty, and not drawn, for a restaurant with no partner codes.
+   */
+  let sourceRows = $derived(
+    stats.sources.map((source) => {
+      const signups = bucketSum(source.signups, buckets).reduce((sum, b) => sum + b.value, 0);
+      const used = bucketSum(source.used, buckets).reduce((sum, b) => sum + b.value, 0);
+      return {
+        key: source.id ?? 'direct',
+        name: source.name,
+        retired: source.retired,
+        signups,
+        used,
+        rate: signups > 0 ? used / signups : null
+      };
+    })
+  );
 </script>
 
 <!--
@@ -369,3 +395,44 @@
     </TrendCard>
   </div>
 </div>
+
+{#if sourceRows.length > 0}
+  <!-- A table, not a chart: the chart ramp is one hue, and a series per partner
+       would need colours from outside it that nobody has validated. -->
+  <section use:reveal class="mt-4 rounded-xl border bg-card p-5">
+    <h3 class="font-display text-lg font-semibold tracking-tight">Signups by source</h3>
+    <p class="mt-1 max-w-prose text-sm text-muted-foreground">
+      Guests who joined in this range, by where they scanned the code, and how many of them have
+      used their welcome gift since.
+    </p>
+    <div class="mt-4 overflow-x-auto">
+      <Table.Root>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head>Source</Table.Head>
+            <Table.Head class="text-right">Signups</Table.Head>
+            <Table.Head class="text-right">Used their gift</Table.Head>
+            <Table.Head class="text-right">Rate</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
+          {#each sourceRows as row (row.key)}
+            <Table.Row>
+              <Table.Cell>
+                {row.name}
+                {#if row.retired}
+                  <Badge variant="outline" class="ms-2 align-middle text-[10px]">Retired</Badge>
+                {/if}
+              </Table.Cell>
+              <Table.Cell class="text-right tabular-nums">{num.format(row.signups)}</Table.Cell>
+              <Table.Cell class="text-right tabular-nums">{num.format(row.used)}</Table.Cell>
+              <Table.Cell class="text-right tabular-nums">
+                {row.rate === null ? '—' : pct.format(row.rate)}
+              </Table.Cell>
+            </Table.Row>
+          {/each}
+        </Table.Body>
+      </Table.Root>
+    </div>
+  </section>
+{/if}

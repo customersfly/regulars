@@ -96,6 +96,13 @@ export function qrPdfPrompt(opts: {
   signupUrl: string;
   offerDescription: string;
   address: string | null;
+  /**
+   * The partner business whose window this card hangs in, for a partner code's
+   * card (decisions.md §53). It changes two lines — what the card is and where
+   * it is read from — and nothing else, for the reason the rest of this prompt
+   * is short.
+   */
+  partner?: { name: string } | null;
 }): string {
   // Lowercased the way the VIP page renders it mid-sentence; how it is set on
   // the card is the agent's call.
@@ -103,7 +110,11 @@ export function qrPdfPrompt(opts: {
   // Optional: a restaurant without a stored address gets no line at all,
   // rather than a blank for the agent to improvise into.
   const address = opts.address ? `\n- Somewhere quiet, the address: ${opts.address}` : '';
-  return `Design a printed table card for ${opts.restaurantName} — one print-ready PDF, exactly 5.5 × 8.5 inches, portrait, and nothing else.
+  const piece = opts.partner ? 'window card' : 'table card';
+  const setting = opts.partner
+    ? `It hangs in the window of ${opts.partner.name}, a local business that partners with ${opts.restaurantName} — readable from the pavement, scannable from arm's length.`
+    : "It lives on a restaurant table — readable across the room, scannable from arm's length.";
+  return `Design a printed ${piece} for ${opts.restaurantName} — one print-ready PDF, exactly 5.5 × 8.5 inches, portrait, and nothing else.
 
 Give it the energy of a great window poster from a local print shop — bold, warm, impossible to ignore, not a corporate flyer. Use few words, set big enough to read from a distance. No em dashes. Colour, type and layout are yours; just keep text as embedded vector fonts.
 
@@ -115,5 +126,5 @@ The card must get across:
 - Scanning the code joins ${opts.restaurantName}'s VIP club and claims it.${address}
 - Small print: "One per guest · Powered by CustomersFly".
 
-It lives on a restaurant table — readable across the room, scannable from arm's length.`;
+${setting}`;
 }

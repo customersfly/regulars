@@ -39,6 +39,7 @@ import {
   sendsSms
 } from '$lib/server/sending';
 import { consumeRateLimit } from '$lib/server/rate-limit';
+import { findPartner, VIA_PARAM } from '$lib/server/partners';
 import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -298,11 +299,25 @@ async function requireWelcome(restaurantId: string, slug: string) {
   return welcome;
 }
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, url }) => {
   const found = await findRestaurant(params.slug);
   if (!found) error(404, 'Restaurant not found');
-  const welcome = await requireWelcome(found.id, found.slug);
+  // A partner code's key, resolved inside this restaurant. An unknown or
+  // mistyped key is not an error: the guest in front of a printed code must
+  // still be able to join, so it simply signs them up as direct
+  // (decisions.md §53). The demo has no partners.
+  const via = url.searchParams.get(VIA_PARAM) ?? '';
+  const [welcome, partner] = await Promise.all([
+    requireWelcome(found.id, found.slug),
+    via && !found.isDemo ? findPartner(found.id, via) : Promise.resolve(undefined)
+  ]);
   return {
+    /**
+     * The key to carry into the form, and only when it names a partner. It is
+     * a key, never an id, and the action resolves it again rather than
+     * trusting the hidden field.
+     */
+    via: partner?.key ?? null,
     restaurant: {
       name: found.name,
       slug: found.slug,
@@ -333,6 +348,9 @@ export const actions: Actions = {
     // restaurant's says yes.
     const consent = formData.get('consent') === 'on';
     const lead = formData.get('lead') === 'on';
+    // The partner code the page carried over, if any — re-resolved below, on
+    // the one path that credits it.
+    const via = formData.get(VIA_PARAM)?.toString() ?? '';
 
     const values = { name, email, phone, birthdayMonth: monthRaw, birthdayDay: dayRaw, lead };
 
@@ -549,6 +567,10 @@ export const actions: Actions = {
         .where(eq(customer.id, existing.id))
         .returning();
     } else {
+      // Credited here, when the guest row is created, and nowhere else: a guest
+      // already on the list who scans a partner's code is not that partner's
+      // guest, so the re-submit paths above never touch it (decisions.md §53).
+      const partner = via && !rest.isDemo ? await findPartner(rest.id, via) : undefined;
       try {
         [cust] = await db
           .insert(customer)
@@ -561,7 +583,8 @@ export const actions: Actions = {
             birthdayDay,
             emailConsentAt: new Date(),
             smsConsentAt: new Date(),
-            unsubscribeToken: generateOfferToken()
+            unsubscribeToken: generateOfferToken(),
+            partnerId: partner?.id ?? null
           })
           .returning();
       } catch (e) {
