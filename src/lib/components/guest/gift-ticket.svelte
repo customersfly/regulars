@@ -4,7 +4,6 @@
   import { countdown, isLive, remainingMs, type LiveAnchor } from '$lib/redeem-window';
   import { zonedDateFormat } from '$lib/wall-clock';
   import MenuRule from './menu-rule.svelte';
-  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
@@ -74,9 +73,6 @@
      */
     onRedeemed: (giftId: string, ageMs: number) => void;
   } = $props();
-
-  // The ticket's letterspaced take on the shared Badge, not a second pill.
-  const stampBadge = 'h-auto rounded-full px-3 py-1 font-semibold tracking-[0.18em] uppercase';
 
   let confirmOpen = $state(false);
   let submitting = $state(false);
@@ -161,20 +157,40 @@
       <MenuRule class="mx-auto my-5 max-w-32" />
     {/if}
 
-    <p
-      class={[
-        'font-display text-3xl leading-[1.1] text-balance text-primary-ink italic sm:text-4xl',
-        redeemed && !liveVisible && 'opacity-50'
-      ]}
-    >
-      {gift.description}
-    </p>
+    <!-- Spent, the gift steps back to the muted ink rather than a faded amber:
+         a half-opacity amber was about 2:1 and unreadable to the staff member
+         the stub is shown to. -->
+    <div class="relative">
+      <p
+        class={[
+          'font-display text-3xl leading-[1.1] text-balance italic sm:text-4xl',
+          redeemed && !liveVisible ? 'text-muted-foreground' : 'text-primary-ink'
+        ]}
+      >
+        {gift.description}
+      </p>
+      {#if redeemed && !liveVisible}
+        <!-- The rubber stamp lands across the gift itself, the way a stamp lands
+             on a spent ticket — never over the code or the line that says when. -->
+        <span
+          class="stamp pointer-events-none absolute top-1/2 left-1/2 font-display text-3xl font-bold tracking-[0.22em] text-primary-ink uppercase"
+          aria-hidden="true"
+        >
+          Redeemed
+        </span>
+      {/if}
+    </div>
     {#if gift.promoCode}
       <p class="mt-4 text-sm text-muted-foreground">
         {liveVisible ? 'Code for the till' : 'Code'}
+        <!-- Struck through once spent, so it does not read as a code to use. -->
         <span
-          class="ms-1.5 rounded-md bg-muted px-2 py-1 font-mono text-base font-semibold tracking-wider text-foreground"
-          >{gift.promoCode}</span
+          class={[
+            'ms-1.5 rounded-md bg-muted px-2 py-1 font-mono text-base font-semibold tracking-wider',
+            redeemed && !liveVisible
+              ? 'text-muted-foreground line-through decoration-2'
+              : 'text-foreground'
+          ]}>{gift.promoCode}</span
         >
       </p>
     {/if}
@@ -214,21 +230,11 @@
         </p>
       </div>
     {:else if redeemed}
-      <div class="relative flex w-full flex-col items-center gap-3">
-        <Badge variant="outline" class="{stampBadge} text-muted-foreground">
-          Redeemed{redeemedOn ? ` on ${redeemedOn}` : ''}
-        </Badge>
-        <!-- A rubber stamp across the stub, so a glance says it is spent. -->
-        <span
-          class="stamp pointer-events-none absolute top-1/2 left-1/2 font-display text-3xl font-bold tracking-[0.22em] text-primary-ink uppercase"
-          aria-hidden="true"
-        >
-          Redeemed
-        </span>
-        <p class="pt-6 text-sm text-muted-foreground">
-          This gift has been used. We hope it was delicious!
-        </p>
-      </div>
+      <!-- One sentence: the heading says it was enjoyed and the stamp says it
+           is spent, so the stub only has to say when. -->
+      <p class="text-sm text-muted-foreground">
+        Used{redeemedOn ? ` on ${redeemedOn}` : ''}. We hope it was delicious.
+      </p>
     {:else}
       <p class="text-sm text-muted-foreground">
         {#if gift.canOrderOnline && canRedeemInStore}

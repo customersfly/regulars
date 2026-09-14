@@ -109,7 +109,7 @@ pitch deck still write it out; they are prose, and were not worth the import.)
 
 ## The sign-in page
 
-`/login` is chrome-free — it is in `BARE_ROUTES` alongside `/pitch` and the two guest pages — and is
+`/login` is chrome-free — it is in `BARE_ROUTES` alongside `/pitch` and the guest pages — and is
 built as an artefact beside a form: `src/lib/components/login/sign-in-art.svelte` on the left,
 the email/code form on the right. `docs/decisions.md` §49 has the reasoning; four things there are
 load-bearing.
@@ -255,7 +255,11 @@ non-null exactly when the offer is engaged, and why every counter, `unengaged()`
 is unpicked.
 
 The route is in `RESERVED_SLUGS` and `BARE_ROUTES`; the payload carries no customer name and no
-token, since the URL is a bearer credential scanners prefetch. `redeemOffer` is one conditional
+token, since the URL is a bearer credential scanners prefetch. It is also one of the root layout's
+`GUEST_ROUTES` — with `/[slug]/vip`, `/unsubscribe` and `/resubscribe` — which **stay chrome-free
+when they fail**: a retired link or an unknown slug renders the route's own `+error.svelte`
+(`guest/guest-error.svelte`) on the guest paper, never the app's error page with its demo pill and
+sales footer. A guest holding a restaurant's card is not our funnel. `redeemOffer` is one conditional
 UPDATE on the offer — unredeemed, and unpicked or already picked this gift — and nothing else — the
 review request is the hourly job's (`engagedAt`), and `offer_customer_active_uq` stays a full
 index: a redeemed gift is spent, not vacated.

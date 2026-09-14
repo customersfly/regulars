@@ -94,8 +94,9 @@
 </div>
 
 {#if data.offers.rows.length}
-  <div class="overflow-hidden rounded-xl border bg-card">
-    <Table.Root>
+  <!-- Scrolls rather than clips: a narrow screen keeps every column reachable. -->
+  <div class="overflow-x-auto rounded-xl border bg-card">
+    <Table.Root class="min-w-[44rem]">
       <Table.Header>
         <Table.Row class="bg-muted/40 hover:bg-muted/40">
           <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
@@ -121,9 +122,19 @@
                 <span class="text-xs text-muted-foreground">{row.email}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class="py-3">
-              <div class="flex flex-col">
-                <span class="max-w-xs">{row.description}</span>
+            <!-- `whitespace-normal`: the table primitive sets nowrap on every
+                 cell, and a gift description is prose — left on one line it
+                 ran across the Issued and Link columns. -->
+            <Table.Cell class="py-3 whitespace-normal">
+              <div class="flex max-w-sm flex-col">
+                {#if !row.picked && row.giftCount > 1}
+                  <span class="font-medium">{row.giftCount} gifts, none picked</span>
+                  <span class="text-xs leading-relaxed text-muted-foreground">
+                    {row.description}
+                  </span>
+                {:else}
+                  <span>{row.description}</span>
+                {/if}
                 <!-- Which campaign issued it, since the follow-up rules differ
                      by type — a broadcast offer gets no reminder at all. -->
                 <span

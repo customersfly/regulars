@@ -9,7 +9,8 @@ async function lookup(token: string) {
       id: customer.id,
       emailOptedOutAt: customer.emailOptedOutAt,
       restaurantName: restaurant.name,
-      restaurantSlug: restaurant.slug
+      restaurantSlug: restaurant.slug,
+      logoKey: restaurant.logoKey
     })
     .from(customer)
     .innerJoin(restaurant, eq(customer.restaurantId, restaurant.id))
@@ -42,7 +43,8 @@ export const load: PageServerLoad = async ({ url }) => {
     // Not opted out — nothing to confirm, so say they are already subscribed.
     status: row.emailOptedOutAt ? ('confirm' as const) : ('already' as const),
     restaurantName: row.restaurantName,
-    restaurantSlug: row.restaurantSlug
+    restaurantSlug: row.restaurantSlug,
+    logoKey: row.logoKey
   };
 };
 

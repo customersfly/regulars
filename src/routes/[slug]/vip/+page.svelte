@@ -38,6 +38,14 @@
 
   let submitting = $state(false);
   let consentError = $state(false);
+
+  // The input a server refusal is about. Shown under that input and focused,
+  // so a guest on a phone is not left scrolling for the field an alert at the
+  // bottom of the form was talking about. A refusal about the whole signup
+  // (rate limits, a duplicate) has no field and stays above the button.
+  let invalidField = $derived(form && 'field' in form ? form.field : null);
+  let formMessage = $derived(form && 'message' in form ? form.message : null);
+  const errorId = (field: string) => `${field}-error`;
   let succeeded = $derived(form && 'status' in form ? form : null);
   // Only present for a genuinely new signup of the demo restaurant, whose
   // walkthrough hands the link over directly. A real restaurant's guest is
@@ -205,24 +213,39 @@
             return;
           }
           submitting = true;
-          return async ({ update }) => {
+          return async ({ result, update }) => {
             submitting = false;
             await update();
+            const field =
+              result.type === 'failure' && typeof result.data?.field === 'string'
+                ? result.data.field
+                : null;
+            if (field) {
+              document.getElementById(field === 'birthday' ? 'birthdayMonth' : field)?.focus();
+            }
           };
         }}
       >
+        {#snippet fieldError(field: string)}
+          {#if invalidField === field && formMessage}
+            <Field.FieldError id={errorId(field)}>{formMessage}</Field.FieldError>
+          {/if}
+        {/snippet}
         <Field.FieldGroup>
-          <Field.Field>
+          <Field.Field data-invalid={invalidField === 'name' ? true : undefined}>
             <Field.FieldLabel for="name">Full name</Field.FieldLabel>
             <Input
               id="name"
               name="name"
               autocomplete="name"
               required
+              aria-invalid={invalidField === 'name' ? true : undefined}
+              aria-describedby={invalidField === 'name' ? errorId('name') : undefined}
               value={form?.values?.name ?? ''}
             />
+            {@render fieldError('name')}
           </Field.Field>
-          <Field.Field>
+          <Field.Field data-invalid={invalidField === 'email' ? true : undefined}>
             <Field.FieldLabel for="email">Email</Field.FieldLabel>
             <Input
               id="email"
@@ -230,10 +253,13 @@
               type="email"
               autocomplete="email"
               required
+              aria-invalid={invalidField === 'email' ? true : undefined}
+              aria-describedby={invalidField === 'email' ? errorId('email') : undefined}
               value={form?.values?.email ?? ''}
             />
+            {@render fieldError('email')}
           </Field.Field>
-          <Field.Field>
+          <Field.Field data-invalid={invalidField === 'phone' ? true : undefined}>
             <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
             <Input
               id="phone"
@@ -242,8 +268,11 @@
               autocomplete="tel"
               inputmode="tel"
               required
+              aria-invalid={invalidField === 'phone' ? true : undefined}
+              aria-describedby={invalidField === 'phone' ? errorId('phone') : undefined}
               value={form?.values?.phone ?? ''}
             />
+            {@render fieldError('phone')}
           </Field.Field>
 
           <MenuRule glyph="◆" />
@@ -282,8 +311,12 @@
               </NativeSelect.Root>
             </div>
             <Field.FieldDescription>So we can send you a birthday treat.</Field.FieldDescription>
+            {@render fieldError('birthday')}
           </Field.Field>
-          <Field.Field orientation="horizontal" data-invalid={consentError ? true : undefined}>
+          <Field.Field
+            orientation="horizontal"
+            data-invalid={consentError || invalidField === 'consent' ? true : undefined}
+          >
             <Checkbox
               id="consent"
               name="consent"
@@ -308,6 +341,8 @@
                 <Field.FieldError
                   >Please tick the box so we can send you your gift.</Field.FieldError
                 >
+              {:else}
+                {@render fieldError('consent')}
               {/if}
             </Field.FieldContent>
           </Field.Field>
@@ -320,10 +355,10 @@
             </Field.Field>
           {/if}
 
-          {#if form?.message}
+          {#if formMessage && !invalidField}
             <Alert.Root variant="destructive">
               <CircleAlertIcon />
-              <Alert.Description>{form.message}</Alert.Description>
+              <Alert.Description>{formMessage}</Alert.Description>
             </Alert.Root>
           {/if}
 
