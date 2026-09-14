@@ -64,7 +64,7 @@
     /**
      * The offers this automation sends, active and in the set's own order.
      *
-     * A set, because a welcome offer hands a guest every one of them at once
+     * A set, because a welcome offers a guest the choice of them
      * (decisions.md §52) — which is why the single description/code/link this
      * page used to take are gone. The birthday's set is one.
      */

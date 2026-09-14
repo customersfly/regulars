@@ -29,9 +29,10 @@
     <p>
       Submitting writes a customer row, issues one offer with its own unguessable token, and sends
       the welcome message on both channels straight away: the tracked link, plus the promo code when
-      the offer carries one. One offer can hand over <strong>several gifts</strong> — the welcome
-      campaign holds an ordered set, up to five, and a guest gets every one of them at once, each
-      with its own wording and its own code. It stays one link and one message: what tapping
+      the offer carries one. The welcome campaign can hold an ordered set of up to five offers, and
+      then the guest gets <strong>a choice</strong>: the message lists every one and the guest
+      <strong>picks one</strong>. The first button they tap on any offer is the pick, and the others
+      are gone for good. It stays one link and one message: what tapping
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/go/{'{token}'}</code>
       does follows how the restaurant was set up — <strong>online</strong>,
       <strong>in store</strong>
@@ -41,19 +42,21 @@
       <li>
         <strong>Online</strong> — the link records the click and redirects the guest to the restaurant's
         own online-ordering site with the code in hand. No page, nothing for staff to do. The restaurant's
-        POS is what honours the code; we never see the order. A guest holding more than one gift gets
-        the page instead, with the online buttons alone — one link cannot jump to two places.
+        POS is what honours the code; we never see the order. A guest who still has a choice to make gets
+        the page instead, with an order button per offer — jumping straight to the first would pick for
+        them. Once they have picked, the link goes straight to their pick.
       </li>
       <li>
-        <strong>In store</strong> — the link opens a hosted offer page, a ticket per gift. The guest
-        taps <strong>Redeem in store</strong> on one, confirms they are in front of staff, and that
-        ticket becomes a screen for staff: the gift, the code for the till, and a countdown from ten
-        minutes. Each gift is redeemed once; a second tap on it is refused, and the other gifts stay
-        usable. A live countdown means it just happened; a settled "Redeemed on" badge means that
-        gift is spent.
+        <strong>In store</strong> — the link opens a hosted offer page, a ticket per offer until the
+        guest picks. The guest taps <strong>Redeem in store</strong> on one, confirms they are in front
+        of staff, and that ticket becomes a screen for staff: the gift, the code for the till, and a countdown
+        from ten minutes. That tap is also the pick, so the other tickets disappear. A second tap is refused.
+        A live countdown means it just happened; a settled "Redeemed on" badge means the gift is spent.
       </li>
       <li>
-        <strong>Both</strong> — the same tickets with both buttons, and the guest picks per gift.
+        <strong>Both</strong> — the same tickets with both buttons. Whichever button the guest taps first,
+        on whichever offer, is the pick; they can still redeem their pick in store after ordering it online,
+        but never a different offer.
       </li>
     </ul>
     <p>
@@ -62,8 +65,8 @@
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
         A <strong>reminder</strong> four days after the offer was issued, to a guest who has done neither
-        — with <em>any</em> of their gifts. A guest who used one of three is not chased about the other
-        two: they came back, which is what the reminder is for.
+        — which, with a set, is a guest who has not picked yet. It lists the offers again and asks them
+        to pick one.
       </li>
       <li>
         A <strong>review request</strong> one to three days after the first of the two — each is the closest
@@ -73,11 +76,13 @@
     </ul>
     <p>
       <strong>Offers never expire</strong> — there is no window to explain at handover, and nothing
-      takes one back off a guest. An owner can <strong>retire</strong> an offer, which stops it going
-      out to new guests and leaves every gift already sent working. An in-store redemption marks one
-      gift used; it does not free the guest's slot for a second welcome offer, and there is
-      deliberately no staff login and no code to type at the counter — the safeguard that staff saw
-      the tap is the page's copy and the countdown, nothing technical.
+      takes one back off a guest. An owner can <strong>retire</strong> an offer, which stops it
+      going out to new guests and leaves it on the page of any guest still choosing. An offer the
+      owner
+      <em>adds</em> reaches a returning guest who has not picked yet, never one who has. An in-store redemption
+      marks the gift used; it does not free the guest's slot for a second welcome offer, and there is
+      deliberately no staff login and no code to type at the counter — the safeguard that staff saw the
+      tap is the page's copy and the countdown, nothing technical.
     </p>
     <p>
       The fastest way to hold all of this at once is to walk it as a guest. The

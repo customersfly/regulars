@@ -4243,72 +4243,101 @@ edited.
 A POS whose deep links carry the guest's own code, which would make the link per _offer instance_
 rather than per template — that would need a URL template with the code interpolated at issue.
 
-## 52. A welcome hands over several gifts on one offer, not several offers
+## 52. A welcome offers several gifts on one offer, and the guest picks one
 
 **Decided:** September 2026, pre-launch.
 
-**Decision:** the welcome campaign owns an **ordered set** of offer templates, and a guest's
-welcome offer carries one `offer_item` per active one — a gift, with its own snapshot of the
-description, promo code and link, and its own `clicked_at` and `redeemed_at`. The `offer` row stays
-the guest's single grant: one token, one `/go/{token}` link in one message, one reminder, one review
-request, one slot. An item's stamp writes the offer's own column in the same statement when it was
-still null, so the offer's two dates are the earlier of its gifts' and keep meaning "this guest
-used their gift".
+**Decision:** the welcome campaign owns an **ordered set** of offer templates, up to five active,
+and a guest's welcome offer carries one `offer_item` per active one — an option, with its own
+snapshot of the description, promo code and link. The guest **picks one**: the first door they tap
+on any gift writes `offer.chosen_item_id` in the same conditional UPDATE that stamps `clicked_at`
+or `redeemed_at`, and from then on a door on any other gift is refused and every surface shows the
+pick alone. The `offer` row stays the guest's single grant: one token, one `/go/{token}` link in
+one message, one reminder, one review request, one slot.
 
-Automations own their templates through a new `offer_template.campaign_id` (with `position` and
+Automations own their templates through `offer_template.campaign_id` (with `position` and
 `retired_at`); `campaign.template_id` becomes a broadcast's alone, enforced by a CHECK. The owner
-adds, reorders and retires offers on the automation's own page, capped at five active. Retire,
-never delete. Only the welcome sends a set: a birthday present is one present and a one-time
-campaign attaches one offer.
+adds, reorders and retires offers on the automation's own page. Retire, never delete. Only the
+welcome sends a set: a birthday present is one present and a one-time campaign attaches one offer.
 
 ### What forces this
 
-The ask was several offers on one QR code, each tracked. The obvious shape — several `offer` rows
-per guest — is refused by the database and by half the system built on top of it:
+The ask was one welcome link offering a choice of several gifts, each with both doors. The obvious
+shape — several `offer` rows per guest — is refused by the database and by half the system built on
+top of it:
 
 - **`offer_customer_active_uq`** is a full unique index on `(customer_id, coalesce(run_id,
-  campaign_id))`. A welcome offer has no run, so its bucket is the one permanent welcome campaign
+campaign_id))`. A welcome offer has no run, so its bucket is the one permanent welcome campaign
   row: one welcome offer per guest, forever, deliberately (§40). Three offers would need a run per
   gift, a second campaign per gift, or the index gone — and the index is what stops a double
   welcome.
 - **Every counter reads the offer row.** The dashboard's tiles and history, the campaign totals, the
   admin offer list and its export, the customer list, the setup gaps. Three rows per guest would
-  have tripled `issued` overnight and divided every rate by three, and a guest who used one gift of
-  three would have read as 33% engaged rather than as a guest who came back.
+  have tripled `issued` overnight and divided every rate by three.
 - **The follow-ups are per offer.** The reminder selects unengaged offers inside a window and the
   review request selects engaged ones; `message_scheduled_send_uq` keys on the offer. Three rows
-  would have sent three reminders four days later and asked for three reviews — the exact spam the
-  windows exist to prevent.
+  would have sent three reminders four days later and asked for three reviews.
 - **One message carries one link.** The SMS templates are assembled against `/go/{token}`'s fixed
   length, and a text has no room for three links or three codes.
 
 An item is none of those things. It is the part that genuinely varies per gift — what it says, what
-code it carries, where it lands, and whether it has been used — and nothing above had to be
-widened to accommodate it.
+code it carries and where it lands — and the pick is one column on the offer, so nothing above had
+to be widened.
+
+### Why one pick, not every gift
+
+The first build of this (PR #109, closed unmerged) handed the guest every gift, each usable once,
+with its own stamps rolled up to the offer. The product call was a pick instead: the promise is one
+welcome gift per guest, and a set of three handed over whole is three gifts. The pick also removed
+most of what that build cost:
+
+- **No roll-up.** Nothing is stamped on an item. The pick is written by the statement that stamps
+  the offer, so `chosen_item_id` is non-null exactly when the offer is engaged, and every counter,
+  `unengaged()`, `engagedAt()`, `offerBlocksSend`, `countAgedOut` and the claims read what they
+  read before sets existed.
+- **Per-offer figures that add up.** A picked offer counts once, against its pick, so the By offer
+  table's Picked column sums to the campaign's used figure. Offered — the items made from a
+  template — is the one column that counts options rather than guests.
+
+### How the pick holds
+
+- **One conditional UPDATE per door**: `chosen_item_id is null or chosen_item_id = $item`, plus
+  `redeemed_at is null` on the in-store door, plus an `exists` proving the item belongs to the
+  offer. neon-http has no transactions; the condition is the whole rule, and two phones tapping
+  different gifts produce one pick and one refusal. The refusal's reason is read only on the refusal
+  path, so `redeemOffer` is still one write.
+- **A single-gift offer is not picked at issue.** `chosenOf` reads its only gift as the answer.
+  Leaving the column null keeps "picked" and "engaged" one fact for every offer, and a guest whose
+  one-gift offer gains a second option before they use it still gets to choose.
+- **Top-up stops at the pick.** A newly added welcome offer reaches a returning guest's offer only
+  while it is unpicked, and the condition is inside the INSERT, so a pick landing between the read
+  and the write still wins. A guest who has picked is re-sent their pick alone.
+- **NO ACTION on the foreign key**, not RESTRICT or SET NULL. An item goes only with its offer, by
+  cascade, and NO ACTION is checked at the end of that statement, when the offer is already gone;
+  deleting a picked item on its own is a fault and fails. The referencing column carries a partial
+  index (`offer_chosen_item_idx`) so the demo purge and the seed wipe do not scan `offer` per item
+  deleted.
+- **An online-only link redirects only where there is one answer** — one gift, or a pick. With a
+  choice still open it renders the page with online doors: a redirect to the first gift would make
+  the pick for the guest behind a hop they never see, and a link scanner's GET would make it for
+  them.
 
 ### What it costs
 
-The parent's stamps are a **roll-up**, which is a second place the truth lives. Every write to a
-gift's stamp therefore has to write the parent in the same statement, which means raw
-data-modifying CTEs rather than the ORM (neon-http has no transactions, so a two-step write would
-leave a used gift under an unengaged offer — a reminder telling a guest to use what they just
-used, and a review request that never fires). Those statements are in one module,
-`src/lib/server/offer-items.ts`, and nothing else may stamp an item.
+Three snapshot columns left `offer` for `offer_item`, so every reader of them moved, and every
+surface that renders offer text has to show the pick alone once there is one: the page, the signup
+re-send, the retry worklist, the reminder, the demo's two message surfaces. They all go through
+`giftsToShow`. Most can only ever see an unpicked offer — a reminder is due only while unengaged —
+and route through it anyway, so none depends on remembering why.
 
-Three snapshot columns left `offer` for `offer_item`, so every reader of them moved: the sequence's
-send legs, the admin retry worklist, the offer list and its CSV, the demo's two message surfaces.
-The migration backfills a gift per existing offer before dropping them, with a guard that raises if
-the counts do not match.
-
-The **per-offer figures do not sum to the campaign's**. The tiles count guests reached and the table
-counts gifts used, and the table has to say so on its face — two sets of numbers under one heading
-that deliberately disagree is a thing a reader has to be told once.
+**The copy says "or".** `joinOffers` joins with "or" by default, and the welcome email, the
+reminder and the signup page ask the guest to pick one. A line reading "a free starter and a free
+dessert" promises both.
 
 The welcome's **text message drops the promo codes** when the offer carries more than one. One
 GSM-7 segment cannot hold two codes and a joined description, so the text names the gifts and the
-page behind the link carries each code beside its own. Dropping the codes rather than the
-descriptions is the right way round: a guest who knows what they were given will open the link, and
-a code is useless until they do.
+page behind the link carries each code beside its own. A guest who knows what they can choose will
+open the link, and a code is useless until they do.
 
 **Retiring the last active offer has to be refused, and cannot be refused perfectly.** An automation
 with no active offer reads as absent, which turns its signup page into a 500 — so the count lives
@@ -4320,12 +4349,17 @@ so Restore still works, and `ensureCampaign` un-retires the seed offer, which is
 that template's id is derived rather than random.
 
 `ensureCampaign` had to flip to campaign-first, since an automation's templates now point at their
-campaign. The race it used to handle by ordering (template first, so the winner's template exists
-before its campaign row does) is handled by deriving the seed template's id from the campaign's
-instead — two concurrent provisioning requests insert the same primary key, and one updates.
+campaign. The race it used to handle by ordering is handled by deriving the seed template's id from
+the campaign's instead. `ensureSeedTemplate` extends that to position `n`, which is how the demo
+ships two welcome offers idempotently and how a rewording reaches it on deploy.
+
+Two migrations: `0033` moves each offer's text into one item and hands templates to their
+automations, and `0034` adds the pick and backfills it on every engaged offer from its only item,
+with a guard that no engaged offer is left unpicked.
 
 ### What would change the answer
 
-A campaign whose gifts genuinely need separate lifecycles — a gift that expires while its siblings
-do not, or one that can be revoked. Both are properties of the *grant*, and an item is not a grant:
-it has no token, no message and no slot of its own. That is the shape that would want offers.
+A guest who should take **more than one** gift, or gifts with separate lifecycles — one that
+expires while its siblings do not, or one that can be revoked. Those are properties of a grant, and
+an item is not a grant: it has no token, no message and no slot of its own. That shape wants item
+stamps back, or several offers.

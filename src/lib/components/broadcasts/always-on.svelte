@@ -10,10 +10,10 @@
     /** The first offer in the set — see `offerCount` for the rest. */
     description: string;
     /**
-     * How many offers this automation sends at once.
+     * How many offers a guest of this automation picks from.
      *
-     * A welcome offer can hand a guest several (decisions.md §52), and a card
-     * naming only the first would read as the whole of what a guest gets. The
+     * A welcome can offer a guest a choice of several (decisions.md §52), and a
+     * card naming only the first would read as the whole of what a guest can take. The
      * card says how many and its page lists them; one line cannot carry three
      * offer descriptions and still be a line.
      */
@@ -185,9 +185,7 @@
         </div>
 
         <p class="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-          {card.a.description}{card.a.offerCount > 1
-            ? ` + ${card.a.offerCount - 1} more`
-            : ''}
+          {card.a.description}{card.a.offerCount > 1 ? ` + ${card.a.offerCount - 1} more` : ''}
         </p>
 
         <!--

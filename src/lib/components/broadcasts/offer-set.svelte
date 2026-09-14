@@ -22,7 +22,7 @@
   /**
    * The offers one automation sends, in the order a guest is shown them.
    *
-   * A welcome offer hands a guest every active one at once (decisions.md §52),
+   * A welcome offers a guest every active one to pick from (decisions.md §52),
    * so this is a list rather than the single form it replaces: an owner adds a
    * second gift, orders them, and retires one when the season ends. The
    * birthday present is one present, and its page renders the same list with
@@ -168,8 +168,8 @@
         required
       />
       <Field.FieldDescription>
-        Shown to guests exactly as written. Changing it changes what <em>new</em> guests receive —
-        gifts already sent keep the wording they were sent with.
+        Shown to guests exactly as written. Changing it changes what <em>new</em> guests receive — gifts
+        already sent keep the wording they were sent with.
       </Field.FieldDescription>
     </Field.Field>
     <Field.Field>
@@ -216,7 +216,8 @@
     </Card.Title>
     <Card.Description>
       {#if plural}
-        Every guest who joins gets all of these at once — one ticket each, in this order. Up to
+        Every guest who joins picks one of these — a ticket each, in this order, until they choose.
+        Up to
         {maxOffers}; retire one to make room.
       {:else}
         What every message above hands the guest. It is the same offer in all of them.
@@ -242,8 +243,8 @@
             <Dialog.Header>
               <Dialog.Title>Another {label.toLowerCase()}</Dialog.Title>
               <Dialog.Description>
-                Guests who join from now on get this as well as the {offers.length} above. Guests
-                already on your list keep what they were sent.
+                Guests who join from now on get this as well as the {offers.length} above. Guests already
+                on your list keep what they were sent.
               </Dialog.Description>
             </Dialog.Header>
             <form method="post" action="?/addOffer" use:enhance={trackAdd}>
