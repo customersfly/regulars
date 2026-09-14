@@ -7,6 +7,7 @@ import {
   offer,
   offerItem,
   offerTemplate,
+  partner,
   restaurant,
   restaurantMember,
   user
@@ -101,6 +102,17 @@ export async function makeCustomer(restaurantId: string, over: Insert<typeof cus
       unsubscribeToken: `unsub-${i}-${generateOfferToken()}`,
       ...over
     })
+    .returning();
+  return row;
+}
+
+/** A partner code — a key on the restaurant's signup URL (decisions.md §53). */
+export async function makePartner(restaurantId: string, over: Insert<typeof partner> = {}) {
+  const db = await testDb();
+  const i = uniq();
+  const [row] = await db
+    .insert(partner)
+    .values({ restaurantId, name: `Partner ${i}`, key: `partner-${i}`, ...over })
     .returning();
   return row;
 }

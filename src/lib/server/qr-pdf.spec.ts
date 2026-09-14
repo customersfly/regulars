@@ -82,4 +82,23 @@ describe('qrPdfPrompt', () => {
     // No blank for the agent to improvise into.
     expect(qrPdfPrompt({ ...opts, address: null })).not.toContain('address');
   });
+
+  it('makes a partner’s card a window card that names the partner, and nothing else', () => {
+    // Two lines change for a partner code (decisions.md §53); the rules about
+    // the code and the offer are the same card's rules.
+    const partnerUrl = 'https://test.local/bella-vista-kitchen/vip?via=main-street-barber';
+    const prompt = qrPdfPrompt({
+      ...opts,
+      signupUrl: partnerUrl,
+      partner: { name: 'Main Street Barber' }
+    });
+
+    expect(prompt).toContain('Design a printed window card for Bella Vista Kitchen');
+    expect(prompt).toContain('in the window of Main Street Barber');
+    expect(prompt).toContain(partnerUrl);
+    expect(prompt).not.toContain('restaurant table');
+    expect(prompt).toContain('"a free tiramisù on your next visit"');
+    // And the restaurant's own card is still a table card.
+    expect(qrPdfPrompt(opts)).toContain('It lives on a restaurant table');
+  });
 });

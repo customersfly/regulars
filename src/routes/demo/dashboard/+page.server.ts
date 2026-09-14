@@ -109,7 +109,10 @@ export const load: PageServerLoad = async ({ cookies }) => {
       signups: bumpToday(history.signups, liveSignups),
       clicks: bumpToday(history.clicks, liveClicked),
       redemptions: bumpToday(history.redemptions, liveRedeemed)
-    }
+    },
+    // The demo restaurant has no partner codes, so the dashboard draws no
+    // source table — the same answer a real restaurant without one gets.
+    sources: []
   };
 
   // Visitor's own activity, for the "That's you" rows

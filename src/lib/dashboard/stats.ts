@@ -105,4 +105,26 @@ export interface DashboardStats {
   hasPlaceId: boolean;
 
   history: DashboardHistory;
+
+  /**
+   * Signups per source — the restaurant's own tables and each partner code —
+   * by local signup day over the history window (decisions.md §53).
+   *
+   * Empty unless the restaurant has a partner; otherwise the direct row first.
+   * Daily series rather than totals so the range control scopes this table the
+   * way it scopes everything else under the tiles, with no query.
+   */
+  sources: SourceStats[];
+}
+
+/** One source of signups: the restaurant's own tables (`id` null) or a partner code. */
+export interface SourceStats {
+  id: string | null;
+  name: string;
+  /** A retired partner still credited with signups inside the window. */
+  retired: boolean;
+  /** Guests who joined through this source, by local signup day. */
+  signups: DayPoint[];
+  /** Of those, by the same signup day, the guests who have used their welcome offer. */
+  used: DayPoint[];
 }

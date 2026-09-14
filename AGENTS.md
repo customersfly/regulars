@@ -477,6 +477,8 @@ each is true of every page below rather than of one of them:
   _same section_ of another restaurant, exactly as the owner dashboard's does.
 - **The rail** — Overview, Customers, Offers, Failed sends, QR & print. `failedSends` is loaded by
   the layout, not the overview page, because its count rides that tab everywhere.
+  QR & print also holds the restaurant's **partner codes** — a list, and a page per code at
+  `qr/partners/[key]` that `isCurrent` keeps under the same tab — rather than a sixth tab (§53).
 
 So a restaurant's sub-page carries **no back link and no restaurant name of its own** —
 `back-link.svelte` is gone, and `section-heading.svelte` (title, `description` snippet, `actions`
@@ -532,7 +534,8 @@ deploy workflow, and must never be pointed at production. It builds a fake resta
 readings, plus an owner login it prints at the end. Its welcome offers **three** gifts and its
 engaged guests pick them 55/30/15, which is the shape worth fixturing: one offer exercises neither the
 choice on the offer page nor the per-offer figures. Picks are written after the items
-(`applyPicks`), because an offer names one of its own items. It wipes and rebuilds only its own restaurant
+(`applyPicks`), because an offer names one of its own items. It also creates two partner codes, up
+since 75 days ago, and credits a share of the guests who joined after that day to each. It wipes and rebuilds only its own restaurant
 and owner, and refuses to touch the demo.
 
 **Two guards stand in front of the wipe, because it deletes a restaurant and everything under it.**
@@ -691,6 +694,11 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
 - The range control scopes **the whole results block**, which is why it sits above the tiles rather
   than between them and the charts. The tiles' big numbers are all-time; their deltas, their
   sparklines and both charts follow the selected range.
+- **Signups by source** is `stats.sources`: a row per source (the tables first, then each partner
+  code) as daily series by **local signup day** over the history window, filled by
+  `signupSources` in `partners.ts` and summed in `results.svelte` with the signups tile buckets, so
+  the range control scopes it with no query. It is `[]` unless the restaurant has a partner, and the
+  demo always sends `[]`. A table, not a chart, because the ramp is one hue (§16).
 - `src/lib/components/dashboard/sparkline.svelte` is the tile-sized drawing — a fixed 100×32 box
   stretched with `preserveAspectRatio="none"`, which is why its bars are plain rects (a rounded
   corner would stretch to an ellipse) and its line carries `vector-effect="non-scaling-stroke"`. It
@@ -832,6 +840,19 @@ for a file we already hold under their name. Only the download crosses over: des
 and replacing stay admin work, so the owner's results page renders a download or an explanation and
 never an upload slot. Both endpoints repeat their own authorization (`requireMembership` for the
 owner, the `/admin` hooks guard for the admin) because an endpoint runs no parent load.
+
+**Partner codes** (`docs/decisions.md` §53) are the same code with `?via={key}` on the end, and
+`partnerSignupUrl` in `src/lib/server/partners.ts` is the **one place that URL is spelled** — the
+QR, the prompt, the page and all four download endpoints call it. A partner is a `partner` row and
+a guest's source is `customer.partner_id`, written by the signup action on the **insert only**; the
+load hands the form a key only when it names this restaurant's partner, and the action resolves the
+posted key again. An unknown key signs the guest up as direct, never a 404. A retired key still
+credits its partner. Each code has its own card slot on `partner.qr_pdf_key`, uploaded at
+`/admin/restaurants/[id]/qr/partners/[key]` with the restaurant card's store-new, point-row,
+delete-old order; the recipe itself is `src/lib/components/admin/card-recipe.svelte`, rendered by
+both QR pages. Downloads: `qr/partners/[key]/download` (SVG or PNG) and `qr/partners/[key]/pdf` for
+the admin, `/dashboard/[slug]/qr/partners/[key]` (PNG) and `.../pdf` for the owner, whose Campaigns
+page lists the live codes read-only (`partner-codes.svelte`).
 
 ## Agent Tooling
 

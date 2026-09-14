@@ -327,6 +327,13 @@
             </Alert.Root>
           {/if}
 
+          <!-- The partner code this page was opened from, carried into the
+               signup so the guest is credited to it. Only a key the load
+               resolved; the action resolves it again (decisions.md §53). -->
+          {#if data.via}
+            <input type="hidden" name="via" value={data.via} />
+          {/if}
+
           <Button
             type="submit"
             size="lg"

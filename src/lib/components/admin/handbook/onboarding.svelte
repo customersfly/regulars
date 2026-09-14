@@ -316,6 +316,18 @@
         as a download whenever one has been made. They never need to ask us for a reprint: the slug
         cannot change, so an old code and a new one are the same code.
       </p>
+      <p>
+        When a local business agrees to put a card in its window, add it under
+        <strong>Partner codes</strong> on the same tab. It is the same signup page with a key on the
+        end —
+        <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]"
+          >/{'{slug}'}/vip?via=main-street-barber</code
+        > — so every guest who joins from that window is credited to that partner, and gets exactly the
+        same welcome offers. The key is printed, so it cannot be changed; make a new code instead. Each
+        code has its own page with the same card recipe and its own downloads. Retire a code when the
+        partnership ends: a guest who still scans it is still credited to it, and one whose key names
+        nothing at all simply joins as direct.
+      </p>
     </Step>
 
     <Step id="handover" n={4} title="Hand over">

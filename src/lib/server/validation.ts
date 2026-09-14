@@ -122,6 +122,21 @@ export function slugProblem(slug: string): string | null {
 }
 
 /**
+ * Why a partner code's key is unusable, or null when it is fine.
+ *
+ * The slug's shape and length rules, because a key is the same kind of thing: a
+ * short printed token an admin reads aloud to a printer. **Not** the reserved
+ * list: a key is a query value (`/{slug}/vip?via={key}`), never a route segment,
+ * so a partner called `admin` shadows nothing.
+ */
+export function partnerKeyProblem(key: string): string | null {
+  if (key.length < SLUG_MIN_LENGTH) return 'The code name is too short.';
+  if (key.length > SLUG_MAX_LENGTH) return 'The code name is too long.';
+  if (!SLUG_RE.test(key)) return 'Use lowercase letters, numbers and single hyphens only.';
+  return null;
+}
+
+/**
  * Strict IANA check against the canonical list, so an admin can't save a
  * timezone that later silently renders as UTC. `Intl.supportedValuesOf` is
  * available on workerd and every evergreen browser. Aliases like "US/Eastern"
