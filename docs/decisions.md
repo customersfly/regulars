@@ -4347,7 +4347,7 @@ inside the retire's own UPDATE rather than in a check before it, which narrows t
 page loads to two statements overlapping. It does not close it: neon-http has no transactions and
 the two statements touch different rows, so READ COMMITTED will not serialise them. The residual
 state is recoverable rather than terminal — the offer-set actions resolve their campaign by its row
-so Restore still works, and `ensureCampaign` un-retires the seed offer, which is a second reason
+so Restore still works, and every admin settings save restores the first offer of the set (`healEmptyAutomation`, §54). `ensureCampaign` still un-retires the seed offer at provisioning, which is a second reason
 that template's id is derived rather than random.
 
 `ensureCampaign` had to flip to campaign-first, since an automation's templates now point at their
@@ -4439,3 +4439,54 @@ joined: of the guests who came from here in this range, how many have used their
 
 A partner that should hand out an offer of **its own** — a different gift, or a code the till can
 tell apart. That is a campaign rather than a source, and it is what #110 built.
+
+## 54. Provisioning facts are the admin's; what guests are shown is the owner's
+
+**Decided:** September 2026, pre-launch.
+
+**Decision:** once a restaurant exists, the admin settings page (`/admin/restaurants/[id]`) edits
+the **provisioning facts** alone — name, timezone, postal address, Google place id, Google review
+link, redemption mode — plus owner access and pausing. The four things the owner also edits are the
+owner's alone: the **welcome offers** (Campaigns), the **ordering site**, the **reply-to address**
+and the **logo** (Settings). An admin changes those where the owner does, through Owner view (§38).
+The create form is the one exception: it still collects all of them, one welcome offer included,
+because a restaurant has to be born with them.
+
+### What forces this
+
+Each of those four had two editors, one on each side. Two forms per column meant two validators,
+hand-copied and already disagreeing on their error strings; three names for the reply-to address
+("Contact email", "Reply-to address", and the setup check's own); and an admin box labelled "First
+welcome offer" that edited one of up to five while the owner's page edited the set. §38 already put
+admins on the owner surface for campaigns, and the reasoning there holds for a field as much as for
+a page: a second copy is a second thing to keep right.
+
+What the owner cannot edit stays with us for the reasons it always did. The mode changes what every
+link already in an inbox does (§50). The review link and the address are Places facts the owner has
+no reason to touch, and the address is a legal one. The slug is printed.
+
+### How it holds
+
+- `parseRestaurantSettings` reads six fields and returns exactly the columns the save writes. It
+  never reads the owner's fields, so a crafted post cannot reach them.
+- `restaurant-fields.svelte` takes `mode: 'settings'` and renders the reduced groups
+  (`SETTINGS_SECTIONS`), with two doors out to the owner's Campaigns and Settings in place of the
+  fields that moved.
+- A setup gap the owner now owns — no ordering site, no reply-to address — links to the owner's
+  Settings in a new tab, labelled as leaving the console. The admin page still says what is missing.
+- **Switching the mode to one with an online door is refused while the restaurant has no ordering
+  site.** The admin can no longer type one on this page, and saving `online` without it would make
+  every link a 404. A save that leaves the mode alone is never refused for this, so an admin can
+  still fix a name on a restaurant already missing its ordering site.
+
+### What it costs
+
+- An admin fixing a typo in a welcome offer opens Owner view rather than the page they are on.
+- The settings page no longer previews the signup page; it edits nothing the preview draws. The
+  create form keeps its preview.
+- The birthday self-heal on save reads the stored welcome text instead of the form's.
+
+### What would change the answer
+
+A field an admin must be able to change on a restaurant whose owner view they cannot open — which,
+while admins reach every owner dashboard through the same guard, does not exist.

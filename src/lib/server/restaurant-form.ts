@@ -3,9 +3,25 @@ import { EMAIL_RE, isHttpUrl, isValidTimeZone, parsePromoCode, slugProblem } fro
 import { readLogoUpload, type LogoUpload } from './logos';
 
 /**
- * Parsing and validation shared by the create and edit restaurant forms, so
- * the two can't drift apart on what counts as a valid restaurant.
+ * Parsing and validation for the two admin restaurant forms.
+ *
+ * They are two parsers rather than one with a flag, because they do not
+ * describe the same restaurant. The create form collects everything a new
+ * restaurant needs, and the settings form holds the provisioning facts alone —
+ * once a restaurant exists, its welcome offers, ordering site, reply-to address
+ * and logo are the owner's, edited on their dashboard (decisions.md §54). A
+ * settings parser that could read those fields is a settings form that could
+ * write them, and a crafted post would be a second editor for each.
+ *
+ * The rules both apply — name, redemption, timezone — share their messages, so
+ * the two cannot drift apart on what counts as a valid restaurant.
  */
+
+const MESSAGES = {
+  name: 'Please enter the restaurant name.',
+  redemption: 'Please choose how guests redeem their offer.',
+  timezone: 'Please choose a valid timezone.'
+};
 
 export interface RestaurantFormValues {
   name: string;
@@ -48,20 +64,11 @@ function str(formData: FormData, key: string): string {
   return (formData.get(key)?.toString() ?? '').trim();
 }
 
-/**
- * `includeSlug` is false on the edit form: the slug is printed on table QR
- * codes, so it is set once at creation and never accepted again.
- */
-export function parseRestaurantForm(
-  formData: FormData,
-  options: {
-    includeSlug: boolean;
-    existingSlug?: string;
-  }
-): ParsedRestaurantForm {
+/** The create form: every field a new restaurant is provisioned with. */
+export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   const values: RestaurantFormValues = {
     name: str(formData, 'name'),
-    slug: options.includeSlug ? str(formData, 'slug').toLowerCase() : (options.existingSlug ?? ''),
+    slug: str(formData, 'slug').toLowerCase(),
     offerDescription: str(formData, 'offerDescription'),
     welcomePromoCode: str(formData, 'welcomePromoCode'),
     redemption: str(formData, 'redemption'),
@@ -80,11 +87,11 @@ export function parseRestaurantForm(
   const redemption = parseRedemption(values.redemption);
 
   let message: string | null = null;
-  if (!values.name) message = 'Please enter the restaurant name.';
-  else if (options.includeSlug && slugProblem(values.slug)) message = slugProblem(values.slug);
+  if (!values.name) message = MESSAGES.name;
+  else if (slugProblem(values.slug)) message = slugProblem(values.slug);
   else if (!values.offerDescription) message = 'Please describe the welcome offer.';
   else if (promo.message) message = promo.message;
-  else if (!redemption) message = 'Please choose how guests redeem their offer.';
+  else if (!redemption) message = MESSAGES.redemption;
   else if (redeemsOnline(redemption) && !values.orderingUrl) {
     // Required whenever the link has an "Order online" door: that door lands
     // here via /go, so a restaurant without one has nowhere to send its
@@ -96,9 +103,9 @@ export function parseRestaurantForm(
     // restaurant that later turns online on must not inherit one /go cannot
     // redirect to.
     message = 'The ordering site link must be a full http(s) address.';
-  } else if (!isValidTimeZone(values.timezone)) message = 'Please choose a valid timezone.';
+  } else if (!isValidTimeZone(values.timezone)) message = MESSAGES.timezone;
   else if (values.contactEmail && !EMAIL_RE.test(values.contactEmail)) {
-    message = 'Please enter a valid contact email address.';
+    message = 'Please enter a valid reply-to address.';
   } else if (logo.status === 'invalid') message = logo.message;
 
   return {
@@ -117,6 +124,68 @@ export function parseRestaurantForm(
       orderingUrl: values.orderingUrl || null,
       timezone: values.timezone,
       contactEmail: values.contactEmail || null,
+      googleReviewUrl: values.googleReviewUrl || null,
+      googlePlaceId: values.googlePlaceId || null,
+      address: values.address || null
+    }
+  };
+}
+
+export interface RestaurantSettingsValues {
+  name: string;
+  redemption: string;
+  timezone: string;
+  googleReviewUrl: string;
+  googlePlaceId: string;
+  address: string;
+}
+
+export interface ParsedRestaurantSettings {
+  values: RestaurantSettingsValues;
+  /** Null when everything validates. */
+  message: string | null;
+  /** Exactly the columns the settings save writes, and no others. */
+  parsed: {
+    name: string;
+    redemption: Redemption;
+    timezone: string;
+    googleReviewUrl: string | null;
+    googlePlaceId: string | null;
+    address: string | null;
+  };
+}
+
+/**
+ * The settings form: the provisioning facts, and nothing an owner edits.
+ *
+ * It never reads `slug`, `orderingUrl`, `contactEmail`, the welcome offer or a
+ * logo, so no post can reach them through this form however it is crafted —
+ * the save writes `parsed` as it stands.
+ */
+export function parseRestaurantSettings(formData: FormData): ParsedRestaurantSettings {
+  const values: RestaurantSettingsValues = {
+    name: str(formData, 'name'),
+    redemption: str(formData, 'redemption'),
+    timezone: str(formData, 'timezone'),
+    googleReviewUrl: str(formData, 'googleReviewUrl'),
+    googlePlaceId: str(formData, 'googlePlaceId'),
+    address: str(formData, 'address')
+  };
+
+  const redemption = parseRedemption(values.redemption);
+
+  let message: string | null = null;
+  if (!values.name) message = MESSAGES.name;
+  else if (!redemption) message = MESSAGES.redemption;
+  else if (!isValidTimeZone(values.timezone)) message = MESSAGES.timezone;
+
+  return {
+    values,
+    message,
+    parsed: {
+      name: values.name,
+      redemption: redemption ?? 'online',
+      timezone: values.timezone,
       googleReviewUrl: values.googleReviewUrl || null,
       googlePlaceId: values.googlePlaceId || null,
       address: values.address || null

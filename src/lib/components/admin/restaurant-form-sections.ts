@@ -65,3 +65,35 @@ export const RESTAURANT_SECTIONS: readonly RestaurantSection[] = [
     icon: MessagesSquareIcon
   }
 ];
+
+/**
+ * The same groups as the settings page renders them — the **provisioning
+ * facts** alone (decisions.md §54).
+ *
+ * Once a restaurant exists, what its guests are shown is the owner's: the
+ * welcome offers, the ordering site, the reply-to address and the logo are
+ * edited on the owner dashboard, which an admin reaches through Owner view
+ * (§38). So the settings page drops the `brand` group entirely and renders
+ * `offer` and `contact` reduced to the one admin field each still holds — the
+ * redemption mode and the Google review link. The ids are the create form's,
+ * so the setup checklist's anchors and the scroll-spy keep working.
+ */
+export const SETTINGS_SECTIONS: readonly RestaurantSection[] = [
+  RESTAURANT_SECTIONS[0],
+  {
+    id: 'offer',
+    label: 'Redemption',
+    title: 'How guests redeem',
+    blurb:
+      'Whether an offer link opens the ordering site, a page for staff, or both. Set by us, because it changes what every link already in guests’ inboxes does.',
+    icon: GiftIcon
+  },
+  {
+    id: 'contact',
+    label: 'Reviews',
+    title: 'Reviews',
+    blurb:
+      'Where the review request sends a guest a day or two after they use their gift. Without it, no review request is ever sent.',
+    icon: MessagesSquareIcon
+  }
+];

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import { Badge } from '$lib/components/ui/badge';
@@ -40,8 +41,12 @@
     variant?: 'compact' | 'full' | 'chips' | 'checklist';
     /** Required by `checklist`, ignored by every other variant. */
     checks?: readonly SetupCheck[];
-    /** Where the fix for each outstanding check lives, when there is one. */
-    targets?: Partial<Record<SetupCheckKey, string>>;
+    /**
+     * Where the fix for each outstanding check lives, when there is one. An
+     * `external` target is on another surface — the owner's Settings — and
+     * opens in a new tab, marked as leaving the page (decisions.md §54).
+     */
+    targets?: Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>;
   } = $props();
 
   // Membership rather than a second evaluation of the rules: the verdict is
@@ -80,11 +85,16 @@
           <!-- Named per check: five links reading "Fix" is five identical
                stops for anyone tabbing the list. -->
           <a
-            href={target}
-            aria-label="Fix: {check.label}"
-            class="shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            href={target.href}
+            target={target.external ? '_blank' : undefined}
+            rel={target.external ? 'noopener' : undefined}
+            aria-label={target.external
+              ? `Fix in Owner view: ${check.label}`
+              : `Fix: ${check.label}`}
+            class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            Fix
+            {target.external ? 'Fix in Owner view' : 'Fix'}
+            {#if target.external}<ArrowUpRightIcon class="size-3" />{/if}
           </a>
         {/if}
       </li>

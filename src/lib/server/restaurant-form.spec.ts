@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseRestaurantForm } from './restaurant-form';
+import { parseRestaurantForm, parseRestaurantSettings } from './restaurant-form';
 
 /**
- * The shared create/edit parser. The ordering site is the load-bearing field:
- * every guest's /go/{token} link redirects to it, so a restaurant cannot be
- * saved without one, and only an absolute http(s) address is a place a
- * redirect can send someone.
+ * The two admin restaurant parsers. On the create form the ordering site is the
+ * load-bearing field: every guest's /go/{token} link redirects to it, so a
+ * restaurant cannot be created without one, and only an absolute http(s)
+ * address is a place a redirect can send someone. On the settings form the
+ * point is what it will not read (decisions.md §54).
  */
 
 const VALID = {
@@ -23,8 +24,8 @@ function formWith(fields: Record<string, string>) {
   return form;
 }
 
-function parse(over: Record<string, string> = {}, includeSlug = true) {
-  return parseRestaurantForm(formWith({ ...VALID, ...over }), { includeSlug });
+function parse(over: Record<string, string> = {}) {
+  return parseRestaurantForm(formWith({ ...VALID, ...over }));
 }
 
 describe('parseRestaurantForm', () => {
@@ -92,16 +93,74 @@ describe('parseRestaurantForm', () => {
     expect(result.parsed.welcomePromoCode).toBeNull();
   });
 
-  it('still requires name, offer text and a real timezone', () => {
+  it('still requires name, slug, offer text and a real timezone', () => {
     expect(parse({ name: '' }).message).toContain('restaurant name');
+    expect(parse({ slug: '' }).message).not.toBeNull();
     expect(parse({ offerDescription: '' }).message).toContain('welcome offer');
     expect(parse({ timezone: 'Mars/Olympus_Mons' }).message).toContain('timezone');
   });
 
-  it('takes the stored slug on the edit form instead of reading the field', () => {
-    const form = formWith({ ...VALID, slug: 'smuggled-slug' });
-    const result = parseRestaurantForm(form, { includeSlug: false, existingSlug: 'testaurant' });
+  it('names the reply-to address when it is not a real one', () => {
+    expect(parse({ contactEmail: 'not an address' }).message).toBe(
+      'Please enter a valid reply-to address.'
+    );
+  });
+});
+
+describe('parseRestaurantSettings', () => {
+  const SETTINGS = {
+    name: 'Testaurant',
+    redemption: 'both',
+    timezone: 'America/New_York',
+    address: '12 Leonard St',
+    googleReviewUrl: 'https://g.page/r/test/review',
+    googlePlaceId: 'place-1'
+  };
+
+  it('reads the provisioning facts', () => {
+    const result = parseRestaurantSettings(formWith(SETTINGS));
     expect(result.message).toBeNull();
-    expect(result.parsed.slug).toBe('testaurant');
+    expect(result.parsed).toEqual(SETTINGS);
+  });
+
+  it('reads nothing the owner edits, whatever is posted', () => {
+    // A crafted post carrying the owner's fields reaches nothing: `parsed` is
+    // exactly the columns the settings save writes.
+    const result = parseRestaurantSettings(
+      formWith({
+        ...SETTINGS,
+        slug: 'smuggled',
+        orderingUrl: 'https://evil.test',
+        contactEmail: 'x@evil.test',
+        offerDescription: 'Hijacked',
+        welcomePromoCode: 'HIJACK'
+      })
+    );
+    expect(Object.keys(result.parsed).sort()).toEqual(
+      ['address', 'googlePlaceId', 'googleReviewUrl', 'name', 'redemption', 'timezone'].sort()
+    );
+  });
+
+  it('treats empty optional fields as none', () => {
+    const result = parseRestaurantSettings(
+      formWith({ ...SETTINGS, address: '', googleReviewUrl: '', googlePlaceId: '' })
+    );
+    expect(result.parsed).toMatchObject({
+      address: null,
+      googleReviewUrl: null,
+      googlePlaceId: null
+    });
+  });
+
+  it('shares the create form’s messages for name, mode and timezone', () => {
+    expect(parseRestaurantSettings(formWith({ ...SETTINGS, name: '' })).message).toBe(
+      'Please enter the restaurant name.'
+    );
+    expect(parseRestaurantSettings(formWith({ ...SETTINGS, redemption: 'counter' })).message).toBe(
+      'Please choose how guests redeem their offer.'
+    );
+    expect(parseRestaurantSettings(formWith({ ...SETTINGS, timezone: 'Nowhere' })).message).toBe(
+      'Please choose a valid timezone.'
+    );
   });
 });
