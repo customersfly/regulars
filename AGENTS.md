@@ -315,8 +315,9 @@ The **welcome and reminder emails take `offers: OfferLike[]`** and draw a vouche
 (`offerTickets`) and ask the guest to pick one — `joinOffers` joins with "or", because "and"
 would promise every gift; the birthday and broadcast templates keep the single shape, because their offers
 are single. The **text** goes through `smsOfferText` in `src/lib/offer-text.ts`: one gift keeps its
-own code, several are joined into one description with **no code at all**, since a segment cannot
-hold two and the page behind the link carries each code beside its own gift. Every caller — the
+own code, several become one short line saying how many there are to pick from, with **no code at
+all**: a joined list of descriptions was clamped mid-offer by the templates, a segment cannot hold
+two codes, and the page behind the link carries each code beside its own gift. Every caller — the
 signup send, the sequence's reminder leg, the retry worklist, the preview and `/demo/messages` —
 goes through that one function.
 

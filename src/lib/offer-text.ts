@@ -45,14 +45,15 @@ export function joinOffers(descriptions: string[], conjunction: 'and' | 'or' = '
  * What a text message says about a set of gifts.
  *
  * One gift keeps today's message exactly: its own description, its own code
- * beside the link. **Several drop the code**, and that is the interesting part
- * — one GSM-7 segment has room for a sentence once the brand, the link and the
- * STOP notice are counted (`$lib/sms`), and two codes plus a joined description
- * cannot fit. So the text carries the link, the page behind it carries every
- * gift with its own code, and nothing is promised that will not arrive.
- * Dropping the codes rather than the descriptions is the right way round: a
- * guest who knows what they have been given will open the link, and the code is
- * useless to them until they do.
+ * beside the link. **Several say how many there are to pick from, with no
+ * code** — one GSM-7 segment has room for a short sentence once the brand, the
+ * link and the STOP notice are counted (`$lib/sms`), and neither two codes nor
+ * a list of restaurant-written descriptions fits. A joined list was tried
+ * first; the templates clamp to the room left, and three ordinary descriptions
+ * came out as "A free tiramisù on your next visit, A complimentary." — a text
+ * that names one gift and cuts the next off mid-word. A count cannot be cut, and
+ * the page behind the link carries every gift with its own code, so nothing is
+ * promised that will not arrive.
  */
 export function smsOfferText(offers: OfferLike[]): {
   offerDescription: string;
@@ -61,7 +62,7 @@ export function smsOfferText(offers: OfferLike[]): {
   if (offers.length === 1) {
     return { offerDescription: offers[0].description, promoCode: offers[0].promoCode };
   }
-  return { offerDescription: joinOffers(offers.map((o) => o.description)), promoCode: null };
+  return { offerDescription: `Pick one of ${offers.length} gifts`, promoCode: null };
 }
 
 /** "gift" or "gifts", for copy that has to agree with the set it describes. */
