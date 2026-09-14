@@ -34,7 +34,6 @@
         --primary-foreground: oklch(0.2137 0.0212 62);
         --primary-ink: oklch(0.5632 0.1206 66);
         --accent: oklch(0.9401 0.0331 85);
-        --accent-glow: oklch(0.9401 0.0331 85 / 60%);
         --muted-foreground: oklch(0.5057 0.0263 47);
         --border: oklch(0.9024 0.0164 76);
         --font-sans:
@@ -49,7 +48,6 @@
         --primary-foreground: oklch(0.2137 0.0212 62);
         --primary-ink: oklch(0.8203 0.1397 82);
         --accent: oklch(0.2965 0.0221 51);
-        --accent-glow: oklch(0.2965 0.0221 51 / 25%);
         --muted-foreground: oklch(0.7197 0.0217 60);
         --border: oklch(1 0 0 / 10%);
       }
@@ -78,41 +76,6 @@
         flex: 1;
         align-items: center;
         overflow: hidden;
-      }
-      .ambient {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-      }
-      .ambient::before,
-      .ambient::after {
-        content: '';
-        position: absolute;
-        border-radius: 9999px;
-        filter: blur(64px);
-      }
-      .ambient::before {
-        top: -8rem;
-        right: -10rem;
-        width: 36rem;
-        height: 36rem;
-        background: color-mix(in oklch, var(--primary) 10%, transparent);
-      }
-      .ambient::after {
-        bottom: -10rem;
-        left: -12rem;
-        width: 28rem;
-        height: 28rem;
-        background: var(--accent-glow);
-      }
-      .dots {
-        position: absolute;
-        inset: 0;
-        background-image: radial-gradient(var(--border) 1px, transparent 1px);
-        background-size: 28px 28px;
-        opacity: 0.5;
-        mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black, transparent);
-        -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black, transparent);
       }
       .content {
         position: relative;
@@ -210,10 +173,6 @@
   </head>
   <body>
     <main>
-      <div class="ambient" aria-hidden="true">
-        <div class="dots"></div>
-      </div>
-
       <div class="content">
         <p class="status">%sveltekit.status%</p>
         <h1>Something went wrong</h1>

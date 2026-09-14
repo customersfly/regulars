@@ -28,12 +28,6 @@
 </script>
 
 <footer class="grain relative overflow-hidden border-t bg-card">
-  <!-- warm glow -->
-  <div
-    class="pointer-events-none absolute -top-40 left-1/2 h-80 w-240 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
-    aria-hidden="true"
-  ></div>
-
   <div class="relative mx-auto w-full max-w-6xl px-6 pt-16 sm:pt-20">
     <!-- Ruled columns rather than a floated nav: hairlines between the cells are
          what make a footer read as a set index instead of leftover links. -->
@@ -122,16 +116,5 @@
       <p>&copy; {year} {SITE_NAME}. All rights reserved.</p>
       <p>Made for independent restaurants.</p>
     </div>
-  </div>
-
-  <!-- Oversized wordmark, cropped by the bottom of the page. Inert decoration:
-       the name is already a link at the top of this footer, and reading it
-       twice helps nobody. -->
-  <div class="pointer-events-none relative select-none" aria-hidden="true">
-    <p
-      class="mx-auto mb-[-0.3em] max-w-6xl overflow-hidden px-4 text-center font-display text-[clamp(3.5rem,13vw,11rem)] leading-none font-semibold tracking-tight whitespace-nowrap text-foreground/6"
-    >
-      {SITE_NAME}
-    </p>
   </div>
 </footer>

@@ -62,13 +62,6 @@
      so it wears the same mark, the same eyebrow and the same live chip that
      `dashboard/[slug]/+layout.svelte` gives every restaurant. -->
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-40 -right-24 size-96 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
-    ></div>
-  </div>
-
   <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
       <BrandMark
@@ -88,12 +81,7 @@
         <span
           class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
         >
-          <span class="relative flex size-1.5" aria-hidden="true">
-            <span
-              class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-            ></span>
-            <span class="relative inline-flex size-1.5 rounded-full bg-primary-ink"></span>
-          </span>
+          <span class="size-1.5 rounded-full bg-primary-ink" aria-hidden="true"></span>
           Live
         </span>
         <Badge variant="secondary" class="rounded-full px-3 py-1.5">Demo &middot; read-only</Badge>
@@ -236,10 +224,6 @@
     use:reveal
     class="grain relative mt-12 flex flex-col items-center gap-4 overflow-hidden rounded-[2rem] border bg-card px-6 py-12 text-center"
   >
-    <div
-      class="pointer-events-none absolute -top-24 left-1/2 size-96 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
-      aria-hidden="true"
-    ></div>
     <p class="relative text-xs font-semibold tracking-[0.22em] text-primary-ink uppercase">
       {data.visitor ? 'That was all four steps' : 'The end of the loop'}
     </p>

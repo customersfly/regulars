@@ -62,7 +62,7 @@
       <div class="mt-10 flex flex-wrap items-center gap-x-3 gap-y-4">
         <a
           href="/demo"
-          class="group inline-flex h-13 items-center gap-2.5 rounded-full bg-primary-foreground pr-2 pl-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-all hover:-translate-y-0.5 hover:shadow-2xl"
+          class="group inline-flex h-13 items-center gap-2.5 rounded-full bg-primary-foreground pr-2 pl-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-all hover:shadow-2xl"
         >
           Try the live demo
           <span

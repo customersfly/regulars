@@ -119,35 +119,35 @@
     </div>
 
     <!-- live result -->
-    <div use:reveal={240} class="relative">
-      <div class="absolute -inset-6 rounded-[3rem] bg-primary/10 blur-3xl" aria-hidden="true"></div>
-      <div class="relative rounded-3xl border bg-card p-7 shadow-xl shadow-foreground/8 sm:p-9">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="text-sm text-muted-foreground">Added revenue from returning guests</p>
-          <span
-            class="rounded-full border border-primary-ink/40 px-2.5 py-0.5 text-[0.7rem] font-semibold tracking-wide text-primary-ink uppercase"
-          >
-            Sales model
-          </span>
-        </div>
-        <p
-          class="mt-3 font-display text-[clamp(3rem,7.5vw,5.5rem)] leading-[0.85] font-semibold tracking-tight text-primary-ink"
+    <div
+      use:reveal={240}
+      class="rounded-3xl border bg-card p-7 shadow-xl shadow-foreground/8 sm:p-9"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-muted-foreground">Added revenue from returning guests</p>
+        <span
+          class="rounded-full border border-primary-ink/40 px-2.5 py-0.5 text-[0.7rem] font-semibold tracking-wide text-primary-ink uppercase"
         >
-          &approx; {usd.format(monthly)}
-          <span class="font-sans text-lg font-normal text-muted-foreground">/ month</span>
-        </p>
-        <p class="mt-5 text-lg leading-relaxed text-pretty text-muted-foreground">
-          {usd.format(yearly)} a year — from
-          <span class="font-semibold text-foreground">{signups}</span> VIP signups and
-          <span class="font-semibold text-foreground">{returns}</span> extra return visits a month.
-        </p>
-        <p class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
-          Your numbers, and the stated assumption that 40% of the guests who join tap their link and
-          order again. This is a sales model, not a report: the product itself carries no revenue
-          figure, because the order is placed on your site and we never see it. What your dashboard
-          reports is the clicks.
-        </p>
+          Sales model
+        </span>
       </div>
+      <p
+        class="mt-3 font-display text-[clamp(3rem,7.5vw,5.5rem)] leading-[0.85] font-semibold tracking-tight text-primary-ink"
+      >
+        &approx; {usd.format(monthly)}
+        <span class="font-sans text-lg font-normal text-muted-foreground">/ month</span>
+      </p>
+      <p class="mt-5 text-lg leading-relaxed text-pretty text-muted-foreground">
+        {usd.format(yearly)} a year — from
+        <span class="font-semibold text-foreground">{signups}</span> VIP signups and
+        <span class="font-semibold text-foreground">{returns}</span> extra return visits a month.
+      </p>
+      <p class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
+        Your numbers, and the stated assumption that 40% of the guests who join tap their link and
+        order again. This is a sales model, not a report: the product itself carries no revenue
+        figure, because the order is placed on your site and we never see it. What your dashboard
+        reports is the clicks.
+      </p>
     </div>
   </div>
 </SlideShell>

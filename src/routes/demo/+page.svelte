@@ -93,16 +93,6 @@
 />
 
 <section class="grain relative overflow-hidden border-b">
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-40 -right-32 size-128 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute -bottom-32 -left-40 size-112 rounded-full bg-accent/50 blur-3xl dark:bg-accent/20"
-    ></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_75%_65%_at_45%_40%,black,transparent)] bg-size-[28px_28px] opacity-50"
-    ></div>
-  </div>
-
   <div
     class="relative mx-auto grid w-full max-w-6xl gap-10 px-6 py-14 sm:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16"
   >
@@ -111,12 +101,7 @@
         use:reveal
         class="inline-flex items-center gap-2.5 rounded-full bg-secondary py-1.5 pr-4 pl-3 text-[0.8rem] font-medium text-secondary-foreground"
       >
-        <span class="relative flex size-2" aria-hidden="true">
-          <span
-            class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-          ></span>
-          <span class="relative inline-flex size-2 rounded-full bg-primary-ink"></span>
-        </span>
+        <span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"></span>
         Fictional restaurant, real system
       </p>
 

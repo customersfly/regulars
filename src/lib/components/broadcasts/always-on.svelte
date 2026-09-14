@@ -148,7 +148,7 @@
            and percentage into one paragraph-long accessible name, where this
            keeps the link's name the title alone. -->
       <div
-        class="group relative flex flex-col gap-4 rounded-2xl bg-card p-5 ring-1 ring-foreground/10 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-foreground/5 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring"
+        class="group relative flex flex-col gap-4 rounded-2xl bg-card p-5 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/25 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring"
       >
         <div class="flex items-start gap-3">
           <span

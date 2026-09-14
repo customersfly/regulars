@@ -147,11 +147,6 @@
 
 <!-- ── Hero ─────────────────────────────────────────────────────────────── -->
 <section class="grain relative overflow-hidden border-b bg-card px-4 sm:px-6">
-  <div
-    class="pointer-events-none absolute -top-56 left-1/2 h-96 w-240 -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
-    aria-hidden="true"
-  ></div>
-
   <!-- The address rides in the hero rather than under the form: half the people
        who open a contact page want to write from their own mail client, and
        making them scroll past a form to find the address is the one thing a

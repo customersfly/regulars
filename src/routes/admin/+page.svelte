@@ -86,12 +86,7 @@
             aria-hidden="true"
           ></span>
         {:else}
-          <span class="relative flex size-2 shrink-0" aria-hidden="true">
-            <span
-              class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-            ></span>
-            <span class="relative inline-flex size-2 rounded-full bg-primary-ink"></span>
-          </span>
+          <span class="size-2 shrink-0 rounded-full bg-primary-ink" aria-hidden="true"></span>
         {/if}
         <div class="min-w-0">
           <p class="truncate text-sm font-medium first-letter:uppercase">{job.label}</p>

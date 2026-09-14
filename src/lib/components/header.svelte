@@ -40,7 +40,6 @@
   let scrollY = $state(0);
   let scrolled = $derived(scrollY > 12);
   let activeSection = $state('');
-  let progress = $state(0);
 
   let current = $derived.by(() => {
     const route = navLinks.find((l) => l.path && l.path === page.url.pathname);
@@ -98,14 +97,6 @@
     return () => observer.disconnect();
   });
 
-  // How far down the document the reader is, drawn as a hairline along the
-  // bottom of the bar. Measured in the handler rather than derived from
-  // `scrollY`, because the document's height is not reactive.
-  function trackProgress() {
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    progress = max > 0 ? Math.min(1, window.scrollY / max) : 0;
-  }
-
   async function signOut() {
     signOutDialogOpen = false;
     mobileMenuOpen = false;
@@ -120,8 +111,6 @@
 
 <svelte:window
   bind:scrollY
-  onscroll={trackProgress}
-  onresize={trackProgress}
   onkeydown={(e) => {
     if (e.key === 'Escape') mobileMenuOpen = false;
   }}
@@ -138,27 +127,13 @@
         : 'border-transparent bg-transparent'
     ]}
   >
-    <!-- Reading progress, drawn inside the pill rather than across the top of the
-         viewport, so it belongs to the bar instead of impersonating browser chrome. -->
-    <div
-      class={[
-        'pointer-events-none absolute inset-x-3 bottom-0 h-px transition-opacity duration-300',
-        scrolled && !mobileMenuOpen ? 'opacity-100' : 'opacity-0'
-      ]}
-      aria-hidden="true"
-    >
-      <div class="h-full origin-left bg-primary-ink/70" style="transform: scaleX({progress})"></div>
-    </div>
-
     <div class="flex items-center gap-7">
       <a
         class="group flex items-center gap-2 text-lg font-semibold tracking-tight"
         href="/"
         aria-label="CustomersFly home"
       >
-        <Logo
-          class="size-8 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:rotate-6"
-        />
+        <Logo class="size-8" />
         CustomersFly
       </a>
 
