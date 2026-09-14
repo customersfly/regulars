@@ -344,9 +344,6 @@
      owner gets a dark form. Only the panel beside it is fixed. */
   .paper {
     background-color: var(--background);
-    background-image:
-      radial-gradient(100% 55% at 50% -5%, oklch(0.8 0.152 78 / 0.12), transparent 60%),
-      radial-gradient(80% 70% at 100% 100%, oklch(0.5632 0.1206 66 / 0.07), transparent 60%);
   }
 
   /* The tear across the docket: a dashed rule with a punched half-circle at

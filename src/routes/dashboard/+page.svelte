@@ -23,7 +23,7 @@
    * heading, and for the reason §43 gives for the admin console's: an account
    * that reaches this page moves between surfaces constantly, and the band is
    * what says which one they are on before anything is read. This is the owner
-   * surface — the warm wash, not the console's grave one — even when the
+   * surface — the warm band, not the console's grave one — even when the
    * account reading it is an admin, because every card here opens
    * `/dashboard/{slug}`. The admin chip says the list is everybody's.
    *
@@ -92,16 +92,6 @@
 <Seo {title} noindex />
 
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <!-- The dashboard's own band, at the same volume: this page is the owner
-       surface, and an account arriving here should feel it open onto the
-       thing it opens onto rather than hand them off to a list. -->
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-40 -right-24 size-96 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
-    ></div>
-  </div>
-
   <div class={cn('relative mx-auto w-full max-w-5xl px-4 pt-7', !controls && 'pb-7')}>
     <div class="flex flex-wrap items-start gap-x-4 gap-y-3">
       <!-- Where a restaurant's dashboard shows that restaurant's mark, this
@@ -251,7 +241,7 @@
           >
             <Card.Root
               class={cn(
-                'h-full gap-3 transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lg group-hover:ring-primary/40',
+                'h-full gap-3 transition duration-200 group-hover:ring-primary/40',
                 rest.paused && 'ring-destructive/30'
               )}
             >

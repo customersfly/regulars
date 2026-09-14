@@ -17,7 +17,7 @@
    *
    * - `done` collapses to a line. It has been read; it only has to stay
    *   reachable, so it keeps a link and gives up its copy.
-   * - `current` is the only card with a button, a ring and a wash.
+   * - `current` is the only card with a button and a ring.
    * - `ready` is open but is not the next thing — reachable, quiet, no button.
    *   The walkthrough really does open two doors at once after signup (the
    *   message and the link inside it), and dimming the second one shut would
@@ -76,23 +76,14 @@
     this={href ? 'a' : 'div'}
     href={href ?? undefined}
     class={cn(
-      'group relative flex gap-4 overflow-hidden rounded-3xl border p-5 transition-all sm:gap-6 sm:p-7',
+      'group relative flex gap-4 overflow-hidden rounded-3xl border p-5 transition-colors sm:gap-6 sm:p-7',
       state === 'current'
-        ? 'grain border-primary-ink/25 bg-card shadow-xl ring-2 shadow-primary/10 ring-primary/40 hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-primary/15'
+        ? 'grain border-primary-ink/25 bg-card shadow-md ring-2 shadow-primary/10 ring-primary/40 hover:ring-primary/60'
         : state === 'ready'
           ? 'border-dashed bg-card/40 hover:border-primary-ink/40 hover:bg-card'
           : 'border-dashed bg-card/40'
     )}
   >
-    {#if state === 'current'}
-      <!-- The wash is what makes "next" readable at a glance from the top of
-           the page, before a word has been read. -->
-      <div
-        class="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-primary/15 blur-3xl"
-        aria-hidden="true"
-      ></div>
-    {/if}
-
     <div class="relative flex shrink-0 flex-col items-center gap-3">
       <span
         class={cn(
@@ -131,19 +122,6 @@
         >
           {n}. {step.role}
         </p>
-        {#if state === 'current'}
-          <span
-            class="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-[0.7rem] font-semibold text-primary-ink"
-          >
-            <span class="relative flex size-1.5" aria-hidden="true">
-              <span
-                class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-              ></span>
-              <span class="relative inline-flex size-1.5 rounded-full bg-primary-ink"></span>
-            </span>
-            You are here
-          </span>
-        {/if}
       </div>
 
       <h3

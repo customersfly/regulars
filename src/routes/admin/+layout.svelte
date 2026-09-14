@@ -15,9 +15,9 @@
    *
    * Structurally the owner dashboard's band — same mark-then-title-then-rail
    * shape, same segmented pills — and deliberately **not** the same colour.
-   * The owner's is warm: an amber wash behind it, an amber pill under the
-   * current tab, the restaurant's own logo at the front. This one is grave:
-   * no wash, a shield in place of the logo, and an inverted pill. An admin
+   * The owner's is warm: an amber eyebrow, an amber pill under the current
+   * tab, the restaurant's own logo at the front. This one is grave: no amber
+   * anywhere, a shield in place of the logo, and an inverted pill. An admin
    * lands on both surfaces for the same restaurant within a click of each
    * other, and "which of these am I on?" was a question the two answered
    * identically. Now the page says it before anything is read.
@@ -71,15 +71,9 @@
 </script>
 
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <!-- The dot grid without the amber blob. The owner's band gets the warm
-       wash; this one keeps the texture and drops the colour, which is the
-       whole of the distinction and is meant to be felt rather than read. -->
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
-    ></div>
-  </div>
-
+  <!-- The distinction from the owner's band is the palette alone: no amber
+       tint on the eyebrow or the rail, a shield where the logo goes, and an
+       inverted pill under the current tab (§43). -->
   <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
       <span

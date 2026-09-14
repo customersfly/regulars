@@ -102,7 +102,7 @@
 
     <a
       href={primary.href}
-      class="group mt-6 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/30"
+      class="group mt-6 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-colors hover:bg-primary/90"
     >
       {primary.label}
       <span

@@ -80,6 +80,14 @@ the timings, the channel defaults and the four dashboard tiles are stated once.
 itself when the reader flips the site to dark. It is the only thing on the marketing site that opts
 out of the theme tokens, and every colour in it is a literal `oklch()` rather than a token.
 
+**There is no ambient decoration anywhere in the product** — no blurred colour pools, no dot-grid
+overlays, no pinging status dots, no marquee, no floating cards, no hover lifts. It was the
+landing page's look and it had spread into the owner band, the admin band, the demo and the error
+pages, where it said nothing and read as a template. The brand is its paper objects: the table
+card, the dockets, the gift ticket, the message mocks. A "Live" chip is a static dot, because
+"Live" is a setting, not an event. Do not add the kit back to make a surface feel warmer; see
+`docs/decisions.md` §55.
+
 Two utilities in `src/routes/layout.css` exist for these surfaces: `grain` lays an inert
 `feTurbulence` overlay over a `relative` host (the host owes `overflow-hidden` if it is rounded),
 and `--animate-draw` draws an SVG stroke on once — the element sets `--draw-length` and its

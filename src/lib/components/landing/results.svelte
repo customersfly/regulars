@@ -93,7 +93,6 @@
 
       <!-- dashboard mock -->
       <div use:reveal={200} class="relative" aria-hidden="true">
-        <div class="absolute -inset-8 rounded-[3rem] bg-primary/10 blur-3xl"></div>
         <div class="relative rounded-3xl border bg-card p-5 shadow-2xl shadow-black/40 sm:p-6">
           <div class="flex items-center justify-between gap-4">
             <div>

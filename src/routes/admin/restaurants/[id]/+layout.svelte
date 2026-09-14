@@ -44,7 +44,7 @@
    *   count riding on its tab, since that is the one of them that can be
    *   urgent while nothing on the page you are reading says so.
    *
-   * The palette is the console's, not the owner dashboard's: no amber wash, an
+   * The palette is the console's, not the owner dashboard's: no amber, an
    * inverted pill under the current tab. §43 is about the two surfaces being
    * told apart at a glance, and a nested band is still this surface.
    */
@@ -190,12 +190,7 @@
           </span>
         {:else}
           <span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <span class="relative flex size-1.5" aria-hidden="true">
-              <span
-                class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-              ></span>
-              <span class="relative inline-flex size-1.5 rounded-full bg-primary-ink"></span>
-            </span>
+            <span class="size-1.5 rounded-full bg-primary-ink" aria-hidden="true"></span>
             Sending
           </span>
         {/if}

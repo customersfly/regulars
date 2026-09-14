@@ -63,7 +63,7 @@
 
       <a
         href="/demo"
-        class="group mt-10 inline-flex h-13 items-center gap-2 rounded-full bg-primary-foreground px-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-all hover:-translate-y-0.5 hover:shadow-2xl"
+        class="group mt-10 inline-flex h-13 items-center gap-2 rounded-full bg-primary-foreground px-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-shadow hover:shadow-2xl"
       >
         Open the live demo
         <ArrowRightIcon class="size-4.5 transition-transform group-hover:translate-x-1" />

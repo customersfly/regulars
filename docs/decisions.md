@@ -3650,7 +3650,7 @@ The structural half of the fix would be undone by making the two surfaces look a
 the obvious "improvement" for anybody tidying up is to give the admin band the same warm wash the
 owner's has. It must keep the _shape_ — one product, one rail, learned once — and must not keep
 the palette. The wash, the amber pill and the restaurant's own logo mean "this is the restaurant's
-view of itself"; a shield, a plain dot grid and an inverted pill mean "this is ours". Nothing else
+view of itself"; a shield, an untinted band and an inverted pill mean "this is ours". Nothing else
 on either page carries that information at a glance.
 
 ### What it costs
@@ -4490,3 +4490,46 @@ no reason to touch, and the address is a legal one. The slug is printed.
 
 A field an admin must be able to change on a restaurant whose owner view they cannot open — which,
 while admins reach every owner dashboard through the same guard, does not exist.
+
+## 55. No ambient decoration: the brand is its paper objects
+
+**Decided:** September 2026, pre-launch, after a full design audit of every route.
+
+**Decision:** the product carries **no ambient decoration** — no blurred colour pools, no dot-grid
+overlays, no pinging status dots, no marquee, no floating cards and no hover lifts — on any surface:
+marketing, the pitch deck, the demo, the guest pages, the owner dashboard or the console. What stays
+is what is drawn from the restaurant's own world: the table card, the dockets, the gift ticket, the
+message and dashboard mocks, the `grain` paper texture, and the one underline that draws itself on.
+
+### What forced it
+
+The landing page's "warm ambient" look — two soft amber pools and a masked dot grid — was copied
+onto about eleven surfaces, including the owner band (whose comment said so: "the landing page's warm
+wash, at a quarter of the volume") and the console, whose band kept the dot grid and called it the
+whole of the distinction from the owner's (§43). The audit read every one of those as the most
+recognisable template signature on the page, and none of them carried information. They also fought
+the one idea that is the brand's own: paper. A cream card on a lit, blurred, dotted backdrop is a
+card floating in a stock hero; the same card on flat stock is a piece of print.
+
+The motion said things that were not true. A pinging "Live" dot implies an event arriving now; "Live"
+is a setting, and the schedule is hourly. A marquee of feature nouns restated the section beneath it.
+Dockets bobbing on a spike are not what paper on a spike does.
+
+### How it holds
+
+- The float and marquee keyframes and their `--animate-*` tokens are gone from `layout.css`, so a
+  class naming them does nothing rather than quietly bringing a loop back.
+- A status chip is a static dot. Where something genuinely is in flight — a broadcast mid-send — the
+  copy says so.
+- The console band keeps §43's distinction by palette alone: no amber tint, a shield, an inverted pill.
+
+### What it costs
+
+The first screen of the landing page is quieter, and the owner band has less "warmth" to carry an
+owner across from the marketing site. The warmth is meant to come from the objects and the type.
+
+### What would change the answer
+
+A decoration that is itself one of the objects — lamplight falling on the table card, drawn once,
+motivated by the thing it lights — is a different claim from a colour pool behind a heading, and
+would be argued on its own merits rather than restored by habit.

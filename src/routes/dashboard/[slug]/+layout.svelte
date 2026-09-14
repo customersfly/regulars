@@ -26,10 +26,6 @@
    * ways across three tabs and the pause banner appeared on only one of them.
    * Here the band says whose dashboard this is and whether it is sending, and
    * each page below is free to lead with its own work.
-   *
-   * The ambient wash is the landing page's, deliberately: an owner who
-   * arrives from the marketing site should not feel handed off to a different
-   * product at the login boundary.
    */
   let base = $derived(`/dashboard/${data.restaurant.slug}`);
   let links = $derived([
@@ -74,15 +70,6 @@
 </script>
 
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <!-- The landing page's warm wash, at a quarter of the volume: enough to
-       place the app in the same world, not enough to compete with a chart. -->
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-40 -right-24 size-96 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
-    ></div>
-  </div>
-
   <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
       <!-- The same mark the guest sees: `brand-mark` is the one component that
@@ -121,12 +108,7 @@
           <span
             class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
           >
-            <span class="relative flex size-1.5">
-              <span
-                class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-              ></span>
-              <span class="relative inline-flex size-1.5 rounded-full bg-primary-ink"></span>
-            </span>
+            <span class="size-1.5 rounded-full bg-primary-ink"></span>
             Live
           </span>
         {/if}

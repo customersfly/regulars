@@ -15,24 +15,21 @@
       line: 'Nadia joined the VIP club',
       // Not "Table 6": nothing in the product knows which table a card was on.
       foot: 'Table card scanned',
-      rotate: '-5deg',
-      float: 'animate-float'
+      rotate: '-5deg'
     },
     {
       kind: 'Send',
       time: '8:02 PM',
       line: 'Free tiramisu · code TIRAMISU',
       foot: 'Email + text · 1 segment',
-      rotate: '3.5deg',
-      float: 'animate-float-slow'
+      rotate: '3.5deg'
     },
     {
       kind: 'Click',
       time: '9:14 PM',
       line: 'Ordering link tapped',
       foot: 'First tap · counted once',
-      rotate: '-2deg',
-      float: 'animate-float'
+      rotate: '-2deg'
     }
   ];
 </script>
@@ -49,9 +46,8 @@
   <div class="flex flex-col items-center">
     {#each dockets as docket, i (docket.kind)}
       <div
-        class={['ticket', docket.float, i > 0 && '-mt-1.5']}
-        style="--float-rotate: {docket.rotate}; transform: rotate({docket.rotate}); animation-delay: {i *
-          -2.4}s; z-index: {i + 1}"
+        class={['ticket', i > 0 && '-mt-1.5']}
+        style="transform: rotate({docket.rotate}); z-index: {i + 1}"
       >
         <div class="hole"></div>
         <div class="flex items-baseline justify-between gap-3 pt-1">

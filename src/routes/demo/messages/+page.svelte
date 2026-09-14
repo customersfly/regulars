@@ -163,7 +163,7 @@
     </p>
     <a
       href={next.href}
-      class="group inline-flex h-12 items-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:-translate-y-0.5 hover:shadow-xl"
+      class="group inline-flex h-12 items-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-colors hover:bg-primary/90"
     >
       {next.label}
       <span
