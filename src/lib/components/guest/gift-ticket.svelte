@@ -103,7 +103,9 @@
   // The settled badge's date, in the restaurant's zone like every stored date
   // the guest is shown. The stored instant when the re-fetch has landed; the
   // anchor's arithmetic while it has not.
-  let day = $derived(zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' }));
+  let day = $derived(
+    zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
+  );
   let redeemedOn = $derived(
     gift.redeemedAt
       ? day.format(new Date(gift.redeemedAt))

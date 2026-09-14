@@ -6,62 +6,62 @@
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import GiftTicket from '$lib/components/guest/gift-ticket.svelte';
   import MenuRule from '$lib/components/guest/menu-rule.svelte';
+  import * as Alert from '$lib/components/ui/alert';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';
 
   /**
    * The hosted offer page — what a guest's tracked link opens when their
-   * restaurant has an in-store door, or when they are holding more than one
-   * gift (decisions.md §50, §52). An online-only restaurant's link to a single
-   * gift never renders this; its load redirects.
+   * restaurant has an in-store door, or when they still have a gift to pick
+   * (decisions.md §50, §52). An online-only restaurant's link with one answer
+   * never renders this; its load redirects.
    *
-   * One ticket per gift, drawn by `gift-ticket.svelte`. A guest holding one
-   * sees exactly the page that component was extracted from — the mark and the
-   * restaurant's name inside the ticket's own header. A set puts them in a
-   * masthead above the stack, and each ticket carries "Gift 2 of 3" instead.
+   * While there is a choice, a ticket per gift under a masthead that says the
+   * first button tapped is the pick. Once there is one — or when there was only
+   * ever one gift — a single ticket, exactly the page `gift-ticket.svelte` was
+   * extracted from.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   let gifts = $derived(data.items);
-  let several = $derived(gifts.length > 1);
+  let choosing = $derived(gifts.length > 1);
 
   /**
-   * Each gift's redemption instant, mapped onto this device's clock (see
-   * redeem-window.ts for why an age and not an instant), keyed by gift id.
+   * The redemption mapped onto this device's clock (see redeem-window.ts for
+   * why an age and not an instant), and the gift it belongs to.
    *
-   * The page owns them rather than each ticket, because one interval below has
-   * to see them all. Never cleared once set: an anchor is what keeps a ticket
-   * saying "redeemed" even if the post-action re-fetch failed — only the live
-   * *screen* expires, via `isLive`.
+   * One, because only the pick can be redeemed. Kept with its gift id for the
+   * moment between a redeem landing and the re-fetch that removes the other
+   * tickets: during that moment all of them are still drawn, and only the one
+   * that was tapped may show the staff screen. Never cleared once set — it is
+   * what keeps the ticket saying "redeemed" even if the re-fetch failed; only
+   * the live *screen* expires, via `isLive`.
    */
-  let anchors = $state<Record<string, LiveAnchor>>({});
+  let live = $state<{ id: string; anchor: LiveAnchor } | null>(null);
 
-  // A recently-redeemed gift enters the live state from the load too — that is
-  // what lets the countdown survive a reload at the counter. An old redemption
-  // never does: the age is already past the window.
+  // A recent redemption enters the live state from the load too — that is what
+  // lets the countdown survive a reload at the counter. An old one never does:
+  // the age is already past the window.
   $effect(() => {
-    for (const gift of data.items) {
-      if (
-        anchors[gift.id] === undefined &&
-        gift.redeemedAgoMs !== null &&
-        gift.redeemedAgoMs < REDEEM_WINDOW_MS
-      ) {
-        anchors[gift.id] = { clientMs: Date.now(), ageMs: gift.redeemedAgoMs };
-      }
+    if (
+      live === null &&
+      gifts.length === 1 &&
+      data.redeemedAgoMs !== null &&
+      data.redeemedAgoMs < REDEEM_WINDOW_MS
+    ) {
+      live = { id: gifts[0].id, anchor: { clientMs: Date.now(), ageMs: data.redeemedAgoMs } };
     }
   });
 
   /**
-   * One ticker for the whole page, running only while some ticket is live.
-   *
-   * Ticks every second so staff see a number that is visibly alive rather than
-   * a screenshot. When the last window closes `anyLive` flips false, the effect
-   * re-runs, and its cleanup stops the interval — the screens settle and
-   * nothing keeps ticking.
+   * Ticks every second while the screen is live, so staff see a number that is
+   * visibly alive rather than a screenshot. When the window closes `isLive`
+   * flips false, the effect re-runs, and its cleanup stops the interval.
    */
   let now = $state(Date.now());
-  let anyLive = $derived(gifts.some((gift) => isLive(anchors[gift.id] ?? null, now)));
+  let anyLive = $derived(isLive(live?.anchor ?? null, now));
   $effect(() => {
     if (!anyLive) return;
     now = Date.now();
@@ -69,31 +69,23 @@
     return () => clearInterval(id);
   });
 
-  let allRedeemed = $derived(
-    gifts.every((gift) => gift.redeemedAt !== null || anchors[gift.id] !== undefined)
-  );
+  let redeemed = $derived(data.redeemedAt !== null || live !== null);
 
   /**
-   * The failure, and which gift it was about.
-   *
-   * Every refusal the action returns names its gift, so the message is raised
-   * on that ticket rather than over all of them — a 409 on the second gift must
-   * not put "already been redeemed" under the first.
+   * The failure, and which gift it was about. A refusal is raised on its own
+   * ticket; a lost pick is also raised above the page, because the ticket it
+   * was about stops being drawn as soon as the page learns of the pick.
    */
   let failMessage = $derived(form && 'message' in form ? form.message : null);
   let failedGift = $derived(form && 'item' in form ? form.item : null);
+  let pickRefused = $derived(Boolean(form && 'refused' in form && form.refused === 'chosen'));
 
-  let title = $derived(several ? 'Your gifts' : 'Your gift');
+  /** A single gift picked from several says so; one that was always alone does not. */
+  let picked = $derived(!choosing && data.optionCount > 1);
+
+  let title = $derived(choosing ? 'Pick your gift' : 'Your gift');
   let heading = $derived(
-    anyLive
-      ? several
-        ? 'Show the ticket below to staff'
-        : 'Show this to staff'
-      : allRedeemed
-        ? several
-          ? 'Your gifts, enjoyed'
-          : 'Your gift, enjoyed'
-        : title
+    anyLive ? 'Show this to staff' : redeemed ? 'Your gift, enjoyed' : picked ? 'Your pick' : title
   );
 </script>
 
@@ -116,8 +108,15 @@
     </p>
   {/if}
 
-  {#if several}
-    <!-- The masthead a set needs: with a ticket per gift, the mark and the
+  {#if pickRefused && failMessage}
+    <Alert.Root variant="destructive" class="mb-6">
+      <CircleAlertIcon />
+      <Alert.Description>{failMessage}</Alert.Description>
+    </Alert.Root>
+  {/if}
+
+  {#if choosing}
+    <!-- The masthead a choice needs: with a ticket per gift, the mark and the
          restaurant's name belong to the stack rather than to whichever gift
          happens to be first. -->
     <header class="mb-7 text-center">
@@ -128,7 +127,7 @@
       <h1 class="font-display text-2xl leading-tight text-balance sm:text-3xl">{heading}</h1>
       <MenuRule class="mx-auto my-5 max-w-32" />
       <p class="text-sm text-muted-foreground">
-        {gifts.length} gifts to use on your next order — each one once.
+        {gifts.length} gifts to choose from, and one is yours. The first button you tap is your pick.
       </p>
     </header>
   {/if}
@@ -136,18 +135,18 @@
   <div class="flex flex-col gap-6">
     {#each gifts as gift, index (gift.id)}
       <GiftTicket
-        {gift}
+        gift={{ ...gift, redeemedAt: choosing ? null : data.redeemedAt }}
         canRedeemInStore={data.canRedeemInStore}
         timezone={data.timezone}
-        anchor={anchors[gift.id] ?? null}
+        anchor={live?.id === gift.id ? live.anchor : null}
         {now}
         failMessage={failedGift === gift.id ? failMessage : null}
-        eyebrow={several ? `Gift ${index + 1} of ${gifts.length}` : data.restaurantName}
-        heading={several ? null : heading}
-        onRedeemed={(id, ageMs) => (anchors[id] = { clientMs: Date.now(), ageMs })}
+        eyebrow={choosing ? `Gift ${index + 1} of ${gifts.length}` : data.restaurantName}
+        heading={choosing ? null : heading}
+        onRedeemed={(id, ageMs) => (live = { id, anchor: { clientMs: Date.now(), ageMs } })}
       >
         {#snippet masthead()}
-          {#if !several}
+          {#if !choosing}
             <BrandMark
               name={data.restaurantName}
               logoKey={data.logoKey}
@@ -160,7 +159,7 @@
           <!-- The demo's last guest beat hands the reader on to the owner's
                side. Only once the gift is spent: before that the walkthrough
                is still about the guest. -->
-          {#if data.isDemo && allRedeemed && index === gifts.length - 1}
+          {#if data.isDemo && redeemed && !choosing}
             <MenuRule class="w-full" glyph="◆" />
             <Button href="/demo/dashboard" size="lg" variant="outline" class="rounded-full px-7">
               See the owner dashboard

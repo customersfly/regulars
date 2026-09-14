@@ -69,7 +69,8 @@ export interface OfferSetEmailData extends Omit<OfferEmailData, 'offerDescriptio
  *
  * `count` is how many gifts the link carries, and only its plurality matters. A
  * set of gifts is still one link and one button, so nothing about the shape
- * changes — the words just have to agree with what the guest is about to see.
+ * changes — the words just have to agree with what the guest is about to see:
+ * a choice, and one gift taken from it (decisions.md §52).
  * Every single-gift caller leaves it at 1 and reads exactly as it always did.
  */
 export function offerCta(
@@ -82,34 +83,53 @@ export function offerCta(
   const online = redeemsOnline(mode);
   const inStore = redeemsInStore(mode);
   const many = count > 1;
-  const things = many ? `${thing}s` : thing;
-  const them = many ? 'them' : 'it';
-  const codes = many ? 'codes' : 'code';
   if (online && inStore) {
+    if (many) {
+      return {
+        lead: promoCode
+          ? 'Tap the button below and pick one — order online with its code at checkout, or show it to staff in the restaurant.'
+          : 'Tap the button below and pick one — order online, or show it to staff in the restaurant.',
+        button: `Pick my ${thing}`,
+        textLabel: `Pick your ${thing} here`,
+        codeLabel: 'Codes at checkout or at the counter'
+      };
+    }
     return {
       lead: promoCode
-        ? `Tap the button below — order online with the ${codes} at checkout, or show ${them} to staff in the restaurant.`
-        : `Tap the button below — order online, or show ${them} to staff in the restaurant. Your ${things} ${many ? 'come' : 'comes'} with it.`,
-      button: `Use my ${things}`,
-      textLabel: `Use your ${things} here`,
-      codeLabel: many ? 'Codes at checkout or at the counter' : 'Code at checkout or at the counter'
+        ? 'Tap the button below — order online with the code at checkout, or show it to staff in the restaurant.'
+        : `Tap the button below — order online, or show it to staff in the restaurant. Your ${thing} comes with it.`,
+      button: `Use my ${thing}`,
+      textLabel: `Use your ${thing} here`,
+      codeLabel: 'Code at checkout or at the counter'
     };
   }
   if (inStore) {
     return {
-      lead: `Tap the button below on your next visit and show your ${things} to a member of staff.`,
-      button: `Show my ${things}`,
-      textLabel: `Your ${things}`,
+      lead: many
+        ? 'Tap the button below on your next visit, pick one and show it to a member of staff.'
+        : `Tap the button below on your next visit and show your ${thing} to a member of staff.`,
+      button: many ? `Pick my ${thing}` : `Show my ${thing}`,
+      textLabel: many ? `Pick your ${thing}` : `Your ${thing}`,
       codeLabel: many ? 'Codes for staff' : 'Code for staff'
+    };
+  }
+  if (many) {
+    return {
+      lead: promoCode
+        ? 'Use the link below to pick one and order — enter its code at checkout.'
+        : 'Use the link below to pick one and order.',
+      button: `Pick my ${thing}`,
+      textLabel: `Pick your ${thing} here`,
+      codeLabel: 'Use codes at checkout'
     };
   }
   return {
     lead: promoCode
-      ? `Use the link below to order and enter the ${codes} at checkout.`
-      : `Use the link below to order — your ${things} ${many ? 'come' : 'comes'} with it.`,
+      ? 'Use the link below to order and enter the code at checkout.'
+      : `Use the link below to order — your ${thing} comes with it.`,
     button: 'Order now',
     textLabel: 'Order here',
-    codeLabel: many ? 'Use codes at checkout' : 'Use code at checkout'
+    codeLabel: 'Use code at checkout'
   };
 }
 
@@ -141,7 +161,9 @@ export function offerSetTextLines(data: OfferSetEmailData, thing = 'gift'): stri
 
 export function welcomeOfferEmail(data: OfferSetEmailData): EmailMessage {
   const many = data.offers.length > 1;
-  const subject = `Welcome to ${data.restaurantName} — your ${many ? 'gifts are' : 'gift is'} inside`;
+  const subject = many
+    ? `Welcome to ${data.restaurantName} — pick your gift inside`
+    : `Welcome to ${data.restaurantName} — your gift is inside`;
   const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
   const cta = offerCta(data.redemption, anyCode, 'gift', data.offers.length);
   const html = emailShell({
@@ -152,7 +174,7 @@ export function welcomeOfferEmail(data: OfferSetEmailData): EmailMessage {
     preheader: joinOffers(data.offers.map((o) => o.description)),
     contentHtml: `
 ${heading(`You're officially a VIP, ${firstName(data.name)}!`)}
-${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, here${many ? "'s what you get" : "'s something"} for your next order:`)}
+${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, ${many ? 'pick one of these' : "here's something"} for your next order:`)}
 ${offerTickets(data.offers)}
 ${paragraph(cta.lead, { muted: true })}
 ${button(data.offerUrl, cta.button)}
@@ -160,7 +182,7 @@ ${note('See you soon!')}`
   });
   const text = `You're officially a VIP, ${firstName(data.name)}!
 
-Thanks for joining the ${data.restaurantName} VIP list. As a welcome gift:
+Thanks for joining the ${data.restaurantName} VIP list. As a welcome gift${many ? ', pick one of these' : ''}:
 
 ${offerSetTextLines(data)}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
   return {

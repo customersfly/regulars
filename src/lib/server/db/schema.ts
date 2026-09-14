@@ -483,31 +483,49 @@ export const offer = pgTable(
      */
     runId: text('run_id'),
     /**
-     * First tap of *any* of this offer's gifts through the "Order online" door
-     * (or the straight redirect, for an online-only restaurant with one gift)
-     * — first click wins, later ones only redirect. Distinct from
-     * message.clicked_at, which is Resend's email-click webhook.
+     * First tap of the "Order online" door on this offer's /go/{token} page (or
+     * the straight redirect, for an online-only restaurant) — first click wins,
+     * later ones only redirect. One of the two engagement signals: the reminder
+     * gates on neither having happened, and the review request triggers 1–3
+     * days after the earlier of the two. Distinct from message.clicked_at,
+     * which is Resend's email-click webhook.
      *
-     * A **roll-up**: the click itself is stamped on the `offer_item` the guest
-     * tapped, and the same statement stamps this column when it was still null
-     * (`stampItemClick`). So it keeps meaning exactly what it always meant —
-     * "this guest used their gift" — which is why every counter, the reminder's
-     * `unengaged()` and the review request's `engagedAt()` read it and needed
-     * no widening when one offer became several (decisions.md §52).
+     * Written in the same statement as `chosenItemId` (`stampClick`), so an
+     * offer is engaged exactly when it has a pick.
      */
     clickedAt: ts('clicked_at'),
     /**
-     * The guest's own "Redeem in store" tap, made in front of staff. There is
-     * no staff login and no technical proof staff watched, only the page's copy
-     * and a screen that ticks for ten minutes (decisions.md §50).
-     *
-     * A roll-up of the items' own stamps like `clickedAt`, carrying the *first*
-     * redemption: one-time use is enforced per gift, by the conditional UPDATE
-     * on `offer_item` inside `redeemOffer`, and a guest holding three gifts
-     * redeems each of them once. It never frees `offer_customer_active_uq`
-     * below: a spent gift is still this guest's gift for this send.
+     * The guest's own "Redeem in store" tap, made in front of staff. Written
+     * exactly once by a conditional UPDATE (`where redeemed_at is null`) that
+     * also records the pick — that statement is the whole of "one-time use";
+     * there is no staff login and no technical proof staff watched, only the
+     * page's copy and a screen that ticks for ten minutes (decisions.md §50).
+     * It never frees `offer_customer_active_uq` below: a spent gift is still
+     * this guest's gift for this send.
      */
     redeemedAt: ts('redeemed_at'),
+    /**
+     * The gift the guest picked, and null until they tap a door.
+     *
+     * A welcome offer carries several gifts and the guest takes **one**: the
+     * first door they tap on any of them writes this in the same conditional
+     * UPDATE that stamps `clickedAt` or `redeemedAt`, and a door on any other
+     * gift is refused from then on (decisions.md §52). So this is non-null
+     * exactly when the offer is engaged, and every reader of the two stamps
+     * above — counters, `unengaged()`, `engagedAt()`, the claims — kept its
+     * meaning when an offer became a choice.
+     *
+     * An offer of one gift is not picked at issue: `chosenOf` reads its only
+     * gift as the answer, and leaving this null keeps "picked" and "engaged"
+     * the same fact for every offer.
+     *
+     * NO ACTION rather than RESTRICT or SET NULL. The item belongs to this
+     * offer and goes only when the offer does, by cascade; NO ACTION is checked
+     * at the end of that statement, when this row is already gone. Deleting a
+     * picked item on its own is a fault, and should fail loudly. Typed through
+     * `AnyPgColumn` because `offer_item` points back here.
+     */
+    chosenItemId: text('chosen_item_id').references((): AnyPgColumn => offerItem.id),
     issuedAt: ts('issued_at').defaultNow().notNull()
     // What the guest was actually given lives in `offer_item`, one row per
     // gift, each with its own snapshot of the template's text, code and link.
@@ -565,6 +583,18 @@ export const offer = pgTable(
       .on(sql`least(${table.clickedAt}, ${table.redeemedAt})`)
       .where(sql`clicked_at is not null or redeemed_at is not null`),
     /**
+     * The referencing side of `chosen_item_id`, which Postgres does not index
+     * on its own. Every `offer_item` delete — the demo purge and the seed wipe
+     * both cascade through offers to their items — runs a NO ACTION check for
+     * an offer still pointing at the row, and without this that check is a scan
+     * of `offer` per item deleted. It also serves the per-offer take-up table,
+     * which groups picks by item. Partial, because an unpicked offer is never
+     * what either is looking for.
+     */
+    index('offer_chosen_item_idx')
+      .on(table.chosenItemId)
+      .where(sql`chosen_item_id is not null`),
+    /**
      * One offer per customer **per send**, enforced in the database — forever.
      * An offer is a tracked link with no state that could free the slot:
      * clicking does not spend it, an in-store redemption marks it used but
@@ -610,20 +640,19 @@ export const offer = pgTable(
 );
 
 /**
- * One gift inside an offer: what the guest was given, and how they used it.
+ * One gift inside an offer: an option the guest may pick.
  *
  * An offer is the guest's *grant* — one row, one token, one link in one
- * message, one reminder, one review ask — and this is what that grant hands
- * over. A welcome offer carries one row per active welcome template; a birthday
- * or broadcast offer carries exactly one.
+ * message, one reminder, one review ask — and these are what it offers. A
+ * welcome offer carries one row per active welcome template and the guest
+ * picks **one** (`offer.chosen_item_id`); a birthday or broadcast offer carries
+ * exactly one, which is its pick by default.
  *
  * Several rows here rather than several `offer` rows, because the offer row is
- * load-bearing in ways a gift is not: `offer_customer_active_uq` gives a guest
- * exactly one slot per send and refuses a second, the sequence's windows and
- * claims key on the offer, and the tracked link is one fixed-length URL the SMS
- * templates are assembled against. Every one of those would have had to be
- * re-decided per gift. Instead the *stamps* live on both levels: the item's are
- * the gift's own, and the offer's are the roll-up written in the same statement
+ * load-bearing in ways an option is not: `offer_customer_active_uq` gives a
+ * guest exactly one slot per send, the sequence's windows and claims key on the
+ * offer, and the tracked link is one fixed-length URL the SMS templates are
+ * assembled against. Three offer rows would have been three welcome gifts
  * (decisions.md §52).
  */
 export const offerItem = pgTable(
@@ -656,11 +685,11 @@ export const offerItem = pgTable(
     // inbox must keep landing where it did when it was sent. Null means the
     // restaurant's own ordering page, read live — that one *is* meant to follow
     // edits (§40: a 302, never a 301).
-    orderingUrl: text('ordering_url'),
-    // This gift's own first click, and its own single in-store redemption. Each
-    // gift is used once; see the parent's columns for the roll-up.
-    clickedAt: ts('clicked_at'),
-    redeemedAt: ts('redeemed_at')
+    orderingUrl: text('ordering_url')
+    // Nothing is stamped here. A gift is an option until the guest picks it,
+    // and the pick and its engagement are the offer's columns (`chosenItemId`,
+    // `clickedAt`, `redeemedAt`) — so every counter, window and claim reads
+    // exactly what it read when an offer was one gift.
   },
   (table) => [
     /**

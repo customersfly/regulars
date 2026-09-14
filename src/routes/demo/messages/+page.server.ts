@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { customer, offer } from '$lib/server/db/schema';
 import { generateOfferToken } from '$lib/server/codes';
-import { offerItemsJson, parseItems } from '$lib/server/offer-items';
+import { giftsToShow, offerItemsJson, parseItems } from '$lib/server/offer-items';
 import { smsOfferText } from '$lib/offer-text';
 import { DEMO_OFFER_COOKIE, DEMO_SLUG, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
@@ -55,12 +55,12 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.customer.unsubscribeToken ?? 'sample'}`;
   // The gifts on the visitor's own offer, or what the welcome campaign would
   // hand them. Every offer-bearing preview below is built from this list rather
-  // than from one description, the same way the real sends are: the welcome
-  // carries the whole set, and each gift keeps its own code (decisions.md §52).
+  // than from one description, the same way the real sends are: a welcome
+  // offers the whole set until the guest picks one, and each gift keeps its own code (decisions.md §52).
   // The demo's own set is one — its walkthrough is about the loop, not about
   // how many vouchers fit in a message — so these previews normally draw one.
   const offers = visitor
-    ? visitor.items
+    ? giftsToShow(visitor.items, visitor.offer.chosenItemId)
     : (welcome?.offers ?? []).map((o) => ({
         description: o.description,
         promoCode: o.promoCode

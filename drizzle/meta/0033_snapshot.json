@@ -1,5 +1,5 @@
 {
-  "id": "19023d9b-3676-4a60-b0b5-add5bb3b2cde",
+  "id": "9144c1eb-53b5-425f-b7c3-ba737b0b33e6",
   "prevId": "8820a1d0-e8c6-418e-bc51-9bf670048ce3",
   "version": "7",
   "dialect": "postgresql",
@@ -1291,18 +1291,6 @@
         "ordering_url": {
           "name": "ordering_url",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "clicked_at": {
-          "name": "clicked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "redeemed_at": {
-          "name": "redeemed_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }

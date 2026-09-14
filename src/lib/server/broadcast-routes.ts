@@ -154,9 +154,7 @@ export async function listPageData(rest: {
           // set's first offer, and the issuer reads the same one. Ordering the
           // tie any other way would let the list and the guest disagree about
           // which offer that is.
-          .sort(
-            (a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime()
-          )
+          .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime())
       : [];
     const template = owned[0];
     return template

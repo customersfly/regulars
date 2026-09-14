@@ -1,24 +1,20 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { offer, offerItem } from './db/schema';
 
 /**
- * The gifts inside one offer, and the four writes that touch them.
+ * The gifts inside one offer, and the writes that touch them.
  *
- * An offer is the guest's grant and an `offer_item` is a gift inside it: a
- * welcome offer hands over every active welcome template at once, a birthday or
- * broadcast offer exactly one (decisions.md §52). Everything in here is raw SQL
- * for one reason — **each of these has to be a single statement.** neon-http
- * has no interactive transactions, so a JS-level "stamp the item, then stamp
- * the offer" would leave, on any crash or timeout between the two, a gift the
- * guest has used sitting under an offer that still reads unengaged: the
- * reminder would tell them to use what they already used, and the review
- * request would never fire. A data-modifying CTE makes item and roll-up land
- * together or not at all.
+ * An offer is the guest's grant and an `offer_item` is one gift they may pick:
+ * a welcome offer carries every active welcome template as an option, and a
+ * birthday or broadcast offer exactly one (decisions.md §52). The guest picks
+ * **one** — the first door they tap on any gift is the pick, recorded on the
+ * offer as `chosen_item_id` in the same statement that stamps the door — and
+ * from then on the offer is that gift and nothing else.
  *
- * The roll-up direction is always item-first: the parent is written only when
- * an item write actually landed (`exists (select 1 from item)`), so a second
- * tap on an already-used gift changes nothing anywhere.
+ * Nothing is stamped on an item. The engagement stamps stay the offer's, and
+ * mean exactly what they meant when an offer was one gift, which is why no
+ * counter, window or claim needed widening for a set.
  */
 
 /** One gift as stored, ready to render. */
@@ -31,8 +27,6 @@ export interface OfferItemSnapshot {
   promoCode: string | null;
   /** This gift's own online destination; null means the restaurant's ordering page. */
   orderingUrl: string | null;
-  clickedAt: Date | null;
-  redeemedAt: Date | null;
 }
 
 /** One gift to issue: a template, and the text to freeze onto the item. */
@@ -59,13 +53,8 @@ interface RawItem {
   description: string;
   promoCode: string | null;
   orderingUrl: string | null;
-  clickedAt: string | null;
-  redeemedAt: string | null;
 }
 
-const asDate = (value: string | null) => (value === null ? null : new Date(value));
-
-/** Revives the timestamps `json_agg` hands back as strings. */
 function reviveItem(raw: RawItem): OfferItemSnapshot {
   return {
     id: raw.id,
@@ -73,9 +62,7 @@ function reviveItem(raw: RawItem): OfferItemSnapshot {
     position: Number(raw.position),
     description: raw.description,
     promoCode: raw.promoCode,
-    orderingUrl: raw.orderingUrl,
-    clickedAt: asDate(raw.clickedAt),
-    redeemedAt: asDate(raw.redeemedAt)
+    orderingUrl: raw.orderingUrl
   };
 }
 
@@ -89,7 +76,7 @@ function reviveItem(raw: RawItem): OfferItemSnapshot {
  * hand. Ordered by position with the id as the tiebreak, so two gifts written
  * in the same millisecond still come back in one stable order.
  *
- * Pair it with `parseItems`: the timestamps arrive as ISO strings.
+ * Pair it with `parseItems`.
  */
 export function offerItemsJson() {
   return sql<RawItem[]>`coalesce((
@@ -99,9 +86,7 @@ export function offerItemsJson() {
       'position', i."position",
       'description', i."description",
       'promoCode', i."promo_code",
-      'orderingUrl', i."ordering_url",
-      'clickedAt', i."clicked_at",
-      'redeemedAt', i."redeemed_at"
+      'orderingUrl', i."ordering_url"
     ) order by i."position", i."id")
     from ${offerItem} i
     where i."offer_id" = ${offer.id}
@@ -127,13 +112,49 @@ export async function listOfferItems(offerId: string): Promise<OfferItemSnapshot
       position: offerItem.position,
       description: offerItem.description,
       promoCode: offerItem.promoCode,
-      orderingUrl: offerItem.orderingUrl,
-      clickedAt: offerItem.clickedAt,
-      redeemedAt: offerItem.redeemedAt
+      orderingUrl: offerItem.orderingUrl
     })
     .from(offerItem)
     .where(eq(offerItem.offerId, offerId))
     .orderBy(asc(offerItem.position), asc(offerItem.id));
+}
+
+/**
+ * The gift this offer *is*, once there is one answer: the gift the guest
+ * picked, or the only gift an offer of one carries. Null while the guest still
+ * has a choice to make.
+ *
+ * The single-gift case is read rather than stored. `chosen_item_id` is written
+ * by a door tap and nothing else, so it is set exactly when the offer is
+ * engaged — for an offer of one as for an offer of five — and a guest whose
+ * one-gift offer is topped up with a second option before they have used it
+ * still gets to choose.
+ */
+export function chosenOf<T extends { id: string }>(
+  items: T[],
+  chosenItemId: string | null
+): T | null {
+  if (chosenItemId !== null) return items.find((item) => item.id === chosenItemId) ?? null;
+  return items.length === 1 ? items[0] : null;
+}
+
+/**
+ * The gifts to put in front of the guest: the pick alone once there is one,
+ * every option until then.
+ *
+ * Every surface that renders an offer's text goes through this — the page, the
+ * re-sent welcome, the reminder, a retry, the demo — so a guest who picked the
+ * dessert is never shown the starter again anywhere. Most of those can only
+ * ever see an unpicked offer (a reminder is due only while the offer is
+ * unengaged, and a pick is an engagement), but they route through it anyway
+ * so none of them depends on remembering why.
+ */
+export function giftsToShow<T extends { id: string }>(
+  items: T[],
+  chosenItemId: string | null
+): T[] {
+  const chosen = chosenOf(items, chosenItemId);
+  return chosen ? [chosen] : items;
 }
 
 /** The `(…), (…)` tuple list one insert's gifts become. */
@@ -183,8 +204,7 @@ export async function issueOffer(
       insert into ${offerItem}
         ("id", "offer_id", "template_id", "position", "description", "promo_code", "ordering_url")
       values ${itemValues(offerId, items)}
-      returning "id", "template_id", "position", "description", "promo_code", "ordering_url",
-                "clicked_at", "redeemed_at"
+      returning "id", "template_id", "position", "description", "promo_code", "ordering_url"
     )
     select o."token", coalesce((
       select json_agg(json_build_object(
@@ -193,9 +213,7 @@ export async function issueOffer(
         'position', i."position",
         'description', i."description",
         'promoCode', i."promo_code",
-        'orderingUrl', i."ordering_url",
-        'clickedAt', i."clicked_at",
-        'redeemedAt', i."redeemed_at"
+        'orderingUrl', i."ordering_url"
       ) order by i."position", i."id") from i
     ), '[]'::json) as "items"
     from o
@@ -206,95 +224,81 @@ export async function issueOffer(
 }
 
 /**
- * Adds any of these gifts the offer does not already hold.
+ * Adds any of these gifts the offer does not already hold — while the guest
+ * has not yet picked.
  *
- * The top-up path, and the reason a guest who signs up again after the owner
- * adds a fourth welcome offer receives the fourth on the offer they already
- * hold rather than being refused a second offer by `offer_customer_active_uq`.
- * Idempotent through `offer_item_offer_template_uq`, so two concurrent signups
- * cannot double anything.
+ * The top-up path: a guest who signs up again after the owner adds a fourth
+ * welcome offer finds the fourth among their options, rather than being
+ * refused a second offer by `offer_customer_active_uq`. Idempotent through
+ * `offer_item_offer_template_uq`, so two concurrent signups cannot double
+ * anything.
  *
- * It deliberately never *removes* a gift. A retired offer stops going out to
- * new guests; taking one back off a guest already holding it would be
- * withdrawing something they were promised.
+ * Once the guest has picked, nothing is added. One welcome offer per guest is
+ * the promise, and a pick is that offer; a new option appearing under a gift
+ * already used would be a second one. The condition is in the statement, so a
+ * pick landing between a caller's read and this write still wins.
+ *
+ * It never *removes* a gift. A retired offer stops going out to new guests;
+ * taking one back off a guest still choosing would be withdrawing something
+ * they were promised.
  */
 export async function ensureOfferItems(offerId: string, items: PlannedItem[]): Promise<void> {
   if (items.length === 0) return;
   await db.execute(sql`
     insert into ${offerItem}
       ("id", "offer_id", "template_id", "position", "description", "promo_code", "ordering_url")
-    values ${itemValues(offerId, items)}
+    select * from (values ${itemValues(offerId, items)})
+      as v ("id", "offer_id", "template_id", "position", "description", "promo_code", "ordering_url")
+    where not exists (
+      select 1 from ${offer} where "id" = ${offerId} and "chosen_item_id" is not null
+    )
     on conflict ("offer_id", "template_id") do nothing
   `);
 }
 
 /**
- * First click on one gift, and the offer's roll-up with it.
+ * The item belongs to this offer — the check both door writes carry.
  *
- * First click wins per gift, and the stamp never blocks the redirect — the
- * guest is on their way to place an order, and our bookkeeping losing a race is
- * not their problem.
+ * The offer is named by the URL's token and the item by a form body, so this is
+ * what stops a posted id from someone else's offer becoming this guest's pick.
+ * In the statement rather than before it, so there is no window between them.
  */
-export async function stampItemClick(offerId: string, itemId: string): Promise<void> {
-  try {
-    await db.execute(sql`
-      with item as (
-        update ${offerItem} set "clicked_at" = now()
-        where "id" = ${itemId} and "offer_id" = ${offerId} and "clicked_at" is null
-        returning "id"
-      )
-      update ${offer} set "clicked_at" = now()
-      where "id" = ${offerId} and "clicked_at" is null and exists (select 1 from item)
-    `);
-  } catch (e) {
-    console.error('offer click stamp failed', e);
-  }
+export function itemBelongsTo(itemId: string) {
+  return sql`exists (
+    select 1 from ${offerItem}
+    where ${offerItem.id} = ${itemId} and ${offerItem.offerId} = ${offer.id}
+  )`;
 }
 
-export type RedeemOutcome = { ok: true; redeemedAt: Date } | { ok: false; reason: 'redeemed' };
-
 /**
- * Marks one gift redeemed in store, exactly once.
+ * The online door on one gift: the pick, and the offer's first click with it.
  *
- * One-time use is enforced here and nowhere else: a conditional UPDATE that
- * lands only while that gift's `redeemed_at` is still null. Two taps a
- * millisecond apart produce one stamp and one refusal, whichever order the
- * database takes them in — and a guest holding three gifts redeems each of
- * them once, which is why the condition is on the item rather than the offer.
+ * One conditional UPDATE, because neon-http has no transactions and the pick
+ * and the click must not come apart: it lands only while the offer is unpicked
+ * or already picked *this* gift. A repeat tap on the pick matches and changes
+ * nothing (first click wins); a tap on another gift after a pick matches no
+ * row, and the caller refuses it.
  *
- * The offer's own `redeemed_at` follows in the same statement when it was still
- * null, so it carries the *first* redemption and keeps meaning what every
- * counter and the review request's trigger read it as meaning.
- *
- * Nothing else happens in here, deliberately. The old redemption sent the
- * review request inline and awaited it (decisions.md §29); the request is the
- * hourly sequence's job now, keyed on the earlier of the two engagement
- * signals (`engagedAt` in sending.ts). Keeping this to the one write is what
- * lets the offer page answer in the time a tap deserves.
- *
- * Today the only refusal is "already redeemed" — offers never expire (§40) —
- * and the union is kept so a future reason lands on the callers as a type error
- * rather than a wrong sentence.
+ * Returns whether the tap was accepted. A database failure counts as accepted:
+ * the guest is on their way to place an order, and our bookkeeping failing is
+ * not a reason to stop them.
  */
-export async function redeemOfferItem(offerId: string, itemId: string): Promise<RedeemOutcome> {
-  const redeemedAt = new Date();
-  // The app's clock, not the database's, and passed to both writes: the page
-  // turns this into an *age* against the same clock (`ageOf`), so a skew
-  // between worker and database would distort the countdown staff are watching.
-  const stamp = redeemedAt.toISOString();
-  const result = await db.execute<{ id: string }>(sql`
-    with item as (
-      update ${offerItem} set "redeemed_at" = ${stamp}::timestamptz
-      where "id" = ${itemId} and "offer_id" = ${offerId} and "redeemed_at" is null
-      returning "id"
-    ), parent as (
-      update ${offer} set "redeemed_at" = ${stamp}::timestamptz
-      where "id" = ${offerId} and "redeemed_at" is null and exists (select 1 from item)
-      returning "id"
-    )
-    select "id" from item
-  `);
-
-  if (result.rows.length === 0) return { ok: false, reason: 'redeemed' };
-  return { ok: true, redeemedAt };
+export async function stampClick(offerId: string, itemId: string): Promise<boolean> {
+  try {
+    const updated = await db
+      .update(offer)
+      .set({ chosenItemId: itemId, clickedAt: sql`coalesce(${offer.clickedAt}, now())` })
+      .where(
+        and(
+          eq(offer.id, offerId),
+          or(isNull(offer.chosenItemId), eq(offer.chosenItemId, itemId)),
+          itemBelongsTo(itemId)
+        )
+      )
+      .returning({ id: offer.id });
+    return updated.length > 0;
+  } catch (e) {
+    console.error('offer click stamp failed', e);
+    return true;
+  }
 }

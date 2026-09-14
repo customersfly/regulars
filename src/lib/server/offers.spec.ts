@@ -485,7 +485,9 @@ describe('an automation’s offer set', () => {
     const mine = await makeRestaurant();
     await makeWelcome(mine.id);
     const theirs = await makeRestaurant();
-    const { campaign: theirWelcome } = await makeWelcome(theirs.id, {}, [{ description: 'Theirs' }]);
+    const { campaign: theirWelcome } = await makeWelcome(theirs.id, {}, [
+      { description: 'Theirs' }
+    ]);
 
     const result = await addAutomationTemplate(mine.id, theirWelcome.id, {
       label: 'Welcome offer',
