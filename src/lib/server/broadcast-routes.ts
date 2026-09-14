@@ -1,3 +1,4 @@
+import { countsFor, listPartners, sourceCounts } from './partners';
 import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
 import { smsBodyBudget } from './sms/templates/broadcast';
@@ -134,6 +135,14 @@ export async function listPageData(rest: {
     )
   );
 
+  // The live partner codes, for the read-only cards under Always on. Retired
+  // ones are the admin's to see; this page is about the codes still out there.
+  // Their counts cost a query only when there is a code to count for.
+  const partners = (await listPartners(restaurantId)).filter((p) => p.retiredAt === null);
+  const partnerCounts = partners.length
+    ? await sourceCounts(restaurantId, automations.find((a) => a.type === 'welcome')?.campaignId)
+    : new Map();
+
   // Split, not filtered-and-refetched: `listTemplates` above already returned
   // every template's text, so pairing it with the campaign row here costs
   // nothing, where a join per automation would cost a round trip each.
@@ -203,7 +212,13 @@ export async function listPageData(rest: {
      * the one an owner opens this page for.
      */
     paused: rest.pausedAt !== null,
-    redemption: rest.redemption
+    redemption: rest.redemption,
+    partners: partners.map((p) => ({
+      key: p.key,
+      name: p.name,
+      pdfReady: p.qrPdfKey !== null,
+      ...countsFor(partnerCounts, p.id)
+    }))
   };
 }
 

@@ -3,6 +3,7 @@
   import AlwaysOn from '$lib/components/broadcasts/always-on.svelte';
   import BroadcastList from '$lib/components/broadcasts/broadcast-list.svelte';
   import OfferLibrary from '$lib/components/broadcasts/offer-library.svelte';
+  import PartnerCodes from '$lib/components/broadcasts/partner-codes.svelte';
   import * as Alert from '$lib/components/ui/alert';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';
@@ -18,9 +19,9 @@
   noindex
 />
 
-<!-- Three sections, spaced like sections rather than stacked like cards: an
-     owner reads down this page looking for one of the three, and a uniform
-     six-unit gap made them one undifferentiated column of boxes. -->
+<!-- Sections, spaced like sections rather than stacked like cards: an owner
+     reads down this page looking for one of them, and a uniform six-unit gap
+     made them one undifferentiated column of boxes. -->
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-8 pb-14 sm:pb-20">
   {#if message}
     <Alert.Root variant="destructive">
@@ -36,6 +37,11 @@
     redemption={data.redemption}
     {basePath}
   />
+  <!-- Only once there is a partner code: a section explaining a feature the
+       restaurant has not used is a section every owner scrolls past. -->
+  {#if data.partners.length > 0}
+    <PartnerCodes partners={data.partners} slug={data.restaurant.slug} />
+  {/if}
   <BroadcastList
     broadcasts={data.broadcasts}
     recipients={data.recipients}

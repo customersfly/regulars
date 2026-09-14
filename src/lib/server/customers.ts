@@ -1,7 +1,7 @@
 import { count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { csvDate } from './csv';
 import { db } from './db';
-import { customer, offer } from './db/schema';
+import { customer, offer, partner } from './db/schema';
 import { paged, type PageRequest, type Paged } from './paging';
 
 /**
@@ -20,7 +20,13 @@ import { paged, type PageRequest, type Paged } from './paging';
  * stopped it, which is the exact thing decisions.md §19 exists to prevent.
  */
 
-/** Everything the list and the export agree on, minus the aggregate. */
+/**
+ * Everything the list and the export agree on, minus the aggregate.
+ *
+ * `partnerName` needs `partner` left-joined on `customer.partner_id`, which both
+ * queries below do — the name, never the key or the id, because it is what an
+ * admin reads and what the export's "Joined via" column says.
+ */
 const columns = {
   id: customer.id,
   name: customer.name,
@@ -32,7 +38,8 @@ const columns = {
   emailOptedOutAt: customer.emailOptedOutAt,
   smsConsentAt: customer.smsConsentAt,
   smsOptedOutAt: customer.smsOptedOutAt,
-  createdAt: customer.createdAt
+  createdAt: customer.createdAt,
+  partnerName: partner.name
 };
 
 export interface CustomerRow {
@@ -47,6 +54,8 @@ export interface CustomerRow {
   smsConsentAt: Date | null;
   smsOptedOutAt: Date | null;
   createdAt: Date;
+  /** The partner code this guest joined through; null for the restaurant's own tables. */
+  partnerName: string | null;
   offersIssued: number;
   offersClicked: number;
   offersRedeemed: number;
@@ -70,6 +79,7 @@ export async function listCustomers(
     db
       .select(columns)
       .from(customer)
+      .leftJoin(partner, eq(partner.id, customer.partnerId))
       .where(where)
       .orderBy(desc(customer.createdAt))
       .limit(req.perPage)
@@ -127,6 +137,7 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
   const rows = await db
     .select(columns)
     .from(customer)
+    .leftJoin(partner, eq(partner.id, customer.partnerId))
     .where(eq(customer.restaurantId, restaurantId))
     .orderBy(desc(customer.createdAt));
 
@@ -137,6 +148,7 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
       'Phone',
       'Birthday',
       'Signed up',
+      'Joined via',
       'Email consent',
       'Email opted out',
       'SMS consent',
@@ -152,6 +164,7 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
       r.phone,
       birthday(r.birthdayMonth, r.birthdayDay),
       csvDate(r.createdAt),
+      r.partnerName ?? '',
       csvDate(r.emailConsentAt),
       csvDate(r.emailOptedOutAt),
       csvDate(r.smsConsentAt),

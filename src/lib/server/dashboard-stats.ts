@@ -3,6 +3,7 @@ import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { dashboardHistory, localToday } from './dashboard-history';
 import { findWelcomeCampaign } from './offers';
+import { signupSources } from './partners';
 import type { DashboardStats } from '$lib/dashboard/stats';
 import { parseRedemption } from '$lib/redemption';
 
@@ -36,68 +37,80 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
   // look at the result.
   const welcomeCampaign = findWelcomeCampaign(rest.id);
 
-  const [[signups], [offers], [firstReading], [latestReading], history] = await Promise.all([
-    // Both signup figures in one pass; customer_restaurant_created_idx serves
-    // the filter.
-    db
-      .select({
-        total: count(),
-        thisWeek: sql<number>`count(*) filter (where ${customer.createdAt} >= now() - interval '7 days')`
-      })
-      .from(customer)
-      .where(eq(customer.restaurantId, rest.id)),
-
-    // Scoped to the welcome campaign, like the demo dashboard, so these stay a
-    // welcome-funnel story once broadcasts can issue offers too. `clicked_at`
-    // is first-click-wins, so this counts guests who used their link, not
-    // taps; `redeemed_at` is written once, so likewise. `used` counts each
-    // offer once whichever door — or both — the guest went through.
-    welcomeCampaign.then((welcome) =>
+  const [[signups], [offers], [firstReading], [latestReading], history, sources] =
+    await Promise.all([
+      // Both signup figures in one pass; customer_restaurant_created_idx serves
+      // the filter.
       db
         .select({
-          issued: count(),
-          clicked: count(offer.clickedAt),
-          redeemed: count(offer.redeemedAt),
-          used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`
+          total: count(),
+          thisWeek: sql<number>`count(*) filter (where ${customer.createdAt} >= now() - interval '7 days')`
         })
-        .from(offer)
-        .where(
-          welcome
-            ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
-            : eq(offer.restaurantId, rest.id)
-        )
-    ),
+        .from(customer)
+        .where(eq(customer.restaurantId, rest.id)),
 
-    // Readings are append-only, so the oldest is the baseline and the newest is
-    // where the restaurant stands now.
-    db
-      .select({ count: reviewCountEntry.count, createdAt: reviewCountEntry.createdAt })
-      .from(reviewCountEntry)
-      .where(eq(reviewCountEntry.restaurantId, rest.id))
-      .orderBy(asc(reviewCountEntry.createdAt))
-      .limit(1),
-    db
-      .select({
-        count: reviewCountEntry.count,
-        rating: reviewCountEntry.rating,
-        createdAt: reviewCountEntry.createdAt
-      })
-      .from(reviewCountEntry)
-      .where(eq(reviewCountEntry.restaurantId, rest.id))
-      .orderBy(desc(reviewCountEntry.createdAt))
-      .limit(1),
+      // Scoped to the welcome campaign, like the demo dashboard, so these stay a
+      // welcome-funnel story once broadcasts can issue offers too. `clicked_at`
+      // is first-click-wins, so this counts guests who used their link, not
+      // taps; `redeemed_at` is written once, so likewise. `used` counts each
+      // offer once whichever door — or both — the guest went through.
+      welcomeCampaign.then((welcome) =>
+        db
+          .select({
+            issued: count(),
+            clicked: count(offer.clickedAt),
+            redeemed: count(offer.redeemedAt),
+            used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`
+          })
+          .from(offer)
+          .where(
+            welcome
+              ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
+              : eq(offer.restaurantId, rest.id)
+          )
+      ),
 
-    // The daily series behind the charts and the period deltas, scoped to the
-    // same welcome campaign as the aggregate above — a chart that counted
-    // clicks the total over it excluded would read as a bug in one of them.
-    welcomeCampaign.then((welcome) =>
-      dashboardHistory({
-        restaurantId: rest.id,
-        timezone: rest.timezone,
-        campaignId: welcome?.campaignId
-      })
-    )
-  ]);
+      // Readings are append-only, so the oldest is the baseline and the newest is
+      // where the restaurant stands now.
+      db
+        .select({ count: reviewCountEntry.count, createdAt: reviewCountEntry.createdAt })
+        .from(reviewCountEntry)
+        .where(eq(reviewCountEntry.restaurantId, rest.id))
+        .orderBy(asc(reviewCountEntry.createdAt))
+        .limit(1),
+      db
+        .select({
+          count: reviewCountEntry.count,
+          rating: reviewCountEntry.rating,
+          createdAt: reviewCountEntry.createdAt
+        })
+        .from(reviewCountEntry)
+        .where(eq(reviewCountEntry.restaurantId, rest.id))
+        .orderBy(desc(reviewCountEntry.createdAt))
+        .limit(1),
+
+      // The daily series behind the charts and the period deltas, scoped to the
+      // same welcome campaign as the aggregate above — a chart that counted
+      // clicks the total over it excluded would read as a bug in one of them.
+      welcomeCampaign.then((welcome) =>
+        dashboardHistory({
+          restaurantId: rest.id,
+          timezone: rest.timezone,
+          campaignId: welcome?.campaignId
+        })
+      ),
+
+      // Signups by source, the same days and the same welcome campaign as the
+      // history above, so the table under the charts sums with the same buckets.
+      // Empty — and one cheap query — for a restaurant with no partner codes.
+      welcomeCampaign.then((welcome) =>
+        signupSources({
+          restaurantId: rest.id,
+          timezone: rest.timezone,
+          welcomeCampaignId: welcome?.campaignId
+        })
+      )
+    ]);
 
   const issued = Number(offers.issued);
   const clicked = Number(offers.clicked);
@@ -130,6 +143,7 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
           updatedAt: latestReading.createdAt.toISOString()
         }
       : null,
-    history
+    history,
+    sources
   };
 }

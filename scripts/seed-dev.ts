@@ -128,6 +128,7 @@ const {
   offer,
   offerItem,
   offerTemplate,
+  partner,
   restaurant,
   restaurantMember,
   reviewCountEntry,
@@ -552,6 +553,28 @@ async function seed(): Promise<void> {
   const messages: Array<Record<string, unknown>> = [];
   let seq = 0;
 
+  // Two partner codes, up since 75 days ago (decisions.md §53). A share of the
+  // guests who joined after that day scanned one, so Signups by source has rows
+  // whose take-up genuinely differs from the tables.
+  const partnerSince = dayString(-75);
+  const partnerRows = await db
+    .insert(partner)
+    .values([
+      {
+        restaurantId: rest.id,
+        name: 'Main Street Barber',
+        key: 'main-street-barber',
+        createdAt: instantOn(partnerSince, 'partner:barber', 9, 10)
+      },
+      {
+        restaurantId: rest.id,
+        name: 'Iron Works Gym',
+        key: 'iron-works-gym',
+        createdAt: instantOn(partnerSince, 'partner:gym', 9, 10)
+      }
+    ])
+    .returning({ id: partner.id });
+
   for (let i = 0; i <= DAYS; i++) {
     const day = dayString(-(DAYS - i));
     for (let n = 0; n < signupsOn(day, i); n++) {
@@ -576,9 +599,22 @@ async function seed(): Promise<void> {
       const month = 1 + Math.floor(hashDay(day, `bmonth:${salt}`) * 12);
       const dayOfMonth = 1 + Math.floor(hashDay(day, `bday-of:${salt}`) * 28);
 
+      // Once the codes went up, about 12% scanned the barber card and 8% the
+      // gym card; everyone else joined at the tables.
+      const source = hashDay(day, `source:${salt}`);
+      const partnerId =
+        day >= partnerSince
+          ? source < 0.12
+            ? partnerRows[0].id
+            : source < 0.2
+              ? partnerRows[1].id
+              : null
+          : null;
+
       customers.push({
         id: customerId,
         restaurantId: rest.id,
+        partnerId,
         name,
         email: `${first.toLowerCase()}.${seq}@example.test`,
         phone: `+1212555${String(1000 + (seq % 9000)).padStart(4, '0')}`,
