@@ -4334,10 +4334,12 @@ and route through it anyway, so none depends on remembering why.
 reminder and the signup page ask the guest to pick one. A line reading "a free starter and a free
 dessert" promises both.
 
-The welcome's **text message drops the promo codes** when the offer carries more than one. One
-GSM-7 segment cannot hold two codes and a joined description, so the text names the gifts and the
-page behind the link carries each code beside its own. A guest who knows what they can choose will
-open the link, and a code is useless until they do.
+The welcome's **text message says how many gifts there are, and drops the promo codes**, when the
+offer carries more than one ("Pick one of 3 gifts"). One GSM-7 segment cannot hold two codes, and a
+joined list of descriptions does not survive the templates' clamp either: three ordinary
+descriptions came out as "A free tiramisù on your next visit, A complimentary." in the first
+preview. A count cannot be cut mid-word, and the page behind the link carries each gift beside its
+own code.
 
 **Retiring the last active offer has to be refused, and cannot be refused perfectly.** An automation
 with no active offer reads as absent, which turns its signup page into a 500 — so the count lives
