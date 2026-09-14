@@ -22,8 +22,9 @@ import { parseRedemption, redeemsOnline } from '$lib/redemption';
  * There is deliberately **no "missing welcome campaign" check**, though it
  * looks like the most severe gap of all — a restaurant without one has a
  * broken signup page. It is unreachable: the create route deletes the
- * restaurant row if `ensureWelcomeCampaign` throws, and the save action
- * upserts it back. A query for a state the code prevents is noise.
+ * restaurant row if `ensureWelcomeCampaign` throws, and a welcome left with
+ * every offer retired is restored by the settings save (`healEmptyAutomation`).
+ * A query for a state the code prevents is noise.
  */
 
 export type SetupCheckKey = 'ordering-url' | 'address' | 'review-link' | 'contact-email' | 'owner';

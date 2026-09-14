@@ -4347,7 +4347,7 @@ inside the retire's own UPDATE rather than in a check before it, which narrows t
 page loads to two statements overlapping. It does not close it: neon-http has no transactions and
 the two statements touch different rows, so READ COMMITTED will not serialise them. The residual
 state is recoverable rather than terminal — the offer-set actions resolve their campaign by its row
-so Restore still works, and `ensureCampaign` un-retires the seed offer, which is a second reason
+so Restore still works, and every admin settings save restores the first offer of the set (`healEmptyAutomation`, §54). `ensureCampaign` still un-retires the seed offer at provisioning, which is a second reason
 that template's id is derived rather than random.
 
 `ensureCampaign` had to flip to campaign-first, since an automation's templates now point at their

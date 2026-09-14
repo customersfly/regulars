@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
+import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import {
   ensureBirthdayCampaign,
   findBirthdayCampaign,
@@ -362,6 +362,46 @@ describe('save', () => {
 
     expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
     expect((await rowOf(rest.id)).name).toBe('Testaurant Renamed');
+  });
+
+  it('restores the first welcome offer when every offer was retired', async () => {
+    // The residual race in retireAutomationTemplate: two retires at once leave
+    // nothing active, the signup page 500s and the owner page 404s. Written as
+    // the end state directly, since PGlite cannot run the two at once.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    await db
+      .update(offerTemplate)
+      .set({ retiredAt: new Date() })
+      .where(eq(offerTemplate.campaignId, welcome.id));
+    expect(await findWelcomeCampaign(rest.id)).toBeUndefined();
+
+    expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
+
+    const healed = await findWelcomeCampaign(rest.id);
+    expect(healed?.offers.map((o) => o.description)).toEqual(['A free starter']);
+  });
+
+  it('leaves a welcome with an active offer exactly as it was', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    await db
+      .update(offerTemplate)
+      .set({ retiredAt: new Date() })
+      .where(eq(offerTemplate.id, templates[0].id));
+
+    await actions.save(saveEvent(rest.id, FIELDS));
+
+    expect((await findWelcomeCampaign(rest.id))?.offers.map((o) => o.description)).toEqual([
+      'A free dessert'
+    ]);
+    expect(welcome.id).toBeTruthy();
   });
 
   it('refuses a missing name or timezone', async () => {

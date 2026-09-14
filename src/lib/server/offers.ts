@@ -632,8 +632,9 @@ export async function retireAutomationTemplate(
   // an automation that can issue nothing is a signup page that 500s. neon-http
   // has no transactions, so this is as tight as it gets: the residual window is
   // two statements whose snapshots both open before either commits, rather than
-  // two page loads. If it ever does happen, the admin form's save heals it —
-  // `ensureCampaign` un-retires the seed offer (see `seedTemplateId`).
+  // two page loads. If it ever does happen, `healEmptyAutomation` is the way
+  // back: the admin settings save calls it, and it restores the set's first
+  // offer (decisions.md §54).
   const retired = await db.execute<{ id: string }>(sql`
     update ${offerTemplate} set "retired_at" = now()
     where "id" = ${templateId}
@@ -676,6 +677,33 @@ export async function restoreAutomationTemplate(
     .where(and(eq(offerTemplate.id, templateId), ownedBy(restaurantId, campaignId)))
     .returning({ id: offerTemplate.id });
   return restored.length > 0 ? { ok: true } : { ok: false, reason: 'missing' };
+}
+
+/**
+ * Brings back an automation whose every offer is retired, and does nothing to
+ * one that can still issue.
+ *
+ * That state is the residual race `retireAutomationTemplate` names, and it is
+ * worse than it looks: `findCampaign` reports the campaign as absent, so the
+ * signup page 500s and the owner's automation page 404s before its Restore
+ * button can render. So the admin settings save calls this on every save, the
+ * one repair that needs no offer text of its own (decisions.md §54). It
+ * restores the seed offer when there is one, else the set's first by position,
+ * through `restoreAutomationTemplate` so the restore rules hold.
+ *
+ * Returns whether it restored anything.
+ */
+export async function healEmptyAutomation(
+  restaurantId: string,
+  type: AutomationType
+): Promise<boolean> {
+  if (await findCampaign(restaurantId, type)) return false;
+  const row = await findCampaignRow(restaurantId, type);
+  if (!row) return false;
+  const all = await automationTemplates(row.id, { includeRetired: true });
+  const pick = all.find((t) => t.id === seedTemplateId(row.id)) ?? all[0];
+  if (!pick) return false;
+  return (await restoreAutomationTemplate(restaurantId, row.id, pick.id)).ok;
 }
 
 /**
