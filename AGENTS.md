@@ -488,12 +488,23 @@ carry as look-alike cards are the rail's job now. **Do not put navigation cards 
 
 ### The restaurant form, on both pages
 
-The eleven fields an admin fills in exist on two surfaces, and `restaurant-fields.svelte` holds
-their markup **once**, rendering one `section` per instance. The groups and their order are
+The eleven fields an admin fills in at creation exist on two surfaces, and `restaurant-fields.svelte`
+holds their markup **once**, rendering one `section` per instance. The groups and their order are
 `restaurant-form-sections.ts` — identity, offer, brand, contact — shared so the create form and
-the settings form cannot disagree about which group a field is in. A caller owes **every** section:
-`googlePlaceId` is a hidden input inside `identity`, and a group left out is a column silently
-submitted empty.
+the settings form cannot disagree about which group a field is in. A caller owes **every** section
+its mode lists: `googlePlaceId` is a hidden input inside `identity`, and a group left out is a column
+silently submitted empty.
+
+**After creation the settings page holds the provisioning facts alone** (`docs/decisions.md` §54).
+The welcome offers, the ordering site, the reply-to address and the logo are the owner's, edited on
+the owner dashboard, which an admin opens through Owner view. So the settings page renders
+`SETTINGS_SECTIONS` with `mode="settings"` — no `brand`, `offer` reduced to the redemption select plus
+two doors out to the owner's Campaigns and Settings, `contact` reduced to the review link — and saves
+through `parseRestaurantSettings`, which reads six fields and returns exactly the six columns the
+save writes. **Do not put an owner field back on it**; that is the duplicate §54 removed. The save
+refuses a switch to a mode with an online door while the restaurant has no ordering site, and never
+refuses a save that leaves the mode alone. The setup checklist's owner-owned gaps (`ordering-url`,
+`contact-email`) link out to the owner's Settings (`#ordering-site`, `#guest-replies`) in a new tab.
 
 - **`/admin/restaurants/new` walks the groups as three steps.** It is still **one `<form>`, and no
   step is ever unmounted** — a file input's selection does not survive leaving the document, and

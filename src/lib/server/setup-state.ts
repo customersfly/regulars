@@ -96,8 +96,8 @@ export const SETUP_CHECKS: readonly SetupCheck[] = [
   },
   {
     key: 'contact-email',
-    have: 'Contact email',
-    label: 'No contact email',
+    have: 'Reply-to address',
+    label: 'No reply-to address',
     consequence:
       'A guest who replies to an offer reaches nobody. Our sending address does not receive mail.'
   },

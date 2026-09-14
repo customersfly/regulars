@@ -5,8 +5,7 @@
   import Seo from '$lib/components/seo.svelte';
   import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
-  import SignupPreview from '$lib/components/admin/signup-preview.svelte';
-  import { RESTAURANT_SECTIONS } from '$lib/components/admin/restaurant-form-sections';
+  import { SETTINGS_SECTIONS } from '$lib/components/admin/restaurant-form-sections';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
@@ -35,8 +34,10 @@
    * A restaurant's overview — which is, in practice, its settings page.
    *
    * It holds the four things an admin *does* to a restaurant: finish its
-   * setup, edit what its guests are shown, decide who at the restaurant can
-   * see the results, and decide whether it sends at all. The doors to its
+   * setup, keep its provisioning facts right, decide who at the restaurant can
+   * see the results, and decide whether it sends at all. What its guests are
+   * shown — the welcome offers, ordering site, reply-to address and logo — is
+   * the owner's, edited on the owner dashboard (decisions.md §54). The doors to its
    * other pages are the band's rail above, where a door belongs; **do not put
    * navigation cards back on this page** (decisions.md §44).
    *
@@ -68,10 +69,6 @@
   let removing: { id: string; email: string } | null = $state(null);
   const justCreated = page.url.searchParams.has('created');
 
-  let formEl = $state<HTMLFormElement | null>(null);
-  /** The logo picked but not yet saved — it has no key for the preview yet. */
-  let logoFile = $state<File | null>(null);
-
   // Seeded from the saved restaurant once, then owned by the form: re-deriving
   // would wipe an in-progress edit every time the page data refreshed. untrack
   // states that intent rather than leaving it to be inferred.
@@ -82,12 +79,8 @@
     return {
       name: data.restaurant.name,
       slug: data.restaurant.slug,
-      offerDescription: data.restaurant.offerDescription,
-      welcomePromoCode: data.restaurant.welcomePromoCode,
       redemption: data.restaurant.redemption,
-      orderingUrl: data.restaurant.orderingUrl ?? '',
       timezone: data.restaurant.timezone,
-      contactEmail: data.restaurant.contactEmail ?? '',
       googleReviewUrl: data.restaurant.googleReviewUrl ?? '',
       googlePlaceId: data.restaurant.googlePlaceId ?? '',
       address: data.restaurant.address ?? ''
@@ -97,23 +90,17 @@
   /**
    * Whether anything on this form differs from what is stored.
    *
-   * Compared through the same normalisations `parseRestaurantForm` applies —
-   * a trim on everything, upper on the promo code, lower on the contact email —
-   * because otherwise a save would come back and leave the bar claiming there
-   * were still unsaved changes, having just saved them. The slug is left out:
-   * the edit form shows it and never submits it.
+   * Compared through the trim `parseRestaurantSettings` applies, because
+   * otherwise a save would come back and leave the bar claiming there were
+   * still unsaved changes, having just saved them. The slug is left out: the
+   * settings form shows it and never submits it.
    */
   let dirty = $derived.by(() => {
     const stored = saved();
     return (
-      logoFile !== null ||
       values.name.trim() !== stored.name ||
-      values.offerDescription.trim() !== stored.offerDescription ||
-      values.welcomePromoCode.trim().toUpperCase() !== stored.welcomePromoCode ||
       values.redemption !== stored.redemption ||
-      values.orderingUrl.trim() !== stored.orderingUrl ||
       values.timezone.trim() !== stored.timezone ||
-      values.contactEmail.trim().toLowerCase() !== stored.contactEmail ||
       values.googleReviewUrl.trim() !== stored.googleReviewUrl ||
       values.googlePlaceId.trim() !== stored.googlePlaceId ||
       values.address.trim() !== stored.address
@@ -122,11 +109,6 @@
 
   function discard() {
     values = saved();
-    logoFile = null;
-    // The file input holds its selection in the DOM, not in `values`, so
-    // resetting the state alone would leave a file staged for the next save.
-    const input = formEl?.querySelector<HTMLInputElement>('#logo');
-    if (input) input.value = '';
   }
 
   let paused = $derived(data.restaurant.pausedAt !== null);
@@ -143,27 +125,37 @@
   const number = new Intl.NumberFormat('en-US');
 
   /**
-   * The section of this page that repairs each setup gap.
+   * Where each setup gap is repaired.
    *
    * Here rather than beside the copy in `setup-state.ts`, because it is a fact
-   * about this page's layout and not about the rule: the same checks are drawn
-   * on the restaurant list, where none of these anchors exist.
+   * about where the fields live and not about the rule: the same checks are
+   * drawn on the restaurant list, where none of these anchors exist. The two
+   * the owner owns open the owner's Settings in a new tab (decisions.md §54);
+   * the rest are sections of this page.
    */
-  const SETUP_TARGETS: Partial<Record<SetupCheckKey, string>> = {
-    'ordering-url': '#offer',
-    address: '#identity',
-    'review-link': '#contact',
-    'contact-email': '#contact',
-    owner: '#access'
-  };
+  let SETUP_TARGETS = $derived<
+    Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>
+  >({
+    'ordering-url': {
+      href: `/dashboard/${data.restaurant.slug}/settings#ordering-site`,
+      external: true
+    },
+    address: { href: '#identity' },
+    'review-link': { href: '#contact' },
+    'contact-email': {
+      href: `/dashboard/${data.restaurant.slug}/settings#guest-replies`,
+      external: true
+    },
+    owner: { href: '#access' }
+  });
 
   /**
-   * The rail: the form's four sections, then the two decisions that are not
+   * The rail: the form's three sections, then the two decisions that are not
    * part of the form and cannot be — each runs its own action, and a form
    * cannot be nested inside another.
    */
   let railItems = $derived([
-    ...RESTAURANT_SECTIONS.map((section) => ({
+    ...SETTINGS_SECTIONS.map((section) => ({
       id: section.id as string,
       label: section.label,
       icon: section.icon
@@ -254,28 +246,12 @@
     };
   }
 
-  /**
-   * The settings form's own callback. It clears the staged logo on a success,
-   * because the file has been uploaded and the page's `logoKey` now names it —
-   * left set, the preview would keep drawing from the local file and the bar
-   * would keep insisting there were unsaved changes.
-   */
+  /** The settings form's own callback: it keeps what was typed on a refusal. */
   function trackSave() {
     submitting = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
       submitting = false;
       await update({ reset: false });
-      if (result.type === 'success') {
-        logoFile = null;
-        const input = formEl?.querySelector<HTMLInputElement>('#logo');
-        if (input) input.value = '';
-      }
     };
   }
 
@@ -492,15 +468,8 @@
   </nav>
 
   <div class="flex min-w-0 flex-col gap-6">
-    <form
-      method="post"
-      action="?/save"
-      enctype="multipart/form-data"
-      bind:this={formEl}
-      use:enhance={trackSave}
-      class="flex flex-col gap-6"
-    >
-      {#each RESTAURANT_SECTIONS as section (section.id)}
+    <form method="post" action="?/save" use:enhance={trackSave} class="flex flex-col gap-6">
+      {#each SETTINGS_SECTIONS as section (section.id)}
         {@const Icon = section.icon}
         <section id={section.id} data-settings-section class="scroll-mt-24">
           <Card.Root>
@@ -512,51 +481,15 @@
               <Card.Description class="max-w-prose">{section.blurb}</Card.Description>
             </Card.Header>
             <Card.Content>
-              {#if section.id === 'brand'}
-                <!-- The one section whose whole effect is visual, so the fields
-                     and what they change sit side by side. The preview is the
-                     guest's own mark, drawn from the file the moment it is
-                     picked — the only check that does not need a save first. -->
-                <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start">
-                  <Field.FieldGroup>
-                    <RestaurantFields
-                      bind:values
-                      section={section.id}
-                      timezones={data.timezones}
-                      placesEnabled={data.placesEnabled}
-                      editingSlug
-                      welcomeOfferCount={data.welcomeOfferCount}
-                      currentLogoKey={data.restaurant.logoKey}
-                      logoAccept={data.logoAccept}
-                      onlogo={(file) => (logoFile = file)}
-                    />
-                  </Field.FieldGroup>
-                  <SignupPreview
-                    name={values.name}
-                    slug={values.slug}
-                    offerDescription={values.offerDescription}
-                    welcomePromoCode={values.welcomePromoCode}
-                    redemption={values.redemption}
-                    orderingUrl={values.orderingUrl}
-                    logoKey={data.restaurant.logoKey}
-                    {logoFile}
-                  />
-                </div>
-              {:else}
-                <Field.FieldGroup>
-                  <RestaurantFields
-                    bind:values
-                    section={section.id}
-                    timezones={data.timezones}
-                    placesEnabled={data.placesEnabled}
-                    editingSlug
-                    welcomeOfferCount={data.welcomeOfferCount}
-                    currentLogoKey={data.restaurant.logoKey}
-                    logoAccept={data.logoAccept}
-                    onlogo={(file) => (logoFile = file)}
-                  />
-                </Field.FieldGroup>
-              {/if}
+              <Field.FieldGroup>
+                <RestaurantFields
+                  bind:values
+                  section={section.id}
+                  mode="settings"
+                  timezones={data.timezones}
+                  placesEnabled={data.placesEnabled}
+                />
+              </Field.FieldGroup>
             </Card.Content>
           </Card.Root>
         </section>
@@ -569,7 +502,7 @@
         </Alert.Root>
       {/if}
 
-      <!-- The Save, following the scroll. Four cards deep, a button at the
+      <!-- The Save, following the scroll. Three cards deep, a button at the
            bottom is a button an admin has to go looking for after every edit —
            and one at the top is a button that claims there is something to
            save when there is not. This says which of the two it is. -->

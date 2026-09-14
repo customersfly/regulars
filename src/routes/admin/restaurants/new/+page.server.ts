@@ -18,7 +18,7 @@ export const load: PageServerLoad = () => ({
 export const actions: Actions = {
   default: async (event) => {
     const formData = await event.request.formData();
-    const form = parseRestaurantForm(formData, { includeSlug: true });
+    const form = parseRestaurantForm(formData);
     if (form.message) return fail(400, { values: form.values, message: form.message });
 
     const bucket = event.platform?.env.UPLOADS;

@@ -40,7 +40,7 @@
         'The review request is never sent at all — the stage is skipped rather than failed, so nothing appears anywhere.'
     },
     {
-      label: 'No contact email',
+      label: 'No reply-to address',
       consequence:
         'A guest who replies reaches nobody. Our sending address does not receive mail, and nothing bounces to say so.'
     }
@@ -83,8 +83,8 @@
         <strong>Use the preview panel down the right.</strong> It draws the guest's side of what is
         being typed: the signup page they land on and the welcome message they get. It is the only
         place the offer wording, the promo code and the ordering host are seen together before a
-        guest sees them — the <em>first</em> offer's, which is what this form writes. A welcome can send
-        up to five, and the owner adds the rest on their Campaigns page.
+        guest sees them — the <em>first</em> offer's, which is what this form writes. A welcome can offer
+        up to five, and every offer is the owner's once the restaurant exists.
       </p>
       <p>
         <strong>Search Google first.</strong> Picking a result fills in the name, postal address, timezone
@@ -117,8 +117,8 @@
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
                 Shown to guests verbatim: "A free mezze plate on your next visit". Also the text the
-                birthday campaign opens on. The welcome can carry up to five offers, handed over
-                together; this is the first, and the owner adds, orders and retires the rest.
+                birthday campaign opens on. The welcome can give guests a choice of up to five
+                offers; this is the first, and every offer is the owner's from then on.
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">Owner, from Campaigns</Table.Cell>
             </Table.Row>
@@ -161,7 +161,7 @@
             </Table.Row>
             <Table.Row>
               <Table.Cell class="align-top font-medium whitespace-normal">
-                Contact email
+                Reply-to address
                 <span class="mt-0.5 block text-xs font-normal text-muted-foreground">Optional</span>
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
@@ -343,12 +343,13 @@
         </li>
       </ul>
       <p>
-        Worth saying at the same time: the <strong>logo</strong>, the
-        <strong>ordering site link</strong>
-        and the <strong>reply-to address</strong> are theirs to change from their own Settings page. If
-        what we entered at creation goes stale they do not need to come back to us for it. The reply-to
-        is the one most likely to: a restaurant that changes its info@ address will otherwise go on losing
-        guest replies silently, and nothing bounces to tell them.
+        Worth saying at the same time: the <strong>welcome offers</strong>, the
+        <strong>logo</strong>, the <strong>ordering site link</strong> and the
+        <strong>reply-to address</strong> are theirs to change, on their own Campaigns and Settings pages.
+        If what we entered at creation goes stale they do not need to come back to us for it — and after
+        creation our restaurant page does not edit those four at all: we change them through Owner view
+        too. The reply-to is the one most likely to: a restaurant that changes its info@ address will
+        otherwise go on losing guest replies silently, and nothing bounces to tell them.
       </p>
       <p>
         And the three facts about texts an owner should hear from us rather than discover: they
