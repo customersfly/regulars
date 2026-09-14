@@ -51,7 +51,7 @@ export const DEMO_STEPS: DemoStep[] = [
     act: 'guest',
     role: 'Still the guest',
     title: 'Open your link and choose a door',
-    copy: "The link opens your gift with two ways to use it. Order online sends you to the restaurant's ordering site — a stand-in page here, since Trattoria Sole is not real. Redeem in store shows staff a countdown on your phone. Either one is the engagement signal, counted once.",
+    copy: "The link opens your gifts: pick one, with two ways to use it. Order online sends you to the restaurant's ordering site — a stand-in page here, since Trattoria Sole is not real. Redeem in store shows staff a countdown on your phone. Either one is the engagement signal, counted once.",
     takes: 'a few seconds'
   },
   {

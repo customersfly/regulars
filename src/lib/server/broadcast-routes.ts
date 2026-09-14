@@ -67,7 +67,6 @@ async function automationCampaigns(restaurantId: string) {
       campaignId: campaign.id,
       type: campaign.type,
       status: campaign.status,
-      templateId: campaign.templateId,
       channels: campaign.channels
     })
     .from(campaign)
@@ -77,20 +76,18 @@ async function automationCampaigns(restaurantId: string) {
 }
 
 /**
- * The offer library, minus the automations' own templates.
+ * The offer library: the templates no automation owns.
  *
- * Those are deliberately hidden: editing one through the library would silently
- * rewrite what an automation sends, and the RESTRICT foreign key means deleting
- * it fails anyway. The library is for offers a broadcast can attach, not for
- * the ones the signup flow and the birthday job depend on.
+ * The automations' own offers are deliberately hidden. Editing one through the
+ * library would silently rewrite what the signup flow or the birthday job
+ * sends, each automation's page edits its own set, and `deleteTemplate` refuses
+ * them outright. One column answers it now — a template with a `campaignId`
+ * belongs to an automation — where this used to anti-join the automation rows
+ * to find out which template each pointed at.
  */
 async function libraryTemplates(restaurantId: string) {
-  const [templates, automations] = await Promise.all([
-    listTemplates(restaurantId),
-    automationCampaigns(restaurantId)
-  ]);
-  const owned = new Set(automations.map((a) => a.templateId));
-  return templates.filter((t) => !owned.has(t.id));
+  const templates = await listTemplates(restaurantId);
+  return templates.filter((t) => t.campaignId === null);
 }
 
 export async function listPageData(rest: {
@@ -144,13 +141,26 @@ export async function listPageData(rest: {
   // Neither automation ever enters `listBroadcasts` — no subject or body, a
   // status the broadcast badge cannot render, and an id `getBroadcast`
   // deliberately 404s — which is why they arrive as their own fields.
-  const owned = new Set(automations.map((a) => a.templateId));
   const automation = (type: AutomationType) => {
     const row = automations.find((a) => a.type === type);
-    const template = allTemplates.find((t) => t.id === row?.templateId);
+    // An automation owns a *set*, and this row is one line: the first offer is
+    // what it names, and `offerCount` is how it says there are more. The set's
+    // order is `automationTemplates`', which `listTemplates` cannot give (it
+    // sorts by name for the library), so the position is what orders it here.
+    const owned = row
+      ? allTemplates
+          .filter((t) => t.campaignId === row.campaignId && t.retiredAt === null)
+          // `automationTemplates`' order, tiebreak included: this row names the
+          // set's first offer, and the issuer reads the same one. Ordering the
+          // tie any other way would let the list and the guest disagree about
+          // which offer that is.
+          .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime())
+      : [];
+    const template = owned[0];
     return template
       ? {
           ...template,
+          offerCount: owned.length,
           status: row!.status,
           // The column, not a "does it text?" boolean. It holds three values
           // and the row has to be able to say all three: collapsing 'sms' into
@@ -176,7 +186,9 @@ export async function listPageData(rest: {
 
   return {
     broadcasts,
-    templates: allTemplates.filter((t) => !owned.has(t.id)),
+    // The library: one column says which these are — see `libraryTemplates`,
+    // whose filter this is, applied to the list already fetched above.
+    templates: allTemplates.filter((t) => t.campaignId === null),
     recipients,
     welcome: automation('welcome'),
     birthday: automation('birthday'),

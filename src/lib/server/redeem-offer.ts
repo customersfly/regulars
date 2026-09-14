@@ -1,42 +1,60 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { offer } from '$lib/server/db/schema';
+import { and, eq, isNull, or } from 'drizzle-orm';
+import { db } from './db';
+import { offer } from './db/schema';
+import { itemBelongsTo } from './offer-items';
 
-export type RedeemOutcome = { ok: true; redeemedAt: Date } | { ok: false; reason: 'redeemed' };
+export type RedeemOutcome =
+  { ok: true; redeemedAt: Date } | { ok: false; reason: 'redeemed' | 'chosen' };
 
 /**
- * Marks an offer redeemed in store, exactly once.
+ * Marks one gift of an offer redeemed in store, exactly once — and makes it the
+ * guest's pick.
  *
- * One-time use is enforced here and nowhere else: a conditional UPDATE that
- * lands only while `redeemed_at` is still null. neon-http has no interactive
- * transactions, so a read-then-write would be a race, and this single
- * statement is the atomic path — two taps a millisecond apart produce one
- * stamp and one refusal, whichever order the database takes them in.
+ * One-time use and the pick are the same conditional UPDATE: it lands only
+ * while the offer is unredeemed **and** either unpicked or already picked this
+ * gift. Two taps a millisecond apart produce one stamp and one refusal,
+ * whichever order the database takes them in, and a tap on the starter after
+ * the dessert was picked online is refused the same way.
  *
  * Nothing else happens in here, deliberately. The old redemption sent the
  * review request inline and awaited it (decisions.md §29); the request is the
  * hourly sequence's job now, keyed on the earlier of the two engagement
- * signals (`engagedAt` in sending.ts), and a redemption is just the second of
- * those signals landing. Keeping this to the one write is what lets the
- * offer page answer in the time a tap deserves.
+ * signals (`engagedAt` in sending.ts). Keeping this to the one write is what
+ * lets the offer page answer in the time a tap deserves.
  *
  * Reports the real reason on refusal by re-reading: the caller's snapshot is
- * from before the update, so in a redeem race the loser's row still looks
- * unredeemed. Today the only reason is "already redeemed" — offers never
- * expire (§40) — and the union is kept so a future reason lands on the
- * callers as a type error rather than a wrong sentence.
+ * from before the update, so in a race the loser's row still looks open. The
+ * read happens only on the refusal path.
  */
-export async function redeemOffer(offerId: string): Promise<RedeemOutcome> {
+export async function redeemOffer(offerId: string, itemId: string): Promise<RedeemOutcome> {
+  // The app's clock, not the database's: the page turns this into an *age*
+  // against the same clock, so a skew between worker and database would
+  // distort the countdown staff are watching.
   const redeemedAt = new Date();
   const updated = await db
     .update(offer)
-    .set({ redeemedAt })
-    .where(and(eq(offer.id, offerId), isNull(offer.redeemedAt)))
+    .set({ redeemedAt, chosenItemId: itemId })
+    .where(
+      and(
+        eq(offer.id, offerId),
+        isNull(offer.redeemedAt),
+        or(isNull(offer.chosenItemId), eq(offer.chosenItemId, itemId)),
+        itemBelongsTo(itemId)
+      )
+    )
     .returning({ id: offer.id });
 
-  if (updated.length === 0) return { ok: false, reason: 'redeemed' };
-  return { ok: true, redeemedAt };
+  if (updated.length > 0) return { ok: true, redeemedAt };
+
+  const [row] = await db
+    .select({ chosenItemId: offer.chosenItemId })
+    .from(offer)
+    .where(eq(offer.id, offerId))
+    .limit(1);
+  const pickedAnother = row?.chosenItemId != null && row.chosenItemId !== itemId;
+  return { ok: false, reason: pickedAnother ? 'chosen' : 'redeemed' };
 }
 
-/** The refusal's wording, once, for every surface that shows it. */
+/** The refusals' wording, once, for every surface that shows them. */
 export const REDEEM_REFUSED = 'This gift has already been redeemed.';
+export const CHOICE_REFUSED = "You've already picked a different gift — it's the one shown here.";

@@ -19,6 +19,8 @@ import { sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { logoUrl } from './logos';
 import { claimMessage, releaseClaim, settleMessage } from './offers';
+import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
+import { smsOfferText } from '$lib/offer-text';
 import {
   reviewRequestEmailFor,
   reviewRequestSmsFor,
@@ -375,36 +377,39 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 async function dueReminders(now: Date, sms: SmsPassState) {
   const { reminderFrom, reminderTo } = windows(now);
-  return (
-    db
-      .select({
-        offer,
-        customer,
-        restaurant,
-        stageChannels: campaign.reminderChannels,
-        campaignType: campaign.type
-      })
-      .from(offer)
-      .innerJoin(customer, eq(customer.id, offer.customerId))
-      .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-      // The stages hang off the campaign that issued the offer, because `kind`
-      // is the stage, not the campaign (decisions.md §6). This join is the only
-      // way to ask whether the stage runs at all, and on which channels.
-      .innerJoin(campaign, eq(campaign.id, offer.campaignId))
-      .where(
-        and(
-          inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES.reminder]),
-          unengaged(),
-          gt(offer.issuedAt, reminderFrom),
-          lte(offer.issuedAt, reminderTo),
-          eq(restaurant.isDemo, false),
-          isNull(restaurant.pausedAt),
-          stillOwed('reminder', sms)
-        )
+  const rows = await db
+    .select({
+      offer,
+      // The gifts on the offer, so the reminder lists what the guest is
+      // holding. One correlated subquery rather than a join: the page is one
+      // row per offer and a join would fan it out to be regrouped by hand.
+      items: offerItemsJson(),
+      customer,
+      restaurant,
+      stageChannels: campaign.reminderChannels,
+      campaignType: campaign.type
+    })
+    .from(offer)
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    // The stages hang off the campaign that issued the offer, because `kind`
+    // is the stage, not the campaign (decisions.md §6). This join is the only
+    // way to ask whether the stage runs at all, and on which channels.
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+    .where(
+      and(
+        inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES.reminder]),
+        unengaged(),
+        gt(offer.issuedAt, reminderFrom),
+        lte(offer.issuedAt, reminderTo),
+        eq(restaurant.isDemo, false),
+        isNull(restaurant.pausedAt),
+        stillOwed('reminder', sms)
       )
-      .orderBy(asc(offer.issuedAt))
-      .limit(SEQUENCE_PAGE)
-  );
+    )
+    .orderBy(asc(offer.issuedAt))
+    .limit(SEQUENCE_PAGE);
+  return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 
 /**
@@ -427,9 +432,12 @@ async function dueReminders(now: Date, sms: SmsPassState) {
  */
 async function dueReviewRequests(now: Date, sms: SmsPassState) {
   const { reviewFrom, reviewTo } = windows(now);
-  return db
+  const rows = await db
     .select({
       offer,
+      // Carried for the same reason `dueReminders` carries it: `Row` is one
+      // type for both stages, and the review email is built from the same row.
+      items: offerItemsJson(),
       customer,
       restaurant,
       stageChannels: campaign.reviewChannels,
@@ -453,6 +461,7 @@ async function dueReviewRequests(now: Date, sms: SmsPassState) {
     )
     .orderBy(asc(engagedAt()))
     .limit(SEQUENCE_PAGE);
+  return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 
 /**
@@ -997,8 +1006,10 @@ export async function runSequence(
               reminderEmail({
                 restaurantName: r.restaurant.name,
                 name: r.customer.name,
-                offerDescription: r.offer.description,
-                promoCode: r.offer.promoCode,
+                // The gifts still on offer. The stage's own predicate is
+                // `unengaged()`, and a pick is an engagement, so this is every
+                // option — routed through `giftsToShow` all the same.
+                offers: giftsToShow(r.items, r.offer.chosenItemId),
                 offerUrl: `${origin}/go/${r.offer.token}`,
                 redemption: r.restaurant.redemption,
                 unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
@@ -1026,8 +1037,9 @@ export async function runSequence(
             (r) =>
               reminderSms({
                 restaurantName: r.restaurant.name,
-                offerDescription: r.offer.description,
-                promoCode: r.offer.promoCode,
+                // One gift keeps its code in the text; several are joined and
+                // the codes left to the page, which is all a segment fits.
+                ...smsOfferText(giftsToShow(r.items, r.offer.chosenItemId)),
                 offerUrl: `${origin}/go/${r.offer.token}`
               }),
             reminders,

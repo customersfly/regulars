@@ -1,7 +1,7 @@
 import { and, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { csvLocalDateTime } from './csv';
 import { db } from './db';
-import { campaign, customer, offer } from './db/schema';
+import { campaign, customer, offer, offerItem } from './db/schema';
 import { paged, type PageRequest, type Paged } from './paging';
 
 /**
@@ -21,6 +21,14 @@ import { paged, type PageRequest, type Paged } from './paging';
  * own /go/<token> link, so an export carrying it would be a spreadsheet of
  * working tracked links — every open of which would record a click the guest
  * never made.
+ *
+ * One row per offer, not per gift. A welcome offer can carry several
+ * (decisions.md §52), and this page is a list of what was *issued* to whom —
+ * the two stamps on it are the offer's roll-up, so a row per gift would report
+ * one guest's single grant as three unused offers. The gifts are joined into
+ * the Offer column instead, in the order the guest was given them. Which gift
+ * of a set was used is a question the per-offer figures on the automation's own
+ * page answer.
  */
 
 export type OfferFilter = 'all' | 'clicked' | 'redeemed' | 'unused';
@@ -43,6 +51,20 @@ export interface OfferRow {
   name: string;
   email: string;
   campaignName: string;
+}
+
+/**
+ * This offer's gifts as one cell: "A free starter \u00b7 A free dessert".
+ *
+ * A separator no offer description is likely to contain, and the set's own
+ * order, so the column reads as the thing the guest was handed rather than as
+ * a sentence we assembled.
+ */
+function giftList() {
+  return sql<string>`coalesce((
+    select string_agg(i."description", ' \u00b7 ' order by i."position", i."id")
+    from ${offerItem} i where i."offer_id" = ${offer.id}
+  ), '')`;
 }
 
 function filterWhere(filter: OfferFilter) {
@@ -70,7 +92,7 @@ export async function listOffers(
     db
       .select({
         id: offer.id,
-        description: offer.description,
+        description: giftList(),
         issuedAt: offer.issuedAt,
         clickedAt: offer.clickedAt,
         redeemedAt: offer.redeemedAt,
@@ -104,7 +126,7 @@ export async function listOffers(
 export async function offerCsvRows(restaurantId: string, timezone: string): Promise<string[][]> {
   const rows = await db
     .select({
-      description: offer.description,
+      description: giftList(),
       name: customer.name,
       email: customer.email,
       campaignName: campaign.name,

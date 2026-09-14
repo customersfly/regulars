@@ -7,7 +7,8 @@ import {
   makeRestaurant,
   makeWelcome
 } from '../../tests/support/seed';
-import { automationStats } from './campaign-stats';
+import { automationStats, offerStats } from './campaign-stats';
+import { retireAutomationTemplate } from './offers';
 
 /**
  * One campaign's own numbers.
@@ -135,5 +136,133 @@ describe('automationStats', () => {
     const localDay = new Date(evening.getTime() - 86_400_000).toISOString().slice(0, 10);
     expect(stats.clicks).toEqual([{ day: localDay, value: 1 }]);
     expect(stats.clicks[0].day).not.toBe(utcDay);
+  });
+});
+
+describe('offerStats', () => {
+  beforeEach(resetDb);
+
+  /** A welcome set of two. */
+  async function twoOffers(over: Parameters<typeof makeRestaurant>[0] = {}) {
+    const rest = await makeRestaurant(over);
+    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    return { rest, welcome, templates };
+  }
+
+  const scopeFor = (rest: { timezone: string; redemption: string }, campaignId: string) => ({
+    campaignId,
+    timezone: rest.timezone,
+    redemption: rest.redemption
+  });
+
+  it('counts each offer as a choice given and a choice taken', async () => {
+    // Both guests were offered both gifts; A picked the dessert and B has not
+    // picked yet. So each offer was offered twice, and only the dessert taken.
+    const { rest, welcome } = await twoOffers();
+    const a = await makeCustomer(rest.id);
+    const b = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: a.id, campaignId: welcome.id },
+      { clickedAt: new Date(), pick: 1 }
+    );
+    await makeOffer({ restaurantId: rest.id, customerId: b.id, campaignId: welcome.id });
+
+    const rows = await offerStats(scopeFor(rest, welcome.id));
+
+    expect(rows.map((r) => [r.description, r.issued, r.used, r.clicked, r.rate])).toEqual([
+      ['A free starter', 2, 0, 0, 0],
+      ['A free dessert', 2, 1, 1, 0.5]
+    ]);
+  });
+
+  it('adds up to the guests who used their welcome gift', async () => {
+    const { rest, welcome } = await twoOffers();
+    for (const pick of [0, 1, 1]) {
+      const guest = await makeCustomer(rest.id);
+      await makeOffer(
+        { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
+        { clickedAt: new Date(), pick }
+      );
+    }
+
+    const rows = await offerStats(scopeFor(rest, welcome.id));
+
+    expect(rows.map((r) => r.used)).toEqual([1, 2]);
+    expect(rows.reduce((sum, r) => sum + r.used, 0)).toBe(3);
+  });
+
+  it('counts no pick for an unused offer of one gift', async () => {
+    // Its only gift is the answer when read, but nothing was taken until a door
+    // was tapped — and a take-up rate that counted it would be 100% on day one.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const guest = await makeCustomer(rest.id);
+    await makeOffer({ restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id });
+
+    const [row] = await offerStats(scopeFor(rest, welcome.id));
+
+    expect([row.issued, row.used, row.rate]).toEqual([1, 0, 0]);
+  });
+
+  it('lists an offer that has issued nothing, with no rate', async () => {
+    // An owner who just added one needs to see it in the list with a dash
+    // rather than not at all. No rate against nothing: 0% would read as "this
+    // is not working" rather than "this has not run yet".
+    const { rest, welcome } = await twoOffers();
+
+    const rows = await offerStats(scopeFor(rest, welcome.id));
+
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.issued === 0 && r.rate === null)).toBe(true);
+  });
+
+  it('keeps a retired offer’s history and drops one that never sent', async () => {
+    // Three, because retiring the last active offer is refused: an automation
+    // that can issue nothing reads as absent.
+    const rest = await makeRestaurant();
+    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' },
+      { description: 'A drink on the house' }
+    ]);
+    const guest = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: guest.id, campaignId: welcome.id },
+      { clickedAt: new Date() },
+      [{ templateId: templates[0].id }]
+    );
+    await retireAutomationTemplate(rest.id, welcome.id, templates[0].id);
+    await retireAutomationTemplate(rest.id, welcome.id, templates[1].id);
+
+    const rows = await offerStats(scopeFor(rest, welcome.id));
+
+    // The live one, then the retired one with gifts behind it. The retired one
+    // that never sent simply goes: there is no history to keep.
+    expect(rows.map((r) => r.description)).toEqual(['A drink on the house', 'A free starter']);
+    expect(rows[0].retiredAt).toBeNull();
+    expect(rows[1].retiredAt).toBeInstanceOf(Date);
+  });
+
+  it('rates each offer by the door the restaurant has', async () => {
+    // `usedFor`'s choice, per row: a counter restaurant's rate is over
+    // redemptions, so a gift picked by a click but not redeemed is not use.
+    const { rest, welcome } = await twoOffers({ redemption: 'in-store' });
+    const a = await makeCustomer(rest.id);
+    const b = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: a.id, campaignId: welcome.id },
+      { clickedAt: new Date(), pick: 0 }
+    );
+    await makeOffer(
+      { restaurantId: rest.id, customerId: b.id, campaignId: welcome.id },
+      { redeemedAt: new Date(), pick: 1 }
+    );
+
+    const rows = await offerStats(scopeFor(rest, welcome.id));
+
+    expect(rows.map((r) => r.rate)).toEqual([0, 0.5]);
   });
 });

@@ -2,8 +2,16 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
-import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
-import { campaign, campaignRun, customer, message, offer, offerTemplate } from './db/schema';
+import { makeAutomation, makeCustomer, makeRestaurant } from '../../tests/support/seed';
+import {
+  campaign,
+  campaignRun,
+  customer,
+  message,
+  offer,
+  offerItem,
+  offerTemplate
+} from './db/schema';
 import { runBirthdays } from './birthdays';
 
 /**
@@ -34,27 +42,16 @@ async function birthdayRestaurant(
   over: Parameters<typeof makeRestaurant>[0] = {},
   status = 'active'
 ) {
-  const db = await testDb();
   const rest = await makeRestaurant({ timezone: 'America/New_York', ...over });
-  const [template] = await db
-    .insert(offerTemplate)
-    .values({
-      restaurantId: rest.id,
-      name: 'Birthday offer',
-      description: 'A free dessert to celebrate your birthday'
-    })
-    .returning();
-  const [camp] = await db
-    .insert(campaign)
-    .values({
-      restaurantId: rest.id,
-      type: 'birthday',
-      name: 'Birthday offer',
-      templateId: template.id,
-      channels: 'email',
-      status
-    })
-    .returning();
+  // Through the shared builder, so the campaign owns its offer the way
+  // provisioning writes it — `campaign.template_id` is a broadcast's alone, and
+  // a CHECK refuses an automation row that fills it in.
+  const { campaign: camp, template } = await makeAutomation(
+    rest.id,
+    'birthday',
+    { name: 'Birthday offer', channels: 'email', status },
+    [{ name: 'Birthday offer', description: 'A free dessert to celebrate your birthday' }]
+  );
   return { rest, campaign: camp, template };
 }
 
@@ -164,7 +161,10 @@ describe('who gets a birthday offer', () => {
 
     const [issued] = await db.select().from(offer).where(eq(offer.customerId, guest.id));
     expect(issued.campaignId).toBe(camp.id);
-    expect(issued.description).toBe('A free dessert to celebrate your birthday');
+    // One present, carried by one gift on the offer.
+    const gifts = await db.select().from(offerItem).where(eq(offerItem.offerId, issued.id));
+    expect(gifts).toHaveLength(1);
+    expect(gifts[0].description).toBe('A free dessert to celebrate your birthday');
     // Keyed to the run, which is what stops next year's offer colliding with
     // this one — see decisions.md on `offer_customer_active_uq`.
     expect(issued.runId).not.toBeNull();

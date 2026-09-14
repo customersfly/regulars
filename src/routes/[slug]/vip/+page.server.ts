@@ -21,7 +21,15 @@ import { consumeSignupSmsBudget, refundSendSmsBudget } from '$lib/server/sms/lim
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
-import { findWelcomeCampaign, recordMessage } from '$lib/server/offers';
+import { findWelcomeCampaign, plannedItemsFor, recordMessage } from '$lib/server/offers';
+import {
+  giftsToShow,
+  ensureOfferItems,
+  issueOffer,
+  listOfferItems,
+  type OfferItemSnapshot
+} from '$lib/server/offer-items';
+import { smsOfferText } from '$lib/offer-text';
 import {
   cacheSmsOptOut,
   canEmail,
@@ -105,7 +113,8 @@ async function captureDemoLead(name: string, email: string, phone: string): Prom
 async function sendWelcomeSms(args: {
   restaurant: Restaurant;
   customer: typeof customer.$inferSelect;
-  offer: typeof offer.$inferSelect;
+  /** The offer's tracked link, and the gifts the message names. */
+  offer: { token: string; items: OfferItemSnapshot[] };
   /** The welcome campaign's `channels` — the one answer to "does this text?". */
   channels: string;
   isNewCustomer: boolean;
@@ -177,8 +186,10 @@ async function sendWelcomeSms(args: {
       to,
       welcomeOfferSms({
         restaurantName: rest.name,
-        offerDescription: off.description,
-        promoCode: off.promoCode,
+        // One gift's own description and code; several are joined and the codes
+        // left to the page, because they cannot fit in a segment — see
+        // `smsOfferText`.
+        ...smsOfferText(off.items),
         offerUrl: `${origin}/go/${off.token}`
       })
     );
@@ -295,7 +306,10 @@ export const load: PageServerLoad = async ({ params }) => {
     restaurant: {
       name: found.name,
       slug: found.slug,
-      offerDescription: welcome.description,
+      // Every gift the pitch line offers a choice of, in the set's order. The
+      // page joins them with "or"; it never writes the conjunction itself
+      // (`joinOffers`).
+      offerDescriptions: welcome.offers.map((o) => o.description),
       logoKey: found.logoKey,
       isDemo: found.isDemo
     }
@@ -563,29 +577,34 @@ export const actions: Actions = {
       }
     }
 
+    // Every gift a guest signing up now may pick from: one per active welcome
+    // offer, in the set's own order, snapshotted like the description always
+    // was — so a later template edit never changes the code a guest was
+    // already promised, nor where their link lands.
+    const planned = plannedItemsFor(welcome.offers);
+
     // Issue an offer unless the customer already holds their welcome one — an
     // existing guest always adopts their existing offer and gets a re-send. An
     // existing customer with no offer at all (partial earlier failure) is
     // treated as new and gets one.
-    let activeOffer = latestOffer;
+    let activeOffer: { id: string; token: string } | undefined = latestOffer;
     let status = activeOffer ? ('resent' as const) : ('new' as const);
+    // Set only on the path that minted the offer, which returns its gifts with
+    // it; every other path reads them back below.
+    let minted: OfferItemSnapshot[] | null = null;
     for (let attempt = 1; !activeOffer; attempt++) {
       try {
-        [activeOffer] = await db
-          .insert(offer)
-          .values({
+        const created = await issueOffer(
+          {
             token: generateOfferToken(),
             restaurantId: rest.id,
             customerId: cust!.id,
-            campaignId: welcome.campaignId,
-            description: welcome.description,
-            // Snapshotted like the description, so a later template edit never
-            // changes the code a guest was already promised — nor where their
-            // link lands.
-            promoCode: welcome.promoCode,
-            orderingUrl: welcome.orderingUrl
-          })
-          .returning();
+            campaignId: welcome.campaignId
+          },
+          planned
+        );
+        activeOffer = { id: created.id, token: created.token };
+        minted = created.items;
       } catch (e) {
         const constraint = uniqueViolationConstraint(e);
         if (constraint === null) throw e;
@@ -596,7 +615,7 @@ export const actions: Actions = {
           // offer — adopt it rather than creating a duplicate. The index is a
           // full unique on (customer, send), so this select names exactly it.
           [activeOffer] = await db
-            .select()
+            .select({ id: offer.id, token: offer.token })
             .from(offer)
             .where(and(eq(offer.customerId, cust!.id), eq(offer.campaignId, welcome.campaignId)))
             .orderBy(desc(offer.issuedAt))
@@ -608,6 +627,27 @@ export const actions: Actions = {
         // Token collision — retry with fresh values a few times.
         if (attempt >= 3) throw e;
       }
+    }
+
+    // An adopted offer still being chosen from is topped up with any gift it
+    // does not already hold, so a guest who signs up again after the owner adds
+    // a fourth welcome offer finds the fourth among their options — the one
+    // thing `offer_customer_active_uq` would otherwise make impossible, since
+    // they may never hold a second offer. Then read the gifts back: what goes in
+    // the message is what the guest can actually take, not what a template says
+    // today — and a guest who has already picked is re-sent their pick alone.
+    let items = minted;
+    if (!items) {
+      await ensureOfferItems(activeOffer.id, planned);
+      const [held, [picked]] = await Promise.all([
+        listOfferItems(activeOffer.id),
+        db
+          .select({ chosenItemId: offer.chosenItemId })
+          .from(offer)
+          .where(eq(offer.id, activeOffer.id))
+          .limit(1)
+      ]);
+      items = giftsToShow(held, picked?.chosenItemId ?? null);
     }
 
     // A paused restaurant records the signup, the consent and the offer as
@@ -637,8 +677,10 @@ export const actions: Actions = {
             welcomeOfferEmail({
               restaurantName: rest.name,
               name: cust!.name,
-              offerDescription: activeOffer.description,
-              promoCode: activeOffer.promoCode,
+              // The gifts the guest can pick from, each with its own code — or
+              // their pick alone, once made. The page the link opens draws the
+              // same list.
+              offers: items,
               offerUrl: `${event.url.origin}/go/${activeOffer.token}`,
               redemption: rest.redemption,
               unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
@@ -655,7 +697,7 @@ export const actions: Actions = {
         : sendWelcomeSms({
             restaurant: rest,
             customer: cust!,
-            offer: activeOffer,
+            offer: { token: activeOffer.token, items },
             channels: welcome.channels,
             isNewCustomer,
             origin: event.url.origin,

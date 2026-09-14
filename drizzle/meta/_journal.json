@@ -232,6 +232,20 @@
       "when": 1788814293066,
       "tag": "0032_offer_links",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1789343650565,
+      "tag": "0033_welcome_offer_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1789343908708,
+      "tag": "0034_offer_choice",
+      "breakpoints": true
     }
   ]
 }

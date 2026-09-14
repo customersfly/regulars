@@ -10,6 +10,7 @@ import {
   makeOffer,
   makeRestaurant,
   makeRun,
+  makeAutomation,
   makeTemplate,
   makeWelcome,
   makeWelcomedGuest,
@@ -478,19 +479,12 @@ describe('retryMessage', () => {
     // subject line and no body at all.
     const db = await testDb();
     const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id, {
-      description: 'A free dessert on your birthday'
-    });
-    const [birthday] = await db
-      .insert(campaign)
-      .values({
-        restaurantId: rest.id,
-        type: 'birthday',
-        name: 'Birthday offer',
-        templateId: template.id,
-        status: 'active'
-      })
-      .returning();
+    const { campaign: birthday } = await makeAutomation(
+      rest.id,
+      'birthday',
+      { name: 'Birthday offer', status: 'active' },
+      [{ name: 'Birthday offer', description: 'A free dessert on your birthday' }]
+    );
     const run = await makeRun(birthday.id, { status: 'done', runKey: '2026-07-30' });
     const cust = await makeCustomer(rest.id);
     const off = await makeOffer({

@@ -3,6 +3,7 @@ import { db } from './db';
 import { campaignRun, customer, message, offer } from './db/schema';
 import { sendEmail, type EmailMessage } from './email/resend';
 import { claimBroadcastMessage, releaseClaim, settleMessage } from './offers';
+import { ensureOfferItems, issueOffer, listOfferItems, type PlannedItem } from './offer-items';
 import { generateOfferToken } from './codes';
 import { cacheSmsOptOut, emailEligibleRow, smsEligibleRow } from './sending';
 import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
@@ -45,6 +46,25 @@ export interface IssuedOffer {
 }
 
 /**
+ * A fan-out issues an offer carrying exactly **one** gift.
+ *
+ * The plural case is the welcome offer's alone (decisions.md §52): a birthday
+ * present is one present, and a broadcast attaches one template. So the engine
+ * keeps `IssuedOffer`'s single `promoCode` — the one thing its builders need
+ * from the row — and the item exists underneath it for the offer page and the
+ * counters to read like any other.
+ */
+const singleItem = (planned: PlannedOffer): PlannedItem[] => [
+  {
+    templateId: planned.templateId,
+    position: 0,
+    description: planned.description,
+    promoCode: planned.promoCode,
+    orderingUrl: planned.orderingUrl
+  }
+];
+
+/**
  * Everyone a fan-out needs to know about a recipient.
  *
  * The eligibility columns come with the row rather than being re-queried per
@@ -85,6 +105,8 @@ export const recipientColumns = {
 
 /** What to issue this recipient, when the send carries an offer. */
 export interface PlannedOffer {
+  /** The offer template the gift comes from — what the per-offer figures group by. */
+  templateId: string;
   description: string;
   /** The campaign's ordering-site promo code, snapshotted onto each offer. */
   promoCode: string | null;
@@ -233,40 +255,29 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * unique index on (customer, send) now — at most one row can exist for this
  * pair, and whatever its state, it is the same link a fresh mint would carry.
  */
-export async function ensureOffer(args: {
-  restaurantId: string;
-  customerId: string;
-  campaignId: string;
-  runId: string;
-  description: string;
-  promoCode: string | null;
-  orderingUrl: string | null;
-}): Promise<IssuedOffer> {
-  // Returns everything the message needs, so the per-recipient path stays at
-  // one query here. Re-reading the row for its token would put a batch over
-  // the subrequest budget its size is derived from.
-  const columns = {
-    id: offer.id,
-    token: offer.token,
-    promoCode: offer.promoCode
-  };
+export async function ensureOffer(
+  args: {
+    restaurantId: string;
+    customerId: string;
+    campaignId: string;
+    runId: string;
+  },
+  planned: PlannedOffer
+): Promise<IssuedOffer> {
+  const items = singleItem(planned);
 
   for (let attempt = 1; ; attempt++) {
     try {
-      const [created] = await db
-        .insert(offer)
-        .values({
-          token: generateOfferToken(),
-          restaurantId: args.restaurantId,
-          customerId: args.customerId,
-          campaignId: args.campaignId,
-          runId: args.runId,
-          description: args.description,
-          promoCode: args.promoCode,
-          orderingUrl: args.orderingUrl
-        })
-        .returning(columns);
-      return created;
+      // Offer and gift in one statement — see `issueOffer` for why a two-step
+      // issue is not an option here. It returns everything the message needs,
+      // so the per-recipient path stays at one query: re-reading the row for
+      // its token would put a batch over the subrequest budget its size is
+      // derived from.
+      const created = await issueOffer(
+        { ...args, token: generateOfferToken(), runId: args.runId },
+        items
+      );
+      return { id: created.id, token: created.token, promoCode: created.items[0].promoCode };
     } catch (e) {
       const constraint = uniqueViolationConstraint(e);
       if (constraint === null) throw e;
@@ -274,11 +285,20 @@ export async function ensureOffer(args: {
         // The full unique index guarantees at most one row per (customer,
         // send), so customer + run names it exactly.
         const [existing] = await db
-          .select(columns)
+          .select({ id: offer.id, token: offer.token })
           .from(offer)
           .where(and(eq(offer.customerId, args.customerId), eq(offer.runId, args.runId)))
           .limit(1);
-        if (existing) return existing;
+        if (existing) {
+          // Top the adopted offer up before reading its gift back. The row it
+          // adopts was written by a request that may have died between the
+          // offer and its item — impossible through `issueOffer`, but the
+          // migration's backfill and any future issuer are not it, and an
+          // offer with no gift is a page that 404s at the guest.
+          await ensureOfferItems(existing.id, items);
+          const [gift] = await listOfferItems(existing.id);
+          return { ...existing, promoCode: gift?.promoCode ?? planned.promoCode };
+        }
         // A row that conflicted a moment ago and is gone now — deleted out
         // from under us. This throw costs one counted error; the next tick's
         // insert goes through cleanly.
@@ -439,15 +459,15 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     try {
       let issued: IssuedOffer | null = null;
       if (spec.offer) {
-        issued = await ensureOffer({
-          restaurantId: spec.restaurantId,
-          customerId: row.id,
-          campaignId: spec.campaignId,
-          runId: spec.runId,
-          description: spec.offer.description,
-          promoCode: spec.offer.promoCode,
-          orderingUrl: spec.offer.orderingUrl
-        });
+        issued = await ensureOffer(
+          {
+            restaurantId: spec.restaurantId,
+            customerId: row.id,
+            campaignId: spec.campaignId,
+            runId: spec.runId
+          },
+          spec.offer
+        );
       }
 
       // The one cast in the file, and it is the engine's to carry: `issued`

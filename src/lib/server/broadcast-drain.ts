@@ -343,6 +343,7 @@ async function drainRun(
       // distinction between the two shapes of broadcast.
       offer: ctx.t
         ? {
+            templateId: ctx.t.id,
             description: ctx.t.description,
             promoCode: ctx.t.promoCode,
             orderingUrl: ctx.t.orderingUrl

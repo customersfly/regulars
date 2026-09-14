@@ -33,6 +33,15 @@
   }: {
     name: string;
     slug: string;
+    /**
+     * The **first** welcome offer, which is the one this form edits.
+     *
+     * A welcome can offer a guest a choice of several (decisions.md §52), and this preview
+     * deliberately draws only this one: it renders the form's own live values,
+     * and the form has one box. The signup page a guest actually opens names
+     * every active offer — the field's own description says so, and the
+     * owner's Campaigns page is where the rest are seen.
+     */
     offerDescription: string;
     welcomePromoCode: string;
     /** The form's raw select value; anything but the two in-store modes draws the online hop. */

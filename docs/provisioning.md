@@ -88,14 +88,14 @@ listing's website when the field is still empty. Everything stays editable.
 
 Then fill in by hand — the picker cannot know these:
 
-| Field              | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Welcome offer      | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The owner can change it later themselves, from Campaigns → Always on.                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Guests redeem      | **Online only** (the default), **In the restaurant only**, or **Online or in the restaurant**. Decides what the offer link does: a straight redirect to the ordering site, or a hosted page with a "Redeem in store" door that shows staff a ten-minute countdown. Set here and here only — owners see it on Settings but cannot change it, because it changes what every link already in guests' inboxes does. Ask the restaurant how their guests actually order before choosing.                                                                                        |
-| Ordering site link | **Required whenever the mode above includes online** — where the online door sends guests unless an offer carries its own link (owners set those per offer, from Campaigns). Put the **generic ordering page** here, never the welcome item's page: this URL is the fallback for every offer the restaurant ever sends. An in-store-only restaurant may leave it empty. The picker may prefill it from the Google listing, but check it is the restaurant's actual online-ordering page, not just their homepage. The owner can change it later themselves, from Settings. |
-| Welcome promo code | Optional. A literal code the restaurant's own POS honors at checkout — letters, digits and dashes, 2–16 characters. Messages show it beside the ordering link.                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Contact email      | Where guest replies go — `Reply-To` on every email we send for them. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. The owner can change it later themselves, from Settings, where the page shows them the From and Reply-To pair and warns when it is empty.                                                                                                                                                                                                                                                                 |
-| Logo               | Optional. PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to guests; without one both show the restaurant's initial in a badge. The owner can upload or change it later themselves, from Settings.                                                                                                                                                                                                                                                                                                                                   |
+| Field               | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First welcome offer | Required. Shown to guests verbatim: "A free mezze plate on your next visit". The welcome can give a guest a choice of up to **five** offers, and the guest picks one — this is the first, and the only one this form writes. The owner adds, orders and retires the rest themselves, from Campaigns → Always on, and can change this one there too.                                                                                                                                                                                                                        |
+| Guests redeem       | **Online only** (the default), **In the restaurant only**, or **Online or in the restaurant**. Decides what the offer link does: a straight redirect to the ordering site, or a hosted page with a "Redeem in store" door that shows staff a ten-minute countdown. Set here and here only — owners see it on Settings but cannot change it, because it changes what every link already in guests' inboxes does. Ask the restaurant how their guests actually order before choosing.                                                                                        |
+| Ordering site link  | **Required whenever the mode above includes online** — where the online door sends guests unless an offer carries its own link (owners set those per offer, from Campaigns). Put the **generic ordering page** here, never the welcome item's page: this URL is the fallback for every offer the restaurant ever sends. An in-store-only restaurant may leave it empty. The picker may prefill it from the Google listing, but check it is the restaurant's actual online-ordering page, not just their homepage. The owner can change it later themselves, from Settings. |
+| Welcome promo code  | Optional. A literal code the restaurant's own POS honors at checkout — letters, digits and dashes, 2–16 characters. Messages show it beside its own offer, and each offer in the set carries its own code. A **text** that carries several offers says how many there are to pick from and prints no code: a list of offers does not fit one segment, and the page behind the link carries each code beside its own offer.                                                                                                                                                 |
+| Contact email       | Where guest replies go — `Reply-To` on every email we send for them. Our sending address doesn't receive mail, so without it a guest who replies reaches nobody. The owner can change it later themselves, from Settings, where the page shows them the From and Reply-To pair and warns when it is empty.                                                                                                                                                                                                                                                                 |
+| Logo                | Optional. PNG, JPEG or WebP, up to 2 MB. Shown on the signup page and at the top of every email to guests; without one both show the restaurant's initial in a badge. The owner can upload or change it later themselves, from Settings.                                                                                                                                                                                                                                                                                                                                   |
 
 One thing is fixed at creation and worth pausing on:
 
@@ -189,8 +189,11 @@ A guest scans the QR, lands on `/{slug}/vip`, and gives their name, email and **
 required, birthday is optional. They must tick the consent box.
 
 On submit: a customer row, an offer with its own tracked ordering link, and a welcome message on
-both channels — the link, plus the promo code when the welcome offer carries one. The offer never
-expires; there is no window to explain at handover.
+both channels — the link, plus the promo code when the offer carries one. One offer, but it offers
+**every active welcome offer** to choose from and the guest picks one: the page behind the link
+draws a ticket per gift until the first button is tapped. The offer never expires; there is no
+window to explain at handover. An owner can **retire** an offer, which stops it going out to new
+guests and leaves it on the page of any guest still choosing.
 
 What the link does follows the mode the restaurant was created with. For an **online-only**
 restaurant, `/go/{token}` records the click and sends the guest on to the restaurant's own ordering
@@ -249,6 +252,29 @@ offer is the one in their inbox) and re-run until it returns nothing. Rows writt
 keep the phone as the guest typed it; only rows from 0031 on are stored normalized, so the query
 can only see duplicates that are byte-identical. That is the bound, and it is accepted
 (decisions.md §50).
+
+## Before deploying migrations 0033 and 0034 (welcome offer choice)
+
+`0033_welcome_offer_items.sql` moves each offer's text into an `offer_item` and hands each
+automation's template to the automation. It raises — safely, nothing ships — if one template is the
+`template_id` of **two** automation campaigns, because the backfill would then give it to whichever
+campaign the update reached last. `ensureCampaign` has never produced that state, so this should
+return nothing:
+
+```sql
+select template_id, count(*) from campaign
+where type in ('welcome', 'birthday') and template_id is not null
+group by 1 having count(*) > 1;
+```
+
+Resolve a row it returns by giving one of the two campaigns its own template (copy the text into a
+new `offer_template` row and point that campaign at it), then re-run. The migration's second guard
+counts offers against gifts and raises unless every offer got exactly one; the only way to miss one
+is an offer whose campaign has no `template_id` at all, which nothing writes.
+
+`0034_offer_choice.sql` then adds `offer.chosen_item_id` and backfills it on every engaged offer from
+its single item. Its guard raises unless every engaged offer came out picked, which 0033's own guard
+already guarantees. Nothing to run by hand for it.
 
 ## Deploying a migration that builds an index
 

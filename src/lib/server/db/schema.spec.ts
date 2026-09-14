@@ -372,12 +372,12 @@ describe('campaign_birthday_uq', () => {
     // birthday offers — `offer_customer_active_uq` keys on the campaign.
     const db = await testDb();
     const rest = await makeRestaurant();
-    const template = await makeTemplate(rest.id);
+    // No `templateId`: an automation's offers point at their campaign, and
+    // `campaign_template_broadcast_only` refuses a row that fills it in.
     const birthday = {
       restaurantId: rest.id,
       type: 'birthday',
       name: 'Birthday offer',
-      templateId: template.id,
       status: 'draft'
     };
     await db.insert(campaign).values(birthday);
@@ -392,12 +392,10 @@ describe('campaign_birthday_uq', () => {
     await makeWelcome(rest.id);
 
     const db = await testDb();
-    const template = await makeTemplate(rest.id);
     await db.insert(campaign).values({
       restaurantId: rest.id,
       type: 'birthday',
       name: 'Birthday offer',
-      templateId: template.id,
       status: 'draft'
     });
 
@@ -663,6 +661,16 @@ describe('the indexes the hourly sequence drains through', () => {
     // failed somewhere else entirely.
     return db.transaction(async (tx) => {
       await tx.execute(sql`set local enable_seqscan = off`);
+      // Bitmap scans off as well as sequential ones, because a bitmap scan
+      // never returns rows in index order — it would satisfy the `where` from
+      // the right index and then sort, which is exactly the outcome these two
+      // tests exist to rule out. On a freshly truncated table the two plans
+      // cost within a hundredth of each other, so which one the planner picks
+      // turns on the row-width estimate rather than on anything about the
+      // index: dropping three columns from `offer` flipped it once. Off, the
+      // question is the one the index was built to answer — can this window be
+      // read in order, without a sort.
+      await tx.execute(sql`set local enable_bitmapscan = off`);
       const rows = await tx.execute<{ 'QUERY PLAN': string }>(
         sql`explain select id from "offer" where `
           .append(where)

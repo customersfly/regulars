@@ -44,6 +44,7 @@
     placesEnabled,
     editingSlug = false,
     seedsBirthdayOffer = false,
+    welcomeOfferCount = 0,
     currentLogoKey = null,
     logoAccept,
     onlogo
@@ -64,6 +65,15 @@
      * rewritten by this form.
      */
     seedsBirthdayOffer?: boolean;
+    /**
+     * How many offers this restaurant's welcome already sends.
+     *
+     * Zero on the create form, where there is no restaurant yet. Above one it
+     * is named in the field's description, because a welcome carrying three
+     * offers and a box editing the first is exactly the state an admin would
+     * otherwise misread (decisions.md §52).
+     */
+    welcomeOfferCount?: number;
     currentLogoKey?: string | null;
     logoAccept: string;
     /**
@@ -243,7 +253,7 @@
   </Field.Field>
 
   <Field.Field>
-    <Field.FieldLabel for="offerDescription">Welcome offer</Field.FieldLabel>
+    <Field.FieldLabel for="offerDescription">First welcome offer</Field.FieldLabel>
     <Textarea
       id="offerDescription"
       name="offerDescription"
@@ -258,6 +268,13 @@
         on guests' birthdays right away — the owner rewords that one separately on their Campaigns
         page, so write something worth honouring on any day, not only at signup.
       {/if}
+      <!-- A welcome can give a guest a choice of several offers, and this field
+           is the first of them. Saying so here is what stops an admin coming
+           back to this box looking for the other two. -->
+      A welcome can give guests a choice of offers{welcomeOfferCount > 1
+        ? ` — this restaurant offers ${welcomeOfferCount}`
+        : ''}; the owner adds, orders and retires the rest on their Campaigns page, and this field
+      always edits the first.
     </Field.FieldDescription>
   </Field.Field>
 
@@ -273,8 +290,8 @@
     />
     <Field.FieldDescription>
       Optional — the code guests enter at the ordering checkout, or that staff key into the till.
-      Printed in the welcome message beside the link and on the offer page; leave it empty to send
-      the link alone.
+      Printed beside the first offer in the welcome message and on its ticket; leave it empty to
+      send the link alone.
     </Field.FieldDescription>
   </Field.Field>
 {:else if section === 'brand'}

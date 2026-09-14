@@ -421,9 +421,13 @@ describe('cancelBroadcast', () => {
 
     const db = await testDb();
     const [keptMailed] = await db.select().from(offer).where(eq(offer.id, mailedOffer.id));
-    expect(keptMailed).toEqual(mailedOffer);
+    // The builder hands back the gifts alongside the row; the row itself is
+    // what "exactly as minted" is about.
+    const { items: _mailedGifts, ...mintedMailed } = mailedOffer;
+    expect(keptMailed).toEqual(mintedMailed);
     const [keptOrphan] = await db.select().from(offer).where(eq(offer.id, orphan.id));
-    expect(keptOrphan).toEqual(orphan);
+    const { items: _orphanGifts, ...mintedOrphan } = orphan;
+    expect(keptOrphan).toEqual(mintedOrphan);
   });
 
   it('refuses to cancel one that has already finished', async () => {
