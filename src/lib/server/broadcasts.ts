@@ -463,7 +463,16 @@ export async function listTemplates(restaurantId: string) {
       name: offerTemplate.name,
       description: offerTemplate.description,
       promoCode: offerTemplate.promoCode,
-      orderingUrl: offerTemplate.orderingUrl
+      orderingUrl: offerTemplate.orderingUrl,
+      /** Set on an automation's own offers; null on a library one. */
+      campaignId: offerTemplate.campaignId,
+      // All three meaningful on an automation's offers alone, and carried so the
+      // campaigns list can pick out an automation's set in the set's own order —
+      // `automationTemplates`' order, `createdAt` tiebreak included — without a
+      // second query. A library template is always position 0 and never retired.
+      position: offerTemplate.position,
+      retiredAt: offerTemplate.retiredAt,
+      createdAt: offerTemplate.createdAt
     })
     .from(offerTemplate)
     .where(eq(offerTemplate.restaurantId, restaurantId))
@@ -488,15 +497,30 @@ export async function createTemplate(
 }
 
 /**
- * Deletes a template nothing has used. The RESTRICT foreign key from `campaign`
- * does the real enforcing — this just turns the constraint violation into a
- * false instead of a 500, since "it is in use" is an ordinary answer here.
+ * Deletes a **library** template nothing has used.
+ *
+ * The RESTRICT foreign keys from `campaign` and `offer_item` do the real
+ * enforcing — this just turns the constraint violation into a false instead of
+ * a 500, since "it is in use" is an ordinary answer here.
+ *
+ * `campaign_id is null` is the load-bearing half. An automation's offers used
+ * to be protected by `campaign.template_id`'s RESTRICT, and they no longer are
+ * — the column points the other way now — so without this a welcome offer the
+ * owner had just added, with nothing issued from it yet, could be deleted
+ * through the library by a crafted post. Retiring is the only way to withdraw
+ * one (`retireAutomationTemplate`).
  */
 export async function deleteTemplate(restaurantId: string, templateId: string): Promise<boolean> {
   try {
     const deleted = await db
       .delete(offerTemplate)
-      .where(and(eq(offerTemplate.id, templateId), eq(offerTemplate.restaurantId, restaurantId)))
+      .where(
+        and(
+          eq(offerTemplate.id, templateId),
+          eq(offerTemplate.restaurantId, restaurantId),
+          isNull(offerTemplate.campaignId)
+        )
+      )
       .returning({ id: offerTemplate.id });
     return deleted.length > 0;
   } catch {
@@ -514,13 +538,20 @@ export async function saveBroadcast(
   input: BroadcastInput,
   campaignId?: string
 ): Promise<SaveResult> {
-  // A template must belong to this restaurant — it arrives from a form.
+  // A template must belong to this restaurant, and must be a library one — it
+  // arrives from a form. An automation's own offer is not attachable: a
+  // broadcast pointing at it would send the welcome gift under a one-time
+  // campaign's name, and its figures would land on the welcome offer's row.
   if (input.templateId) {
     const [owned] = await db
       .select({ id: offerTemplate.id })
       .from(offerTemplate)
       .where(
-        and(eq(offerTemplate.id, input.templateId), eq(offerTemplate.restaurantId, restaurantId))
+        and(
+          eq(offerTemplate.id, input.templateId),
+          eq(offerTemplate.restaurantId, restaurantId),
+          isNull(offerTemplate.campaignId)
+        )
       )
       .limit(1);
     if (!owned) return { ok: false, reason: 'not-editable' };

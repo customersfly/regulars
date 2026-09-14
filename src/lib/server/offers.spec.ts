@@ -12,6 +12,8 @@ import {
 } from '../../tests/support/seed';
 import { campaign, message, offerTemplate } from './db/schema';
 import {
+  addAutomationTemplate,
+  automationTemplates,
   claimBroadcastMessage,
   claimMessage,
   ensureBirthdayCampaign,
@@ -20,6 +22,8 @@ import {
   findWelcomeCampaign,
   recordMessage,
   releaseClaim,
+  restoreAutomationTemplate,
+  retireAutomationTemplate,
   settleMessage,
   type BroadcastClaim,
   type MessageClaim
@@ -417,5 +421,102 @@ describe('ensureBirthdayCampaign', () => {
 
     expect((await findWelcomeCampaign(rest.id))?.description).toBe('A free starter');
     expect((await findBirthdayCampaign(rest.id))?.description).toBe('A free dessert');
+  });
+});
+
+describe('an automation’s offer set', () => {
+  beforeEach(resetDb);
+
+  /** The active set's descriptions, in the order a guest is shown them. */
+  async function setOf(restaurantId: string) {
+    const found = await findWelcomeCampaign(restaurantId);
+    return (found?.offers ?? []).map((o) => o.description);
+  }
+
+  it('refuses to retire the second-to-last offer twice over', async () => {
+    // PGlite is single-connection, so a genuine interleaving cannot be
+    // reproduced here; the sequence is written out instead. Two retires of the
+    // two remaining offers, each having read the set before either wrote: the
+    // count lives inside the UPDATE, so the second finds one active offer and
+    // is refused rather than leaving the automation with none.
+    const rest = await makeRestaurant();
+    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    const [starter, dessert] = templates;
+
+    expect(await automationTemplates(welcome.id)).toHaveLength(2); // A's read
+    expect(await automationTemplates(welcome.id)).toHaveLength(2); // B's read
+
+    const a = await retireAutomationTemplate(rest.id, welcome.id, starter.id);
+    const b = await retireAutomationTemplate(rest.id, welcome.id, dessert.id);
+
+    expect(a).toEqual({ ok: true });
+    expect(b).toEqual({ ok: false, reason: 'last' });
+    expect(await setOf(rest.id)).toEqual(['A free dessert']);
+  });
+
+  it('lets ensureCampaign send again after every offer is somehow retired', async () => {
+    // The recovery path for the residual race above, and the reason the seed
+    // template's id is derived from the campaign's: nothing else can name a row
+    // to un-retire. Reached here by retiring past the guard on purpose.
+    const db = await testDb();
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    await db
+      .update(offerTemplate)
+      .set({ retiredAt: new Date() })
+      .where(eq(offerTemplate.campaignId, welcome.id));
+
+    // A campaign that can issue nothing reads as absent, which is what turns
+    // the signup page into a 500 rather than a silent non-send.
+    expect(await findWelcomeCampaign(rest.id)).toBeUndefined();
+
+    await ensureWelcomeCampaign(rest.id, { description: 'A free tiramisù' });
+
+    expect(await setOf(rest.id)).toEqual(['A free tiramisù']);
+  });
+
+  it('will not add an offer to another restaurant’s campaign', async () => {
+    // The one writer with nothing of the restaurant's to scope by, so the pair
+    // is checked outright: a template minted here would be issued to the other
+    // restaurant's guests.
+    const mine = await makeRestaurant();
+    await makeWelcome(mine.id);
+    const theirs = await makeRestaurant();
+    const { campaign: theirWelcome } = await makeWelcome(theirs.id, {}, [
+      { description: 'Theirs' }
+    ]);
+
+    const result = await addAutomationTemplate(mine.id, theirWelcome.id, {
+      label: 'Welcome offer',
+      description: 'Sneaky insert',
+      promoCode: null,
+      orderingUrl: null
+    });
+
+    expect(result).toEqual({ ok: false, reason: 'missing' });
+    expect(await setOf(theirs.id)).toEqual(['Theirs']);
+  });
+
+  it('keeps a retired offer’s position clear of the live ones', async () => {
+    // Restore puts it at the end, past the highest position in the whole set,
+    // so it cannot collide with a renumbered active run.
+    const rest = await makeRestaurant();
+    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
+      { description: 'First' },
+      { description: 'Second' },
+      { description: 'Third' }
+    ]);
+
+    await retireAutomationTemplate(rest.id, welcome.id, templates[0].id);
+    expect(await setOf(rest.id)).toEqual(['Second', 'Third']);
+
+    await restoreAutomationTemplate(rest.id, welcome.id, templates[0].id);
+    expect(await setOf(rest.id)).toEqual(['Second', 'Third', 'First']);
+
+    const positions = (await automationTemplates(welcome.id)).map((t) => t.position);
+    expect(new Set(positions).size).toBe(3);
   });
 });

@@ -103,7 +103,7 @@ describe('offerCsvRows', () => {
     const rows = await offerCsvRows(rest.id, 'UTC');
     expect(JSON.stringify(rows)).not.toContain(off.token);
     // The description, by contrast, is meant to be there.
-    expect(JSON.stringify(rows)).toContain(off.description);
+    expect(JSON.stringify(rows)).toContain(off.items[0].description);
   });
 
   it('prints the click as local wall-clock time in the restaurant’s zone', async () => {

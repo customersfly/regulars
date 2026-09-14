@@ -18,6 +18,8 @@
   import SendIcon from '@lucide/svelte/icons/send';
   import StoreIcon from '@lucide/svelte/icons/store';
   import ChannelSwitch from './channel-switch.svelte';
+  import OfferResults from './offer-results.svelte';
+  import OfferSet from './offer-set.svelte';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import StatTile from '$lib/components/dashboard/stat-tile.svelte';
@@ -26,7 +28,8 @@
   import { sendsEmail, sendsSms } from '$lib/sms';
   import type { AutomationCopy } from '$lib/server/automation-routes';
   import type { AutomationPreview } from '$lib/server/automation-preview';
-  import type { AutomationStats } from '$lib/server/campaign-stats';
+  import type { AutomationStats, OfferStat } from '$lib/server/campaign-stats';
+  import type { AutomationTemplate } from '$lib/server/offers';
 
   /**
    * One automation's own page: what it sends, what it says, who gets it, and
@@ -58,11 +61,24 @@
     backHref: string;
     backLabel: string;
     copy: AutomationCopy;
-    description: string;
-    /** The optional checkout promo code the messages carry beside the link. */
-    promoCode: string | null;
-    /** This offer's own online destination; null means the restaurant's ordering page. */
-    orderingUrl: string | null;
+    /**
+     * The offers this automation sends, active and in the set's own order.
+     *
+     * A set, because a welcome offers a guest the choice of them
+     * (decisions.md §52) — which is why the single description/code/link this
+     * page used to take are gone. The birthday's set is one.
+     */
+    offers: AutomationTemplate[];
+    /** Retired ones, kept so the owner can send one again. */
+    retired: AutomationTemplate[];
+    /** The same figures as the tiles, per offer — drawn once the set is plural. */
+    offerStats: OfferStat[];
+    /** The ceiling on a welcome set, so the copy can name it. */
+    maxOffers: number;
+    /** Whether "Add an offer" is drawn: welcome, and under the cap. */
+    canAddOffer: boolean;
+    /** Whether this automation may send more than one offer at all. */
+    plural: boolean;
     status: string;
     /** The restaurant is paused, so nothing here is sending whatever it says. */
     paused: boolean;
@@ -106,9 +122,12 @@
     backHref,
     backLabel,
     copy,
-    description,
-    promoCode,
-    orderingUrl,
+    offers,
+    retired,
+    offerStats,
+    maxOffers,
+    canAddOffer,
+    plural,
     status,
     paused,
     channels,
@@ -133,6 +152,17 @@
   let texts = $derived(sendsSms(channels));
   let reminderTexts = $derived(sendsSms(reminderChannels));
   let reviewTexts = $derived(sendsSms(reviewChannels));
+
+  /**
+   * Whether the per-offer table appears.
+   *
+   * Read off the offers rather than off `plural`: a welcome automation that has
+   * only ever had one offer has nothing to compare, and a table repeating the
+   * tiles' own numbers would be a second answer to a question already on the
+   * page. It appears the moment a second offer exists, retired ones included,
+   * since their figures are still worth seeing beside the live ones.
+   */
+  let hasSet = $derived(offers.length + retired.length > 1);
 
   let active = $derived(status === 'active');
   let message = $derived(form && 'message' in form ? (form.message as string) : null);
@@ -368,6 +398,10 @@
     />
   </div>
 
+  {#if hasSet}
+    <OfferResults offers={offerStats} {showClicks} {showRedemptions} />
+  {/if}
+
   <div class={['grid gap-4', showClicks && showRedemptions ? 'lg:grid-cols-2' : '']}>
     {#if showClicks}
       <TrendCard
@@ -483,76 +517,17 @@
     </ol>
   </section>
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title class="font-display text-base font-semibold tracking-tight">The offer</Card.Title>
-      <Card.Description>
-        What every message above hands the guest. It is the same offer in all of them.
-      </Card.Description>
-    </Card.Header>
-    <Card.Content>
-      <form
-        method="post"
-        action="?/save"
-        use:enhance={announce('Offer saved. New guests get the new wording.')}
-      >
-        <Field.FieldGroup>
-          <Field.Field>
-            <Field.FieldLabel for="description">What the guest is given</Field.FieldLabel>
-            <Textarea
-              id="description"
-              name="description"
-              rows={2}
-              value={description}
-              placeholder={copy.placeholder}
-              required
-            />
-            <Field.FieldDescription>
-              Shown to guests exactly as written. Changing it changes what <em>new</em> guests receive
-              — offers already sent keep the wording they were sent with.
-            </Field.FieldDescription>
-          </Field.Field>
-          <Field.Field>
-            <Field.FieldLabel for="promoCode">Promo code</Field.FieldLabel>
-            <Input
-              id="promoCode"
-              name="promoCode"
-              value={promoCode ?? ''}
-              maxlength={16}
-              placeholder="BOGOPIZZA"
-              class="w-48 font-mono tracking-wider uppercase"
-            />
-            <Field.FieldDescription>
-              Optional — the code guests enter at your ordering checkout{showRedemptions
-                ? ', or that your staff key into the till'
-                : ''}. Printed in the message beside the link and on the gift page; leave it empty
-              to send the link alone.
-            </Field.FieldDescription>
-          </Field.Field>
-          {#if showClicks}
-            <Field.Field>
-              <Field.FieldLabel for="orderingUrl">Link</Field.FieldLabel>
-              <Input
-                id="orderingUrl"
-                name="orderingUrl"
-                type="url"
-                value={orderingUrl ?? ''}
-                placeholder="https://order.yourrestaurant.com/tiramisu"
-              />
-              <Field.FieldDescription>
-                Optional — where this offer's online link lands, such as the item's own page or a
-                link that applies the discount. Leave it empty to use your ordering site. Offers
-                already sent keep the link they were sent with.
-              </Field.FieldDescription>
-            </Field.Field>
-          {/if}
-          <Button type="submit" variant="outline" size="sm" class="w-fit rounded-full">
-            Save offer
-          </Button>
-        </Field.FieldGroup>
-      </form>
-    </Card.Content>
-  </Card.Root>
+  <OfferSet
+    {offers}
+    {retired}
+    canAdd={canAddOffer}
+    {maxOffers}
+    {plural}
+    showLink={showClicks}
+    {showRedemptions}
+    placeholder={copy.placeholder}
+    label={copy.title}
+  />
 
   <Card.Root>
     <Card.Header>

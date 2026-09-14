@@ -145,7 +145,8 @@ describe('the shared framework-free modules', () => {
       'src/lib/monogram.ts',
       'src/lib/guest-name.ts',
       'src/lib/redemption.ts',
-      'src/lib/redeem-window.ts'
+      'src/lib/redeem-window.ts',
+      'src/lib/offer-text.ts'
     ];
     const offenders = shared
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))
@@ -280,7 +281,7 @@ describe('secrets never reach a payload', () => {
     // Meanwhile the things that are meant to be there, are — otherwise this
     // test would pass just as well against empty output.
     expect(payloads).toContain(cust.email);
-    expect(payloads).toContain(off.description);
+    expect(payloads).toContain(off.items[0].description);
   });
 });
 

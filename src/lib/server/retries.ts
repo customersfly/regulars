@@ -23,6 +23,8 @@ import { broadcastEmail } from './email/templates/broadcast';
 import { reminderEmail } from './email/templates/reminder';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { logoUrl } from './logos';
+import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
+import { smsOfferText } from '$lib/offer-text';
 import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
 import {
@@ -203,6 +205,9 @@ export async function listFailedSends(
         smsConsentAt: customer.smsConsentAt,
         smsOptedOutAt: customer.smsOptedOutAt,
         campaignName: campaign.name,
+        // Read for `needsOffer`: whether a row needs an offer behind it is a
+        // question about what the campaign *is*, and only a broadcast varies.
+        campaignType: campaign.type,
         campaignTemplateId: campaign.templateId,
         campaignStatus: campaign.status,
         runStatus: campaignRun.status,
@@ -274,6 +279,8 @@ type Joined = {
   emailOptedOutAt: Date | null;
   smsConsentAt: Date | null;
   smsOptedOutAt: Date | null;
+  /** 'welcome' | 'birthday' | 'broadcast' — see `needsOffer`. */
+  campaignType: string;
   campaignTemplateId: string | null;
   offerId: string | null;
   offerClickedAt: Date | null;
@@ -289,14 +296,22 @@ type Joined = {
 /**
  * Whether this send needs a live offer behind it.
  *
- * A reminder and a review request always do. A welcome send does; an
- * announcement broadcast carries no offer and needs none, and the template is
- * what tells the two apart — the same `Boolean(templateId)` test the drain uses
- * to decide whether it is dropping offers at all.
+ * A reminder and a review request always do, whatever issued the offer. So does
+ * an automation's own message: a welcome or a birthday is an offer, and one
+ * with no gift behind it is nothing to re-render.
+ *
+ * A **broadcast** is the case that varies, and `campaign.template_id` is what
+ * tells the two shapes apart — the same `Boolean(templateId)` test the drain
+ * uses to decide whether it is dropping offers at all. That column is a
+ * broadcast's alone now (decisions.md §52), which is why it is read only on
+ * that branch: on an automation row it is always null, and reading it there
+ * would have made this whole function collapse to `offerId !== null` and
+ * `blockingReason`'s `'offer-missing'` unreachable.
  */
 function needsOffer(row: Joined): boolean {
   if (row.kind === 'reminder' || row.kind === 'review-request') return true;
-  return row.campaignTemplateId !== null || row.offerId !== null;
+  if (row.campaignType === 'broadcast') return row.campaignTemplateId !== null;
+  return true;
 }
 
 /**
@@ -405,8 +420,8 @@ export async function retryMessage(
       campaignTemplateId: campaign.templateId,
       campaignStatus: campaign.status,
       runStatus: campaignRun.status,
-      offerDescription: offer.description,
-      offerPromoCode: offer.promoCode,
+      offerItems: offerItemsJson(),
+      offerChosenItemId: offer.chosenItemId,
       offerToken: offer.token,
       offerClickedAt: offer.clickedAt,
       offerRedeemedAt: offer.redeemedAt,
@@ -490,10 +505,17 @@ export async function retryMessage(
     return { ok: false, reason: 'already-retrying' };
   }
 
+  // The gifts as real snapshots, in the shape the live sends take — and the
+  // guest's pick alone once there is one, so a retried message never offers a
+  // gift the guest can no longer take.
+  const rendered = {
+    ...row,
+    offerItems: giftsToShow(parseItems(row.offerItems), row.offerChosenItemId)
+  };
   const sent =
     row.channel === 'sms'
-      ? fromSms(await sendSms(to, buildSms(row, origin)))
-      : fromEmail(await sendEmail(to, build(row, origin)));
+      ? fromSms(await sendSms(to, buildSms(rendered, origin)))
+      : fromEmail(await sendEmail(to, build(rendered, origin)));
 
   if (!sent.ok && sent.rateLimited) {
     // Nothing left the building, and the row never moved off `failed`, so there
@@ -680,8 +702,16 @@ interface BuildRow {
   campaignSubject: string | null;
   campaignBody: string | null;
   campaignSmsBody: string | null;
-  offerDescription: string | null;
-  offerPromoCode: string | null;
+  /**
+   * The gifts on the offer this row was about, snapshotted at issue.
+   *
+   * Re-rendered from these and never from the templates the drain reads: the
+   * drain joins a template because it is *creating* an offer, whereas here the
+   * offer exists and its items are what this guest was actually issued.
+   * Re-rendering from a template that has since been edited — or retired —
+   * would mail them something they were never given.
+   */
+  offerItems: OfferItemSnapshot[];
   offerToken: string | null;
   restaurantName: string;
   slug: string;
@@ -724,11 +754,12 @@ function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
  * broadcast starts sending its subject and body are frozen, so the ledger row
  * and the campaign cannot disagree.
  *
- * The offer text comes from `offer.description`, deliberately not from the
- * template the drain reads. The drain joins the template because it is
- * *creating* an offer; here the offer exists, and its description is the
- * snapshot of what this guest was actually issued. Re-rendering from a template
- * that has since been edited would mail them something they were never given.
+ * The offer text comes from the offer's own **gifts** (`row.offerItems`),
+ * deliberately not from the templates the drain reads. The drain joins a
+ * template because it is *creating* an offer; here the offer exists, and its
+ * items are the snapshot of what this guest was actually issued. Re-rendering
+ * from a template that has since been edited — or retired — would mail them
+ * something they were never given.
  */
 function build(row: BuildRow, origin: string) {
   const unsubscribeUrl = `${origin}/unsubscribe?token=${row.unsubscribeToken}`;
@@ -740,8 +771,7 @@ function build(row: BuildRow, origin: string) {
     return reminderEmail({
       restaurantName: row.restaurantName,
       name: row.name,
-      offerDescription: row.offerDescription!,
-      promoCode: row.offerPromoCode,
+      offers: row.offerItems,
       offerUrl: `${origin}/go/${row.offerToken}`,
       redemption: row.redemption,
       unsubscribeUrl,
@@ -767,8 +797,9 @@ function build(row: BuildRow, origin: string) {
     return birthdayEmail({
       restaurantName: row.restaurantName,
       name: row.name,
-      offerDescription: row.offerDescription!,
-      promoCode: row.offerPromoCode,
+      // A birthday present is one present, so its offer carries one gift.
+      offerDescription: row.offerItems[0].description,
+      promoCode: row.offerItems[0].promoCode,
       offerUrl: `${origin}/go/${row.offerToken}`,
       redemption: row.redemption,
       unsubscribeUrl,
@@ -790,8 +821,9 @@ function build(row: BuildRow, origin: string) {
       logoUrl: logo,
       offer: row.offerId
         ? {
-            description: row.offerDescription!,
-            promoCode: row.offerPromoCode,
+            // A broadcast attaches one template, so likewise one gift.
+            description: row.offerItems[0].description,
+            promoCode: row.offerItems[0].promoCode,
             url: `${origin}/go/${row.offerToken}`,
             redemption: row.redemption
           }
@@ -802,8 +834,7 @@ function build(row: BuildRow, origin: string) {
   return welcomeOfferEmail({
     restaurantName: row.restaurantName,
     name: row.name,
-    offerDescription: row.offerDescription!,
-    promoCode: row.offerPromoCode,
+    offers: row.offerItems,
     offerUrl: `${origin}/go/${row.offerToken}`,
     redemption: row.redemption,
     unsubscribeUrl,
@@ -830,8 +861,7 @@ function buildSms(row: BuildRow, origin: string) {
   if (row.kind === 'reminder') {
     return reminderSms({
       restaurantName: row.restaurantName,
-      offerDescription: row.offerDescription!,
-      promoCode: row.offerPromoCode,
+      ...smsOfferText(row.offerItems),
       offerUrl: `${origin}/go/${row.offerToken}`
     });
   }
@@ -844,8 +874,8 @@ function buildSms(row: BuildRow, origin: string) {
     return birthdaySms({
       restaurantName: row.restaurantName,
       name: row.name,
-      offerDescription: row.offerDescription!,
-      promoCode: row.offerPromoCode,
+      offerDescription: row.offerItems[0].description,
+      promoCode: row.offerItems[0].promoCode,
       offerUrl: `${origin}/go/${row.offerToken}`
     });
   }
@@ -855,15 +885,14 @@ function buildSms(row: BuildRow, origin: string) {
       restaurantName: row.restaurantName,
       body: row.campaignSmsBody ?? '',
       offer: row.offerId
-        ? { promoCode: row.offerPromoCode, url: `${origin}/go/${row.offerToken}` }
+        ? { promoCode: row.offerItems[0].promoCode, url: `${origin}/go/${row.offerToken}` }
         : undefined
     });
   }
 
   return welcomeOfferSms({
     restaurantName: row.restaurantName,
-    offerDescription: row.offerDescription!,
-    promoCode: row.offerPromoCode,
+    ...smsOfferText(row.offerItems),
     offerUrl: `${origin}/go/${row.offerToken}`
   });
 }

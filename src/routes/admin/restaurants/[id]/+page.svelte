@@ -525,6 +525,7 @@
                       timezones={data.timezones}
                       placesEnabled={data.placesEnabled}
                       editingSlug
+                      welcomeOfferCount={data.welcomeOfferCount}
                       currentLogoKey={data.restaurant.logoKey}
                       logoAccept={data.logoAccept}
                       onlogo={(file) => (logoFile = file)}
@@ -549,6 +550,7 @@
                     timezones={data.timezones}
                     placesEnabled={data.placesEnabled}
                     editingSlug
+                    welcomeOfferCount={data.welcomeOfferCount}
                     currentLogoKey={data.restaurant.logoKey}
                     logoAccept={data.logoAccept}
                     onlogo={(file) => (logoFile = file)}

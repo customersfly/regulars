@@ -11,7 +11,8 @@ import {
   text,
   timestamp,
   unique,
-  uniqueIndex
+  uniqueIndex,
+  type AnyPgColumn
 } from 'drizzle-orm/pg-core';
 
 const uuid = () => crypto.randomUUID();
@@ -198,8 +199,15 @@ export const customer = pgTable(
 );
 
 /**
- * Reusable offer text. A restaurant's welcome offer is one of these, reached
- * through its `welcome` campaign; later ones are attached to broadcasts.
+ * Reusable offer text. A restaurant's automations own an *ordered set* of
+ * these through `campaignId`; a library template owns none and is attached to
+ * a one-time campaign by `campaign.templateId` instead.
+ *
+ * The welcome campaign is the one that really carries several: a guest's
+ * welcome offer hands over every active welcome template at once, one
+ * `offer_item` each (decisions.md §52). The birthday campaign owns exactly one,
+ * enforced in code rather than by an index — nothing about the schema would
+ * mind a second, and the day a birthday sends two this table is already right.
  */
 export const offerTemplate = pgTable(
   'offer_template',
@@ -208,9 +216,45 @@ export const offerTemplate = pgTable(
     restaurantId: text('restaurant_id')
       .notNull()
       .references(() => restaurant.id, { onDelete: 'cascade' }),
+    /**
+     * The automation that owns this template, and null for a library template.
+     *
+     * Which way this points is what lets an automation own *several*: the old
+     * `campaign.templateId` could only ever name one. It also decides what the
+     * offer library shows and what it may delete — a template with a campaign
+     * is an automation's, and editing or deleting it through the library would
+     * silently rewrite what the signup flow sends (`libraryTemplates` and
+     * `deleteTemplate`). CASCADE because a campaign is only ever deleted with
+     * its restaurant, and its templates go the same way.
+     *
+     * Typed through `AnyPgColumn` to break the reference cycle: `campaign`
+     * still points back here for broadcasts, and it is declared below.
+     */
+    campaignId: text('campaign_id').references((): AnyPgColumn => campaign.id, {
+      onDelete: 'cascade'
+    }),
+    /**
+     * Where this offer sits in its campaign's set — the order the guest is
+     * shown them in, and the order they are issued in.
+     *
+     * Deliberately **not** unique per campaign: a reorder swaps two rows'
+     * positions, and a non-deferrable unique index would refuse the
+     * intermediate state of any swap. `automationTemplates` orders by
+     * `(position, created_at)` so ties are still resolved the same way twice.
+     */
+    position: integer('position').notNull().default(0),
+    /**
+     * When the owner retired this offer, and null while it is being issued.
+     *
+     * Retired, never deleted: `offer_item.template_id` is RESTRICT, so a
+     * template a guest was issued cannot be removed — and should not be, since
+     * the per-offer figures on the automation's page are its history. A
+     * retired offer stops going out to new guests and keeps its numbers.
+     */
+    retiredAt: ts('retired_at'),
     // Admin-facing label ("Welcome offer"), not shown to guests.
     name: text('name').notNull(),
-    // Guest-facing text, snapshotted into offer.description at issue time.
+    // Guest-facing text, snapshotted into offer_item.description at issue time.
     description: text('description').notNull(),
     // Optional literal promo code the guest types at the restaurant's own
     // ordering site ("use code BOGOPIZZA") — the POS enforces it, we only print
@@ -227,7 +271,12 @@ export const offerTemplate = pgTable(
     orderingUrl: text('ordering_url'),
     createdAt: ts('created_at').defaultNow().notNull()
   },
-  (table) => [index('offer_template_restaurant_idx').on(table.restaurantId)]
+  (table) => [
+    index('offer_template_restaurant_idx').on(table.restaurantId),
+    // One automation's set, in order — the read behind every issue, every
+    // preview and the owner's own list.
+    index('offer_template_campaign_idx').on(table.campaignId, table.position)
+  ]
 );
 
 /**
@@ -248,9 +297,20 @@ export const campaign = pgTable(
     // Later: 'birthday', 'winback' — new values, not new tables.
     type: text('type').notNull(),
     name: text('name').notNull(),
-    // For a broadcast, presence IS the distinction: null = announcement,
-    // set = offer drop. Always set for 'welcome'. RESTRICT so a template that
-    // has been sent can't be deleted out from under its history.
+    /**
+     * A **broadcast's** attached offer, and null on every automation row.
+     *
+     * For a broadcast, presence IS the distinction: null = announcement, set =
+     * offer drop. RESTRICT so a template that has been sent can't be deleted
+     * out from under its history.
+     *
+     * An automation's offers hang off `offer_template.campaign_id` instead,
+     * pointing the other way, because an automation owns a *set* and one
+     * column can only name one (decisions.md §52). The CHECK below is what
+     * keeps that from being a convention: a hand-written automation row that
+     * still fills this in fails loudly rather than being found by a query that
+     * no longer joins on it.
+     */
     templateId: text('template_id').references(() => offerTemplate.id, {
       onDelete: 'restrict'
     }),
@@ -327,6 +387,15 @@ export const campaign = pgTable(
     check(
       'campaign_broadcast_status_valid',
       sql`${table.type} <> 'broadcast' or ${table.status} in ('draft','scheduled','sending','sent','cancelled')`
+    ),
+    // An automation's offers are `offer_template.campaign_id`'s, so this column
+    // is a broadcast's alone. Enforced rather than documented because the
+    // failure it prevents is silent: a row that filled it in would simply not
+    // be found by the reads that go the other way, and would read as a
+    // restaurant with no offer set up.
+    check(
+      'campaign_template_broadcast_only',
+      sql`${table.type} = 'broadcast' or ${table.templateId} is null`
     )
   ]
 );
@@ -413,35 +482,55 @@ export const offer = pgTable(
      * yearly automation can ever work.
      */
     runId: text('run_id'),
-    // Snapshot of the template's description at issue time
-    description: text('description').notNull(),
-    // Snapshot of the template's promoCode at issue time, for the same reason
-    // as description: retries re-render the message from this row, and the
-    // guest must get the code they were originally promised even if the
-    // template has since changed.
-    promoCode: text('promo_code'),
-    // Snapshot of the template's orderingUrl at issue time, for the same
-    // reason again: the link in a guest's inbox must keep landing where it
-    // did when it was sent, whatever the template says later. Null means the
-    // restaurant's own ordering page, read live — that one *is* meant to
-    // follow edits (§40: a 302, never a 301).
-    orderingUrl: text('ordering_url'),
-    // First tap of the "Order online" door on this offer's /go/{token} page
-    // (or the straight redirect, for an online-only restaurant) — first click
-    // wins, later ones only redirect. One of the two engagement signals: the
-    // reminder gates on neither having happened, and the review request
-    // triggers 1–3 days after the earlier of the two. Distinct from
-    // message.clicked_at, which is Resend's email-click webhook.
+    /**
+     * First tap of the "Order online" door on this offer's /go/{token} page (or
+     * the straight redirect, for an online-only restaurant) — first click wins,
+     * later ones only redirect. One of the two engagement signals: the reminder
+     * gates on neither having happened, and the review request triggers 1–3
+     * days after the earlier of the two. Distinct from message.clicked_at,
+     * which is Resend's email-click webhook.
+     *
+     * Written in the same statement as `chosenItemId` (`stampClick`), so an
+     * offer is engaged exactly when it has a pick.
+     */
     clickedAt: ts('clicked_at'),
-    // The guest's own "Redeem in store" tap, made in front of staff. Written
-    // exactly once by a conditional UPDATE (`where redeemed_at is null`) —
-    // that statement is the whole of "one-time use"; there is no staff login
-    // and no technical proof staff watched, only the page's copy and a screen
-    // that ticks for ten minutes (decisions.md §50). The other engagement
-    // signal, alongside clickedAt. It never frees `offer_customer_active_uq`
-    // below: a spent gift is still this guest's gift for this send.
+    /**
+     * The guest's own "Redeem in store" tap, made in front of staff. Written
+     * exactly once by a conditional UPDATE (`where redeemed_at is null`) that
+     * also records the pick — that statement is the whole of "one-time use";
+     * there is no staff login and no technical proof staff watched, only the
+     * page's copy and a screen that ticks for ten minutes (decisions.md §50).
+     * It never frees `offer_customer_active_uq` below: a spent gift is still
+     * this guest's gift for this send.
+     */
     redeemedAt: ts('redeemed_at'),
+    /**
+     * The gift the guest picked, and null until they tap a door.
+     *
+     * A welcome offer carries several gifts and the guest takes **one**: the
+     * first door they tap on any of them writes this in the same conditional
+     * UPDATE that stamps `clickedAt` or `redeemedAt`, and a door on any other
+     * gift is refused from then on (decisions.md §52). So this is non-null
+     * exactly when the offer is engaged, and every reader of the two stamps
+     * above — counters, `unengaged()`, `engagedAt()`, the claims — kept its
+     * meaning when an offer became a choice.
+     *
+     * An offer of one gift is not picked at issue: `chosenOf` reads its only
+     * gift as the answer, and leaving this null keeps "picked" and "engaged"
+     * the same fact for every offer.
+     *
+     * NO ACTION rather than RESTRICT or SET NULL. The item belongs to this
+     * offer and goes only when the offer does, by cascade; NO ACTION is checked
+     * at the end of that statement, when this row is already gone. Deleting a
+     * picked item on its own is a fault, and should fail loudly. Typed through
+     * `AnyPgColumn` because `offer_item` points back here.
+     */
+    chosenItemId: text('chosen_item_id').references((): AnyPgColumn => offerItem.id),
     issuedAt: ts('issued_at').defaultNow().notNull()
+    // What the guest was actually given lives in `offer_item`, one row per
+    // gift, each with its own snapshot of the template's text, code and link.
+    // Those columns were here while an offer was one gift; keeping them beside
+    // the items would be two answers to "what is this offer?".
     // Delivery lives in `message`, one row per channel per attempt — an offer
     // can be delivered by email and text, retried, or re-sent, and each of
     // those is a fact with its own timestamp rather than a column here.
@@ -494,6 +583,18 @@ export const offer = pgTable(
       .on(sql`least(${table.clickedAt}, ${table.redeemedAt})`)
       .where(sql`clicked_at is not null or redeemed_at is not null`),
     /**
+     * The referencing side of `chosen_item_id`, which Postgres does not index
+     * on its own. Every `offer_item` delete — the demo purge and the seed wipe
+     * both cascade through offers to their items — runs a NO ACTION check for
+     * an offer still pointing at the row, and without this that check is a scan
+     * of `offer` per item deleted. It also serves the per-offer take-up table,
+     * which groups picks by item. Partial, because an unpicked offer is never
+     * what either is looking for.
+     */
+    index('offer_chosen_item_idx')
+      .on(table.chosenItemId)
+      .where(sql`chosen_item_id is not null`),
+    /**
      * One offer per customer **per send**, enforced in the database — forever.
      * An offer is a tracked link with no state that could free the slot:
      * clicking does not spend it, an in-store redemption marks it used but
@@ -535,6 +636,75 @@ export const offer = pgTable(
       foreignColumns: [campaignRun.id, campaignRun.campaignId],
       name: 'offer_run_campaign_fk'
     }).onDelete('restrict')
+  ]
+);
+
+/**
+ * One gift inside an offer: an option the guest may pick.
+ *
+ * An offer is the guest's *grant* — one row, one token, one link in one
+ * message, one reminder, one review ask — and these are what it offers. A
+ * welcome offer carries one row per active welcome template and the guest
+ * picks **one** (`offer.chosen_item_id`); a birthday or broadcast offer carries
+ * exactly one, which is its pick by default.
+ *
+ * Several rows here rather than several `offer` rows, because the offer row is
+ * load-bearing in ways an option is not: `offer_customer_active_uq` gives a
+ * guest exactly one slot per send, the sequence's windows and claims key on the
+ * offer, and the tracked link is one fixed-length URL the SMS templates are
+ * assembled against. Three offer rows would have been three welcome gifts
+ * (decisions.md §52).
+ */
+export const offerItem = pgTable(
+  'offer_item',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    offerId: text('offer_id')
+      .notNull()
+      .references(() => offer.id, { onDelete: 'cascade' }),
+    /**
+     * The template this gift was issued from. RESTRICT, which is what makes
+     * "retire, never delete" the only way to withdraw an offer: the per-offer
+     * figures on the automation's page are grouped by this column, so deleting
+     * the template would delete the history of everything issued from it.
+     */
+    templateId: text('template_id')
+      .notNull()
+      .references(() => offerTemplate.id, { onDelete: 'restrict' }),
+    // The template's position at issue time, so the guest's page keeps the
+    // order they were sent in even after the owner reorders the set.
+    position: integer('position').notNull().default(0),
+    // Snapshot of the template's description at issue time.
+    description: text('description').notNull(),
+    // Snapshot of the template's promoCode, for the same reason as
+    // description: retries re-render the message from these rows, and the guest
+    // must get the code they were originally promised even if the template has
+    // since changed.
+    promoCode: text('promo_code'),
+    // Snapshot of the template's orderingUrl likewise: the link in a guest's
+    // inbox must keep landing where it did when it was sent. Null means the
+    // restaurant's own ordering page, read live — that one *is* meant to follow
+    // edits (§40: a 302, never a 301).
+    orderingUrl: text('ordering_url')
+    // Nothing is stamped here. A gift is an option until the guest picks it,
+    // and the pick and its engagement are the offer's columns (`chosenItemId`,
+    // `clickedAt`, `redeemedAt`) — so every counter, window and claim reads
+    // exactly what it read when an offer was one gift.
+  },
+  (table) => [
+    /**
+     * One gift per template per offer.
+     *
+     * It is what makes topping an offer up idempotent: a guest who signs up
+     * again after the owner adds a fourth welcome offer gets the fourth added
+     * to the offer they already hold (`ensureOfferItems`, ON CONFLICT DO
+     * NOTHING), and a concurrent second signup cannot double any of the three
+     * they have.
+     */
+    uniqueIndex('offer_item_offer_template_uq').on(table.offerId, table.templateId),
+    // The per-offer figures on an automation's page group by template. Also
+    // what the RESTRICT above probes when a template is deleted.
+    index('offer_item_template_idx').on(table.templateId)
   ]
 );
 

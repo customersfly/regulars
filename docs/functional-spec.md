@@ -72,45 +72,71 @@ Confirmation message for new signups:
 
 ## 2. Unique Offer
 
-Every new signup receives exactly one offer, and an offer is a **tracked ordering link**.
+Every new signup receives exactly one offer, and an offer is a **tracked ordering link**. One
+offer can carry **several gifts to choose from**: the welcome automation owns an ordered set of
+offers, a guest's welcome offers every active one, and the guest **picks one** ([decisions.md
+§52](decisions.md)). The offer is still the guest's single grant — one token, one link, one
+reminder, one review request — and each gift inside it has its own text, its own promo code and
+its own link. The first button the guest taps on any gift is their pick, and the others are gone.
 
-- **The link:** every offer carries an unguessable token, and each message about the offer links to `{origin}/go/{token}` — a redirect to the restaurant's **own online-ordering site** (§3). The guest orders where they always order; the link is what tells us they went.
-- **Own link (optional):** an offer template can carry its own online destination — the item's page, or a POS link that pre-applies the discount. It is snapshotted onto each offer at issue like the description and the code, so editing it never changes a link already in an inbox; empty means the restaurant's ordering page (§3). The destination is a property of the offer, not the restaurant: one restaurant-wide deep link to the welcome item would send every birthday and campaign offer there too ([decisions.md §51](decisions.md)).
-- **Promo code (optional):** an offer template can carry a literal promo code — letters, digits and dashes, 2–16 characters, uppercased on save. Messages show it beside the link ("use code `TIRAMISU` at checkout"), and the restaurant's own POS is what honors it; CustomersFly never validates a code at order time. The welcome code can be set when the restaurant is created, and each automation's page and the offer library edit their own (§4, §7).
+- **The link:** every offer carries an unguessable token, and each message about the offer links to `{origin}/go/{token}` — a redirect to the restaurant's **own online-ordering site** (§3). The guest orders where they always order; the link is what tells us they went. One link whatever the offer carries: the page behind it is where each gift has its own doors.
+- **A set, ordered:** the welcome automation offers up to **five** gifts to pick from, in an order the owner sets, and an offer can be **retired** — it stops going out to new guests and keeps its figures (§4). A guest who signs up again after an offer is added finds the new one among their options if they have not picked yet; a guest who has picked is re-sent their pick. Nothing is ever taken back off a guest still choosing. Every other campaign issues exactly one gift: a birthday present is one present, and a one-time campaign attaches one offer.
+- **Own link (optional):** an offer template can carry its own online destination — the item's page, or a POS link that pre-applies the discount. It is snapshotted onto each gift at issue like the description and the code, so editing it never changes a link already in an inbox; empty means the restaurant's ordering page (§3). The destination is a property of the offer, not the restaurant: one restaurant-wide deep link to the welcome item would send every birthday and campaign offer there too ([decisions.md §51](decisions.md)).
+- **Promo code (optional):** an offer template can carry a literal promo code — letters, digits and dashes, 2–16 characters, uppercased on save. Messages show it beside its own gift ("use code `TIRAMISU` at checkout"), and the restaurant's own POS is what honors it; CustomersFly never validates a code at order time. The welcome's first code can be set when the restaurant is created, and each automation's page and the offer library edit their own (§4, §7). A **text** carrying several gifts says how many there are to pick from ("Pick one of 3 gifts") and prints no code: one message segment has room for neither a list of gifts nor two codes, and the page behind the link carries each code beside its own gift.
 - **No expiration:** offers never expire. There is no "valid for" window, no end date on a broadcast drop, and nothing that retires an offer — a link in an inbox keeps working for as long as the restaurant has somewhere to send guests.
-- **A hosted page only where there is an in-store door:** for an online-only restaurant there is nothing between the message and the ordering site — the email and the text are the offer's whole surface. For a restaurant whose guests may redeem in store, the link opens the offer page described in §3, and that page is where the gift is used.
-- **Used once, in store:** an in-store redemption stamps `offer.redeemedAt` exactly once, at the database level; a second tap is refused. An online click never "uses up" an offer — we never see the order — and neither stamp frees the guest's slot for a second welcome offer.
+- **A hosted page only where there is an in-store door, or a gift still to pick:** for an online-only restaurant with one answer — one gift, or a pick already made — there is nothing between the message and the ordering site; the email and the text are the offer's whole surface. For a restaurant whose guests may redeem in store, and for any offer whose guest has not picked yet, the link opens the offer page described in §3, and that page is where the pick is made.
+- **One gift, used once in store:** an in-store redemption stamps the offer exactly once and makes that gift the pick, at the database level; a second tap is refused, and so is any door on another gift. An online click never "uses up" a gift — we never see the order — and neither stamp frees the guest's slot for a second welcome offer.
 
 The system records for each offer:
 
 - Customer and restaurant
 - The campaign that issued it — every offer has one, and each restaurant permanently owns a system **welcome campaign** that issues the signup offer (see §4)
-- Offer description **and promo code at time of issue** — both snapshotted, so editing the template never rewrites what a guest was already promised
 - The token
 - Date issued
-- Date of the **first click** on its link, when there has been one
+- Date of the **first click** and of the **in-store redemption**, when there has been one
+- The **gift the guest picked**, once they have — written by the same tap that stamps one of those dates
 
-The first click is recorded exactly once, at the database level — a later tap still redirects, but moves nothing (§3).
+And for each gift inside it:
+
+- The offer it was issued from, so the per-offer figures on an automation's page can be grouped by it (§6)
+- Its description, **promo code and link at time of issue** — all snapshotted, so editing the template never rewrites what a guest was already promised
+
+The offer's two dates and its pick are written in one statement, so an offer has a pick exactly
+when the guest has used it. Everything that asks whether a guest engaged reads the dates: the
+reminder, the review request, every dashboard figure and every export. The first click is recorded
+exactly once, at the database level — a later tap on the pick still redirects, but moves nothing
+(§3).
 
 ## 3. The Offer Link: Online and In Store
 
 Every offer message links to `/go/{token}`, and what that link does follows the restaurant's **redemption mode** — `online`, `in-store` or `both`, set by the admin when the restaurant is created (§7) and shown read-only on the owner's Settings (§6).
 
-**Online-only** (the default): the link is a redirect and nothing more. The guest taps it, we record that they did, and a **302** sends them on to the offer's own link when it has one, else `restaurant.orderingUrl` — the restaurant's own online-ordering site, a required field for this mode that the owner can edit from Settings (§2).
+**Online-only** (the default), for a guest with one answer — one gift, or a pick already made: the link is a redirect and nothing more. The guest taps it, we record that they did, and a **302** sends them on to the offer's own link when it has one, else `restaurant.orderingUrl` — the restaurant's own online-ordering site, a required field for this mode that the owner can edit from Settings (§2).
 
 - **First-click-wins.** The click stamps `offer.clickedAt` only if it is null; every later visit redirects without touching it. Recording never blocks the redirect — the guest is on their way to place an order, and our bookkeeping losing a race is not their problem.
 - **Prefetches are not clicks.** `HEAD` requests and requests marked `Sec-Purpose`/`Purpose: prefetch` skip the stamp, because mail clients and browsers fetch links the guest never tapped. A security scanner that issues a plain `GET` is indistinguishable from a guest and **does** count — an accepted pre-launch tradeoff, with its distortions written down in [decisions.md](decisions.md), "An offer is a tracked ordering link".
 - **A paused restaurant still redirects.** Pausing suppresses sends (§7), not links already sitting in guests' inboxes.
 - **An unknown token, or a restaurant with no ordering site, answers 404.** Both are the same answer to the guest: there is nowhere to send this person. The missing ordering site is flagged on the admin's setup list rather than gating the signup flow (§7).
 
-**In-store and both**: the link opens a hosted **offer page** — chrome-free and on the guest "paper" palette like the signup page — showing the restaurant's mark, the gift and the promo code, with a button per door:
+**Online-only with a gift still to pick**: the page below instead, with the online doors alone.
+Jumping to the first would make the pick for the guest behind a hop they never see. Once they tap
+one, the link redirects straight to it.
+
+**In-store and both**: the link opens a hosted **offer page** — chrome-free and on the guest "paper"
+palette like the signup page — showing the restaurant's mark and a **ticket per gift** while the guest is
+choosing, each with its own description, its own promo code and its own buttons, under a line that
+says the first button tapped is the pick. A guest with one gift, or with a pick, sees one ticket
+carrying the mark and the restaurant's name; a choice puts those above the stack and heads each
+ticket "Gift 2 of 3". Tapping either button on a ticket makes that gift the pick, and the other
+tickets are gone. The buttons are:
 
 - **Order online** (when the mode includes it and the restaurant has an ordering site) stamps the click exactly as above and sends the guest to the ordering site. It is a form POST, not a link, so nothing that merely fetches the page counts as a guest.
-- **Redeem in store** asks the guest to confirm — "only in front of a member of staff; it uses your one-time gift for good" — then stamps `offer.redeemedAt` **exactly once**, enforced by a conditional update at the database level, and turns the page into a screen for staff: the gift, the promo code for the till, and a **ten-minute countdown**. A screenshot shows a frozen number; the live page counts down, which is how staff tell a redemption that just happened from an old one. When the window closes the page settles to a stamped "Redeemed on {date}", and stays that way. A second tap is refused with "This gift has already been redeemed."
+- **Redeem in store** asks the guest to confirm — "only in front of a member of staff; it uses this one-time gift for good" — then stamps the offer redeemed **exactly once** and makes this gift the pick, enforced by a conditional update at the database level, and turns its ticket into a screen for staff: the gift, the promo code for the till, and a **ten-minute countdown**. A screenshot shows a frozen number; the live page counts down, which is how staff tell a redemption that just happened from an old one. When the window closes the page settles to a stamped "Redeemed on {date}", and stays that way. A second tap is refused with "This gift has already been redeemed." A tap on a different gift after the pick is refused with "You've already picked a different gift — it's the one shown here."
 - The countdown is measured from the server's clock, carried as an age rather than an instant, so a phone whose clock is wrong still counts down from the true moment. A reload inside the window keeps the countdown; a redemption older than ten minutes never shows it again.
+- Both doors take the gift's own id in the POST body, checked against the offer the URL's token resolved to; a gift belonging to another offer answers 404. The token stays the only credential.
 - A restaurant with both doors but no ordering site yet offers the in-store door alone (the setup list flags the gap); a paused restaurant still gets its page.
 
-There is no staff login, no code to type and no confirmation by staff: the safeguard that staff witness the tap is the page's own copy and the screen that follows, deliberately (see [decisions.md §50](decisions.md)). The two stamps — the click and the redemption — are the system's engagement signals, and three things hang off them: the reminder goes only to guests who have done **neither**, the review request follows the **earlier** of the two (§4, §5), and the dashboards count each door and the share of offers used (§6).
+There is no staff login, no code to type and no confirmation by staff: the safeguard that staff witness the tap is the page's own copy and the screen that follows, deliberately (see [decisions.md §50](decisions.md)). The two stamps — the click and the redemption — are the system's engagement signals, and three things hang off them: the reminder goes only to guests who have **not picked** a gift — and so used nothing, the review request follows the **earlier** of the two (§4, §5), and the dashboards count each door and the share of offers used (§6).
 
 ## 4. Messaging Automation
 
@@ -211,16 +237,16 @@ Failure on either channel is non-fatal — the on-screen flow completes regardle
 
 Everything a restaurant sends its VIP list lives on one **Campaigns** page, in two kinds. Both the owner (from their dashboard, §6) and a CustomersFly admin (§7) reach the same page for a restaurant.
 
-**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. The Campaigns page lists them: what each is called, whether it is on, whether it texts, how many offers it has sent, **how many of their links were used**, and the click-through rate. The click figures are on the list rather than only inside each campaign, because "which of these is worth having?" is the question the list is read to answer, and it cannot be answered by opening them one at a time. Each opens its own page, and that is where everything about it is changed. Win-back offers join this section in Phase 3.
+**Always on** — automations that send by themselves, triggered by something the guest does rather than by anyone pressing send. The Campaigns page lists them: what each is called and how many offers it sends, whether it is on, whether it texts, how many offers it has sent, **how many of their links were used**, and the click-through rate. A welcome carrying several offers names its first and says how many more there are; the list is one line per automation, and three offer descriptions is not a line. The click figures are on the list rather than only inside each campaign, because "which of these is worth having?" is the question the list is read to answer, and it cannot be answered by opening them one at a time. Each opens its own page, and that is where everything about it is changed. Win-back offers join this section in Phase 3.
 
 An automation's page shows, in this order:
 
-- **Results** — offers sent, links clicked, and the click-through rate for that campaign alone, with the last 30 days of its clicks as a chart. It leads the page because "is this worth having?" is the question the page is opened with, and the previews below it are tall enough — three stages of them on the welcome offer — to push the answer off the bottom of the screen. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays. The rate is computed the same way as the dashboard's own click-through tile (§6) — two ways of totalling one thing would put two answers on two pages of one dashboard.
+- **Results** — offers sent, links clicked, and the click-through rate for that campaign alone, with the last 30 days of its clicks as a chart. Where the automation has ever sent more than one offer, a **By offer** table follows: per offer: **Offered** (the guests who had it to choose), **Picked** (the guests who took it), the clicks and in-store redemptions of those picks where the restaurant has both doors, and the take-up rate — which is the question a set makes askable, whether guests pick the dessert or the starter. Every guest picks at most one, so Picked adds up to the guests who used their welcome offer, and the table says so. It leads the page because "is this worth having?" is the question the page is opened with, and the previews below it are tall enough — three stages of them on the welcome offer — to push the answer off the bottom of the screen. Scoped to the campaign, not the restaurant: a broadcast issues offers against the same restaurant, and a rate on the birthday page has to be about birthdays. The rate is computed the same way as the dashboard's own click-through tile (§6) — two ways of totalling one thing would put two answers on two pages of one dashboard.
 - **What the guest gets** — every message the automation sends, rendered by the same template functions the real send calls. The welcome offer has three: the offer itself, the reminder, and the review request. The birthday offer has two: the offer and its reminder. Email is shown as the guest's client would render it — the demo restaurant has no logo, so these previews show the monogram masthead every unbranded restaurant gets; the text is shown as a message bubble with its segment count, measured against a real-length offer link so the count is the one a real send would produce. A stage whose text is switched off says so in place of the message, rather than showing one that will not be sent — and a stage that cannot send at all says _that_: the review request needs a Google review link, and without one it is marked unsendable rather than promising a message the restaurant never makes.
 
   When the restaurant is **paused**, the page says so above everything else and the status reads "Paused" rather than "Active". A pause suppresses every automated send, so a page reporting what goes out has to lead with the fact that nothing does.
 
-- **The offer** — the guest-facing text, and the optional promo code the restaurant's POS honors at checkout (§2). Changing either changes what _new_ guests receive; offers already issued keep the wording and code they were sent with.
+- **The offers** — the ordered set this automation sends, one row each: the guest-facing text, the optional promo code the restaurant's POS honors at checkout, and the offer's own link where the restaurant has an online door (§2). Each row is edited in place. On the welcome automation the owner can also **add** an offer (up to five), **reorder** them — the order a guest is shown them in — and **retire** one, which stops it going out to new guests while keeping its figures and every gift already issued from it. A retired offer is listed under the live ones and can be sent again. The last active offer cannot be retired: an automation that can issue nothing is a signup page that cannot take signups. The birthday automation shows one row and no set controls — a birthday present is one present. Changing any of this changes what _new_ guests receive; gifts already issued keep the wording, code and link they were sent with.
 - **How it's sent** — email, which is always on, and a switch per text channel.
 
 The previews are the reason the page exists. These messages go out every day and had nowhere to be read before they were sent, so their wording was edited blind.
@@ -234,7 +260,7 @@ The previews are the reason the page exists. These messages go out every day and
 
 A broadcast is one of two shapes, decided by whether an offer is attached:
 
-- **Offer drop** — every recipient gets their own tracked ordering link, exactly as at signup, with the attached offer template's description and promo code snapshotted onto it (§2). There is no end date: offers never expire, so the drop makes no promise a calendar could break.
+- **Offer drop** — every recipient gets their own tracked ordering link, exactly as at signup, with the attached offer template's description and promo code snapshotted onto it (§2). One offer, not a set: the set belongs to the welcome, and a one-time campaign is one thing being announced. There is no end date: offers never expire, so the drop makes no promise a calendar could break.
 - **Announcement** — the message alone, with no offer and no link.
 
 The composer takes a subject and a body as **plain text**; blank lines become paragraphs. It never accepts HTML. When the broadcast texts, it also takes the short SMS copy described above, with a live character budget and a preview of the assembled message. A preview renders the email through the same code that sends it, and a **test send** to any single address is available before committing — that test is not recorded as guest delivery, and it is email only, since a test text costs money per click and the on-screen preview is exact.
