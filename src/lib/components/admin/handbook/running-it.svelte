@@ -236,8 +236,8 @@
       offer history, per-channel consent state and the partner code it joined through (<strong
         >Joined via</strong
       >, in the export too); <strong>Offers</strong>, as a clicked / redeemed in store / not used
-      list of which gifts were used, through which door and when, and which are still sitting in
-      inboxes; and
+      list of which gifts were used, through which door and when — naming the one gift a guest
+      picked, once they have — and which are still sitting in inboxes; and
       <strong>Failed sends</strong>.
     </p>
     <p>
