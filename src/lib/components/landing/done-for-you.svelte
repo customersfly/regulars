@@ -18,8 +18,11 @@
       copy: 'No hardware, no POS integration, no training day — and no cut of the order. Your promo code, honoured by your own till.'
     },
     {
-      title: 'Three switches that stay yours',
-      copy: 'The ordering link, the reply-to address and the logo, editable from your dashboard any time — plus the welcome offer’s own wording and code. Everything else we keep maintained.'
+      // Reconciled against the handbook's "What an owner can change": three
+      // values on Settings, the welcome offers and the text switches on
+      // Campaigns, and the one-time campaigns they write themselves.
+      title: 'The parts that stay yours',
+      copy: 'Your ordering link, reply-to address and logo. Your welcome offers — the wording, codes and links, up to five for guests to pick from. Which messages also go by text, and any one-off campaign you want to write. We keep the rest running.'
     }
   ];
 
@@ -74,18 +77,12 @@
 
     <!-- The ledger, which is what "we watch every send" actually looks like. -->
     <div use:reveal={240} class="relative mx-auto w-full max-w-md lg:sticky lg:top-28">
-      <div
-        class="absolute -top-8 -right-4 z-10 rotate-3 animate-float rounded-2xl border bg-card px-4 py-3 shadow-lg shadow-foreground/8 [--float-rotate:3deg]"
-        aria-hidden="true"
-      >
-        <p class="text-xs text-muted-foreground">Click-through rate</p>
-        <p class="font-display text-2xl font-semibold text-primary-ink">48%</p>
-      </div>
-
       <div class="rounded-3xl border bg-card p-6 shadow-xl shadow-foreground/8" aria-hidden="true">
         <div class="border-b pb-4">
           <p class="text-sm font-semibold">Every message, one ledger</p>
-          <p class="mt-0.5 text-xs text-muted-foreground">Sofia R. &middot; joined 12 days ago</p>
+          <p class="mt-0.5 text-xs text-muted-foreground">
+            Sample guest &middot; joined 12 days ago
+          </p>
         </div>
 
         <ul class="flex flex-col divide-y">

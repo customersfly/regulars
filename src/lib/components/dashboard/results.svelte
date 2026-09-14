@@ -271,7 +271,7 @@
         delta={clickDelta}
         previousLabel={range.previousLabel}
         deltaFormat={(n) => num.format(n)}
-        sub="Guests who opened their tracked ordering link"
+        sub="Welcome-offer guests who opened their ordering link"
         spark={clickSpark}
         color="var(--chart-1)"
       />
@@ -286,7 +286,7 @@
         delta={redemptionDelta}
         previousLabel={range.previousLabel}
         deltaFormat={(n) => num.format(n)}
-        sub="Guests who showed their gift to staff"
+        sub="Welcome-offer guests who showed their gift to staff"
         spark={redemptionSpark}
         color="var(--chart-5)"
       />

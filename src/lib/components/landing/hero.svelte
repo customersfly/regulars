@@ -110,7 +110,8 @@
       <div use:reveal={140} class="flex flex-col items-start gap-6 lg:pb-2">
         <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
           A code on the table collects the guest. An offer by email and text gives them a reason to
-          order again. A tracked link proves they did. We run all of it; you run the restaurant.
+          order again. A tracked link proves they did. We set it up and keep it running; you run the
+          restaurant.
         </p>
 
         <div class="flex flex-wrap items-center gap-3">
@@ -197,7 +198,7 @@
           </div>
           <p class="mt-2 font-display text-4xl font-semibold tracking-tight">61</p>
           <p class="mt-1 text-[0.65rem] text-muted-foreground">
-            first taps only, counted once each
+            first taps only, counted once each &middot; sample figures
           </p>
           <div class="mt-4 flex h-10 items-end gap-[3px]">
             {#each clicks as value, i (i)}
