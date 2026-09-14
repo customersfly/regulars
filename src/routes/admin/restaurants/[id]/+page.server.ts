@@ -9,7 +9,8 @@ import { offerTotals } from '$lib/server/offer-list';
 import {
   ensureBirthdayCampaign,
   findBirthdayCampaign,
-  findWelcomeCampaign
+  findWelcomeCampaign,
+  healEmptyAutomation
 } from '$lib/server/offers';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantSettings } from '$lib/server/restaurant-form';
@@ -104,6 +105,17 @@ export const actions: Actions = {
     } catch (e) {
       console.error(`admin: saving restaurant failed: ${e instanceof Error ? e.message : e}`);
       return fail(500, { values: form.values, message: "Couldn't save those changes." });
+    }
+
+    try {
+      // A welcome whose every offer was retired in the same instant is a signup
+      // page that 500s and an owner page that 404s. This page no longer edits
+      // offers, but it stays the way back: restore the first one.
+      if (await healEmptyAutomation(row.id, 'welcome')) {
+        console.warn(`admin: restored a welcome offer for ${row.slug}, which had none active`);
+      }
+    } catch (e) {
+      console.error(`admin: welcome offer heal failed: ${e instanceof Error ? e.message : e}`);
     }
 
     try {

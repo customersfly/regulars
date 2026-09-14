@@ -298,7 +298,7 @@ provisioning; it is campaign-first now and derives the seed template's id from t
 counts the set inside its own UPDATE rather than checking first — and the offer-set actions resolve
 their campaign through `findCampaignRow`, not `findCampaign`, because the latter reports that state
 as no campaign at all and would 404 the one action that fixes it. The residual window is two
-statements overlapping, and `ensureCampaign` un-retiring the seed is the way back. See
+statements overlapping, and `healEmptyAutomation`, which every admin settings save calls, is the way back (§54). See
 `docs/decisions.md` §52.
 
 An automation's page previews **every message it sends** through
