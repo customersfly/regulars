@@ -21,19 +21,24 @@ export interface OfferLike {
 }
 
 /**
- * "A", "A and B", "A, B and C" — the serial comma left out deliberately, since
+ * "A", "A or B", "A, B or C" — the serial comma left out deliberately, since
  * these are offer descriptions written by restaurants and often contain commas
  * of their own.
+ *
+ * "or" by default because the guest picks **one** (decisions.md §52): a line
+ * that says "a free starter and a free dessert" promises both, and the page
+ * behind the link will only let them take one. "and" stays for a list that
+ * genuinely hands everything over.
  *
  * Empty strings are dropped rather than punctuated around: a set with a blank
  * description is a provisioning fault, and "A,  and C" would put it in front of
  * a guest.
  */
-export function joinOffers(descriptions: string[]): string {
+export function joinOffers(descriptions: string[], conjunction: 'and' | 'or' = 'or'): string {
   const parts = descriptions.map((d) => d.trim()).filter(Boolean);
   if (parts.length === 0) return '';
   if (parts.length === 1) return parts[0];
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return `${parts.slice(0, -1).join(', ')} ${conjunction} ${parts[parts.length - 1]}`;
 }
 
 /**

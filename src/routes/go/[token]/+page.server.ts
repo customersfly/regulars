@@ -2,9 +2,15 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offer, restaurant } from '$lib/server/db/schema';
-import { offerItemsJson, parseItems, stampItemClick } from '$lib/server/offer-items';
+import {
+  chosenOf,
+  giftsToShow,
+  offerItemsJson,
+  parseItems,
+  stampClick
+} from '$lib/server/offer-items';
 import { consumeRateLimit } from '$lib/server/rate-limit';
-import { REDEEM_REFUSED, redeemOffer } from '$lib/server/redeem-offer';
+import { CHOICE_REFUSED, REDEEM_REFUSED, redeemOffer } from '$lib/server/redeem-offer';
 import { parseRedemption, redeemsInStore, redeemsOnline } from '$lib/redemption';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -15,24 +21,29 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
  * length the SMS templates can be assembled against — and it must stay that
  * URL, since it is already sitting in guests' inboxes.
  *
+ * An offer may carry several gifts, and the guest **picks one** (decisions.md
+ * §52): the first door they tap on any gift is the pick, and from then on this
+ * page is that gift alone. Until then it draws a ticket per gift.
+ *
  * What it does depends on how the restaurant's guests use their offer
  * (`restaurant.redemption`, decisions.md §50):
  *
- * - **online**, one gift: exactly what it always did. The load stamps the
- *   click and 302s to the ordering site; there is no page. The launch clients
- *   are online, and their links must not gain a step.
- * - **in-store** and **both**: the load renders a page with a door per mode,
- *   on a ticket per gift. "Order online" is a POST that stamps the click and
- *   redirects; "Redeem in store" is a POST that stamps that gift's
- *   `redeemed_at` once and shows the guest a screen for staff.
- * - **online** with more than one gift: the page too, online doors only. One
+ * - **online**, with one answer — a single gift, or a gift already picked:
+ *   exactly what it always did. The load stamps the click and 302s to that
+ *   gift's destination; there is no page. The launch clients are online, and
+ *   their links must not gain a step.
+ * - **online** with a choice still to make: the page, online doors only. One
  *   link cannot 302 to several destinations, and redirecting to the first
- *   would hide the rest behind a jump the guest never sees.
+ *   would make the pick for the guest behind a jump they never see.
+ * - **in-store** and **both**: the page, with a door per mode on each ticket.
+ *   "Order online" is a POST that picks and stamps the click and redirects;
+ *   "Redeem in store" is a POST that picks and stamps `redeemed_at` once and
+ *   shows the guest a screen for staff.
  *
- * An offer carries a **gift per `offer_item`** — a welcome offer hands over
- * every active welcome template at once (decisions.md §52) — so both doors take
- * the item's id in the POST body, checked against the offer the URL's token
- * resolved to. The token stays the only credential.
+ * Both doors take the gift's id in the POST body, checked against the offer the
+ * URL's token resolved to — in the page and again inside the write. The token
+ * stays the only credential. A door on a gift other than the pick is refused
+ * with a message, and the page it re-renders shows the pick.
  *
  * The token is the guest's own offer token, already unguessable and already
  * minted; a second kind of token would be a second thing to expire and
@@ -43,23 +54,21 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
  *
  * The doors are POSTs so that nothing but a tap can open them. Mail clients,
  * link scanners and SvelteKit's hover preload all GET the page, and a GET
- * that stamped a click would count a scanner as a guest; the old redirect
- * accepted that distortion for online restaurants because it had no page to
- * hide behind, and this one keeps it for them, byte for byte. A POST is
- * something only a person makes.
+ * that stamped a click — or made a pick — would let a scanner choose for the
+ * guest; the old redirect accepted that distortion for online restaurants
+ * because it had no page to hide behind, and this one keeps it for them only
+ * where there is no choice to steal.
  *
- * Where the online door lands is the offer's own link when its template had
- * one at issue (`offer.ordering_url`, a snapshot — the link in the inbox keeps
- * landing where it did) and the restaurant's ordering page otherwise, read
- * live. One restaurant URL for every offer was how a welcome-item deep link
- * ended up under every birthday and campaign offer too (decisions.md §51).
+ * Where the online door lands is the gift's own link when its template had
+ * one at issue (a snapshot — the link in the inbox keeps landing where it did)
+ * and the restaurant's ordering page otherwise, read live (decisions.md §51).
  *
  * A **paused** restaurant still gets its page and its redirect: pausing
  * suppresses sends, not links already sitting in guests' inboxes. And the
  * redirect is a 302, never a 301: the ordering URL is an editable field, and a
  * permanent redirect would be cached past the edit. The destination is only
- * ever the stored column — never anything from the request — so this cannot
- * be steered anywhere an admin or owner didn't set.
+ * ever a stored column — never anything from the request — so this cannot be
+ * steered anywhere an admin or owner didn't set.
  */
 
 /** Mail clients and link scanners fetch links the guest never tapped. */
@@ -76,6 +85,8 @@ async function lookup(token: string) {
     .select({
       id: offer.id,
       items: offerItemsJson(),
+      chosenItemId: offer.chosenItemId,
+      redeemedAt: offer.redeemedAt,
       restaurantName: restaurant.name,
       logoKey: restaurant.logoKey,
       timezone: restaurant.timezone,
@@ -107,30 +118,28 @@ const destinationOf = (
 /** How old the redemption is at response time — an age, never an instant. */
 const ageOf = (redeemedAt: Date) => Date.now() - redeemedAt.getTime();
 
+const GONE = 'That link is no longer available.';
+
 export const load: PageServerLoad = async ({ params, request }) => {
   const row = await lookup(params.token);
-  if (!row) error(404, 'That link is no longer available.');
+  if (!row) error(404, GONE);
 
   const mode = parseRedemption(row.redemption) ?? 'online';
   const online = redeemsOnline(mode);
+  const chosen = chosenOf(row.items, row.chosenItemId);
 
-  // The online-only restaurant with one gift: today's redirect, unchanged. It
-  // is the launch clients' link and it must not gain a step. Several gifts
-  // cannot take that path — there is one link and more than one destination,
-  // and picking one would hide the others behind a redirect the guest never
-  // sees — so those render the page with online doors alone.
   if (!redeemsInStore(mode)) {
-    // No row and no ordering URL are the same answer to the guest — there is
-    // nowhere to send this person, and a page of gifts with no working door on
-    // any of them is that same answer with more steps.
-    if (!row.items.some((item) => destinationOf(item, row))) {
-      error(404, 'That link is no longer available.');
+    // One answer — one gift, or the pick — is today's redirect, unchanged. No
+    // destination is a dead end: there is nowhere to send this person.
+    if (chosen) {
+      const destination = destinationOf(chosen, row);
+      if (!destination) error(404, GONE);
+      if (!isPrefetch(request)) await stampClick(row.id, chosen.id);
+      redirect(302, destination);
     }
-    if (row.items.length === 1) {
-      const only = row.items[0];
-      if (!isPrefetch(request)) await stampItemClick(row.id, only.id);
-      redirect(302, destinationOf(only, row)!);
-    }
+    // A choice with no working door on any gift is that same dead end with
+    // more steps, so it gets the same answer.
+    if (!row.items.some((item) => destinationOf(item, row))) error(404, GONE);
   }
 
   // No customer join and no guest name in this payload: everything a load
@@ -143,9 +152,16 @@ export const load: PageServerLoad = async ({ params, request }) => {
     logoKey: row.logoKey,
     timezone: row.timezone,
     isDemo: row.isDemo,
-    /** Whether any gift can be redeemed at the counter — the mode, per page. */
+    /** Whether the gifts can be redeemed at the counter — the mode, per page. */
     canRedeemInStore: redeemsInStore(mode),
-    items: row.items.map((item) => ({
+    /**
+     * How many gifts this offer carries, whatever is shown. A guest who picked
+     * one of three is told it is their pick; a guest who only ever had one is
+     * not.
+     */
+    optionCount: row.items.length,
+    /** The pick alone once there is one; every gift while there is a choice. */
+    items: giftsToShow(row.items, row.chosenItemId).map((item) => ({
       id: item.id,
       description: item.description,
       promoCode: item.promoCode,
@@ -154,17 +170,18 @@ export const load: PageServerLoad = async ({ params, request }) => {
        * site is a restaurant the setup gap already flags; a guest holding a
        * working gift gets the one door that works rather than a dead link.
        */
-      canOrderOnline: online && Boolean(destinationOf(item, row)),
-      /**
-       * The stored instant, for the settled "Redeemed on {date}" badge, and its
-       * age, for the live screen. The age rather than the instant is what the
-       * countdown anchors on: the client maps it onto its own clock, so a phone
-       * minutes off the server still counts down from the true age instead of
-       * opening stale or freezing (see $lib/redeem-window).
-       */
-      redeemedAt: item.redeemedAt?.toISOString() ?? null,
-      redeemedAgoMs: item.redeemedAt ? ageOf(item.redeemedAt) : null
-    }))
+      canOrderOnline: online && Boolean(destinationOf(item, row))
+    })),
+    /**
+     * The offer's redemption: the stored instant, for the settled "Redeemed on
+     * {date}" badge, and its age, for the live screen. Only a picked gift can
+     * be redeemed, so these belong to the one ticket shown once there is one.
+     * The age rather than the instant is what the countdown anchors on: the
+     * client maps it onto its own clock, so a phone minutes off the server
+     * still counts down from the true age (see $lib/redeem-window).
+     */
+    redeemedAt: row.redeemedAt?.toISOString() ?? null,
+    redeemedAgoMs: row.redeemedAt ? ageOf(row.redeemedAt) : null
   };
 };
 
@@ -173,44 +190,49 @@ const TOO_MANY = 'Too many attempts — please try again in a little while.';
 /**
  * Which gift the posted form names, or a 404.
  *
- * The token in the URL is the credential and stays the only one: this looks the
- * posted id up **inside the offer that token resolved to**, so an id from
- * another guest's offer — or another restaurant's — matches nothing. The same
- * answer as a bad token, because to anyone posting one it is the same mistake.
+ * Looked up among **every** gift on the offer, not just the ones shown, so a
+ * tap from a tab opened before the pick reaches the write and is refused with
+ * a reason rather than a dead end. An id from another guest's offer — or
+ * another restaurant's — matches nothing, the same answer as a bad token.
  */
 function itemFrom<T extends { id: string }>(row: { items: T[] }, body: FormData): T {
   const id = body.get('item')?.toString() ?? '';
   const found = row.items.find((item) => item.id === id);
-  if (!found) error(404, 'That link is no longer available.');
+  if (!found) error(404, GONE);
   return found;
 }
 
 export const actions: Actions = {
   /**
-   * The online door on one gift. Stamps that gift's click (first click wins,
-   * never on a prefetch — but a POST is never prefetched) and sends the guest
-   * to its destination. A plain form submit, not `enhance`: the redirect leaves
-   * this origin, and `applyAction` would hand it to `goto()`, which refuses.
+   * The online door on one gift. Picks it and stamps the click (first click
+   * wins, never on a prefetch — but a POST is never prefetched) and sends the
+   * guest to its destination. A plain form submit, not `enhance`: the redirect
+   * leaves this origin, and `applyAction` would hand it to `goto()`, which
+   * refuses.
+   *
+   * A tap on a gift other than the pick is refused. Without `enhance` that
+   * re-renders the page, which now shows the pick, with the message above it.
    */
   online: async ({ params, request }: RequestEvent) => {
     const row = await lookup(params.token);
-    if (!row) error(404, 'That link is no longer available.');
+    if (!row) error(404, GONE);
     const mode = parseRedemption(row.redemption) ?? 'online';
     const item = itemFrom(row, await request.formData());
     const destination = destinationOf(item, row);
-    if (!redeemsOnline(mode) || !destination) {
-      error(404, 'That link is no longer available.');
+    if (!redeemsOnline(mode) || !destination) error(404, GONE);
+
+    if (!(await stampClick(row.id, item.id))) {
+      return fail(409, { message: CHOICE_REFUSED, item: item.id, refused: 'chosen' as const });
     }
-    await stampItemClick(row.id, item.id);
     redirect(302, destination);
   },
 
   /**
    * The in-store door: the guest marking their own gift redeemed, in front of
-   * staff. There is no auth check — the token is the credential — and the
-   * safeguard that staff actually witness it is the page's copy and the
-   * screen that follows, not a technical gate (decisions.md §50). The token
-   * comes from the URL, never the body.
+   * staff, which also makes it their pick. There is no auth check — the token
+   * is the credential — and the safeguard that staff actually witness it is the
+   * page's copy and the screen that follows, not a technical gate (decisions.md
+   * §50). The token comes from the URL, never the body.
    *
    * Two limits, split by what each protects. The token is 24 random bytes,
    * so enumeration is hopeless and a pre-lookup limit would only let one
@@ -227,28 +249,30 @@ export const actions: Actions = {
       if (!(await consumeRateLimit(`go-redeem:ip:${getClientAddress()}`, 60, 3600))) {
         return fail(429, { message: TOO_MANY });
       }
-      error(404, 'That link is no longer available.');
+      error(404, GONE);
     }
 
     // An online-only restaurant has no in-store door; a POST to one is a
     // crafted request, not a guest, and gets the same answer as a bad token.
-    if (!redeemsInStore(parseRedemption(row.redemption) ?? 'online')) {
-      error(404, 'That link is no longer available.');
-    }
+    if (!redeemsInStore(parseRedemption(row.redemption) ?? 'online')) error(404, GONE);
 
     const item = itemFrom(row, await request.formData());
 
-    // Per offer, not per gift: a guest holding several redeems each of them
-    // once, and ten writes an hour covers a full set plus retries on a flaky
-    // tap while still bounding what hammering one token can do.
     if (!(await consumeRateLimit(`go-redeem:offer:${row.id}`, 10, 3600))) {
       return fail(429, { message: TOO_MANY, item: item.id });
     }
 
     const result = await redeemOffer(row.id, item.id);
     // Every failure names the gift it was about, so the page raises the message
-    // on that ticket rather than over all of them.
-    if (!result.ok) return fail(409, { message: REDEEM_REFUSED, item: item.id });
+    // on that ticket; a lost pick also says so above the page, since the ticket
+    // it was about is no longer drawn once the re-fetch lands.
+    if (!result.ok) {
+      return fail(409, {
+        message: result.reason === 'chosen' ? CHOICE_REFUSED : REDEEM_REFUSED,
+        item: item.id,
+        refused: result.reason
+      });
+    }
 
     // The age at response time rather than zero, so any latency between the
     // stamp and this response shortens the window instead of extending it.

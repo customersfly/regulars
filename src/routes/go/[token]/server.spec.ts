@@ -2,20 +2,21 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { makeCustomer, makeOffer, makeWelcomedGuest } from '../../../tests/support/seed';
-import { offer, offerItem } from '$lib/server/db/schema';
+import { offer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
 
 /**
  * The tracked offer link every guest message carries.
  *
- * For an online-only restaurant it is the redirect it always was: the load
- * records the click and sends the guest on to the ordering site. For a
- * restaurant with an in-store door it is a page with a door per mode, and the
- * doors are POSTs. Both halves are pinned here, and the first half is pinned
- * against exactly the behaviour the old GET handler had.
+ * For an online-only restaurant with one answer it is the redirect it always
+ * was: the load records the click and sends the guest on to the ordering site.
+ * With a choice to make, or an in-store door, it is a page, and the doors are
+ * POSTs. An offer may carry several gifts and the guest picks one — the first
+ * door tapped on any gift — so both halves are pinned here, and so is the pick.
  */
 
 type Thrown = { status: number; location?: string };
+type Failure = { status: number; data: { message: string; item: string; refused?: string } };
 
 /** One gift as the page payload carries it — see the load. */
 type Gift = {
@@ -23,13 +24,11 @@ type Gift = {
   description: string;
   promoCode: string | null;
   canOrderOnline: boolean;
-  redeemedAt: string | null;
-  redeemedAgoMs: number | null;
 };
 
 /**
- * `item` is the gift the doors post back — an offer carries one per welcome
- * offer, and the URL's token names the offer while the body names the gift.
+ * `item` is the gift the doors post back — the URL's token names the offer
+ * while the body names the gift.
  */
 function eventFor(
   token: string,
@@ -66,12 +65,12 @@ const runLoad = (token: string, headers: Record<string, string> = {}, method = '
     Exclude<Awaited<ReturnType<typeof load>>, void>
   >;
 
-async function online(token: string, item = '') {
+/** The online door: a thrown redirect or 404, or a returned refusal. */
+async function online(token: string, item = ''): Promise<Thrown & Partial<Failure>> {
   try {
-    await actions.online(
+    return (await actions.online(
       eventFor(token, {}, 'POST', item) as unknown as Parameters<(typeof actions)['online']>[0]
-    );
-    throw new Error('action returned without redirecting');
+    )) as unknown as Failure;
   } catch (thrown) {
     return thrown as Thrown;
   }
@@ -96,19 +95,23 @@ async function offerFor(
   return { rest, off, gift: off.items[0].id };
 }
 
-async function giftStampsOf(id: string) {
-  const db = await testDb();
-  const [row] = await db
-    .select({ clickedAt: offerItem.clickedAt, redeemedAt: offerItem.redeemedAt })
-    .from(offerItem)
-    .where(eq(offerItem.id, id));
-  return row;
-}
+const TWO = [
+  { description: 'A free starter', promoCode: 'STARTER' },
+  {
+    description: 'A free dessert',
+    promoCode: 'DESSERT',
+    orderingUrl: 'https://order.example/dessert'
+  }
+];
 
 async function stampsOf(id: string) {
   const db = await testDb();
   const [row] = await db
-    .select({ clickedAt: offer.clickedAt, redeemedAt: offer.redeemedAt })
+    .select({
+      clickedAt: offer.clickedAt,
+      redeemedAt: offer.redeemedAt,
+      chosenItemId: offer.chosenItemId
+    })
     .from(offer)
     .where(eq(offer.id, id));
   return row;
@@ -126,13 +129,15 @@ describe('an online-only restaurant’s link', () => {
     expect(result.location).toBe(rest.orderingUrl);
   });
 
-  it('records the click on the way through', async () => {
-    const { off } = await offerFor();
+  it('records the click, and the only gift as the pick, on the way through', async () => {
+    const { off, gift } = await offerFor();
     expect(off.clickedAt).toBeNull();
 
     await visit(off.token);
 
-    expect((await stampsOf(off.id)).clickedAt).toBeInstanceOf(Date);
+    const stamps = await stampsOf(off.id);
+    expect(stamps.clickedAt).toBeInstanceOf(Date);
+    expect(stamps.chosenItemId).toBe(gift);
   });
 
   it('keeps the first click — a second visit only redirects', async () => {
@@ -158,7 +163,7 @@ describe('an online-only restaurant’s link', () => {
     expect((await visit(off.token, { purpose: 'prefetch' })).status).toBe(302);
     expect((await visit(off.token, {}, 'HEAD')).status).toBe(302);
 
-    expect((await stampsOf(off.id)).clickedAt).toBeNull();
+    expect(await stampsOf(off.id)).toMatchObject({ clickedAt: null, chosenItemId: null });
   });
 
   it('redirects temporarily, because the ordering URL is an editable field', async () => {
@@ -168,11 +173,7 @@ describe('an online-only restaurant’s link', () => {
     expect((await visit(off.token)).status).toBe(302);
   });
 
-  it('lands on the offer’s own link when it has one, the restaurant’s page otherwise', async () => {
-    // The destination is the offer's: a template that deep-links to its item
-    // sends its guests there, and every other offer of the same restaurant
-    // still goes to the ordering page. Snapshotted on the offer, so the
-    // template can be edited later without moving a link already sent.
+  it('lands on the gift’s own link when it has one, the restaurant’s page otherwise', async () => {
     const { rest, welcome, cust } = await makeWelcomedGuest();
     const own = await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
@@ -200,8 +201,6 @@ describe('an online-only restaurant’s link', () => {
   });
 
   it('is a dead end with several gifts and nowhere to send them either', async () => {
-    // The same answer as the single-gift case, rather than a page of tickets
-    // with no working button on any of them.
     const { off } = await offerFor({ orderingUrl: null }, [
       { description: 'A free starter' },
       { description: 'A free dessert' }
@@ -209,7 +208,7 @@ describe('an online-only restaurant’s link', () => {
     expect((await visit(off.token)).status).toBe(404);
   });
 
-  it('opens the page when one gift of a set has a link of its own', async () => {
+  it('draws only the doors that work when one gift of a set has a link of its own', async () => {
     const { off } = await offerFor({ orderingUrl: null }, [
       { description: 'A free starter' },
       { description: 'A free dessert', orderingUrl: 'https://order.example/items/dessert' }
@@ -241,36 +240,60 @@ describe('an online-only restaurant’s link', () => {
     expect((await stampsOf(off.id)).redeemedAt).toBeNull();
   });
 
-  it('renders the page instead when the guest holds more than one gift', async () => {
-    // One link cannot 302 to several destinations, and redirecting to the
-    // first would hide the rest behind a jump the guest never sees. So a set
-    // gets the page — with the online doors alone, since there is no counter.
-    const { off } = await offerFor({}, [
-      { description: 'A free starter' },
-      { description: 'A free dessert', orderingUrl: 'https://order.example/items/dessert' }
-    ]);
+  describe('with a gift to pick', () => {
+    it('renders the page instead of choosing for the guest', async () => {
+      // One link cannot 302 to several destinations, and redirecting to the
+      // first would make the pick behind a jump the guest never sees.
+      const { off } = await offerFor({}, TWO);
 
-    const data = await runLoad(off.token);
+      const data = await runLoad(off.token);
 
-    expect(data.canRedeemInStore).toBe(false);
-    expect(data.items).toHaveLength(2);
-    expect(data.items.every((gift: Gift) => gift.canOrderOnline)).toBe(true);
-    // Nothing is stamped by opening it, exactly as the page never is.
-    expect((await stampsOf(off.id)).clickedAt).toBeNull();
-  });
+      expect(data.canRedeemInStore).toBe(false);
+      expect(data.optionCount).toBe(2);
+      expect(data.items).toHaveLength(2);
+      expect(data.items.every((gift: Gift) => gift.canOrderOnline)).toBe(true);
+      // Opening it picks nothing and stamps nothing.
+      expect(await stampsOf(off.id)).toMatchObject({ clickedAt: null, chosenItemId: null });
+    });
 
-  it('opens each of a set’s doors on its own destination', async () => {
-    const { rest, off } = await offerFor({}, [
-      { description: 'A free starter' },
-      { description: 'A free dessert', orderingUrl: 'https://order.example/items/dessert' }
-    ]);
-    const [starter, dessert] = off.items;
+    it('picks the gift whose door was tapped, and lands on its own link', async () => {
+      const { rest, off } = await offerFor({}, TWO);
+      const [starter, dessert] = off.items;
 
-    expect((await online(off.token, dessert.id)).location).toBe(
-      'https://order.example/items/dessert'
-    );
-    // The one with no link of its own falls back to the restaurant's page.
-    expect((await online(off.token, starter.id)).location).toBe(rest.orderingUrl);
+      expect((await online(off.token, dessert.id)).location).toBe('https://order.example/dessert');
+      expect((await stampsOf(off.id)).chosenItemId).toBe(dessert.id);
+
+      // A fresh offer, the other way round: no link of its own falls back to
+      // the restaurant's page.
+      const second = await offerFor({ orderingUrl: rest.orderingUrl }, TWO);
+      expect((await online(second.off.token, second.off.items[0].id)).location).toBe(
+        rest.orderingUrl
+      );
+      expect(starter.id).not.toBe(second.off.items[0].id);
+    });
+
+    it('goes straight to the pick once there is one', async () => {
+      const { off } = await offerFor({}, TWO);
+      await online(off.token, off.items[1].id);
+
+      const again = await visit(off.token);
+
+      expect(again).toMatchObject({ status: 302, location: 'https://order.example/dessert' });
+    });
+
+    it('refuses the other gift after the pick, and changes nothing', async () => {
+      const { off } = await offerFor({}, TWO);
+      const [starter, dessert] = off.items;
+      await online(off.token, dessert.id);
+      const before = await stampsOf(off.id);
+
+      const refused = await online(off.token, starter.id);
+
+      expect(refused.status).toBe(409);
+      expect(refused.data).toMatchObject({ item: starter.id, refused: 'chosen' });
+      expect(refused.data?.message).toMatch(/already picked/);
+      expect(await stampsOf(off.id)).toEqual(before);
+    });
   });
 });
 
@@ -285,14 +308,10 @@ describe('a restaurant with an in-store door', () => {
     expect(data).toMatchObject({
       restaurantName: rest.name,
       canRedeemInStore: true,
-      items: [
-        {
-          description: off.items[0].description,
-          canOrderOnline: true,
-          redeemedAt: null,
-          redeemedAgoMs: null
-        }
-      ]
+      optionCount: 1,
+      redeemedAt: null,
+      redeemedAgoMs: null,
+      items: [{ description: off.items[0].description, canOrderOnline: true }]
     });
     // The page carries no bearer-adjacent data: no token, no guest.
     expect(JSON.stringify(data)).not.toContain(off.token);
@@ -310,8 +329,6 @@ describe('a restaurant with an in-store door', () => {
   });
 
   it('offers one door when a `both` restaurant has no ordering site yet', async () => {
-    // The setup gap flags it; a guest holding a working gift gets the door
-    // that works rather than a dead link.
     const { off, gift } = await offerFor({ redemption: 'both', orderingUrl: null });
     expect((await runLoad(off.token)).items[0].canOrderOnline).toBe(false);
     await expect(online(off.token, gift)).resolves.toMatchObject({ status: 404 });
@@ -322,11 +339,8 @@ describe('a restaurant with an in-store door', () => {
     expect((await runLoad(off.token)).items[0].canOrderOnline).toBe(true);
   });
 
-  it('draws a ticket per gift, in the order they were issued', async () => {
-    const { off } = await offerFor({ redemption: 'both' }, [
-      { description: 'A free starter', promoCode: 'STARTER' },
-      { description: 'A free dessert', promoCode: 'DESSERT' }
-    ]);
+  it('draws a ticket per gift while there is a choice, in the order they were issued', async () => {
+    const { off } = await offerFor({ redemption: 'both' }, TWO);
 
     const data = await runLoad(off.token);
 
@@ -335,8 +349,19 @@ describe('a restaurant with an in-store door', () => {
       'A free dessert'
     ]);
     expect(data.items.map((gift: Gift) => gift.promoCode)).toEqual(['STARTER', 'DESSERT']);
-    // Still no bearer-adjacent data, however many gifts there are.
     expect(JSON.stringify(data)).not.toContain(off.token);
+  });
+
+  it('draws only the pick once there is one, and says it was one of several', async () => {
+    const { off } = await offerFor({ redemption: 'both' }, TWO);
+    await online(off.token, off.items[1].id);
+
+    const data = await runLoad(off.token);
+
+    expect(data.optionCount).toBe(2);
+    expect(data.items.map((gift: Gift) => gift.description)).toEqual(['A free dessert']);
+    // The other gift's text and code are gone from the payload, not just hidden.
+    expect(JSON.stringify(data)).not.toContain('STARTER');
   });
 
   describe('the online door', () => {
@@ -353,26 +378,6 @@ describe('a restaurant with an in-store door', () => {
       expect((await stampsOf(off.id)).clickedAt).toEqual(stamped);
     });
 
-    it('stamps the gift that was tapped, and the offer once', async () => {
-      // The offer's stamp is the roll-up every counter reads, so it carries
-      // the first click; each gift carries its own.
-      const { off } = await offerFor({ redemption: 'both' }, [
-        { description: 'A free starter' },
-        { description: 'A free dessert' }
-      ]);
-      const [starter, dessert] = off.items;
-
-      await online(off.token, dessert.id);
-      const rolled = (await stampsOf(off.id)).clickedAt;
-      expect(rolled).toBeInstanceOf(Date);
-      expect((await giftStampsOf(dessert.id)).clickedAt).toBeInstanceOf(Date);
-      expect((await giftStampsOf(starter.id)).clickedAt).toBeNull();
-
-      await online(off.token, starter.id);
-      expect((await giftStampsOf(starter.id)).clickedAt).toBeInstanceOf(Date);
-      expect((await stampsOf(off.id)).clickedAt).toEqual(rolled);
-    });
-
     it('is a dead end for a gift that belongs to another offer', async () => {
       // The token is the credential; the posted id is looked up inside the
       // offer it resolved to, so someone else's gift matches nothing.
@@ -384,7 +389,7 @@ describe('a restaurant with an in-store door', () => {
       expect((await stampsOf(mine.off.id)).clickedAt).toBeNull();
     });
 
-    it('lands on the offer’s own link too', async () => {
+    it('lands on the gift’s own link too', async () => {
       const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
       const own = await makeOffer(
         { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
@@ -393,8 +398,8 @@ describe('a restaurant with an in-store door', () => {
       expect((await online(own.token, own.items[0].id)).location).toBe(
         'https://order.example/items/tiramisu'
       );
-      // An offer with its own link has a door even before the restaurant's
-      // page is filled in.
+      // A gift with its own link has a door even before the restaurant's page
+      // is filled in.
       const {
         rest: bare,
         welcome: w2,
@@ -410,6 +415,17 @@ describe('a restaurant with an in-store door', () => {
       expect((await runLoad(linked.token)).items[0].canOrderOnline).toBe(true);
     });
 
+    it('is refused on a gift other than one already redeemed in store', async () => {
+      const { off } = await offerFor({ redemption: 'both' }, TWO);
+      const [starter, dessert] = off.items;
+      expect(await redeem(off.token, starter.id)).toMatchObject({ redeemed: true });
+
+      const refused = await online(off.token, dessert.id);
+
+      expect(refused).toMatchObject({ status: 409, data: { refused: 'chosen' } });
+      expect((await stampsOf(off.id)).clickedAt).toBeNull();
+    });
+
     it('is a dead end for a counter restaurant', async () => {
       const { off, gift } = await offerFor({ redemption: 'in-store' });
       expect((await online(off.token, gift)).status).toBe(404);
@@ -422,7 +438,7 @@ describe('a restaurant with an in-store door', () => {
   });
 
   describe('the in-store door', () => {
-    it('stamps the redemption once and hands back its age', async () => {
+    it('stamps the redemption once, picks the gift, and hands back its age', async () => {
       const { off, gift } = await offerFor({ redemption: 'both' });
 
       const result = await redeem(off.token, gift);
@@ -431,9 +447,11 @@ describe('a restaurant with an in-store door', () => {
       const age = (result as { redeemedAgoMs: number }).redeemedAgoMs;
       expect(age).toBeGreaterThanOrEqual(0);
       expect(age).toBeLessThan(5_000);
-      expect((await stampsOf(off.id)).redeemedAt).toBeInstanceOf(Date);
+      const stamps = await stampsOf(off.id);
+      expect(stamps.redeemedAt).toBeInstanceOf(Date);
+      expect(stamps.chosenItemId).toBe(gift);
       // Redeeming is not clicking: the online door's stamp stays untouched.
-      expect((await stampsOf(off.id)).clickedAt).toBeNull();
+      expect(stamps.clickedAt).toBeNull();
     });
 
     it('refuses a second tap and leaves the first stamp standing', async () => {
@@ -441,31 +459,55 @@ describe('a restaurant with an in-store door', () => {
       await redeem(off.token, gift);
       const first = (await stampsOf(off.id)).redeemedAt;
 
-      const again = (await redeem(off.token, gift)) as {
-        status: number;
-        data: { message: string; item: string };
-      };
+      const again = (await redeem(off.token, gift)) as unknown as Failure;
 
       expect(again.status).toBe(409);
       expect(again.data.message).toMatch(/already been redeemed/);
-      // The refusal names the gift, so the page raises it on that ticket
-      // rather than over all of them.
-      expect(again.data.item).toBe(gift);
+      expect(again.data).toMatchObject({ item: gift, refused: 'redeemed' });
       expect((await stampsOf(off.id)).redeemedAt).toEqual(first);
     });
 
-    it('spends one gift of a set and leaves the rest redeemable', async () => {
-      const { off } = await offerFor({ redemption: 'both' }, [
-        { description: 'A free starter' },
-        { description: 'A free dessert' }
-      ]);
+    it('refuses the other gift once one is picked, with a reason of its own', async () => {
+      const { off } = await offerFor({ redemption: 'both' }, TWO);
       const [starter, dessert] = off.items;
 
-      expect(await redeem(off.token, starter.id)).toMatchObject({ redeemed: true });
-      expect((await redeem(off.token, starter.id)) as { status: number }).toMatchObject({
-        status: 409
-      });
       expect(await redeem(off.token, dessert.id)).toMatchObject({ redeemed: true });
+      const refused = (await redeem(off.token, starter.id)) as unknown as Failure;
+
+      expect(refused.status).toBe(409);
+      expect(refused.data).toMatchObject({ item: starter.id, refused: 'chosen' });
+      expect(refused.data.message).toMatch(/already picked/);
+      expect((await stampsOf(off.id)).chosenItemId).toBe(dessert.id);
+    });
+
+    it('still redeems the pick after its online door was used', async () => {
+      // Ordering online first and redeeming in store later is two engagements
+      // on one gift; the pick is what they share.
+      const { off } = await offerFor({ redemption: 'both' }, TWO);
+      await online(off.token, off.items[0].id);
+
+      expect(await redeem(off.token, off.items[0].id)).toMatchObject({ redeemed: true });
+    });
+
+    it('settles two gifts tapped at once: one pick wins', async () => {
+      // PGlite is single-connection, so the interleaving is written out: two
+      // phones opened the page before either tapped (both loads see a choice),
+      // then the online tap on the starter lands, then the in-store tap on the
+      // dessert. The conditional UPDATE decides it, not anything either read.
+      const { off } = await offerFor({ redemption: 'both' }, TWO);
+      const [starter, dessert] = off.items;
+      expect((await runLoad(off.token)).items).toHaveLength(2); // A's read
+      expect((await runLoad(off.token)).items).toHaveLength(2); // B's read
+
+      const a = await online(off.token, starter.id);
+      const b = (await redeem(off.token, dessert.id)) as unknown as Failure;
+
+      expect(a.status).toBe(302);
+      expect(b).toMatchObject({ status: 409, data: { refused: 'chosen' } });
+      expect(await stampsOf(off.id)).toMatchObject({
+        chosenItemId: starter.id,
+        redeemedAt: null
+      });
     });
 
     it('is a dead end for a gift that belongs to another offer', async () => {
@@ -484,9 +526,9 @@ describe('a restaurant with an in-store door', () => {
 
       const data = await runLoad(off.token);
 
-      expect(data.items[0].redeemedAt).toBeTypeOf('string');
-      expect(data.items[0].redeemedAgoMs).toBeGreaterThanOrEqual(0);
-      expect(data.items[0].redeemedAgoMs!).toBeLessThan(5_000);
+      expect(data.redeemedAt).toBeTypeOf('string');
+      expect(data.redeemedAgoMs).toBeGreaterThanOrEqual(0);
+      expect(data.redeemedAgoMs!).toBeLessThan(5_000);
     });
 
     it('reports an old redemption as old', async () => {
@@ -498,7 +540,7 @@ describe('a restaurant with an in-store door', () => {
 
       const data = await runLoad(off.token);
 
-      expect(data.items[0].redeemedAgoMs!).toBeGreaterThan(2 * 3_600_000);
+      expect(data.redeemedAgoMs!).toBeGreaterThan(2 * 3_600_000);
     });
 
     it('is a dead end for a token that means nothing, and counts the miss per IP', async () => {
@@ -522,7 +564,9 @@ describe('a restaurant with an in-store door', () => {
       // The first tap redeems; nine more are 409s against the same budget.
       await redeem(off.token, gift);
       for (let i = 0; i < 9; i++) {
-        expect((await redeem(off.token, gift)) as { status: number }).toMatchObject({ status: 409 });
+        expect((await redeem(off.token, gift)) as { status: number }).toMatchObject({
+          status: 409
+        });
       }
       const eleventh = (await redeem(off.token, gift)) as { status: number };
       expect(eleventh.status).toBe(429);

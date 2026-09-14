@@ -23,7 +23,7 @@ import { broadcastEmail } from './email/templates/broadcast';
 import { reminderEmail } from './email/templates/reminder';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
 import { logoUrl } from './logos';
-import { offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
+import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
 import { smsOfferText } from '$lib/offer-text';
 import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
@@ -421,6 +421,7 @@ export async function retryMessage(
       campaignStatus: campaign.status,
       runStatus: campaignRun.status,
       offerItems: offerItemsJson(),
+      offerChosenItemId: offer.chosenItemId,
       offerToken: offer.token,
       offerClickedAt: offer.clickedAt,
       offerRedeemedAt: offer.redeemedAt,
@@ -504,9 +505,13 @@ export async function retryMessage(
     return { ok: false, reason: 'already-retrying' };
   }
 
-  // The gifts as real snapshots — `json_agg` hands their timestamps back as
-  // strings, and the builders below take the same shape the live sends do.
-  const rendered = { ...row, offerItems: parseItems(row.offerItems) };
+  // The gifts as real snapshots, in the shape the live sends take — and the
+  // guest's pick alone once there is one, so a retried message never offers a
+  // gift the guest can no longer take.
+  const rendered = {
+    ...row,
+    offerItems: giftsToShow(parseItems(row.offerItems), row.offerChosenItemId)
+  };
   const sent =
     row.channel === 'sms'
       ? fromSms(await sendSms(to, buildSms(rendered, origin)))

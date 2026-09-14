@@ -7,10 +7,11 @@
 -- What this does, in order: move each existing offer's snapshot into one
 -- `offer_item`, hand each automation's template to the automation
 -- (`offer_template.campaign_id`, replacing `campaign.template_id`, which is a
--- broadcast's alone from here), and only then drop the old columns.
+-- broadcast's alone from here), and only then drop the old columns. The pick
+-- (`offer.chosen_item_id`) is 0034's, which backfills it from these items.
 --
--- Three things can fail a deploy, and all of them fail safely — the whole
--- migration is one transaction (decisions.md §26), so it rolls back and
+-- Three things can fail a deploy, and all of them fail safely — the pending
+-- migrations run in one transaction (decisions.md §26), so it rolls back and
 -- nothing ships:
 --
 -- - The pre-flight raises if one template is the `template_id` of two
@@ -25,8 +26,8 @@
 --   above it nulls the column on every automation row.
 --
 -- ADD COLUMN with a constant DEFAULT is metadata-only on this Postgres; no
--- table rewrite. Both new indexes carry IF NOT EXISTS so an operator may build
--- either by hand with CONCURRENTLY before the deploy.
+-- table rewrite. Every new index carries IF NOT EXISTS so an operator may build
+-- it by hand with CONCURRENTLY before the deploy.
 SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 DO $$
 DECLARE shared text;
@@ -50,17 +51,15 @@ CREATE TABLE "offer_item" (
 	"position" integer DEFAULT 0 NOT NULL,
 	"description" text NOT NULL,
 	"promo_code" text,
-	"ordering_url" text,
-	"clicked_at" timestamp with time zone,
-	"redeemed_at" timestamp with time zone
+	"ordering_url" text
 );
 --> statement-breakpoint
 ALTER TABLE "offer_item" ADD CONSTRAINT "offer_item_offer_id_offer_id_fk" FOREIGN KEY ("offer_id") REFERENCES "public"."offer"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "offer_item" ADD CONSTRAINT "offer_item_template_id_offer_template_id_fk" FOREIGN KEY ("template_id") REFERENCES "public"."offer_template"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "offer_item_offer_template_uq" ON "offer_item" USING btree ("offer_id","template_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "offer_item_template_idx" ON "offer_item" USING btree ("template_id");--> statement-breakpoint
-INSERT INTO "offer_item" ("id", "offer_id", "template_id", "position", "description", "promo_code", "ordering_url", "clicked_at", "redeemed_at")
-SELECT gen_random_uuid()::text, o."id", c."template_id", 0, o."description", o."promo_code", o."ordering_url", o."clicked_at", o."redeemed_at"
+INSERT INTO "offer_item" ("id", "offer_id", "template_id", "position", "description", "promo_code", "ordering_url")
+SELECT gen_random_uuid()::text, o."id", c."template_id", 0, o."description", o."promo_code", o."ordering_url"
 FROM "offer" o
 JOIN "campaign" c ON c."id" = o."campaign_id"
 WHERE c."template_id" IS NOT NULL;--> statement-breakpoint

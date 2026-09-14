@@ -260,9 +260,11 @@ describe('an automation’s offer set', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {}, [{ description: 'A free starter' }]);
 
-    expect(await offerAction('addOffer', rest.id, { description: 'A free dessert' })).toMatchObject({
-      added: true
-    });
+    expect(await offerAction('addOffer', rest.id, { description: 'A free dessert' })).toMatchObject(
+      {
+        added: true
+      }
+    );
 
     expect(await setOf(rest.id)).toEqual(['A free starter', 'A free dessert']);
     // The first offer stays the one `ensureCampaign` and the admin form edit.
@@ -273,7 +275,9 @@ describe('an automation’s offer set', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {}, [{ description: 'Offer 1' }]);
     for (const description of ['Offer 2', 'Offer 3', 'Offer 4', 'Offer 5']) {
-      expect(await offerAction('addOffer', rest.id, { description })).toMatchObject({ added: true });
+      expect(await offerAction('addOffer', rest.id, { description })).toMatchObject({
+        added: true
+      });
     }
 
     const refused = (await offerAction('addOffer', rest.id, { description: 'Offer 6' })) as {
@@ -344,7 +348,10 @@ describe('an automation’s offer set', () => {
 
   it('retires an offer, keeps its gifts, and puts it back on request', async () => {
     const rest = await makeRestaurant();
-    await makeWelcome(rest.id, {}, [{ description: 'A free starter' }, { description: 'A free dessert' }]);
+    await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
     const { offers } = (await findCampaign(rest.id, 'welcome'))!;
 
     expect(await offerAction('retireOffer', rest.id, { templateId: offers[1].id })).toMatchObject({

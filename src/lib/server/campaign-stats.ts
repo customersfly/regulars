@@ -109,23 +109,24 @@ export interface OfferStat extends AutomationTotals {
 }
 
 /**
- * The same figures as `automationTotals`, per offer in the set.
+ * The same figures as `automationTotals`, per offer in the set — which of them
+ * guests actually pick.
  *
- * Grouped by `offer_item.template_id`, which is the whole reason gifts carry
- * one: "which of my three welcome offers do guests actually use" is the
- * question a set makes askable, and it cannot be answered from the offer rows
- * — each of those carries every gift at once (decisions.md §52).
+ * Every guest is given every active offer as an option and takes one
+ * (decisions.md §52), so the two sides of the table count different rows.
+ * `issued` counts the `offer_item`s made from this template: how many guests
+ * had it to choose. `used`, `clicked` and `redeemed` count the offers whose
+ * pick is one of those items, joined through `offer.chosen_item_id` — and a
+ * pick is written only by a door tap, so a picked offer is always a used one.
+ * That is why `used` sums across the rows to the campaign's own `used`: each
+ * guest who used their welcome gift used exactly one of these.
  *
- * The counts are the item's own stamps rather than the offer's roll-up, so a
- * guest who used one gift of three counts once against that one. That does
- * mean the rows do not sum to the campaign's totals, deliberately: the campaign
- * counts *guests reached* and these count *gifts used*, and adding them
- * together would be adding two different things.
- *
- * Driven from the template side with a LEFT JOIN, so an offer that has issued
+ * Driven from the template side with LEFT JOINs, so an offer that has issued
  * nothing still appears — an owner who just added one needs to see it in the
  * list with a dash rather than not at all. A retired offer appears only while
  * it has history to show; retiring one that never went out simply removes it.
+ * The pick join cannot fan out: an item belongs to one offer, and an offer
+ * picks at most one item.
  */
 export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
   const mode = parseRedemption(scope.redemption) ?? 'online';
@@ -136,12 +137,13 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
       description: offerTemplate.description,
       retiredAt: offerTemplate.retiredAt,
       issued: sql<number>`count(${offerItem.id})::int`,
-      clicked: sql<number>`count(*) filter (where ${offerItem.clickedAt} is not null)::int`,
-      redeemed: sql<number>`count(*) filter (where ${offerItem.redeemedAt} is not null)::int`,
-      used: sql<number>`count(*) filter (where ${offerItem.clickedAt} is not null or ${offerItem.redeemedAt} is not null)::int`
+      clicked: sql<number>`count(${offer.id}) filter (where ${offer.clickedAt} is not null)::int`,
+      redeemed: sql<number>`count(${offer.id}) filter (where ${offer.redeemedAt} is not null)::int`,
+      used: sql<number>`count(${offer.id})::int`
     })
     .from(offerTemplate)
     .leftJoin(offerItem, eq(offerItem.templateId, offerTemplate.id))
+    .leftJoin(offer, eq(offer.chosenItemId, offerItem.id))
     .where(eq(offerTemplate.campaignId, scope.campaignId))
     .groupBy(offerTemplate.id)
     .having(sql`count(${offerItem.id}) > 0 or ${offerTemplate.retiredAt} is null`)
