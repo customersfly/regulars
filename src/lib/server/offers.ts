@@ -237,7 +237,46 @@ const AUTOMATION_DEFAULTS: Record<
  * Only the seed carries a derived id; offers the owner adds later get uuids
  * like everything else. Ids are opaque to every reader.
  */
-const seedTemplateId = (campaignId: string) => `${campaignId}-offer-1`;
+const seedTemplateId = (campaignId: string, n = 1) => `${campaignId}-offer-${n}`;
+
+/**
+ * Makes sure an automation carries a code-defined offer at position `n - 1`,
+ * under the same kind of derived id `ensureCampaign` gives the first.
+ *
+ * For configuration that lives in code and ships a *set* — the demo
+ * restaurant, whose walkthrough has to show a guest the choice a restaurant
+ * with several welcome offers gives them. Race-free the way the seed is: two
+ * concurrent self-heals insert one primary key and one of them updates. It
+ * un-retires and re-positions on the conflict path for the same reason the
+ * seed does. Call it after `ensureCampaign`, which creates the campaign this
+ * hangs off.
+ */
+export async function ensureSeedTemplate(
+  restaurantId: string,
+  type: AutomationType,
+  n: number,
+  values: {
+    name: string;
+    description: string;
+    promoCode: string | null;
+    orderingUrl?: string | null;
+  }
+): Promise<void> {
+  const row = await findCampaignRow(restaurantId, type);
+  if (!row) throw new Error(`offers: there is no ${type} campaign to add an offer to`);
+  const set = {
+    name: values.name,
+    description: values.description,
+    promoCode: values.promoCode,
+    orderingUrl: values.orderingUrl ?? null,
+    position: n - 1,
+    retiredAt: null
+  };
+  await db
+    .insert(offerTemplate)
+    .values({ id: seedTemplateId(row.id, n), restaurantId, campaignId: row.id, ...set })
+    .onConflictDoUpdate({ target: offerTemplate.id, set });
+}
 
 /**
  * A restaurant's campaign row of one type, **whatever offers it has** —
@@ -423,7 +462,10 @@ export type OfferSetResult = { ok: true } | { ok: false; reason: OfferSetFailure
 
 /** This campaign's offers, active and retired, scoped to its restaurant. */
 function ownedBy(restaurantId: string, campaignId: string) {
-  return and(eq(offerTemplate.restaurantId, restaurantId), eq(offerTemplate.campaignId, campaignId));
+  return and(
+    eq(offerTemplate.restaurantId, restaurantId),
+    eq(offerTemplate.campaignId, campaignId)
+  );
 }
 
 /**

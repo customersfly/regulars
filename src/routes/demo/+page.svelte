@@ -46,13 +46,13 @@
     data.progress === 'used' ? '/demo/dashboard' : null
   ]);
 
-  const ctas = ['Start as the guest', 'Open your message', 'Use your gift', 'See the dashboard'];
+  const ctas = ['Start as the guest', 'Open your message', 'Pick your gift', 'See the dashboard'];
 
   let unlocks = $derived([
     '',
     'Sign up first — the message is yours',
     'Sign up first — the link is yours',
-    data.progress === 'none' ? 'Sign up first' : 'Use your gift first'
+    data.progress === 'none' ? 'Sign up first' : 'Pick your gift first'
   ]);
 
   // The pass repeats whichever card is `current`, on purpose: it is the one
