@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
+import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import {
   ensureBirthdayCampaign,
   findBirthdayCampaign,
@@ -229,12 +229,14 @@ describe('removeOwner', () => {
 describe('save', () => {
   beforeEach(resetDb);
 
+  // The provisioning facts — the only fields the settings form carries
+  // (decisions.md §54).
   const FIELDS = {
     name: 'Testaurant Renamed',
-    offerDescription: 'A free tiramisù on your next visit',
     redemption: 'online',
-    orderingUrl: 'https://order.testaurant.test',
-    timezone: 'America/New_York'
+    timezone: 'America/New_York',
+    address: '12 Leonard St, Belmont, MA',
+    googleReviewUrl: 'https://g.page/r/renamed/review'
   };
 
   function saveEvent(id: string, fields: Record<string, string>) {
@@ -248,45 +250,60 @@ describe('save', () => {
     } as unknown as Parameters<typeof actions.save>[0];
   }
 
-  it('saves the ordering site and routes the promo code to the welcome campaign', async () => {
+  const rowOf = async (id: string) =>
+    (await db.select().from(restaurant).where(eq(restaurant.id, id)))[0];
+
+  it('saves the provisioning facts', async () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    const result = await actions.save(
-      saveEvent(rest.id, { ...FIELDS, welcomePromoCode: 'welcome10' })
+    expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
+
+    expect(await rowOf(rest.id)).toMatchObject({
+      name: 'Testaurant Renamed',
+      address: '12 Leonard St, Belmont, MA',
+      googleReviewUrl: 'https://g.page/r/renamed/review',
+      timezone: 'America/New_York'
+    });
+  });
+
+  it('never touches what the owner edits, even when it is posted', async () => {
+    const rest = await makeRestaurant({
+      contactEmail: 'hello@test.local',
+      logoKey: 'logo-old.png'
+    });
+    await makeWelcome(rest.id, {}, [{ description: 'A free starter', promoCode: 'START' }]);
+
+    await actions.save(
+      saveEvent(rest.id, {
+        ...FIELDS,
+        orderingUrl: 'https://evil.test',
+        contactEmail: 'x@evil.test',
+        offerDescription: 'Hijacked',
+        welcomePromoCode: 'HIJACK',
+        slug: 'smuggled'
+      })
     );
 
-    expect(result).toEqual({ saved: true });
-    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, rest.id));
-    expect(row.orderingUrl).toBe('https://order.testaurant.test');
-    expect(row.name).toBe('Testaurant Renamed');
-    // The code lives on the welcome campaign's template, uppercased, never on
-    // the restaurant row.
-    const welcome = await findWelcomeCampaign(rest.id);
-    expect(welcome?.promoCode).toBe('WELCOME10');
-    expect(welcome?.description).toBe('A free tiramisù on your next visit');
+    expect(await rowOf(rest.id)).toMatchObject({
+      slug: rest.slug,
+      orderingUrl: rest.orderingUrl,
+      contactEmail: 'hello@test.local',
+      logoKey: 'logo-old.png'
+    });
+    expect(await findWelcomeCampaign(rest.id)).toMatchObject({
+      description: 'A free starter',
+      promoCode: 'START'
+    });
   });
 
-  it('clears the promo code when the field is emptied', async () => {
-    // The edit form always shows the field, so an empty box means "remove the
-    // code" — not "leave whatever is there".
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id, {});
-    await actions.save(saveEvent(rest.id, { ...FIELDS, welcomePromoCode: 'WELCOME10' }));
-
-    await actions.save(saveEvent(rest.id, { ...FIELDS, welcomePromoCode: '' }));
-
-    expect((await findWelcomeCampaign(rest.id))?.promoCode).toBeNull();
-  });
-
-  it('fills in a missing birthday campaign as a draft, not as a live send', async () => {
+  it('fills in a missing birthday campaign as a draft, from the stored welcome text', async () => {
     // The self-heal exists for restaurants provisioned before birthday offers
     // did. Their owner has never been shown the automation and this save is
     // usually about something else, so it must not start texting their guests
-    // at 9am tomorrow — on-by-default is about restaurants set up from now on.
-    // It opens on the welcome offer's text, the same as provisioning does.
+    // at 9am tomorrow.
     const rest = await makeRestaurant();
-    await makeWelcome(rest.id);
+    await makeWelcome(rest.id, {}, [{ description: 'A free tiramisù on your next visit' }]);
 
     await actions.save(saveEvent(rest.id, FIELDS));
 
@@ -297,12 +314,6 @@ describe('save', () => {
   });
 
   it('leaves an existing birthday campaign alone, wording and switch both', async () => {
-    // The guard in front of the self-heal, and what makes the copied text a
-    // starting point rather than a link: the welcome offer seeds the birthday
-    // one at provisioning and the two are separate template rows from that
-    // moment on. `ensureBirthdayCampaign` here is the very call the owner's
-    // Campaigns page makes when they reword it, so this is that owner's offer
-    // surviving an admin editing the welcome text to something else.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     await ensureBirthdayCampaign(rest.id, { description: 'Something the owner wrote' });
@@ -315,44 +326,94 @@ describe('save', () => {
     });
   });
 
-  it('stores the redemption mode, and lets an in-store restaurant drop its ordering site', async () => {
+  it('stores the redemption mode, and leaves the ordering site as it was', async () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    const result = await actions.save(
-      saveEvent(rest.id, { ...FIELDS, redemption: 'in-store', orderingUrl: '' })
-    );
+    expect(await actions.save(saveEvent(rest.id, { ...FIELDS, redemption: 'in-store' }))).toEqual({
+      saved: true
+    });
 
-    expect(result).toEqual({ saved: true });
-    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, rest.id));
-    expect(row.redemption).toBe('in-store');
-    expect(row.orderingUrl).toBeNull();
+    expect(await rowOf(rest.id)).toMatchObject({
+      redemption: 'in-store',
+      orderingUrl: rest.orderingUrl
+    });
   });
 
-  it('refuses to save without an ordering site', async () => {
-    const rest = await makeRestaurant();
+  it('refuses a switch to a mode with an online door while there is no ordering site', async () => {
+    // The admin cannot type one on this page any more, and `online` without it
+    // makes every link a 404.
+    const rest = await makeRestaurant({ redemption: 'in-store', orderingUrl: null });
     await makeWelcome(rest.id);
 
-    const result = (await actions.save(saveEvent(rest.id, { ...FIELDS, orderingUrl: '' }))) as {
-      status: number;
-      data: { message: string };
-    };
-
-    expect(result.status).toBe(400);
-    expect(result.data.message).toContain('online ordering site');
-    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, rest.id));
-    expect(row.name).not.toBe('Testaurant Renamed');
+    for (const redemption of ['online', 'both']) {
+      const result = (await actions.save(saveEvent(rest.id, { ...FIELDS, redemption }))) as Failure;
+      expect(result.status).toBe(400);
+      expect(result.data.message).toContain("owner's Settings");
+    }
+    expect(await rowOf(rest.id)).toMatchObject({ redemption: 'in-store', name: rest.name });
   });
 
-  it('refuses an ordering site that is not an absolute http(s) address', async () => {
+  it('still saves a restaurant already missing its ordering site when the mode stays', async () => {
+    // The guard is about a switch; it must not lock an admin out of fixing a
+    // name on a restaurant that already has the gap.
+    const rest = await makeRestaurant({ orderingUrl: null });
+    await makeWelcome(rest.id);
+
+    expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
+    expect((await rowOf(rest.id)).name).toBe('Testaurant Renamed');
+  });
+
+  it('restores the first welcome offer when every offer was retired', async () => {
+    // The residual race in retireAutomationTemplate: two retires at once leave
+    // nothing active, the signup page 500s and the owner page 404s. Written as
+    // the end state directly, since PGlite cannot run the two at once.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    await db
+      .update(offerTemplate)
+      .set({ retiredAt: new Date() })
+      .where(eq(offerTemplate.campaignId, welcome.id));
+    expect(await findWelcomeCampaign(rest.id)).toBeUndefined();
+
+    expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
+
+    const healed = await findWelcomeCampaign(rest.id);
+    expect(healed?.offers.map((o) => o.description)).toEqual(['A free starter']);
+  });
+
+  it('leaves a welcome with an active offer exactly as it was', async () => {
+    const rest = await makeRestaurant();
+    const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    await db
+      .update(offerTemplate)
+      .set({ retiredAt: new Date() })
+      .where(eq(offerTemplate.id, templates[0].id));
+
+    await actions.save(saveEvent(rest.id, FIELDS));
+
+    expect((await findWelcomeCampaign(rest.id))?.offers.map((o) => o.description)).toEqual([
+      'A free dessert'
+    ]);
+    expect(welcome.id).toBeTruthy();
+  });
+
+  it('refuses a missing name or timezone', async () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    const result = (await actions.save(
-      saveEvent(rest.id, { ...FIELDS, orderingUrl: 'order.testaurant.test' })
-    )) as { status: number; data: { message: string } };
-
-    expect(result.status).toBe(400);
-    expect(result.data.message).toContain('full http(s) address');
+    expect(
+      ((await actions.save(saveEvent(rest.id, { ...FIELDS, name: '' }))) as Failure).status
+    ).toBe(400);
+    expect(
+      ((await actions.save(saveEvent(rest.id, { ...FIELDS, timezone: 'Nowhere' }))) as Failure)
+        .status
+    ).toBe(400);
   });
 });

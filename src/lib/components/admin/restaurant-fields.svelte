@@ -5,22 +5,28 @@
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
+  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import { REDEMPTION_LABELS, REDEMPTION_MODES } from '$lib/redemption';
   import PlaceSearch, { type PlaceDetails } from './place-search.svelte';
   import type { RestaurantSectionId } from './restaurant-form-sections';
 
+  /**
+   * The owner-owned fields are optional here because the settings page does not
+   * carry them: after creation they are the owner's (decisions.md §54), and a
+   * settings form that held them would be a second editor for each.
+   */
   interface Values {
     name: string;
     slug: string;
-    offerDescription: string;
-    welcomePromoCode: string;
     redemption: string;
-    orderingUrl: string;
     timezone: string;
-    contactEmail: string;
     googleReviewUrl: string;
     googlePlaceId: string;
     address: string;
+    offerDescription?: string;
+    welcomePromoCode?: string;
+    orderingUrl?: string;
+    contactEmail?: string;
   }
 
   /**
@@ -28,72 +34,66 @@
    *
    * It renders exactly one `section` per instance — the groups and their order
    * live in `restaurant-form-sections.ts` — because its two callers lay the
-   * same fields out differently and neither wants the whole form in one lump:
-   * the create page walks the groups as steps, the settings page stacks them
-   * as cards with a rail. The markup stays here, once, so the two cannot drift
-   * apart on what a field is called or what its description warns about.
+   * same fields out differently: the create page walks the groups as steps, the
+   * settings page stacks them as cards with a rail. The markup stays here, once,
+   * so the two cannot drift apart on what a field is called or what its
+   * description warns about.
    *
-   * A caller is responsible for rendering **every** section: `googlePlaceId`
-   * is a hidden input inside `identity`, and a group left out is a column
-   * silently submitted empty.
+   * `mode` decides which fields a group holds. **Create** collects everything a
+   * new restaurant needs, one welcome offer included. **Settings** holds the
+   * provisioning facts alone — name, timezone, address, place id, redemption
+   * mode, review link — and points at Owner view for the rest, since the owner
+   * edits those on their own dashboard and an admin opens it there (§38, §54).
+   *
+   * A caller is responsible for rendering **every** section its mode lists:
+   * `googlePlaceId` is a hidden input inside `identity`, and a group left out is
+   * a column silently submitted empty.
    */
   let {
     values = $bindable(),
     section,
+    mode = 'create',
     timezones,
     placesEnabled,
-    editingSlug = false,
     seedsBirthdayOffer = false,
-    welcomeOfferCount = 0,
     currentLogoKey = null,
-    logoAccept,
+    logoAccept = '',
     onlogo
   }: {
     values: Values;
     section: RestaurantSectionId;
+    /** Settings shows the slug fixed and renders only the admin-owned fields. */
+    mode?: 'create' | 'settings';
     timezones: string[];
     placesEnabled: boolean;
-    /** True on the edit form, where the slug is shown but never submitted. */
-    editingSlug?: boolean;
     /**
      * True on the create form, where this text also opens the birthday
-     * campaign. Its own flag rather than `!editingSlug`: the two happen to
-     * coincide today, but one is about a locked column and the other about a
-     * campaign that does not exist yet, and the note must disappear the moment
-     * provisioning stops seeding one — on the edit form it would be a lie
-     * either way, since a birthday campaign that already exists is never
-     * rewritten by this form.
+     * campaign. Its own flag rather than `mode === 'create'`: the note must
+     * disappear the moment provisioning stops seeding one.
      */
     seedsBirthdayOffer?: boolean;
-    /**
-     * How many offers this restaurant's welcome already sends.
-     *
-     * Zero on the create form, where there is no restaurant yet. Above one it
-     * is named in the field's description, because a welcome carrying three
-     * offers and a box editing the first is exactly the state an admin would
-     * otherwise misread (decisions.md §52).
-     */
-    welcomeOfferCount?: number;
     currentLogoKey?: string | null;
-    logoAccept: string;
+    logoAccept?: string;
     /**
-     * The file the admin just picked, or null when they cleared it. Both pages
-     * preview the mark a guest would get, and a file chosen here has no key to
-     * preview it by — so the picker reports it rather than each page reaching
-     * into a DOM node it does not own.
+     * The file the admin just picked, or null when they cleared it. The create
+     * page previews the mark a guest would get, and a file chosen here has no
+     * key to preview it by — so the picker reports it rather than the page
+     * reaching into a DOM node it does not own.
      */
     onlogo?: (file: File | null) => void;
   } = $props();
 
+  let settings = $derived(mode === 'settings');
+
   let matched = $state<PlaceDetails | null>(null);
   // Suppresses slug auto-suggestion once the admin types their own. On the
-  // edit form the slug is fixed, so it starts as already "touched".
-  let slugTouched = $state(untrack(() => editingSlug));
+  // settings form the slug is fixed, so it starts as already "touched".
+  let slugTouched = $state(untrack(() => mode === 'settings'));
 
   // Only auto-suggest until the admin edits the slug themselves, so their own
   // choice is never overwritten by a later name change.
   function onNameInput() {
-    if (editingSlug || slugTouched) return;
+    if (settings || slugTouched) return;
     values.slug = slugifyClient(values.name);
   }
 
@@ -117,14 +117,20 @@
     values.googleReviewUrl = details.reviewUrl;
     if (details.address) values.address = details.address;
     if (details.timeZone) values.timezone = details.timeZone;
-    if (!editingSlug && !slugTouched) values.slug = slugifyClient(details.name);
-    // A starting point, never an overwrite: the listing's website is usually
-    // the restaurant's homepage, and the admin refines it to the ordering page.
-    if (!values.orderingUrl && details.websiteUri) values.orderingUrl = details.websiteUri;
+    if (!settings && !slugTouched) values.slug = slugifyClient(details.name);
+    // A starting point, never an overwrite, and only where the field exists:
+    // the listing's website is usually the restaurant's homepage, and the admin
+    // refines it to the ordering page.
+    if (!settings && !values.orderingUrl && details.websiteUri) {
+      values.orderingUrl = details.websiteUri;
+    }
     matched = details;
   }
 
   const reviewCount = new Intl.NumberFormat('en-US');
+
+  /** The owner's pages for this restaurant, which is where settings sends the rest. */
+  let ownerBase = $derived(`/dashboard/${values.slug}`);
 </script>
 
 {#if section === 'identity'}
@@ -159,7 +165,7 @@
 
   <Field.Field>
     <Field.FieldLabel for="slug">Signup URL</Field.FieldLabel>
-    {#if editingSlug}
+    {#if settings}
       <p class="font-mono text-sm">/{values.slug}/vip</p>
       <Field.FieldDescription>
         Fixed after creation — the printed QR codes point here.
@@ -215,8 +221,10 @@
       class="w-full sm:w-72"
       bind:value={values.redemption}
     >
-      {#each REDEMPTION_MODES as mode (mode)}
-        <NativeSelect.Option value={mode}>{REDEMPTION_LABELS[mode]}</NativeSelect.Option>
+      {#each REDEMPTION_MODES as redemptionMode (redemptionMode)}
+        <NativeSelect.Option value={redemptionMode}>
+          {REDEMPTION_LABELS[redemptionMode]}
+        </NativeSelect.Option>
       {/each}
     </NativeSelect.Root>
     <Field.FieldDescription>
@@ -231,83 +239,112 @@
       {/if}
       Owners see this on their Settings page but cannot change it — it changes what every link already
       in guests' inboxes does.
-    </Field.FieldDescription>
-  </Field.Field>
-
-  <Field.Field>
-    <Field.FieldLabel for="orderingUrl">Ordering site</Field.FieldLabel>
-    <Input
-      id="orderingUrl"
-      name="orderingUrl"
-      type="url"
-      bind:value={values.orderingUrl}
-      required={values.redemption !== 'in-store'}
-    />
-    <Field.FieldDescription>
-      {#if values.redemption === 'in-store'}
-        Optional for an in-store restaurant — nothing links to it until the mode above changes.
-      {:else}
-        Where guests order online — the online door of every offer link sends them here.
+      {#if settings}
+        A mode with an online door needs an ordering site, which the owner sets.
       {/if}
     </Field.FieldDescription>
   </Field.Field>
 
-  <Field.Field>
-    <Field.FieldLabel for="offerDescription">First welcome offer</Field.FieldLabel>
-    <Textarea
-      id="offerDescription"
-      name="offerDescription"
-      bind:value={values.offerDescription}
-      rows={2}
-      required
-    />
-    <Field.FieldDescription>
-      Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
-      {#if seedsBirthdayOffer}
-        It also opens the <strong class="font-medium">birthday offer</strong>, which starts sending
-        on guests' birthdays right away — the owner rewords that one separately on their Campaigns
-        page, so write something worth honouring on any day, not only at signup.
-      {/if}
-      <!-- A welcome can give a guest a choice of several offers, and this field
-           is the first of them. Saying so here is what stops an admin coming
-           back to this box looking for the other two. -->
-      A welcome can give guests a choice of offers{welcomeOfferCount > 1
-        ? ` — this restaurant offers ${welcomeOfferCount}`
-        : ''}; the owner adds, orders and retires the rest on their Campaigns page, and this field
-      always edits the first.
-    </Field.FieldDescription>
-  </Field.Field>
+  {#if settings}
+    <!-- What this group used to edit, and where it lives now. Two doors rather
+         than a sentence, labelled by what they open, and marked as leaving the
+         console the way the band's Owner view door is (decisions.md §43, §54). -->
+    <div class="rounded-lg border bg-muted/40 p-3 text-sm">
+      <p class="font-medium">Welcome offers, ordering site, reply-to address and logo</p>
+      <p class="mt-0.5 text-muted-foreground">
+        Set here when the restaurant was created, and the owner's from then on. Edit them where the
+        owner does.
+      </p>
+      <div class="mt-2.5 flex flex-wrap gap-2">
+        <a
+          href="{ownerBase}/campaigns/automations/welcome"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted"
+        >
+          Welcome offers
+          <ArrowUpRightIcon class="size-3" />
+        </a>
+        <a
+          href="{ownerBase}/settings"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted"
+        >
+          Ordering site, reply-to and logo
+          <ArrowUpRightIcon class="size-3" />
+        </a>
+      </div>
+    </div>
+  {:else}
+    <Field.Field>
+      <Field.FieldLabel for="orderingUrl">Ordering site</Field.FieldLabel>
+      <Input
+        id="orderingUrl"
+        name="orderingUrl"
+        type="url"
+        bind:value={values.orderingUrl}
+        required={values.redemption !== 'in-store'}
+      />
+      <Field.FieldDescription>
+        {#if values.redemption === 'in-store'}
+          Optional for an in-store restaurant — nothing links to it until the mode above changes.
+        {:else}
+          Where guests order online — the online door of every offer link sends them here, unless an
+          offer carries a link of its own. Put the generic ordering page here, not one item's page.
+        {/if}
+      </Field.FieldDescription>
+    </Field.Field>
 
-  <Field.Field>
-    <Field.FieldLabel for="welcomePromoCode">Welcome promo code</Field.FieldLabel>
-    <Input
-      id="welcomePromoCode"
-      name="welcomePromoCode"
-      maxlength={16}
-      placeholder="BOGOPIZZA"
-      class="w-48 uppercase"
-      bind:value={values.welcomePromoCode}
-    />
-    <Field.FieldDescription>
-      Optional — the code guests enter at the ordering checkout, or that staff key into the till.
-      Printed beside the first offer in the welcome message and on its ticket; leave it empty to
-      send the link alone.
-    </Field.FieldDescription>
-  </Field.Field>
-{:else if section === 'brand'}
+    <Field.Field>
+      <Field.FieldLabel for="offerDescription">Welcome offer</Field.FieldLabel>
+      <Textarea
+        id="offerDescription"
+        name="offerDescription"
+        bind:value={values.offerDescription}
+        rows={2}
+        required
+      />
+      <Field.FieldDescription>
+        Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
+        {#if seedsBirthdayOffer}
+          It also opens the <strong class="font-medium">birthday offer</strong>, which starts
+          sending on guests' birthdays right away — the owner rewords that one separately on their
+          Campaigns page, so write something worth honouring on any day, not only at signup.
+        {/if}
+        Once the restaurant exists, the owner can reword it and add up to four more for guests to choose
+        from, on their Campaigns page.
+      </Field.FieldDescription>
+    </Field.Field>
+
+    <Field.Field>
+      <Field.FieldLabel for="welcomePromoCode">Welcome promo code</Field.FieldLabel>
+      <Input
+        id="welcomePromoCode"
+        name="welcomePromoCode"
+        maxlength={16}
+        placeholder="BOGOPIZZA"
+        class="w-48 uppercase"
+        bind:value={values.welcomePromoCode}
+      />
+      <Field.FieldDescription>
+        Optional — {values.redemption === 'in-store'
+          ? 'the code staff key into the till'
+          : values.redemption === 'both'
+            ? 'the code guests enter at the ordering checkout, or that staff key into the till'
+            : 'the code guests enter at the ordering checkout'}. Printed beside the offer in the
+        welcome message and on its ticket; leave it empty to send the link alone.
+      </Field.FieldDescription>
+    </Field.Field>
+  {/if}
+{:else if section === 'brand' && !settings}
   <Field.Field>
     <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
-    <!-- The preview is `brand-mark`, not a bare `<img>`, for two reasons.
-         A restaurant with no logo has a mark all the same — the monogram its
-         guests and its emails already show — and this is the panel where an
-         admin decides whether to replace it, so it has to be the thing being
-         replaced rather than an empty space where one would be.
-
-         And it is wrapped, deliberately: `Field` in its vertical orientation
-         puts `w-full` on every direct child, so the bare `<img class="size-12">`
-         that used to sit here was stretched to the column's width at 48px tall —
-         a squashed logo, on the page whose job is to show what the logo looks
-         like. The wrapper takes the stretch; the mark keeps its size. -->
+    <!-- The preview is `brand-mark`, not a bare `<img>`: a restaurant with no
+         logo has a mark all the same — the monogram its guests and its emails
+         already show. And it is wrapped, deliberately: `Field` in its vertical
+         orientation puts `w-full` on every direct child, so a bare
+         `<img class="size-12">` here was stretched to the column's width. -->
     <div class="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
       <BrandMark
         name={values.name}
@@ -331,20 +368,21 @@
       onchange={(event) => onlogo?.(event.currentTarget.files?.[0] ?? null)}
     />
     <Field.FieldDescription>
-      PNG, JPEG or WebP, up to 2 MB. The owner can change it from their dashboard's Settings.{currentLogoKey
-        ? ' Choosing a new file replaces the current one.'
-        : ''}
+      PNG, JPEG or WebP, up to 2 MB. The owner can change it from their dashboard's Settings.
     </Field.FieldDescription>
   </Field.Field>
 {:else if section === 'contact'}
-  <Field.Field>
-    <Field.FieldLabel for="contactEmail">Contact email</Field.FieldLabel>
-    <Input id="contactEmail" name="contactEmail" type="email" bind:value={values.contactEmail} />
-    <Field.FieldDescription>
-      Where guest replies go. Our sending address doesn't receive mail, so without this a guest who
-      replies reaches nobody.
-    </Field.FieldDescription>
-  </Field.Field>
+  {#if !settings}
+    <Field.Field>
+      <Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>
+      <Input id="contactEmail" name="contactEmail" type="email" bind:value={values.contactEmail} />
+      <Field.FieldDescription>
+        Where a guest who replies to any of this restaurant's emails lands. Our sending address
+        doesn't receive mail, so without this a reply reaches nobody. The owner can change it from
+        their dashboard's Settings.
+      </Field.FieldDescription>
+    </Field.Field>
+  {/if}
 
   <Field.Field>
     <Field.FieldLabel for="googleReviewUrl">Google review link</Field.FieldLabel>
