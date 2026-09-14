@@ -39,6 +39,31 @@ describe('listOffers', () => {
     expect(parseFilter('nonsense')).toBe('all');
   });
 
+  it('names every gift while the guest is choosing, and only the pick after', async () => {
+    // A list of three gifts under a "clicked" badge would read as a guest who
+    // took all three (decisions.md §52).
+    const { rest, welcome, cust } = await scene({}, {}, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ]);
+    const other = await makeCustomer(rest.id);
+    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: other.id, campaignId: welcome.id },
+      { clickedAt: new Date(), pick: 1 }
+    );
+
+    const unused = (await listOffers(rest.id, FIRST_PAGE, 'unused')).rows;
+    const clicked = (await listOffers(rest.id, FIRST_PAGE, 'clicked')).rows;
+    expect(unused.map((r) => r.description)).toEqual(['A free starter · A free dessert']);
+    expect(clicked.map((r) => r.description)).toEqual(['A free dessert']);
+
+    const csv = await offerCsvRows(rest.id, 'UTC');
+    const pickedRow = csv.find((row) => row.includes(other.email));
+    expect(pickedRow).toContain('A free dessert');
+    expect(pickedRow).not.toContain('A free starter');
+  });
+
   it('carries the click instant, so the page can date it', async () => {
     const { rest, welcome, cust } = await scene();
     const clickedAt = new Date('2026-08-01T12:00:00Z');
