@@ -80,11 +80,11 @@
         a logo picked on step three survives being sent back to step one.
       </p>
       <p>
-        <strong>Use the preview panel down the right.</strong> It draws the guest's side of what is being
-        typed: the signup page they land on and the welcome message they get. It is the only place the
-        offer wording, the promo code and the ordering host are seen together before a guest sees them
-        — the <em>first</em> offer's, which is what this form writes. A welcome can send up to five,
-        and the owner adds the rest on their Campaigns page.
+        <strong>Use the preview panel down the right.</strong> It draws the guest's side of what is
+        being typed: the signup page they land on and the welcome message they get. It is the only
+        place the offer wording, the promo code and the ordering host are seen together before a
+        guest sees them — the <em>first</em> offer's, which is what this form writes. A welcome can send
+        up to five, and the owner adds the rest on their Campaigns page.
       </p>
       <p>
         <strong>Search Google first.</strong> Picking a result fills in the name, postal address, timezone

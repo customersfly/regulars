@@ -36,7 +36,7 @@
     /**
      * The **first** welcome offer, which is the one this form edits.
      *
-     * A welcome can hand a guest several (decisions.md §52), and this preview
+     * A welcome can offer a guest a choice of several (decisions.md §52), and this preview
      * deliberately draws only this one: it renders the form's own live values,
      * and the form has one box. The signup page a guest actually opens names
      * every active offer — the field's own description says so, and the

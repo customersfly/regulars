@@ -33,7 +33,7 @@
    * edited. It moves when a section has actually been checked, which is what
    * makes it worth printing.
    */
-  const reviewed = 'September 6, 2026';
+  const reviewed = 'September 13, 2026';
 
   let activeId = $state<string>(HANDBOOK_SECTIONS[0].id);
 

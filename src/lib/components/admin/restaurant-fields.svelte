@@ -268,11 +268,11 @@
         on guests' birthdays right away — the owner rewords that one separately on their Campaigns
         page, so write something worth honouring on any day, not only at signup.
       {/if}
-      <!-- A welcome can hand a guest several offers at once, and this field is
-           the first of them. Saying so here is what stops an admin coming
+      <!-- A welcome can give a guest a choice of several offers, and this field
+           is the first of them. Saying so here is what stops an admin coming
            back to this box looking for the other two. -->
-      A welcome can carry more than one offer{welcomeOfferCount > 1
-        ? ` — this restaurant sends ${welcomeOfferCount}`
+      A welcome can give guests a choice of offers{welcomeOfferCount > 1
+        ? ` — this restaurant offers ${welcomeOfferCount}`
         : ''}; the owner adds, orders and retires the rest on their Campaigns page, and this field
       always edits the first.
     </Field.FieldDescription>
