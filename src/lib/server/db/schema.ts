@@ -160,10 +160,30 @@ export const customer = pgTable(
     updatedAt: ts('updated_at')
       .defaultNow()
       .$onUpdate(() => new Date())
-      .notNull()
+      .notNull(),
+    /**
+     * The partner code this guest scanned to join, and null for a guest who
+     * joined any other way — the restaurant's own tables, a link, the demo.
+     *
+     * Written **once**, when the row is inserted, and never after: a guest
+     * already on the list who scans a partner's code is not that partner's
+     * guest, so a re-submit through `?via=` leaves it alone (decisions.md §53).
+     * SET NULL, so removing a partner by hand reads its guests as direct rather
+     * than deleting them. Typed through `AnyPgColumn` because `partner` is
+     * declared below.
+     */
+    partnerId: text('partner_id').references((): AnyPgColumn => partner.id, {
+      onDelete: 'set null'
+    })
   },
   (table) => [
     uniqueIndex('customer_restaurant_email_uq').on(table.restaurantId, table.email),
+    // The per-source counts group a restaurant's guests by partner. Partial,
+    // because most guests join at the restaurant's own tables and there is
+    // nothing to find among the nulls.
+    index('customer_partner_idx')
+      .on(table.partnerId)
+      .where(sql`partner_id is not null`),
     // One guest per number per restaurant, the second half of "one welcome
     // offer per person": the email index alone let anyone rejoin on a fresh
     // address with the same phone. The signup flow looks a guest up by email
@@ -199,13 +219,54 @@ export const customer = pgTable(
 );
 
 /**
+ * A partner code: one place outside the restaurant where its signup QR hangs —
+ * a barber's window, a gym's front desk — told apart by a key on the one signup
+ * URL, `/{slug}/vip?via={key}` (decisions.md §53).
+ *
+ * A source, not a campaign. A guest who scans one gets the same page and the
+ * same welcome offers as one who scanned a table card, and the only trace it
+ * leaves is `customer.partner_id`. Nothing about sending knows it exists.
+ */
+export const partner = pgTable(
+  'partner',
+  {
+    id: text('id').primaryKey().$defaultFn(uuid),
+    restaurantId: text('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    // Who the partner is, as an admin and the owner read it. Never shown to guests.
+    name: text('name').notNull(),
+    /**
+     * The `via` value on the code: lowercase and slug-shaped
+     * (`partnerKeyProblem`). **Immutable once created**, for the reason
+     * `restaurant.slug` is — it is printed, and changing it would strand every
+     * code already in a window. Nothing writes it after the insert.
+     */
+    key: text('key').notNull(),
+    // This partner's printable card, exactly as `restaurant.qrPdfKey` is the
+    // restaurant's own: uploaded by an admin, designed outside the app (§41).
+    qrPdfKey: text('qr_pdf_key'),
+    qrPdfUploadedAt: ts('qr_pdf_uploaded_at'),
+    // Retired, never deleted. A retired code still credits its partner — the
+    // sign may still be up — and simply leaves the owner's Campaigns page.
+    retiredAt: ts('retired_at'),
+    createdAt: ts('created_at').defaultNow().notNull()
+  },
+  (table) => [
+    // One key per restaurant: a scan is resolved by key, and two rows on one
+    // key would credit whichever the lookup happened to find first.
+    uniqueIndex('partner_restaurant_key_uq').on(table.restaurantId, table.key)
+  ]
+);
+
+/**
  * Reusable offer text. A restaurant's automations own an *ordered set* of
  * these through `campaignId`; a library template owns none and is attached to
  * a one-time campaign by `campaign.templateId` instead.
  *
  * The welcome campaign is the one that really carries several: a guest's
- * welcome offer hands over every active welcome template at once, one
- * `offer_item` each (decisions.md §52). The birthday campaign owns exactly one,
+ * welcome offer carries every active welcome template as an option, one
+ * `offer_item` each, and the guest picks one (decisions.md §52). The birthday campaign owns exactly one,
  * enforced in code rather than by an index — nothing about the schema would
  * mind a second, and the day a birthday sends two this table is already right.
  */

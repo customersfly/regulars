@@ -25,7 +25,7 @@ import { dateTimeLocalInZone } from '$lib/wall-clock';
  */
 
 /** A margin over the two windows `series` compares, so neither end is clipped. */
-const FETCH_DAYS = HISTORY_DAYS + 2;
+export const FETCH_DAYS = HISTORY_DAYS + 2;
 
 export interface HistoryScope {
   restaurantId: string;

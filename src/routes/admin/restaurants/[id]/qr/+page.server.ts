@@ -4,6 +4,15 @@ import { restaurantFromParams } from '$lib/server/admin-routes';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { findWelcomeCampaign } from '$lib/server/offers';
+import {
+  countsFor,
+  createPartner,
+  listPartners,
+  normalizePartnerKey,
+  partnerSignupUrl,
+  setPartnerRetired,
+  sourceCounts
+} from '$lib/server/partners';
 import { qrSvg } from '$lib/server/qr';
 import {
   QR_PDF_ACCEPT_ATTR,
@@ -12,12 +21,20 @@ import {
   qrPdfPrompt,
   readQrPdfUpload
 } from '$lib/server/qr-pdf';
+import { partnerKeyProblem } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
  * The signup QR page: the code itself with its downloads, the prompt an AI
- * agent turns into a printable half-Letter PDF, and the upload slot for the
- * result. The /admin guard in hooks is the whole authorization story.
+ * agent turns into a printable half-Letter PDF, the upload slot for the
+ * result — and the restaurant's **partner codes**, the same code carrying a
+ * `?via=` key for each place it hangs outside the restaurant (decisions.md
+ * §53). The /admin guard in hooks is the whole authorization story.
+ *
+ * Partners live here rather than on a tab of their own because everything a
+ * partner is to an admin is print work — a key that cannot change once
+ * printed, a code, a card — and the restaurant's rail is already at the five
+ * tabs §44 names as its limit.
  */
 
 // The columns this page needs beyond `restaurantFromParams` — deliberately
@@ -40,7 +57,11 @@ async function ownColumns(id: string) {
 
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
-  const [own, welcome] = await Promise.all([ownColumns(rest.id), findWelcomeCampaign(rest.id)]);
+  const [own, welcome, partners] = await Promise.all([
+    ownColumns(rest.id),
+    findWelcomeCampaign(rest.id),
+    listPartners(rest.id)
+  ]);
 
   // The request origin, like every link the app hands out — never SITE_URL.
   const signupUrl = `${event.url.origin}/${rest.slug}/vip`;
@@ -49,6 +70,10 @@ export const load: PageServerLoad = async (event) => {
   // (`requireWelcome`), so a card printed from invented copy would advertise a
   // gift that is neither configured nor claimable. The page says why instead.
   const offerDescription = welcome?.description.trim();
+
+  // Only once there is a partner to count for: a restaurant without one pays
+  // no query for a section that draws nothing.
+  const counts = partners.length ? await sourceCounts(rest.id, welcome?.campaignId) : new Map();
 
   return {
     restaurant: rest,
@@ -63,9 +88,33 @@ export const load: PageServerLoad = async (event) => {
         })
       : null,
     pdfAccept: QR_PDF_ACCEPT_ATTR,
-    pdf: { uploaded: own.qrPdfKey !== null, uploadedAt: own.qrPdfUploadedAt }
+    pdf: { uploaded: own.qrPdfKey !== null, uploadedAt: own.qrPdfUploadedAt },
+    partners: partners.map((p) => {
+      const url = partnerSignupUrl(event.url.origin, rest.slug, p.key);
+      return {
+        key: p.key,
+        name: p.name,
+        retired: p.retiredAt !== null,
+        url,
+        qrSvg: qrSvg(url),
+        pdfReady: p.qrPdfKey !== null,
+        ...countsFor(counts, p.id)
+      };
+    }),
+    /** Guests who joined with no partner — the restaurant's own tables. */
+    direct: countsFor(counts, null)
   };
 };
+
+const NAME_MAX = 80;
+
+async function retire(event: Parameters<Actions[string]>[0], retired: boolean) {
+  const rest = await restaurantFromParams(event);
+  const key = String((await event.request.formData()).get('key') ?? '');
+  const found = await setPartnerRetired(rest.id, key, retired);
+  if (!found) return fail(404, { partnerMessage: 'There is no partner code with that name.' });
+  return retired ? { partnerRetired: found.name } : { partnerRestored: found.name };
+}
 
 export const actions: Actions = {
   uploadPdf: async (event) => {
@@ -128,5 +177,37 @@ export const actions: Actions = {
     if (bucket) await deleteQrPdf(bucket, old.qrPdfKey);
 
     return { pdfRemoved: true as const };
-  }
+  },
+
+  /**
+   * A new partner code. The key is printed on the code, so it is checked here
+   * and never changed afterwards — there is deliberately no rename action.
+   */
+  addPartner: async (event) => {
+    const rest = await restaurantFromParams(event);
+    const form = await event.request.formData();
+    const name = String(form.get('name') ?? '').trim();
+    const key = normalizePartnerKey(String(form.get('key') ?? ''));
+    const values = { name, key };
+
+    if (!name) return fail(400, { partnerMessage: 'Give the partner a name.', values });
+    if (name.length > NAME_MAX) {
+      return fail(400, { partnerMessage: 'That name is too long.', values });
+    }
+    const problem = partnerKeyProblem(key);
+    if (problem) return fail(400, { partnerMessage: problem, values });
+
+    const result = await createPartner(rest.id, values);
+    if (!result.ok) {
+      return fail(409, {
+        partnerMessage: 'This restaurant already has a partner code by that name. Pick another.',
+        values
+      });
+    }
+    return { partnerAdded: result.partner.name };
+  },
+
+  /** Retired, never deleted: the code in the window still credits the partner. */
+  retirePartner: (event) => retire(event, true),
+  restorePartner: (event) => retire(event, false)
 };

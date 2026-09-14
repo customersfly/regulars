@@ -17,8 +17,8 @@
    *
    * The columns are what an admin is here to check rather than what the table
    * happens to hold: who they are, whether we can still reach them on each
-   * channel, and whether they have ever used a gift — clicked, or redeemed in
-   * store. The consent state is the
+   * channel, whether they have ever used a gift — clicked, or redeemed in
+   * store — and which partner code, if any, brought them in. The consent state is the
    * reason this page exists at all — a guest who opted out is one the sends
    * page will never explain, because nothing was ever attempted for them.
    */
@@ -78,6 +78,13 @@
           </Table.Head>
           <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
             Joined
+          </Table.Head>
+          <!-- Hidden below md: the cells are nowrap, and in a narrow table a
+               fifth column clips the Used figures off the right instead. -->
+          <Table.Head
+            class="hidden text-[11px] tracking-wide text-muted-foreground uppercase md:table-cell"
+          >
+            Joined via
           </Table.Head>
           <Table.Head class="text-right text-[11px] tracking-wide text-muted-foreground uppercase">
             Used
@@ -147,6 +154,15 @@
             </Table.Cell>
             <Table.Cell class="py-3 whitespace-nowrap text-muted-foreground">
               {dateFormat.format(guest.createdAt)}
+            </Table.Cell>
+            <!-- The partner code they scanned, or the restaurant's own tables
+                 (decisions.md §53). -->
+            <Table.Cell class="hidden py-3 whitespace-nowrap md:table-cell">
+              {#if guest.partnerName}
+                {guest.partnerName}
+              {:else}
+                <span class="text-muted-foreground">Table card / direct</span>
+              {/if}
             </Table.Cell>
             <!-- Clicked and redeemed, side by side, rather than one "used"
                  figure: an admin reading this list is asking which door a

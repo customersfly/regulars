@@ -6,6 +6,7 @@ import {
   makeCustomer,
   makeOffer,
   makeRestaurant,
+  makePartner,
   makeRun,
   makeWelcome
 } from '../../tests/support/seed';
@@ -104,5 +105,21 @@ describe('customerCsvRows', () => {
     const [header, row] = await customerCsvRows(rest.id);
     expect(header[0]).toBe('Name');
     expect(row).toContain('02-29');
+  });
+
+  it('names the partner code each guest joined through, and leaves direct guests blank', async () => {
+    const rest = await makeRestaurant();
+    const barber = await makePartner(rest.id, { name: 'Main Street Barber' });
+    const viaBarber = await makeCustomer(rest.id, { partnerId: barber.id });
+    await makeCustomer(rest.id);
+
+    const [header, ...rows] = await customerCsvRows(rest.id);
+    const column = header.indexOf('Joined via');
+
+    expect(column).toBe(header.indexOf('Signed up') + 1);
+    expect(rows.map((r) => r[column]).sort()).toEqual(['', 'Main Street Barber']);
+
+    const listed = await listCustomers(rest.id, page());
+    expect(listed.rows.find((r) => r.id === viaBarber.id)?.partnerName).toBe('Main Street Barber');
   });
 });
