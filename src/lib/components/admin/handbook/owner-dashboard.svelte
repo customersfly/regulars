@@ -131,7 +131,7 @@
       data-handbook-anchor
       class="scroll-mt-24 text-base font-semibold tracking-tight"
     >
-      The three things an owner can change
+      What an owner can change
     </h4>
     <p>
       Their Settings page edits exactly three values. Everything else on it reports — including how
@@ -155,12 +155,14 @@
       </li>
     </ul>
     <p>
-      They also edit the welcome offer's own wording and promo code, from Campaigns rather than
-      Settings — and the <strong>set</strong> of welcome offers: adding one (up to five), ordering them,
-      and retiring one when a season ends. A retired offer stops going out to new guests, keeps its figures,
-      and can be sent again; the last one cannot be retired, since a signup page with nothing to issue
-      is a broken signup page. The name, postal address, timezone, Google review link and place ID stay
-      with us. The slug is nobody's.
+      They also own the welcome offers, from Campaigns rather than Settings — each offer's wording,
+      promo code and link, and the <strong>set</strong>: adding one (up to five), ordering them, and
+      retiring one when a season ends. A retired offer stops going out to new guests, keeps its
+      figures, and can be sent again; the last one cannot be retired, since a signup page with
+      nothing to issue is a broken signup page. None of this is editable on the console's restaurant
+      page after creation: an admin changing an offer, the ordering site, the reply-to address or
+      the logo does it here, through Owner view. The name, postal address, timezone, Google review
+      link and redemption mode stay with us. The slug is nobody's.
     </p>
   </div>
 
