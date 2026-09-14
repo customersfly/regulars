@@ -51,6 +51,14 @@ export interface OfferRow {
   name: string;
   email: string;
   campaignName: string;
+  /**
+   * How many gifts the offer carried, and whether the guest has picked one.
+   * An unpicked offer with several reads as a choice still open — the page
+   * says "3 gifts, none picked" rather than drawing the joined list as if it
+   * were one gift.
+   */
+  giftCount: number;
+  picked: boolean;
 }
 
 /**
@@ -109,7 +117,9 @@ export async function listOffers(
         customerId: offer.customerId,
         name: customer.name,
         email: customer.email,
-        campaignName: campaign.name
+        campaignName: campaign.name,
+        giftCount: sql<number>`(select count(*) from ${offerItem} i where i."offer_id" = ${offer.id})::int`,
+        picked: sql<boolean>`${offer.chosenItemId} is not null`
       })
       .from(offer)
       .innerJoin(customer, eq(offer.customerId, customer.id))

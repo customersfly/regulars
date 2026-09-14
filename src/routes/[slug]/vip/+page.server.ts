@@ -354,12 +354,15 @@ export const actions: Actions = {
 
     const values = { name, email, phone, birthdayMonth: monthRaw, birthdayDay: dayRaw, lead };
 
-    if (!name) return fail(400, { values, message: 'Please enter your name.' });
+    // `field` names the input a message is about, so the page can show it under
+    // that input and move focus there; a message with no field is about the
+    // whole signup and stays above the button.
+    if (!name) return fail(400, { values, field: 'name', message: 'Please enter your name.' });
     if (!EMAIL_RE.test(email)) {
-      return fail(400, { values, message: 'Please enter a valid email address.' });
+      return fail(400, { values, field: 'email', message: 'Please enter a valid email address.' });
     }
     if (!phone) {
-      return fail(400, { values, message: 'Please enter your phone number.' });
+      return fail(400, { values, field: 'phone', message: 'Please enter your phone number.' });
     }
     // Validated, not just present: an unusable number would silently cost the
     // guest the text half of a signup that now asks for it. The parser is
@@ -372,6 +375,7 @@ export const actions: Actions = {
     if (!e164) {
       return fail(400, {
         values,
+        field: 'phone',
         message:
           "Please enter a valid phone number — include the country code if you're outside the US."
       });
@@ -392,11 +396,16 @@ export const actions: Actions = {
     if (!birthdayValid) {
       return fail(400, {
         values,
+        field: 'birthday',
         message: 'Please pick a valid birthday month and day, or leave both empty.'
       });
     }
     if (!consent) {
-      return fail(400, { values, message: 'Please tick the box so we can send you your gift.' });
+      return fail(400, {
+        values,
+        field: 'consent',
+        message: 'Please tick the box so we can send you your gift.'
+      });
     }
 
     if (rest.isDemo) await purgeDemoData();

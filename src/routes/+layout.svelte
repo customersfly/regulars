@@ -17,12 +17,19 @@
   // its own half-page artwork has nowhere to go under a fixed header, and a
   // scroll-spy nav offering to jump to landing sections is not what someone
   // holding a six-digit code needs. It carries the wordmark and the two legal
-  // links itself. Matched on the route *pattern*, not the resolved path —
-  // and only while the route's own page is what renders: an error on one of
-  // them (a retired offer link, an unknown slug) shows the app's error page,
-  // which wants its header and footer back.
-  const BARE_ROUTES = new Set(['/pitch', '/[slug]/vip', '/go/[token]', '/demo/ordering', '/login']);
-  const bare = $derived(!page.error && BARE_ROUTES.has(page.route.id ?? ''));
+  // links itself. Matched on the route *pattern*, not the resolved path.
+  //
+  // The guest routes stay bare even when they fail. A retired offer link or an
+  // unknown slug is still a guest holding a restaurant's card, and each of them
+  // carries its own `+error.svelte` on the guest paper — the app's error page,
+  // with a "Try the demo" pill and the sales footer, is CustomersFly's funnel
+  // interrupting someone else's customer. The email-preference pages are guest
+  // pages for the same reason: the guest reached them from a restaurant's mail.
+  // Every other bare route wants the app's error page, header and footer back.
+  const GUEST_ROUTES = new Set(['/[slug]/vip', '/go/[token]', '/unsubscribe', '/resubscribe']);
+  const BARE_ROUTES = new Set(['/pitch', '/demo/ordering', '/login', ...GUEST_ROUTES]);
+  const route = $derived(page.route.id ?? '');
+  const bare = $derived(GUEST_ROUTES.has(route) || (!page.error && BARE_ROUTES.has(route)));
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>

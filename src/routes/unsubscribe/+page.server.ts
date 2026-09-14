@@ -8,7 +8,8 @@ async function lookup(token: string) {
     .select({
       id: customer.id,
       emailOptedOutAt: customer.emailOptedOutAt,
-      restaurantName: restaurant.name
+      restaurantName: restaurant.name,
+      logoKey: restaurant.logoKey
     })
     .from(customer)
     .innerJoin(restaurant, eq(customer.restaurantId, restaurant.id))
@@ -33,7 +34,9 @@ export const load: PageServerLoad = async ({ url }) => {
   if (!row) return { status: 'not-found' as const };
   return {
     status: row.emailOptedOutAt ? ('already' as const) : ('confirm' as const),
-    restaurantName: row.restaurantName
+    restaurantName: row.restaurantName,
+    // The page is the restaurant's, drawn on the guest paper with its mark.
+    logoKey: row.logoKey
   };
 };
 
