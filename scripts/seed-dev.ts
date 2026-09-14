@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { sql, and, eq, inArray, ne } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from '../src/lib/server/db/schema.ts';
 
@@ -442,9 +442,10 @@ async function seed(): Promise<void> {
   const welcome = automationRows.find((c) => c.type === 'welcome')!;
   const birthday = automationRows.find((c) => c.type === 'birthday')!;
 
-  // The welcome sends **two** offers, which is the shape worth having in a
-  // fixture: one offer exercises nothing the per-offer figures or the
-  // stacked tickets are for (decisions.md §52). The birthday sends one.
+  // The welcome offers **three** gifts to pick from, which is the shape worth
+  // having in a fixture: one offer exercises nothing the per-offer figures or
+  // the choice on the offer page are for (decisions.md §52). The birthday
+  // sends one.
   const welcomeOffers = await db
     .insert(offerTemplate)
     .values([
@@ -464,9 +465,21 @@ async function seed(): Promise<void> {
         name: 'Welcome offer 2',
         description: 'A complimentary limoncello with your first order',
         promoCode: 'LIMONCELLO'
+      },
+      {
+        restaurantId: rest.id,
+        campaignId: welcome.id,
+        position: 2,
+        name: 'Welcome offer 3',
+        description: 'Garlic knots on the house',
+        promoCode: 'KNOTS'
       }
     ])
-    .returning({ id: offerTemplate.id, description: offerTemplate.description, promoCode: offerTemplate.promoCode });
+    .returning({
+      id: offerTemplate.id,
+      description: offerTemplate.description,
+      promoCode: offerTemplate.promoCode
+    });
 
   const [birthdayOfferTemplate] = await db
     .insert(offerTemplate)
@@ -535,6 +548,7 @@ async function seed(): Promise<void> {
   // One row per gift on each offer — a welcome offer carries one per active
   // welcome offer, and the stamps live here as well as rolled up on the offer.
   const items: Array<Record<string, unknown>> = [];
+  const picks: Array<{ offerId: string; itemId: string }> = [];
   const messages: Array<Record<string, unknown>> = [];
   let seq = 0;
 
@@ -608,30 +622,29 @@ async function seed(): Promise<void> {
         campaignId: welcome.id,
         runId: null,
         issuedAt: joined,
-        // The roll-up: the offer's own stamps are the *first* of its gifts'
-        // (`stampItemClick`, `redeemOfferItem`), which is what every counter
-        // and the review request's window read.
+        // Engagement is the offer's. The pick that goes with it is written once
+        // the items exist (`picks`, below), as a door tap writes it in production.
         clickedAt,
         redeemedAt
       });
 
-      // The gifts. The guest's engagement lands on the first — a guest who
-      // used one of two counts once against that one, which is the whole point
-      // of the per-offer figures — and the second is left unused, so the
-      // fixture has an offer whose take-up genuinely differs from its
-      // neighbour's rather than two identical rows.
-      const secondUsed = hashDay(day, `second:${salt}`) < 0.3;
+      // The gifts: every guest is offered all of them. A guest who used their
+      // link picked one, weighted 55/30/15 so each offer's take-up genuinely
+      // differs from its neighbour's; a guest who has not used it has not
+      // picked, exactly as in production (decisions.md §52).
+      const roll = hashDay(day, `pick:${salt}`);
+      const pickIndex = Math.min(roll < 0.55 ? 0 : roll < 0.85 ? 1 : 2, welcomeOffers.length - 1);
       welcomeOffers.forEach((template, index) => {
+        const itemId = crypto.randomUUID();
         items.push({
-          id: crypto.randomUUID(),
+          id: itemId,
           offerId,
           templateId: template.id,
           position: index,
           description: template.description,
-          promoCode: template.promoCode,
-          clickedAt: index === 0 ? clickedAt : secondUsed ? clickedAt : null,
-          redeemedAt: index === 0 ? redeemedAt : null
+          promoCode: template.promoCode
         });
+        if ((clickedAt || redeemedAt) && index === pickIndex) picks.push({ offerId, itemId });
       });
 
       messages.push({
@@ -667,6 +680,7 @@ async function seed(): Promise<void> {
   await insertChunked(offer, offers);
   // After the offers: `offer_item.offer_id` is a foreign key.
   await insertChunked(offerItem, items);
+  await applyPicks(picks);
   console.log(
     `  ${customers.length} guests, ${offers.length} welcome offers, ${items.length} gifts`
   );
@@ -710,6 +724,7 @@ async function seed(): Promise<void> {
 
   const birthdayOffers: Array<Record<string, unknown>> = [];
   const birthdayItems: Array<Record<string, unknown>> = [];
+  const birthdayPicks: Array<{ offerId: string; itemId: string }> = [];
   birthdayGuests.forEach((guest, index) => {
     const day = dayOf(index);
     const runId = runFor.get(day)!;
@@ -730,15 +745,16 @@ async function seed(): Promise<void> {
       clickedAt
     });
 
-    // One present, one gift.
+    // One present, one gift — picked by the click that used it.
+    const itemId = crypto.randomUUID();
     birthdayItems.push({
-      id: crypto.randomUUID(),
+      id: itemId,
       offerId: id,
       templateId: birthdayOfferTemplate.id,
       position: 0,
-      description: 'A free dessert to celebrate your birthday',
-      clickedAt
+      description: 'A free dessert to celebrate your birthday'
     });
+    if (clickedAt) birthdayPicks.push({ offerId: id, itemId });
 
     messages.push({
       restaurantId: rest.id,
@@ -757,6 +773,7 @@ async function seed(): Promise<void> {
 
   await insertChunked(offer, birthdayOffers);
   await insertChunked(offerItem, birthdayItems);
+  await applyPicks(birthdayPicks);
   await insertChunked(message, messages);
   console.log(`  ${birthdayOffers.length} birthday offers, ${messages.length} ledger rows`);
 
@@ -860,6 +877,25 @@ async function insertChunked(
 ): Promise<void> {
   for (let i = 0; i < rows.length; i += size) {
     await db.insert(table).values(rows.slice(i, i + size) as never);
+  }
+}
+
+/**
+ * Records each engaged offer's pick. After the items, because an offer points
+ * at one of its own items and cannot name one that does not exist yet — the
+ * order production writes them in too, where the pick is a later door tap.
+ */
+async function applyPicks(
+  picks: Array<{ offerId: string; itemId: string }>,
+  size = 400
+): Promise<void> {
+  for (let i = 0; i < picks.length; i += size) {
+    const rows = picks.slice(i, i + size).map((p) => sql`(${p.offerId}, ${p.itemId})`);
+    await db.execute(sql`
+      update ${offer} set "chosen_item_id" = v.item_id
+      from (values ${sql.join(rows, sql`, `)}) as v (offer_id, item_id)
+      where ${offer.id} = v.offer_id
+    `);
   }
 }
 

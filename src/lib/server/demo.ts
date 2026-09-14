@@ -1,7 +1,7 @@
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, rateLimit, restaurant } from './db/schema';
-import { ensureBirthdayCampaign, ensureWelcomeCampaign } from './offers';
+import { ensureSeedTemplate, ensureBirthdayCampaign, ensureWelcomeCampaign } from './offers';
 import { addDays, HISTORY_DAYS, parseDay, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory } from '$lib/dashboard/stats';
 
@@ -54,6 +54,17 @@ const DEMO_WELCOME = {
   channels: 'both'
 };
 
+// The demo's second welcome offer, so the walkthrough shows a guest the choice a
+// restaurant with a set gives them (decisions.md §52). Code-defined like the
+// first and written under a derived id, so a deploy that rewords it reaches the
+// demo on its next self-heal. With two offers the welcome text names both and
+// leaves the codes to the page (`smsOfferText`); the email carries each code.
+const DEMO_WELCOME_SECOND = {
+  name: 'Welcome offer 2',
+  description: 'A glass of prosecco with your first order',
+  promoCode: 'PROSECCO'
+};
+
 // The demo's birthday offer, worded distinctly rather than inheriting the
 // welcome text the way a provisioned restaurant does — the demo is a restaurant
 // that has been running a while, not one just set up.
@@ -91,6 +102,7 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
       // campaign rides along; unlike the welcome campaign nothing depends on
       // it, so it is second and cannot delay the thing that does.
       await ensureWelcomeCampaign(row.id, DEMO_WELCOME);
+      await ensureSeedTemplate(row.id, 'welcome', 2, DEMO_WELCOME_SECOND);
       await ensureBirthdayCampaign(row.id, DEMO_BIRTHDAY);
       return row;
     })

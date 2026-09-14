@@ -1,7 +1,8 @@
-import { asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { offer, offerItem } from '$lib/server/db/schema';
+import { offer } from '$lib/server/db/schema';
 import { DEMO_OFFER_COOKIE, DEMO_SLUG, ensureDemoRestaurant } from '$lib/server/demo';
+import { chosenOf, offerItemsJson, parseItems } from '$lib/server/offer-items';
 import { findWelcomeCampaign } from '$lib/server/offers';
 import type { PageServerLoad } from './$types';
 
@@ -22,18 +23,19 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const token = cookies.get(DEMO_OFFER_COOKIE);
   let own;
   if (token) {
-    // The visitor's first gift. The demo's welcome carries one, deliberately
-    // (its walkthrough is about the loop, not about how many vouchers fit on a
-    // page), and this stand-in ordering site shows one code the way a real
-    // one would.
+    // The gift the visitor picked on the way here — the online door is what
+    // picks one, so a visitor arriving from `/go` has one. A visitor who typed
+    // this URL with a choice still open sees the first gift, the way a real
+    // ordering site shows one code.
     const [row] = await db
-      .select({ description: offerItem.description, promoCode: offerItem.promoCode })
-      .from(offerItem)
-      .innerJoin(offer, eq(offer.id, offerItem.offerId))
+      .select({ chosenItemId: offer.chosenItemId, items: offerItemsJson() })
+      .from(offer)
       .where(eq(offer.token, token))
-      .orderBy(asc(offerItem.position), asc(offerItem.id))
       .limit(1);
-    own = row;
+    if (row) {
+      const items = parseItems(row.items);
+      own = chosenOf(items, row.chosenItemId) ?? items[0];
+    }
   }
   const welcome = own ? undefined : await findWelcomeCampaign(rest.id);
 
