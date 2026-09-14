@@ -4365,3 +4365,77 @@ A guest who should take **more than one** gift, or gifts with separate lifecycle
 expires while its siblings do not, or one that can be revoked. Those are properties of a grant, and
 an item is not a grant: it has no token, no message and no slot of its own. That shape wants item
 stamps back, or several offers.
+
+## 53. A partner code is a source on the guest, not a campaign of its own
+
+**Decided:** September 2026, pre-launch.
+
+**Decision:** a restaurant has any number of **partner codes** — `partner` rows with a name and an
+immutable key — and each is the restaurant's one signup URL with `?via={key}` on the end. A guest
+who joins through one is credited on `customer.partner_id`, written once, when the guest row is
+inserted. Nothing else about that guest differs: the same page, the same welcome offers, the same
+messages. Partners live on the admin **QR & print** tab, each with its own QR downloads and an
+uploaded window card. Owners see the live ones read-only on Campaigns, their results page gains a
+**Signups by source** table, and the admin customer list and its CSV gain a **Joined via** column.
+
+### What was tried first
+
+PR #110 (closed unmerged) made a partner sign a `campaign` of type `partner` at `/{slug}/vip/{key}`
+with an offer of its own. Every sign then issued its own welcome offer, so "one welcome offer per
+guest" stopped being a database invariant — `offer_customer_active_uq` keys on the campaign — and
+had to be re-held in the signup flow. Three campaign-typed queries had to be widened, and one of them
+turned out to be what hid a sign's template from the offer library. The product call was narrower: a
+partner is where the code hangs, not what it gives.
+
+### Why a query parameter on the same route
+
+- **A printed code must never 404.** An unknown, mistyped or retired key is still the signup page,
+  and the guest still joins. A path segment needs a route of its own, where a key that names nothing
+  has to become a 404 or a redirect.
+- **No new route and no reserved word.** `?via=` is a query value, so `partnerKeyProblem` shares the
+  slug's shape rules without its reserved list; a partner called `admin` shadows nothing.
+- **The key is resolved twice.** The load hands the page only a key that names one of this
+  restaurant's partners, and the action resolves the posted key again. The hidden field is never
+  trusted as an id.
+
+### Why the credit is written once
+
+A guest already on the list who scans a partner's code was not brought by that partner, so the
+re-submit paths never touch `partner_id`. Writing it once also makes every figure a plain grouping:
+`sourceCounts` and `signupSources` in `src/lib/server/partners.ts` group the customer table,
+left-joined to each guest's single welcome offer for "used".
+
+### Why a retired key still credits
+
+Retiring means the partnership ended. A scan still arriving means the card is still in the window,
+and the owner would rather see those guests against the partner than read them as table-card
+signups. A retired partner stays on the admin list, marked, and appears in Signups by source while
+it has signups in the range; it leaves the owner's Campaigns cards.
+
+### Why on QR & print, and why a table
+
+§44 names five tabs as the restaurant rail's limit, and everything a partner is to an admin is print
+work: a key that cannot change once printed, a code, a card. So the tab keeps the restaurant's own
+card and code first and lists the codes below them, each with a page at `qr/partners/[key]` that the
+rail keeps lit. The four-step card recipe moved into `card-recipe.svelte`, because a second copy of a
+page that is mostly instructions is a second set of instructions to keep in step. The prompt changes
+two lines for a partner — a window card, read from the pavement — and nothing else (§41).
+
+Signups by source is a table rather than a chart. The chart ramp is one hue (§16), and a series per
+partner would need colours nobody has validated. It is bucketed by local signup day over the history
+window, so the range control scopes it with no query, and "used" is keyed by the day the guest
+joined: of the guests who came from here in this range, how many have used their gift.
+
+### What it costs
+
+- A `partner` table and a nullable, partially indexed `customer.partner_id` (migration 0035, which
+  nothing on existing rows can fail).
+- Owners cannot create or rename a code. Keys are printed and cards are designed by us (§41), so a
+  new partnership is a request to us.
+- A source is only as good as the code scanned. A guest who types the bare URL, or scans the table
+  card after seeing the window card, is direct.
+
+### What would change the answer
+
+A partner that should hand out an offer of **its own** — a different gift, or a code the till can
+tell apart. That is a campaign rather than a source, and it is what #110 built.

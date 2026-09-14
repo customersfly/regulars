@@ -239,5 +239,13 @@
       Reprints are not. The slug never changes, so a code printed today keeps working forever, and
       an owner replacing a card that got spilled on already has the file.
     </p>
+    <p>
+      A restaurant with <strong>partner codes</strong> sees the live ones on its Campaigns page:
+      each partner's signups, how many of those guests used their gift, the code as a PNG and the
+      window card once one has been made. Nothing there is editable — the key is printed and the
+      card is ours to design — so a new partnership is a request to us. Their results page gains a
+      <strong>Signups by source</strong> table under the charts, following the range control like everything
+      else below the tiles.
+    </p>
   </div>
 </div>
