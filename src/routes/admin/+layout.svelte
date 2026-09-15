@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { rail } from '$lib/actions/rail';
   import type { Component } from 'svelte';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import BookOpenIcon from '@lucide/svelte/icons/book-open';
@@ -105,7 +106,11 @@
       </span>
     </div>
 
-    <nav class="-mx-4 mt-6 overflow-x-auto px-4 pb-4" aria-label="Admin sections">
+    <nav
+      use:rail
+      class="rail-fade -mx-4 mt-6 overflow-x-auto px-4 pb-4"
+      aria-label="Admin sections"
+    >
       <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
         {#each links as link (link.href)}
           {@const Icon = link.icon}

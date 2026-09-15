@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { rail } from '$lib/actions/rail';
   import { Button } from '$lib/components/ui/button';
   import * as Command from '$lib/components/ui/command';
   import * as Popover from '$lib/components/ui/popover';
@@ -90,7 +91,9 @@
         </h1>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <!-- Its own row on a phone, the way the console's email chip is: sharing
+           the name's line, the chip and the switcher left the h1 as "Bel…". -->
+      <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
         <!-- A pause is true of every tab, so it is announced on every tab.
              Stated here as a status rather than as an alert: the page each
              tab opens still explains what it means for what that page shows. -->
@@ -129,16 +132,20 @@
                 `aria-haspopup`, `aria-expanded` and `aria-controls` itself —
                 do not re-declare them here, and do not restore the role
                 without also giving the button a value to expose.
+
+                Icon-only below `sm`, at the far end of its row. The
+                `aria-label` is what names it either way, so hiding the visible
+                text costs a screen reader nothing.
               -->
               {#snippet child({ props })}
                 <Button
                   {...props}
                   variant="outline"
                   size="sm"
-                  class="max-w-full justify-between gap-2 rounded-full bg-background/70 sm:w-56"
+                  class="max-w-full justify-between gap-2 rounded-full bg-background/70 max-sm:ml-auto max-sm:size-8 max-sm:justify-center max-sm:px-0! sm:w-56"
                   aria-label="Switch restaurant, currently {data.restaurant.name}"
                 >
-                  <span class="truncate">Switch restaurant</span>
+                  <span class="truncate max-sm:hidden">Switch restaurant</span>
                   <ChevronsUpDownIcon data-icon="inline-end" class="opacity-50" />
                 </Button>
               {/snippet}
@@ -178,8 +185,13 @@
     <!-- A segmented rail rather than an underline: the tabs now sit under a
          title of their own weight, and an underline three sizes below a
          display serif reads as a leftover rule rather than a control. The
-         track scrolls on a narrow phone instead of wrapping into two rows. -->
-    <nav class="-mx-4 mt-6 overflow-x-auto px-4 pb-4" aria-label="Dashboard sections">
+         track scrolls on a narrow phone instead of wrapping into two rows, and
+         `rail` fades a clipped edge and keeps the current tab in view. -->
+    <nav
+      use:rail
+      class="rail-fade -mx-4 mt-6 overflow-x-auto px-4 pb-4"
+      aria-label="Dashboard sections"
+    >
       <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
         {#each links as link (link.href)}
           {@const Icon = link.icon}

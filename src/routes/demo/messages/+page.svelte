@@ -5,6 +5,7 @@
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import { reveal } from '$lib/actions/reveal';
   import { cn } from '$lib/utils';
+  import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageCircleIcon from '@lucide/svelte/icons/message-circle';
@@ -36,7 +37,7 @@
 <div class="mx-auto w-full max-w-4xl px-4 py-10 sm:py-14">
   <div use:reveal class="max-w-2xl">
     <h1
-      class="mt-3 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.05] font-semibold tracking-tight text-balance"
+      class="font-display text-[clamp(2rem,5vw,3rem)] leading-[1.05] font-semibold tracking-tight text-balance"
     >
       Three messages, and you send none of them.
     </h1>
@@ -57,16 +58,18 @@
     {#each data.stages as stage, i (stage.id)}
       <li use:reveal={i * 60} class="relative flex gap-4 pb-10 last:pb-0 sm:gap-6">
         <!-- One connector per stage, skipped on the last, so the spine can only
-             ever run between two dots rather than off the end of the clock. -->
+             ever run between two dots rather than off the end of the clock.
+             The spine is a wide-screen device: on a phone its column cost the
+             previews their right gutter, so below `sm` the stages simply stack. -->
         {#if i < data.stages.length - 1}
           <div
-            class="absolute top-10 bottom-0 left-4 w-px -translate-x-1/2 bg-border sm:left-4.5"
+            class="absolute top-10 bottom-0 left-4.5 hidden w-px -translate-x-1/2 bg-border sm:block"
             aria-hidden="true"
           ></div>
         {/if}
         <span
           class={cn(
-            'relative z-10 mt-1 flex size-8 shrink-0 items-center justify-center rounded-full sm:size-9',
+            'relative z-10 mt-1 hidden size-9 shrink-0 items-center justify-center rounded-full sm:flex',
             stage.live
               ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/30'
               : 'border border-dashed bg-card text-muted-foreground'
@@ -80,9 +83,7 @@
         </span>
 
         <div class="min-w-0 flex-1">
-          <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-primary-ink uppercase">
-            {stage.when}
-          </p>
+          <p class="text-sm font-medium text-primary-ink">{stage.when}</p>
           <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 class="font-display text-2xl font-semibold tracking-tight">{stage.label}</h2>
             <span
@@ -139,7 +140,7 @@
                   title="Email preview: {stage.email.subject}"
                   srcdoc={stage.email.html}
                   sandbox=""
-                  class="h-130 w-full bg-white"
+                  class="h-80 w-full bg-white sm:h-130"
                 ></iframe>
               </MailFrame>
             </div>
@@ -158,16 +159,9 @@
       at signup; the two follow-ups are picked up by an hourly job that checks whether the link has
       been used yet.
     </p>
-    <a
-      href={next.href}
-      class="group inline-flex h-12 items-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-colors hover:bg-primary/90"
-    >
+    <Button href={next.href} variant="cta" size="cta">
       {next.label}
-      <span
-        class="flex size-8 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover:translate-x-0.5"
-      >
-        <ArrowRightIcon class="size-4" />
-      </span>
-    </a>
+      <ArrowRightIcon />
+    </Button>
   </div>
 </div>

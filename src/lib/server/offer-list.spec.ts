@@ -103,6 +103,37 @@ describe('listOffers', () => {
     expect(last.rows).toEqual([expect.objectContaining({ id: oldest.id })]);
   });
 
+  it('narrows to one guest’s offers by search, inside the chosen filter, with a matching total', async () => {
+    const { rest, welcome, cust } = await scene();
+    // Two matching guests rather than two offers to one: a guest holds one
+    // active offer per campaign (`offer_customer_active_uq`).
+    const zelda = await makeCustomer(rest.id, { name: 'Zelda Searchable' });
+    const zeldaToo = await makeCustomer(rest.id, { name: 'Zelda Also' });
+    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: zelda.id, campaignId: welcome.id },
+      { clickedAt: new Date() }
+    );
+    await makeOffer({ restaurantId: rest.id, customerId: zeldaToo.id, campaignId: welcome.id });
+
+    const all = await listOffers(rest.id, FIRST_PAGE, 'all', 'zelda');
+    expect(all.total).toBe(2);
+    expect(all.rows).toHaveLength(2);
+    expect(all.rows.every((r) => r.customerId !== cust.id)).toBe(true);
+    // The filter and the search both hold: the counter must not count the
+    // other guest's rows the page cannot show.
+    expect((await listOffers(rest.id, FIRST_PAGE, 'clicked', 'zelda')).total).toBe(1);
+    expect((await listOffers(rest.id, FIRST_PAGE, 'all', 'nobody-by-this-name')).total).toBe(0);
+  });
+
+  it('says how many gifts an unpicked offer carried and whether one was picked', async () => {
+    const { rest, welcome, cust } = await scene();
+    await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
+    const [row] = (await listOffers(rest.id, FIRST_PAGE, 'all')).rows;
+    expect(typeof row.giftCount).toBe('number');
+    expect(row.picked).toBe(false);
+  });
+
   it('shows nothing from another restaurant', async () => {
     const { rest, welcome, cust } = await scene();
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });

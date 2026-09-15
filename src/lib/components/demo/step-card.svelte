@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cn } from '$lib/utils';
+  import { buttonVariants } from '$lib/components/ui/button';
   import type { DemoStep } from './steps';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
@@ -78,7 +79,7 @@
     class={cn(
       'group relative flex gap-4 overflow-hidden rounded-3xl border p-5 transition-colors sm:gap-6 sm:p-7',
       state === 'current'
-        ? 'grain border-primary-ink/25 bg-card shadow-md ring-2 shadow-primary/10 ring-primary/40 hover:ring-primary/60'
+        ? 'grain border-primary-ink/25 bg-card ring-2 ring-primary/40 hover:ring-primary/60'
         : state === 'ready'
           ? 'border-dashed bg-card/40 hover:border-primary-ink/40 hover:bg-card'
           : 'border-dashed bg-card/40'
@@ -89,7 +90,7 @@
         class={cn(
           'flex size-11 items-center justify-center rounded-2xl sm:size-12',
           state === 'current'
-            ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/40'
+            ? 'bg-primary text-primary-foreground'
             : 'bg-muted text-muted-foreground'
         )}
       >
@@ -136,15 +137,12 @@
 
       <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         {#if state === 'current'}
-          <span
-            class="inline-flex h-11 items-center gap-2.5 rounded-full bg-primary pr-2 pl-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25"
-          >
+          <!-- The CTA's look on a span rather than a `<Button>`: the whole card
+               is already the link, and a link or button nested inside it is
+               invalid markup with two tab stops for one destination. -->
+          <span class={buttonVariants({ variant: 'cta', size: 'cta' })}>
             {cta}
-            <span
-              class="flex size-7 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover:translate-x-0.5"
-            >
-              <ArrowRightIcon class="size-3.5" />
-            </span>
+            <ArrowRightIcon />
           </span>
           <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <ClockIcon class="size-3.5" />

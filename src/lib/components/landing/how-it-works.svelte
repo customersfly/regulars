@@ -1,10 +1,5 @@
 <script lang="ts">
   import { reveal } from '$lib/actions/reveal';
-  import QrCodeIcon from '@lucide/svelte/icons/qr-code';
-  import MailOpenIcon from '@lucide/svelte/icons/mail-open';
-  import BellRingIcon from '@lucide/svelte/icons/bell-ring';
-  import ScanLineIcon from '@lucide/svelte/icons/scan-line';
-  import StarIcon from '@lucide/svelte/icons/star';
 
   /**
    * The loop, with the real clock on it.
@@ -16,44 +11,48 @@
    * the food rather than while the cart is still open. `detail` is the piece of
    * the system each step really is, which is the difference between describing
    * a loop and showing one.
+   *
+   * That clock is what sets the product apart, so `when` is the only marker a
+   * step carries — no icon, no ordinal. The order is already the page's order.
    */
   const steps = [
     {
-      icon: QrCodeIcon,
       when: 'Minute one',
       title: 'They scan, they join',
       copy: 'A guest scans the code on the table and lands on your own signup page. Name, email, phone; birthday if they feel like it. One consent box covers both channels.',
       detail: 'customersfly.com/your-restaurant/vip'
     },
     {
-      icon: MailOpenIcon,
       when: 'Minute one',
       title: 'The offer goes out',
       copy: 'Email and text at the same moment, carrying the offer, its tracked ordering link, and the promo code if it has one. Nothing is queued and nothing waits for a job to run.',
       detail: 'email + text · sent at signup'
     },
     {
-      icon: BellRingIcon,
       when: 'Day four',
       title: 'One nudge, and only one',
       copy: 'If the link is still untouched four days later, they get a single reminder. It goes by email unless you turn texts on for it — that switch starts off, because texts cost money.',
       detail: 'only while the link is unclicked'
     },
     {
-      icon: ScanLineIcon,
       when: 'Whenever they tap',
       title: 'They order, on your site',
       copy: 'The link records the tap and redirects them straight to your own online-ordering site, code in hand. Your POS honours the code. We never see the order — and never take a cut of it.',
       detail: '/go/{token} → your ordering site'
     },
     {
-      icon: StarIcon,
       when: 'One to three days later',
       title: 'Then the ask',
       copy: 'A Google review request, timed off the tap rather than off the offer — the closest thing we have to "they ate", and late enough that the meal has happened.',
       detail: 'straight to your Google review link'
     }
   ];
+
+  // One grid for every row, the closing line included, so that line lands on
+  // the text column by construction rather than by a padding that restates
+  // the column widths. Narrow: dot | text. Large: when | dot | text.
+  const row =
+    'grid grid-cols-[0.625rem_minmax(0,1fr)] gap-x-5 lg:grid-cols-[9.5rem_0.625rem_minmax(0,1fr)] lg:gap-x-6';
 </script>
 
 <section id="how-it-works" class="relative scroll-mt-24 border-t bg-card/60 py-24 sm:py-32">
@@ -82,27 +81,33 @@
     </div>
 
     <ol class="relative flex flex-col">
-      {#each steps as { icon: Icon, when, title, copy, detail }, i (title)}
-        <li use:reveal={i * 80} class="group relative flex gap-5 pb-10 last:pb-0 sm:gap-6">
-          <!-- One connector per step, skipped on the last, so the rule can only
-               ever run between two dots rather than off the end of the list. -->
-          {#if i < steps.length - 1}
-            <div
-              class="absolute top-9 bottom-0 left-4 w-px -translate-x-1/2 bg-border"
-              aria-hidden="true"
-            ></div>
-          {/if}
-          <span
-            class="relative z-10 mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm shadow-primary/30 transition-transform duration-300 group-hover:scale-110"
-          >
-            <Icon class="size-4" />
-          </span>
+      {#each steps as { when, title, copy, detail }, i (title)}
+        <!-- `--dot-y` is the dot's distance from the top of its row, centring it
+             on the title's first line (leading-9, so 2.25rem tall). Narrow rows
+             stack the `when` label (leading-5) and a 0.25rem gap above the
+             title, which pushes it down by 1.5rem. -->
+        <li use:reveal={i * 80} class="{row} [--dot-y:2.3125rem] lg:[--dot-y:0.8125rem]">
+          <p class="mt-2 hidden text-sm leading-5 font-medium text-primary-ink lg:block">
+            {when}
+          </p>
 
-          <div class="min-w-0 flex-1 pb-1">
-            <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-primary-ink uppercase">
-              {when}
-            </p>
-            <h3 class="mt-1.5 font-display text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
+          <div class="relative" aria-hidden="true">
+            <!-- One connector per step, skipped on the last, running from this
+                 dot past the row's bottom to the top of the next row's dot, so
+                 the rule can only ever run between two dots. -->
+            {#if i < steps.length - 1}
+              <div
+                class="absolute top-(--dot-y) bottom-[calc(var(--dot-y)*-1)] left-1/2 w-px -translate-x-1/2 bg-border"
+              ></div>
+            {/if}
+            <span class="relative z-10 mt-(--dot-y) block size-2.5 rounded-full bg-primary"></span>
+          </div>
+
+          <div class="min-w-0 pb-10">
+            <p class="text-sm leading-5 font-medium text-primary-ink lg:hidden">{when}</p>
+            <h3
+              class="mt-1 font-display text-2xl leading-9 font-semibold tracking-tight sm:text-[1.75rem] lg:mt-0"
+            >
               {title}
             </h3>
             <p class="mt-2.5 leading-relaxed text-pretty text-muted-foreground">{copy}</p>
@@ -112,21 +117,14 @@
               {detail}
             </p>
           </div>
-
-          <span
-            class="hidden self-start font-display text-5xl leading-none font-semibold text-border transition-colors duration-300 group-hover:text-primary-ink/30 sm:block"
-            aria-hidden="true"
-          >
-            {`0${i + 1}`}
-          </span>
         </li>
       {/each}
 
-      <li
-        class="mt-2 border-t pt-8 pl-13 text-sm leading-relaxed text-pretty text-muted-foreground"
-      >
-        After that, the birthday automation and any one-time campaigns you send keep the loop
-        turning — the same offers, the same tracked links, the same numbers underneath.
+      <li class="{row} mt-2 border-t pt-8 text-sm leading-relaxed text-pretty text-muted-foreground">
+        <p class="col-start-2 lg:col-start-3">
+          After that, the birthday automation and any one-time campaigns you send keep the loop
+          turning — the same offers, the same tracked links, the same numbers underneath.
+        </p>
       </li>
     </ol>
   </div>

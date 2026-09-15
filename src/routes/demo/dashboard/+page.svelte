@@ -2,6 +2,7 @@
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import { reveal } from '$lib/actions/reveal';
+  import { rail } from '$lib/actions/rail';
   import Results from '$lib/components/dashboard/results.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Badge } from '$lib/components/ui/badge';
@@ -74,7 +75,9 @@
           {data.restaurantName}
         </h1>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <!-- Its own row on a phone, as on the owner's band, so the name keeps
+           the whole line. -->
+      <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
         <span
           class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
         >
@@ -85,7 +88,11 @@
       </div>
     </div>
 
-    <nav class="-mx-4 mt-6 overflow-x-auto px-4 pb-4" aria-label="Dashboard sections">
+    <nav
+      use:rail
+      class="rail-fade -mx-4 mt-6 overflow-x-auto px-4 pb-4"
+      aria-label="Dashboard sections"
+    >
       <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
         {#each tabs as { label, icon: Icon, here } (label)}
           <span

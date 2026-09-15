@@ -3,11 +3,6 @@
   import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import StatTile from './stat-tile.svelte';
   import TrendCard from './trend-card.svelte';
-  import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
-  import PercentIcon from '@lucide/svelte/icons/percent';
-  import StarIcon from '@lucide/svelte/icons/star';
-  import StoreIcon from '@lucide/svelte/icons/store';
-  import UsersIcon from '@lucide/svelte/icons/users';
   import {
     bucketSum,
     buildBuckets,
@@ -245,13 +240,13 @@
   </ToggleGroup.Root>
 </div>
 
-<!-- Five tiles when the restaurant has both doors: two columns from `sm`
-     leaves one orphan, so the row goes to five across from `xl`, where each
-     tile still has room for its sparkline. Four tiles keep the 2×2. -->
-<div class={['mt-4 grid gap-4 sm:grid-cols-2', tileCount === 5 && 'xl:grid-cols-5']}>
+<!-- Five tiles when the restaurant has both doors. Never five across: inside
+     this column that is under 200px a tile, which wrapped the labels and left
+     no room for the change line. So two columns from `sm` and three from `lg`
+     (three over two). Four tiles keep the 2×2. -->
+<div class={['mt-4 grid gap-4 sm:grid-cols-2', tileCount === 5 && 'lg:grid-cols-3']}>
   <div use:reveal>
     <StatTile
-      icon={UsersIcon}
       label="VIP signups"
       value={num.format(stats.signups)}
       delta={signupDelta}
@@ -265,7 +260,6 @@
   {#if showClicks}
     <div use:reveal={60}>
       <StatTile
-        icon={MousePointerClickIcon}
         label="Link clicks"
         value={num.format(stats.clicked)}
         delta={clickDelta}
@@ -280,7 +274,6 @@
   {#if showRedemptions}
     <div use:reveal={90}>
       <StatTile
-        icon={StoreIcon}
         label="In-store redemptions"
         value={num.format(stats.redeemed)}
         delta={redemptionDelta}
@@ -294,7 +287,6 @@
   {/if}
   <div use:reveal={120}>
     <StatTile
-      icon={PercentIcon}
       label={rate.label}
       value={rate.value === null ? '—' : pct.format(rate.value)}
       sub={rate.value === null
@@ -306,7 +298,6 @@
   </div>
   <div use:reveal={180}>
     <StatTile
-      icon={StarIcon}
       label="Google reviews"
       value={stats.reviews ? num.format(stats.reviews.current) : '—'}
       delta={reviewDelta}

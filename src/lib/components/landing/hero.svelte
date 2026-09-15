@@ -1,5 +1,6 @@
 <script lang="ts">
   import { reveal } from '$lib/actions/reveal';
+  import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -77,17 +78,10 @@
         </p>
 
         <div class="flex flex-wrap items-center gap-3">
-          <a
-            class="group inline-flex h-13 items-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:shadow-xl hover:shadow-primary/30"
-            href="/demo"
-          >
+          <Button href="/demo" variant="cta" size="cta">
             Try the live demo
-            <span
-              class="flex size-9 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover:translate-x-0.5"
-            >
-              <ArrowRightIcon class="size-4" />
-            </span>
-          </a>
+            <ArrowRightIcon />
+          </Button>
           <a
             class="group inline-flex h-13 items-center gap-2 rounded-full px-5 text-base font-medium text-muted-foreground transition-colors hover:text-foreground"
             href="#how-it-works"

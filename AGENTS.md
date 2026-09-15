@@ -123,6 +123,23 @@ the same shape `/login` uses.
 footer links and the failure message names. One literal, four readers. (The legal pages and the
 pitch deck still write it out; they are prose, and were not worth the import.)
 
+### The signed-in shell
+
+`/dashboard/*` and `/admin/*` wear the **app** variant of `header.svelte` and `footer.svelte`
+(`app` is passed from the root layout off the route id): the wordmark, the theme and account
+menus, and a one-line legal footer. The marketing nav, its scroll-spy, "Log in" and the demo CTA
+belong to the public site and must not come back onto an owner's or an admin's screen — an owner
+had been sold "The dashboard" on every page after signing in. The root layout also draws a 2px
+navigation bar while `navigating.to` is set, after 150ms so fast moves never flash it.
+
+Every horizontally scrolling tab rail takes the `rail` action (`$lib/actions/rail.ts`) and the
+`rail-fade` utility: the current tab is scrolled into view and a clipped edge fades, because at
+390px the rails used to hide "Handbook", "Failed sends" and "QR & print" with no sign they existed.
+
+The call to action is `Button` with `variant="cta"` (or `cta-inverse` on the amber band) and size
+`cta` / `cta-sm`; a guest-page door is `size="guest"`, 48px. Do not hand-write the pill with its
+arrow in a nested circle again — it had seven copies and seven shadows.
+
 ## The sign-in page
 
 `/login` is chrome-free — it is in `BARE_ROUTES` alongside `/pitch` and the guest pages — and is
@@ -438,6 +455,12 @@ in a new tab, marked with the outward arrow the restaurant pages' doors wear. It
 current tab — an admin reading the deck is not on an admin surface — and it is a link rather than a
 page under `/admin` because a second copy of the deck behind the guard is a second one to keep in
 step. Handbook stays last regardless.
+
+A restaurant's **Customers** and **Offers** pages search by guest — a case-insensitive substring
+of name, email or phone, `guestMatches` in `customers.ts`, which `offer-list.ts` reuses — as a GET
+`?q=`, because the lists are paged on the server and a filter over the rows on screen would miss
+the guest on page nine. Below `md`, Customers is a stacked list rather than a table, since the
+nowrap cells used to drop three columns off the right of a phone.
 
 `/admin/leads` is the same console in list form: a lead is a restaurant owner to call, so the
 address and the number are the two controls on each row. `notifiedAt` there is **our** alert mail,

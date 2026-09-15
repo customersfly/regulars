@@ -2,6 +2,7 @@ import { and, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { csvLocalDateTime } from './csv';
 import { db } from './db';
 import { campaign, customer, offer, offerItem } from './db/schema';
+import { guestMatches } from './customers';
 import { paged, type PageRequest, type Paged } from './paging';
 
 /**
@@ -102,9 +103,14 @@ function filterWhere(filter: OfferFilter) {
 export async function listOffers(
   restaurantId: string,
   req: PageRequest,
-  filter: OfferFilter
+  filter: OfferFilter,
+  query = ''
 ): Promise<Paged<OfferRow>> {
-  const where = and(eq(offer.restaurantId, restaurantId), filterWhere(filter));
+  const where = and(
+    eq(offer.restaurantId, restaurantId),
+    filterWhere(filter),
+    guestMatches(query)
+  );
 
   const [rows, [totals]] = await Promise.all([
     db
@@ -128,7 +134,12 @@ export async function listOffers(
       .orderBy(desc(offer.issuedAt))
       .limit(req.perPage)
       .offset(req.offset),
-    db.select({ total: count() }).from(offer).where(where)
+    // Joined for the same reason the page query is: a search reads the guest.
+    db
+      .select({ total: count() })
+      .from(offer)
+      .innerJoin(customer, eq(offer.customerId, customer.id))
+      .where(where)
   ]);
 
   return paged(rows, Number(totals?.total ?? 0), req);

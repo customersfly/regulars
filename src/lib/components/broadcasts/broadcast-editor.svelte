@@ -238,7 +238,10 @@
   }
 </script>
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6">
+<!-- The same container every other campaigns page sits in: `max-w-5xl` *with*
+     its `px-4`. Without the padding this one page ran sixteen pixels wider than
+     its siblings on each side. -->
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4">
   <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
     <div class="flex flex-col gap-2">
       <a
@@ -423,7 +426,11 @@
                   : ''}. Without one, this is an announcement.
               </Field.FieldDescription>
 
+              <!-- Wrapped: a vertical `Field` puts `w-full` on every direct
+                   child, which stretched this small secondary action across the
+                   whole column. -->
               {#if editable}
+                <div>
                 <Dialog.Root
                   bind:open={offerOpen}
                   onOpenChange={(open) => {
@@ -517,13 +524,17 @@
                     </form>
                   </Dialog.Content>
                 </Dialog.Root>
+                </div>
               {/if}
             </Field.Field>
 
+            <!-- Secondary, deliberately: Send is the one primary on this page,
+                 and two amber buttons made saving a draft look as weighty as
+                 spending money. -->
             {#if editable}
-              <Button type="submit" disabled={submitting} class="w-fit">
+              <Button type="submit" variant="outline" disabled={submitting} class="w-fit">
                 {#if submitting}<Spinner />{/if}
-                Save
+                Save draft
               </Button>
             {/if}
           </Field.FieldGroup>
@@ -537,16 +548,30 @@
           <Card.Title class="font-display text-base font-semibold tracking-tight">Send</Card.Title>
         </Card.Header>
         <Card.Content class="flex flex-col gap-4">
-          <!-- The audience as a figure rather than a clause. It is the one
-               number an owner weighs before pressing the button under it. -->
-          <div class="flex items-baseline gap-2">
-            <span class="font-display text-3xl font-semibold tracking-tight tabular-nums">
-              {num.format(recipients)}
-            </span>
-            <span class="text-sm text-muted-foreground">
-              guest{recipients === 1 ? '' : 's'} on your list right now
-            </span>
-          </div>
+          <!-- The figure an owner needs from this card changes with the state.
+               Before sending it is the audience, the one number weighed before
+               pressing the button under it; afterwards it is who was actually
+               reached — the list size of today says nothing about a send that
+               already happened. -->
+          {#if broadcast.status === 'sent'}
+            <div class="flex items-baseline gap-2">
+              <span class="font-display text-3xl font-semibold tracking-tight tabular-nums">
+                {num.format(broadcast.progress.sent)}
+              </span>
+              <span class="text-sm text-muted-foreground">
+                guest{broadcast.progress.sent === 1 ? '' : 's'} reached
+              </span>
+            </div>
+          {:else}
+            <div class="flex items-baseline gap-2">
+              <span class="font-display text-3xl font-semibold tracking-tight tabular-nums">
+                {num.format(recipients)}
+              </span>
+              <span class="text-sm text-muted-foreground">
+                guest{recipients === 1 ? '' : 's'} on your list right now
+              </span>
+            </div>
+          {/if}
           {#if editable}
             <Field.Field>
               <Field.FieldLabel for="scheduledFor">Send at</Field.FieldLabel>
@@ -630,10 +655,7 @@
 
           {#if broadcast.status === 'sent'}
             <p class="text-sm text-muted-foreground">
-              Sent to {num.format(broadcast.progress.sent)} guest{broadcast.progress.sent === 1
-                ? ''
-                : 's'}. To send again, make a new one-time campaign, so each send keeps its own
-              numbers.
+              To send again, make a new one-time campaign, so each send keeps its own numbers.
             </p>
           {/if}
         </Card.Content>
@@ -645,8 +667,9 @@
            message unrelated to anything that will actually go out. A real SMS
            test is deliberately not offered: it spends money per click, and
            the text preview beside the composer shows the assembled message
-           already. -->
-      {#if sendsEmail}
+           already. Only while the message can still change: a test of a
+           campaign that has gone out tests nothing. -->
+      {#if sendsEmail && editable}
         <Card.Root>
           <Card.Header>
             <Card.Title class="font-display text-base font-semibold tracking-tight"

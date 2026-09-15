@@ -171,7 +171,7 @@
   {#each shown as restaurant (restaurant.id)}
     <RestaurantCard {restaurant} />
   {:else}
-    <Empty.Root class="border">
+    <Empty.Root>
       <Empty.Header>
         <Empty.Media variant="icon">
           <StoreIcon />
