@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import UserIcon from '@lucide/svelte/icons/user';
@@ -23,7 +22,6 @@
     alone carries the idea.
   -->
   <div
-    use:reveal
     class="grain relative mx-auto flex max-w-6xl flex-col overflow-hidden rounded-[2.5rem] bg-primary text-primary-foreground lg:flex-row"
   >
     <div

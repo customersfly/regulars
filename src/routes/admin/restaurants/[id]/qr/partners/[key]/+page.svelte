@@ -62,23 +62,9 @@
     </Alert.Root>
   {/if}
 
-  <CardRecipe
-    title="Printable window card"
-    fileLabel="Window card"
-    prompt={data.prompt}
-    pdf={data.pdf}
-    pdfAccept={data.pdfAccept}
-    svgHref="{base}/download"
-    pdfHref="{base}/pdf"
-    timezone={data.restaurant.timezone}
-  >
-    {#snippet description()}
-      A half-Letter card (5.5 × 8.5 in) for {data.partner.name}'s window, made the same way as the
-      table card. The prompt tells the agent where it hangs, and the code on it credits this
-      partner.
-    {/snippet}
-  </CardRecipe>
-
+  <!-- The code first and the card recipe after it — the same order the
+       restaurant's own QR page uses, since the code is what an admin is most
+       often asked for and the recipe is the long, occasional job. -->
   <Card.Root>
     <Card.Header>
       <Card.Title>The QR code</Card.Title>
@@ -93,7 +79,7 @@
       </div>
       <div class="flex min-w-56 flex-1 flex-col gap-4">
         <div>
-          <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Opens</p>
+          <p class="text-sm font-medium text-muted-foreground">Opens</p>
           <div class="mt-1.5 flex items-start gap-1.5">
             <code class="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs break-all">
               {data.signupUrl}
@@ -115,4 +101,21 @@
       </div>
     </Card.Content>
   </Card.Root>
+
+  <CardRecipe
+    title="Printable window card"
+    fileLabel="Window card"
+    prompt={data.prompt}
+    pdf={data.pdf}
+    pdfAccept={data.pdfAccept}
+    svgHref="{base}/download"
+    pdfHref="{base}/pdf"
+    timezone={data.restaurant.timezone}
+  >
+    {#snippet description()}
+      A half-Letter card (5.5 × 8.5 in) for {data.partner.name}'s window, made the same way as the
+      table card. The prompt tells the agent where it hangs, and the code on it credits this
+      partner.
+    {/snippet}
+  </CardRecipe>
 </div>

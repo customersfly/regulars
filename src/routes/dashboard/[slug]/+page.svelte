@@ -1,6 +1,5 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
-  import { reveal } from '$lib/actions/reveal';
   import Results from '$lib/components/dashboard/results.svelte';
   import { Button } from '$lib/components/ui/button';
   import * as Alert from '$lib/components/ui/alert';
@@ -52,7 +51,7 @@
     replace one; what they were missing was the finished file, which they had
     to ask us for every time a card got spilled on.
   -->
-  <div use:reveal class="mt-4">
+  <div class="mt-4">
     <Card.Root class="gap-0 py-0">
       <div class="grid sm:grid-cols-[auto_minmax(0,1fr)]">
         <div
@@ -120,7 +119,7 @@
     is pinned to the same width as the card's above it — the two stack, and two
     tinted columns of different widths read as a mistake.
   -->
-  <div use:reveal class="mt-4">
+  <div class="mt-4">
     <Card.Root class="gap-0 py-0">
       <div class="grid sm:grid-cols-[auto_minmax(0,1fr)]">
         <div
