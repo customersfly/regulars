@@ -51,7 +51,11 @@
        ending mid-figure. -->
   <div class="rounded-xl ring-1 ring-foreground/10">
     <!-- A focusable region, so a keyboard can scroll a table wider than the
-         column (a plain div with overflow is unreachable without a mouse). -->
+         column (a plain div with overflow is unreachable without a mouse).
+         The scrollable-region pattern the compiler's rule does not know:
+         a labelled region with tabindex="0" is what the ARIA authoring
+         practices prescribe for exactly this. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       use:rail
       class="rail-fade overflow-x-auto rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
