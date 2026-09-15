@@ -9,7 +9,6 @@
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Field from '$lib/components/ui/field';
   import * as Alert from '$lib/components/ui/alert';
-  import { reveal } from '$lib/actions/reveal';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import CheckIcon from '@lucide/svelte/icons/check';
@@ -156,19 +155,18 @@
   >
     <div>
       <h1
-        use:reveal={60}
         class="max-w-4xl font-display text-[clamp(2.6rem,7vw,5rem)] leading-[1.02] font-semibold tracking-tight text-balance"
       >
         Talk to the people who'd <span class="text-primary-ink italic">set it up</span>.
       </h1>
 
-      <p use:reveal={120} class="mt-7 max-w-2xl text-lg leading-relaxed text-pretty sm:text-xl">
+      <p class="mt-7 max-w-2xl text-lg leading-relaxed text-pretty sm:text-xl">
         Nobody signs themselves up for CustomersFly — every account is one we build by hand for one
         restaurant. So the first step is a conversation. Tell us about the place and we'll tell you,
         plainly, whether this is worth your time.
       </p>
 
-      <div use:reveal={180} class="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+      <div class="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
         <a
           class="group inline-flex items-center gap-2 font-medium text-muted-foreground transition-colors hover:text-foreground"
           href="/demo"
@@ -190,7 +188,7 @@
     </div>
 
     <!-- Tilted a degree and a half, because it is a piece of paper. -->
-    <div use:reveal={240} class="lg:-rotate-[1.5deg]">
+    <div class="lg:-rotate-[1.5deg]">
       {@render emailStub()}
     </div>
   </div>
@@ -203,7 +201,7 @@
   >
     <!-- Left rail. Sticky from lg, where the form is tall enough to scroll
          past it. -->
-    <div use:reveal class="flex flex-col gap-8 lg:sticky lg:top-24 lg:self-start">
+    <div class="flex flex-col gap-8 lg:sticky lg:top-24 lg:self-start">
       <div>
         <h2 class="font-display text-2xl font-semibold tracking-tight">What happens next</h2>
         <ol class="mt-6 flex flex-col">
@@ -230,7 +228,7 @@
     </div>
 
     <!-- Right: the message itself, drawn as a pad of order tickets. -->
-    <div use:reveal={100} class="relative">
+    <div class="relative">
       <!-- A sheet peeking out behind the panel. Inert decoration: it says
            "pad of order tickets" and carries nothing to read. -->
       <div

@@ -24,7 +24,6 @@
   import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
   import MailWarningIcon from '@lucide/svelte/icons/mail-warning';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
-  import RadioTowerIcon from '@lucide/svelte/icons/radio-tower';
   import UsersIcon from '@lucide/svelte/icons/users';
   import type { SetupCheckKey } from '$lib/server/setup-state';
   import { cn } from '$lib/utils';
@@ -150,52 +149,6 @@
   });
 
   /**
-   * The rail: the form's three sections, then the two decisions that are not
-   * part of the form and cannot be — each runs its own action, and a form
-   * cannot be nested inside another.
-   */
-  let railItems = $derived([
-    ...SETTINGS_SECTIONS.map((section) => ({
-      id: section.id as string,
-      label: section.label,
-      icon: section.icon
-    })),
-    { id: 'access', label: 'Owner access', icon: KeyRoundIcon },
-    { id: 'sending', label: 'Sending', icon: RadioTowerIcon }
-  ]);
-
-  let activeSection = $state('identity');
-
-  /**
-   * Which section the reader is in, from the sections themselves rather than
-   * from the URL hash — a hash only changes when a rail link is clicked, and
-   * most of the movement on this page is scrolling.
-   *
-   * The observer is only a cue to recompute: it fires as sections cross the
-   * viewport's edges, and the answer is then read off all of them at once,
-   * which is the only way to be right when two are on screen together.
-   */
-  $effect(() => {
-    const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-settings-section]'));
-    if (sections.length === 0) return;
-
-    function recompute() {
-      let current = sections[0].id;
-      for (const section of sections) {
-        if (section.getBoundingClientRect().top <= 140) current = section.id;
-      }
-      activeSection = current;
-    }
-
-    const observer = new IntersectionObserver(recompute, {
-      threshold: [0, 1],
-      rootMargin: '-120px 0px -55% 0px'
-    });
-    for (const section of sections) observer.observe(section);
-    return () => observer.disconnect();
-  });
-
-  /**
    * The three record pages, stated as the numbers in them.
    *
    * The rail above already navigates; these do not exist to duplicate it. They
@@ -203,13 +156,22 @@
    * whom did" are the same restaurant on every other part of this page, and
    * that difference is the first thing an admin opening it wants to know.
    */
+  // The demo's rows are visitors' walkthroughs, purged after a week, and its
+  // dashboard is generated — so its counts here are real but say so, rather
+  // than a bare 0 an admin reads as a restaurant nobody has joined.
+  let isDemo = $derived(data.setup.kind === 'demo');
+
   let tiles = $derived([
     {
       href: `${base}/customers`,
       icon: UsersIcon,
       label: 'On the VIP list',
       value: number.format(data.activity.guests),
-      detail: data.activity.guests === 1 ? 'guest has signed up' : 'guests have signed up',
+      detail: isDemo
+        ? 'demo visitors this week — purged after 7 days'
+        : data.activity.guests === 1
+          ? 'guest has signed up'
+          : 'guests have signed up',
       alarm: false
     },
     {
@@ -221,7 +183,9 @@
         ? // The rate is the pair above said as one number — rounded, because a
           // decimal here would imply a precision the click count does not have.
           `${Math.round((data.activity.clicked / data.activity.issued) * 100)}% of offers clicked`
-        : 'no offers issued yet',
+        : isDemo
+          ? 'no demo offers this week'
+          : 'no offers issued yet',
       alarm: false
     },
     {
@@ -437,36 +401,11 @@
   </Card.Root>
 {/if}
 
-<div class="grid gap-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8">
-  <!-- The rail. It does not navigate anywhere — every section is on this page —
-       so it is a table of contents, and its job is to say how much of the page
-       there is and where in it you are. Hidden below `lg`, where the sections
-       are already one column and a second column of links would only push them
-       further down. -->
-  <nav aria-label="Settings sections" class="hidden lg:block">
-    <ul class="sticky top-6 flex flex-col gap-0.5">
-      {#each railItems as item (item.id)}
-        {@const Icon = item.icon}
-        {@const current = activeSection === item.id}
-        <li>
-          <a
-            href="#{item.id}"
-            aria-current={current ? 'true' : undefined}
-            class={cn(
-              'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
-              current
-                ? 'bg-muted font-medium text-foreground'
-                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-            )}
-          >
-            <Icon class={cn('size-4 shrink-0', current && 'text-primary-ink')} />
-            <span class="truncate">{item.label}</span>
-          </a>
-        </li>
-      {/each}
-    </ul>
-  </nav>
-
+<!-- No table-of-contents rail beside the sections any more. Under the app
+     header and the restaurant's own band and rail it was a fourth tier of
+     navigation, for five cards that fit in two scrolls; the setup checklist
+     above still jumps to the section holding each missing field. -->
+<div>
   <div class="flex min-w-0 flex-col gap-6">
     <form method="post" action="?/save" use:enhance={trackSave} class="flex flex-col gap-6">
       {#each SETTINGS_SECTIONS as section (section.id)}

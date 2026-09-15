@@ -40,7 +40,10 @@ export const load: LayoutServerLoad = async (event) => {
       name: restaurant.name,
       slug: restaurant.slug,
       logoKey: restaurant.logoKey,
-      paused: restaurant.pausedAt !== null
+      paused: restaurant.pausedAt !== null,
+      // The band says "Demo" rather than "Live" for it: its Results are
+      // generated figures, and a live chip over them claims otherwise.
+      demo: restaurant.isDemo
     },
     // Only worth a switcher when there is something to switch to.
     restaurants: restaurants.length > 1 ? restaurants : [],

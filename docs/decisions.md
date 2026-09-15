@@ -4538,6 +4538,16 @@ Dockets bobbing on a spike are not what paper on a spike does.
 - A status chip is a static dot. Where something genuinely is in flight — a broadcast mid-send — the
   copy says so.
 - The console band keeps §43's distinction by palette alone: no amber tint, a shield, an inverted pill.
+- Nothing fades in on scroll outside the pitch deck. The `reveal` action was on nearly every landing
+  block, the contact page, the demo and the owner's Results, so a reader skimming down met blank
+  bands that filled in behind them; on a dashboard it held numbers back for an entrance. The deck
+  keeps it, because a slide arriving is what a presentation does.
+- A status chip does not say "Live" over figures that are not: the demo restaurant's owner band
+  says "Demo · sample figures", and its Results are the generated ones `/demo/dashboard` draws.
+- The guest paper is not repainted by `dark:` utilities. Pinning its tokens (§56) left Tailwind's
+  `dark:bg-input/30` and friends active on a dark-mode phone, so the inputs sat in grey wells on
+  cream. The `dark` variant in `layout.css` excludes `.guest-page` and `html.guest-paper`, the
+  latter for the dialog portalled outside the wrapper.
 
 ### What it costs
 

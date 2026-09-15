@@ -3,7 +3,6 @@
   import Pass from '$lib/components/demo/pass.svelte';
   import StepCard from '$lib/components/demo/step-card.svelte';
   import { DEMO_STEPS } from '$lib/components/demo/steps';
-  import { reveal } from '$lib/actions/reveal';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
   import MailOpenIcon from '@lucide/svelte/icons/mail-open';
@@ -93,7 +92,6 @@
   >
     <div class="flex flex-col items-start gap-6">
       <h1
-        use:reveal
         class="font-display text-[clamp(2.6rem,6.5vw,4.2rem)] leading-[1] font-semibold tracking-tight text-balance"
       >
         Be the guest.<br />Then be the
@@ -121,7 +119,7 @@
         </span>
       </h1>
 
-      <div use:reveal={60} class="flex max-w-lg flex-col gap-3">
+      <div class="flex max-w-lg flex-col gap-3">
         <p class="text-lg leading-relaxed text-pretty text-muted-foreground">
           {#if data.name}
             Welcome back, {data.name}. Pick up where you left off — the loop runs from the code on
@@ -139,7 +137,7 @@
       </div>
     </div>
 
-    <div use:reveal={180} class="lg:pl-4">
+    <div class="lg:pl-4">
       <Pass name={data.name} {done} {primary} retentionDays={data.retentionDays} />
     </div>
   </div>
@@ -152,7 +150,7 @@
   {#each ACTS as act (act)}
     {@const from = act === 'guest' ? 0 : 3}
     <div class={act === 'owner' ? 'mt-12' : ''}>
-      <div use:reveal class="mb-5 flex items-center gap-4">
+      <div class="mb-5 flex items-center gap-4">
         <p class="text-sm font-medium text-primary-ink">
           {act === 'guest' ? 'Act one — you are the guest' : 'Act two — you are the owner'}
         </p>
@@ -162,7 +160,7 @@
       <ol class="flex flex-col gap-3">
         {#each DEMO_STEPS.filter((s) => s.act === act) as step, i (step.label)}
           {@const n = from + i + 1}
-          <li use:reveal={i * 70}>
+          <li>
             <StepCard
               {step}
               {n}
@@ -180,7 +178,7 @@
   {/each}
 
   {#if data.progress === 'none'}
-    <p use:reveal class="mt-8 text-center text-sm text-muted-foreground">
+    <p class="mt-8 text-center text-sm text-muted-foreground">
       Not ready to hand over an address?
       <a
         href="/demo/messages"
@@ -198,7 +196,6 @@
        two different left edges reads as two pages. -->
   <div class="mx-auto w-full max-w-3xl px-4">
     <h2
-      use:reveal
       class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl"
     >
       What's real here, and what isn't
@@ -206,7 +203,6 @@
     <!-- A definition list: each row is a claim and its terms, and the three
          read down one column pair rather than as three look-alike tiles. -->
     <dl
-      use:reveal
       class="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
     >
       {#each truths as { title, copy } (title)}
@@ -217,7 +213,7 @@
       {/each}
     </dl>
 
-    <div use:reveal class="mt-12 flex flex-wrap items-center gap-x-5 gap-y-3 border-t pt-8">
+    <div class="mt-12 flex flex-wrap items-center gap-x-5 gap-y-3 border-t pt-8">
       <p class="text-sm text-muted-foreground">Run a restaurant yourself?</p>
       <a
         href="/#how-it-works"

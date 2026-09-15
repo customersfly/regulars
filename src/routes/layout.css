@@ -4,7 +4,13 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/fraunces';
 
-@custom-variant dark (&:is(.dark *));
+/* Not inside the guest paper. The guest pages pin their palette to cream
+   whatever mode the device is in, but pinning tokens does not stop Tailwind's
+   `dark:` utilities — inputs, selects and outline buttons still picked up grey
+   `dark:bg-input/30` fills on a dark-mode phone. `.guest-page` is the paper's
+   own wrapper; `html.guest-paper` is set while it is mounted, for the dialog
+   that is portalled outside it. */
+@custom-variant dark (&:is(.dark *):not(.guest-page *, .guest-paper *));
 
 /* `.light` re-declares the light palette *inside* a dark tree, for a surface
    that is a designed artefact rather than a page: the pitch deck alternates

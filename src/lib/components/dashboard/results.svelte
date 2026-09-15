@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
   import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import StatTile from './stat-tile.svelte';
   import TrendCard from './trend-card.svelte';
@@ -213,7 +212,7 @@
   different windows invite the reader to compare them anyway, and then the
   comparison is wrong.
 -->
-<div use:reveal class="mt-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+<div class="mt-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
   <div>
     <h2 class="font-display text-xl font-semibold tracking-tight">How it's going</h2>
     <p class="mt-1 text-sm text-muted-foreground">
@@ -245,7 +244,7 @@
      no room for the change line. So two columns from `sm` and three from `lg`
      (three over two). Four tiles keep the 2×2. -->
 <div class={['mt-4 grid gap-4 sm:grid-cols-2', tileCount === 5 && 'lg:grid-cols-3']}>
-  <div use:reveal>
+  <div>
     <StatTile
       label="VIP signups"
       value={num.format(stats.signups)}
@@ -259,7 +258,7 @@
     />
   </div>
   {#if showClicks}
-    <div use:reveal={60}>
+    <div>
       <StatTile
         label="Link clicks"
         value={num.format(stats.clicked)}
@@ -274,7 +273,7 @@
     </div>
   {/if}
   {#if showRedemptions}
-    <div use:reveal={90}>
+    <div>
       <StatTile
         label="In-store redemptions"
         value={num.format(stats.redeemed)}
@@ -288,7 +287,7 @@
       />
     </div>
   {/if}
-  <div use:reveal={120}>
+  <div>
     <StatTile
       label={rate.label}
       value={rate.value === null ? '—' : pct.format(rate.value)}
@@ -299,7 +298,7 @@
       color="var(--chart-4)"
     />
   </div>
-  <div use:reveal={180}>
+  <div>
     <StatTile
       label="Google reviews"
       value={stats.reviews ? num.format(stats.reviews.current) : '—'}
@@ -328,7 +327,7 @@
      there are three; two columns otherwise. -->
 <div class={['mt-4 grid gap-4 lg:grid-cols-2', showClicks && showRedemptions && 'xl:grid-cols-3']}>
   {#if showClicks}
-    <div use:reveal>
+    <div>
       <TrendCard
         title="Link clicks"
         description="Guests opening the tracked ordering link in their messages."
@@ -346,7 +345,7 @@
   {/if}
 
   {#if showRedemptions}
-    <div use:reveal={30}>
+    <div>
       <TrendCard
         title="In-store redemptions"
         description="Guests tapping “Redeem in store” on their gift, in front of your staff."
@@ -363,7 +362,7 @@
     </div>
   {/if}
 
-  <div use:reveal={60}>
+  <div>
     <TrendCard
       title="New Google reviews"
       description="Reviews gained since this window opened. A review request follows a day or two after a guest {engagement}."
@@ -393,7 +392,7 @@
 {#if sourceRows.length > 0}
   <!-- A table, not a chart: the chart ramp is one hue, and a series per partner
        would need colours from outside it that nobody has validated. -->
-  <section use:reveal class="mt-4 rounded-xl border bg-card p-5">
+  <section class="mt-4 rounded-xl border bg-card p-5">
     <h3 class="font-display text-lg font-semibold tracking-tight">Signups by source</h3>
     <p class="mt-1 max-w-prose text-sm text-muted-foreground">
       Guests who joined in this range, by where they scanned the code, and how many of them have
