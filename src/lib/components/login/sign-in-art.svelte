@@ -86,14 +86,14 @@
       <p
         class="font-display text-[1.4rem] leading-[1.15] font-semibold text-balance lg:text-[1.75rem]"
       >
-        A code on a ticket — the same kind of paper your guests are handed.
+        A code on a ticket, the same kind of paper your guests are handed.
       </p>
       <p
         class="mt-3 hidden text-[0.95rem] leading-relaxed lg:block"
         style="color: oklch(0.7197 0.0217 60)"
       >
-        No password to lose, and none for anyone else to steal. The code expires on its own — the
-        clock beside it is the real one — and then it is paper in the bin.
+        No password to lose, and none for anyone else to steal. The code expires on its own (the
+        clock beside it is the real one) and then it is paper in the bin.
       </p>
     {:else}
       <p
@@ -105,7 +105,7 @@
         class="mt-3 hidden text-[0.95rem] leading-relaxed lg:block"
         style="color: oklch(0.7197 0.0217 60)"
       >
-        Scan, send, tap — that is the whole machine, and it has been running while you were in the
+        Scan, send, tap. That is the whole machine, and it has been running while you were in the
         kitchen. Sign in to see what landed on the spike.
       </p>
     {/if}

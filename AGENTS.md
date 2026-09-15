@@ -90,6 +90,14 @@ pitch deck's alone, where a slide arriving is the presentation, and a landing ba
 page or a dashboard that hides its content until it is scrolled to is content a reader cannot
 skim. Do not add the kit back to make a surface feel warmer; see `docs/decisions.md` §55.
 
+**No em dashes in anything a user reads.** Not in page copy, labels, email bodies or subjects,
+texts, `fail()` messages, the handbook, the pitch deck or seeded fixtures. Write the sentence
+instead: a full stop, a comma, a colon or parentheses; a middle dot (` · `) where two labels sit
+side by side. Never a hyphen or an en dash standing in for one. The em dash was the product's most
+recognisable tell of machine-written copy, and 400 of them were removed in one pass in September
+2026; code comments may still use them, and the `—` drawn in a tile or table cell for "no figure
+yet" is a glyph, not prose, and stays.
+
 **Type does the labelling, not letter-spacing.** A heading carries its own weight, so there is no
 tracked-caps kicker above one — "The problem" over "They loved dinner." said the same thing twice.
 Tracked caps survive only where they label a printed object (the table card, a docket, the gift

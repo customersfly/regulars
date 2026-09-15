@@ -134,7 +134,7 @@
   <div>
     <h2 class="font-display text-xl font-semibold tracking-tight">Always on</h2>
     <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-      Runs by itself, with nobody pressing send. Guests receive these when they do something — not
+      Runs by itself, with nobody pressing send. Guests receive these when they do something, not
       when you do.
     </p>
   </div>

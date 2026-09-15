@@ -36,11 +36,11 @@
     <MenuRule class="mx-auto my-6 max-w-40" />
     <p class="text-base leading-relaxed text-pretty text-muted-foreground">
       {#if data.status === 'not-found'}
-        It may be incomplete — some mail apps cut long links short. Open the link in the email again.
+        It may be incomplete. Some mail apps cut long links short. Open the link in the email again.
       {:else if form?.done}
         {data.restaurantName} can email you again.
       {:else if data.status === 'already'}
-        You’re on the {data.restaurantName} list — there’s nothing to confirm.
+        You’re on the {data.restaurantName} list. There’s nothing to confirm.
       {:else}
         Tap below and {data.restaurantName} can email you again.
       {/if}

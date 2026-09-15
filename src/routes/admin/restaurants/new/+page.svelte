@@ -73,8 +73,8 @@
       label: 'Restaurant',
       title: 'Which restaurant is this?',
       blurb: data.placesEnabled
-        ? 'Find it on Google and the name, address, review link and timezone fill themselves in. Check the signup URL before you move on — it is printed on the table cards and can never be changed.'
-        : 'Check the signup URL before you move on — it is printed on the table cards and can never be changed.',
+        ? 'Find it on Google and the name, address, review link and timezone fill themselves in. Check the signup URL before you move on. It is printed on the table cards and can never be changed.'
+        : 'Check the signup URL before you move on. It is printed on the table cards and can never be changed.',
       sections: ['identity']
     },
     {
@@ -90,7 +90,7 @@
       label: 'Brand & contact',
       title: 'Logo, replies and reviews',
       blurb:
-        'All optional, and each one quietly switches something off when it is left empty. They can be filled in later from the restaurant’s settings — the owner invite happens there too.',
+        'All optional, and each one quietly switches something off when it is left empty. They can be filled in later from the restaurant’s settings. The owner invite happens there too.',
       sections: ['brand', 'contact']
     }
   ]);
@@ -218,7 +218,7 @@
         Onboard a restaurant
       </h1>
       <p class="mt-1 max-w-prose text-sm text-muted-foreground">
-        Three steps, one save. Nothing is created until the last one — and everything except the
+        Three steps, one save. Nothing is created until the last one, and everything except the
         signup URL can be changed afterwards.
       </p>
     </div>

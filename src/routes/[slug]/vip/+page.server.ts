@@ -379,7 +379,7 @@ export const actions: Actions = {
         values,
         field: 'phone',
         message:
-          "Please enter a valid phone number — include the country code if you're outside the US."
+          "Please enter a valid phone number. Include the country code if you're outside the US."
       });
     }
     const birthdayMonth = monthRaw ? Number(monthRaw) : null;
@@ -476,8 +476,8 @@ export const actions: Actions = {
       fail(429, {
         values,
         message: rest.isDemo
-          ? "You've reached the demo's email limit — please try again in an hour."
-          : "You've made too many requests — please try again in an hour."
+          ? "You've reached the demo's email limit. Please try again in an hour."
+          : "You've made too many requests. Please try again in an hour."
       });
 
     // An address that unsubscribed cannot be put back on the list by this form.
@@ -604,7 +604,7 @@ export const actions: Actions = {
         if (uniqueViolationConstraint(e) !== null) {
           return fail(409, {
             values,
-            message: 'Looks like you just signed up — check your email.'
+            message: 'Looks like you just signed up. Check your email.'
           });
         }
         throw e;

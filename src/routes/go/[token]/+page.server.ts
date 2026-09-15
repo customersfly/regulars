@@ -188,7 +188,7 @@ export const load: PageServerLoad = async ({ params, request }) => {
   };
 };
 
-const TOO_MANY = 'Too many attempts — please try again in a little while.';
+const TOO_MANY = 'Too many attempts. Please try again in a little while.';
 
 /**
  * Which gift the posted form names, or a 404.

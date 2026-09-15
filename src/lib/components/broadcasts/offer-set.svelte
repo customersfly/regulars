@@ -168,7 +168,7 @@
         required
       />
       <Field.FieldDescription>
-        Shown to guests exactly as written. Changing it changes what <em>new</em> guests receive — gifts
+        Shown to guests exactly as written. Changing it changes what <em>new</em> guests receive. Gifts
         already sent keep the wording they were sent with.
       </Field.FieldDescription>
     </Field.Field>
@@ -183,7 +183,7 @@
         class="w-48 font-mono tracking-wider uppercase"
       />
       <Field.FieldDescription>
-        Optional — the code guests enter at your ordering checkout{showRedemptions
+        Optional: the code guests enter at your ordering checkout{showRedemptions
           ? ', or that your staff key into the till'
           : ''}. Printed beside this offer in the message and on its ticket; leave it empty to send
         the link alone.
@@ -200,7 +200,7 @@
           placeholder="https://order.yourrestaurant.com/tiramisu"
         />
         <Field.FieldDescription>
-          Optional — where this offer's online button lands, such as the item's own page or a link
+          Optional: where this offer's online button lands, such as the item's own page or a link
           that applies the discount. Leave it empty to use your ordering site. Gifts already sent
           keep the link they were sent with.
         </Field.FieldDescription>
@@ -216,7 +216,7 @@
     </Card.Title>
     <Card.Description>
       {#if plural}
-        Every guest who joins picks one of these — a ticket each, in this order, until they choose.
+        Every guest who joins picks one of these: a ticket each, in this order, until they choose.
         Up to
         {maxOffers}; retire one to make room.
       {:else}
@@ -296,7 +296,7 @@
                   {offer.promoCode}
                 </span>
               {:else}
-                <span class="text-xs text-muted-foreground">No checkout code — link only</span>
+                <span class="text-xs text-muted-foreground">No checkout code, link only</span>
               {/if}
               {#if showLink && offer.orderingUrl}
                 <span class="ms-2 text-xs text-muted-foreground">

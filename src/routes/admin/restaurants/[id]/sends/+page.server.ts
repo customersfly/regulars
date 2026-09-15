@@ -13,12 +13,12 @@ export const load: PageServerLoad = async (event) => {
 };
 
 const RETRY_MESSAGES: Record<RetryFailure, string> = {
-  'not-failed': 'That send is no longer failed — someone may have retried it already.',
+  'not-failed': 'That send is no longer failed. Someone may have retried it already.',
   'already-retrying': 'That send is being retried right now.',
   'already-delivered':
     'This offer already went out on a separate send, so this one is a duplicate.',
   superseded:
-    'This guest has another failed attempt at the same message — retry that one, and this record follows it.',
+    'This guest has another failed attempt at the same message. Retry that one, and this record follows it.',
   cancelled: 'That campaign was stopped, so nobody else is being emailed from it.',
   paused: 'This restaurant is paused, so nothing is going out.',
   'opted-out': 'This guest has opted out of this channel since the send failed.',
@@ -31,7 +31,7 @@ const RETRY_MESSAGES: Record<RetryFailure, string> = {
     'This guest has not used their gift, online or in store, so there is no visit to ask about.',
   'no-review-url': 'This restaurant has no Google review link set.',
   'rate-limited': "That's as many retries as this restaurant gets today.",
-  'send-failed': 'It failed again — the error on the row has been updated.'
+  'send-failed': 'It failed again. The error on the row has been updated.'
 };
 
 export const actions: Actions = {

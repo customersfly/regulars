@@ -55,16 +55,14 @@
         />
       </svg>
     </span>
-    <!-- A non-breaking space before the dash, so a wrap never starts a line
-         with "— and". -->
-    through the door&nbsp;— and back again.
+    through the door, and back again.
   </h1>
 
   <p
     use:reveal={220}
     class="max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl"
   >
-    The done-for-you system for independent restaurants — an exclusive offer wherever new people
+    The done-for-you system for independent restaurants: an exclusive offer wherever new people
     already stand, a gift that brings them back, and the Google reviews that win your block. We run
     all of it, and show you every signup and every click it produced.
   </p>

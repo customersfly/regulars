@@ -112,13 +112,13 @@ export function qrPdfPrompt(opts: {
   const address = opts.address ? `\n- Somewhere quiet, the address: ${opts.address}` : '';
   const piece = opts.partner ? 'window card' : 'table card';
   const setting = opts.partner
-    ? `It hangs in the window of ${opts.partner.name}, a local business that partners with ${opts.restaurantName} — readable from the pavement, scannable from arm's length.`
-    : "It lives on a restaurant table — readable across the room, scannable from arm's length.";
-  return `Design a printed ${piece} for ${opts.restaurantName} — one print-ready PDF, exactly 5.5 × 8.5 inches, portrait, and nothing else.
+    ? `It hangs in the window of ${opts.partner.name}, a local business that partners with ${opts.restaurantName}. It has to be readable from the pavement and scannable from arm's length.`
+    : "It lives on a restaurant table. It has to be readable across the room and scannable from arm's length.";
+  return `Design a printed ${piece} for ${opts.restaurantName}: one print-ready PDF, exactly 5.5 × 8.5 inches, portrait, and nothing else.
 
-Give it the energy of a great window poster from a local print shop — bold, warm, impossible to ignore, not a corporate flyer. Use few words, set big enough to read from a distance. No em dashes. Colour, type and layout are yours; just keep text as embedded vector fonts.
+Give it the energy of a great window poster from a local print shop: bold, warm, impossible to ignore, not a corporate flyer. Use few words, set big enough to read from a distance. No em dashes. Colour, type and layout are yours; just keep text as embedded vector fonts.
 
-The QR code — the only untouchable part:
+The QR code, the only untouchable part:
 - Place the attached SVG as-is: never redrawn, recoloured or re-encoded, black on a white panel with clear white margin (at least four of its small squares wide), printed at 1.25 in or larger. It encodes exactly ${opts.signupUrl}
 
 The card must get across:

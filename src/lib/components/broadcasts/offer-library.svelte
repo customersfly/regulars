@@ -114,7 +114,7 @@
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Offer library</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Offers a one-time campaign can attach. Your welcome and birthday offers aren't here — each
+        Offers a one-time campaign can attach. Your welcome and birthday offers aren't here. Each
         is edited on its own page, under Always on, since they belong to an automation rather than
         to any one send.
       </p>
@@ -165,7 +165,7 @@
                   class="uppercase"
                 />
                 <Field.FieldDescription>
-                  Optional — the code guests enter at your ordering checkout.
+                  Optional: the code guests enter at your ordering checkout.
                 </Field.FieldDescription>
               </Field.Field>
             </div>
@@ -189,7 +189,7 @@
                 placeholder="https://order.yourrestaurant.com/starters"
               />
               <Field.FieldDescription>
-                Optional — where this offer's online link lands, such as the item's own page or a
+                Optional: where this offer's online link lands, such as the item's own page or a
                 link that applies the discount. Leave it empty to use your ordering site.
               </Field.FieldDescription>
             </Field.Field>
@@ -235,7 +235,7 @@
                   {t.promoCode}
                 </span>
               {:else}
-                <span class="text-xs text-muted-foreground">No checkout code — link only</span>
+                <span class="text-xs text-muted-foreground">No checkout code, link only</span>
               {/if}
               {#if t.orderingUrl}
                 <span class="ms-2 text-xs text-muted-foreground">
@@ -301,7 +301,7 @@
         </Empty.Media>
         <Empty.Title class="text-sm">No offers yet</Empty.Title>
         <Empty.Description>
-          Add one to attach it to a one-time campaign — a free dessert, a second pizza, a drink on
+          Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on
           the house.
         </Empty.Description>
       </Empty.Header>

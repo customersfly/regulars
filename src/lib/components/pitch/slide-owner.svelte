@@ -51,14 +51,14 @@
     Four numbers.<br />No storytelling.
   {/snippet}
   {#snippet lede()}
-    Every figure on your dashboard was measured — a signup that happened, a link somebody tapped, a
+    Every figure on your dashboard was measured: a signup that happened, a link somebody tapped, a
     review that appeared. A click counts once, the first time that guest taps their own link.
   {/snippet}
   {#snippet aside()}
     <ul class="flex flex-col gap-3 text-muted-foreground">
       <li class="flex items-start gap-3">
         <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary-ink"></span>
-        <span>One range control — 7, 30 or 90 days — scopes everything below the tiles</span>
+        <span>One range control (7, 30 or 90 days) scopes everything below the tiles</span>
       </li>
       <li class="flex items-start gap-3">
         <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary-ink"></span>
@@ -78,7 +78,7 @@
          deck honest about what the dashboard will never show. -->
     <p class="mt-7 border-t border-primary-ink/25 pt-5 text-base leading-relaxed text-pretty">
       There is no revenue figure anywhere in it. The order is placed on your own site and we never
-      see it — <span class="text-primary-ink">a modelled number is not a measured one</span>, so the
+      see it. <span class="text-primary-ink">A modelled number is not a measured one</span>, so the
       click is where we stop.
     </p>
   {/snippet}

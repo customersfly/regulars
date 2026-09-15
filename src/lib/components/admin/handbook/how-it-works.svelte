@@ -23,7 +23,7 @@
     <p>
       A guest scans the code on the table and lands on the restaurant's own signup page at
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/{'{slug}'}/vip</code>.
-      They give their name, email and phone — phone is required, birthday is optional — and tick one
+      They give their name, email and phone (phone is required, birthday is optional) and tick one
       consent box that covers both channels.
     </p>
     <p>
@@ -34,54 +34,54 @@
       <strong>picks one</strong>. The first button they tap on any offer is the pick, and the others
       are gone for good. It stays one link and one message: what tapping
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/go/{'{token}'}</code>
-      does follows how the restaurant was set up — <strong>online</strong>,
+      does follows how the restaurant was set up (<strong>online</strong>,
       <strong>in store</strong>
-      or <strong>both</strong>:
+      or <strong>both</strong>):
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        <strong>Online</strong> — the link records the click and redirects the guest to the restaurant's
+        <strong>Online</strong>: the link records the click and redirects the guest to the restaurant's
         own online-ordering site with the code in hand. No page, nothing for staff to do. The restaurant's
         POS is what honours the code; we never see the order. A guest who still has a choice to make gets
-        the page instead, with an order button per offer — jumping straight to the first would pick for
+        the page instead, with an order button per offer. Jumping straight to the first would pick for
         them. Once they have picked, the link goes straight to their pick.
       </li>
       <li>
-        <strong>In store</strong> — the link opens a hosted offer page, a ticket per offer until the
+        <strong>In store</strong>: the link opens a hosted offer page, a ticket per offer until the
         guest picks. The guest taps <strong>Redeem in store</strong> on one, confirms they are in front
         of staff, and that ticket becomes a screen for staff: the gift, the code for the till, and a countdown
         from ten minutes. That tap is also the pick, so the other tickets disappear. A second tap is refused.
         A live countdown means it just happened; a settled "Redeemed on" badge means the gift is spent.
       </li>
       <li>
-        <strong>Both</strong> — the same tickets with both buttons. Whichever button the guest taps first,
+        <strong>Both</strong>: the same tickets with both buttons. Whichever button the guest taps first,
         on whichever offer, is the pick; they can still redeem their pick in store after ordering it online,
         but never a different offer.
       </li>
     </ul>
     <p>
-      Two follow-ups hang off those two signals — the click and the redemption — and only off them:
+      Two follow-ups hang off those two signals (the click and the redemption) and only off them:
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        A <strong>reminder</strong> four days after the offer was issued, to a guest who has done neither
-        — which, with a set, is a guest who has not picked yet. It lists the offers again and asks them
+        A <strong>reminder</strong> four days after the offer was issued, to a guest who has done neither.
+        With a set, that is a guest who has not picked yet. It lists the offers again and asks them
         to pick one.
       </li>
       <li>
-        A <strong>review request</strong> one to three days after the first of the two — each is the closest
+        A <strong>review request</strong> one to three days after the first of the two. Each is the closest
         signal we have to "they ate", and the day's delay puts the ask after the food rather than while
         the cart is still open. A guest who does both is asked once.
       </li>
     </ul>
     <p>
-      <strong>Offers never expire</strong> — there is no window to explain at handover, and nothing
+      <strong>Offers never expire</strong>: there is no window to explain at handover, and nothing
       takes one back off a guest. An owner can <strong>retire</strong> an offer, which stops it
       going out to new guests and leaves it on the page of any guest still choosing. An offer the
       owner
       <em>adds</em> reaches a returning guest who has not picked yet, never one who has. An in-store redemption
       marks the gift used; it does not free the guest's slot for a second welcome offer, and there is
-      deliberately no staff login and no code to type at the counter — the safeguard that staff saw the
+      deliberately no staff login and no code to type at the counter. The safeguard that staff saw the
       tap is the page's copy and the countdown, nothing technical.
     </p>
     <p>
@@ -102,16 +102,16 @@
     </h4>
     <p>
       The first click on an offer's link is stamped once, enforced at the database level. Later taps
-      still redirect the guest, and move nothing. Prefetches are not clicks — a
+      still redirect the guest, and move nothing. Prefetches are not clicks: a
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">HEAD</code>
-      request, or one carrying a prefetch header, skips the stamp — though for an online-only restaurant
+      request, or one carrying a prefetch header, skips the stamp. For an online-only restaurant, though,
       a security scanner issuing a plain
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">GET</code>
       is indistinguishable from a guest and does count. On the hosted offer page both doors are button
       presses, so nothing that merely fetches the page counts.
     </p>
     <p>
-      An in-store redemption is stamped once too, and it proves a tap in front of staff — not a
+      An in-store redemption is stamped once too, and it proves a tap in front of staff: not a
       sale, and not that staff honoured it. A guest who taps it alone at home has spent a gift
       nobody served; the page warns them before the tap and cannot stop them.
     </p>
@@ -137,12 +137,12 @@
       schedules and they do different work:
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
-      <li>The <strong>message sequence</strong>, hourly — reminders and review requests.</li>
+      <li>The <strong>message sequence</strong>, hourly: reminders and review requests.</li>
       <li>
-        <strong>Birthdays</strong>, hourly — each restaurant becomes due at 9am in its own timezone,
+        <strong>Birthdays</strong>, hourly: each restaurant becomes due at 9am in its own timezone,
         which is what lets one hourly job serve every zone.
       </li>
-      <li><strong>One-time campaigns</strong>, every minute — the broadcast drain.</li>
+      <li><strong>One-time campaigns</strong>, every minute: the broadcast drain.</li>
     </ul>
     <p>
       <strong>Welcome messages are not on any of them.</strong> The signup itself sends the welcome email
@@ -152,7 +152,7 @@
     </p>
     <p>
       Each job writes a heartbeat on every successful run, because a job that stops firing writes
-      nothing at all — no failed rows, nothing to retry — and would otherwise be invisible. Each
+      nothing at all (no failed rows, nothing to retry) and would otherwise be invisible. Each
       also checks another job for staleness, since a job cannot notice its own silence. That ring is
       why the
       <a class="font-medium underline underline-offset-4" href="/admin">Scheduled jobs</a>
@@ -161,7 +161,7 @@
     </p>
     <Callout tone="note" title="Previews do not run the schedules, and do not text">
       No cron points at a preview deployment, and the SMS credentials are deliberately left unset
-      there — a text is skipped before any spend is charged and the welcome email goes out as
+      there: a text is skipped before any spend is charged and the welcome email goes out as
       normal. Neither is a misconfiguration to report. Anything time-based has to be checked against
       production.
     </Callout>
@@ -194,8 +194,8 @@
     </ul>
     <p>
       Every restaurant texts from <strong>one shared verified toll-free number</strong>. That is why
-      every text leads with the restaurant's name — the brand line is the only identification a
-      guest gets — and it has one consequence worth stating at every handover:
+      every text leads with the restaurant's name (the brand line is the only identification a
+      guest gets) and it has one consequence worth stating at every handover:
       <strong>
         a guest who replies STOP to one restaurant has stopped hearing from every restaurant on the
         number
@@ -210,14 +210,14 @@
     </h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        <strong>Guest</strong> — no account. Signs up, receives an offer, orders through its tracked link.
+        <strong>Guest</strong>: no account. Signs up, receives an offer, orders through its tracked link.
       </li>
       <li>
-        <strong>Restaurant owner</strong> — an account created by an admin, which may hold several restaurants.
+        <strong>Restaurant owner</strong>: an account created by an admin, which may hold several restaurants.
         Sees the dashboard of every restaurant they hold and nothing else.
       </li>
       <li>
-        <strong>CustomersFly administrator</strong> — created by hand, directly in the database, and
+        <strong>CustomersFly administrator</strong>: created by hand, directly in the database, and
         belonging to no restaurant. Reaches every restaurant through this console, and opens any
         restaurant's owner dashboard at the <em>same</em> URL its owner uses rather than through a copy
         of it.
@@ -227,7 +227,7 @@
       <strong>No account has a password.</strong>
       <a class="font-medium underline underline-offset-4" href="/login">Signing in</a>
       is a six-digit code emailed on request, for owners and admins alike. Inviting an owner is therefore
-      just creating their account and emailing them a link to that form — there is no invitation token,
+      just creating their account and emailing them a link to that form. There is no invitation token,
       and a forwarded invite grants nothing, because signing in still requires reading a code sent to
       that owner's inbox.
     </p>

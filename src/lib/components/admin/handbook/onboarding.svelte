@@ -37,7 +37,7 @@
     {
       label: 'No Google review link',
       consequence:
-        'The review request is never sent at all — the stage is skipped rather than failed, so nothing appears anywhere.'
+        'The review request is never sent at all. The stage is skipped rather than failed, so nothing appears anywhere.'
     },
     {
       label: 'No reply-to address',
@@ -57,15 +57,15 @@
       Before the first step
     </h4>
     <p>
-      Have the restaurant's Google listing to hand — the form searches it, and a pick fills in four
+      Have the restaurant's Google listing to hand: the form searches it, and a pick fills in four
       fields that are tedious and error-prone to type.
     </p>
     <p>
       <strong>There is nothing to provision per restaurant for texts.</strong> Every restaurant sends
       from the same number inside one messaging service, and the welcome and birthday campaigns are both
       created on email and text. A restaurant provisioned by the steps below texts its first guest the
-      moment it takes a signup, asks for the review a day or two after that guest uses their gift — online
-      or in store — and wishes them a happy birthday — with no extra step from anyone.
+      moment it takes a signup, asks for the review a day or two after that guest uses their gift (online
+      or in store) and wishes them a happy birthday, with no extra step from anyone.
     </p>
   </div>
 
@@ -76,20 +76,20 @@
           New restaurant
         </a>
         is <strong>three steps and one save</strong>. Nothing is written until
-        <em>Create restaurant</em> on the last step, and no step is ever unmounted along the way — so
+        <em>Create restaurant</em> on the last step, and no step is ever unmounted along the way, so
         a logo picked on step three survives being sent back to step one.
       </p>
       <p>
         <strong>Use the preview panel down the right.</strong> It draws the guest's side of what is
         being typed: the signup page they land on and the welcome message they get. It is the only
         place the offer wording, the promo code and the ordering host are seen together before a
-        guest sees them — the <em>first</em> offer's, which is what this form writes. A welcome can offer
+        guest sees them: the <em>first</em> offer's, which is what this form writes. A welcome can offer
         up to five, and every offer is the owner's once the restaurant exists.
       </p>
       <p>
         <strong>Search Google first.</strong> Picking a result fills in the name, postal address, timezone
         and Google review link, derives the slug, stores the place ID the review counts are later read
-        through, and prefills the ordering site from the listing's website — but only while that field
+        through, and prefills the ordering site from the listing's website, but only while that field
         is still empty. Everything stays editable afterwards. With no Places key configured the search
         is hidden and every field is typed by hand.
       </p>
@@ -155,7 +155,7 @@
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
                 Letters, digits and dashes, 2–16 characters, uppercased on save. A literal code the
-                restaurant's own POS honours at checkout — we never validate it.
+                restaurant's own POS honours at checkout. We never validate it.
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">Owner, from Campaigns</Table.Cell>
             </Table.Row>
@@ -198,7 +198,7 @@
                 <span class="mt-0.5 block text-xs font-normal text-muted-foreground">Required</span>
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
-                Decides how every date reads and when local-time sends fire — the birthday offer at
+                Decides how every date reads and when local-time sends fire: the birthday offer at
                 9am, a scheduled campaign at the hour it was typed.
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">Admin only</Table.Cell>
@@ -209,7 +209,7 @@
                 <span class="mt-0.5 block text-xs font-normal text-muted-foreground">Optional</span>
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
-                PNG, JPEG or WebP up to 2 MB — SVG is rejected, being a scriptable document served
+                PNG, JPEG or WebP up to 2 MB. SVG is rejected, being a scriptable document served
                 from our own origin. Shown on the signup page and atop every guest email; without
                 one both show the restaurant's initial, the same initial in each.
               </Table.Cell>
@@ -240,7 +240,7 @@
       <Callout title="No ordering site means the online door has nowhere to go">
         For an online-only restaurant every offer link answers 404; for one with both doors the page
         shows "Redeem in store" alone. It is flagged on the setup list rather than gated at signup,
-        deliberately — so a restaurant with the field empty will happily take signups all evening
+        deliberately. So a restaurant with the field empty will happily take signups all evening
         and send every one of those guests to a dead link, with no error raised anywhere. This is
         the gap worth closing first. An in-store-only restaurant has no such door, and no such gap.
       </Callout>
@@ -254,7 +254,7 @@
         The birthday campaign is created carrying the same wording typed into the welcome offer box,
         so that box wants to be an offer the restaurant is happy to honour on any day of the year,
         not only at signup. The promo code is not copied across.
-        <strong>There is no admin step here — leave it alone.</strong> The wording and the switch
+        <strong>There is no admin step here. Leave it alone.</strong> The wording and the switch
         are the owner's, on their own Campaigns page. A restaurant provisioned before this
         automation existed gains its campaign the next time anyone saves its settings, and that one
         arrives switched <em>off</em>: its owner has never been shown the feature, and a save about
@@ -266,14 +266,14 @@
       <p>
         The restaurant's own page → <strong>Owner access</strong> → <strong>Invite owner</strong>.
         That is the only place to invite from; the restaurant list carries no button for it,
-        deliberately — inviting and removing an owner are the same work on the same list of people,
+        deliberately: inviting and removing an owner are the same work on the same list of people,
         so they sit together on the page the owner belongs to.
       </p>
       <p>
         <strong>An email that already owns a restaurant can be given another one.</strong> Inviting an
         existing owner adds the new restaurant to their account rather than refusing; they sign in once
         and switch between restaurants from the dashboard. Several owners on one restaurant is equally
-        fine. Inviting the same owner to the same restaurant twice is harmless — it is the admin confirming
+        fine. Inviting the same owner to the same restaurant twice is harmless: it is the admin confirming
         something already true, and nothing changes.
       </p>
       <p>
@@ -286,8 +286,8 @@
         email. Use a separate address for that.
       </Callout>
       <p>
-        <strong>Taking a restaurant away from an owner</strong> — a sold restaurant, a partner who
-        left, a test owner you are done with — is the same card, <strong>Remove</strong> beside their
+        <strong>Taking a restaurant away from an owner</strong> (a sold restaurant, a partner who
+        left, a test owner you are done with) is the same card, <strong>Remove</strong> beside their
         email. It removes that one link and nothing else: the account stays, any other restaurant it holds
         stays, and an owner left with none simply has nothing to look at until they are invited somewhere.
         Nothing is sent to them. A dashboard they have open loses the restaurant on its next click, since
@@ -304,12 +304,12 @@
       </p>
       <p>
         The same page turns the code into the <strong>printed table card</strong>. It carries a
-        ready-made prompt for whatever AI agent you use — copy it, hand it over together with the
+        ready-made prompt for whatever AI agent you use: copy it, hand it over together with the
         downloaded SVG, and it comes back as a half-Letter (5.5 × 8.5 in) PDF in the restaurant's
         colours. Upload the finished PDF on the same page; it is kept there per restaurant, so a
         reprint is a download rather than a redesign. The app never generates the PDF itself,
         because no PDF library runs on the worker. A restaurant with no welcome offer gets no prompt
-        at all — a printed card must not advertise a gift that is neither configured nor claimable.
+        at all: a printed card must not advertise a gift that is neither configured nor claimable.
       </p>
       <p>
         The owner has the same code on their own dashboard, as a print-ready PNG, and the card PDF
@@ -319,10 +319,10 @@
       <p>
         When a local business agrees to put a card in its window, add it under
         <strong>Partner codes</strong> on the same tab. It is the same signup page with a key on the
-        end —
+        end,
         <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]"
           >/{'{slug}'}/vip?via=main-street-barber</code
-        > — so every guest who joins from that window is credited to that partner, and gets exactly the
+        >, so every guest who joins from that window is credited to that partner, and gets exactly the
         same welcome offers. The key is printed, so it cannot be changed; make a new code instead. Each
         code has its own page with the same card recipe and its own downloads. Retire a code when the
         partnership ends: a guest who still scans it is still credited to it, and one whose key names
@@ -334,11 +334,11 @@
       <p>The restaurant needs two things:</p>
       <ul class="ml-5 flex list-disc flex-col gap-1.5">
         <li>
-          The <strong>owner's email address</strong> — they sign in and get a code by email.
+          The <strong>owner's email address</strong>: they sign in and get a code by email.
         </li>
         <li>
-          The <strong>printed QR code</strong> for the table — the half-Letter card when one has been
-          made, the bare code otherwise — and a note that their dashboard holds both files, so reprints
+          The <strong>printed QR code</strong> for the table (the half-Letter card when one has been
+          made, the bare code otherwise) and a note that their dashboard holds both files, so reprints
           do not come through us.
         </li>
       </ul>
@@ -346,7 +346,7 @@
         Worth saying at the same time: the <strong>welcome offers</strong>, the
         <strong>logo</strong>, the <strong>ordering site link</strong> and the
         <strong>reply-to address</strong> are theirs to change, on their own Campaigns and Settings pages.
-        If what we entered at creation goes stale they do not need to come back to us for it — and after
+        If what we entered at creation goes stale they do not need to come back to us for it. After
         creation our restaurant page does not edit those four at all: we change them through Owner view
         too. The reply-to is the one most likely to: a restaurant that changes its info@ address will
         otherwise go on losing guest replies silently, and nothing bounces to tell them.
@@ -354,7 +354,7 @@
       <p>
         And the three facts about texts an owner should hear from us rather than discover: they
         reach only the guests who ticked the box, they cost money per message, and a guest who
-        replies STOP stops hearing from every restaurant on the shared number — not only theirs.
+        replies STOP stops hearing from every restaurant on the shared number, not only theirs.
       </p>
     </Step>
   </ol>
@@ -395,18 +395,18 @@
     <p>
       Check the <strong>Scheduled jobs</strong> card on the same page while you are there. If one
       reads <em>Overdue</em>, the sequence is not running and no reminder or review request will go
-      out for anyone — though welcome messages keep going out regardless, since the signup sends
+      out for anyone, though welcome messages keep going out regardless, since the signup sends
       them.
     </p>
     <p>
       The owner's dashboard is the confirmation the <em>restaurant</em> sees: the signup, and after the
       guest uses their gift, the click or the in-store redemption and the rate. For a restaurant with
-      an in-store door, show its staff the countdown screen on your own phone before the first guest does
-      — from the demo, which has both doors.
+      an in-store door, show its staff the countdown screen on your own phone before the first guest does,
+      from the demo, which has both doors.
     </p>
     <Callout tone="note" title="Do not promise review numbers on the first day">
-      The Google review count is baselined at provisioning — the first reading is that restaurant's
-      starting total — so net-new reviews only start appearing from the following day. Until then
+      The Google review count is baselined at provisioning (the first reading is that restaurant's
+      starting total), so net-new reviews only start appearing from the following day. Until then
       the dashboard says it is tracking rather than showing a zero that would read as failure.
     </Callout>
     <Callout tone="note" title="A signup that appears to do nothing is usually the phone field">

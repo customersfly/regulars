@@ -219,7 +219,7 @@
   <div>
     <h2 class="font-display text-xl font-semibold tracking-tight">How it's going</h2>
     <p class="mt-1 max-w-prose text-sm text-muted-foreground">
-      The big numbers are all-time. Everything else — the changes, the shapes, the charts — follows
+      The big numbers are all-time. Everything else (the changes, the shapes, the charts) follows
       the range you pick.
     </p>
   </div>

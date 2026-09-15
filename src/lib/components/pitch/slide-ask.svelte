@@ -36,7 +36,7 @@
           stroke-linecap="round"
         />
       </svg>
-    </span> — and keep them.
+    </span>, and keep them.
   </h2>
 
   <p use:reveal={100} class="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">

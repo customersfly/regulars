@@ -49,7 +49,7 @@ export function agedOutEmail(data: AgedOutData): EmailMessage {
 
   const caveat =
     'These are counted over a rolling band that overlaps consecutive runs, so treat them as a ' +
-    'rate rather than a running total — the same guest can be counted by more than one run.';
+    'rate rather than a running total: the same guest can be counted by more than one run.';
 
   const remedy =
     'Nothing has failed and nothing needs retrying: these guests have no failed row because no ' +

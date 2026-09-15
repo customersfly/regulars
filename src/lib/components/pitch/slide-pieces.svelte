@@ -106,7 +106,7 @@
     Small, simple, everywhere.
   {/snippet}
   {#snippet lede()}
-    One offer, one code, five shapes — printed in your colours. A guest scans, tells us where to
+    One offer, one code, five shapes, printed in your colours. A guest scans, tells us where to
     send it, and the gift is in their inbox and on their phone before the pizza is boxed.
   {/snippet}
 

@@ -14,13 +14,13 @@ export function signInOtpEmail(data: SignInOtpData): EmailMessage {
   const html = emailShell({
     brandName: 'CustomersFly',
     platform: true,
-    preheader: `${data.otp} — expires in ${data.expiresMinutes} minutes`,
+    preheader: `${data.otp} · expires in ${data.expiresMinutes} minutes`,
     contentHtml: `
 ${heading('Your sign-in code')}
 ${paragraph('Enter this code on the CustomersFly login page to finish signing in.', { margin: '0' })}
 ${codeBlock(data.otp, 'Sign-in code')}
 ${paragraph(`It expires in ${data.expiresMinutes} minutes and can only be used once.`, { muted: true })}
-${note("If you didn't try to sign in, you can ignore this email — nobody can get in without the code.", '16px 0 0')}`
+${note("If you didn't try to sign in, you can ignore this email. Nobody can get in without the code.", '16px 0 0')}`
   });
   const text = `Your CustomersFly sign-in code
 

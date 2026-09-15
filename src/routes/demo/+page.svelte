@@ -46,8 +46,8 @@
 
   let unlocks = $derived([
     '',
-    'Sign up first — the message is yours',
-    'Sign up first — the link is yours',
+    'Sign up first. The message is yours',
+    'Sign up first. The link is yours',
     data.progress === 'none' ? 'Sign up first' : 'Pick your gift first'
   ]);
 
@@ -83,7 +83,7 @@
 
 <Seo
   title="Live demo"
-  description="Play guest and owner — the full CustomersFly loop for a fictional restaurant, in about three minutes."
+  description="Play guest and owner: the full CustomersFly loop for a fictional restaurant, in about three minutes."
 />
 
 <section class="grain relative overflow-hidden border-b">
@@ -122,7 +122,7 @@
       <div class="flex max-w-lg flex-col gap-3">
         <p class="text-lg leading-relaxed text-pretty text-muted-foreground">
           {#if data.name}
-            Welcome back, {data.name}. Pick up where you left off — the loop runs from the code on
+            Welcome back, {data.name}. Pick up where you left off. The loop runs from the code on
             the table to the number on the owner's dashboard.
           {:else}
             Walk one guest through the whole loop, from the code on the table to the number on the
@@ -152,7 +152,7 @@
     <div class={act === 'owner' ? 'mt-12' : ''}>
       <div class="mb-5 flex items-center gap-4">
         <p class="text-sm font-medium text-primary-ink">
-          {act === 'guest' ? 'Act one — you are the guest' : 'Act two — you are the owner'}
+          {act === 'guest' ? 'Act one: you are the guest' : 'Act two: you are the owner'}
         </p>
         <span class="h-px flex-1 bg-border" aria-hidden="true"></span>
       </div>

@@ -35,17 +35,17 @@ export function confirmResubscribeEmail(data: ConfirmResubscribeData): EmailMess
     preheader: `Confirm you'd like to rejoin the ${data.restaurantName} VIP list`,
     contentHtml: `
 ${heading('One quick confirmation')}
-${paragraph(`You — or someone using your email address — asked to rejoin the ${escapeHtml(data.restaurantName)} VIP list. You'd previously unsubscribed, so we won't email you again until you say it's you.`)}
+${paragraph(`You, or someone using your email address, asked to rejoin the ${escapeHtml(data.restaurantName)} VIP list. You'd previously unsubscribed, so we won't email you again until you say it's you.`)}
 ${button(data.resubscribeUrl, 'Yes, resubscribe me')}
-${paragraph("If this wasn't you, just ignore this email — nothing changes and you'll stay unsubscribed.", { muted: true, margin: '0' })}`
+${paragraph("If this wasn't you, just ignore this email. Nothing changes and you'll stay unsubscribed.", { muted: true, margin: '0' })}`
   });
   const text = `One quick confirmation
 
-You — or someone using your email address — asked to rejoin the ${data.restaurantName} VIP list. You'd previously unsubscribed, so we won't email you again until you say it's you.
+You, or someone using your email address, asked to rejoin the ${data.restaurantName} VIP list. You'd previously unsubscribed, so we won't email you again until you say it's you.
 
 Confirm here: ${data.resubscribeUrl}
 
-If this wasn't you, just ignore this email — nothing changes and you'll stay unsubscribed.${textFooter(data.restaurantName, undefined, data.postalAddress)}`;
+If this wasn't you, just ignore this email. Nothing changes and you'll stay unsubscribed.${textFooter(data.restaurantName, undefined, data.postalAddress)}`;
   return {
     subject,
     html,

@@ -24,12 +24,12 @@
     </p>
     <p>
       <strong>Scheduled jobs first.</strong> Each of the three records itself there on every
-      successful run, so silence is the only sign one has stopped — nothing else would show it. A
+      successful run, so silence is the only sign one has stopped. Nothing else would show it. A
       job reading <em>Overdue</em> means no reminder and no review request is going out for anyone, at
       any restaurant, while welcome messages keep flowing as normal. A job that has never run is shown
       as such rather than as an outage, which is simply the state of a fresh database. CustomersFly is
       emailed when a job goes quiet and again when it recovers, so this card is a confirmation rather
-      than the alarm — except when all three have stopped together, which is the one case only a human
+      than the alarm, except when all three have stopped together, which is the one case only a human
       opening this page can catch.
     </p>
     <p>
@@ -60,7 +60,7 @@
       a human's decision rather than to a loop that would keep failing quietly.
     </p>
     <p>
-      A retry re-sends the same message on the same record — never a second one — and re-checks
+      A retry re-sends the same message on the same record (never a second one) and re-checks
       everything the original send checked, because the world moved while it sat there. The guest
       may have opted out since, or used their gift: a reminder for an offer that has since been
       clicked or redeemed in store is moot, and a review request for one that never was has no visit
@@ -69,12 +69,12 @@
     <p>Three cases the page will refuse, each for a reason:</p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        A failed recipient of a <strong>stopped</strong> one-time campaign cannot be retried — stopping
+        A failed recipient of a <strong>stopped</strong> one-time campaign cannot be retried: stopping
         one promises that nobody else is mailed from it. A failure from a campaign that merely finished
         can.
       </li>
       <li>
-        When the same message failed more than once — a guest who submitted the signup form twice —
+        When the same message failed more than once (a guest who submitted the signup form twice),
         exactly one of the records is retryable and the others say so. Retrying each would send the
         same offer twice.
       </li>
@@ -102,18 +102,18 @@
       Worth checking the message logs there periodically for two error codes that never reach us:
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
-      <li><strong>30007</strong> — carrier filtering.</li>
-      <li><strong>30032</strong> — an unverified sender.</li>
+      <li><strong>30007</strong>: carrier filtering.</li>
+      <li><strong>30032</strong>: an unverified sender.</li>
     </ul>
     <p>
       A cluster of <strong>21610</strong> is different: it is a wave of STOP replies. Those are worth
       tracing back to whichever restaurant's send triggered them, because the block applies to every restaurant
-      on the shared number rather than only to that one. A 21610 writes no ledger row at all — the number
+      on the shared number rather than only to that one. A 21610 writes no ledger row at all: the number
       is recorded as opted out and the send is settled as skipped, not failed.
     </p>
     <p>
       Set a <strong>usage trigger on daily spend</strong> in the Twilio console, under Monitor → Alerts.
-      The app has its own caps — per restaurant per day, and globally per day — and those are the real
+      The app has its own caps (per restaurant per day, and globally per day) and those are the real
       ceiling, but they live in a deploy. The Twilio-side alert is what tells a human the ceiling was
       approached at all.
     </p>
@@ -133,7 +133,7 @@
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        <strong>Email</strong> — the footer link and the unsubscribe header both reach
+        <strong>Email</strong>: the footer link and the unsubscribe header both reach
         <a class="font-medium underline underline-offset-4" href="/unsubscribe">/unsubscribe</a>,
         which governs email alone and tells the reader to reply STOP for texts. Restoring it needs
         the guest's own click through a tokenised
@@ -141,7 +141,7 @@
         link, because the public signup form proves nothing about who submitted it.
       </li>
       <li>
-        <strong>Text</strong> — STOP is handled at the carrier layer, against the number. Re-ticking the
+        <strong>Text</strong>: STOP is handled at the carrier layer, against the number. Re-ticking the
         consent box on the signup form does clear our record of it, which is safe because that column
         is only a cache of Twilio's own list. It does not clear an email opt-out alongside.
       </li>
@@ -169,13 +169,13 @@
       Pausing a restaurant
     </h4>
     <p>
-      Pausing suppresses <strong>every</strong> automated send, the welcome offer included — a paused
+      Pausing suppresses <strong>every</strong> automated send, the welcome offer included. A paused
       client generating mail is the opposite of what pausing means. The scheduled sequence skips paused
       restaurants for the same reason, and a one-time campaign refuses to start while it is set.
     </p>
     <p>
       What keeps working: the signup page stays live and still records the customer, their consent
-      timestamps and their offer — the guest simply reaches their ordering link on screen rather
+      timestamps and their offer. The guest simply reaches their ordering link on screen rather
       than by message. And <strong>links already delivered keep redirecting</strong>. Pausing
       suppresses sending, not the links sitting in inboxes.
     </p>
@@ -195,7 +195,7 @@
       <strong>announcement</strong>, which is the message alone.
     </p>
     <p>
-      Subject and body are <strong>plain text</strong> — blank lines become paragraphs, and HTML is
+      Subject and body are <strong>plain text</strong>: blank lines become paragraphs, and HTML is
       never accepted. The preview renders through the same code that sends, and a
       <strong>test send to a single address</strong> is available first (email only, and not
       recorded as a guest delivery). Send now or schedule; the time is entered and shown in the
@@ -238,14 +238,14 @@
       offer history, per-channel consent state and the partner code it joined through (<strong
         >Joined via</strong
       >, in the export too); <strong>Offers</strong>, as a clicked / redeemed in store / not used
-      list of which gifts were used, through which door and when — naming the one gift a guest
-      picked, once they have — and which are still sitting in inboxes; and
+      list of which gifts were used, through which door and when (naming the one gift a guest
+      picked, once they have) and which are still sitting in inboxes; and
       <strong>Failed sends</strong>.
     </p>
     <p>
       Customers and offers export to CSV. <strong
         >Neither export carries the unsubscribe token or the offer token</strong
-      > — both are live credentials for guest-facing URLs, and a spreadsheet is not where those belong.
+      >. Both are live credentials for guest-facing URLs, and a spreadsheet is not where those belong.
       The demo restaurant is excluded from every export and from all real reporting.
     </p>
   </div>
@@ -256,7 +256,7 @@
     </h4>
     <p>
       <a class="font-medium underline underline-offset-4" href="/admin/leads">Demo leads</a>
-      is a list of restaurant owners to call — somebody who walked the public demo and ticked the box
+      is a list of restaurant owners to call: somebody who walked the public demo and ticked the box
       saying they run a restaurant. The address and the number are the two controls on each row for that
       reason.
     </p>
@@ -277,7 +277,7 @@
       A message sent from
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/contact</code>
       is emailed to the same address list as these alerts and writes no row, so it will never appear on
-      this page — the inbox is the record. Replying to that email answers the person who wrote it, and
+      this page. The inbox is the record. Replying to that email answers the person who wrote it, and
       they are told on screen that no automatic confirmation is coming, so silence reads to them as nobody
       having answered.
     </p>
