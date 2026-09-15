@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { GUEST_ACCENTS, guestAccent, parseGuestAccent } from './guest-accent';
 
-/**
- * The accent list is a promise about contrast, so the numbers are checked here
- * rather than trusted: a new ink added by eye is exactly how an unreadable
- * restaurant name on a ticket would ship.
- */
+/** The accent list is a promise about contrast, so the numbers are measured here rather than trusted. */
 
-// oklch → linear sRGB → WCAG relative luminance. Enough of Björn Ottosson's
-// conversion to measure, and no more.
+// oklch -> linear sRGB -> WCAG relative luminance.
 function luminance(value: string): number {
   const [L, C, h] = value
     .replace(/oklch\(|\)/g, '')
@@ -39,14 +34,13 @@ describe('the guest accents', () => {
     '%s holds AA as small text on the guest cream and its muted fill',
     (_key, accent) => {
       expect(contrast(accent.ink, CREAM)).toBeGreaterThanOrEqual(4.5);
-      // The muted fill carries the promo-code chip, whose text is foreground,
-      // not ink; the ink only has to clear large-text there.
+      // The muted fill's chip text is foreground, not ink; the ink only has to clear large-text there.
       expect(contrast(accent.ink, MUTED)).toBeGreaterThanOrEqual(3);
       // The monogram's letter, at display size.
       expect(contrast(accent.ink, accent.soft)).toBeGreaterThanOrEqual(3);
-      // A button's label on its fill: body-size text, so the full AA bar.
+      // A button's label on its fill: body-size text.
       expect(contrast(accent.onFill, accent.fill)).toBeGreaterThanOrEqual(4.5);
-      // The fill itself as a control boundary against the cream it sits on.
+      // The fill as a control boundary against the cream.
       expect(contrast(accent.fill, CREAM)).toBeGreaterThanOrEqual(accent.key === 'amber' ? 1.5 : 3);
     }
   );

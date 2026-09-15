@@ -10,25 +10,13 @@
 
   let { data }: { data: PageData } = $props();
 
-  /**
-   * Two lines of an invented menu, so the card reads as an order in progress
-   * rather than as a notice. They are labelled a sample on the card itself:
-   * Trattoria Sole has no menu, and prices we made up must not pass for one.
-   */
+  // Labelled a sample on the card itself: invented prices must not pass for a menu.
   const sampleMenu = [
     { item: 'Margherita', price: '$14' },
     { item: 'Caesar salad', price: '$11' }
   ];
 
-  /**
-   * What the tap just did, as three facts — told beside the stand-in page
-   * rather than inside it, since a real ordering site says none of this.
-   *
-   * All three are things the click really causes: `/go/{token}` stamps
-   * `clickedAt`, the reminder stage selects only offers whose link is still
-   * untouched, and the review request is timed off the click rather than off
-   * the offer.
-   */
+  // All three are things the click really causes; keep them true of the code.
   const consequences = [
     {
       title: 'The click was counted',
@@ -45,11 +33,8 @@
   ];
 </script>
 
-<!-- Where the demo's tracked offer links land (the demo restaurant's
-     `orderingUrl` points here). A real restaurant's guests land on its real
-     online-ordering site; the fictional Trattoria Sole has none, so the paper
-     card stands in for one — letterhead, an order, the gift applied at
-     checkout — and the narration sits outside it, under its own heading. -->
+<!-- Where the demo's tracked offer links land: the demo restaurant's
+     `orderingUrl` points here, since the fictional restaurant has no real site. -->
 
 <Seo
   title="{data.restaurantName} · order online"
@@ -68,12 +53,7 @@
 
   <article class="paper-card overflow-hidden">
     <header class="px-6 pt-9 pb-6 text-center sm:px-10">
-      <BrandMark
-        name={data.restaurantName}
-        logoKey={null}
-        size="xl"
-        class="mx-auto mb-5"
-      />
+      <BrandMark name={data.restaurantName} logoKey={null} size="xl" class="mx-auto mb-5" />
       <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
         {data.restaurantName}
       </p>
@@ -94,8 +74,6 @@
             <span class="tabular-nums">{price}</span>
           </li>
         {/each}
-        <!-- The gift, spent the way an ordering site spends a discount: as a
-             line on the order, not a panel above it. -->
         <li class="flex items-baseline justify-between gap-4 py-2.5">
           <span class="min-w-0">
             <span class="block font-medium text-primary-ink">{data.offerDescription}</span>
@@ -140,9 +118,8 @@
         </li>
       {/each}
     </ul>
-    <!-- The demo restaurant sends neither follow-up — a demo click is
-         anyone's, and mailing review requests off those would mail strangers
-         (functional spec §8). The previews are how they are shown instead. -->
+    <!-- The demo sends neither follow-up: a demo click is anyone's, and
+         mailing off one would mail strangers. -->
     <p class="mt-4 text-xs leading-relaxed text-pretty text-muted-foreground">
       Neither follow-up is actually sent during the demo. Both follow-ups are previewed on the
       <a href="/demo/messages" class="underline underline-offset-2 hover:text-foreground">

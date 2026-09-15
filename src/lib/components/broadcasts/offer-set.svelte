@@ -20,17 +20,10 @@
   import type { AutomationTemplate } from '$lib/server/offers';
 
   /**
-   * The offers one automation sends, in the order a guest is shown them.
-   *
-   * A welcome offers a guest every active one to pick from (decisions.md §52),
-   * so this is a list rather than the single form it replaces: an owner adds a
-   * second gift, orders them, and retires one when the season ends. The
-   * birthday present is one present, and its page renders the same list with
-   * `plural` false — one row, no reordering, no Add.
-   *
-   * Retire, never delete. The gifts already issued from an offer point at it
-   * and the per-offer figures above are its history, so withdrawing one means
-   * "stop sending it" and nothing more.
+   * The offers one automation sends, in the order a guest is shown them. The
+   * birthday page renders the same list with `plural` false. Offers are
+   * retired, never deleted: issued gifts point at them and the figures are
+   * their history.
    */
 
   let {
@@ -63,7 +56,7 @@
     label: string;
   } = $props();
 
-  /** The host alone — the part of a link a reader checks at a glance. */
+  /** The host alone, for a glance at where a link goes. */
   function host(url: string): string {
     try {
       return new URL(url).host;
@@ -72,38 +65,20 @@
     }
   }
 
-  /**
-   * Which offer is open for editing, and which is being retired, by id.
-   *
-   * One value each rather than a flag per row: only one of either is open at a
-   * time, and keying by id means a row added or removed underneath cannot
-   * leave some other row's form open against the wrong offer.
-   */
+  // Which offer is open for editing, and which is being retired, by id.
   let editing = $state<string | null>(null);
   let confirming = $state<string | null>(null);
 
-  /**
-   * The add form lives behind a button, like the offer library's.
-   *
-   * Its errors are held here rather than in `form`, so a rejected offer raises
-   * the dialog's own alert instead of the page-level one behind it — which is
-   * scrolled off screen at the moment it would be shown.
-   */
+  // The add dialog's errors are held here, not in `form`, so a rejected offer
+  // raises the dialog's own alert rather than the page-level one behind it.
   let addOpen = $state(false);
   let addError = $state<string | null>(null);
 
   /**
-   * Posts a form and says what happened.
-   *
-   * `closes` dismisses a confirmation, and does it **from the callback on a
-   * success** rather than as the request goes out. `AlertDialog.Action` closes
-   * on click by itself, but only while it *is* the button — given
-   * `type="submit"` inside a form it becomes the form's submitter and that
-   * behaviour goes with it, so closing is this function's job. Closing
-   * optimistically was worse than not closing at all: a retire the server
-   * refuses (the last active offer, a stale id) would dismiss the dialog and
-   * drop its message into the page-level alert, which by then is scrolled off
-   * the screen — the same failure `addError` below exists to avoid.
+   * Posts a form and says what happened. `closes` dismisses a confirmation
+   * from the callback on success: an `AlertDialog.Action` given `type="submit"`
+   * no longer closes itself, and closing before the server answers would drop
+   * a refusal into an alert scrolled off screen.
    */
   function track(success: string, opts: { closes?: boolean; collapses?: boolean } = {}) {
     return () =>
@@ -114,9 +89,7 @@
         result: { type: string };
         update: (opts?: { reset?: boolean }) => Promise<void>;
       }) => {
-        // `reset: false`: this edits something that already exists, and
-        // resetting would blank the box the owner is looking at rather than
-        // leave their saved text in it.
+        // `reset: false`: resetting would blank the saved text the owner is looking at.
         await update({ reset: false });
         if (result.type !== 'success') return;
         if (opts.closes) confirming = null;
@@ -125,12 +98,8 @@
       };
   }
 
-  /**
-   * The add dialog closes only on a success, so a rejected offer keeps what was
-   * typed and says why — the failure branch returns before `update()`, which is
-   * what leaves the box alone. A success runs it, refreshing the list
-   * underneath and clearing the fields for the next one.
-   */
+  // Closes only on success; the failure branch returns before `update()` so
+  // what was typed stays.
   function trackAdd() {
     addError = null;
     return async ({
@@ -273,9 +242,6 @@
   <Card.Content class="flex flex-col gap-3">
     <ol class="flex flex-col gap-3">
       {#each offers as offer, index (offer.id)}
-        <!-- Drawn as the thing it is: an offer is a ticket a guest is handed,
-             so the row wears a stub and a torn edge rather than looking like
-             another settings field. The same shape the offer library uses. -->
         <li class="flex gap-4 overflow-hidden rounded-xl bg-card p-4 ring-1 ring-foreground/10">
           <div
             class="-my-4 -ml-4 flex w-11 shrink-0 flex-col items-center justify-center gap-1 border-r border-dashed border-border bg-primary/10 text-primary-ink"
@@ -335,8 +301,7 @@
           <div class="flex shrink-0 flex-col items-end gap-1">
             <div class="flex items-center gap-1">
               {#if plural && offers.length > 1}
-                <!-- The direction is posted and the position is not, so a
-                     stale page cannot land an offer somewhere nobody chose. -->
+                <!-- The direction is posted, not the position, so a stale page cannot misplace an offer. -->
                 <form method="post" action="?/moveOffer" use:enhance={track('Order saved.')}>
                   <input type="hidden" name="templateId" value={offer.id} />
                   <input type="hidden" name="direction" value="up" />
@@ -379,13 +344,8 @@
             </div>
 
             {#if plural && offers.length > 1}
-              <!--
-                Confirmed, because retiring is the one control here a mis-click
-                cannot be read back off the row. The submit lives inside the
-                dialog's own form — `AlertDialog.Content` is portalled to the
-                end of the document, so a button in there is in no form that
-                wraps it.
-              -->
+              <!-- The submit lives inside the dialog's own form: Content is portalled,
+                   so a button in there is in no form that wraps the dialog. -->
               <AlertDialog.Root
                 open={confirming === offer.id}
                 onOpenChange={(open) => (confirming = open ? offer.id : null)}
@@ -433,9 +393,6 @@
     </ol>
 
     {#if plural && retired.length}
-      <!-- Kept on the page rather than hidden behind a filter: an owner who
-           retired last season's dessert comes back looking for it, and the
-           whole reason it was retired and not deleted is that it can return. -->
       <section class="mt-2 border-t border-dashed pt-4">
         <h4 class="text-sm font-medium text-muted-foreground">Retired</h4>
         <ul class="mt-3 flex flex-col gap-2">

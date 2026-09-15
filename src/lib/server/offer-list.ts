@@ -5,32 +5,10 @@ import { campaign, customer, offer, offerItem } from './db/schema';
 import { guestMatches } from './customers';
 import { paged, type PageRequest, type Paged } from './paging';
 
-/**
- * One restaurant's offers, for the admin list and its CSV export.
- *
- * An offer is a tracked link, so the facts worth reporting beside who got it
- * are the two ways it can have been used — `offer.clickedAt`, first click
- * wins, and `offer.redeemedAt`, the guest's own in-store tap. There is nothing
- * to correct by hand: the redemption is the guest's, made in front of staff,
- * and a wrong one is a conversation at the counter rather than an admin
- * action.
- *
- * As in `customers.ts`, `restaurantId` is the first argument and goes into
- * every WHERE, so a posted id from another restaurant matches nothing.
- *
- * `offer.token` is never selected. It is the unguessable handle for the guest's
- * own /go/<token> link, so an export carrying it would be a spreadsheet of
- * working tracked links — every open of which would record a click the guest
- * never made.
- *
- * One row per offer, not per gift. A welcome offer can carry several
- * (decisions.md §52), and this page is a list of what was *issued* to whom —
- * the two stamps on it are the offer's roll-up, so a row per gift would report
- * one guest's single grant as three unused offers. The gifts are joined into
- * the Offer column instead, in the order the guest was given them. Which gift
- * of a set was used is a question the per-offer figures on the automation's own
- * page answer.
- */
+// One restaurant's offers, for the admin list and its CSV export. `restaurantId`
+// goes into every WHERE. `offer.token` is never selected: an export carrying it
+// would be a spreadsheet of working tracked links. One row per offer, not per
+// gift; the gifts are joined into the Offer column.
 
 export type OfferFilter = 'all' | 'clicked' | 'redeemed' | 'unused';
 
@@ -52,30 +30,15 @@ export interface OfferRow {
   name: string;
   email: string;
   campaignName: string;
-  /**
-   * How many gifts the offer carried, and whether the guest has picked one.
-   * An unpicked offer with several reads as a choice still open — the page
-   * says "3 gifts, none picked" rather than drawing the joined list as if it
-   * were one gift.
-   */
+  /** How many gifts the offer carried, and whether the guest has picked one. */
   giftCount: number;
   picked: boolean;
 }
 
 /**
- * This offer's gifts as one cell: the gift the guest picked once they have
- * (decisions.md \u00a752), and every option until then \u2014 "A free starter \u00b7 A
- * free dessert".
- *
- * One row per offer either way. The pick is read first because an admin looking
- * at a used offer is asking what the guest took, and a list of three gifts under
- * a "clicked" badge would say they took all three. The same rule every other
- * surface follows through `giftsToShow`, written as SQL here because this list
- * pages and exports in the database.
- *
- * A separator no offer description is likely to contain, and the set's own
- * order, so the column reads as the thing the guest was handed rather than as
- * a sentence we assembled.
+ * This offer's gifts as one cell: the picked gift once there is one, every
+ * option until then. The `giftsToShow` rule, as SQL because this list pages
+ * and exports in the database.
  */
 function giftList() {
   return sql<string>`coalesce(
@@ -106,11 +69,7 @@ export async function listOffers(
   filter: OfferFilter,
   query = ''
 ): Promise<Paged<OfferRow>> {
-  const where = and(
-    eq(offer.restaurantId, restaurantId),
-    filterWhere(filter),
-    guestMatches(query)
-  );
+  const where = and(eq(offer.restaurantId, restaurantId), filterWhere(filter), guestMatches(query));
 
   const [rows, [totals]] = await Promise.all([
     db
@@ -145,15 +104,7 @@ export async function listOffers(
   return paged(rows, Number(totals?.total ?? 0), req);
 }
 
-/**
- * Every offer this restaurant has issued, for the CSV. Never the token.
- *
- * Dates are rendered in the restaurant's zone, like every other offer date an
- * admin sees. `Issued`, `Clicked` and `Redeemed` are real instants but print
- * as local wall-clock time so a late-evening click lands on the day the
- * restaurant lived it; the last two are empty where the door was never used,
- * rather than a zero-looking value a spreadsheet would happily count.
- */
+/** Every offer this restaurant has issued, for the CSV. Never the token. Dates in the restaurant's zone. */
 export async function offerCsvRows(restaurantId: string, timezone: string): Promise<string[][]> {
   const rows = await db
     .select({

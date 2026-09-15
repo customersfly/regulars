@@ -31,7 +31,7 @@ The Postgres database is a [Neon](https://neon.com) project with two branches:
 - **`dev`** — for local development. Your local `.env` sets `DATABASE_URL` to the `dev` branch's connection string.
 - **`production`** — the live database. Its connection string lives only in the `DATABASE_URL` GitHub Actions secret (used by CI to migrate) and on the deployed Worker — you never need it locally.
 
-The project is on Neon's paid **Launch** plan on purpose: the cron Worker polls the app every minute, so the production compute never suspends and uses more compute-hours than the Free plan allows. See `docs/decisions.md`, "The database never sleeps, so the Neon project is on a paid plan".
+The project is on Neon's paid **Launch** plan on purpose: the cron Worker polls the app every minute, so the compute never suspends. See `docs/decisions.md`, "Platform".
 
 `drizzle-kit` reads `DATABASE_URL` from `.env` automatically, so every `db:*` script targets the `dev` branch unless you override the variable.
 
@@ -64,17 +64,13 @@ Never run migrations against the `production` branch manually — CI/CD does it 
 
 `db:migrate` only applies migration files not yet recorded in the target database's `__drizzle_migrations` table, so re-runs are safe.
 
-**Every pending migration runs inside one transaction**, so a failure anywhere rolls back all of them and nothing is left half-applied. The cost is that statements Postgres refuses inside a transaction block cannot appear in a migration at all — `CREATE INDEX CONCURRENTLY`, `VACUUM`, `CREATE DATABASE`. If you need one, apply it by hand against the target first and write the migration so it becomes a no-op (`CREATE INDEX IF NOT EXISTS`); `docs/provisioning.md` has the runbook, and `drizzle/0022_sequence_due_indexes.sql` is the worked example. Two guards in `src/tests/meta.spec.ts` hold this up: one fails the suite if `CONCURRENTLY` reaches a migration, the other if a new migration creates an index without `IF NOT EXISTS`.
+Every pending migration runs inside one transaction, so `CREATE INDEX CONCURRENTLY` cannot appear in one. Write index migrations with `IF NOT EXISTS` and, for a large table, build the index by hand first; `docs/provisioning.md` has the steps.
 
 ## Scheduled jobs
 
-The reminder and review-request emails (functional spec §4) are sent by a job that runs hourly. It
-lives behind `POST /api/cron/messages`, authenticated with the `CRON_SECRET` API key, and a separate
-`customersfly-cron` Worker is what calls it on a schedule. Birthdays are a second hourly job behind
-`POST /api/cron/birthdays`, on the same Worker half an hour later; broadcasts drain every minute
-behind `POST /api/cron/broadcasts`. See
-[`workers/cron/`](workers/cron/README.md) and [decisions.md, "The schedule is a separate Worker"](docs/decisions.md) for why the
-schedule cannot live on the app's own Worker.
+The message sequence (`POST /api/cron/messages`), birthdays (`POST /api/cron/birthdays`) and the
+broadcast drain (`POST /api/cron/broadcasts`) are called on a schedule by the separate
+`customersfly-cron` Worker, authenticated with `CRON_SECRET`. See [`workers/cron/`](workers/cron/README.md).
 
 Run it by hand at any time:
 
@@ -84,12 +80,10 @@ curl -X POST -H "authorization: Bearer $CRON_SECRET" \
      http://localhost:5173/api/cron/messages
 ```
 
-It returns a summary of what was due, claimed and sent. Each send is claimed in the ledger before it
-is attempted, so running it repeatedly is safe — nobody is mailed twice.
+Running it repeatedly is safe; each send is claimed in the ledger before it is attempted.
 
-Delivery outcomes come back the other way: Resend posts to `/api/resend`, which verifies the
-signature on each event and records deliveries, bounces and complaints against the send they belong
-to ([decisions.md, "The Resend webhook verifies a signature"](docs/decisions.md)).
+Resend posts delivery events to `/api/resend`, which verifies the Svix signature and records them
+against the send.
 
 Both need secrets set on the Workers — `CRON_SECRET` and `RESEND_WEBHOOK_SECRET`, described in
 `.env.example`.

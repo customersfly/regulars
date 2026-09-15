@@ -4,11 +4,7 @@ import { makeCustomer, makePartner, makeRestaurant, makeWelcome } from '../../te
 import type { DayPoint } from '$lib/dashboard/series';
 import { ownerStats } from './dashboard-stats';
 
-/**
- * The owner dashboard's "Signups by source" (decisions.md §53), through the
- * same `ownerStats` assembly the page reads — so a mismatch between its
- * `Promise.all` and the destructuring would fail here rather than on the page.
- */
+// "Signups by source" through the same `ownerStats` assembly the page reads.
 
 const total = (points: DayPoint[]) => points.reduce((sum, p) => sum + p.value, 0);
 

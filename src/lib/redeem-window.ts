@@ -1,26 +1,9 @@
 /**
- * The offer page's staff-facing window, shared and framework-free like
- * `sms.ts` and `wall-clock.ts` — pure functions of numbers so the boundary is
- * unit-testable, since the component itself has no test harness.
- *
- * After the guest taps "Redeem in store" the page shows a screen for staff:
- * the gift, and a countdown from `REDEEM_WINDOW_MS`. It exists so staff can
- * tell a redemption that just happened from a screenshot of an old one — a
- * screenshot shows a frozen number, the live page counts down (decisions.md
- * §50). It shows only while the redemption is younger than the window, on
- * both entry *and* exit: a tab left open past it settles to the plain
- * "Redeemed on" badge, so the privileged screen itself always means "recent",
- * not merely its caption.
- *
- * An anchor maps the redemption instant onto the viewing device's clock:
- * `clientMs` is when this device learned of the redemption, `ageMs` how old
- * the server said it was at that moment. All elapsed time is then computed in
- * device time alone, so a phone clock minutes off the server still counts from
- * the true age instead of opening stale or freezing at ten minutes.
- *
- * Ten minutes rather than the two the old live panel used: this screen is
- * shown at a counter, and a guest who taps at the table before walking up
- * needs longer than a scan-and-confirm did.
+ * The offer page's staff-facing window as pure functions of numbers, so the
+ * boundary is unit-testable. The countdown is what tells a live redemption from
+ * a screenshot of an old one; it shows only while the redemption is younger
+ * than the window, on entry and exit. An anchor maps a server-sent age onto the
+ * device clock, so a skewed phone clock cannot distort the countdown.
  */
 
 export const REDEEM_WINDOW_MS = 10 * 60_000;
@@ -42,12 +25,7 @@ export function remainingMs(anchor: LiveAnchor, nowMs: number): number {
   return Math.max(0, REDEEM_WINDOW_MS - liveElapsedMs(anchor, nowMs));
 }
 
-/**
- * The countdown, `m:ss`. Rounded *up* to the next whole second so the screen
- * opens on "10:00" rather than "9:59" and reaches "0:00" only as the window
- * closes — a display that reads 0:00 while `isLive` is still true would be
- * telling staff the gift had lapsed a tick early.
- */
+/** The countdown, `m:ss`. Rounded up, so it reads "0:00" only as the window closes. */
 export function countdown(ms: number): string {
   const s = Math.ceil(Math.max(0, ms) / 1000);
   const m = Math.floor(s / 60);

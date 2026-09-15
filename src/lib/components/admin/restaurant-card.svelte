@@ -8,20 +8,7 @@
   import MailWarningIcon from '@lucide/svelte/icons/mail-warning';
   import type { SetupState } from '$lib/server/setup-state';
 
-  /**
-   * One restaurant in the admin list.
-   *
-   * A card rather than a table row because a restaurant is not three columns
-   * of the same kind of fact: it is an identity, a checklist and a set of
-   * doors, and the doors are the part a row could never hold — three labelled
-   * destinations do not fit in a cell, which is why the table only ever
-   * offered two of them unlabelled.
-   *
-   * The mark is the guest's own `brand-mark`, logo or monogram, not a bare
-   * image element that vanishes for a restaurant without a logo — an admin scanning
-   * this list is looking for a restaurant they know by its sign, and half the
-   * list having no mark at all is what made every row look alike.
-   */
+  // One restaurant in the admin list.
   interface Props {
     restaurant: {
       id: string;
@@ -31,14 +18,13 @@
       pausedAt: Date | null;
       isDemo: boolean;
       setup: SetupState;
-      /** Messages that never reached a guest — the one number on this list that is an alarm. */
       failedSends: number;
       activity: {
         vips: number;
         clicks: number;
         lastSignup: string | null;
         quiet: boolean;
-        /** One point per local day, oldest first — see `SPARK_DAYS`. */
+        /** One point per local day, oldest first; see `SPARK_DAYS`. */
         signupDays: readonly number[];
       };
     };
@@ -47,24 +33,15 @@
   let { restaurant: r }: Props = $props();
 
   let paused = $derived(r.pausedAt !== null);
-  // Summed from the series the line is drawn from, never sent beside it: a
-  // caption computed separately is a caption that can contradict its own chart.
+  // Summed from the series the line is drawn from, never sent beside it.
   let weekTotal = $derived(r.activity.signupDays.reduce((sum, n) => sum + n, 0));
-  // "Live" is deliberately narrow: not paused, not the demo, and nothing left
-  // to finish. Anything else already carries the badge or the chips that say
-  // what it is, and a green light over a restaurant with no ordering site
-  // would be the one label on this page that lies.
+  // "Live" is narrow: not paused, not the demo, and nothing left to set up.
   let live = $derived(!paused && !r.isDemo && r.setup.kind === 'ready');
 </script>
 
 <Card.Root class={paused ? 'ring-destructive/30' : ''}>
   <Card.Content class="flex flex-wrap items-start gap-x-3 gap-y-2">
-    <BrandMark
-      name={r.name}
-      logoKey={r.logoKey}
-      size="sm"
-      class="ring-offset-2 ring-offset-card"
-    />
+    <BrandMark name={r.name} logoKey={r.logoKey} size="sm" class="ring-offset-2 ring-offset-card" />
     <div class="min-w-0 flex-1 basis-48">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <a
@@ -76,10 +53,7 @@
         {#if r.isDemo}
           <Badge variant="secondary" class="rounded-full">Demo</Badge>
         {/if}
-        <!-- Zero-suppressed, like the rail's count on the restaurant's own
-             pages: "0 failed sends" is a number nobody needs. It is a link
-             straight to the worklist, since that is the only thing to do
-             about it. -->
+        <!-- Zero-suppressed; links straight to the worklist. -->
         {#if r.failedSends}
           <a
             href="/admin/restaurants/{r.id}/sends"
@@ -101,30 +75,16 @@
       <p class="truncate font-mono text-xs text-muted-foreground">/{r.slug}</p>
     </div>
 
-    <!-- Volume shares the top line with the name rather than sitting in a
-         column of its own below it. They are the two things this list is
-         scanned for — which restaurant, and whether anything is happening —
-         and splitting them over two rows left a wide empty gutter between a
-         checklist and a number neither of which needed the room. -->
     <div class="flex shrink-0 items-center gap-3">
       {#if r.activity.vips === 0}
         <p class="text-sm text-muted-foreground">No signups yet</p>
       {:else}
-        <!-- The shape of the week, beside the numbers rather than under them.
-             It is `aria-hidden` decoration by contract, so every value in it
-             has to be stated in text somewhere — which is what the "N signups
-             in the last 7 days" line below is for, and why that line is not
-             optional. A restaurant with a quiet week gets a flat line along the
-             floor, deliberately: no signups is a fact about the week, not a
-             missing series. -->
+        <!-- The sparkline is `aria-hidden` by contract, so the "N signups in
+             the last 7 days" line below is what states its figure in text. -->
         <div class="w-16 sm:w-20">
           <Sparkline values={r.activity.signupDays} form="line" />
         </div>
-        <!-- A floor under the text block, so the line beside it starts at the
-             same offset on every card. Left to size themselves the two columns
-             shift together with the width of each restaurant's numbers, and a
-             row of sparklines that do not share a left edge cannot be compared
-             down the page — which is the only thing a row of them is for. -->
+        <!-- `min-w-40` so every card's sparkline starts at the same offset. -->
         <div class="min-w-40 sm:text-right">
           <p class="flex flex-wrap items-baseline gap-x-3 sm:justify-end">
             <span>
@@ -143,13 +103,7 @@
             {weekTotal === 1 ? 'signup' : 'signups'} in the last 7 days
           </p>
           {#if r.activity.lastSignup}
-            <!-- Recency, not just volume: a restaurant with 400 VIPs and
-                 nothing for two months is the row worth opening, and a count
-                 alone never says so — the week above it would read as zero
-                 either way, whether the last guest arrived in June or eight
-                 days ago. A quiet one loses the muting rather than gaining a
-                 colour: it is a nudge to read the line, not an alert, and there
-                 is no threshold here anybody is meant to act on. -->
+            <!-- A quiet restaurant loses the muting rather than gaining a colour: a nudge, not an alert. -->
             <p class="text-xs {r.activity.quiet ? 'text-foreground' : 'text-muted-foreground'}">
               last signup {r.activity.lastSignup}
             </p>

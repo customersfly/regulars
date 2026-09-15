@@ -5,21 +5,9 @@
   import TicketIcon from '@lucide/svelte/icons/ticket';
 
   /**
-   * The guest's side of the form being filled in, live.
-   *
-   * Provisioning is eleven fields whose whole effect is on two screens the
-   * admin filling them in never sees: the signup page a table card leads to,
-   * and the welcome message that follows. This is those two, drawn from the
-   * values as they are typed — the same `BrandMark` a guest gets, the offer
-   * sentence in the wording the signup page actually uses, and the hop a
-   * tracked link makes.
-   *
-   * Pinned to the guest palette rather than themed, for the same reason the
-   * owner settings page pins its email preview: a guest scanning a table card
-   * gets the printed-menu cream whatever mode their phone is in, so a preview
-   * that went dark with the console would be showing something nobody sees.
-   * The `BrandMark` monogram inside is drawn in the app's own tokens, so treat
-   * the letter as the promise there and not the exact tint.
+   * The guest's side of the form being filled in, live: the signup page and the
+   * welcome message. Pinned to the guest cream rather than themed, because that is
+   * what a guest's phone shows whatever mode it is in.
    */
   let {
     name,
@@ -33,15 +21,7 @@
   }: {
     name: string;
     slug: string;
-    /**
-     * The **first** welcome offer, which is the one this form edits.
-     *
-     * A welcome can offer a guest a choice of several (decisions.md §52), and this preview
-     * deliberately draws only this one: it renders the form's own live values,
-     * and the form has one box. The signup page a guest actually opens names
-     * every active offer — the field's own description says so, and the
-     * owner's Campaigns page is where the rest are seen.
-     */
+    /** The first welcome offer, the one this form edits. A welcome can offer several; this draws one. */
     offerDescription: string;
     welcomePromoCode: string;
     /** The form's raw select value; anything but the two in-store modes draws the online hop. */
@@ -52,9 +32,7 @@
     logoFile?: File | null;
   } = $props();
 
-  // Revoked as soon as it is replaced or the panel goes away: an object URL
-  // pins the whole file in memory until it is, and an admin trying four logos
-  // would otherwise leave all four there.
+  // Revoked when replaced or on teardown: an object URL pins the whole file in memory until it is.
   let logoSrc = $state<string | null>(null);
   $effect(() => {
     if (!logoFile) {
@@ -73,11 +51,7 @@
   let inStore = $derived(redemption === 'in-store' || redemption === 'both');
   let online = $derived(redemption !== 'in-store');
 
-  // The host alone, because that is the part of an ordering link the admin is
-  // checking — that it points at the ordering page and not the homepage. An
-  // address that will not parse is shown as typed rather than reduced to
-  // "nowhere yet": half a URL is a mistake to correct, and an empty box is a
-  // field that has not been filled in, and they are not the same problem.
+  // The host alone. An address that will not parse is shown as typed, not as "nowhere yet".
   let ordering = $derived.by(() => {
     const raw = orderingUrl.trim();
     if (!raw) return null;
@@ -92,8 +66,6 @@
 <div class="flex flex-col gap-3">
   <p class="text-sm font-medium text-muted-foreground">What the guest gets</p>
 
-  <!-- The signup page, at a glance. Cream, ruled and centred, because that is
-       what a phone shows after the table card is scanned. -->
   <div
     class="flex flex-col items-center gap-3 rounded-2xl border border-[#e5ded3] p-5 text-center"
     style="background-color: #fcf8f3; color: #3b2f28"
@@ -130,16 +102,12 @@
     </p>
   </div>
 
-  <!-- And the message that follows it — the only place the promo code and the
-       ordering site are seen together, which is how an admin catches a code
-       typed for a checkout that has no field for it. -->
   <div class="flex flex-col gap-2 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
     <p class="flex items-center gap-2 text-xs font-medium">
       <TicketIcon class="size-3.5 shrink-0 text-primary-ink" />
       Their welcome offer
     </p>
-    <!-- One row per door the link has. The online hop names the host; the
-         in-store one names the screen, since there is no address to check. -->
+    <!-- One row per door the link has. -->
     {#if online}
       <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem] text-muted-foreground">
         <span class="rounded-md bg-muted px-2 py-1 font-mono">/go/&hellip;</span>

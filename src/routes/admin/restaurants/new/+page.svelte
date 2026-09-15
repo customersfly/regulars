@@ -23,28 +23,11 @@
   import type { ActionData, PageData } from './$types';
 
   /**
-   * Onboarding a restaurant, as three questions instead of one wall.
-   *
-   * It used to be a single card holding all eleven fields in one column, in
-   * the order the database happens to store them, with a Create button at the
-   * bottom. Everything an admin needed was on screen and nothing was legible:
-   * the two decisions that can never be taken back (the slug, which is printed
-   * on the table cards) sat between an optional promo code and a timezone, and
-   * the effect of the whole form — a signup page and a welcome message the
-   * admin filling it in never sees — was invisible until the restaurant
-   * existed.
-   *
-   * So: three steps that name what they decide, and a panel beside them
-   * drawing the guest's side of the answers as they are typed.
-   *
-   * **It is still one `<form>`, and every step stays mounted.** Steps are
-   * hidden, never unmounted — a file input's selection does not survive being
-   * removed from the document, and the whole point of a single form is that
-   * one POST carries the logo along with everything else. That is also why
-   * navigation is done with `type="button"` handlers rather than by letting
-   * the browser submit: a `required` field inside a hidden step fails
-   * validation with nothing focusable to complain about, so the buttons find
-   * the offending field, open its step, and *then* let the browser speak.
+   * Onboarding a restaurant as three steps. Still one `<form>`, and every step
+   * stays mounted: a file input's selection does not survive leaving the
+   * document, and one POST carries the logo with everything else. Navigation
+   * is `type="button"` because a `required` field in a hidden step fails
+   * validation with nothing focusable to complain about.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -56,17 +39,8 @@
     sections: RestaurantSectionId[];
   }
 
-  /**
-   * The four field groups, gathered into three steps.
-   *
-   * The blurbs are this page's own — `RESTAURANT_SECTIONS` writes for the
-   * settings page, which is addressed to somebody who already knows the
-   * restaurant. Here the reader is provisioning it for the first time, so each
-   * step says what it is about to fix in place.
-   *
-   * Derived rather than a module constant only because the first blurb reads
-   * `data`, which is a prop.
-   */
+  // The four field groups, gathered into three steps. Derived only because the
+  // first blurb reads `data`.
   let steps: readonly Step[] = $derived([
     {
       id: 'restaurant',
@@ -102,8 +76,7 @@
   let formEl = $state<HTMLFormElement | null>(null);
   let logoFile = $state<File | null>(null);
 
-  // Owned by the form from here on. A failed submit re-renders without
-  // resetting, so whatever was typed stays put — no need to echo values back.
+  // A failed submit re-renders without resetting, so nothing needs echoing back.
   let values = $state({
     name: '',
     slug: '',
@@ -118,15 +91,8 @@
     address: ''
   });
 
-  /**
-   * Whether a step has everything the server will insist on.
-   *
-   * Read from the bound values rather than from the DOM, so a step already
-   * filled in shows its tick from the moment it is — including the two the
-   * Google lookup fills without the admin ever opening them. Only the fields
-   * that are genuinely required count: a tick that appeared for an optional
-   * promo code would say "done" about a step nobody had touched.
-   */
+  // Whether a step has everything the server will insist on. Read from the
+  // bound values, not the DOM, so the Google lookup's fills count too.
   let done = $derived([
     Boolean(values.name.trim() && values.slug.trim() && values.timezone.trim()),
     // The ordering site is required only while the link has an online door.
@@ -144,11 +110,7 @@
     return panel ? Number(panel.dataset.step) : 0;
   }
 
-  /**
-   * Open the step holding the first field the browser objects to, and let it
-   * say why. Returns true when it found one — which is the caller's cue to
-   * stop, whether it was moving forward or submitting.
-   */
+  /** Opens the step holding the first invalid field and reports it. True when it found one. */
   async function reportFirstInvalid(scope: ParentNode): Promise<boolean> {
     formEl?.querySelectorAll('[aria-invalid="true"][data-wizard-invalid]').forEach((el) => {
       el.removeAttribute('aria-invalid');
@@ -160,12 +122,9 @@
       return false;
     }
     step = stepOf(invalid);
-    // The field is `display: none` until the step it is in is the current one,
-    // and a hidden field cannot be focused or annotated.
+    // A hidden field cannot be focused or annotated until its step is shown.
     await tick();
-    // Said on the page as well as in the browser's bubble, which disappears on
-    // the next keystroke and is never read out twice: the admin keeps a line
-    // naming the field until the step is valid.
+    // Said on the page as well as in the browser's bubble, which disappears on the next keystroke.
     const label = invalid.id
       ? formEl?.querySelector(`label[for="${CSS.escape(invalid.id)}"]`)?.textContent?.trim()
       : null;
@@ -188,12 +147,7 @@
     formEl.requestSubmit();
   }
 
-  /**
-   * Jumping straight to a step from the rail, which is allowed in both
-   * directions and deliberately does not validate: an admin who wants to go
-   * back and re-read what they typed is not making a mistake, and the two
-   * buttons below are what enforce the order.
-   */
+  // Jumping from the rail deliberately does not validate; Continue and Create do.
   function goto(index: number) {
     step = index;
   }
@@ -225,9 +179,6 @@
   </div>
 </div>
 
-<!-- The rail: where you are, what is behind you, and what a step was called.
-     Numbers rather than icons, because the order is the content here — this is
-     a sequence with a point of no return in it, not a set of tabs. -->
 <nav aria-label="Onboarding steps" class="mb-6 overflow-x-auto">
   <ol class="flex min-w-max items-center gap-2 sm:min-w-0">
     {#each steps as s, i (s.id)}
@@ -291,9 +242,7 @@
         }}
       >
         {#each steps as s, i (s.id)}
-          <!-- Hidden, never unmounted: a step taken out of the document would
-               take the logo the admin picked with it, and every field here
-               belongs to the one POST at the end. -->
+          <!-- Hidden, never unmounted: unmounting would drop the picked logo. -->
           <Field.FieldGroup data-step={i} class={i === step ? undefined : 'hidden'}>
             {#each s.sections as section (section)}
               <RestaurantFields
@@ -323,9 +272,7 @@
           </Alert.Root>
         {/if}
 
-        <!-- Both are `type="button"`: the browser would otherwise refuse to
-             submit over a `required` field in a hidden step without ever
-             saying which one. `create` opens that step first, then asks. -->
+        <!-- Both `type="button"`: the browser refuses silently over a `required` field in a hidden step. -->
         <div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t pt-6">
           <Button
             type="button"
@@ -354,9 +301,6 @@
     </Card.Content>
   </Card.Root>
 
-  <!-- The answers, from the only side that matters. It follows the steps down
-       because it is the check on all three of them at once: the mark from the
-       last step over the offer from the second under the name from the first. -->
   <aside class="flex flex-col gap-4 lg:sticky lg:top-6">
     <SignupPreview
       name={values.name}

@@ -2,10 +2,8 @@ import { sql } from 'drizzle-orm';
 import { db } from './db';
 
 /**
- * Fixed-window rate limiter backed by the rate_limit table. A single atomic
- * upsert (neon-http has no interactive transactions): the window resets when
- * expired, otherwise the counter increments. Returns true if the call is
- * within the limit.
+ * Fixed-window rate limiter backed by the rate_limit table, as one atomic
+ * upsert (neon-http has no transactions). Returns true if within the limit.
  */
 export async function consumeRateLimit(
   key: string,
@@ -28,19 +26,10 @@ export async function consumeRateLimit(
 }
 
 /**
- * Gives back one token that was consumed but never spent.
- *
- * The one legitimate shape: a consume followed by *no send at all* — the
- * partner key in a two-key budget refused, the claim lost its race, the
- * pre-send re-check said no. A counter that only ever increments turns each of
- * those into a phantom send, and enough of them lock a key out of a window it
- * never actually spent (a restaurant's own cap inflated by another key's
- * refusals was the concrete case). Never for a send that failed on its merits:
- * the provider was called, the work happened, the token is spent.
- *
- * Best-effort, never throws, and deliberately not window-aware: it runs
- * milliseconds after its consume, so a window rolling over in between is a
- * one-token error in the guest's favour — the cheap direction to be wrong in.
+ * Gives back one token that was consumed but never spent (no send at all).
+ * Never for a send that failed on its merits: the provider was called. Best
+ * effort, never throws, not window-aware; a rollover in between is a
+ * one-token error in the guest's favour.
  */
 export async function refundRateLimit(key: string): Promise<void> {
   try {

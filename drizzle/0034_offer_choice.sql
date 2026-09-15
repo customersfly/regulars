@@ -5,7 +5,7 @@
 --
 -- `chosen_item_id` is the gift a guest picked, written by the door they tapped
 -- in the same statement that stamps `clicked_at` or `redeemed_at`
--- (decisions.md §52). So it is non-null exactly when an offer is engaged, and
+-- So it is non-null exactly when an offer is engaged, and
 -- the backfill below gives every engaged offer its pick. Each existing offer
 -- carries exactly one item after 0033, so there is only one gift it can be.
 -- An unengaged offer stays unpicked: an offer of one reads its only gift as

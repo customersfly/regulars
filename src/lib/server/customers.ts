@@ -5,28 +5,14 @@ import { customer, offer, partner } from './db/schema';
 import { paged, type PageRequest, type Paged } from './paging';
 
 /**
- * One restaurant's guest list, for the admin.
- *
- * `restaurantId` is the first argument and goes into every WHERE here, never
- * into a lookup the caller then trusts — the same rule `broadcasts.ts` is built
- * on. Nothing in this module accepts an id from a request body.
- *
- * The column lists below are explicit and must stay that way.
- * `customer.unsubscribeToken` is a live credential: it is the whole
- * authentication for the public /unsubscribe page *and* for /resubscribe, so
- * `select().from(customer)` would put a working opt-out link for every guest
- * into a page payload and a downloadable spreadsheet. The re-subscribe half is
- * the worse leak of the two: it puts mail back on an address whose owner
- * stopped it, which is the exact thing decisions.md §19 exists to prevent.
+ * One restaurant's guest list, for the admin. `restaurantId` goes into every
+ * WHERE here. The column lists are explicit and must stay that way:
+ * `customer.unsubscribeToken` is a live credential for /unsubscribe and
+ * /resubscribe, and `select().from(customer)` would leak it into a page
+ * payload and a spreadsheet.
  */
 
-/**
- * Everything the list and the export agree on, minus the aggregate.
- *
- * `partnerName` needs `partner` left-joined on `customer.partner_id`, which both
- * queries below do — the name, never the key or the id, because it is what an
- * admin reads and what the export's "Joined via" column says.
- */
+/** Everything the list and the export agree on, minus the aggregate. */
 const columns = {
   id: customer.id,
   name: customer.name,
@@ -62,12 +48,9 @@ export interface CustomerRow {
 }
 
 /**
- * A page of guests, newest signup first, with each one's offer history.
- *
- * Two round trips for the page and one for the total, rather than a join that
- * cannot be limited before it fans out: the page query is exactly
- * `customer_restaurant_created_idx`, and the aggregate then runs against the
- * twenty-five ids it returned.
+ * A page of guests, newest signup first, with each one's offer history. The
+ * aggregate runs against the page's ids rather than a join that cannot be
+ * limited before it fans out.
  */
 export async function listCustomers(
   restaurantId: string,
@@ -99,11 +82,8 @@ export async function listCustomers(
 const EMPTY_STATS = { offersIssued: 0, offersClicked: 0, offersRedeemed: 0 };
 
 /**
- * A guest search: a case-insensitive substring of the name, the email or the
- * phone number, which are the three things an admin on a call is told. Blank
- * matches everyone. `%` and `_` are escaped, so a search for "50%" is a search
- * for those characters rather than a pattern. Exported for `offer-list.ts`,
- * which searches the same three columns of the guest an offer went to.
+ * A guest search: a case-insensitive substring of name, email or phone. Blank
+ * matches everyone; `%` and `_` are escaped. Shared with `offer-list.ts`.
  */
 export function guestMatches(query: string) {
   const q = query.trim();
@@ -146,17 +126,13 @@ async function offerStats(customerIds: string[]) {
   );
 }
 
-/** A birthday as `MM-DD`, or empty — there is no year to render. */
+/** A birthday as `MM-DD`, or empty: there is no year to render. */
 function birthday(month: number | null, day: number | null): string {
   if (month === null || day === null) return '';
   return `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-/**
- * The whole list, unpaginated, for the CSV. Deliberately not the same query as
- * the page: an export has no offer aggregate (that is what the offers export is
- * for) and no limit.
- */
+/** The whole list, unpaginated, for the CSV: no offer aggregate and no limit. */
 export async function customerCsvRows(restaurantId: string): Promise<string[][]> {
   const rows = await db
     .select(columns)
@@ -178,10 +154,8 @@ export async function customerCsvRows(restaurantId: string): Promise<string[][]>
       'SMS consent',
       'SMS opted out'
     ],
-    // Deliberately UTC (`csvDate`), unlike the offers export: signup and
-    // consent instants are audit evidence, where the unambiguous `Z` is worth
-    // more than a familiar-looking day, and no column here is a calendar date
-    // the owner picked. See decisions.md §22.
+    // UTC (`csvDate`), unlike the offers export: consent instants are audit
+    // evidence, and no column here is a calendar date the owner picked.
     ...rows.map((r) => [
       r.name,
       r.email,

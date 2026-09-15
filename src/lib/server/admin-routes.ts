@@ -4,18 +4,9 @@ import { db } from './db';
 import { restaurant } from './db/schema';
 
 /**
- * Which restaurant an `/admin/restaurants/[id]/…` page is about.
- *
- * Any restaurant, since the `/admin` guard in `+layout.server.ts` already ran —
- * that is the whole authorization story for these routes. What this exists to
- * enforce instead is that the id comes from the route, so no action anywhere
- * under the prefix is tempted to read one from a request body.
- *
- * `timezone` is here because every date an admin sees must be formatted in the
- * restaurant's zone, and `isDemo` because the exports refuse to run for the
- * demo restaurant. It carried `pausedAt` and `googleReviewUrl` too, for the
- * admin copy of the campaigns surface; that copy is gone (decisions.md §38)
- * and the columns went with it rather than staying as a select nothing reads.
+ * Which restaurant an `/admin/restaurants/[id]/…` page is about. The `/admin`
+ * guard is the authorization; this enforces that the id comes from the route,
+ * never a request body.
  */
 export async function restaurantFromParams(event: RequestEvent) {
   const id = event.params.id ?? '';
@@ -35,11 +26,8 @@ export async function restaurantFromParams(event: RequestEvent) {
 }
 
 /**
- * The demo restaurant's guests are real people who signed up through the
- * marketing site, and `purgeDemoData` erases them after eight days. A CSV is
- * the one path by which that data would outlive the purge, so the exports
- * refuse — consistent with the standing rule on `restaurant.isDemo` that every
- * export excludes it.
+ * The demo's guests are real people, purged after eight days; a CSV is the one
+ * path by which that data would outlive the purge.
  */
 export function assertExportable(rest: { isDemo: boolean }) {
   if (rest.isDemo) {
@@ -47,11 +35,7 @@ export function assertExportable(rest: { isDemo: boolean }) {
   }
 }
 
-/**
- * A filename for an export. The slug is `SLUG_RE`-validated on the way in —
- * lowercase, digits and single hyphens — so it cannot carry a quote or a
- * newline into the content-disposition header, and needs no escaping here.
- */
+/** A filename for an export. The slug is `SLUG_RE`-validated, so it needs no escaping for the header. */
 export function exportFilename(rest: { slug: string }, what: string): string {
   return `customersfly-${rest.slug}-${what}.csv`;
 }

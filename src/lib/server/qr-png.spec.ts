@@ -2,18 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { encode } from 'uqr';
 import { qrPng } from './qr-png';
 
-/**
- * The file this module writes is one nobody reviews by eye: a QR code looks
- * plausible transposed, off by a module, or with its quiet zone eaten, and the
- * first person to find out is a guest whose phone will not scan the table tent.
- * So these specs decode the PNG back to a module matrix and compare it to the
- * one uqr produced, rather than trusting that it renders.
- *
- * What they deliberately do not assert is the bytes. Deflate output is not a
- * contract — a Node or workerd zlib change may shorten it tomorrow — so a golden
- * file or a length check here would be a test of the runtime, failing on a day
- * nothing about this module changed.
- */
+// These specs decode the PNG back to a module matrix and compare it to uqr's.
+// They deliberately do not assert the bytes: deflate output is not a contract.
 
 const URL_ = 'https://customersfly.com/trattoria-sole/vip';
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -42,8 +32,7 @@ function chunksOf(png: Uint8Array<ArrayBuffer>): Chunk[] {
     out.push({
       type: String.fromCharCode(...png.subarray(at + 4, at + 8)),
       body: png.subarray(at + 8, end),
-      // The CRC covers the type and the body — not the length. Getting that
-      // range wrong is the classic hand-rolled-PNG bug.
+      // The CRC covers the type and the body, not the length.
       crcOk: view.getUint32(end) === crc32(png.subarray(at + 4, end))
     });
     at = end + 4;
@@ -80,8 +69,7 @@ async function pixelsOf(png: Uint8Array<ArrayBuffer>): Promise<Uint8Array[]> {
   const rows: Uint8Array[] = [];
   for (let y = 0; y < height; y++) {
     const at = y * (width + 1);
-    // Filter 0 (None) on every line — anything else and the samples below are
-    // deltas, not pixels, and the comparison would be meaningless.
+    // Filter 0 (None) on every line, or the samples are deltas, not pixels.
     expect(raw[at]).toBe(0);
     rows.push(raw.subarray(at + 1, at + 1 + width));
   }
@@ -121,8 +109,7 @@ describe('qrPng', () => {
   });
 
   it('draws the module matrix uqr produced, the right way round', async () => {
-    // The real assertion. A transposed matrix still looks like a QR code, and
-    // scans as a different one — or as nothing.
+    // A transposed matrix still looks like a QR code and scans as a different one.
     const png = await qrPng(URL_);
     const rows = await pixelsOf(png);
     const { size, data } = encode(URL_, { border: 4 });
@@ -131,8 +118,7 @@ describe('qrPng', () => {
     const decoded = Array.from({ length: size }, (_, row) =>
       Array.from(
         { length: size },
-        // Sample the centre of each module, which also catches an off-by-one
-        // in the scaling that a corner sample would sit just inside.
+        // The centre of each module also catches an off-by-one in the scaling.
         (_, col) => rows[Math.floor((row + 0.5) * scale)][Math.floor((col + 0.5) * scale)] === 0
       )
     );
@@ -141,10 +127,8 @@ describe('qrPng', () => {
   });
 
   it('carries its own four-module quiet zone, which the on-page SVG does not', async () => {
-    // qrSvg leaves uqr's default border of 1 and relies on the white card behind
-    // it. A downloaded file is dropped onto backgrounds we never chose, so the
-    // margin has to be in the image — and this is the assertion that notices if
-    // someone later "shares the options" between the two renderers.
+    // A downloaded file lands on backgrounds we never chose; this fails if the
+    // two renderers' options are ever shared.
     const png = await qrPng(URL_);
     const rows = await pixelsOf(png);
     const bare = encode(URL_, { border: 0 }).size;
@@ -162,8 +146,7 @@ describe('qrPng', () => {
   });
 
   it('still draws a legible code when the target is smaller than the matrix', async () => {
-    // One pixel per module is the floor: an image narrower than the code has no
-    // code in it, and `targetPx` is a request, not a promise.
+    // One pixel per module is the floor; `targetPx` is a request, not a promise.
     const png = await qrPng(URL_, 4);
     const { size } = encode(URL_, { border: 4 });
     const header = bodyOf(png, 'IHDR');

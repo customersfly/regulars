@@ -15,27 +15,17 @@
   import type { OfferFilter } from '$lib/server/offer-list';
   import type { PageData } from './$types';
 
-  /**
-   * Every offer this restaurant has issued, and whether its link was used.
-   *
-   * An offer is a tracked ordering link, so the page has exactly one verdict
-   * per row and the filter is that verdict — which is why the filter is a
-   * segmented control here rather than three loose buttons: the three options
-   * partition the same list, and a control that looks like three separate
-   * actions is one an admin reads as three.
-   */
+  /** Every offer this restaurant has issued, and whether its link was used. */
   let { data }: { data: PageData } = $props();
 
   let base = $derived(`/admin/restaurants/${data.restaurant.id}/offers`);
 
-  // Dates belong to the restaurant, not to whoever is looking at them, so every
-  // one here is rendered in its zone — the same rule the guest-facing pages use.
+  // Dates are rendered in the restaurant's zone, not the viewer's.
   let dateFormat = $derived(
     zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
-  // The redemption filter is offered only where a guest could produce one; an
-  // online-only restaurant's list would show an empty chip forever.
+  // The redemption filter is offered only where a guest could produce one.
   let inStore = $derived(data.redemption === 'in-store' || data.redemption === 'both');
   let filters = $derived<{ value: OfferFilter; label: string }[]>([
     { value: 'all', label: 'All' },
@@ -45,8 +35,6 @@
   ]);
 
   const number = new Intl.NumberFormat('en-US');
-  // Guarded rather than left to divide by zero: a restaurant with no offers is
-  // the ordinary state of a new one, and "NaN%" is a worse answer than none.
   let rate = $derived(
     data.totals.issued ? Math.round((data.totals.clicked / data.totals.issued) * 100) : null
   );
@@ -73,40 +61,38 @@
   {/snippet}
 </SectionHeading>
 
-<!-- A segmented track, matching the rails above it: three views of one list,
-     drawn as one control. Each is a real link, so a filtered view is
-     shareable and the back button works. -->
+<!-- Each filter is a real link, so a filtered view is shareable and the back button works. -->
 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-<!-- The segment scrolls rather than wraps on a phone: four options in two rows
-     read as two controls. -->
-<div class="max-w-full overflow-x-auto">
-<div class="inline-flex gap-1 rounded-full border bg-card p-1">
-  {#each filters as f (f.value)}
-    {@const current = data.filter === f.value}
-    <a
-      href={`${base}?${new URLSearchParams({ ...(f.value === 'all' ? {} : { filter: f.value }), ...(data.query ? { q: data.query } : {}) })}`.replace(/\?$/, '')}
-      class={cn(
-        'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-        current
-          ? 'bg-foreground text-background shadow-sm'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-      )}
-      aria-current={current ? 'page' : undefined}
-    >
-      {f.label}
-    </a>
-  {/each}
-</div>
-</div>
-<GuestSearch
-  query={data.query}
-  keep={data.filter === 'all' ? {} : { filter: data.filter }}
-  clearHref={data.filter === 'all' ? base : `${base}?filter=${data.filter}`}
-/>
+  <div class="max-w-full overflow-x-auto">
+    <div class="inline-flex gap-1 rounded-full border bg-card p-1">
+      {#each filters as f (f.value)}
+        {@const current = data.filter === f.value}
+        <a
+          href={`${base}?${new URLSearchParams({ ...(f.value === 'all' ? {} : { filter: f.value }), ...(data.query ? { q: data.query } : {}) })}`.replace(
+            /\?$/,
+            ''
+          )}
+          class={cn(
+            'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+            current
+              ? 'bg-foreground text-background shadow-sm'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          )}
+          aria-current={current ? 'page' : undefined}
+        >
+          {f.label}
+        </a>
+      {/each}
+    </div>
+  </div>
+  <GuestSearch
+    query={data.query}
+    keep={data.filter === 'all' ? {} : { filter: data.filter }}
+    clearHref={data.filter === 'all' ? base : `${base}?filter=${data.filter}`}
+  />
 </div>
 
 {#if data.offers.rows.length}
-  <!-- Scrolls rather than clips: a narrow screen keeps every column reachable. -->
   <div class="overflow-x-auto rounded-xl border bg-card">
     <Table.Root class="min-w-[44rem]">
       <Table.Header>
@@ -134,9 +120,7 @@
                 <span class="text-xs text-muted-foreground">{row.email}</span>
               </div>
             </Table.Cell>
-            <!-- `whitespace-normal`: the table primitive sets nowrap on every
-                 cell, and a gift description is prose — left on one line it
-                 ran across the Issued and Link columns. -->
+            <!-- `whitespace-normal`: the table primitive sets nowrap, and a description is prose. -->
             <Table.Cell class="py-3 whitespace-normal">
               <div class="flex max-w-sm flex-col">
                 {#if !row.picked && row.giftCount > 1}
@@ -147,8 +131,7 @@
                 {:else}
                   <span>{row.description}</span>
                 {/if}
-                <!-- Which campaign issued it, since the follow-up rules differ
-                     by type — a broadcast offer gets no reminder at all. -->
+                <!-- Which campaign issued it: the follow-up rules differ by type. -->
                 <span
                   class="mt-0.5 w-fit rounded-full bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
                 >

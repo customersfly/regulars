@@ -30,10 +30,7 @@
   let addOpen = $state(false);
   let adding = $state(false);
 
-  // The key follows the name until an admin edits it themselves, the same
-  // pattern the restaurant form's slug uses — and stops following the moment
-  // they touch it, because a suggestion that overwrites a deliberate choice is
-  // worse than no suggestion.
+  // The key follows the name until an admin edits it themselves.
   let name = $state('');
   let key = $state('');
   let keyTouched = $state(false);
@@ -54,8 +51,7 @@
     }) => {
       adding = false;
       if (result.type === 'success') {
-        // Closed from here, on success only: a refused key keeps the dialog
-        // open with the message in it, beside the field that caused it.
+        // Closed on success only: a refused key keeps the dialog open with the message.
         addOpen = false;
         toast.success(`${result.data?.partnerAdded ?? 'The partner'} has its own code now.`);
         name = '';
@@ -123,9 +119,6 @@
     </Alert.Root>
   {/if}
 
-  <!-- The code itself leads: it is what an admin on the phone with a restaurant
-       is most often asked for, and its downloads are two clicks. The card
-       recipe below it is the long, occasional job. -->
   <Card.Root>
     <Card.Header>
       <Card.Title>The QR code</Card.Title>
@@ -180,13 +173,10 @@
   >
     {#snippet description()}
       A half-Letter card (5.5 × 8.5 in) for the table, designed by whatever AI agent you use (the
-      app doesn't generate PDFs itself) and kept here so it can be reprinted without redesigning
-      it.
+      app doesn't generate PDFs itself) and kept here so it can be reprinted without redesigning it.
     {/snippet}
   </CardRecipe>
 
-  <!-- Partner codes, last: each is this same code with a key on the end, made
-       and printed the same way, so it reads as a variation on what is above. -->
   <Card.Root>
     <Card.Header>
       <Card.Title>Partner codes</Card.Title>
@@ -206,9 +196,7 @@
             {/snippet}
           </AlertDialog.Trigger>
           <AlertDialog.Content>
-            <!-- The form is inside Content, which is portalled to the end of the
-                 document: a submit button in here belongs to no form that wraps
-                 the dialog. -->
+            <!-- Content is portalled, so a submit button in here belongs to no form outside it. -->
             <form method="post" action="?/addPartner" use:enhance={trackAdd} class="contents">
               <AlertDialog.Header>
                 <AlertDialog.Title>Add a partner code</AlertDialog.Title>
@@ -352,8 +340,7 @@
                     <DownloadIcon />
                     PNG
                   </Button>
-                  <!-- Retired, not deleted, and reversible — so no confirmation.
-                       The code keeps crediting the partner either way. -->
+                  <!-- Retired, not deleted, and reversible, so no confirmation. -->
                   <form
                     method="post"
                     action={partner.retired ? '?/restorePartner' : '?/retirePartner'}

@@ -7,7 +7,7 @@
 -- welcome campaign has stopped meaning "not yet" and started meaning "never".
 --
 -- Every restaurant has been collecting SMS consent from the same checkbox all
--- along (functional spec §1), so the list is already there to text.
+-- along, so the list is already there to text.
 --
 -- Welcome only. Birthday campaigns and broadcasts keep 'email' and turn SMS on
 -- one at a time, per campaign, from the owner's own screens.

@@ -31,15 +31,8 @@
     { icon: UserPlusIcon, text: 'New VIP signup: James', when: 'yesterday' }
   ];
 
-  /**
-   * The real dashboard's own tabs, with the two the demo does not carry marked
-   * as what they are.
-   *
-   * They are spans rather than dead links on purpose: a prospect standing on the
-   * owner's screen should see that Campaigns and Settings exist — it is a large
-   * part of what they would be buying — without being handed a control that
-   * goes nowhere.
-   */
+  // The real dashboard's tabs; the two the demo does not carry are marked
+  // spans, not dead links.
   const tabs = [
     { label: 'Results', icon: TrendingUpIcon, here: true },
     { label: 'Campaigns', icon: MegaphoneIcon, here: false },
@@ -57,11 +50,8 @@
   done={data.visitor?.clickedAt || data.visitor?.redeemedAt ? 3 : data.visitor ? 1 : 0}
 />
 
-<!-- The owner dashboard's own header band, rebuilt here rather than linked to:
-     the point of the last step is that this is the screen a real owner opens,
-     so it wears the same mark and the same rail that
-     `dashboard/[slug]/+layout.svelte` gives every restaurant. It carries no
-     "Live" chip: these numbers are generated, and the badge says so instead. -->
+<!-- The owner dashboard's header band, rebuilt from `dashboard/[slug]/+layout.svelte`
+     rather than linked to. No "Live" chip: these numbers are generated. -->
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
   <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -76,12 +66,8 @@
           {data.restaurantName}
         </h1>
       </div>
-      <!-- Its own row on a phone, as on the owner's band, so the name keeps
-           the whole line. -->
       <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
-        <!-- The same words the demo restaurant's real owner band wears
-             (`dashboard/[slug]/+layout.svelte`): the two are meant to be one
-             screen, and they used to describe the figures differently. -->
+        <!-- The same words the demo restaurant's real owner band wears. -->
         <Badge variant="secondary" class="rounded-full px-3 py-1.5"
           >Demo &middot; sample figures</Badge
         >
@@ -116,8 +102,6 @@
 
 <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
   {#if data.visitor}
-    <!-- The walkthrough's payoff: the visitor's own two events, named, above
-         the numbers they moved. -->
     <div
       class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-primary-ink/25 bg-primary/8 px-5 py-4"
     >
@@ -150,9 +134,6 @@
     <Card.Root class="gap-2">
       <Card.Header>
         <Card.Title class="text-base">Recent activity</Card.Title>
-        <!-- The rows below "That's you" are written by hand, not read from the
-             generated history, so the card says so rather than passing them
-             off as events. -->
         <Card.Description class="max-w-prose">
           The last few things guests did, newest first. Your own rows are real; the rest are
           sample entries.
@@ -223,8 +204,6 @@
     </Card.Root>
   </div>
 
-  <!-- The walkthrough's sign-off: a rule and a sentence under the last card,
-       not a card of its own — the dashboard above is the thing being shown. -->
   <div class="mt-12 flex flex-col items-center gap-4 border-t pt-12 text-center">
     <h2
       class="font-display text-[clamp(1.8rem,4vw,2.6rem)] leading-tight font-semibold tracking-tight text-balance"

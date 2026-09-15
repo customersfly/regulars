@@ -13,12 +13,7 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import type { ActionData, PageData } from './$types';
 
-  /**
-   * One partner code: its figures, its printable window card, and the code
-   * itself. A sub-page of QR & print, which the restaurant's rail keeps lit — so,
-   * like the five pages the rail names, it carries no back link and no
-   * restaurant name of its own (decisions.md §44).
-   */
+  // A sub-page of QR & print: no back link and no restaurant name of its own.
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   const base = $derived(`/admin/restaurants/${data.restaurant.id}/qr/partners/${data.partner.key}`);

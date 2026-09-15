@@ -22,10 +22,7 @@
 
   const MESSAGE_MAX = 4000;
 
-  // What happens after Send, in the order it happens. Nothing here is
-  // automated — no autoresponder, no sequence — which is exactly why the last
-  // step is worth printing: it is a person, and it is the same person who would
-  // set the restaurant up.
+  // What happens after Send. Nothing here is automated: no autoresponder, no sequence.
   const next = [
     {
       title: 'It lands in our inbox',
@@ -45,9 +42,7 @@
   let copied = $state(false);
   let typed = $state(0);
 
-  // The success panel is driven by local state as well as the action result:
-  // `applyAction` nulls `form` for a tick, and a panel that reads it alone
-  // flickers back to the form on the way in.
+  // Local state as well as `form`: `applyAction` nulls `form` for a tick and the panel would flicker.
   let done = $state<string | null>(null);
   let sent = $derived(done ?? (form && 'sent' in form ? (form.name ?? '') : null));
   let failure = $derived(form && 'error' in form ? form : null);
@@ -64,8 +59,7 @@
       submitting = false;
       if (result.type === 'success') done = String(result.data?.name ?? '');
       await update();
-      // Take the reader to the field the refusal is about — on a phone the
-      // message and the field used to be a screen apart.
+      // Focus the field the refusal is about.
       const field = result.type === 'failure' ? result.data?.field : null;
       if (typeof field === 'string') document.getElementById(`contact-${field}`)?.focus();
     };
@@ -77,8 +71,6 @@
     try {
       await navigator.clipboard.writeText(CONTACT_EMAIL);
     } catch {
-      // Denied or unfocused. The address is printed right beside the button, so
-      // say that rather than failing silently.
       toast.error('Copy was blocked. Select the address and copy it by hand.');
       return;
     }
@@ -93,12 +85,8 @@
   description="Talk to the people who build CustomersFly. Tell us about your restaurant and we'll tell you honestly whether the repeat-customer system is worth your time."
 />
 
-<!--
-  The address as a torn ticket stub — the same paper idiom as the demo band and
-  the printed table card. The notch circles are painted in the page background
-  and hung half outside the panel, so the panel's `overflow-hidden` clips each
-  to the half that lands inside; that is what cuts the hole.
--->
+<!-- The address as a torn ticket stub. The notch circles are painted in the page background
+     and hung half outside the panel; `overflow-hidden` clips them, which is what cuts the hole. -->
 {#snippet emailStub()}
   <div
     class="grain relative overflow-hidden rounded-3xl border border-primary-ink/25 bg-accent/60 p-6 sm:p-7"
@@ -146,10 +134,6 @@
 
 <!-- ── Hero ─────────────────────────────────────────────────────────────── -->
 <section class="grain relative overflow-hidden border-b bg-card px-4 sm:px-6">
-  <!-- The address rides in the hero rather than under the form: half the people
-       who open a contact page want to write from their own mail client, and
-       making them scroll past a form to find the address is the one thing a
-       contact page can get wrong. -->
   <div
     class="relative mx-auto grid w-full max-w-6xl items-end gap-12 py-16 sm:py-24 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
   >
@@ -187,7 +171,6 @@
       </div>
     </div>
 
-    <!-- Tilted a degree and a half, because it is a piece of paper. -->
     <div class="lg:-rotate-[1.5deg]">
       {@render emailStub()}
     </div>
@@ -199,8 +182,6 @@
   <div
     class="mx-auto grid w-full max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14"
   >
-    <!-- Left rail. Sticky from lg, where the form is tall enough to scroll
-         past it. -->
     <div class="flex flex-col gap-8 lg:sticky lg:top-24 lg:self-start">
       <div>
         <h2 class="font-display text-2xl font-semibold tracking-tight">What happens next</h2>
@@ -227,10 +208,8 @@
       </p>
     </div>
 
-    <!-- Right: the message itself, drawn as a pad of order tickets. -->
     <div class="relative">
-      <!-- A sheet peeking out behind the panel. Inert decoration: it says
-           "pad of order tickets" and carries nothing to read. -->
+      <!-- A sheet peeking out behind the panel; inert decoration. -->
       <div
         class="pointer-events-none absolute inset-x-5 -top-3 h-12 rounded-t-[1.75rem] border border-b-0 bg-muted/60"
         aria-hidden="true"
@@ -260,8 +239,7 @@
 
         <div class="p-6 sm:p-8">
           {#if sent !== null}
-            <!-- Success. Deliberately not a toast that scrolls away: it is the
-                 only receipt there is, since nothing is emailed back. -->
+            <!-- Not a toast: this is the only receipt there is, since nothing is emailed back. -->
             <div class="flex flex-col items-start">
               <span
                 class="grid size-12 place-items-center rounded-full border border-primary-ink/30 bg-accent/60 text-primary-ink"
@@ -302,11 +280,8 @@
             </div>
           {:else}
             <form method="post" use:enhance={track}>
-              <!-- Honeypot: off-screen rather than `hidden`, since a great many
-                   bots skip inputs the page has display:none'd. Never focusable
-                   and never announced; anything in it filled every field on the
-                   page, and the action answers those with the success they are
-                   looking for and sends nothing. -->
+              <!-- Honeypot: off-screen rather than `hidden`, since many bots skip display:none inputs.
+                   The action answers a filled one with success and sends nothing. -->
               <div class="absolute -left-[9999px] w-px" aria-hidden="true">
                 <label for="contact-website">Website</label>
                 <input
@@ -332,7 +307,8 @@
                       value={failure?.name ?? ''}
                     />
                     {#if errorFor('name')}
-                      <Field.FieldError id="contact-name-error">{errorFor('name')}</Field.FieldError>
+                      <Field.FieldError id="contact-name-error">{errorFor('name')}</Field.FieldError
+                      >
                     {/if}
                   </Field.Field>
                   <Field.Field data-invalid={errorFor('email') ? true : undefined}>
@@ -348,7 +324,8 @@
                       value={failure?.email ?? ''}
                     />
                     {#if errorFor('email')}
-                      <Field.FieldError id="contact-email-error">{errorFor('email')}</Field.FieldError
+                      <Field.FieldError id="contact-email-error"
+                        >{errorFor('email')}</Field.FieldError
                       >
                     {/if}
                   </Field.Field>
@@ -410,8 +387,7 @@
                   {/if}
                 </Field.Field>
 
-                <!-- Only refusals about the whole message sit here; one about a
-                     field is shown under that field. -->
+                <!-- Only refusals about the whole message; one about a field is shown under it. -->
                 {#if failure?.error && !failure.field}
                   <Alert.Root variant="destructive">
                     <CircleAlertIcon />

@@ -20,35 +20,10 @@
   import type { DashboardStats } from '$lib/dashboard/stats';
 
   /**
-   * The whole results block — the headline numbers, one range control, the
-   * charts. Both dashboards render this: the owner's from their restaurant's
-   * rows, the public demo's from the demo restaurant plus its baseline, so the
-   * page a prospect is shown is the page they would get.
-   *
-   * ## Which tiles, decided by the restaurant's doors
-   *
-   * `stats.redemption` says how this restaurant's guests use their offer, and
-   * the block draws the engagement tile for each door it has: link clicks for
-   * an online door, in-store redemptions for an in-store door, both for
-   * `both` — four tiles for a restaurant with one door, five with two. The
-   * rate tile follows: a click-through rate where clicks are the only signal,
-   * a redemption rate at a counter, and an "offer use rate" over both when a
-   * guest could have gone either way. A click tile on a counter restaurant
-   * would sit at zero forever and read as a product that is not working.
-   *
-   * ## Tiles are lifetime, everything else is the window
-   *
-   * The tiles carry all-time totals and never change with the range; their
-   * *deltas*, their sparklines and the charts all do. That split is what keeps
-   * the page readable — "this is where we are" in the big number, "this is how
-   * it has been going" in everything around it — and it is why the range
-   * control sits above the tiles rather than between them and the charts:
-   * most of what is on this page answers to it, so a control parked
-   * halfway down implied that the tiles above it did not.
-   *
-   * Switching ranges runs no query. The server sends every day of the longest
-   * window and its comparison, so all three ranges are already here — which is
-   * the difference between a control that feels instant and one that flickers.
+   * The whole results block, rendered by both the owner dashboard and the demo.
+   * `stats.redemption` decides which engagement tiles are drawn. The tiles' big
+   * numbers are all-time; their deltas, sparklines and the charts follow the
+   * range, which runs no query: every day of the longest window is already here.
    */
   let { stats }: { stats: DashboardStats } = $props();
 
@@ -58,15 +33,7 @@
 
   const num = new Intl.NumberFormat('en-US');
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
-  /**
-   * Pinned to the restaurant's zone, like every other date on this page.
-   *
-   * These two labels — "as of" and "counting since" — are instants rather than
-   * calendar days, so left unpinned they render in whatever zone the *reader*
-   * happens to be in. An Auckland reading taken on the 30th is 21:00Z on the
-   * 29th, and its owner checking in from London was told "as of Jul 29" about
-   * their own Jul 30.
-   */
+  // Pinned to the restaurant's zone: unpinned, an instant renders in the reader's zone.
   let day = $derived(
     zonedDateFormat(stats.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
@@ -80,7 +47,6 @@
     levelDelta(history.reviews, stats.today, range, history.reviewBaseline)
   );
 
-  /** Which doors the restaurant's links have — see the header comment. */
   let showClicks = $derived(stats.redemption !== 'in-store');
   let showRedemptions = $derived(stats.redemption !== 'online');
   let tileCount = $derived(3 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
@@ -88,12 +54,7 @@
   let narrow = $derived(tileCount === 5 ? 'lg:col-span-2' : undefined);
   let wide = $derived(tileCount === 5 ? 'lg:col-span-3' : undefined);
 
-  /**
-   * The rate tile, in the terms of the door(s) it counts. The numerator is
-   * `usedFor`, the same choice the campaign pages make, so a restaurant
-   * switched from `both` to `in-store` is not shown its old online clicks as
-   * redemptions — and the caption is always the figure's own working.
-   */
+  // The numerator is `usedFor`, the same choice the campaign pages make.
   let rate = $derived.by(() => {
     const count = usedFor(stats.redemption, stats);
     const value = stats.issued > 0 ? count / stats.issued : null;
@@ -106,7 +67,6 @@
     return { label: 'Click-through rate', value, count, how: 'sent' };
   });
 
-  /** How a review request is earned, in the words of the door(s) this restaurant has. */
   let engagement = $derived(
     showClicks && showRedemptions
       ? 'uses their gift, online or in store'
@@ -115,27 +75,16 @@
         : 'uses their ordering link'
   );
 
-  /** Link clicks per bucket, for the flow chart beside the reviews. */
   let clickBuckets = $derived(bucketSum(history.clicks, buckets));
-  /** In-store redemptions per bucket, the other flow chart. */
   let redemptionBuckets = $derived(bucketSum(history.redemptions, buckets));
-  /** Signups per bucket. Drawn only in a tile's sparkline — there is no
-      signups chart, because the number an owner acts on is the engagement. */
   let signupBuckets = $derived(bucketSum(history.signups, buckets));
 
-  // The bare values, which is all a sparkline takes. Derived from the same
-  // buckets the charts are drawn from, so the shape in a tile and the shape
-  // under it cannot disagree.
+  // Sparklines come from the same buckets as the charts, so the two shapes cannot disagree.
   let signupSpark = $derived(signupBuckets.map((b) => b.value));
   let clickSpark = $derived(clickBuckets.map((b) => b.value));
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
-  /**
-   * The review chart plots **new reviews accumulated across the window**, not the
-   * running total — see `reviewChartState`, which decides between that and the
-   * three states where there is nothing honest to draw. The wording for each
-   * lives here; the reasoning lives there, under test.
-   */
+  // New reviews accumulated across the window, not the running total; `reviewChartState` decides.
   let reviewState = $derived(
     reviewChartState({
       today: stats.today,
@@ -151,9 +100,6 @@
       case 'chart':
         return { buckets: reviewState.buckets, emptyTitle: '', emptyDescription: '' };
       case 'baseline-only':
-        // Covers both "we started counting yesterday" and "we have a fortnight
-        // but you asked for 90 days" — in either case we cannot say where this
-        // window opened, and a shorter one may well be answerable.
         return {
           buckets: [],
           emptyTitle: `Not enough history for ${range.days} days yet`,
@@ -180,20 +126,9 @@
     }
   });
 
-  // Cumulative new reviews across the window, when there are any to draw.
-  // Empty in every other `reviewChartState` — a sparkline with nothing behind
-  // it renders nothing, which is the right answer beside a "—".
   let reviewSpark = $derived(reviewChart.buckets.map((b) => b.value));
 
-  /**
-   * Signups by source over the selected range: the restaurant's own tables and
-   * each partner code, summed with the same buckets as the signups tile's
-   * sparkline, so the table and the tile cannot disagree about a range
-   * (decisions.md §53). "Used" is by the day the guest joined — of the guests
-   * who came from here in this range, how many have used their gift.
-   *
-   * Empty, and not drawn, for a restaurant with no partner codes.
-   */
+  // Summed with the same buckets as the signups tile. "Used" is by the day the guest joined.
   let sourceRows = $derived(
     stats.sources.map((source) => {
       const signups = bucketSum(source.signups, buckets).reduce((sum, b) => sum + b.value, 0);
@@ -210,11 +145,6 @@
   );
 </script>
 
-<!--
-  One control, above everything it scopes. Not one per card: two charts on
-  different windows invite the reader to compare them anyway, and then the
-  comparison is wrong.
--->
 <div class="mt-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
   <div>
     <h2 class="font-display text-xl font-semibold tracking-tight">How it's going</h2>
@@ -229,8 +159,7 @@
     variant="outline"
     value={rangeKey}
     onValueChange={(value) => {
-      // bits-ui clears a single-select group when the active item is clicked
-      // again. There is no "no range" state to show, so the click is a no-op.
+      // bits-ui clears a single-select group when the active item is clicked again.
       if (value) rangeKey = value as RangeKey;
     }}
     class="rounded-full bg-card p-1 shadow-sm *:rounded-full *:border-0 *:data-[state=on]:bg-primary *:data-[state=on]:text-primary-foreground"
@@ -242,12 +171,7 @@
   </ToggleGroup.Root>
 </div>
 
-<!-- Five tiles when the restaurant has both doors. Never five across: inside
-     this column that is under 200px a tile, which wrapped the labels and left
-     no room for the change line. So two columns from `sm`, and from `lg` a
-     six-column grid the three flow tiles take two columns of each and the rate
-     and reviews three each — three over two with no hole at the end of the
-     second row. Four tiles keep the 2×2. -->
+<!-- Five tiles are never five across (under 200px each); 2+2+2 over 3+3 on a six-column grid. -->
 <div class={['mt-4 grid gap-4 sm:grid-cols-2', tileCount === 5 && 'lg:grid-cols-6']}>
   <div class={narrow}>
     <StatTile
@@ -328,8 +252,6 @@
   </div>
 </div>
 
-<!-- One flow chart per door, then the reviews. Three across from `xl` when
-     there are three; two columns otherwise. -->
 <div class={['mt-4 grid gap-4 lg:grid-cols-2', showClicks && showRedemptions && 'xl:grid-cols-3']}>
   {#if showClicks}
     <div>
@@ -395,8 +317,7 @@
 </div>
 
 {#if sourceRows.length > 0}
-  <!-- A table, not a chart: the chart ramp is one hue, and a series per partner
-       would need colours from outside it that nobody has validated. -->
+  <!-- A table, not a chart: the chart ramp is one hue and cannot carry a series per partner. -->
   <section class="mt-4 rounded-xl border bg-card p-5">
     <h3 class="font-display text-lg font-semibold tracking-tight">Signups by source</h3>
     <p class="mt-1 max-w-prose text-sm text-muted-foreground">

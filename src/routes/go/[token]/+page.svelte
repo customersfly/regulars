@@ -14,39 +14,22 @@
   import type { ActionData, PageData } from './$types';
 
   /**
-   * The hosted offer page — what a guest's tracked link opens when their
-   * restaurant has an in-store door, or when they still have a gift to pick
-   * (decisions.md §50, §52). An online-only restaurant's link with one answer
-   * never renders this; its load redirects.
-   *
-   * While there is a choice, the page separates choosing a gift from using it:
-   * every ticket offers "Choose this gift", and choosing one opens its doors
-   * and folds the others into a row each. Choosing is page state and writes
-   * nothing — the pick is still the first door tapped (§52). Once there is a
-   * pick, or when there was only ever one gift, a single ticket, exactly the
-   * page `gift-ticket.svelte` was extracted from.
+   * The hosted offer page: a ticket per gift while the guest is choosing, the
+   * pick alone afterwards. Choosing is page state and writes nothing; the pick
+   * is still the first door tapped.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   let gifts = $derived(data.items);
   let choosing = $derived(gifts.length > 1);
 
-  /**
-   * The redemption mapped onto this device's clock (see redeem-window.ts for
-   * why an age and not an instant), and the gift it belongs to.
-   *
-   * One, because only the pick can be redeemed. Kept with its gift id for the
-   * moment between a redeem landing and the re-fetch that removes the other
-   * tickets: during that moment all of them are still drawn, and only the one
-   * that was tapped may show the staff screen. Never cleared once set — it is
-   * what keeps the ticket saying "redeemed" even if the re-fetch failed; only
-   * the live *screen* expires, via `isLive`.
-   */
+  // The redemption on this device's clock, with its gift id: between a redeem
+  // landing and the re-fetch every ticket is still drawn, and only the tapped
+  // one may show the staff screen. Never cleared; only the live screen expires.
   let live = $state<{ id: string; anchor: LiveAnchor } | null>(null);
 
-  // A recent redemption enters the live state from the load too — that is what
-  // lets the countdown survive a reload at the counter. An old one never does:
-  // the age is already past the window.
+  // A recent redemption enters the live state from the load too, so the
+  // countdown survives a reload at the counter.
   $effect(() => {
     if (
       live === null &&
@@ -58,11 +41,7 @@
     }
   });
 
-  /**
-   * Ticks every second while the screen is live, so staff see a number that is
-   * visibly alive rather than a screenshot. When the window closes `isLive`
-   * flips false, the effect re-runs, and its cleanup stops the interval.
-   */
+  // Ticks every second while the screen is live; the cleanup stops it when the window closes.
   let now = $state(Date.now());
   let anyLive = $derived(isLive(live?.anchor ?? null, now));
   $effect(() => {
@@ -74,38 +53,26 @@
 
   let redeemed = $derived(data.redeemedAt !== null || live !== null);
 
-  /**
-   * The failure, and which gift it was about. A refusal is raised on its own
-   * ticket; a lost pick is also raised above the page, because the ticket it
-   * was about stops being drawn as soon as the page learns of the pick.
-   */
+  // A refusal is raised on its own ticket; a lost pick also above the page,
+  // since its ticket stops being drawn once the page learns of the pick.
   let failMessage = $derived(form && 'message' in form ? form.message : null);
   let failedGift = $derived(form && 'item' in form ? form.item : null);
   let pickRefused = $derived(Boolean(form && 'refused' in form && form.refused === 'chosen'));
 
-  /**
-   * The gift the guest has chosen to use, while there is a choice. Client-only
-   * and never sent: a door on the chosen ticket is what writes the pick. Read
-   * through `gifts`, so an id the re-fetch no longer draws selects nothing.
-   */
+  // Client-only and never sent: a door on the chosen ticket writes the pick.
+  // Read through `gifts`, so an id the re-fetch no longer draws selects nothing.
   let selectedId = $state<string | null>(null);
   let selected = $derived(choosing ? (gifts.find((g) => g.id === selectedId) ?? null) : null);
 
-  // A refusal names its gift, and its message is drawn on that gift's doors —
-  // which only a selected ticket shows. So a refusal selects the gift it was
-  // about, or the message would sit on a ticket folded into a row.
+  // A refusal selects the gift it names, or its message would sit on a folded row.
   $effect(() => {
     if (failedGift && choosing) selectedId = failedGift;
   });
 
-  // A redemption in flight belongs to the ticket that was tapped; the rows stop
-  // offering another gift until the re-fetch draws the pick alone.
+  // A redemption in flight stops the rows offering another gift until the re-fetch.
   let locked = $derived(live !== null);
 
-  /**
-   * Moves the selection, and focus with it: the button pressed is replaced by
-   * doors (or folded into a row), so focus would otherwise fall to the body.
-   */
+  // Moves focus with the selection, or it would fall to the body.
   async function choose(id: string | null) {
     selectedId = id;
     await tick();
@@ -155,16 +122,9 @@
   {/if}
 
   {#if choosing}
-    <!-- The masthead a choice needs: with a ticket per gift, the mark and the
-         restaurant's name belong to the stack rather than to whichever gift
-         happens to be first. Focus returns here when a selection is undone. -->
+    <!-- Focus returns here when a selection is undone. -->
     <header id="gift-choice" tabindex="-1" class="mb-7 text-center outline-none">
-      <BrandMark
-        name={data.restaurantName}
-        logoKey={data.logoKey}
-        size="xl"
-        class="mx-auto mb-5"
-      />
+      <BrandMark name={data.restaurantName} logoKey={data.logoKey} size="xl" class="mx-auto mb-5" />
       <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
         {data.restaurantName}
       </p>
@@ -179,12 +139,7 @@
   <div class="flex flex-col gap-6">
     {#each gifts as gift, index (gift.id)}
       {#if selected && selected.id !== gift.id}
-        <!-- Another gift is chosen, so this one folds to a row: still there to
-             switch to, no longer a stack of equal buttons competing with the
-             doors that matter. -->
-        <!-- Wraps rather than squeezes: on a phone the description takes the
-             line and the switch drops under it, instead of a three-word column
-             of italics beside the button. -->
+        <!-- Another gift is chosen, so this one folds to a row. -->
         <div
           class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-foreground/10 bg-card px-5 py-3 text-left"
         >
@@ -235,9 +190,7 @@
           {/snippet}
 
           {#snippet footer()}
-            <!-- The demo's last guest beat hands the reader on to the owner's
-                 side. Only once the gift is spent: before that the walkthrough
-                 is still about the guest. -->
+            <!-- The demo hands the reader on to the owner's side only once the gift is spent. -->
             {#if data.isDemo && redeemed && !choosing}
               <MenuRule class="w-full" glyph="◆" />
               <Button href="/demo/dashboard" size="guest" variant="outline" class="px-7">

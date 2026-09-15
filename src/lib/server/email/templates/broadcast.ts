@@ -25,13 +25,7 @@ export interface BroadcastEmailData {
   restaurantName: string;
   name: string;
   subject: string;
-  /**
-   * Composed by the restaurant, as **plain text**. Escaped and split on blank
-   * lines into paragraphs — never interpolated as markup. Accepting HTML here
-   * would mean an owner's typo could break every client's rendering, and a
-   * compromised owner account could put arbitrary markup in mail that carries
-   * our sending reputation.
-   */
+  /** Composed by the restaurant as plain text: escaped and split into paragraphs, never interpolated as markup. */
   body: string;
   unsubscribeUrl: string;
   contactEmail?: string;
@@ -50,21 +44,16 @@ function paragraphs(body: string): string {
       .split(/\n\s*\n/)
       .map((block) => block.trim())
       .filter(Boolean)
-      // A single newline inside a paragraph is a line break the writer typed and
-      // expects to keep — an address, a list of times.
+      // A single newline inside a paragraph is a line break the writer typed.
       .map((block) => paragraph(escapeHtml(block).replaceAll('\n', '<br />')))
       .join('\n')
   );
 }
 
 /**
- * A composed send to a restaurant's VIP list (functional spec §4).
- *
- * One function for both shapes, because the difference really is one branch:
- * an offer drop carries the offer and a tracked link to the restaurant's
- * ordering site; an announcement is the same message without them. Everything
- * else — the shell, the sender identity, the unsubscribe footer — is
- * identical, and the compliance footer is not optional on either.
+ * A composed send to a restaurant's VIP list. One function for both shapes:
+ * an offer drop carries the offer and its tracked link, an announcement is the
+ * same message without them.
  */
 export function broadcastEmail(data: BroadcastEmailData): EmailMessage {
   const cta = data.offer ? offerCta(data.offer.redemption, data.offer.promoCode, 'offer') : null;
@@ -81,7 +70,6 @@ ${button(data.offer.url, cta.button)}`
     logoUrl: data.logoUrl,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
-    // The subject is the writer's own words and already says what this is.
     preheader: data.subject,
     contentHtml: `
 ${heading(`Hi ${firstName(data.name)},`)}

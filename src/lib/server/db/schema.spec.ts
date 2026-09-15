@@ -25,17 +25,6 @@ import {
   user
 } from './schema';
 
-/**
- * The constraints, exercised directly.
- *
- * These are the rules the application code is written to lean on — "one live
- * offer per send", "one claim per recipient per run", "a run belongs to its
- * campaign". Every one of them is enforced by Postgres rather than by a check
- * in TypeScript, precisely so that a code path nobody thought of cannot get
- * round it. Testing them anywhere but against real Postgres would be testing
- * the mock.
- */
-
 /** Runs `fn` and returns the constraint a 23505 named, or throws anything else. */
 async function violation(fn: () => Promise<unknown>): Promise<string> {
   try {
@@ -60,16 +49,12 @@ describe('offer_customer_active_uq', () => {
     const constraint = await violation(() =>
       makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id })
     );
-    // The NAME is load-bearing: the signup flow tells this race apart from a
-    // token collision by matching on it, and renaming the index would turn
-    // the adopt path into three wasted retries and a 500.
+    // The name is load-bearing: the signup flow tells this race apart from a
+    // token collision by matching on it.
     expect(constraint).toContain('offer_customer_active');
   });
 
   it('keeps the slot taken after the link is clicked — nothing ever frees it', async () => {
-    // A tracked ordering link has no state that could open the slot again: a
-    // click does not spend it and nothing expires. Re-dropping to the same
-    // audience takes a new run, never a second offer on an old one.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
@@ -85,9 +70,7 @@ describe('offer_customer_active_uq', () => {
   });
 
   it('keeps the slot taken after an in-store redemption too', async () => {
-    // A redeemed gift is a spent gift, not a vacated one: the guest has had
-    // this send's offer, and a second welcome offer minted into the freed
-    // slot would be exactly the double welcome the index exists to prevent.
+    // A redeemed gift is spent, not vacated.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
@@ -103,9 +86,6 @@ describe('offer_customer_active_uq', () => {
   });
 
   it('keys on the run, so two sends of one campaign do not collide', async () => {
-    // This is what makes a repeating automation possible at all: a birthday
-    // campaign is one permanent row, and its 2027 run must not collide with
-    // the offer it issued in 2026.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
     const cust = await makeCustomer(rest.id);
@@ -143,8 +123,7 @@ describe('offer_customer_active_uq', () => {
   });
 
   it('puts a welcome offer and a broadcast offer in different buckets', async () => {
-    // A guest may hold their welcome gift and a broadcast offer at once; the
-    // welcome has no run and falls back to its campaign id.
+    // The welcome has no run and falls back to its campaign id.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
@@ -166,16 +145,13 @@ describe('customer_restaurant_phone_uq', () => {
   beforeEach(resetDb);
 
   it('allows one guest per number per restaurant', async () => {
-    // The other half of "one welcome offer per person": the email index alone
-    // let anyone rejoin on a fresh address with the number they already gave.
     const rest = await makeRestaurant();
     await makeCustomer(rest.id, { phone: '+12125550123' });
 
     const constraint = await violation(() =>
       makeCustomer(rest.id, { phone: '+12125550123', email: 'other@example.test' })
     );
-    // The signup flow's 23505 handler matches on the prefix both customer
-    // indexes share, so the name is load-bearing here as it is for offers.
+    // The signup flow's 23505 handler matches on the prefix both customer indexes share.
     expect(constraint).toContain('customer_restaurant_');
   });
 
@@ -229,15 +205,12 @@ describe('message_scheduled_send_uq', () => {
       'message_scheduled_send'
     );
 
-    // A different stage, and a different channel, are different sends.
     await makeMessage(where, { kind: 'review-request' });
     await makeMessage(where, { kind: 'reminder', channel: 'sms' });
   });
 
   it('exempts the welcome send, where two rows can both be true', async () => {
-    // A guest who submits the signup form twice really was emailed twice, and
-    // the ledger has to be able to say so. This exemption is also why the
-    // retry path needs its own winner-among-siblings rule.
+    // A guest who submits the form twice really was emailed twice.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
@@ -287,7 +260,6 @@ describe('message_broadcast_claim_uq', () => {
 
     await makeMessage(where);
     expect(await violation(() => makeMessage(where))).toContain('message_broadcast_claim');
-    // A text is a separate claim from an email.
     await makeMessage(where, { channel: 'sms' });
   });
 
@@ -327,11 +299,8 @@ describe('campaign_run_key_uq', () => {
   beforeEach(resetDb);
 
   it('allows one run per campaign per key, even after it finishes', async () => {
-    // Precisely what `campaign_run_live_uq` above cannot do. That one frees the
-    // slot the moment a run completes; a daily automation needs the day itself
-    // to stay taken, or the next tick starts a second run and mails everyone
-    // twice — both dedup indexes key on `run_id`, so a new run looks like new
-    // work to all of them.
+    // A daily automation needs the day itself to stay taken, or the next tick
+    // starts a second run and both dedup indexes see new work.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
     await makeRun(broadcast.id, { status: 'done', runKey: '2026-07-30' });
@@ -351,8 +320,6 @@ describe('campaign_run_key_uq', () => {
   });
 
   it('leaves keyless runs alone', async () => {
-    // Broadcasts set no key. Nulls are distinct in a btree anyway; the partial
-    // predicate is there to keep them out of the index entirely.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
     await makeRun(broadcast.id, { status: 'done' });
@@ -367,13 +334,10 @@ describe('campaign_birthday_uq', () => {
   beforeEach(resetDb);
 
   it('allows only one birthday campaign per restaurant', async () => {
-    // The arbiter `ensureCampaign`'s ON CONFLICT infers. Without it a duplicate
-    // birthday campaign could exist, and one guest could then hold two live
-    // birthday offers — `offer_customer_active_uq` keys on the campaign.
+    // The arbiter `ensureCampaign`'s ON CONFLICT infers.
     const db = await testDb();
     const rest = await makeRestaurant();
-    // No `templateId`: an automation's offers point at their campaign, and
-    // `campaign_template_broadcast_only` refuses a row that fills it in.
+    // No `templateId`: `campaign_template_broadcast_only` refuses an automation row that fills it in.
     const birthday = {
       restaurantId: rest.id,
       type: 'birthday',
@@ -407,8 +371,7 @@ describe('composite foreign keys', () => {
   beforeEach(resetDb);
 
   it('refuses an offer citing a run from another campaign', async () => {
-    // Without this the active-offer index, which keys on coalesce(run, campaign),
-    // would silently file the row in the wrong bucket.
+    // Without this the active-offer index would file the row in the wrong bucket.
     const rest = await makeRestaurant();
     const a = await makeBroadcast(rest.id, { status: 'sending' });
     const b = await makeBroadcast(rest.id, { status: 'sending' });
@@ -461,7 +424,7 @@ describe('check constraints', () => {
 
   it('accepts a real calendar birthday and refuses an impossible one', async () => {
     const rest = await makeRestaurant();
-    // Feb 29 is allowed: the column stores no year, so it is always a valid date.
+    // Feb 29 is allowed: the column stores no year.
     await makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 29 });
     await expect(makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 30 })).rejects.toThrow();
     await expect(makeCustomer(rest.id, { birthdayMonth: 13, birthdayDay: 1 })).rejects.toThrow();
@@ -476,13 +439,9 @@ describe('check constraints', () => {
   });
 
   it('refuses half a birthday, in either direction', async () => {
-    // A month without a day is not a date. The constraint says so with a
-    // leading `(month is null) = (day is null)`, because the obvious spelling
-    // — `(both null) OR (both in range)` — evaluates to NULL for a half pair,
-    // and a CHECK rejects only on an explicit FALSE. That version shipped from
-    // the first migration and let this through until it was found here; no row
-    // ever took the opening, since the signup validates both-or-neither before
-    // inserting.
+    // The CHECK leads with `(month is null) = (day is null)`: the obvious
+    // `(both null) OR (both in range)` evaluates to NULL for a half pair, and a
+    // CHECK rejects only on an explicit FALSE.
     const rest = await makeRestaurant();
     await expect(makeCustomer(rest.id, { birthdayMonth: 6, birthdayDay: null })).rejects.toThrow();
     await expect(makeCustomer(rest.id, { birthdayMonth: null, birthdayDay: 12 })).rejects.toThrow();
@@ -491,7 +450,6 @@ describe('check constraints', () => {
   it('constrains a broadcast to its own statuses while leaving an automation alone', async () => {
     const rest = await makeRestaurant();
     await expect(makeBroadcast(rest.id, { status: 'active' })).rejects.toThrow();
-    // 'active' is exactly what a welcome campaign is.
     const { campaign: welcome } = await makeWelcome(rest.id);
     expect(welcome.status).toBe('active');
   });
@@ -504,7 +462,6 @@ describe('per-restaurant uniqueness', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     await expect(makeWelcome(rest.id)).rejects.toThrow();
-    // Broadcasts are unlimited.
     await makeBroadcast(rest.id);
     await makeBroadcast(rest.id);
   });
@@ -516,13 +473,12 @@ describe('per-restaurant uniqueness', () => {
     expect(await violation(() => makeCustomer(a.id, { email: 'guest@example.test' }))).toContain(
       'customer_restaurant_email'
     );
-    // Signing up at a second restaurant is a different membership.
     const elsewhere = await makeCustomer(b.id, { email: 'guest@example.test' });
     expect(elsewhere.id).toBeTypeOf('string');
   });
 
   it('keeps offer tokens globally unique', async () => {
-    // The /go redirect looks up by bare token, so it cannot be per-restaurant.
+    // /go looks up by bare token.
     const a = await makeRestaurant();
     const b = await makeRestaurant();
     const { campaign: wa } = await makeWelcome(a.id);
@@ -544,9 +500,6 @@ describe('cascades and restrictions', () => {
   beforeEach(resetDb);
 
   it('takes a restaurant’s memberships with it', async () => {
-    // What the old `user.restaurant_id` could not do: it carried no foreign
-    // key at all, so deleting a restaurant left its accounts pointing at an id
-    // that no longer existed — still able to sign in, reaching nothing.
     const rest = await makeRestaurant();
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
@@ -555,8 +508,7 @@ describe('cascades and restrictions', () => {
     await db.delete(restaurant);
 
     expect(await db.select().from(restaurantMember)).toHaveLength(0);
-    // The account itself survives — it may hold other memberships, and one
-    // restaurant closing is not a reason to delete a person's login.
+    // The account survives: it may hold other memberships.
     expect(await db.select().from(user)).toHaveLength(1);
   });
 
@@ -573,8 +525,6 @@ describe('cascades and restrictions', () => {
   });
 
   it('refuses the same account the same restaurant twice', async () => {
-    // Granting access twice is the same access, and a duplicate would show the
-    // owner twice everywhere the admin lists them.
     const rest = await makeRestaurant();
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
@@ -610,7 +560,6 @@ describe('cascades and restrictions', () => {
   });
 
   it('refuses to delete a campaign that has issued offers', async () => {
-    // The history stays attached to what produced it.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
@@ -637,39 +586,20 @@ describe('cascades and restrictions', () => {
   });
 });
 
-/**
- * The hourly sequence's two due queries are *global* — every restaurant at
- * once, windowed on a date and ordered by it — and it re-runs them after every
- * page it drains, up to ~98 times an invocation. An unindexed one is not merely
- * slow there: the scan comes out of the same deadline the sends need, so it is
- * sends that do not happen (decisions.md §25).
- *
- * Asked with sequential scans disabled, so the question is "can the planner
- * serve this from an index at all?" rather than "which does it prefer on an
- * empty table". A `Sort` in the plan is the other half of the answer: the index
- * has to satisfy the `order by` too, or every page sorts the whole window.
- */
+// Asked with sequential and bitmap scans disabled, so the question is "can the
+// planner read this window from an index, in order, without a sort?" rather
+// than which plan it prefers on an empty table.
 describe('the indexes the hourly sequence drains through', () => {
   beforeEach(resetDb);
 
   async function planFor(where: ReturnType<typeof sql>, orderBy: string) {
     const db = await testDb();
-    // `set local`, inside a transaction, and the local matters: the suite shares
-    // one PGlite connection across every file a worker runs (see support/db.ts),
-    // so a bare `set` leaves the planner crippled for everything that runs
-    // after this file — which is how it first shipped, and the suite duly
-    // failed somewhere else entirely.
+    // `set local` inside a transaction: the suite shares one PGlite connection
+    // across files, so a bare `set` would cripple the planner for everything after.
     return db.transaction(async (tx) => {
       await tx.execute(sql`set local enable_seqscan = off`);
-      // Bitmap scans off as well as sequential ones, because a bitmap scan
-      // never returns rows in index order — it would satisfy the `where` from
-      // the right index and then sort, which is exactly the outcome these two
-      // tests exist to rule out. On a freshly truncated table the two plans
-      // cost within a hundredth of each other, so which one the planner picks
-      // turns on the row-width estimate rather than on anything about the
-      // index: dropping three columns from `offer` flipped it once. Off, the
-      // question is the one the index was built to answer — can this window be
-      // read in order, without a sort.
+      // A bitmap scan never returns rows in index order, and on an empty table
+      // the planner's pick between the two turns on the row-width estimate.
       await tx.execute(sql`set local enable_bitmapscan = off`);
       const rows = await tx.execute<{ 'QUERY PLAN': string }>(
         sql`explain select id from "offer" where `

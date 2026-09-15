@@ -6,10 +6,9 @@ import type { R2Bucket } from '@cloudflare/workers-types';
 declare global {
   namespace App {
     interface Locals {
-      // Inferred from our own auth instance rather than better-auth's base
-      // types, so `role` (admin plugin) is visible to every load function and
-      // action. Which restaurants the account reaches is deliberately not here:
-      // it is a `restaurant_member` lookup, not a field on the session.
+      // Inferred from our own auth instance so `role` is visible. Which
+      // restaurants the account reaches is a `restaurant_member` lookup, not a
+      // field on the session.
       user?: SessionUser;
       session?: Session;
     }
@@ -21,11 +20,8 @@ declare global {
     interface Platform {
       env: {
         UPLOADS: R2Bucket;
-        // Preview deployments only, and read through `getUpload` alone: a
-        // preview's rows are a Neon branch of production and name objects only
-        // production's bucket holds. Optional because production and local dev
-        // bind nothing here — which is what makes the fallback inert there.
-        // Never written to; see $lib/server/uploads and decisions.md §42.
+        // Preview deployments only, read through `getUpload` alone and never
+        // written to. See $lib/server/uploads.
         UPLOADS_FALLBACK?: R2Bucket;
       };
     }

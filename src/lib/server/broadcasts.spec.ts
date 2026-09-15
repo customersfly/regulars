@@ -47,8 +47,7 @@ describe('countRecipients', () => {
   });
 
   it('freezes the audience at a moment, so mid-drain signups do not join', async () => {
-    // Without this the run has no terminating set and plannedRecipients is a
-    // lie the progress bar keeps chasing.
+    // Otherwise the run has no terminating set and the progress bar keeps chasing.
     const rest = await makeRestaurant();
     await makeCustomer(rest.id, { createdAt: daysFromNow(-2) });
     await makeCustomer(rest.id, { createdAt: daysFromNow(1) });
@@ -58,10 +57,8 @@ describe('countRecipients', () => {
   });
 
   it('counts a guest already holding an offer — nothing about offers narrows the audience', async () => {
-    // Offers never die: an un-clicked tracked link keeps working forever, so
-    // "already holding a live offer" is not a state a guest could ever leave.
-    // Skipping on it would exclude anyone ever sent one, permanently. Nobody
-    // is double-mailed either way — the run's message claim is the dedup.
+    // Offers never expire, so skipping holders would exclude them permanently.
+    // The run's message claim is the dedup.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const holder = await makeCustomer(rest.id);
@@ -96,8 +93,7 @@ describe('saveBroadcast', () => {
   });
 
   it('refuses to edit a broadcast that is already going out', async () => {
-    // The ledger cites this campaign's copy; letting it change mid-flight
-    // would make the record disagree with what guests received.
+    // The ledger cites this campaign's copy.
     const rest = await makeRestaurant();
     const sending = await makeBroadcast(rest.id, { status: 'sending' });
     const refused = { ok: false, reason: 'not-editable' };
@@ -149,8 +145,7 @@ describe('the offer library', () => {
   });
 
   it('refuses to delete a template a broadcast is built on', async () => {
-    // The RESTRICT foreign key is what actually enforces this; the function's
-    // job is to turn the violation into a calm `false` for the UI.
+    // The RESTRICT foreign key enforces it; the function turns the violation into `false`.
     const rest = await makeRestaurant();
     const template = await makeTemplate(rest.id);
     await makeBroadcast(rest.id, { templateId: template.id });
@@ -182,8 +177,7 @@ describe('ensureRun', () => {
   });
 
   it('returns the live run rather than starting a second one', async () => {
-    // Idempotent because the drain calls it to self-heal a `sending` campaign
-    // that has no run — every tick would otherwise start another.
+    // The drain calls it every tick to self-heal a runless `sending` campaign.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
     const first = await ensureRun(broadcast.id, 10);
@@ -255,8 +249,7 @@ describe('startBroadcast', () => {
   });
 
   it('lets only one of two submissions start the same broadcast', async () => {
-    // The compare-and-set. Sequential here because PGlite serialises, which is
-    // the same ordering two concurrent requests would resolve into.
+    // The compare-and-set. PGlite is single-connection, so this is written sequentially.
     const { rest, broadcast } = await ready();
     expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
       ok: true,
@@ -272,9 +265,7 @@ describe('startBroadcast', () => {
   });
 
   it('puts the broadcast back to draft when it is over the daily limit', async () => {
-    // The compensating write. The status flip happens before the rate limit is
-    // consumed, so a rejection has to undo it — neon-http has no transaction to
-    // roll back.
+    // The compensating write: neon-http has no transaction to roll back.
     const { rest, broadcast } = await ready();
     for (let i = 0; i < SENDS_PER_DAY; i++) {
       await consumeRateLimit(`broadcast:${rest.id}:send`, SENDS_PER_DAY, 86_400);
@@ -293,8 +284,7 @@ describe('startBroadcast', () => {
   });
 
   it('does not spend an allowance on a broadcast that never started', async () => {
-    // The reason the CAS comes first: the loser of a double-click must not
-    // burn one of the day's sends.
+    // The loser of a double-click must not burn one of the day's sends.
     const { rest, broadcast } = await ready();
     await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id });
     await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id });
@@ -331,10 +321,7 @@ describe('startBroadcast', () => {
   });
 
   it('plans an offer drop for the whole list, offer holders included', async () => {
-    // Offers never die, so there is no "live offer" state to skip a guest on —
-    // an offer drop reaches everyone reachable, and the guest already holding
-    // a welcome link simply gets this campaign's link too. Nobody is
-    // double-mailed: the run's message claim is the dedup.
+    // Offers never expire, so there is no "live offer" state to skip a guest on.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const holder = await makeCustomer(rest.id);
@@ -381,10 +368,7 @@ describe('cancelBroadcast', () => {
   });
 
   it('leaves the run’s offers exactly as minted', async () => {
-    // Nothing "retires" a cancelled run's offers: an offer is a tracked
-    // ordering link that never expires and blocks nothing, so an orphan the
-    // cancel stranded mid-flight costs the guest nothing. The link they were
-    // sent — or were never sent — simply keeps working.
+    // An offer never expires and blocks nothing, so a stranded one costs the guest nothing.
     const rest = await makeRestaurant();
     const template = await makeTemplate(rest.id);
     const broadcast = await makeBroadcast(rest.id, {
@@ -421,8 +405,7 @@ describe('cancelBroadcast', () => {
 
     const db = await testDb();
     const [keptMailed] = await db.select().from(offer).where(eq(offer.id, mailedOffer.id));
-    // The builder hands back the gifts alongside the row; the row itself is
-    // what "exactly as minted" is about.
+    // The builder hands back the gifts alongside the row; only the row is compared.
     const { items: _mailedGifts, ...mintedMailed } = mailedOffer;
     expect(keptMailed).toEqual(mintedMailed);
     const [keptOrphan] = await db.select().from(offer).where(eq(offer.id, orphan.id));
@@ -478,8 +461,7 @@ describe('campaignsNeedingDrain', () => {
   beforeEach(resetDb);
 
   it('offers a sending campaign that has no run yet, ahead of one already going', async () => {
-    // NULLS FIRST. Postgres sorts NULLs last in ASC by default, which starved
-    // a runless campaign behind every campaign that already had one.
+    // NULLS FIRST: Postgres sorts NULLs last in ASC by default.
     const rest = await makeRestaurant();
     const started = await makeBroadcast(rest.id, { status: 'sending' });
     await makeRun(started.id, { startedAt: daysFromNow(-1) });
@@ -531,9 +513,6 @@ describe('broadcastStopped', () => {
   });
 
   it('is an allowlist, so a status nobody has thought of yet stops it', () => {
-    // The drain asks the stricter positive question and therefore fails closed
-    // by construction; spelling the permitted set out keeps the retry path
-    // failing closed the same way.
     expect(broadcastStopped('draft', null)).toBe(true);
     expect(broadcastStopped('scheduled', null)).toBe(true);
     expect(broadcastStopped('some-future-status', null)).toBe(true);

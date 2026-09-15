@@ -17,16 +17,8 @@
   import type { FailedSendRow, RetryFailure } from '$lib/server/retries';
   import type { ActionData, PageData } from './$types';
 
-  /**
-   * The messages that never reached their guest, and the one control that can
-   * do anything about it.
-   *
-   * The retry button is the point of the page, so it is the column the layout
-   * is built around: every other cell exists to answer "should I press this?"
-   * — who it was for, what it was, why it failed, how many times we have
-   * already tried. A row that *cannot* be retried says why in the button's
-   * place rather than showing a disabled control with no explanation.
-   */
+  // The messages that never reached their guest. A row that cannot be retried
+  // says why in the button's place rather than showing a disabled control.
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   let submitting = $state('');
@@ -83,9 +75,7 @@
 
 <Seo title="Failed sends" description="Messages this restaurant could not deliver." noindex />
 
-<!-- No description when there is nothing here: the empty state below already
-     says the same sentence, and reading it twice in three lines is how a page
-     that is fine ends up looking like a page reporting something. -->
+<!-- No description when there is nothing here: the empty state already says the same sentence. -->
 {#if data.sends.total}
   <SectionHeading title="Failed sends">
     {#snippet description()}
@@ -143,9 +133,6 @@
             <Table.Cell class="py-3">
               <div class="flex flex-col gap-1">
                 <span class="flex items-center gap-1.5">
-                  <!-- The channel as its own glyph rather than the word in a
-                       pill: it is the fact that decides what "unusable
-                       number" or "opted out" even means on the row beside it. -->
                   {#if row.channel === 'sms'}
                     <MessageSquareIcon
                       class="size-3.5 shrink-0 text-muted-foreground"
@@ -161,21 +148,13 @@
               </div>
             </Table.Cell>
             <Table.Cell class="max-w-sm py-3 pr-6">
-              <!-- Not red: the page is called Failed sends and the column is
-                   called Why it failed, so a red sentence on every row colours
-                   the whole table for a fact its own headings already carry. -->
               <p class="text-sm">{row.error ?? 'Unknown'}</p>
               <p class="mt-0.5 text-xs text-muted-foreground">
                 {dateFormat.format(row.createdAt)}
                 {#if row.sentAt}
-                  <!-- The provider accepted it and then told us it bounced or
-                       was marked as spam, which is a different failure from
-                       one that never left. -->
+                  <!-- Accepted by the provider, then bounced or marked as spam. -->
                   · after delivery
                 {/if}
-                <!-- The attempt count folded in rather than given a column of
-                     its own: a column three characters wide, mostly reading
-                     "1", was what squeezed the sentence beside it. -->
                 {#if row.attempts > 1}
                   · <span class="tabular-nums">{row.attempts}</span> tries
                 {/if}
@@ -206,8 +185,7 @@
     <Pager total={data.sends.total} page={data.sends.page} perPage={data.sends.perPage} />
   </div>
 {:else if data.sends.total}
-  <!-- Past the end of the list: a state with a way out, so it keeps the full
-       treatment and the button. -->
+  <!-- Past the end of the list. -->
   <Empty.Root>
     <Empty.Header>
       <Empty.Media variant="icon">
@@ -223,8 +201,7 @@
     </Empty.Content>
   </Empty.Root>
 {:else}
-  <!-- The healthy state of this page is empty, and healthy should read as
-       quiet: one line, not a box drawn as if something needed looking at. -->
+  <!-- The healthy state is empty, and healthy should read as quiet. -->
   <p class="flex items-start gap-2 py-6 text-sm text-muted-foreground">
     <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
     <span>

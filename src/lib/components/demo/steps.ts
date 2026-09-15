@@ -1,31 +1,18 @@
 /**
- * The walkthrough, written once.
- *
- * Four beats, and their order *is* their number: the rail reads its labels from
- * this array and the hub draws its cards from the same rows, so the two cannot
- * come to disagree about what step three is. A page names its position by
- * index + 1 and nothing else carries a step number.
- *
- * `act` is the only structural thing here. The demo's shape is one visitor
- * playing two people — a guest for three steps, then the owner — and saying so
- * once at the top of each act is what stops the three guest cards repeating
- * "still the guest" at each other. The hub splits the list on it and takes the
- * owner act's step number from a fixed offset, which is why `steps.spec.ts`
- * pins the arrangement.
- *
- * It imports **no component**, deliberately, for the reason `pitch/deck.ts`
- * does: that is what lets the spec pin its shape in a suite that renders no
- * `.svelte` file. The icons live with the one surface that draws them.
+ * The walkthrough's four beats, written once; their order is their number, and
+ * the hub takes the owner act's step number from a fixed offset (`steps.spec.ts`
+ * pins the arrangement). Imports no component, so the spec can pin its shape
+ * without rendering a `.svelte` file.
  */
 export interface DemoStep {
-  /** One or two words — the rail has room for no more. */
+  /** One or two words; the rail has room for no more. */
   label: string;
   act: 'guest' | 'owner';
   /** Whose screen this is, in the visitor's terms. */
   role: string;
   title: string;
   copy: string;
-  /** Roughly how long the beat takes, so the reader can see the end from here. */
+  /** Roughly how long the beat takes. */
   takes: string;
 }
 

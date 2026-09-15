@@ -36,16 +36,13 @@ describe('calendar arithmetic', () => {
   });
 
   it('adds a day across a spring-forward date, which has only 23 local hours', () => {
-    // The reason the whole module works in UTC. In America/New_York this date
-    // is 23 hours long, so "+24 hours" from local midnight lands at 01:00 the
-    // next day — and any subsequent day-of-month arithmetic is off by one.
     expect(addDays('2026-03-08', 1)).toBe('2026-03-09');
     expect(addDays('2026-11-01', 1)).toBe('2026-11-02');
   });
 
   it('snaps to Monday, matching Postgres date_trunc(week)', () => {
     expect(weekStart('2026-07-29')).toBe('2026-07-27');
-    // Sunday belongs to the week that started six days earlier, not the next one.
+    // Sunday belongs to the week that started six days earlier.
     expect(weekStart('2026-08-02')).toBe('2026-07-27');
     expect(weekStart('2026-07-27')).toBe('2026-07-27');
   });
@@ -57,7 +54,6 @@ describe('buildBuckets', () => {
     expect(buckets).toHaveLength(7);
     expect(buckets[0].start).toBe('2026-07-23');
     expect(buckets.at(-1)!.start).toBe(TODAY);
-    // A daily bucket is one day, so start and end are the same day.
     expect(buckets.every((b) => b.start === b.end)).toBe(true);
   });
 
@@ -65,9 +61,7 @@ describe('buildBuckets', () => {
     const buckets = buildBuckets(TODAY, quarter);
     expect(buckets.every((b) => weekStart(b.start) === b.start)).toBe(true);
     expect(buckets.every((b) => addDays(b.start, 6) === b.end)).toBe(true);
-    // 90 days back from Wednesday 2026-07-29 is 2026-05-01, whose Monday is
-    // 2026-04-27 — the first bucket reaches back past the window on purpose, so
-    // no slot holds a partial week.
+    // 90 days back is 2026-05-01, whose Monday is 2026-04-27: past the window, so no partial week.
     expect(buckets[0].start).toBe('2026-04-27');
     expect(buckets.at(-1)!.start).toBe('2026-07-27');
     expect(buckets).toHaveLength(14);
@@ -123,13 +117,11 @@ describe('bucketLast', () => {
       ],
       buildBuckets(TODAY, day)
     );
-    // 23rd reads 100; 24th and 25th hold it; 26th moves to 103 and holds to today.
     expect(buckets.map((b) => b.value)).toEqual([100, 100, 100, 103, 103, 103, 103]);
   });
 
   it('takes the last reading of a day when there are several', () => {
     const buckets = bucketLast(
-      // toDayMap lets a later entry win, which is the order the query returns.
       [
         { day: TODAY, value: 110 },
         { day: TODAY, value: 114 }
@@ -145,8 +137,6 @@ describe('bucketLast', () => {
   });
 
   it('is null before the first reading, never zero', () => {
-    // A zero would claim the restaurant had no reviews then. We simply had not
-    // looked yet, and the chart must not invent the difference.
     const buckets = bucketLast([{ day: TODAY, value: 114 }], buildBuckets(TODAY, day));
     expect(buckets.slice(0, 6).every((b) => b.value === null)).toBe(true);
     expect(buckets.at(-1)!.value).toBe(114);
@@ -190,8 +180,6 @@ describe('flowDelta', () => {
   });
 
   it('has no ratio when the previous window is empty', () => {
-    // Nothing to divide by. "+100%" against zero is an invention, and on a new
-    // restaurant every tile would wear one.
     expect(flowDelta([{ day: TODAY, value: 5 }], TODAY, day)).toEqual({ value: 5, ratio: null });
   });
 
@@ -229,16 +217,12 @@ describe('levelDelta', () => {
       { day: addDays(TODAY, -7), value: 90 },
       { day: TODAY, value: 105 }
     ];
-    // Gained 15 this week against 10 the week before.
     expect(levelDelta(points, TODAY, day, null)!.ratio).toBeCloseTo(0.5);
   });
 });
 
 describe('dayFormat', () => {
   it('formats a bucket in UTC, so a viewer west of Greenwich sees the same day', () => {
-    // The bucket dates are UTC midnight. Formatted in a local zone behind UTC
-    // this would render "Jul 28" — a whole column mislabelled for anyone in the
-    // Americas, which is most of the audience.
     const [bucket] = buildBuckets(TODAY, rangeFor('7d')).slice(-1);
     expect(dayFormat('day').tick(bucket.date)).toBe('Jul 29');
     expect(dayFormat('day').full(bucket.date)).toBe('Wed, Jul 29');
@@ -270,9 +254,6 @@ describe('levelAt and windowOpenedOn', () => {
   });
 
   it('walks back as far as the series goes, however old the reading', () => {
-    // The walk is bounded by the data, not by a floor the caller works out. A
-    // caller-supplied floor is what once left the previous-window lookup unable
-    // to step back even one day.
     expect(levelAt([{ day: '2026-01-02', value: 12 }], TODAY)).toBe(12);
   });
 
@@ -282,9 +263,7 @@ describe('levelAt and windowOpenedOn', () => {
   });
 
   it('opens a window from the day before its first day', () => {
-    // The chart's first bucket is today-29; the level it grew *from* is today-30.
-    // The two disagreeing by a day is exactly how the tile and the chart under it
-    // ended up one review apart.
+    // The chart's first bucket is today-29; the level it grew from is today-30.
     expect(windowOpenedOn(TODAY, month)).toBe('2026-06-29');
     expect(buildBuckets(TODAY, month)[0].start).toBe('2026-06-30');
   });
@@ -301,10 +280,6 @@ describe('levelAt and windowOpenedOn', () => {
   });
 
   it('still reports a ratio when the previous window opened on a gap', () => {
-    // The regression this pair of fixes is about. The previous window opens on
-    // `today - 2*days`; with the old caller-supplied floor set to exactly that
-    // day, one missing reading there meant no walk-back and a silently absent
-    // percentage on the 90-day tile.
     const readings = [
       { day: addDays(TODAY, -16), value: 80 },
       // Nothing on today-14, the day the previous 7-day window opens.
@@ -315,8 +290,6 @@ describe('levelAt and windowOpenedOn', () => {
   });
 
   it('needs one more day than HISTORY_DAYS to compare the longest range', () => {
-    // Why a provider must supply HISTORY_DAYS + 1 days. A series starting the
-    // day after has nothing to read on the day the previous window opens.
     const quarter = rangeFor('90d');
     const short = Array.from({ length: HISTORY_DAYS }, (_, i) => ({
       day: addDays(TODAY, -(HISTORY_DAYS - 1 - i)),
@@ -367,8 +340,6 @@ describe('tickKeys', () => {
   });
 
   it('thins a 30-slot axis to what the width allows', () => {
-    // A half-width card. Thirty labels here is thirty labels on top of each
-    // other, which is what LayerChart does if nothing thins them.
     const ticks = tickKeys(thirtyDays, 420);
     expect(ticks.length).toBeLessThanOrEqual(7);
     expect(ticks.length).toBeGreaterThan(2);
@@ -395,8 +366,6 @@ describe('tickKeys', () => {
 
 describe('keyFormat', () => {
   it('labels a bucket from its start day, for the bar chart’s band scale', () => {
-    // Same UTC pinning as dayFormat, reached through the day string that the
-    // band scale can safely use as its domain.
     expect(keyFormat('day').tick('2026-07-29')).toBe('Jul 29');
     expect(keyFormat('week').full('2026-07-27')).toBe('Week of Jul 27');
   });

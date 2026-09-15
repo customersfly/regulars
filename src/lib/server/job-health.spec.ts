@@ -14,10 +14,7 @@ import {
   recordJobSuccess
 } from './job-health';
 
-// Two addresses so the comma-split is exercised; set through the suite-wide
-// env mock (tests/support/env.ts), which restores the baseline before every
-// test — the nobody-to-tell cases blank it per test without a restore of
-// their own.
+// Two addresses so the comma-split is exercised.
 const NOTIFY = 'ops@customersfly.test,second@customersfly.test';
 
 async function reset() {
@@ -78,14 +75,13 @@ describe('recordJobSuccess', () => {
     await ageJob('sequence', '4 hours');
     await checkJobHealth('sequence', PROD);
     const { sendEmail } = await emailSpy();
-    expect(sendEmail).toHaveBeenCalledTimes(1); // the outage
+    expect(sendEmail).toHaveBeenCalledTimes(1);
 
     await recordJobSuccess('sequence', PROD);
     expect(sendEmail).toHaveBeenCalledTimes(2);
     expect(sendEmail.mock.calls[1][1].subject).toContain('running again');
     expect(await rowFor('sequence')).toMatchObject({ alertedAt: null });
 
-    // The edge has passed; a healthy run is not news.
     await recordJobSuccess('sequence', PROD);
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
@@ -98,8 +94,7 @@ describe('recordJobSuccess', () => {
 
     await recordJobSuccess('sequence', PROD);
 
-    // recoveredFrom carries the pre-outage timestamp, which is the only thing
-    // that can answer "how long was it down" once lastSuccessAt has moved.
+    // recoveredFrom carries the pre-outage timestamp; lastSuccessAt has already moved.
     expect(sendEmail.mock.calls[1][1].text).toContain('5 hours');
   });
 });
@@ -108,10 +103,7 @@ describe('checkJobHealth', () => {
   beforeEach(reset);
 
   it('says nothing about a job with no row at all', async () => {
-    // The deliberate blind spot. On a freshly migrated database there is no
-    // row until the first success, and "never deployed" is indistinguishable
-    // from "deployed a minute ago" — so this must stay silent. Asserted so
-    // nobody later "fixes" it into alerting on every fresh deploy.
+    // Deliberate: "never deployed" is indistinguishable from "deployed a minute ago".
     await checkJobHealth('sequence', PROD);
 
     const { sendEmail } = await emailSpy();
@@ -120,7 +112,7 @@ describe('checkJobHealth', () => {
 
   it('says nothing while the job is running on time', async () => {
     await recordJobSuccess('sequence', PROD);
-    await ageJob('sequence', '30 minutes'); // well inside the 150-minute window
+    await ageJob('sequence', '30 minutes');
 
     await checkJobHealth('sequence', PROD);
 
@@ -144,8 +136,7 @@ describe('checkJobHealth', () => {
   });
 
   it('holds each job to its own threshold', async () => {
-    // The drain records a heartbeat every minute, so 30 minutes of silence is
-    // an outage for it and unremarkable for the hourly sequence.
+    // 30 minutes of silence is an outage for the every-minute drain, not for the hourly sequence.
     await recordJobSuccess('broadcast-drain', PROD);
     await ageJob('broadcast-drain', '30 minutes');
 
@@ -162,28 +153,23 @@ describe('checkJobHealth', () => {
     const { sendEmail } = await emailSpy();
     expect(sendEmail).toHaveBeenCalledTimes(1);
 
-    // The drain calls this every minute for as long as the outage lasts.
     await checkJobHealth('sequence', PROD);
     await checkJobHealth('sequence', PROD);
     expect(sendEmail).toHaveBeenCalledTimes(1);
 
-    await ageAlert('sequence', '7 hours'); // past the 6-hour cooldown
+    await ageAlert('sequence', '7 hours');
     await checkJobHealth('sequence', PROD);
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 
   it('sends one mail when two checks arrive together', async () => {
-    // The real race is the admin dashboard loading while the drain ticks.
-    // PGlite is single-connection so it cannot be reproduced; written out
-    // instead as the interleaving it resolves into — check A claims the row,
-    // check B then finds the claim already taken. That is what the UPDATE's
-    // own WHERE decides, not the calling order, which is why running the two
-    // calls sequentially proves the same thing a real race would.
+    // PGlite is single-connection, so this is written as the interleaving:
+    // check A claims the row, check B finds the claim taken.
     await recordJobSuccess('sequence', PROD);
     await ageJob('sequence', '3 hours');
 
-    await checkJobHealth('sequence', PROD); // check A: claims the row, mails
-    await checkJobHealth('sequence', PROD); // check B: WHERE excludes it, mails nothing
+    await checkJobHealth('sequence', PROD);
+    await checkJobHealth('sequence', PROD);
 
     const { sendEmail } = await emailSpy();
     expect(sendEmail).toHaveBeenCalledTimes(1);
@@ -197,16 +183,13 @@ describe('checkJobHealth', () => {
 
     await checkJobHealth('sequence', PROD);
 
-    // Releasing it would turn a Resend outage into a mail attempt every minute
-    // from the drain. The cooldown is the retry interval instead.
+    // Releasing it would turn a Resend outage into a mail attempt every minute.
     expect(await rowFor('sequence')).toMatchObject({ alertedAt: expect.any(Date) });
   });
 
   it('stays silent on a preview deployment, without touching the claim', async () => {
-    // Previews run against their own database with no cron pointed at them, so
-    // every one of them would otherwise mail an outage. The claim must also be
-    // untouched: a preview marking the job alerted would leave production's
-    // cooldown suppressing the alarm that matters.
+    // A preview marking the job alerted would leave production's cooldown
+    // suppressing the alarm that matters.
     await recordJobSuccess('sequence', PREVIEW);
     await ageJob('sequence', '3 hours');
 
@@ -230,17 +213,11 @@ describe('checkJobHealth', () => {
   });
 
   it('does not throw, and leaves nothing claimed, when the claim query itself errors', async () => {
-    // Unlike a missing heartbeat — which the OTHER job's check still catches
-    // once it goes stale — a broken checkJobHealth has no cross-check watching
-    // it. This is the one failure this module cannot self-heal from, so at
-    // minimum it must not crash the caller and must not half-claim the row.
     await recordJobSuccess('sequence', PROD);
     await ageJob('sequence', '3 hours');
 
-    // `db` is a process-wide singleton shared with every other test file this
-    // worker runs, so the spy comes off in `finally` even if an assertion
-    // throws — a stray rejection left installed would poison unrelated tests
-    // mid-suite rather than just this one.
+    // `db` is shared with every other test file this worker runs, so the spy
+    // comes off in `finally` even if an assertion throws.
     const { db } = await import('$lib/server/db');
     const loggedError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const broken = vi.spyOn(db, 'execute').mockRejectedValueOnce(new Error('connection reset'));
@@ -288,10 +265,8 @@ describe('the age-out alert', () => {
   const LOSS = { reminders: 3, reviewRequests: 1, bandHours: 3 };
 
   it('mails once, and then not again inside the cooldown', async () => {
-    // The condition is a backlog, not a spike: a cohort too large for the
-    // window keeps ageing out for as long as it takes to drain, and the hourly
-    // job would otherwise mail hourly for days. The fourth identical mail is
-    // where somebody writes a filter rule that eats the first one next time.
+    // A backlog keeps ageing out for as long as it takes to drain; without the
+    // cooldown the hourly job would mail hourly for days.
     const { sendEmail } = await emailSpy();
 
     await alertAgedOut(LOSS, PROD);
@@ -302,7 +277,6 @@ describe('the age-out alert', () => {
     const [, mail] = sendEmail.mock.calls[0];
     expect(mail.subject).toContain('ageing out');
     expect(mail.text).toContain('Reminders lost: 3');
-    // Says what it is, so nobody adds the figures up across mails.
     expect(mail.text).toContain('rate rather than a running total');
   });
 
@@ -313,9 +287,8 @@ describe('the age-out alert', () => {
   });
 
   it('never mails from a preview, and does not spend the cooldown either', async () => {
-    // The gate has to come before the cooldown is consumed. A preview that
-    // burned the window would leave production silent about a real backlog for
-    // six hours — the same ordering `checkJobHealth` documents for `alerted_at`.
+    // The gate comes before the cooldown is consumed, or a preview would leave
+    // production silent about a real backlog for six hours.
     const { sendEmail } = await emailSpy();
 
     await alertAgedOut(LOSS, PREVIEW);
@@ -336,16 +309,10 @@ describe('the age-out alert', () => {
 describe('the birthday threshold against its sampling grid', () => {
   beforeEach(reset);
 
-  // Birthdays beat at :37 and the sequence checks them at :07, so this
-  // heartbeat's age is only ever *observed* at 30, 90, 150, 210 minutes — the
-  // threshold has to fall between two of those, not on one. At 150 it landed
-  // exactly on a sample, and with the claim's strict `<` whether it fired came
-  // down to which side's variable workload ran longer that hour.
-  // 150 is deliberately absent: at exactly the threshold the outcome turns on
-  // microseconds of drift between the two statements, which is the instability
-  // being fixed rather than a behaviour to pin. Asserting it either way would
-  // be a flaky test dressed as a guarantee — `clears both neighbouring samples`
-  // below is what actually holds the property.
+  // Birthdays beat at :37 and the sequence checks at :07, so this heartbeat's
+  // age is only ever observed at 30, 90, 150, 210 minutes; the threshold has to
+  // fall between two of those. 150 is deliberately absent: at exactly the
+  // threshold the outcome turns on drift between two statements.
   const OBSERVATIONS = [
     [30, false],
     [90, false],
@@ -366,9 +333,6 @@ describe('the birthday threshold against its sampling grid', () => {
   );
 
   it('clears both neighbouring samples by half an hour', async () => {
-    // The property that makes the value robust rather than lucky: it is not
-    // near 90 and not near 150, so no amount of slow work on either side moves
-    // a decision across it.
     const threshold = JOBS.birthdays.staleAfterSeconds / 60;
     expect(threshold).toBeGreaterThan(90);
     expect(threshold).toBeLessThan(150);
@@ -377,9 +341,6 @@ describe('the birthday threshold against its sampling grid', () => {
 });
 
 describe('the ring of watchers', () => {
-  // The point of `WATCHES` being data rather than three hardcoded strings at
-  // three call sites: the properties can be asserted instead of described, so a
-  // fourth job cannot be added in a way that quietly leaves something unwatched.
   const jobs = Object.keys(JOBS) as (keyof typeof JOBS)[];
 
   it('watches every job exactly once', async () => {
@@ -388,14 +349,11 @@ describe('the ring of watchers', () => {
   });
 
   it('never asks a job to watch itself', async () => {
-    // A job cannot notice its own silence: whatever would run the check is
-    // exactly what has stopped.
+    // A job cannot notice its own silence.
     expect(jobs.filter((job) => WATCHES[job] === job)).toEqual([]);
   });
 
   it('forms one cycle rather than two, so no pair can watch only each other', async () => {
-    // Two jobs watching each other while a third watches itself would satisfy
-    // both tests above. Walking the ring is what rules it out.
     const seen = new Set<string>();
     let at = jobs[0];
     for (let i = 0; i < jobs.length; i++) {

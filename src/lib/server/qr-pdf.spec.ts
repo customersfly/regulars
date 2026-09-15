@@ -20,8 +20,7 @@ describe('readQrPdfUpload', () => {
   });
 
   it('decides by the %PDF- magic bytes, not the client-supplied type', async () => {
-    // A PNG renamed to .pdf, declared as application/pdf: the declared type
-    // is a lie and must not be what we trust.
+    // A PNG renamed to .pdf, declared as application/pdf.
     const fake = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])], 'card.pdf', {
       type: 'application/pdf'
     });
@@ -42,8 +41,7 @@ describe('readQrPdfUpload', () => {
   it('returns a flat prefixed key and the bytes it already read', async () => {
     const result = await readQrPdfUpload(pdfFile());
     if (result.status !== 'ok') throw new Error(`expected ok, got ${result.status}`);
-    // Flat (no slash) because an R2 route param cannot contain one; prefixed
-    // so a bucket listing tells PDFs from logos.
+    // Flat because an R2 route param cannot contain a slash; prefixed to tell PDFs from logos.
     expect(result.key).toMatch(/^qr-pdf-[0-9a-f-]{36}\.pdf$/);
     expect(new TextDecoder().decode(result.body)).toBe('%PDF-1.7\nfake body');
   });
@@ -59,21 +57,16 @@ describe('qrPdfPrompt', () => {
 
   it('carries the load-bearing lines an agent must not lose', () => {
     const prompt = qrPdfPrompt(opts);
-    // The exact URL, so the agent never re-encodes a different one.
     expect(prompt).toContain('https://test.local/bella-vista-kitchen/vip');
     expect(prompt).toContain('Bella Vista Kitchen');
-    // The offer is the star, handed over lowercased the way the VIP page
-    // renders it mid-sentence.
+    // Lowercased, the way the VIP page renders it mid-sentence.
     expect(prompt).toContain('"a free tiramisù on your next visit"');
-    // The physical spec.
     expect(prompt).toContain('5.5 × 8.5 inches');
     expect(prompt).toContain('Powered by CustomersFly');
-    // The SVG download has no baked-in quiet zone, so the prompt must be the
-    // thing that demands one.
+    // The SVG download has no baked-in quiet zone, so the prompt must demand one.
     expect(prompt).toContain('attached SVG');
     expect(prompt).toContain('clear white margin');
-    // Colour is deliberately the agent's: prescribing the app's nine-hex amber
-    // palette produced tasteful, bland cards. No hex codes in the prompt.
+    // Colour is deliberately the agent's: no hex codes in the prompt.
     expect(prompt).not.toMatch(/#[0-9a-f]{6}/i);
   });
 
@@ -84,8 +77,7 @@ describe('qrPdfPrompt', () => {
   });
 
   it('makes a partner’s card a window card that names the partner, and nothing else', () => {
-    // Two lines change for a partner code (decisions.md §53); the rules about
-    // the code and the offer are the same card's rules.
+    // Two lines change for a partner code; the rest of the card's rules are the same.
     const partnerUrl = 'https://test.local/bella-vista-kitchen/vip?via=main-street-barber';
     const prompt = qrPdfPrompt({
       ...opts,

@@ -5,11 +5,6 @@ import { makeOffer, makeTemplate, makeWelcomedGuest } from '../../tests/support/
 import { customer, offer, offerItem } from './db/schema';
 import { chosenOf, ensureOfferItems, giftsToShow, listOfferItems, stampClick } from './offer-items';
 
-/**
- * The pick: the first door a guest taps on any gift of their offer is the one
- * they take, and the offer is that gift from then on (decisions.md §52).
- */
-
 async function stampsOf(id: string) {
   const db = await testDb();
   const [row] = await db

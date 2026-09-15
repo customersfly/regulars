@@ -34,14 +34,11 @@ describe('listOffers', () => {
     expect((await listOffers(rest.id, FIRST_PAGE, 'clicked')).total).toBe(1);
     expect((await listOffers(rest.id, FIRST_PAGE, 'redeemed')).total).toBe(1);
     expect((await listOffers(rest.id, FIRST_PAGE, 'unused')).total).toBe(1);
-    // The old bookmark still means what it meant.
     expect(parseFilter('unclicked')).toBe('unused');
     expect(parseFilter('nonsense')).toBe('all');
   });
 
   it('names every gift while the guest is choosing, and only the pick after', async () => {
-    // A list of three gifts under a "clicked" badge would read as a guest who
-    // took all three (decisions.md §52).
     const { rest, welcome, cust } = await scene({}, {}, {}, [
       { description: 'A free starter' },
       { description: 'A free dessert' }
@@ -105,8 +102,7 @@ describe('listOffers', () => {
 
   it('narrows to one guest’s offers by search, inside the chosen filter, with a matching total', async () => {
     const { rest, welcome, cust } = await scene();
-    // Two matching guests rather than two offers to one: a guest holds one
-    // active offer per campaign (`offer_customer_active_uq`).
+    // Two matching guests: a guest holds one active offer per campaign.
     const zelda = await makeCustomer(rest.id, { name: 'Zelda Searchable' });
     const zeldaToo = await makeCustomer(rest.id, { name: 'Zelda Also' });
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
@@ -120,8 +116,6 @@ describe('listOffers', () => {
     expect(all.total).toBe(2);
     expect(all.rows).toHaveLength(2);
     expect(all.rows.every((r) => r.customerId !== cust.id)).toBe(true);
-    // The filter and the search both hold: the counter must not count the
-    // other guest's rows the page cannot show.
     expect((await listOffers(rest.id, FIRST_PAGE, 'clicked', 'zelda')).total).toBe(1);
     expect((await listOffers(rest.id, FIRST_PAGE, 'all', 'nobody-by-this-name')).total).toBe(0);
   });
@@ -146,9 +140,7 @@ describe('offerCsvRows', () => {
   beforeEach(resetDb);
 
   it('never exports the offer token', async () => {
-    // The token is the whole authentication for the guest's own tracked link,
-    // and opening one records a click the guest never made. A spreadsheet of
-    // working links is exactly what this must not be.
+    // The token is the whole credential for the guest's link.
     const { rest, welcome, cust } = await scene();
     const off = await makeOffer({
       restaurantId: rest.id,
@@ -158,13 +150,10 @@ describe('offerCsvRows', () => {
 
     const rows = await offerCsvRows(rest.id, 'UTC');
     expect(JSON.stringify(rows)).not.toContain(off.token);
-    // The description, by contrast, is meant to be there.
     expect(JSON.stringify(rows)).toContain(off.items[0].description);
   });
 
   it('prints the click as local wall-clock time in the restaurant’s zone', async () => {
-    // A late-evening click is stored past midnight UTC; rendered raw it lands
-    // on the day after the one the restaurant lived it.
     const { rest, welcome, cust } = await scene();
     await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },

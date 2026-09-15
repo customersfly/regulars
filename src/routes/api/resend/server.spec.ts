@@ -12,13 +12,8 @@ import { signedRequest } from '../../../tests/support/svix-sign';
 import { message } from '$lib/server/db/schema';
 import { POST } from './+server';
 
-/**
- * The webhook, end to end: a real Request in, the real signature check, the
- * real ledger update. Signatures are minted independently with node:crypto.
- *
- * The secret is the one in .env.test, which the setup file loads before
- * anything here imports.
- */
+// The webhook end to end: a real Request, the real signature check, the real
+// ledger update. Signatures are minted independently with node:crypto.
 const SECRET = process.env.RESEND_WEBHOOK_SECRET!;
 
 /** A delivered ledger row with a known provider id. */
@@ -81,7 +76,6 @@ describe('signature verification', () => {
   });
 
   it('rejects a replayed event, however valid its signature', async () => {
-    // The timestamp is signed, so an old capture cannot be re-posted later.
     const stale = Math.floor(Date.now() / 1000) - 600;
     await expect(post(event, { timestamp: stale })).rejects.toMatchObject({ status: 401 });
   });
@@ -106,9 +100,7 @@ describe('events it cannot correlate', () => {
   beforeEach(resetDb);
 
   it('acknowledges an event with no email id', async () => {
-    // Operational mail — invites, sign-in codes, lead alerts — is deliberately
-    // outside the ledger, so this is the ordinary case rather than a problem.
-    // It must answer 200 or Svix retries for hours.
+    // Operational mail is outside the ledger; it must answer 200 or Svix retries for hours.
     const response = await post({ type: 'email.delivered', data: {} });
     expect(response.status).toBe(200);
   });
@@ -131,12 +123,11 @@ describe('email.delivered', () => {
 
     const after = await rowById(row.id);
     expect(after.deliveredAt).toEqual(new Date('2026-07-22T10:00:05.000Z'));
-    // Status records what *we* did; delivery is a separate fact.
+    // Status records what we did; delivery is a separate fact.
     expect(after.status).toBe('sent');
   });
 
   it('does not let a duplicate event move the timestamp', async () => {
-    // Svix retries, so duplicates are expected rather than exceptional.
     const { row } = await sentMessage();
     const first = {
       type: 'email.delivered',
@@ -171,8 +162,6 @@ describe('email.clicked', () => {
   });
 
   it('ignores a click on the unsubscribe link', async () => {
-    // Every automated email carries one, and counting it as engagement would
-    // make the review-request numbers say the opposite of what happened.
     const { row } = await sentMessage();
     await post({
       type: 'email.clicked',
@@ -192,8 +181,6 @@ describe('email.bounced and friends', () => {
   it.each(['email.bounced', 'email.complained', 'email.failed'])(
     'turns a delivered row into a failure on %s',
     async (type) => {
-      // Resend accepting a message and the mailbox accepting it are different
-      // facts, and this is the later, truer one.
       const { row } = await sentMessage();
       await post({
         type,
@@ -207,9 +194,6 @@ describe('email.bounced and friends', () => {
   );
 
   it('keeps the timestamps of what did happen', async () => {
-    // Both the send and the delivery are real events; erasing them would lose
-    // the sequence and, with it, the ability to tell a bounce from a send that
-    // never left.
     const { row } = await sentMessage({ deliveredAt: new Date('2026-07-22T10:00:05Z') });
     await post({ type: 'email.bounced', data: { email_id: 're_known' } });
 
@@ -236,8 +220,7 @@ describe('events it deliberately ignores', () => {
   it.each(['email.sent', 'email.opened', 'email.delivery_delayed', 'email.something_new'])(
     'acknowledges %s without touching the row',
     async (type) => {
-      // Open tracking is a different decision from delivery tracking, and an
-      // unknown future type must not 500 and make Svix retry for hours.
+      // An unknown future type must not 500 and make Svix retry for hours.
       const { row } = await sentMessage();
       const before = await rowById(row.id);
 

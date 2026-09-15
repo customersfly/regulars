@@ -11,19 +11,10 @@
   import { monogramLetter } from '$lib/monogram';
   import type { PageData } from './$types';
 
-  /**
-   * The demo-lead inbox.
-   *
-   * It was a five-column table, and the two columns anybody actually wanted
-   * were inert text: a lead is a restaurant owner to *call*, and the phone
-   * number sat in a cell beside a date. So the address and the number are the
-   * two controls on each row now, sized to be clicked, and everything else —
-   * the initial, the age, the date — is the context around them.
-   */
   let { data }: { data: PageData } = $props();
 
-  // Leads belong to no restaurant, so there is no local zone to pin their
-  // capture dates to; UTC keeps SSR and every viewer's browser agreeing.
+  // Leads belong to no restaurant, so there is no local zone; UTC keeps SSR
+  // and the browser agreeing.
   const dateFormat = new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
@@ -33,10 +24,8 @@
 
   const WEEK_SECONDS = 7 * 24 * 3_600;
   let thisWeek = $derived(data.leads.filter((lead) => lead.ageSeconds < WEEK_SECONDS).length);
-  // `notifiedAt` is *our* alert mail, not anything the lead received — a null
-  // means the notification never reached us, so the row arrived silently and
-  // nobody was told to follow it up. That is the one failure this page can
-  // report, and it is why the flag is worth a count of its own.
+  // `notifiedAt` is our alert mail, not anything the lead received: a null
+  // means the row arrived and nobody was told.
   let unalerted = $derived(data.leads.filter((lead) => lead.notifiedAt === null).length);
 </script>
 
@@ -59,10 +48,6 @@
 </div>
 
 {#if data.leads.length}
-  <!-- The same divided strip the restaurants page opens with, so the two admin
-       pages read as one console rather than two designs — but sized to its
-       contents rather than to the page. Two numbers stretched across a full
-       card is mostly empty card. -->
   <div class="mb-6 inline-flex divide-x divide-border rounded-xl bg-card ring-1 ring-foreground/10">
     <div class="px-5 py-3">
       <p class="font-display text-2xl font-semibold">{data.leads.length}</p>
@@ -94,16 +79,8 @@
     <ul class="divide-y divide-border">
       {#each data.leads as lead (lead.id)}
         <li class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
-          <!-- Two columns, both given a basis, so every row's addresses start
-               at the same x. Left to size themselves the contact chips hang
-               off the right edge and step in and out with the length of each
-               name, which is the one thing a list scanned by eye cannot
-               afford. -->
+          <!-- Both columns given a basis, so every row's addresses start at the same x. -->
           <div class="flex min-w-0 flex-1 basis-56 items-center gap-3">
-            <!-- Borrowed from the restaurant mark purely as "the first letter
-                 of this string, handled properly" — accents kept whole, an
-                 empty name falling back rather than rendering blank. It
-                 carries none of that component's brand promise here. -->
             <span
               class="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted font-display text-sm font-semibold text-foreground"
               aria-hidden="true"
@@ -119,10 +96,6 @@
                     {dateFormat.format(lead.createdAt)}
                   </time>
                 </span>
-                <!-- Beside the capture date, not among the contact chips: when
-                     the lead arrived and whether anyone was told are the same
-                     fact about its arrival, and the other column is the one
-                     holding things to click. -->
                 {#if lead.notifiedAt === null}
                   <span
                     class="flex items-center gap-1 rounded-full bg-destructive/10 px-1.5 font-medium text-destructive"
@@ -152,9 +125,6 @@
                 {lead.phone}
               </a>
             {:else}
-              <!-- Said rather than dashed: phone is optional on the demo form,
-                   and an em dash in a row of buttons reads as a control that
-                   failed to load. -->
               <span class="px-1 text-xs text-muted-foreground">No phone given</span>
             {/if}
           </div>
@@ -163,8 +133,6 @@
     </ul>
   </Card.Root>
 {:else}
-  <!-- One quiet line, not a hero box: an empty inbox is the ordinary state
-       before launch, and there is nothing on it to press. -->
   <p class="flex items-start gap-2 py-6 text-sm text-muted-foreground">
     <InboxIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
     <span>

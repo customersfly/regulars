@@ -13,24 +13,14 @@
 
   let { data }: { data: PageData } = $props();
 
-  /**
-   * How far the visitor has actually got, from the one signal there is.
-   *
-   * Only two things are recorded — the offer exists, and it has been used,
-   * through either door — so the walkthrough's four beats collapse onto three
-   * positions. Reading the message is not recorded anywhere, but a visitor
-   * who has used the gift has necessarily been past it, which is why `used`
-   * settles the first three steps at once. The fourth can never settle:
-   * nothing marks the dashboard as read, and inventing a mark for it would be
-   * inventing progress.
-   */
+  // Only the offer's existence and its use are recorded, so four beats
+  // collapse onto three positions; `used` settles the first three and the
+  // fourth never settles, since nothing marks the dashboard as read.
   let done = $derived(data.progress === 'used' ? 3 : data.progress === 'offer' ? 1 : 0);
 
   let states = $derived.by((): ('done' | 'current' | 'ready' | 'locked')[] => {
     if (data.progress === 'used') return ['done', 'done', 'done', 'current'];
-    // Signed up: the message is next, and the link inside it is already live —
-    // the confirmation page hands it over directly, so pretending it is shut
-    // would be a claim the visitor can disprove.
+    // The link is already live after signup: the confirmation page hands it over.
     if (data.progress === 'offer') return ['done', 'current', 'ready', 'locked'];
     return ['current', 'locked', 'locked', 'locked'];
   });
@@ -51,9 +41,7 @@
     data.progress === 'none' ? 'Sign up first' : 'Pick your gift first'
   ]);
 
-  // The pass repeats whichever card is `current`, on purpose: on a wide screen
-  // it is the one control above the fold, and the one a returning visitor comes
-  // back for. Below `lg` the pass hides it, since the card is right there.
+  // The pass repeats whichever card is `current`; below `lg` it hides it.
   let primary = $derived({
     href: hrefs[done] ?? `/${data.demoSlug}/vip`,
     label: ctas[done]
@@ -61,8 +49,7 @@
 
   const ACTS = ['guest', 'owner'] as const;
 
-  // In `DEMO_STEPS` order. Here rather than in that module because it is data
-  // and this is the only surface that draws an icon for a step.
+  // In `DEMO_STEPS` order; that module imports no component.
   const STEP_ICONS = [QrCodeIcon, SmartphoneIcon, MousePointerClickIcon, ChartColumnIcon];
 
   let truths = $derived([
@@ -97,8 +84,7 @@
         Be the guest.<br />Then be the
         <span class="relative inline-block whitespace-nowrap">
           <em class="text-primary-ink italic">owner</em>
-          <!-- Drawn on once, the way the landing hero's is. `--draw-length` and
-               the dash array are the same number: the path's own length. -->
+          <!-- `--draw-length` and the dash array are the same number: the path's own length. -->
           <svg
             class="absolute -bottom-1 left-0 w-full sm:-bottom-2"
             height="13"
@@ -129,8 +115,6 @@
             owner's dashboard. No account, no call, and nothing to install.
           {/if}
         </p>
-        <!-- A sentence under the lede rather than a chip above the heading: it
-             is a qualification of the promise, and it reads as one here. -->
         <p class="text-sm text-muted-foreground">
           The restaurant is fictional; the system running it is the real one.
         </p>
@@ -144,9 +128,6 @@
 </section>
 
 <section class="mx-auto w-full max-w-3xl px-4 py-14 sm:py-20">
-  <!-- Two acts rather than four equal rows: the demo is one visitor playing two
-       people, and the old list said "still the guest" three times over instead
-       of saying it once. -->
   {#each ACTS as act (act)}
     {@const from = act === 'guest' ? 0 : 3}
     <div class={act === 'owner' ? 'mt-12' : ''}>
@@ -192,19 +173,11 @@
 </section>
 
 <section class="border-t bg-card/60 py-14 sm:py-20">
-  <!-- Same column as the steps above it: two content blocks on one page with
-       two different left edges reads as two pages. -->
   <div class="mx-auto w-full max-w-3xl px-4">
-    <h2
-      class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl"
-    >
+    <h2 class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
       What's real here, and what isn't
     </h2>
-    <!-- A definition list: each row is a claim and its terms, and the three
-         read down one column pair rather than as three look-alike tiles. -->
-    <dl
-      class="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
-    >
+    <dl class="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
       {#each truths as { title, copy } (title)}
         <dt class="font-semibold">{title}</dt>
         <dd class="-mt-3 text-sm leading-relaxed text-pretty text-muted-foreground sm:mt-0">

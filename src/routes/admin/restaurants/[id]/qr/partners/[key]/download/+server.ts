@@ -8,18 +8,9 @@ import { qrPng } from '$lib/server/qr-png';
 import type { RequestHandler } from './$types';
 
 /**
- * One partner code's QR, as a downloadable file — the restaurant's own download
- * (`../../../download`) pointed at `/{slug}/vip?via={key}` instead.
- *
- * Same two formats and the same reasoning: a real response with
- * Content-Disposition rather than a `data:` URI, because Safari ignores an
- * anchor's `download` attribute for those; SVG by default for the printer, PNG
- * for whatever goes into a design tool.
- *
- * A **retired** partner still downloads. Its code still works — it still
- * credits the partner — and filing or reprinting the artwork is ordinary work.
- * The 404 is for a key that names no partner of this restaurant. The /admin
- * hooks guard is the authorization.
+ * One partner code's QR as a downloadable file, the restaurant's own download
+ * pointed at `/{slug}/vip?via={key}`. A retired partner still downloads: its
+ * code still credits it. The /admin hooks guard is the authorization.
  */
 export const GET: RequestHandler = async ({ params, url }) => {
   const [row] = await db
@@ -33,8 +24,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
   if (!found) error(404, 'There is no partner code with that name.');
 
   const signupUrl = partnerSignupUrl(url.origin, row.slug, found.key);
-  // Both slug and key are SLUG_RE-validated on the way in, so neither can carry
-  // a quote or a newline into the header.
+  // Both are SLUG_RE-validated, so neither needs escaping for the header.
   const filename = `${row.slug}-${found.key}-signup-qr`;
 
   if (url.searchParams.get('format') === 'png') {

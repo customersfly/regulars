@@ -17,15 +17,8 @@ import { ownerStats } from './dashboard-stats';
 import { campaign } from './db/schema';
 import { findWelcomeCampaign, type AutomationType } from './offers';
 
-/**
- * One automation's own page — its offer text, its on/off, and its text
- * switches.
- *
- * The route is wiring: every rule these check lives in the factory, reached
- * through the `resolve` that names the restaurant, so these exercise the
- * factory directly rather than the page. They moved here from `broadcast-routes.spec.ts`
- * with the actions themselves, when the automations got pages of their own.
- */
+// The route is wiring; every rule lives in the factory, driven here through
+// the `resolve` that names the restaurant.
 
 const REST = {
   id: '',
@@ -35,8 +28,7 @@ const REST = {
   redemption: 'online'
 };
 
-// `resolve` stays a closure rather than a plain rest object because one test
-// needs it to throw, the way requireMembership does for a non-member.
+// `resolve` is a closure because one test needs it to throw, as requireMembership does.
 function actionsFor(resolve: () => Promise<typeof REST>, type: AutomationType = 'welcome') {
   return automationActions({ resolve, type: () => type });
 }
@@ -56,8 +48,7 @@ async function save(
   type: AutomationType = 'welcome',
   fields: Record<string, string> = {}
 ) {
-  // The set's first offer unless a caller names another — which is what
-  // `ensureCampaign` and the admin form mean by "the offer" too.
+  // The set's first offer unless a caller names another.
   const found = await findCampaign(restaurantId, type);
   return actionsFor(async () => ({ ...REST, id: restaurantId }), type).saveOffer(
     eventPosting({ description, templateId: found?.templateId ?? '', ...fields })
@@ -108,9 +99,6 @@ describe('which automation the URL names', () => {
   });
 
   it('404s on anything else rather than matching no row', () => {
-    // The segment is attacker-controlled and reaches a `campaign.type`
-    // comparison. Cast instead of checked, an unknown value would render an
-    // empty page that reads as a provisioning fault.
     expect(() => automationTypeFrom('broadcast')).toThrow();
     expect(() => automationTypeFrom(undefined)).toThrow();
   });
@@ -136,18 +124,13 @@ describe('editing an automation offer', () => {
     expect(refused.status).toBe(400);
     expect(refused.data.message).toContain('full http(s) address');
 
-    // The form shows the field, so an emptied box means "back to the
-    // ordering page" — unlike the admin form, which never mentions it and
-    // leaves it alone.
+    // An emptied box means "back to the ordering page".
     await save(rest.id, 'A free tiramisù', 'welcome', { orderingUrl: '' });
     expect((await findCampaign(rest.id, 'welcome'))?.orderingUrl).toBeNull();
   });
 
   it('leaves the link alone when the form never carried the field', async () => {
-    // A counter restaurant's page does not render the Link field, since it has
-    // no online door. Its save must not read that absence as "clear it": the
-    // link may have been set while the restaurant was `both`, and it is what
-    // the online door lands on if the mode is ever switched back.
+    // A counter restaurant's page renders no Link field; absence is not "clear it".
     const rest = await makeRestaurant({ redemption: 'in-store' });
     await makeWelcome(rest.id);
     await save(rest.id, 'A free tiramisù', 'welcome', {
@@ -182,7 +165,6 @@ describe('editing an automation offer', () => {
       status: 400,
       data: { message: 'Please describe the welcome offer.' }
     });
-    // The refusal has to be a refusal, not a blanking.
     expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
   });
 
@@ -196,9 +178,7 @@ describe('editing an automation offer', () => {
   });
 
   it('writes nothing when the restaurant cannot be resolved', async () => {
-    // What a non-member's POST looks like from here: `requireMembership` throws
-    // before the action reaches its own body. Asserting the write is behind
-    // that call rather than beside it.
+    // A non-member's POST: `requireMembership` throws before the action body.
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id);
     const actions = actionsFor(async () => {
@@ -228,9 +208,7 @@ describe('switching an automation on and off', () => {
   });
 
   it('refuses to switch the welcome offer off', async () => {
-    // A restaurant that stopped sending it would take signups and give nothing
-    // back. The page renders no control for this, so what is being pinned is
-    // that a crafted post gets the same answer.
+    // The page renders no control for this; a crafted post gets the same answer.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
@@ -267,7 +245,7 @@ describe('an automation’s offer set', () => {
     );
 
     expect(await setOf(rest.id)).toEqual(['A free starter', 'A free dessert']);
-    // The first offer stays the one `ensureCampaign` and the admin form edit.
+    // The first offer stays the one the admin form edits.
     expect((await findWelcomeCampaign(rest.id))?.description).toBe('A free starter');
   });
 
@@ -295,8 +273,6 @@ describe('an automation’s offer set', () => {
   });
 
   it('refuses to add a second birthday present', async () => {
-    // One present, and the page draws no Add button — this is what makes that
-    // a rule rather than a missing control.
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
 
@@ -326,8 +302,7 @@ describe('an automation’s offer set', () => {
     await offerAction('moveOffer', rest.id, { templateId: offers[2].id, direction: 'down' });
     expect(await setOf(rest.id)).toEqual(['First', 'Second', 'Third']);
 
-    // Already at the top: a success that writes nothing, because the button is
-    // disabled there and reaching this is a stale page.
+    // Already at the top: a success that writes nothing.
     expect(
       await offerAction('moveOffer', rest.id, { templateId: offers[0].id, direction: 'up' })
     ).toMatchObject({ moved: true });
@@ -366,8 +341,7 @@ describe('an automation’s offer set', () => {
   });
 
   it('refuses to retire the last offer, which would leave nothing to send', async () => {
-    // An automation that can issue nothing reads as absent, which turns the
-    // signup page into a 500 — not something a tidy-up button may do.
+    // An automation with no active offer reads as absent and 500s the signup page.
     const rest = await makeRestaurant();
     const { templates } = await makeWelcome(rest.id);
 
@@ -381,8 +355,6 @@ describe('an automation’s offer set', () => {
   });
 
   it('refuses to restore a birthday offer, like it refuses to add one', async () => {
-    // The gate is on both, and for the same reason: two active birthday
-    // offers is a state the job resolves by silently issuing the first.
     const rest = await makeRestaurant();
     const { template } = await makeAutomation(rest.id, 'birthday', { status: 'active' }, [
       { name: 'Birthday offer' }
@@ -400,8 +372,6 @@ describe('an automation’s offer set', () => {
   });
 
   it('matches nothing for an offer belonging to another restaurant', async () => {
-    // The template id arrives from a hidden input, and every writer scopes its
-    // WHERE by restaurant and campaign — so this is a miss, not a rewrite.
     const mine = await makeRestaurant();
     await makeWelcome(mine.id);
     const theirs = await makeRestaurant();
@@ -432,10 +402,6 @@ describe('the automation text switches', () => {
   });
 
   it('keeps each stage’s texts on its own switch', async () => {
-    // The whole reason each stage has its own column. A welcome text is asked
-    // for at the moment a guest hands over their number; a reminder arrives
-    // unprompted four days later; a review request follows a redemption.
-    // Turning one on must not turn another on.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {
       channels: 'both',
@@ -448,7 +414,6 @@ describe('the automation text switches', () => {
 
     const after = await channelsFor(rest.id, 'welcome');
     expect(after.reminder).toBe('both');
-    // ...and the other two switches are exactly where they were.
     expect(after.channels).toBe('both');
     expect(after.review).toBe('email');
 
@@ -457,9 +422,7 @@ describe('the automation text switches', () => {
   });
 
   it('switches the birthday reminder texts, which that page now owns', async () => {
-    // Birthday offers get reminders too (`STAGE_CAMPAIGN_TYPES`), so their
-    // page carries the same switch and it writes the birthday row's own
-    // column, not the welcome one's.
+    // Writes the birthday row's own column, not the welcome one's.
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
     const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
@@ -469,9 +432,6 @@ describe('the automation text switches', () => {
   });
 
   it('refuses the review switch on an automation that sends no review request', async () => {
-    // The review request is welcome-only. Writing `reviewChannels` on a
-    // birthday row would set a column the job never reads there, and the page
-    // renders no switch for it.
     const rest = await makeRestaurant();
     await makeBirthday(rest.id);
     const actions = actionsFor(async () => ({ ...REST, id: rest.id }), 'birthday');
@@ -489,8 +449,6 @@ describe('the automation text switches', () => {
 
     const row = await channelsFor(rest.id, 'birthday');
     expect(row.channels).toBe('both');
-    // Still a draft: whether it texts and whether it sends at all are two
-    // different questions, and this switch answers only the first.
     expect(row.status).toBe('draft');
   });
 
@@ -502,11 +460,8 @@ describe('the automation text switches', () => {
   });
 
   it('fails loudly on a text-only campaign rather than reporting a change', async () => {
-    // The refusal used to return the unchanged value, which the action could
-    // not tell from a success — so the page toasted "switched off" over a
-    // campaign that was still texting, and the switch snapped back. A refusal
-    // the UI cannot distinguish from a success is worse than the state it is
-    // protecting.
+    // A refusal the UI cannot tell from a success toasts "switched off" over a
+    // campaign still texting.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, { channels: 'sms' });
     const actions = actionsFor(async () => ({ ...REST, id: rest.id }));
@@ -515,7 +470,6 @@ describe('the automation text switches', () => {
 
     expect(result).toMatchObject({ status: 409 });
     expect((result as { data: { message: string } }).data.message).toMatch(/text only/i);
-    // And nothing moved.
     expect((await channelsFor(rest.id, 'welcome')).channels).toBe('sms');
   });
 });
@@ -541,10 +495,6 @@ describe('what an automation page is given', () => {
   });
 
   it('reports the same click figures the dashboard tile does', async () => {
-    // Both pages belong to one dashboard, so the welcome automation's panel and
-    // the owner dashboard's click-through tile must be counting the same rows —
-    // two answers to "how many links got used?" on two pages of one product is
-    // a bug report, whichever is right.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     for (const clicked of [true, true, false]) {
@@ -581,8 +531,7 @@ describe('what an automation page is given', () => {
       'Reminder',
       'Review request'
     ]);
-    // Every stage carries a real subject and a body — the point of the page is
-    // that these come out of the send's own template functions.
+    // Every stage comes out of the send's own template functions.
     for (const stage of data.preview!.stages) {
       expect(stage.email.subject).toBeTruthy();
       expect(stage.email.html).toContain('<!doctype html>');
@@ -591,9 +540,6 @@ describe('what an automation page is given', () => {
   });
 
   it('shows no text for a stage whose own channel is off, and only that stage', async () => {
-    // The panel says why rather than rendering a message that will not be
-    // sent — and each stage answers from its own column, which is the split:
-    // reminder texts off must not silence the review request's preview.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {
       channels: 'both',
@@ -628,15 +574,11 @@ describe('what an automation page is given', () => {
     const data = await automationPageData(rest, 'birthday', ORIGIN);
 
     const [own, reminder] = data.preview!.stages;
-    // The offer itself is email-only while its reminder texts — two columns.
     expect(own.sms).toBeNull();
     expect(reminder.sms).not.toBeNull();
   });
 
   it('marks the review request unsendable without a Google review link', async () => {
-    // `canRequestReview` refuses without somewhere to send the guest, so the
-    // stage renders and never sends. Showing it unmarked would promise a
-    // message the restaurant does not make.
     const rest = await makeRestaurant({ googleReviewUrl: null });
     await makeWelcome(rest.id);
 
@@ -644,7 +586,6 @@ describe('what an automation page is given', () => {
 
     const review = data.preview!.stages.find((s) => s.label === 'Review request')!;
     expect(review.blocked).toMatch(/Google review link/i);
-    // The two that do send say nothing.
     expect(data.preview!.stages.filter((s) => s.blocked !== null)).toHaveLength(1);
   });
 
@@ -658,9 +599,6 @@ describe('what an automation page is given', () => {
   });
 
   it('reports a paused restaurant as paused', async () => {
-    // Every send is gated on `pausedAt`, so a page reading "Active" over a full
-    // set of previews would tell the owner their guests are getting mail that
-    // is not going out.
     const rest = await makeRestaurant({ pausedAt: new Date() });
     await makeWelcome(rest.id);
 
@@ -669,9 +607,7 @@ describe('what an automation page is given', () => {
   });
 
   it('describes who a text switch reaches, without claiming the whole list', async () => {
-    // The dialog used to be fed the entire SMS-consented audience, which none
-    // of these switches sends to: the welcome text goes out at signup, so it
-    // reaches nobody already on the list.
+    // The welcome text goes out at signup, so it reaches nobody already on the list.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -687,11 +623,8 @@ describe('what an automation page is given', () => {
   });
 
   it('warns that the reminder switch texts guests already in the window', async () => {
-    // The bug this pins. `runSequence` selects offers already inside the
-    // reminder window and sends whichever leg is still owed, so the instant
-    // `reminderChannels` allows SMS those guests are owed a text and the next
-    // hourly pass sends it. Reusing the welcome switch's copy here told the
-    // owner the exact opposite — that nobody already on the list is affected.
+    // Flipping `reminderChannels` owes every guest already in the window a
+    // text on the next hourly pass; the welcome switch's copy says the opposite.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -705,19 +638,13 @@ describe('what an automation page is given', () => {
 
     expect(data.reminderAudience).toMatch(/already inside the reminder window/i);
     expect(data.reminderAudience).toMatch(/\b1 guest is\b/);
-    // ...and it must not repeat the welcome switch's claim.
     expect(data.reminderAudience).not.toMatch(/not texted by this/i);
-    // The welcome switch's own copy is untouched and still correct.
     expect(data.smsAudience).toMatch(/not texted by this/i);
-    // The reminder does not leak into the review switch's answer: that guest
-    // has not redeemed, so the review switch reaches nobody yet.
+    // That guest has not engaged, so the review switch reaches nobody yet.
     expect(data.reviewAudience).toMatch(/Nobody is currently owed a review text/i);
   });
 
   it('counts a guest whose click is in the review window against that switch alone', async () => {
-    // A click a day and a half old sits inside the review window. With texts
-    // off, no SMS row was written, so this guest really is owed one the moment
-    // the column flips, and the next hourly pass sends it.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -735,10 +662,6 @@ describe('what an automation page is given', () => {
   });
 
   it('counts an in-store redemption in the review window the same way', async () => {
-    // The redemption is the other engagement signal, and the dialog prices
-    // the same select the job runs — so a guest who redeemed at the counter a
-    // day and a half ago is owed the text just as a guest who clicked is, and
-    // is out of the reminder window just the same.
     const rest = await makeRestaurant({ redemption: 'both' });
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -754,11 +677,7 @@ describe('what an automation page is given', () => {
   });
 
   it('tells the truth about the review switch when there is no review link', async () => {
-    // `canRequestReview` refuses every send without a Google review link, so
-    // the dialog must not promise that texts start the moment a guest redeems
-    // — the preview already marks the stage unsendable, and the dialog has
-    // to agree with it. This guest's click is inside the window and would
-    // otherwise be counted.
+    // This guest's click is inside the window and would otherwise be counted.
     const rest = await makeRestaurant({ googleReviewUrl: null });
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -787,10 +706,7 @@ describe('what an automation page is given', () => {
   });
 
   it('hands the page the channel columns, not does-it-text booleans', async () => {
-    // A boolean collapsed 'sms' into "texts: true", and the page drew that as
-    // "Email and text" while a hardcoded row underneath announced email was on
-    // — over a campaign that sends no email at all. Both halves have to come
-    // from the column.
+    // A boolean collapses 'sms' into "texts: true" and the page draws email as on.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {
       channels: 'sms',
@@ -806,8 +722,6 @@ describe('what an automation page is given', () => {
   });
 
   it('describes the email audience in the campaign’s own terms', async () => {
-    // "Every guest on your list has one" is true of the welcome offer and false
-    // of the birthday offer, which reaches only guests who gave a birthday.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
     await makeBirthday(rest.id);
@@ -830,10 +744,7 @@ describe('what an automation page is given', () => {
   });
 
   it('counts a text preview against a real offer link, not a placeholder', async () => {
-    // /demo/messages learned this the hard way. `/go/sample` is a fraction of
-    // the length of a real tracked link, so a preview built on it keeps
-    // description text the send has to clamp and reports a segment count no
-    // real message has.
+    // A short placeholder leaves room the real send has to clamp.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, { channels: 'both' });
 

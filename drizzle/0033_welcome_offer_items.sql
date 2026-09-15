@@ -11,7 +11,7 @@
 -- (`offer.chosen_item_id`) is 0034's, which backfills it from these items.
 --
 -- Three things can fail a deploy, and all of them fail safely — the pending
--- migrations run in one transaction (decisions.md §26), so it rolls back and
+-- migrations run in one transaction, so it rolls back and
 -- nothing ships:
 --
 -- - The pre-flight raises if one template is the `template_id` of two

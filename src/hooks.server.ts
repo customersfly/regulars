@@ -17,44 +17,25 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
   return svelteKitHandler({ event, resolve, auth, building });
 };
 
-// Route-prefix guards. Individual +layout.server.ts / +page.server.ts files
-// repeat the check they care about — this is the coarse net, not the only one,
-// because a load function that forgets it shouldn't be one typo from public.
-//
-// Exported for `hooks.server.spec.ts`, which is the only guard several /admin
-// form actions have (decisions.md §36) — narrowing this must fail the suite,
-// not just the next person who tries it in production.
+// Route-prefix guards: the coarse net, not the only one. Exported for
+// `hooks.server.spec.ts`, since this is the only guard several /admin form
+// actions have; see docs/decisions.md, "A 403 from the hook renders src/error.html".
 export const handleGuards: Handle = async ({ event, resolve }) => {
   const { pathname } = event.url;
   const { user } = event.locals;
 
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     if (!user) redirect(302, loginUrlFor(event.url));
-    // Signed in as the wrong role: 403 rather than a redirect to login, which
-    // would loop for an owner who is already signed in perfectly well. On a
-    // full-page request an error from here is rendered by `src/error.html`, not
-    // `+error.svelte` (a data request gets it as JSON and the client renders
-    // `+error.svelte`) — the `admin/+layout.server.ts` repeat never runs
-    // because this answers first.
-    // Do not narrow this to let the layout render it: this is the only guard
-    // the admin endpoints and actions have (decisions.md §36).
+    // Wrong role: 403 rather than a login redirect, which would loop for a signed-in owner.
+    // Do not narrow this to let the layout render it: endpoints and actions run no layout.
     if (!isAdmin(user)) error(403, 'This area is for CustomersFly administrators.');
   }
 
-  // Prefix-matched like /admin, so a route added under /dashboard later
-  // inherits the role check instead of depending on its author to repeat it.
-  //
-  // **This checks the role and nothing else.** *Which* restaurant an owner may
-  // look at is named in the path, where anyone can type anything, and is
-  // verified per request by `requireMembership` — not here, because a prefix
-  // guard cannot know which of a route's parameters is a restaurant. So a new
-  // route or action under /dashboard inherits no restaurant scoping from this
-  // block and must call `requireMembership` itself. A form action especially:
-  // a POST runs no parent layout load, so nothing above it will have checked.
+  // This checks the role and nothing else. Which restaurant an owner may see is
+  // `requireMembership`'s question, and every route and action under /dashboard
+  // must ask it itself; a POST runs no parent load.
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
     if (!user) redirect(302, loginUrlFor(event.url));
-    // Admins are owners of every restaurant here (decisions.md §38); which one
-    // is still `requireMembership`'s question, answered by the slug alone.
     if (!isAdmin(user) && user.role !== 'owner') {
       error(403, 'This area is for restaurant owners.');
     }

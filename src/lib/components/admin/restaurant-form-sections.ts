@@ -5,19 +5,9 @@ import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
 import type { Component } from 'svelte';
 
 /**
- * The restaurant form, divided into the four things it actually decides.
- *
- * One list because two surfaces render the same fields in the same order and
- * must not disagree about which group a field is in: the create form walks
- * these as steps (`/admin/restaurants/new`), and the settings form stacks them
- * as sections with a rail down the side (`/admin/restaurants/[id]`). A field
- * moved between groups moves on both pages, and `restaurant-fields.svelte` —
- * the one component that holds the markup — takes a `section` from here and
- * renders that group alone.
- *
- * The blurbs are written for the *settings* page, where each section is a card
- * with a heading; the create form overrides them per step, because a step is
- * addressed to somebody who has not seen the restaurant yet.
+ * The restaurant form's four groups, shared by the create form (as steps) and
+ * the settings form (as sections) so the two cannot disagree about which group
+ * a field is in. `restaurant-fields.svelte` renders one group per `section`.
  */
 export type RestaurantSectionId = 'identity' | 'offer' | 'brand' | 'contact';
 
@@ -67,16 +57,10 @@ export const RESTAURANT_SECTIONS: readonly RestaurantSection[] = [
 ];
 
 /**
- * The same groups as the settings page renders them — the **provisioning
- * facts** alone (decisions.md §54).
- *
- * Once a restaurant exists, what its guests are shown is the owner's: the
- * welcome offers, the ordering site, the reply-to address and the logo are
- * edited on the owner dashboard, which an admin reaches through Owner view
- * (§38). So the settings page drops the `brand` group entirely and renders
- * `offer` and `contact` reduced to the one admin field each still holds — the
- * redemption mode and the Google review link. The ids are the create form's,
- * so the setup checklist's anchors and the scroll-spy keep working.
+ * The settings page's groups: the provisioning facts alone, since the owner
+ * fields are edited on the owner dashboard. No `brand`; `offer` and `contact`
+ * reduced to one admin field each. The ids stay the create form's so the setup
+ * checklist's anchors keep working.
  */
 export const SETTINGS_SECTIONS: readonly RestaurantSection[] = [
   RESTAURANT_SECTIONS[0],

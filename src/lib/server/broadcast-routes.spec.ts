@@ -12,16 +12,8 @@ import {
 import { broadcastActions, listPageData } from './broadcast-routes';
 import { campaign, offerTemplate } from './db/schema';
 
-/**
- * The campaigns list and the broadcast composer's actions.
- *
- * The route is wiring: every rule these check lives in the factory, reached
- * through the `resolve` that names the restaurant — so these exercise the
- * factory directly rather than the page.
- *
- * Editing an automation's own offer and flipping its channels moved out with
- * the UI that did it; they live in `automation-routes.spec.ts` now.
- */
+// The route is wiring; every rule lives in the factory, driven here through
+// the `resolve` that names the restaurant.
 
 const REST = {
   id: '',
@@ -29,8 +21,6 @@ const REST = {
   timezone: 'America/New_York'
 };
 
-// `resolve` stays a closure rather than a plain rest object because one test
-// needs it to throw, the way requireMembership does for a non-member.
 function actionsFor(resolve: () => Promise<typeof REST>, campaignId = '') {
   return broadcastActions({
     resolve,
@@ -42,9 +32,7 @@ function actionsFor(resolve: () => Promise<typeof REST>, campaignId = '') {
 function eventPosting(fields: Record<string, string>) {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  // The origin is real because the SMS body's budget is measured against the
-  // offer URL it will carry, and a preview host is ~35 septets longer than
-  // production — the composer has to answer for the deployment it is running on.
+  // A real origin: the SMS budget is measured against the offer URL it will carry.
   return {
     request: { formData: async () => form },
     url: new URL('https://customersfly.com/dashboard/testaurant/campaigns')
@@ -55,10 +43,6 @@ describe('what the campaigns page is given', () => {
   beforeEach(resetDb);
 
   it('includes the welcome campaign, and keeps its template out of the library', async () => {
-    // The welcome campaign is excluded from `listBroadcasts` by type, and its
-    // template from the offer library, because both would break the UI that
-    // renders them. The page gets it as its own thing instead — this pins that
-    // arrangement, so a future "simplification" of either filter fails here.
     const rest = await makeRestaurant();
     const { template } = await makeWelcome(rest.id);
 
@@ -71,9 +55,6 @@ describe('what the campaigns page is given', () => {
   });
 
   it('carries the counts the row shows, scoped to that campaign', async () => {
-    // The row says "N of M clicked", and M must be this automation's offers
-    // rather than the restaurant's. A broadcast mints offers against the same
-    // restaurant, so an unscoped count reads high on a page about welcomes.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const broadcast = await makeBroadcast(rest.id);
@@ -97,10 +78,8 @@ describe('what the campaigns page is given', () => {
 describe('the wall clocks the composer posts', () => {
   beforeEach(resetDb);
 
-  // Both actions must read the picked time in the restaurant's zone — these
-  // pin the stored instants, because the cron (`promoteScheduled`) and the
-  // redemption gate compare instants, and an instant misread as UTC sends four
-  // hours early in New York.
+  // Pins the stored instant: a wall clock misread as UTC sends four hours
+  // early in New York.
 
   async function rowFor(id: string) {
     const db = await testDb();
@@ -185,8 +164,7 @@ describe('adding an offer to the library', () => {
       restaurantId: rest.id,
       name: 'Slow Tuesday',
       description: 'A free starter on your next visit',
-      // Uppercased on the way in: the code is shown uppercase everywhere, and
-      // a mixed-case copy must not read as a different code.
+      // Uppercased on the way in.
       promoCode: 'TUESDAY10'
     });
   });

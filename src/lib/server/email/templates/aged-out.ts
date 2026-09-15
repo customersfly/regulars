@@ -5,25 +5,15 @@ import { button, detailRows, emailShell, escapeHtml, heading, paragraph } from '
 export interface AgedOutData {
   /** Reminders that left their window still owed, over the band below. */
   reminders: number;
-  /** Review requests likewise. */
   reviewRequests: number;
   /** How far back the count looked, in hours. */
   bandHours: number;
 }
 
 /**
- * Internal alert to CustomersFly (LEAD_NOTIFY_EMAIL) when guests are ageing out
- * of the sequence's window unsent.
- *
- * Its own template rather than a third `kind` on `jobHealthEmail`, because it
- * is not the same message with a verdict flipped: nothing has stopped, nothing
- * failed, and the remedy is not "check the Worker is deployed". The sequence is
- * working exactly as designed and the design has become too small for the load,
- * which needs to read as a capacity report and not as an outage.
- *
- * The number is a rate rather than a total — the band overlaps consecutive runs
- * — and the copy has to say so, or the first thing anyone does with it is add
- * the figures up.
+ * Internal alert (LEAD_NOTIFY_EMAIL) when guests age out of the sequence's
+ * window unsent. A capacity report, not an outage: nothing has failed. The
+ * number is a rate, since the band overlaps consecutive runs, and the copy says so.
  */
 export function agedOutEmail(data: AgedOutData): EmailMessage {
   const total = data.reminders + data.reviewRequests;

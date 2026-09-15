@@ -7,19 +7,10 @@
   let avgCheck = $state(35);
   let signupPct = $state(25); // % of first-timers who join the VIP club
 
-  /**
-   * The one assumption the visitor does not set, stated rather than hidden: of
-   * the guests who join, this share tap their ordering link and order again in
-   * a month. Kept below the 48% click-through the sample dashboard shows.
-   *
-   * It is a *return* rate, not a redemption rate. For an online-ordering
-   * restaurant nothing is redeemed anywhere — the promo code is honoured by
-   * the restaurant's own checkout and we never see the order (docs/decisions.md,
-   * the tracked-links pivot); a counter restaurant records a redemption on the
-   * guest's own phone (§50), which is still a tap and not a sale. This slide is
-   * the one place in the product allowed to model a dollar figure, and only
-   * because it says on its face that it is a model.
-   */
+  // The one assumption the visitor does not set: the share of joined guests
+  // who tap their link and order again in a month. Source: kept below the 48%
+  // click-through the sample dashboard shows. A return rate, not a redemption
+  // rate; this slide is the one place allowed to model a dollar figure.
   const returnRate = 0.4;
 
   const signups = $derived(Math.round(guests * (signupPct / 100)));

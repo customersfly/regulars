@@ -3,16 +3,8 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import SignpostIcon from '@lucide/svelte/icons/signpost';
 
-  /**
-   * The restaurant's live partner codes, as the owner sees them: who is
-   * bringing guests in, and the files to reprint a card.
-   *
-   * Read-only, deliberately, and a section of its own rather than cards in the
-   * Always on grid beside the automations. Those open a page where something is
-   * changed; a partner code has nothing an owner changes — the key is printed
-   * and making or replacing a card is our work (decisions.md §41, §53). Retired
-   * codes are the admin's to see.
-   */
+  // The owner's read-only view of live partner codes: the key is printed and the cards are
+  // made by us, so there is nothing here to change. Retired codes are the admin's.
   interface PartnerCode {
     key: string;
     name: string;
@@ -75,9 +67,7 @@
               Window card
             </Button>
           {:else}
-            <span class="text-xs text-muted-foreground">
-              No card made yet. Ask CustomersFly.
-            </span>
+            <span class="text-xs text-muted-foreground"> No card made yet. Ask CustomersFly. </span>
           {/if}
         </div>
       </li>

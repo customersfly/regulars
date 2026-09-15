@@ -1,14 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from './+server';
 
-/**
- * The address the *pages* use for a logo. It names the object rather than the
- * restaurant, which is what lets it cache immutably — a key is a random UUID
- * and is never reused, so the bytes behind one can never change. Guest mail
- * uses `/[slug]/logo` instead, for the opposite reason; see that route.
- *
- * This route needs no database, so there is no `resetDb` here.
- */
+// The address the pages use for a logo: it names the object, so it caches
+// immutably. Guest mail uses `/[slug]/logo` instead. No database, so no `resetDb`.
 
 function eventFor(
   key: string,
@@ -51,8 +45,6 @@ describe('GET /logos/[key]', () => {
     expect(res.headers.get('content-type')).toBe('image/webp');
     expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
     expect(res.headers.get('etag')).toBe('"abc123"');
-    // Only ever a checked image type goes in, but the browser is told not to
-    // second-guess that on our own origin.
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 
@@ -79,8 +71,7 @@ describe('GET /logos/[key]', () => {
   });
 
   // A preview's rows are a Neon branch of production and name objects only
-  // production's bucket holds. This is the surface where that showed up as
-  // broken images on every page.
+  // production's bucket holds.
   describe('on a preview, where a read-only fallback bucket is bound', () => {
     it("serves a logo only production's bucket holds", async () => {
       const bucket = { get: vi.fn(async () => null) };
@@ -105,8 +96,6 @@ describe('GET /logos/[key]', () => {
     });
 
     it('still 404s when neither bucket has the key', async () => {
-      // The read-through fixes a preview's empty bucket; it does not turn a
-      // genuinely missing object into something quieter.
       const bucket = { get: vi.fn(async () => null) };
       const fallback = { get: vi.fn(async () => null) };
 

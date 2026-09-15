@@ -25,8 +25,6 @@ describe('purgeDemoData', () => {
   beforeEach(resetDb);
 
   it('deletes demo guests once their offer can no longer be live', async () => {
-    // The window is one day past the offer's own expiry, so a guest is never
-    // erased while still holding something the page promises is valid.
     const { rest, campaign } = await demoRestaurant();
     const old = await makeCustomer(rest.id);
     await makeOffer({ restaurantId: rest.id, customerId: old.id, campaignId: campaign.id });
@@ -36,7 +34,7 @@ describe('purgeDemoData', () => {
 
     const db = await testDb();
     expect(await db.select().from(customer)).toHaveLength(0);
-    // Their offer went with them, by cascade rather than by a second delete.
+    // Their offer went with them, by cascade.
     expect(await db.select().from(offer)).toHaveLength(0);
   });
 
@@ -52,7 +50,6 @@ describe('purgeDemoData', () => {
   });
 
   it('never touches a real restaurant’s guests, however old', async () => {
-    // The single most important thing this function must not do.
     const real = await makeRestaurant();
     const guest = await makeCustomer(real.id);
     await backdate(guest.id, 400);
@@ -65,7 +62,6 @@ describe('purgeDemoData', () => {
   });
 
   it('leaves sales leads alone, since they are not guest data', async () => {
-    // Leads are stored separately precisely so the purge cannot reach them.
     const db = await testDb();
     await db.insert(demoLead).values({ name: 'Owner', email: 'owner@restaurant.test' });
     await db.execute(sql`update "demo_lead" set created_at = now() - make_interval(days => 400)`);
@@ -89,8 +85,7 @@ describe('purgeDemoData', () => {
   });
 
   it('swallows its own failures, because it runs alongside things that matter more', async () => {
-    // It is called opportunistically from demo request handlers; a purge that
-    // threw would take the guest's page down with it.
+    // A purge that threw would take the guest's page down with it.
     await expect(purgeDemoData()).resolves.toBeUndefined();
   });
 });
@@ -98,11 +93,7 @@ describe('purgeDemoData', () => {
 describe('ensureDemoRestaurant', () => {
   beforeEach(resetDb);
 
-  /**
-   * The memo is module state, so each test takes a fresh copy of the module.
-   * The database underneath is still the same worker-wide PGlite — that is
-   * exactly what the global-symbol cache in tests/support/db.ts exists for.
-   */
+  /** The memo is module state, so each test takes a fresh copy of the module. */
   async function freshEnsure() {
     vi.resetModules();
     const { ensureDemoRestaurant } = await import('./demo');
@@ -110,9 +101,7 @@ describe('ensureDemoRestaurant', () => {
   }
 
   it('builds the whole demo from nothing', async () => {
-    // This is what makes an empty preview branch work with no seed step: the
-    // first demo request creates the restaurant and the campaign that issues
-    // its offers.
+    // What makes an empty preview branch work with no seed step.
     const ensure = await freshEnsure();
     const rest = await ensure();
 
@@ -136,19 +125,13 @@ describe('ensureDemoRestaurant', () => {
 
     await ensure();
 
-    // Asserted as "the second pass added nothing", not against a fixed count:
-    // the demo seeds one template per automation, so a hardcoded number goes
-    // stale every time an automation is added — which is exactly what it did
-    // when the birthday offer arrived, breaking a test about idempotence for a
-    // reason that had nothing to do with idempotence.
+    // "The second pass added nothing", not a fixed count that goes stale with each automation.
     expect(await db.select().from(restaurant)).toHaveLength(1);
     expect(await db.select().from(offerTemplate)).toHaveLength(afterFirst.length);
     expect(afterFirst.length).toBeGreaterThan(0);
   });
 
   it('reasserts the configured values over a drifted row', async () => {
-    // Config lives in code and propagates on deploy: a hand-edited demo
-    // restaurant goes back to what the code says next time anyone visits.
     const ensure = await freshEnsure();
     const first = await ensure();
     const db = await testDb();
@@ -160,12 +143,9 @@ describe('ensureDemoRestaurant', () => {
   });
 
   it('does not cache a failure', async () => {
-    // The memo resets on rejection, so one bad moment at startup does not
-    // leave every later demo request rejecting from the cache.
     const ensure = await freshEnsure();
     await ensure();
-    // A second module instance whose first call succeeds after resetDb proves
-    // the promise is rebuilt rather than replayed.
+    // A second module instance succeeding after resetDb proves the promise is rebuilt, not replayed.
     await resetDb();
     const rebuilt = await (await freshEnsure())();
     expect(rebuilt.slug).toBe(DEMO_SLUG);
@@ -176,8 +156,7 @@ describe('demoHistory', () => {
   const TODAY = '2026-07-29';
 
   it('covers every day the deltas reach back to', () => {
-    // HISTORY_DAYS + 1, inclusive of `today - HISTORY_DAYS`. One day short and
-    // the 90-day range's previous window opens on a day with no reading.
+    // HISTORY_DAYS + 1, inclusive of `today - HISTORY_DAYS`.
     const h = demoHistory(TODAY);
     expect(h.signups).toHaveLength(HISTORY_DAYS + 1);
     expect(h.clicks).toHaveLength(HISTORY_DAYS + 1);
@@ -187,8 +166,6 @@ describe('demoHistory', () => {
   });
 
   it('gives every range a comparison, so no tile silently loses its percentage', () => {
-    // The demo is a sales surface: three tiles showing "+44%" beside a fourth
-    // showing nothing reads as a broken page.
     const h = demoHistory(TODAY);
     for (const key of ['7d', '30d', '90d'] as const) {
       const range = rangeFor(key);
@@ -207,15 +184,12 @@ describe('demoHistory', () => {
   });
 
   it('keeps a day’s clicks below its signups, so the funnel reads the right way up', () => {
-    // A click is a signup's welcome link being used, so a day that clicks more
-    // than it signs up would read as a data bug on a sales surface.
     const h = demoHistory(TODAY);
     const signupsByDay = new Map(h.signups.map((p) => [p.day, p.value]));
     for (const point of h.clicks) {
       expect(point.value, point.day).toBeLessThanOrEqual(signupsByDay.get(point.day) ?? 0);
     }
-    // And the counter is the quieter door: fewer redemptions than clicks over
-    // the window, as the baseline's 27 against 131 says.
+    // The counter is the quieter door: fewer redemptions than clicks.
     const sum = (points: { value: number }[]) => points.reduce((n, p) => n + p.value, 0);
     expect(sum(h.redemptions)).toBeGreaterThan(0);
     expect(sum(h.redemptions)).toBeLessThan(sum(h.clicks));

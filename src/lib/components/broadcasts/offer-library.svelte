@@ -24,7 +24,7 @@
     orderingUrl: string | null;
   }
 
-  /** The host alone — the part of a link a reader checks at a glance. */
+  /** The host alone, the part of a link a reader checks at a glance. */
   function host(url: string): string {
     try {
       return new URL(url).host;
@@ -35,37 +35,16 @@
 
   let { templates }: { templates: Template[] } = $props();
 
-  /**
-   * Which template's delete is being confirmed, by id.
-   *
-   * One value rather than a flag per row: only one dialog can be open, and
-   * keying by id means a row added or removed underneath cannot leave some
-   * other row's dialog open against the wrong offer.
-   */
+  // Which template's delete is being confirmed, by id: only one dialog can be open.
   let confirming = $state<string | null>(null);
 
-  /**
-   * The add form lives behind a button rather than under the list.
-   *
-   * Inline, it was the tallest thing on the campaigns page — three fields and
-   * a button, permanently open, below two sections an owner actually came to
-   * read. The offers themselves are what this section is for; writing a new
-   * one is an occasional act and belongs behind an occasional control.
-   *
-   * Its errors are held here rather than in `form`, so a failed create raises
-   * the dialog's own alert instead of the page-level one behind it — which is
-   * scrolled off screen at the moment it would be shown.
-   */
+  // The add dialog's errors are held here rather than in `form`, so a failed
+  // create raises the dialog's own alert instead of the page-level one behind it.
   let addOpen = $state(false);
   let addError = $state<string | null>(null);
 
-  /**
-   * `closes` dismisses the confirmation as the request goes out.
-   * `AlertDialog.Action` closes on click by itself, but only while it *is* the
-   * button — given `type="submit"` inside a form it becomes the form's
-   * submitter and that behaviour goes with it, leaving the dialog sitting open
-   * over a row that is no longer there.
-   */
+  // `closes` dismisses the confirmation as the request goes out: an
+  // `AlertDialog.Action` given `type="submit"` no longer closes itself.
   function track(success?: string, closes = false) {
     return () => {
       if (closes) confirming = null;
@@ -82,11 +61,7 @@
     };
   }
 
-  /**
-   * The add dialog closes only on a success, so a rejected offer keeps what was
-   * typed and says why. `update` still runs on both, which is what refreshes
-   * the list underneath and clears the fields for the next one.
-   */
+  // The add dialog closes only on a success, so a rejected offer keeps what was typed.
   function trackAdd() {
     addError = null;
     return async ({
@@ -114,9 +89,9 @@
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Offer library</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Offers a one-time campaign can attach. Your welcome and birthday offers aren't here. Each
-        is edited on its own page, under Always on, since they belong to an automation rather than
-        to any one send.
+        Offers a one-time campaign can attach. Your welcome and birthday offers aren't here. Each is
+        edited on its own page, under Always on, since they belong to an automation rather than to
+        any one send.
       </p>
     </div>
 
@@ -210,10 +185,6 @@
   {#if templates.length}
     <div class="grid gap-3 sm:grid-cols-2">
       {#each templates as t (t.id)}
-        <!-- Drawn as the thing it is. An offer is a ticket a guest is handed,
-             so the row wears a stub and a torn edge rather than looking like
-             another settings field — which is what it looked like, three
-             lines of grey text above a form. -->
         <div
           class="relative flex gap-4 overflow-hidden rounded-xl bg-card p-4 ring-1 ring-foreground/10"
         >
@@ -245,13 +216,8 @@
             </p>
           </div>
 
-          <!--
-            Confirmed, because the button is a bare trash icon beside a row of
-            text: there is nothing between a mis-click and an offer gone, and
-            nothing afterwards that says which one it was. The submit lives inside
-            the dialog's own form — `AlertDialog.Content` is portalled to the end
-            of the document, so a button in there is in no form that wraps it.
-          -->
+          <!-- The submit lives inside the dialog's own form: `AlertDialog.Content` is
+               portalled to the end of the document, so a button in there is in no form that wraps it. -->
           <AlertDialog.Root
             open={confirming === t.id}
             onOpenChange={(open) => (confirming = open ? t.id : null)}

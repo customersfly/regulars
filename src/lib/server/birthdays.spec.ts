@@ -14,26 +14,11 @@ import {
 } from './db/schema';
 import { runBirthdays } from './birthdays';
 
-/**
- * The ceiling these tests drive, passed in rather than taken from
- * `BIRTHDAY_BATCH`. The production constant is 200 — a number chosen because a
- * whole invocation makes it free — and seeding 203 guests to watch a batch stop
- * tests the harness's patience rather than the batch. What matters is that the
- * ceiling is *honoured*, which any number proves.
- */
+// A small ceiling passed in rather than `BIRTHDAY_BATCH`: any number proves it is honoured.
 const BATCH = 6;
 
-/**
- * The birthday automation.
- *
- * Every case fixes an instant and a timezone rather than leaning on the real
- * clock: the whole feature is "what day is it *there*", so a test that used
- * `new Date()` would pass or fail depending on the hour it ran.
- */
-
 const ORIGIN = 'https://test.local';
-// 14:00 UTC is 10:00 in New York — past the 9am send hour — and 06:00 in Los
-// Angeles, which is not. One instant, two answers, which is the point.
+// 14:00 UTC is 10:00 in New York (past the 9am send hour) and 06:00 in Los Angeles (not).
 const NOW = new Date('2026-07-30T14:00:00Z');
 const TODAY = { month: 7, day: 30 };
 
@@ -43,9 +28,6 @@ async function birthdayRestaurant(
   status = 'active'
 ) {
   const rest = await makeRestaurant({ timezone: 'America/New_York', ...over });
-  // Through the shared builder, so the campaign owns its offer the way
-  // provisioning writes it — `campaign.template_id` is a broadcast's alone, and
-  // a CHECK refuses an automation row that fills it in.
   const { campaign: camp, template } = await makeAutomation(
     rest.id,
     'birthday',
@@ -81,10 +63,7 @@ describe('who gets a birthday offer', () => {
   });
 
   it('does not send again on a second tick the same day', async () => {
-    // The load-bearing one. `campaign_run_live_uq` only stops two runs being
-    // live at once; once the first finished, nothing but `run_key` stops a
-    // second run existing for the same date — and a second run means a new
-    // run_id, which both dedup indexes treat as untouched work.
+    // Only `run_key` stops a second run for the same date once the first finished.
     const { rest } = await birthdayRestaurant();
     await guestBornToday(rest.id);
 
@@ -96,24 +75,18 @@ describe('who gets a birthday offer', () => {
   });
 
   it('waits until 9am where the restaurant is', async () => {
-    // Same instant as the passing case above; Los Angeles is simply not there
-    // yet. Without the local-hour check this guest would be wished a happy
-    // birthday at six in the morning.
     const { rest } = await birthdayRestaurant({ timezone: 'America/Los_Angeles' });
     await guestBornToday(rest.id);
 
     expect(await runBirthdays(ORIGIN, NOW)).toMatchObject({ due: 0, sent: 0 });
     expect(await sentTo()).toEqual([]);
 
-    // Five hours later it is 11:00 there, and the same guest is due.
+    // Five hours later it is 11:00 there.
     const later = await runBirthdays(ORIGIN, new Date('2026-07-30T19:00:00Z'));
     expect(later).toMatchObject({ due: 1, sent: 1 });
   });
 
   it('sends nothing while the campaign is switched off', async () => {
-    // A campaign is created sending, so 'draft' here is an owner's own
-    // decision. This is the whole of the on/off switch, so it is worth
-    // asserting rather than assuming.
     const { rest } = await birthdayRestaurant({}, 'draft');
     await guestBornToday(rest.id);
 
@@ -127,7 +100,7 @@ describe('who gets a birthday offer', () => {
 
     const summary = await runBirthdays(ORIGIN, NOW);
 
-    // Still due — the restaurant's day was dealt with — but nobody to mail.
+    // Still due, but nobody to mail.
     expect(summary).toMatchObject({ due: 1, sent: 0 });
     expect(await sentTo()).toEqual([]);
   });
@@ -145,7 +118,6 @@ describe('who gets a birthday offer', () => {
   it('leaves guests whose birthday is another day alone', async () => {
     const { rest } = await birthdayRestaurant();
     await makeCustomer(rest.id, { birthdayMonth: 7, birthdayDay: 31 });
-    // No birthday at all: both columns null, which the CHECK requires together.
     await makeCustomer(rest.id, { birthdayMonth: null, birthdayDay: null });
 
     expect(await runBirthdays(ORIGIN, NOW)).toMatchObject({ due: 1, sent: 0 });
@@ -161,31 +133,25 @@ describe('who gets a birthday offer', () => {
 
     const [issued] = await db.select().from(offer).where(eq(offer.customerId, guest.id));
     expect(issued.campaignId).toBe(camp.id);
-    // One present, carried by one gift on the offer.
     const gifts = await db.select().from(offerItem).where(eq(offerItem.offerId, issued.id));
     expect(gifts).toHaveLength(1);
     expect(gifts[0].description).toBe('A free dessert to celebrate your birthday');
-    // Keyed to the run, which is what stops next year's offer colliding with
-    // this one — see decisions.md on `offer_customer_active_uq`.
+    // Keyed to the run, which is what stops next year's offer colliding with this one.
     expect(issued.runId).not.toBeNull();
 
     const [run] = await db.select().from(campaignRun).where(eq(campaignRun.id, issued.runId!));
     expect(run.runKey).toBe('2026-07-30');
-    // Closed before the tick returned, so tomorrow's run is not blocked by it.
     expect(run.status).toBe('done');
   });
 
   it('finishes a day a dead tick left half-done', async () => {
-    // A Worker cut off mid-send leaves the run `running` under today's key. If
-    // that were treated as "today is taken", every later tick would skip the
-    // restaurant and the guests it never reached would wait a year.
+    // A run left `running` under today's key must be resumed, not treated as "today is taken".
     const db = await testDb();
     const { rest, campaign: camp } = await birthdayRestaurant();
     const reached = await guestBornToday(rest.id);
     const stranded = await guestBornToday(rest.id);
 
-    // Stand in for the interrupted tick: today's run is open, and one guest
-    // already has their claim, exactly as the dead invocation would have left it.
+    // Today's run is open and one guest already has their claim.
     const [run] = await db
       .insert(campaignRun)
       .values({
@@ -208,8 +174,6 @@ describe('who gets a birthday offer', () => {
 
     const summary = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
 
-    // Only the guest the dead tick missed, and the claim index is what keeps
-    // the other one from being mailed twice.
     expect(summary).toMatchObject({ sent: 1 });
     expect(await sentTo()).toEqual([stranded.email]);
 
@@ -218,8 +182,7 @@ describe('who gets a birthday offer', () => {
   });
 
   it('gives the claim back when the provider rate-limits, and mails them next tick', async () => {
-    // Settling a rate-limited send as `failed` would satisfy the claim index
-    // for good, and this guest would never be retried for their own birthday.
+    // Settled as `failed`, the claim index would be satisfied for good.
     const db = await testDb();
     const { sendEmail } = await emailSpy();
     const { rest } = await birthdayRestaurant();
@@ -229,7 +192,6 @@ describe('who gets a birthday offer', () => {
     const first = await runBirthdays(ORIGIN, NOW);
 
     expect(first).toMatchObject({ sent: 0, failed: 0, stopped: true });
-    // Nothing settled: the claim was handed back rather than burned.
     expect(await db.select().from(message)).toHaveLength(0);
 
     const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
@@ -239,10 +201,8 @@ describe('who gets a birthday offer', () => {
   });
 
   it('stops at the batch ceiling and carries on next tick', async () => {
-    // The job paces with a real `setTimeout`, so a full batch is ~8s of genuine
-    // sleeping. Collapsed to zero: the pacing is not what this test is about,
-    // and the ordering it asserts is unaffected. Not fake timers — PGlite's own
-    // async work resolves on real timers and freezing the clock deadlocks it.
+    // Pacing collapsed to zero. Not fake timers: PGlite resolves on real timers
+    // and freezing the clock deadlocks it.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -257,7 +217,6 @@ describe('who gets a birthday offer', () => {
         batchUnits: BATCH
       });
       expect(second).toMatchObject({ sent: 3, stopped: false });
-      // Everyone exactly once, across the two ticks.
       expect(new Set(await sentTo()).size).toBe(BATCH + 3);
     } finally {
       vi.unstubAllGlobals();
@@ -265,12 +224,8 @@ describe('who gets a birthday offer', () => {
   });
 
   it('does not let an overlapping tick close a run still being sent', async () => {
-    // Two ticks can overlap — Cloudflare's cron is at-least-once, and a manual
-    // curl is a second source. The later one resumes the same run, finds every
-    // guest already claimed, sends nothing, and used to mark the day done while
-    // the first was still mid-list. If the first then died, its unreached
-    // guests were stranded for a year: the very failure resuming exists to
-    // prevent, arriving by another road.
+    // The overlapping tick finds every guest claimed and sends nothing; it must
+    // not mark the day done while the first is still mid-list.
     const db = await testDb();
     const { rest, campaign: camp } = await birthdayRestaurant();
     for (let i = 0; i < 4; i++) await guestBornToday(rest.id);
@@ -292,25 +247,18 @@ describe('who gets a birthday offer', () => {
 
     await runBirthdays(ORIGIN, NOW);
 
-    // Still open while the first tick had three guests to go.
     expect(statusDuring).toBe('running');
-    // And closed once it genuinely finished them.
     const [after] = await db.select().from(campaignRun).where(eq(campaignRun.campaignId, camp.id));
     expect(after.status).toBe('done');
     expect(await sentTo()).toHaveLength(4);
   });
 
   it('does not re-touch a guest it already reached when the run resumes', async () => {
-    // A resumed run must advance, not start over: the year anti-join drops a
-    // guest with a message row, and `offer_customer_active_uq` is a full
-    // unique index now, so even a re-selected guest is adopted rather than
-    // issued a second link — whatever their offer's state.
     const db = await testDb();
     const { rest, campaign: camp } = await birthdayRestaurant();
     const guest = await guestBornToday(rest.id);
 
     await runBirthdays(ORIGIN, NOW);
-    // They use their ordering link the same afternoon.
     await db.update(offer).set({ clickedAt: new Date() }).where(eq(offer.customerId, guest.id));
     // Reopen the run, as a tick cut off mid-send would have left it.
     await db
@@ -321,17 +269,13 @@ describe('who gets a birthday offer', () => {
     const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
 
     expect(second).toMatchObject({ sent: 0, errors: 0 });
-    // One offer, and one email, for one birthday.
     expect(await db.select().from(offer).where(eq(offer.customerId, guest.id))).toHaveLength(1);
     expect(await sentTo()).toHaveLength(1);
   });
 
   it('holds the batch ceiling when nothing actually sends', async () => {
-    // The ceiling is there to bound subrequests, and a recipient costs the same
-    // three round trips whether the send succeeds or throws. Budgeting by
-    // `sent + failed` charged nothing for a batch that failed, so the next
-    // restaurant started again with the whole ceiling: three of them ran 180
-    // recipients against a limit of 60, and the tick reported itself complete.
+    // The ceiling bounds subrequests, and a recipient costs the same whether
+    // the send succeeds or throws; budgeting by `sent + failed` charged nothing.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -342,15 +286,12 @@ describe('who gets a birthday offer', () => {
       }
 
       const { sendEmail } = await emailSpy();
-      // The provider throws rather than returning `{ok: false}` — a socket
-      // reset, a DNS blip. Neither `sent` nor `failed` counts it.
+      // Throws rather than returning `{ok: false}`: neither `sent` nor `failed` counts it.
       sendEmail.mockRejectedValue(new Error('socket hang up'));
 
       const summary = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
 
       expect(sendEmail.mock.calls.length).toBeLessThanOrEqual(BATCH);
-      // And it says so, rather than reporting a clean tick over a ceiling it
-      // quietly blew through.
       expect(summary.stopped).toBe(true);
     } finally {
       vi.unstubAllGlobals();
@@ -358,11 +299,7 @@ describe('who gets a birthday offer', () => {
   });
 
   it('gives one offer a year even if the birthday moves', async () => {
-    // Written directly, because the public signup form can no longer do this —
-    // a birthday is fill-once there (decisions.md §19). This is an admin edit,
-    // or the Phase 2 preference centre. Deduplicating on today's run alone, a
-    // guest mailed on the 30th whose birthday then moved to the 31st would
-    // collect another offer the next day, and again the day after.
+    // Written directly: the signup form is fill-once, so this is an admin edit.
     const db = await testDb();
     const { rest } = await birthdayRestaurant();
     const guest = await guestBornToday(rest.id);
@@ -377,9 +314,7 @@ describe('who gets a birthday offer', () => {
   });
 
   it('comes back the following year', async () => {
-    // The other half of the same rule, and the one a year-wide anti-join could
-    // plausibly break: 2027 must not be excluded by 2026's send. This is the
-    // silent-collision failure decisions.md §11 was written about.
+    // 2027 must not be excluded by 2026's send.
     const { rest } = await birthdayRestaurant();
     const guest = await guestBornToday(rest.id);
 
@@ -394,8 +329,6 @@ describe('who gets a birthday offer', () => {
     const { rest } = await birthdayRestaurant();
     const guest = await makeCustomer(rest.id, { birthdayMonth: 2, birthdayDay: 29 });
 
-    // 2027 is not a leap year, and the automation does not care: it matches on
-    // month and day, so the guest is reached on the 29th whenever one exists.
     const leapDay = new Date('2028-02-29T14:00:00Z');
     const summary = await runBirthdays(ORIGIN, leapDay);
 
@@ -434,14 +367,11 @@ describe('birthday texts', () => {
     const db = await testDb();
     const rows = await db.select().from(message).where(eq(message.customerId, guest.id));
     expect(rows.map((r) => r.channel).sort()).toEqual(['email', 'sms']);
-    // One present, not two.
     expect(new Set(rows.map((r) => r.offerId)).size).toBe(1);
     expect(await db.select().from(offer).where(eq(offer.customerId, guest.id))).toHaveLength(1);
   });
 
   it('sends email alone while the owner has not turned texts on', async () => {
-    // The default a birthday campaign is created with: a birthday text is a
-    // second, unprompted message on a channel the guest has heard from once.
     const { rest } = await birthdayRestaurant();
     await guestBornToday(rest.id, { smsConsentAt: new Date() });
 
@@ -465,14 +395,8 @@ describe('birthday texts', () => {
   });
 
   it('halves the batch for a both-channel campaign, not just the charge', async () => {
-    // The tick's budget is in units and the engine's limit is in recipients,
-    // so the conversion has to happen *before* the run: handed `limit: 60`, a
-    // both-channel campaign would work sixty guests at two units each and only
-    // be charged after the subrequests were already spent — double the ceiling
-    // the charge exists to enforce.
-    //
-    // Pacing collapsed exactly as in "stops at the batch ceiling": sixty paced
-    // sends are ~8s of genuine sleeping this test is not about.
+    // The budget is in units and the engine's limit in recipients, so the
+    // conversion has to happen before the run, not after the subrequests are spent.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -487,7 +411,6 @@ describe('birthday texts', () => {
       expect(first).toMatchObject({ sent: BATCH / 2, sentSms: BATCH / 2 });
       expect(first.stopped).toBe(true);
 
-      // The rest go out on the next tick, an hour later on the same day.
       const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
       expect(second.sent).toBe(4);
       expect(new Set(await sentTo()).size).toBe(BATCH / 2 + 4);
@@ -497,11 +420,7 @@ describe('birthday texts', () => {
   });
 
   it('halves the batch for a text-only campaign too', async () => {
-    // A text alone is ~6 subrequests against email's ~4, so a channels='sms'
-    // campaign — reachable by seed or admin SQL even though no UI writes it —
-    // must pay the texting rate, not the email one. Charged as email-only it
-    // would run 60 recipients at ~360 subrequests against the ~280 the cron
-    // endpoint budgets for this job.
+    // channels='sms' is reachable by seed or admin SQL and must pay the texting rate.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -526,9 +445,8 @@ describe('birthday texts', () => {
   });
 
   it('comes back an hour later for a text the day’s budget refused', async () => {
-    // The year anti-join is per channel now. Keyed on the email row alone this
-    // guest would count as reached and never be texted — and the run, still
-    // owing them a text, would never close either.
+    // The year anti-join is per channel: keyed on the email row alone this guest
+    // would never be texted, and the run would never close.
     const { guest } = await textingBirthday();
     const db = await testDb();
     await db.execute(
@@ -537,7 +455,7 @@ describe('birthday texts', () => {
 
     const first = await runBirthdays(ORIGIN, NOW);
     expect(first).toMatchObject({ sent: 1, sentSms: 0 });
-    // Charged before the claim, so the refusal wrote nothing at all.
+    // Charged before the claim, so the refusal wrote nothing.
     const after = await db.select().from(message).where(eq(message.customerId, guest.id));
     expect(after.map((r) => r.channel)).toEqual(['email']);
 
@@ -545,7 +463,6 @@ describe('birthday texts', () => {
     const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
 
     expect(second.sentSms).toBe(1);
-    // ...and nobody was mailed twice on the way through.
     expect(await sentTo()).toHaveLength(1);
     const rows = await db.select().from(message).where(eq(message.customerId, guest.id));
     expect(rows.filter((r) => r.channel === 'email')).toHaveLength(1);

@@ -4,13 +4,8 @@ import { setEnv } from '../../../tests/support/env';
 import { server, TWILIO_SEND_URL } from '../../../tests/support/msw';
 
 /**
- * The Twilio adapter against a fake Twilio. Same reasoning as resend.spec.ts:
- * the request shape and the error mapping *are* the subject here.
- *
- * Configuration is varied through the suite-wide env mock (see
- * tests/support/env.ts). `configure` sets every variable the adapter reads,
- * so the .env.test baseline never decides a case: `''` is how a variable is
- * turned off, which is also what the adapter treats as unconfigured.
+ * The Twilio adapter against a fake Twilio. `configure` sets every variable
+ * the adapter reads, so the .env.test baseline never decides a case.
  */
 function configure(over: Record<string, string> = {}) {
   setEnv({
@@ -65,8 +60,7 @@ describe('sendSms', () => {
   });
 
   it('surfaces the STOP code so the caller can cache the opt-out', async () => {
-    // 21610 is Twilio telling us the guest replied STOP. Twilio enforces the
-    // block itself; we cache it only to stop paying for rejected calls.
+    // 21610 is Twilio telling us the guest replied STOP.
     captureSend(() =>
       HttpResponse.json({ code: 21610, message: 'unsubscribed recipient' }, { status: 400 })
     );
@@ -87,7 +81,6 @@ describe('sendSms', () => {
   });
 
   it('treats a 200 with no sid as a failure', async () => {
-    // Success is a message we can look up later, not merely a response.
     captureSend(() => HttpResponse.json({ status: 'queued' }));
     const { sendSms } = await freshTwilio();
 
@@ -102,11 +95,7 @@ describe('sendSms', () => {
   });
 
   it('times every call that was made, including the ones that failed', async () => {
-    // The duration exists to settle whether Twilio is fast enough for the
-    // drain's text-only batch of 100 to fit inside its deadline, and the calls
-    // that would say otherwise are the slow ones. Logging only successes would
-    // censor exactly the tail worth measuring — a record that could confirm the
-    // batch size and never contradict it.
+    // Logging only successes would censor exactly the slow tail worth measuring.
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const timings = () => log.mock.calls.map(String).filter((l) => l.includes('took'));
 
@@ -116,14 +105,12 @@ describe('sendSms', () => {
     await (await freshTwilio()).sendSms('+12125550100', message);
     expect(timings()).toHaveLength(1);
 
-    // A Twilio-side rejection.
     server.use(
       http.post(TWILIO_SEND_URL, () => HttpResponse.json({ code: 21610 }, { status: 400 }))
     );
     await (await freshTwilio()).sendSms('+12125550100', message);
     expect(timings()).toHaveLength(2);
 
-    // And the network giving out, which is the shape a timeout takes.
     server.use(http.post(TWILIO_SEND_URL, () => HttpResponse.error()));
     await (await freshTwilio()).sendSms('+12125550100', message);
     expect(timings()).toHaveLength(3);
@@ -132,8 +119,6 @@ describe('sendSms', () => {
   });
 
   it('does not time a call it never made', async () => {
-    // The unconfigured guards return before the request, so there is no
-    // duration to report and reporting one would poison the sample with zeros.
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     configure({ TWILIO_ACCOUNT_SID: '' });
     await (await freshTwilio()).sendSms('+12125550100', message);
@@ -142,8 +127,7 @@ describe('sendSms', () => {
   });
 
   it('authenticates with the API key, not the account sid', async () => {
-    // The account sid goes in the URL; the key pair goes in the header. Mixing
-    // them up produces a 401 that looks like a credentials problem.
+    // The account sid goes in the URL; the key pair goes in the header.
     const seen = captureSend(() => HttpResponse.json({ sid: 'SM1', status: 'queued' }));
     const { sendSms } = await freshTwilio();
     await sendSms('+12125550100', message);
@@ -176,8 +160,6 @@ describe('sendSms', () => {
   });
 
   it('does not call out at all when Twilio is not configured', async () => {
-    // Previews and most local dev run with SMS switched off; a request that
-    // cannot succeed must not be made, and must not burn spend budget.
     configure({ TWILIO_ACCOUNT_SID: '' });
     server.use(
       http.post(TWILIO_SEND_URL, () => {

@@ -20,12 +20,7 @@ import {
   sourceCounts
 } from './partners';
 
-/**
- * Partner codes: a key on the one signup URL, credited on the guest row
- * (decisions.md §53). What is pinned here is the source of truth for every
- * surface that shows them — the URL a code encodes, which key names which
- * partner, and how guests are counted against each.
- */
+// Pins the URL a code encodes, which key names which partner, and how guests are counted.
 
 describe('partnerSignupUrl', () => {
   it('puts the key on the restaurant’s one signup page', () => {

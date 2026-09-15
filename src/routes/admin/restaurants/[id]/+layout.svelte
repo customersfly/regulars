@@ -19,35 +19,9 @@
   import { cn } from '$lib/utils';
   import type { LayoutData } from './$types';
 
-  /**
-   * One restaurant's band inside the admin console.
-   *
-   * It exists because /admin had two levels of navigation and only ever drew
-   * one. The console rail says which *section of the console* you are in; below
-   * it, a restaurant has five pages of its own, and those were reachable only
-   * as a column of look-alike cards halfway down the overview — so "where do I
-   * find this restaurant's guests" was answered by scrolling, and every
-   * sub-page then opened with a lone grey back link and no way to reach the
-   * owner's view of the same restaurant at all.
-   *
-   * Three things live here for that reason, and each is true of every page
-   * below rather than of one of them:
-   *
-   * - **Identity** — the guest's own mark, the name, the slug, and whether it
-   *   is sending. The same rule the owner dashboard's band follows: a page
-   *   below never repeats the name, it leads with its own work.
-   * - **The doors that leave /admin** — Owner view and Guest signup, labelled
-   *   by whose screen each is rather than by what it contains (decisions.md
-   *   §43), and the switcher, which lands on the *same section* of another
-   *   restaurant.
-   * - **The rail** — the five pages this restaurant has, with the failed-send
-   *   count riding on its tab, since that is the one of them that can be
-   *   urgent while nothing on the page you are reading says so.
-   *
-   * The palette is the console's, not the owner dashboard's: no amber, an
-   * inverted pill under the current tab. §43 is about the two surfaces being
-   * told apart at a glance, and a nested band is still this surface.
-   */
+  // One restaurant's band inside the admin console: identity, the doors out
+  // (Owner view, Guest signup, the switcher) and the rail of its five pages.
+  // The palette is the console's, not the owner dashboard's: no amber.
   let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
   let base = $derived(`/admin/restaurants/${data.restaurant.id}`);
@@ -67,35 +41,22 @@
     { href: `${base}/qr`, label: 'QR & print', icon: QrCodeIcon, count: 0 }
   ]);
 
-  // The overview is the bare path, so it only counts as current when nothing
-  // follows it — otherwise every sub-page would light two tabs.
+  // The overview is the bare path, so it is current only when nothing follows it.
   function isCurrent(href: string): boolean {
     const path = page.url.pathname;
     return href === base ? path === base : path.startsWith(href);
   }
 
-  /**
-   * The same *section* under another restaurant, exactly as the owner
-   * dashboard's switcher does it. Anything deeper than the section names a
-   * record — `qr/download` is the only one today — and carrying it across
-   * would land on another restaurant's copy of a file the admin did not ask
-   * for. Dropping to the section is the honest equivalent.
-   */
+  /** The same section under another restaurant; anything deeper names a record and is dropped. */
   function switchTo(id: string): string {
     const rest = page.url.pathname.slice(base.length).split('/').filter(Boolean);
     return `/admin/restaurants/${id}${rest[0] ? `/${rest[0]}` : ''}`;
   }
 </script>
 
-<!-- The way back is the console's one-line breadcrumb above this band
-     (`admin/+layout.svelte`), which is all of the console these pages show:
-     this band and its rail are the navigation here, not a second tier under
-     the console's own. -->
+<!-- The way back is the console's breadcrumb above this band (`admin/+layout.svelte`). -->
 <div class="mb-8 overflow-hidden rounded-2xl border bg-card/50">
   <div class="flex flex-wrap items-center gap-x-4 gap-y-4 px-4 py-5 sm:px-5">
-    <!-- The guest's own mark, so the restaurant an admin knows by its sign is
-         the restaurant they see here. `brand-mark` is the one component that
-         answers "logo, or which initial?". -->
     <BrandMark
       name={data.restaurant.name}
       logoKey={data.restaurant.logoKey}
@@ -121,9 +82,6 @@
       </div>
       <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
         <p class="truncate font-mono text-xs text-muted-foreground">/{data.restaurant.slug}</p>
-        <!-- A pause is true of every tab, so it is announced on every tab —
-             the same rule the owner band follows. The page that shows the
-             consequence still explains it. -->
         {#if paused}
           <span
             class="flex items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive"
@@ -140,10 +98,7 @@
       </div>
     </div>
 
-    <!-- The two screens this restaurant has that are not ours, then the way
-         sideways. The first two leave /admin, so both open in a new tab and
-         say so with the arrow glyph — an admin checking what an owner or a
-         guest sees is mid-task here. The switcher stays in this tab. -->
+    <!-- Owner view and Guest signup leave /admin, so they open in a new tab. -->
     <div class="flex flex-wrap items-center gap-2">
       <Button
         href="/dashboard/{data.restaurant.slug}"
@@ -173,11 +128,7 @@
       {#if data.restaurants.length > 1}
         <Popover.Root bind:open={switcherOpen}>
           <Popover.Trigger>
-            <!-- A disclosure button, not a combobox: bits-ui points its
-                 `aria-controls` at a dialog, and the restaurant's name is
-                 stated beside it in the band rather than by this button. Same
-                 reasoning as the owner dashboard's switcher, which this
-                 mirrors. -->
+            <!-- A disclosure button, not a combobox: bits-ui points `aria-controls` at a dialog. -->
             {#snippet child({ props })}
               <Button
                 {...props}
@@ -198,9 +149,7 @@
                 <Command.Empty>No restaurant found.</Command.Empty>
                 <Command.Group value="restaurants">
                   {#each data.restaurants as rest (rest.id)}
-                    <!-- Keyed on the slug, which is unique; the name is what the
-                         search matches, via keywords, since two restaurants can
-                         share one. -->
+                    <!-- Keyed on the slug, which is unique; two restaurants can share a name. -->
                     <Command.LinkItem
                       value={rest.slug}
                       keywords={[rest.name]}
@@ -208,9 +157,7 @@
                       onSelect={() => (switcherOpen = false)}
                       aria-current={rest.id === data.restaurant.id ? 'true' : undefined}
                     >
-                      <CheckIcon
-                        class={cn(rest.id !== data.restaurant.id && 'text-transparent')}
-                      />
+                      <CheckIcon class={cn(rest.id !== data.restaurant.id && 'text-transparent')} />
                       <span class="truncate">{rest.name}</span>
                     </Command.LinkItem>
                   {/each}
@@ -223,10 +170,9 @@
     </div>
   </div>
 
-  <!-- The tint and the rule stay on the nav; the scroller inside carries the
-       fade, since a mask fades everything its element paints. -->
+  <!-- The scroller inside carries the fade: a mask fades everything its element paints. -->
   <nav class="border-t bg-background/50" aria-label="{data.restaurant.name} sections">
-    <div use:rail class="rail-fade overflow-x-auto px-3 py-2 sm:px-4">
+    <div use:rail class="overflow-x-auto rail-fade px-3 py-2 sm:px-4">
       <div class="inline-flex gap-1">
         {#each sections as section (section.href)}
           {@const Icon = section.icon}
@@ -243,8 +189,6 @@
           >
             <Icon class="size-4" />
             {section.label}
-            <!-- Zero-suppressed: "Failed sends 0" is a number nobody needs, and
-                 the tab already reads as empty when it is. -->
             {#if section.count}
               <span
                 class={cn(

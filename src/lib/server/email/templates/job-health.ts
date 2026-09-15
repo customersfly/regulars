@@ -4,11 +4,9 @@ import { formatAge, formatDuration, formatTimestamp } from '../../time';
 import { button, detailRows, emailShell, escapeHtml, heading, paragraph } from './layout';
 
 export interface JobHealthData {
-  /** Down and recovered are the same message with the verdict flipped. */
   kind: 'down' | 'recovered';
   /** Human name of the job, e.g. "the hourly message sequence". */
   label: string;
-  /** When it last succeeded — the start of the outage on a `down`. */
   lastSuccessAt: Date;
   /** Seconds since that success, at the moment the mail was raised. */
   ageSeconds: number;
@@ -16,15 +14,7 @@ export interface JobHealthData {
   consequence: string;
 }
 
-/**
- * Internal alert to CustomersFly (LEAD_NOTIFY_EMAIL) when a scheduled job has
- * stopped running, and again when it starts.
- *
- * One function for both, because the difference really is one branch — the
- * `broadcastEmail` precedent. The recovery half is not a courtesy: without it
- * the only way to learn an outage ended is to remember to go and look, which
- * is the habit this whole feature exists to remove.
- */
+/** Internal alert (LEAD_NOTIFY_EMAIL) when a scheduled job stops running, and again when it recovers. */
 export function jobHealthEmail(data: JobHealthData): EmailMessage {
   const down = data.kind === 'down';
   const duration = formatDuration(data.ageSeconds);

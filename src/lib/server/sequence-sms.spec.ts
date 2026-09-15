@@ -15,13 +15,8 @@ import { customer, message } from './db/schema';
 import { SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
 
 /**
- * Reminder and review-request texts.
- *
- * These stages hang off the issuing campaign, and each gets its own knob —
- * `campaign.reminderChannels` and `campaign.reviewChannels` — rather than
- * riding `channels`. That separation is the thing most worth pinning: turning
- * welcome texts on must not silently start texting reminders four days later,
- * and turning reminder texts off must not silence the review request.
+ * Reminder and review-request texts. Each stage has its own channel column
+ * (`reminderChannels`, `reviewChannels`) rather than riding `channels`.
  */
 
 const ORIGIN = 'https://test.local';
@@ -94,8 +89,6 @@ describe('the reminder stage by text', () => {
   });
 
   it('does not text when only the welcome offer does', async () => {
-    // The separation this knob exists for. A restaurant texting its welcome
-    // offer has said nothing about texting reminders days later.
     await reminderDue({ channels: 'both', reminderChannels: 'email' });
 
     const { reminders } = await runSequence(ORIGIN, NOW);
@@ -106,8 +99,6 @@ describe('the reminder stage by text', () => {
   });
 
   it('texts a guest who unsubscribed from email but consented to texts', async () => {
-    // The channels opt out independently (decisions.md §2), so an email
-    // unsubscribe must not silence a channel it never covered.
     const { off } = await reminderDue(
       {},
       {
@@ -134,9 +125,7 @@ describe('the reminder stage by text', () => {
   });
 
   it('does not email when the sequence is text-only', async () => {
-    // 'sms' is a legal value of the column — the SMS arm explicitly accepts it
-    // — so the email arm and legs must consult it too, or "text only" silently
-    // means "text and email".
+    // The email arm must consult the column too, or "text only" means "text and email".
     const { off } = await reminderDue({ reminderChannels: 'sms' });
 
     const { reminders } = await runSequence(ORIGIN, NOW);
@@ -147,10 +136,7 @@ describe('the reminder stage by text', () => {
   });
 
   it('settles an undialable number skipped, so the row stops being selected', async () => {
-    // A consented guest with a number predating E.164 validation. Returning
-    // silently would re-select this row on every hourly tick for the whole 24h
-    // window — and, the batch being age-ordered, it would win a slot each time
-    // and starve the rows behind it. The skipped row is what ends that.
+    // Without the skipped row this age-ordered row would win a slot on every tick and starve the rest.
     const { off } = await reminderDue({}, { smsConsentAt: new Date(), phone: '12345' });
 
     const first = await runSequence(ORIGIN, NOW);
@@ -162,16 +148,13 @@ describe('the reminder stage by text', () => {
     expect(sms.status).toBe('skipped');
     expect(sms.error).toContain('unusable');
 
-    // An hour later, nothing is due: the row settled instead of churning.
     const second = await runSequence(ORIGIN, new Date(NOW.getTime() + 3_600_000));
     expect(second.reminders.due).toBe(0);
   });
 
   it('refunds the budget when the claim is already held', async () => {
-    // The offer is selected because its *email* leg is owed, while another
-    // pass already holds the SMS claim. The tokens the budget charged bought
-    // no send, so they must go back — an hourly job re-charging the same
-    // already-claimed row would bleed the day's budget on no-ops.
+    // Selected for its email leg while another pass holds the SMS claim: the
+    // tokens charged bought no send, so they go back.
     const { rest, cust, off } = await reminderDue(
       {},
       {
@@ -201,8 +184,7 @@ describe('the reminder stage by text', () => {
   });
 
   it('comes back for a text whose email already went out', async () => {
-    // The per-channel selection rule. Keyed on the email row alone, this offer
-    // would never be selected again and the text would simply never happen.
+    // Selection is per channel: keyed on the email row alone, the text would never happen.
     const { rest, cust, off } = await reminderDue();
     await makeMessage(
       { restaurantId: rest.id, customerId: cust.id, campaignId: off.campaignId, offerId: off.id },
@@ -258,21 +240,13 @@ describe('the reminder stage by text', () => {
     expect(reminders).toMatchObject({ sent: 1, sentSms: 0 });
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
-    // Charged before the claim, so there is nothing to unwind and the next
-    // hourly pass picks them up.
+    // Charged before the claim, so there is nothing to unwind.
     expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
   });
 
   it('does not start a leg the run cannot afford', async () => {
-    // A guest on both channels costs three units — one for the mail, two for
-    // the text — and the budget is charged after each leg, because only then is
-    // its cost known. Affordability therefore has to be decided on what a leg
-    // could *at worst* cost: checked per recipient instead, two units bought
-    // all three, which is how a run crosses the reminder reserve or reports
-    // itself clean while over the ceiling.
-    //
-    // Stopping between the legs costs the guest nothing: the text is simply not
-    // claimed, and the next tick still owes it to them.
+    // Affordability is decided per leg on its worst-case cost, not per recipient:
+    // a both-channel guest costs three units, and two must not buy all three.
     const { off } = await reminderDue();
 
     const { reminders } = await runSequence(ORIGIN, NOW, { budgetUnits: 2 });
@@ -282,18 +256,13 @@ describe('the reminder stage by text', () => {
     expect(sendSms).not.toHaveBeenCalled();
     expect((await rowsFor(off.id)).map((r) => r.channel)).toEqual(['email']);
 
-    // And the text goes out on the next tick, which has room for it.
     const second = await runSequence(ORIGIN, NOW);
     expect(second.reminders).toMatchObject({ sent: 0, sentSms: 1 });
   });
 
   it('stops texting on a throttle, without re-selecting the released claim', async () => {
-    // The one path that *releases* a claim rather than settling it, so the row
-    // stays owed — and a stage that kept asking would be handed the same rows
-    // until the deadline, each pass a call Twilio has already refused. Once the
-    // run knows it cannot text, those rows stop being selected at all, so the
-    // stage finishes on an empty page: `stopped` stays false and `throttled` is
-    // what says the guests are still owed.
+    // A throttle releases the claim rather than settling it; once the run knows it
+    // cannot text, those rows stop being selected, so `stopped` stays false.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -326,7 +295,6 @@ describe('the reminder stage by text', () => {
 
       expect(first.reminders).toMatchObject({ sentSms: 0, failedSms: 0, throttled: true });
       expect(sendSms).toHaveBeenCalledTimes(1);
-      // The claim went back, so nobody is blocked from being texted later.
       expect(await rowsFor(offers[0].id)).toEqual([]);
 
       sendSms.mockResolvedValue({ ok: true, sid: 'SM_ok', status: 'queued' });
@@ -338,12 +306,8 @@ describe('the reminder stage by text', () => {
   });
 
   it('does not let a page of capped-out texts hold the page against email', async () => {
-    // The spend-cap twin of the test below, and the harsher one: the cap is
-    // refused *before* the claim, so the page claims nothing at all. Excluding
-    // the capped restaurant from the query is not enough on its own — the pass
-    // has to recognise that it learned something, or the no-progress stop ends
-    // the stage one query before the narrower page it just earned. Nothing was
-    // sent at all when it did.
+    // The cap is refused before the claim, so the page claims nothing; the pass
+    // must count that as progress or the no-progress stop ends the stage early.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -392,12 +356,8 @@ describe('the reminder stage by text', () => {
   });
 
   it('does not let a full page of owed texts hold the page against email', async () => {
-    // The sharper version of the test below, and the one that matters: a single
-    // blocked row leaves fourteen slots for email to make progress in, which is
-    // enough to hide this. A *full page* of older offers left owed by the
-    // throttle wins the age-ordered page every pass, claims nothing, and the
-    // stage gives up — with the younger email-only offer behind them never
-    // selected at all. The debt has to leave the query, not just the send.
+    // A full page of older throttled offers wins the age-ordered page every pass
+    // and claims nothing; the debt has to leave the query, not just the send.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -443,11 +403,7 @@ describe('the reminder stage by text', () => {
   });
 
   it('does not let one restaurant’s throttle truncate another’s emails', async () => {
-    // The throttle flag is per *run*, so a stop keyed on it ended the drain for
-    // everybody: one restaurant's 429 capped the whole run at a single page,
-    // putting the 360-a-day ceiling back for restaurants that do not even text.
-    // The drain stops on a page it cannot progress, and an email page progresses
-    // fine while Twilio is refusing texts.
+    // The throttle flag is per run; the stop must key on page progress, not on it.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -485,7 +441,6 @@ describe('the reminder stage by text', () => {
 
       const { reminders } = await runSequence(ORIGIN, NOW);
 
-      // Every email, both restaurants, despite the 429 on the first row.
       expect(reminders.sent).toBe(SEQUENCE_PAGE + 11);
       expect(await sentTo()).toHaveLength(SEQUENCE_PAGE + 11);
       expect(sendSms).toHaveBeenCalledTimes(1);
@@ -502,9 +457,6 @@ describe('the review-request stage by text', () => {
   });
 
   it('sends the short redirect, not the restaurant’s raw Google link', async () => {
-    // A Google review URL is arbitrary and often over ninety characters, and a
-    // truncated URL is a dead one — which is the whole reason /review/[token]
-    // exists.
     const { rest, off } = await reviewDue();
 
     const { reviewRequests } = await runSequence(ORIGIN, NOW);
@@ -546,10 +498,7 @@ describe('which campaigns get follow-ups at all', () => {
   }
 
   it('sends no reminder for a broadcast-issued offer', async () => {
-    // A broadcast is one message by definition (STAGE_CAMPAIGN_TYPES): a
-    // "still waiting for you" text days after a blast is a second campaign
-    // nobody composed. This offer sits squarely inside the reminder window
-    // and is still never selected.
+    // Inside the reminder window and still never selected (STAGE_CAMPAIGN_TYPES).
     const { off } = await broadcastOffer({
       issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
     });
@@ -562,9 +511,7 @@ describe('which campaigns get follow-ups at all', () => {
   });
 
   it('sends no review request for a broadcast-issued redemption', async () => {
-    // The backstop half of the welcome-only rule; the inline half is pinned in
-    // the type filter. The click is inside the review window and the guest
-    // could be reached on both channels — the type is what excludes.
+    // Inside the review window, reachable on both channels; the type is what excludes.
     const { off } = await broadcastOffer({
       issuedAt: new Date(NOW.getTime() - 6 * DAYS),
       clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
@@ -577,12 +524,8 @@ describe('which campaigns get follow-ups at all', () => {
   });
 
   it('reminds a birthday-issued offer on that row’s own channels', async () => {
-    // Birthday offers get reminders — and the SMS leg answers to the birthday
-    // campaign's own `reminderChannels`, not the welcome one's. Two
-    // restaurants, one per setting, so both directions are pinned: the
-    // 'email' row must not text and the 'both' row must — a filter that
-    // quietly scoped the SMS arm to welcome rows would pass the first and
-    // fail the second.
+    // One restaurant per setting, so both directions are pinned: a filter that
+    // scoped the SMS arm to welcome rows would pass 'email' and fail 'both'.
     const birthdayGuest = async (reminderChannels: string) => {
       const rest = await makeRestaurant();
       const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -613,9 +556,7 @@ describe('which campaigns get follow-ups at all', () => {
   });
 
   it('sends no review request for a birthday-issued redemption', async () => {
-    // The ask belongs to the first-visit loop; a birthday redemption is a
-    // regular already. `reviewChannels` sits at its 'both' default on this row
-    // and still buys nothing — the type filter is what decides.
+    // `reviewChannels` is 'both' and still buys nothing; the type filter decides.
     const rest = await makeRestaurant();
     const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
     const { campaign: bday } = await makeWelcome(rest.id, {
@@ -638,8 +579,7 @@ describe('which campaigns get follow-ups at all', () => {
   });
 
   it('does not count a broadcast offer as aged out', async () => {
-    // The counter answers with the sender's own rule: an offer the job would
-    // never select is deliberately unsent, not a loss to warn about.
+    // An offer the job would never select is deliberately unsent, not a loss.
     await broadcastOffer({
       issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS)
     });
@@ -655,13 +595,8 @@ describe('counting age-out when the run could not text', () => {
   });
 
   it('still counts a text nobody could send, after a throttle', async () => {
-    // The one place the counter deliberately parts company with the sender.
-    // `stillOwed` drops the SMS arm once a run has been throttled — right for
-    // choosing what to send next, and exactly wrong for counting what was lost,
-    // because a guest whose text died to a 429 and who then aged out *is* the
-    // loss. Reusing the run's pass state here would quietly subtract precisely
-    // the cases worth reporting, and every other test in this file would still
-    // pass.
+    // `stillOwed` drops the SMS arm after a throttle; the counter must not reuse
+    // that pass state, or it subtracts exactly the losses worth reporting.
     const realSetTimeout = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
 
@@ -675,7 +610,7 @@ describe('counting age-out when the run could not text', () => {
         }
       );
 
-      // One still due, whose text Twilio refuses — that is what throttles the run.
+      // One still due, whose refused text throttles the run.
       const due = await makeCustomer(rest.id, { smsConsentAt: new Date() });
       await makeOffer(
         { restaurantId: rest.id, customerId: due.id, campaignId: welcome.id },
@@ -700,7 +635,6 @@ describe('counting age-out when the run could not text', () => {
 
       expect(reminders.throttled).toBe(true);
       expect(reminders.agedOut).toBe(1);
-      // And the same answer asked directly, with no run in the picture at all.
       expect(await countAgedOut('reminder', NOW)).toBe(1);
     } finally {
       vi.unstubAllGlobals();

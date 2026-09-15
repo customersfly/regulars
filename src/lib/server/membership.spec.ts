@@ -10,11 +10,8 @@ import {
   restaurantsFor
 } from './membership';
 
-/**
- * The owner surface used to be safe because the restaurant came from the
- * session and never from the request. It now arrives in the URL as a slug, so
- * these assertions are the replacement for that argument rather than a nicety.
- */
+// The restaurant arrives in the URL as a public slug, so these assertions are
+// what stands between an owner and someone else's guest list.
 
 /** A request as the guard sees it: a signed-in user and a path to return to. */
 function eventFor(user: unknown): RequestEvent {
@@ -49,10 +46,6 @@ describe('requireMembership', () => {
   });
 
   it('refuses a restaurant the owner does not belong to', async () => {
-    // The load-bearing one. The slug is a route parameter — and a *public* one,
-    // printed on every QR code — so this is exactly what an owner typing another
-    // restaurant's name into the URL gets, and the only thing standing between
-    // them and someone else's guest list.
     const mine = await makeRestaurant();
     const theirs = await makeRestaurant();
     const owner = await makeUser();
@@ -64,9 +57,7 @@ describe('requireMembership', () => {
   });
 
   it('says the same thing for a restaurant that does not exist', async () => {
-    // Same status, same message, deliberately. Not to conceal which restaurants
-    // exist — slugs are public — but because to somebody holding no membership
-    // "not yours" and "no such thing" are the same answer.
+    // To somebody holding no membership, "not yours" and "no such thing" are the same answer.
     const owner = await makeUser();
     const missing = await thrownBy(() => requireMembership(eventFor(owner), 'no-such-slug'));
 
@@ -78,9 +69,6 @@ describe('requireMembership', () => {
   });
 
   it('refuses the restaurant id, which is no longer what addresses the surface', async () => {
-    // The URL shape moved from the id to the slug. Pinning it here because a
-    // rename is exactly the change that can quietly leave both working, and an
-    // id in the slug position should be as much a miss as any other stranger.
     const rest = await makeRestaurant();
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
@@ -98,8 +86,7 @@ describe('requireMembership', () => {
   });
 
   it('answers an admin for a restaurant they hold no membership in', async () => {
-    // An admin is an owner of every restaurant on this surface (decisions.md
-    // §38), and holds no membership rows at all — the role is the authorization.
+    // An admin holds no membership rows; the role is the authorization.
     const rest = await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
@@ -118,7 +105,6 @@ describe('requireMembership', () => {
   });
 
   it('still refuses an admin the restaurant id in the slug position', async () => {
-    // The role widens *who*, not *how the URL is shaped*.
     const rest = await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
@@ -126,8 +112,7 @@ describe('requireMembership', () => {
   });
 
   it('refuses a staff account, which has no business on the owner surface', async () => {
-    // Staff hold a membership too — it is what lets them redeem — so the role
-    // check has to stand on its own rather than leaning on the lookup.
+    // Staff hold a membership too, so the role check has to stand on its own.
     const rest = await makeRestaurant();
     const staff = await makeUser({ role: 'staff' });
     await makeMember(staff.id, rest.id);
@@ -188,8 +173,6 @@ describe('restaurantsFor', () => {
   });
 
   it('gives an admin every restaurant, by name, without a single membership', async () => {
-    // The switcher and the chooser list these; for an admin that is the
-    // whole table, since they are an owner of each (decisions.md §38).
     const zulu = await makeRestaurant({ name: 'Zulu' });
     const alpha = await makeRestaurant({ name: 'Alpha' });
     const admin = await makeUser({ role: 'admin' });
@@ -213,11 +196,6 @@ describe('restaurantsFor', () => {
 describe('restaurantChoicesFor', () => {
   beforeEach(resetDb);
 
-  /**
-   * The chooser draws a restaurant, so it needs more of the row than the
-   * switcher's name and slug — and the switcher must not start carrying that
-   * extra on every navigation just because the two share a fork.
-   */
   it('carries what the chooser draws a restaurant with', async () => {
     const rest = await makeRestaurant({ logoKey: 'logos/abc', pausedAt: new Date() });
     const owner = await makeUser();

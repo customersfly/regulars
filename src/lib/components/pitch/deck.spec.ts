@@ -2,15 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DECK, SLIDE_IDS, deckFor } from './deck';
 import { DEFAULT_OFFER, type Prospect } from './prospects';
 
-/**
- * Slide order and the one conditional slide, pinned without rendering: the
- * suite has no component harness, which is why `deck.ts` carries the metadata
- * and `slides.ts` only attaches components.
- *
- * The prospect here is a fixture rather than an entry from `PROSPECTS`, which
- * ships empty: the `when` gate is a property of the deck and has to stay tested
- * whether or not a real profile happens to be in the file this week.
- */
+// A fixture rather than an entry from `PROSPECTS`, which ships empty: the
+// `when` gate has to stay tested whether or not a real profile is in the file.
 const NAMED: Prospect = {
   slug: 'fixture',
   restaurantSlug: 'fixture-pizzeria',
@@ -26,8 +19,7 @@ const NAMED: Prospect = {
 
 describe('the deck', () => {
   it('has unique ids and unique labels', () => {
-    // Ids are the hash anchors; labels key the progress dots in
-    // pitch-controls, which throws on a duplicate key.
+    // Labels key the progress dots in pitch-controls, which throws on a duplicate key.
     const ids = DECK.map((s) => s.id);
     const labels = DECK.map((s) => s.label);
     expect(new Set(ids).size).toBe(ids.length);
@@ -54,13 +46,8 @@ describe('the deck', () => {
   });
 
   it('keeps every slide light', () => {
-    // The deck is one light artefact (docs/decisions.md §48). It used to force
-    // four slides onto the espresso band, and scrolling it flipped the room
-    // between light and dark six times in twelve slides.
-    // `deckFor(NAMED)` rather than `DECK`: the const literal's union has
-    // members with no `class` at all, and the widened `DeckSlide[]` is the
-    // shape the page actually renders. NAMED unlocks the one gated slide, so
-    // this still covers every one of them.
+    // `deckFor(NAMED)` rather than `DECK`: the widened `DeckSlide[]` is what the
+    // page renders, and NAMED unlocks the one gated slide.
     for (const slide of deckFor(NAMED)) {
       expect(slide.class ?? '').not.toContain('dark');
     }

@@ -35,12 +35,7 @@ export const load: PageServerLoad = async (event) => {
       .innerJoin(user, eq(user.id, restaurantMember.userId))
       .where(eq(restaurantMember.restaurantId, row.id))
       .orderBy(asc(user.email)),
-    // The two numbers the overview states, and the reason its record tiles are
-    // worth clicking: a restaurant with no guests and one with four hundred
-    // are the same page otherwise. Both are single grouped reads on an index
-    // this restaurant already has, and both are counted here rather than
-    // borrowed from `restaurantActivity`, which scans every restaurant's rows
-    // to answer for a list of them.
+    // Counted here rather than through `restaurantActivity`, which scans every restaurant's rows.
     db.select({ total: count() }).from(customer).where(eq(customer.restaurantId, row.id)),
     offerTotals(row.id)
   ]);
@@ -48,20 +43,13 @@ export const load: PageServerLoad = async (event) => {
   const owners = members.filter((m) => m.role === 'owner');
 
   return {
-    // The provisioning facts only are edited here; the welcome offers, ordering
-    // site, reply-to address and logo are the owner's (decisions.md §54).
     restaurant: row,
     owners,
-    // The same call the list makes, so the two pages can never reach different
-    // verdicts about whether this restaurant is ready.
+    // The same call the list makes, so the two pages agree on "ready".
     setup: setupGaps({ ...row, hasOwner: owners.length > 0 }),
-    // The checklist panel lists the settled checks beside the outstanding
-    // ones, and `setup` above only carries the outstanding half. A component
-    // cannot import `$lib/server`, so the full list travels with the data
-    // rather than being written out a second time in the template.
+    // A component cannot import `$lib/server`, so the full list travels with the data.
     setupChecks: SETUP_CHECKS,
-    // `failedSends` is deliberately not here: the layout above loads it, since
-    // its count rides the rail on every one of this restaurant's pages.
+    // `failedSends` is the layout's: its count rides the rail on every page.
     activity: { guests: Number(guests[0]?.total ?? 0), ...offers },
     placesEnabled: isPlacesConfigured(),
     timezones: Intl.supportedValuesOf('timeZone')
@@ -70,11 +58,8 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
   /**
-   * The provisioning facts, and nothing an owner edits (decisions.md §54).
-   *
-   * `parseRestaurantSettings` returns exactly the columns written below, so a
-   * post carrying the ordering site, the reply-to address, a welcome offer or a
-   * logo reaches none of them.
+   * The provisioning facts, and nothing an owner edits: `parseRestaurantSettings`
+   * returns exactly the columns written, so a post carrying owner fields reaches none.
    */
   save: async (event) => {
     const row = await findRestaurant(event.params.id);
@@ -83,11 +68,9 @@ export const actions: Actions = {
     const form = parseRestaurantSettings(await event.request.formData());
     if (form.message) return fail(400, { values: form.values, message: form.message });
 
-    // The admin can no longer type an ordering site on this page, so a switch
-    // to a mode with an online door has to find one already stored — otherwise
-    // every link an online-only restaurant has sent answers 404 the moment this
-    // saves. Only a *switch* is refused: a restaurant already missing its
-    // ordering site can still have its name fixed.
+    // A switch to a mode with an online door needs an ordering site already
+    // stored, or every sent link 404s. Only a switch is refused, never a save
+    // that leaves the mode alone.
     if (
       form.parsed.redemption !== row.redemption &&
       redeemsOnline(form.parsed.redemption) &&
@@ -108,9 +91,7 @@ export const actions: Actions = {
     }
 
     try {
-      // A welcome whose every offer was retired in the same instant is a signup
-      // page that 500s and an owner page that 404s. This page no longer edits
-      // offers, but it stays the way back: restore the first one.
+      // A welcome with no active offer is a signup page that 500s; this save is the way back.
       if (await healEmptyAutomation(row.id, 'welcome')) {
         console.warn(`admin: restored a welcome offer for ${row.slug}, which had none active`);
       }
@@ -120,19 +101,9 @@ export const actions: Actions = {
 
     try {
       // The birthday campaign, for restaurants provisioned before it existed.
-      //
-      // Guarded by a lookup rather than left to the upsert: `ensureCampaign`
-      // writes the description it is given, so calling it unconditionally would
-      // overwrite an owner's own birthday wording every time an admin saved
-      // anything else on this page. It opens on the stored welcome text, the
-      // same text provisioning seeds it with.
-      //
-      // **Created as a draft, unlike the one provisioning creates.** A
-      // restaurant that predates the feature has an owner who has never been
-      // shown it, and this save is usually about something else entirely.
-      // Filling the gap is what this is for; switching it on is the owner's own
-      // click. Non-fatal: a missing birthday campaign breaks nothing a guest
-      // can see today.
+      // Guarded by a lookup: `ensureCampaign` writes the description it is
+      // given and would overwrite the owner's wording on every save. Created
+      // as a draft, since switching it on is the owner's own click.
       const welcome = await findWelcomeCampaign(row.id);
       if (welcome && !(await findBirthdayCampaign(row.id))) {
         await ensureBirthdayCampaign(row.id, {
@@ -160,15 +131,8 @@ export const actions: Actions = {
 
   /**
    * Give this restaurant to an owner, creating their account if they have none.
-   *
-   * It lives here rather than on the restaurant list because it is the same
-   * work as `removeOwner` below, on the same list of people, and every other
-   * gap this restaurant has is repaired on this page. There is deliberately no
-   * second place to invite from.
-   *
    * Failures answer with `inviteMessage`, never `message`: the page renders
-   * `message` inside the settings form, where a refused invite would read as a
-   * failed save. Same reason `removeOwner` has `removeMessage`.
+   * `message` inside the settings form, where it would read as a failed save.
    */
   inviteOwner: async (event) => {
     const row = await findRestaurant(event.params.id);
@@ -183,9 +147,7 @@ export const actions: Actions = {
     }
     if (!name) return fail(400, { inviteMessage: "Please enter the owner's name." });
 
-    // An address that already owns somewhere gains a restaurant rather than
-    // being refused — the whole point of membership. Only an owner qualifies:
-    // an admin already reaches every restaurant.
+    // An address that already owns somewhere gains a restaurant rather than being refused.
     const [existing] = await db
       .select({ id: user.id, role: user.role })
       .from(user)
@@ -193,8 +155,7 @@ export const actions: Actions = {
       .limit(1);
 
     if (existing && existing.role !== 'owner') {
-      // Named rather than assumed: `role` is nullable, and admins are inserted
-      // by hand, so "not an owner" carries no further information on its own.
+      // `role` is nullable, so "not an owner" carries no further information on its own.
       const REFUSALS: Record<string, string> = {
         admin: 'That email is a CustomersFly admin account, which already reaches every restaurant.'
       };
@@ -208,23 +169,17 @@ export const actions: Actions = {
     let userId = existing?.id;
     if (!userId) {
       try {
-        // Passing the admin's own headers is what authorizes this call. Without
-        // them Better Auth treats it as a trusted machine call and skips the
-        // permission check entirely — never omit them in a request handler.
+        // The admin's own headers are what authorizes this call: without them
+        // Better Auth treats it as a trusted machine call and skips the check.
         const created = await auth.api.createUser({
-          // No password: owners sign in with an emailed code, and an account
-          // with no credential record simply cannot be password-guessed.
+          // No password: owners sign in with an emailed code.
           body: { email, name, role: 'owner' },
           headers: event.request.headers
         });
         userId = created.user.id;
       } catch (e) {
-        // The lookup above handles the ordinary duplicate. This one is the
-        // race: two admins inviting the same new address at once, or one
-        // double-submitting. Both miss the lookup, both create, and the loser
-        // lands here — where the account now genuinely exists, so saying so
-        // and asking for a retry is both true and actionable, unlike the
-        // generic failure below.
+        // The race the lookup above misses: two invites for the same new
+        // address at once. The account now exists, so say so and ask for a retry.
         if (apiErrorCode(e) === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
           return fail(409, {
             inviteMessage:
@@ -241,9 +196,7 @@ export const actions: Actions = {
     }
 
     try {
-      // Idempotent on purpose: inviting the same owner twice is not an error,
-      // it is the admin confirming something already true. The unique index is
-      // what makes that safe to say.
+      // Idempotent: inviting the same owner twice is not an error.
       await db
         .insert(restaurantMember)
         .values({ userId, restaurantId: row.id })
@@ -264,31 +217,19 @@ export const actions: Actions = {
       })
     );
 
-    // Deliberately not written to the message ledger: that table is the guest
-    // delivery history the restaurant sees. This is a one-off provisioning
-    // action whose outcome the admin reads in the dialog as it happens, and
-    // Resend's own log is the place to go looking afterwards.
+    // Not written to the message ledger: that table is the guest delivery history.
     return {
       invited: true as const,
       email,
-      // The account exists either way — say so plainly rather than implying the
-      // invite is pending when only the email failed.
+      // The account exists either way, even when only the email failed.
       emailSent: sent.ok
     };
   },
 
   /**
-   * Take a restaurant away from an owner. The inverse of the invite above, and
-   * exactly as narrow: it deletes the one `restaurant_member` row and nothing
-   * else. The account stays — an owner may hold other restaurants, and even one
-   * left with none is simply an owner with nothing to look at, which inviting
-   * them again repairs. Their sessions are not touched either, because they do
-   * not need to be: `requireMembership` re-checks the pair on every load and
-   * action, so a tab they have open loses the restaurant on its next request.
-   *
-   * Owners only, guarded on the role rather than assumed: membership rows are
-   * only ever created for owners today, but a future non-owner member must not
-   * be silently deletable through a button labelled for owners.
+   * Take a restaurant away from an owner: deletes the one `restaurant_member`
+   * row and nothing else. The account and its sessions stay; `requireMembership`
+   * re-checks the pair on every request.
    */
   removeOwner: async (event) => {
     const row = await findRestaurant(event.params.id);
@@ -302,12 +243,9 @@ export const actions: Actions = {
       .where(and(eq(restaurantMember.userId, userId), eq(restaurantMember.restaurantId, row.id)))
       .limit(1);
 
-    // Already gone is the outcome asked for, not a failure — a stale page
-    // whose owner another admin removed first should not say it went wrong.
+    // Already gone is the outcome asked for, not a failure.
     if (!member) return { removed: true as const };
-    // `removeMessage`, not `message`: the page renders `message` inside the
-    // settings form, where a failure from this action would read as a failed
-    // save. This one gets its own alert beside the Access card's outcome.
+    // `removeMessage`, not `message`, which the page renders inside the settings form.
     if (member.role !== 'owner') {
       return fail(400, {
         removeMessage: 'Only owners can be removed here.'

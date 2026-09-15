@@ -1,21 +1,8 @@
 <script lang="ts">
-  // A phone-bubble mock rather than an iframe: an SMS has no document to
-  // sandbox, just text. The body comes straight from the same template
-  // function the real send uses.
-  //
-  // Shared, not marketing-only: the campaigns pages show an owner what their
-  // welcome and birthday texts look like with this, and the demo shows a
-  // prospect the same thing. One mock, so the two cannot come to disagree
-  // about what a text looks like.
-  //
-  // `segments` is optional because one caller must not print it. The broadcast
-  // composer assembles its preview around a short `<link>` placeholder — each
-  // guest's real link is their own — so a segment count taken from this string
-  // would be the count of a message nobody receives, and would read "1
-  // segment" over a send the carrier bills as two. That composer reports the
-  // server-measured character budget under the field instead, and passes no
-  // count here. Everywhere else the body is the real one and the count is
-  // real with it.
+  // A phone-bubble mock of a text, shared by the campaigns pages and the demo.
+  // `segments` is optional because the broadcast composer previews around a
+  // short `<link>` placeholder, so a count taken from its string would be the
+  // count of a message nobody receives.
   let {
     restaurantName,
     body,
@@ -23,11 +10,8 @@
     live = false
   }: { restaurantName: string; body: string; segments?: number; live?: boolean } = $props();
 
-  // When the body carries the visitor's own offer token, render it as a real
-  // anchor — the preview doubles as a working continue button. The sample body
-  // shown to someone who hasn't signed up carries a placeholder token instead,
-  // which is there for length fidelity and points at nothing, so it stays plain
-  // text (which is how an unopened text message looks anyway).
+  // A live body's link is a real anchor; a sample body's placeholder token
+  // points at nothing and stays plain text.
   let parts = $derived.by(() => {
     const match = live ? body.match(/https?:\/\/\S+/) : null;
     if (!match || match.index === undefined) return { before: body, url: null, after: '' };

@@ -28,40 +28,17 @@ import { EMAIL_RE, parseOfferLink, parsePromoCode } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
 /**
- * The load functions and actions behind the campaigns surface.
- *
- * This was one implementation behind two URLs — `/admin/restaurants/[id]/campaigns`
- * as well as `/dashboard/[slug]/campaigns` — which was the right shape while an
- * admin was bounced off the owner surface on sight. §38 widened
- * `requireMembership` instead, so the admin copy was answering a question
- * nobody asks and is gone; `/dashboard/[slug]/campaigns` is the only caller.
- *
- * The `resolve` seam stays and is not indirection to inline. A POST runs no
- * parent load, so the resolver the route passes is the whole authorization
- * standing in front of every action built here, and it is the seam the specs
- * drive them through. Nothing downstream ever reads the restaurant from the
- * request body.
- *
- * The always-on campaigns have their own pages and their own factory in
- * `automation-routes.ts`, built the same way. What stays here is the list they
- * are shown on and everything to do with broadcasts.
+ * The load functions and actions behind the campaigns list and the broadcast
+ * composer (`/dashboard/[slug]/campaigns`; the automations have their own
+ * factory in `automation-routes.ts`). The `resolve` seam is not indirection to
+ * inline: a POST runs no parent load, so it is the whole authorization in
+ * front of every action here. Nothing reads the restaurant from the body.
  */
 
-// The resolver returns a full restaurant row; the fields named here are the
-// ones the actions need. `timezone` because the composer's wall clocks belong
-// to the restaurant, `name` because it is spent out of the SMS body's
-// 160-character budget and the validator has to know its length.
+// `name` is spent out of the SMS body's 160-character budget, so the validator needs it.
 type Resolve = (event: RequestEvent) => Promise<{ id: string; name: string; timezone: string }>;
 
-/**
- * The restaurant's always-on campaigns — which template each owns, and whether
- * it is switched on.
- *
- * One query for both, because every caller wants the same thing: the offer
- * library must hide *all* automation templates, and the campaigns page shows
- * them as their own cards. Splitting this per type would put the list one
- * round trip further behind for each automation added.
- */
+/** The restaurant's always-on campaigns, one query for all types. */
 async function automationCampaigns(restaurantId: string) {
   return db
     .select({
@@ -76,16 +53,7 @@ async function automationCampaigns(restaurantId: string) {
     );
 }
 
-/**
- * The offer library: the templates no automation owns.
- *
- * The automations' own offers are deliberately hidden. Editing one through the
- * library would silently rewrite what the signup flow or the birthday job
- * sends, each automation's page edits its own set, and `deleteTemplate` refuses
- * them outright. One column answers it now — a template with a `campaignId`
- * belongs to an automation — where this used to anti-join the automation rows
- * to find out which template each pointed at.
- */
+/** The offer library: the templates no automation owns. Each automation's page edits its own set. */
 async function libraryTemplates(restaurantId: string) {
   const templates = await listTemplates(restaurantId);
   return templates.filter((t) => t.campaignId === null);
@@ -103,22 +71,13 @@ export async function listPageData(rest: {
   const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
-    // The whole opted-in list, which is what "your VIP list" means on a page
-    // that is not about one particular broadcast. The editor counts differently
-    // — see editorPageData.
+    // The whole opted-in list; the editor counts per broadcast instead.
     countRecipients(restaurantId),
     automationCampaigns(restaurantId)
   ]);
 
-  // The counts on the automation rows. Fetched after the batch above rather
-  // than inside it because they are keyed by campaign id, which that batch is
-  // what produces — and skipped entirely for a restaurant with no automation
-  // rows, which is a real state (see the comment in always-on.svelte).
-  //
-  // `automationTotals`, not `automationStats`: the rows want three figures, and
-  // the fuller call also fetches a 35-day daily series for a chart this page
-  // does not draw. Over neon-http that is one wasted HTTP round trip per
-  // automation on every load of the campaigns page.
+  // `automationTotals`, not `automationStats`: the fuller call fetches a daily
+  // series for a chart this page does not draw, one round trip per automation.
   const counts = new Map(
     await Promise.all(
       automations.map(
@@ -135,34 +94,21 @@ export async function listPageData(rest: {
     )
   );
 
-  // The live partner codes, for the read-only cards under Always on. Retired
-  // ones are the admin's to see; this page is about the codes still out there.
-  // Their counts cost a query only when there is a code to count for.
+  // Live partner codes only; retired ones are the admin's to see.
   const partners = (await listPartners(restaurantId)).filter((p) => p.retiredAt === null);
   const partnerCounts = partners.length
     ? await sourceCounts(restaurantId, automations.find((a) => a.type === 'welcome')?.campaignId)
     : new Map();
 
-  // Split, not filtered-and-refetched: `listTemplates` above already returned
-  // every template's text, so pairing it with the campaign row here costs
-  // nothing, where a join per automation would cost a round trip each.
-  //
-  // Neither automation ever enters `listBroadcasts` — no subject or body, a
-  // status the broadcast badge cannot render, and an id `getBroadcast`
-  // deliberately 404s — which is why they arrive as their own fields.
+  // The automations never enter `listBroadcasts`, so they arrive as their own fields.
   const automation = (type: AutomationType) => {
     const row = automations.find((a) => a.type === type);
-    // An automation owns a *set*, and this row is one line: the first offer is
-    // what it names, and `offerCount` is how it says there are more. The set's
-    // order is `automationTemplates`', which `listTemplates` cannot give (it
-    // sorts by name for the library), so the position is what orders it here.
+    // The row names the set's first offer; `offerCount` says there are more.
     const owned = row
       ? allTemplates
           .filter((t) => t.campaignId === row.campaignId && t.retiredAt === null)
-          // `automationTemplates`' order, tiebreak included: this row names the
-          // set's first offer, and the issuer reads the same one. Ordering the
-          // tie any other way would let the list and the guest disagree about
-          // which offer that is.
+          // `automationTemplates`' order, tiebreak included, so the list and
+          // the issuer agree on which offer is first.
           .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime())
       : [];
     const template = owned[0];
@@ -171,19 +117,8 @@ export async function listPageData(rest: {
           ...template,
           offerCount: owned.length,
           status: row!.status,
-          // The column, not a "does it text?" boolean. It holds three values
-          // and the row has to be able to say all three: collapsing 'sms' into
-          // `texts: true` made the row read "Email and text" over a campaign
-          // that sends no email at all.
-          //
-          // `reminderChannels` and `reviewChannels` are deliberately not
-          // carried: the follow-up switches live on each automation's own
-          // page, and a list row that reported states nobody could act on
-          // from here would only raise questions it cannot answer.
+          // The column, not a boolean: 'sms' alone must not read as "Email and text".
           channels: row!.channels,
-          // What the row says about how it is going. The full series is on the
-          // automation's own page; the list wants the numbers an owner scans
-          // for — how many offers went out, and how many links got used.
           issued: counts.get(type)?.issued ?? 0,
           clicked: counts.get(type)?.clicked ?? 0,
           redeemed: counts.get(type)?.redeemed ?? 0,
@@ -195,22 +130,13 @@ export async function listPageData(rest: {
 
   return {
     broadcasts,
-    // The library: one column says which these are — see `libraryTemplates`,
-    // whose filter this is, applied to the list already fetched above.
     templates: allTemplates.filter((t) => t.campaignId === null),
     recipients,
     welcome: automation('welcome'),
     birthday: automation('birthday'),
-    // Raw — everything that hands a zone to Intl goes through $lib/wall-clock,
-    // which is where an unusable stored value falls back to UTC.
+    // Raw: $lib/wall-clock is where an unusable zone falls back to UTC.
     timezone: rest.timezone,
-    /**
-     * Carried so the list can say it, not only each automation's own page.
-     * `canEmail`/`canSms` refuse while the restaurant is paused, so an
-     * "Active" badge over a stopped automation is a true statement about the
-     * campaign row and a false one about the guest — and the guest's answer is
-     * the one an owner opens this page for.
-     */
+    // A paused restaurant sends nothing, so an "Active" badge alone would mislead.
     paused: rest.pausedAt !== null,
     redemption: rest.redemption,
     partners: partners.map((p) => ({
@@ -222,11 +148,7 @@ export async function listPageData(rest: {
   };
 }
 
-/**
- * The URL segment used for a broadcast that does not exist yet. Composing
- * happens at `/campaigns/new` and the first save redirects to the real id, so
- * the editor is one component rather than a create form and an edit form.
- */
+/** The URL segment for a broadcast that does not exist yet; the first save redirects to the real id. */
 export const NEW = 'new';
 
 /** An unsaved draft, shaped like a saved one so the editor needs no branch. */
@@ -257,17 +179,9 @@ function emptyBroadcast(): BroadcastSummary {
 }
 
 /**
- * The composer.
- *
- * The recipient count here is measured **for this broadcast** rather than for
- * the restaurant, because the number is about to appear in a confirmation
- * dialog the sender presses a button under: the saved channels decide who is
- * reachable, so the figure has to be counted by the same rule `startBroadcast`
- * goes on to send by.
- *
- * Deliberately does not call `listPageData`: it needs the templates, not the
- * history, and pulling the full broadcast list on every editor open would run
- * the three-query batch and throw the result away.
+ * The composer. The recipient count is measured for this broadcast's saved
+ * channels, the same rule `startBroadcast` sends by, since it appears in the
+ * confirmation dialog.
  */
 export async function editorPageData(
   rest: { id: string; name: string; timezone: string; redemption: string },
@@ -276,20 +190,13 @@ export async function editorPageData(
 ) {
   const restaurantId = rest.id;
   const timezone = rest.timezone;
-  // The budget varies by *template*, because attaching an offer costs the text
-  // its link — and its template's promo code, whose length differs between
-  // templates — out of the same 160. One figure per template plus the
-  // announcement shape, so the counter under the field can follow the picker
-  // without a round trip. Computed on the server so the browser never needs
-  // the deployment's origin.
+  // The budget varies by template (the link and the promo code come out of the
+  // same 160), so one figure per template lets the counter follow the picker
+  // without a round trip. Server-side so the browser never needs the origin.
   const budgetsFor = (templates: Array<{ id: string; promoCode: string | null }>) => ({
     withoutOffer: smsBodyBudget({ restaurantName: rest.name, origin, hasOffer: false }),
-    // What the composer falls back to for a template id it has no figure for
-    // (the library list and a saved draft can disagree for a beat around a
-    // delete). Priced at the longest promo code the form accepts, so the
-    // fallback can only ever under-promise — the server's own re-check is the
-    // real gate, and a counter that promised more room than the send has would
-    // be the two-segment bill this arithmetic exists to prevent.
+    // Fallback for a template id with no figure, priced at the longest promo
+    // code the form accepts so it can only under-promise.
     withOfferFloor: smsBodyBudget({
       restaurantName: rest.name,
       origin,
@@ -323,15 +230,13 @@ export async function editorPageData(
   }
 
   const found = await getBroadcast(restaurantId, campaignId);
-  // Scoped by restaurant inside getBroadcast, so somebody else's campaign id is
-  // indistinguishable from one that never existed. That is the intent.
+  // Scoped by restaurant, so another restaurant's id is a 404. That is the intent.
   if (!found) error(404, 'That campaign no longer exists.');
 
   const [templates, recipients, previewHtml] = await Promise.all([
     libraryTemplates(restaurantId),
     countRecipients(restaurantId, {
-      // The saved channels, not the ones being picked: this is the audience the
-      // send would reach if it started now, and it re-measures on save.
+      // The saved channels: the audience the send would reach if it started now.
       channels: found.channels
     }),
     previewBroadcast(restaurantId, found, origin)
@@ -343,8 +248,6 @@ export async function editorPageData(
     previewHtml,
     timezone,
     restaurantName: rest.name,
-    // Which doors the links have, so the composer describes the link a guest
-    // actually gets rather than assuming the ordering site.
     redemption: rest.redemption,
     smsBudget: budgetsFor(templates)
   };
@@ -355,8 +258,6 @@ const SAVE_MESSAGES: Record<SaveFailure, string> = {
 };
 
 const START_MESSAGES: Record<StartFailure, string> = {
-  // Interpolated rather than spelled out: the number and the copy drifted apart
-  // once already.
   'rate-limited': `That's ${SENDS_PER_DAY} one-time campaigns today already. You can send more tomorrow.`,
   'too-many-recipients': 'This list is larger than a single one-time campaign can send to.',
   'no-recipients': 'There is nobody to send to yet: your VIP list is empty.',
@@ -367,15 +268,11 @@ const START_MESSAGES: Record<StartFailure, string> = {
 };
 
 export interface BroadcastRouteContext {
-  /** Whose restaurant this is — `params.id` for admin, the session for owners. */
+  /** Whose restaurant this is; the whole authorization in front of every action. */
   resolve: Resolve;
   /** Where a redirect after create or delete should land. */
   basePath: (event: RequestEvent) => string;
-  /**
-   * The campaign being acted on, empty on the list page. Passed in rather than
-   * read from `event.params` here, so this module stays ignorant of what the
-   * two route trees call their segments.
-   */
+  /** The campaign being acted on, empty on the list page. */
   campaignId: (event: RequestEvent) => string;
 }
 
@@ -387,8 +284,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const form = parseBroadcastForm(await event.request.formData(), {
         timeZone: rest.timezone,
         restaurantName: rest.name,
-        // The validator measures the SMS budget against the selected
-        // template's own promo code, so it needs the list.
+        // The SMS budget is measured against the selected template's promo code.
         templates: await listTemplates(rest.id),
         origin: event.url.origin
       });
@@ -429,10 +325,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
     remove: async (event) => {
       const rest = await resolve(event);
-      // From the route, never the body. `deleteBroadcast` scopes by restaurant
-      // so a posted id could not reach anything anyway, but accepting one here
-      // would contradict the rule this whole module is built on and invite the
-      // next action to do the same somewhere it does matter.
+      // The id comes from the route, never the body.
       const deleted = await deleteBroadcast(rest.id, campaignId(event));
       if (!deleted) return fail(400, { message: 'Only a draft can be deleted.' });
       redirect(303, basePath(event));

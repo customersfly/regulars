@@ -71,8 +71,6 @@ describe('listFailedSends', () => {
   });
 
   it('never lists a deliberate non-send', async () => {
-    // `skipped` means the system decided not to send — the guest redeemed
-    // before their reminder went out. Retrying would undo that decision.
     const { rest } = await failedWelcome({ status: 'skipped' });
     expect((await listFailedSends(rest.id, FIRST_PAGE)).total).toBe(0);
   });
@@ -107,8 +105,6 @@ describe('listFailedSends', () => {
     [
       'offer-clicked',
       async () => {
-        // The guest already used their ordering link, so re-sending the offer
-        // message would nag someone who has already ordered.
         const s = await failedWelcome();
         const db = await testDb();
         await db.execute(sql`update "offer" set clicked_at = now() where id = ${s.off.id}`);
@@ -118,8 +114,6 @@ describe('listFailedSends', () => {
     [
       'offer-redeemed',
       async () => {
-        // The other way a guest uses their gift: shown to staff at the
-        // counter. Same rule, its own word, so the admin can see which.
         const s = await failedWelcome();
         const db = await testDb();
         await db.execute(sql`update "offer" set redeemed_at = now() where id = ${s.off.id}`);
@@ -129,8 +123,7 @@ describe('listFailedSends', () => {
   ])('greys the button out for %s', async (reason, setup) => {
     const s = await setup();
     expect(await reasonFor(s.rest.id, s.row.id)).toBe(reason);
-    // ...and the action refuses too, so the list cannot promise what the
-    // action would deny.
+    // The action refuses too, so the list cannot promise what the action would deny.
     expect(await retryMessage(s.rest.id, s.row.id, ORIGIN)).toEqual({ ok: false, reason });
   });
 
@@ -156,9 +149,7 @@ describe('listFailedSends', () => {
   });
 
   it('greys out a text to a number we cannot dial', async () => {
-    // Checked in the list, not only at send time — otherwise the button stays
-    // lit forever on a row that can never succeed, and each click spends a
-    // slice of the restaurant's daily SMS budget to rediscover that.
+    // Checked in the list, not only at send time, or each click spends SMS budget to rediscover it.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id, {
@@ -188,8 +179,6 @@ describe('listFailedSends', () => {
     ['a cancelled campaign', { campaignStatus: 'cancelled', runStatus: 'running' }],
     ['a cancelled run', { campaignStatus: 'sending', runStatus: 'cancelled' }]
   ])('greys out a recipient of %s', async (_label, states) => {
-    // Stopping a broadcast promises nobody else is emailed from it; the retry
-    // button must honour the same promise the drain does.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { status: states.campaignStatus });
     const run = await makeRun(broadcast.id, { status: states.runStatus });
@@ -203,8 +192,7 @@ describe('listFailedSends', () => {
   });
 
   it('still offers a retry from a broadcast that merely finished', async () => {
-    // Retrying the forty that failed out of two thousand is what the page is
-    // for; only a *stopped* broadcast blocks.
+    // Only a stopped broadcast blocks.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { status: 'sent' });
     const run = await makeRun(broadcast.id, { status: 'done' });
@@ -247,10 +235,8 @@ describe('duplicate welcome rows', () => {
   }
 
   it('offers exactly one of them, so retrying each cannot mail the code twice', async () => {
-    // Checking for an already-*sent* sibling beforehand does not close this:
-    // while two admins are both mid-request neither has sent yet, so both
-    // reads say clear and both claim their own row. The winner is decided
-    // inside the claim instead, by lowest id — arbitrary but stable.
+    // The winner is decided inside the claim, by lowest id: a check for a sent
+    // sibling beforehand says clear to both mid-request admins.
     const { rest, lowest, highest } = await siblings();
 
     expect(await reasonFor(rest.id, lowest.id)).toBeNull();
@@ -288,9 +274,7 @@ describe('retryMessage', () => {
   });
 
   it('re-sends on the same row and replaces every trace of the last attempt', async () => {
-    // A retried row that kept the previous attempt's delivery timestamps would
-    // silently discard this attempt's webhook events forever — the webhook
-    // guards both with `is null` so a duplicate cannot move them.
+    // Kept timestamps would discard this attempt's webhook events: the webhook guards them with `is null`.
     const { rest, row } = await failedWelcome({
       providerId: 're_old',
       sentAt: daysFromNow(-2),
@@ -307,9 +291,7 @@ describe('retryMessage', () => {
     expect(after).toMatchObject({
       status: 'sent',
       attempts: 2,
-      // Overwritten, not kept: this is the webhook's only lookup key, and a
-      // late bounce for the old id must find nothing rather than flip this row
-      // back to failed.
+      // The webhook's only lookup key: a late bounce for the old id must find nothing.
       providerId: 're_new',
       error: null,
       deliveredAt: null,
@@ -318,11 +300,7 @@ describe('retryMessage', () => {
   });
 
   it('re-sends with the restaurant’s own postal address in the footer', async () => {
-    // Every other sender hands the template a whole restaurant row; this one
-    // selects an explicit column list. BuildRow.address being required rather
-    // than optional means the type checker already refuses a select that
-    // drops the column — this test is the belt on top of that braces,
-    // proving the value actually reaches the rendered mail.
+    // This sender selects an explicit column list; proves the address reaches the mail.
     const address = '12 Harbour Row, Portland, ME 04101';
     const { rest, row } = await failedWelcome({}, { address });
     const { sendEmail } = await emailSpy();
@@ -336,10 +314,8 @@ describe('retryMessage', () => {
   });
 
   it('is claimed once, so two clicks produce one send', async () => {
-    // Both requests read the row before either claims it, which is exactly the
-    // window the compare-and-set on `attempts` exists to close. PGlite
-    // serialises the statements, so this resolves the same way every run:
-    // whoever claims first moves attempts past the value the other is holding.
+    // Both read the row before either claims it, the window the compare-and-set
+    // on `attempts` closes. PGlite is single-connection, so this resolves the same way every run.
     const { rest, row } = await failedWelcome();
 
     const results = await Promise.all([
@@ -352,13 +328,10 @@ describe('retryMessage', () => {
 
     const { sendEmail } = await emailSpy();
     expect(sendEmail).toHaveBeenCalledTimes(1);
-    // Two clicks, one attempt spent — not three.
     expect((await rowById(row.id)).attempts).toBe(2);
   });
 
   it('spends no daily budget on a retry it was always going to refuse', async () => {
-    // Fifty clicks on a permanently-dead row would otherwise exhaust the
-    // restaurant's allowance and lock out the failures that are fixable.
     const rest = await makeRestaurant({ pausedAt: new Date() });
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
@@ -388,9 +361,7 @@ describe('retryMessage', () => {
   });
 
   it('rewrites the error when the provider declines on its own limits', async () => {
-    // Left alone it would keep describing the original failure, so an admin
-    // reading "hard bounce" would conclude the address is dead when the
-    // attempt never reached the provider at all.
+    // Left alone, "hard bounce" would describe an attempt that never reached the provider.
     const { rest, row } = await failedWelcome({ error: 'hard bounce' });
     const { sendEmail } = await emailSpy();
     sendEmail.mockResolvedValue({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
@@ -472,11 +443,8 @@ describe('retryMessage', () => {
   });
 
   it('rebuilds a birthday retry as a birthday, not an empty broadcast', async () => {
-    // A birthday message carries a run and `kind: 'initial'`, exactly like a
-    // broadcast's — so dispatching on `runId` sent it through `broadcastEmail`,
-    // whose subject and body come off the campaign. An automation's copy lives
-    // in code, so both columns are null and the guest received an email with no
-    // subject line and no body at all.
+    // A birthday message carries a run and `kind: 'initial'` like a broadcast's;
+    // dispatching on `runId` alone renders it with the campaign's null subject and body.
     const db = await testDb();
     const rest = await makeRestaurant();
     const { campaign: birthday } = await makeAutomation(
@@ -532,17 +500,13 @@ describe('retryMessage', () => {
 
     expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({ ok: true });
     expect((await rowById(row.id)).providerId).toBe('SM123');
-    // Normalised to E.164 on the way out, and recorded as sent.
+    // Normalised to E.164 on the way out.
     expect(sendSms.mock.calls[0][0]).toMatch(/^\+1\d{10}$/);
   });
 
   it('refuses a text retry once the day’s SMS spend is gone', async () => {
-    // The retry click-cap bounds clicks; the spend ceiling bounds the bill,
-    // and a billed path outside it would be a hole in the global blast
-    // radius. It also closes a loop: a welcome text refused on a spent budget
-    // is ledgered `failed` for this worklist, and retrying it must answer to
-    // the same budget that refused it — the worklist delivers that guest
-    // tomorrow, it does not bypass today.
+    // A text refused on a spent budget is ledgered `failed`; retrying it must
+    // answer to the same budget, not bypass it.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -566,15 +530,11 @@ describe('retryMessage', () => {
     });
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
-    // The row is untouched — still failed, still retryable tomorrow.
     expect((await rowById(row.id)).status).toBe('failed');
   });
 
   it('refunds the spend tokens when Twilio throttles the retry', async () => {
-    // A 20429 means nothing left the building and nothing was billed. Before
-    // the SMS result carried `rateLimited`, this wrote the throttle onto the
-    // row as its failure; now it takes the same no-op path as a throttled
-    // email, and gives the spend tokens back.
+    // A 20429 means nothing was billed, so the throttle takes the same no-op path as a throttled email.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
@@ -610,10 +570,7 @@ describe('retryMessage', () => {
   });
 
   it('re-renders a failed broadcast text as that broadcast, not as a welcome offer', async () => {
-    // The SMS builder was one shape while the welcome offer was the only thing
-    // that texted. Dispatching on the campaign matters more here than it does
-    // for email: the welcome template would send this guest a different message
-    // carrying a code from an offer they were never sent.
+    // The welcome template would send a code from an offer this guest was never sent.
     const rest = await makeRestaurant();
     const blast = await makeBroadcast(rest.id, {
       status: 'sent',
@@ -632,7 +589,6 @@ describe('retryMessage', () => {
     const [, sms] = sendSms.mock.calls[0];
     expect(sms.body).toContain('Half price wings tonight.');
     expect(sms.body).toContain(rest.name);
-    // An announcement carries no code — and certainly not one from elsewhere.
     expect(sms.body).not.toContain('Code:');
   });
 });

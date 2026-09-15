@@ -10,20 +10,10 @@ import {
 import { automationStats, offerStats } from './campaign-stats';
 import { retireAutomationTemplate } from './offers';
 
-/**
- * One campaign's own numbers.
- *
- * Two things are worth pinning: that the scope really is the campaign rather
- * than the restaurant, and that a click lands on the day it happened *where
- * the restaurant is*.
- */
-
 describe('automationStats', () => {
   beforeEach(resetDb);
 
   it('counts only this campaign’s offers', async () => {
-    // A broadcast mints offers against the same restaurant. Unscoped, the
-    // welcome page would report the restaurant's total and read high.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const broadcast = await makeBroadcast(rest.id);
@@ -55,9 +45,7 @@ describe('automationStats', () => {
   });
 
   it('rates offers used through either door, each once', async () => {
-    // Clicked, redeemed, both, neither: four offers, three used. The rate is
-    // the share used, so a counter restaurant's rate is not stuck at zero and
-    // a guest who did both is not counted twice.
+    // Clicked, redeemed, both, neither: four offers, three used.
     const rest = await makeRestaurant({ redemption: 'both' });
     const { campaign: welcome } = await makeWelcome(rest.id);
     const where = async () => ({
@@ -77,17 +65,13 @@ describe('automationStats', () => {
     expect(stats.redemptions).toHaveLength(1);
     expect(stats.redemptions[0].value).toBe(2);
 
-    // The rate is over the count the mode names, so the same rows read as a
-    // click rate for an online restaurant and a redemption rate at a counter
-    // — a restaurant switched between modes keeps its old door's stamps, and
-    // they must not be counted under the new door's label.
+    // The rate is over the count the mode names: a restaurant switched between
+    // modes keeps its old door's stamps.
     expect((await automationStats({ ...scope, redemption: 'online' })).rate).toBe(0.5);
     expect((await automationStats({ ...scope, redemption: 'in-store' })).rate).toBe(0.5);
   });
 
   it('reports no rate rather than 0% before anything has been issued', async () => {
-    // "0%" reads as "this is not working". "—" reads as "this has not run yet",
-    // which is the true statement about a campaign with no offers.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
 
@@ -109,16 +93,11 @@ describe('automationStats', () => {
   });
 
   it('buckets a click on the restaurant’s day, not UTC’s', async () => {
-    // 11pm Friday in New York is Saturday 04:00 UTC. Grouped by UTC date it
-    // lands on the owner's Saturday and Friday night — the busiest shift of
-    // the week — is split down the middle.
     const rest = await makeRestaurant(); // America/New_York
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id);
 
-    // 02:00 UTC, which is 21:00 (EST) or 22:00 (EDT) the previous evening in
-    // New York — the hour chosen so the local day is the day before the UTC
-    // one in either season, rather than only half the year.
+    // 02:00 UTC is the previous evening in New York in either season.
     const evening = new Date(Date.now() - 25 * 60 * 60 * 1000);
     evening.setUTCHours(2, 0, 0, 0);
     await makeOffer(
@@ -159,8 +138,7 @@ describe('offerStats', () => {
   });
 
   it('counts each offer as a choice given and a choice taken', async () => {
-    // Both guests were offered both gifts; A picked the dessert and B has not
-    // picked yet. So each offer was offered twice, and only the dessert taken.
+    // A picked the dessert and B has not picked yet.
     const { rest, welcome } = await twoOffers();
     const a = await makeCustomer(rest.id);
     const b = await makeCustomer(rest.id);
@@ -195,8 +173,7 @@ describe('offerStats', () => {
   });
 
   it('counts no pick for an unused offer of one gift', async () => {
-    // Its only gift is the answer when read, but nothing was taken until a door
-    // was tapped — and a take-up rate that counted it would be 100% on day one.
+    // A rate that counted the only gift as picked would be 100% on day one.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id);
     const guest = await makeCustomer(rest.id);
@@ -208,9 +185,6 @@ describe('offerStats', () => {
   });
 
   it('lists an offer that has issued nothing, with no rate', async () => {
-    // An owner who just added one needs to see it in the list with a dash
-    // rather than not at all. No rate against nothing: 0% would read as "this
-    // is not working" rather than "this has not run yet".
     const { rest, welcome } = await twoOffers();
 
     const rows = await offerStats(scopeFor(rest, welcome.id));
@@ -220,8 +194,7 @@ describe('offerStats', () => {
   });
 
   it('keeps a retired offer’s history and drops one that never sent', async () => {
-    // Three, because retiring the last active offer is refused: an automation
-    // that can issue nothing reads as absent.
+    // Three, because retiring the last active offer is refused.
     const rest = await makeRestaurant();
     const { campaign: welcome, templates } = await makeWelcome(rest.id, {}, [
       { description: 'A free starter' },
@@ -239,16 +212,14 @@ describe('offerStats', () => {
 
     const rows = await offerStats(scopeFor(rest, welcome.id));
 
-    // The live one, then the retired one with gifts behind it. The retired one
-    // that never sent simply goes: there is no history to keep.
+    // The live one, then the retired one with gifts behind it.
     expect(rows.map((r) => r.description)).toEqual(['A drink on the house', 'A free starter']);
     expect(rows[0].retiredAt).toBeNull();
     expect(rows[1].retiredAt).toBeInstanceOf(Date);
   });
 
   it('rates each offer by the door the restaurant has', async () => {
-    // `usedFor`'s choice, per row: a counter restaurant's rate is over
-    // redemptions, so a gift picked by a click but not redeemed is not use.
+    // A counter restaurant's rate is over redemptions, so a click alone is not use.
     const { rest, welcome } = await twoOffers({ redemption: 'in-store' });
     const a = await makeCustomer(rest.id);
     const b = await makeCustomer(rest.id);

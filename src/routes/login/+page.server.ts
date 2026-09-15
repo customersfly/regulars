@@ -9,17 +9,11 @@ import { consumeRateLimit } from '$lib/server/rate-limit';
 import { landingPath, safeRedirect } from '$lib/server/redirect';
 import { EMAIL_RE } from '$lib/server/validation';
 
-// One message for every way a code can be wrong — expired, mistyped, already
-// used, or for an email with no account. Distinguishing them would turn the
-// form into an account-existence oracle.
+// One message for every way a code can be wrong; distinguishing them would make
+// the form an account-existence oracle.
 const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
 
-/**
- * Where to send someone who has just signed in. Reading the role from our own
- * table rather than the sign-in call's return value: re-reading the session
- * from this request's headers can't work — the new cookie only exists on the
- * response.
- */
+// Read from our own table: the new session cookie only exists on the response.
 async function landingPathFor(email: string): Promise<string> {
   const [row] = await db
     .select({ role: user.role })
@@ -36,15 +30,11 @@ export const load: PageServerLoad = (event) => {
       safeRedirect(event.url.searchParams.get('redirect')) ?? landingPath(event.locals.user)
     );
   }
-  // The page prints this lifetime twice — in the sentence under the heading and
-  // in the clock ticking on the code docket — and a component cannot import
-  // from `$lib/server`. Carried over rather than written out again, so the
-  // countdown cannot outlive the code it is counting.
+  // Carried over rather than written into the page, which cannot import `$lib/server`.
   return { codeExpirySeconds: OTP_EXPIRY_SECONDS };
 };
 
 export const actions: Actions = {
-  // Step one of the owner/admin flow: email in, code out.
   sendOtp: async (event) => {
     const formData = await event.request.formData();
     const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
@@ -57,13 +47,8 @@ export const actions: Actions = {
       });
     }
 
-    // Better Auth's own rate limiter only runs for requests routed through its
-    // HTTP handler, and we call auth.api directly — so these are the only limits
-    // on this endpoint. Per-IP catches someone walking a list of addresses;
-    // per-email caps how much mail one address can be made to receive; the
-    // daily global cap backstops both, like every other public send path
-    // (see the signup action's send:*:global). A handful of owners will never
-    // touch it — it exists for the botnet that rotates IPs.
+    // Better Auth's own rate limiter only runs through its HTTP handler, and we
+    // call auth.api directly, so these are the only limits on this endpoint.
     const withinIp = await consumeRateLimit(`otp:ip:${event.getClientAddress()}`, 10, 3600);
     const withinEmail = await consumeRateLimit(`otp:email:${email}`, 5, 3600);
     const withinGlobal = await consumeRateLimit('otp:global', 500, 86_400);
@@ -83,13 +68,11 @@ export const actions: Actions = {
       });
     }
 
-    // An unknown email reaches here having sent nothing and created nothing,
-    // and is answered exactly like a real one — that is what keeps this form
-    // from revealing who has an account.
+    // An unknown email reaches here having sent nothing, and is answered exactly
+    // like a real one.
     return { step: 'code' as const, email };
   },
 
-  // Step two: code in, session out.
   verifyOtp: async (event) => {
     const formData = await event.request.formData();
     const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();

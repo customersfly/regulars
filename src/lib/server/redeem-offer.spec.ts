@@ -6,12 +6,7 @@ import { offer } from './db/schema';
 import { stampClick } from './offer-items';
 import { redeemOffer } from './redeem-offer';
 
-/**
- * The one write behind "one-time use" and the in-store pick. Everything the
- * offer page promises about a second tap — on the same gift or another — rests
- * on the conditional UPDATE in here, so it is exercised directly rather than
- * through the page.
- */
+/** The conditional UPDATE behind "one-time use" and the in-store pick, exercised directly. */
 
 async function stampsOf(id: string) {
   const db = await testDb();
@@ -64,10 +59,8 @@ describe('redeemOffer', () => {
   });
 
   it('settles a race in the database: claim A, claim B, one wins', async () => {
-    // PGlite is single-connection, so a genuine interleaving cannot be
-    // reproduced here; the sequence is written out instead. Both requests
-    // hold a snapshot from before either wrote, and the conditional UPDATE is
-    // what decides it — not anything either request read.
+    // PGlite is single-connection, so a genuine interleaving cannot be reproduced;
+    // the sequence is written out instead.
     const off = await freshOffer();
     expect((await stampsOf(off.id)).redeemedAt).toBeNull(); // A's read
     expect((await stampsOf(off.id)).redeemedAt).toBeNull(); // B's read
@@ -80,9 +73,7 @@ describe('redeemOffer', () => {
   });
 
   it('leaves a clicked offer redeemable on the gift that was clicked', async () => {
-    // Ordering online first and redeeming in store later is two engagements
-    // on one gift, and the ledger's once-only review ask is what makes that
-    // safe (sequence.ts). Neither stamp spends the other.
+    // Neither stamp spends the other.
     const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
     const off = await makeOffer(
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
@@ -102,8 +93,6 @@ describe('redeemOffer', () => {
   });
 
   it('refuses the other gift once one was redeemed, naming the pick as the reason', async () => {
-    // "Already redeemed" would be wrong about the gift the guest just tapped:
-    // it was never redeemed, it was not picked.
     const off = await twoGiftOffer();
     const [starter, dessert] = off.items;
 
@@ -113,9 +102,7 @@ describe('redeemOffer', () => {
   });
 
   it('refuses a gift that belongs to another offer', async () => {
-    // The offer is named by the URL's token and the gift by the form body, so
-    // the ownership check inside the write is what stops a posted id becoming
-    // someone else's pick.
+    // The ownership check inside the write is what stops a posted id becoming someone else's pick.
     const mine = await freshOffer();
     const theirs = await freshOffer();
 

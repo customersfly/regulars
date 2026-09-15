@@ -3,18 +3,10 @@ import { EMAIL_RE, isHttpUrl, isValidTimeZone, parsePromoCode, slugProblem } fro
 import { readLogoUpload, type LogoUpload } from './logos';
 
 /**
- * Parsing and validation for the two admin restaurant forms.
- *
- * They are two parsers rather than one with a flag, because they do not
- * describe the same restaurant. The create form collects everything a new
- * restaurant needs, and the settings form holds the provisioning facts alone —
- * once a restaurant exists, its welcome offers, ordering site, reply-to address
- * and logo are the owner's, edited on their dashboard (decisions.md §54). A
- * settings parser that could read those fields is a settings form that could
- * write them, and a crafted post would be a second editor for each.
- *
- * The rules both apply — name, redemption, timezone — share their messages, so
- * the two cannot drift apart on what counts as a valid restaurant.
+ * Parsing and validation for the two admin restaurant forms. Two parsers, not
+ * one with a flag: the settings form holds the provisioning facts alone, and a
+ * parser that could read the owner's fields is a form a crafted post could
+ * write them through.
  */
 
 const MESSAGES = {
@@ -77,8 +69,6 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
     contactEmail: str(formData, 'contactEmail').toLowerCase(),
     googleReviewUrl: str(formData, 'googleReviewUrl'),
     googlePlaceId: str(formData, 'googlePlaceId'),
-    // Free text: the Places picker fills it, but an admin may need a suite
-    // number or a mailing address the listing doesn't carry.
     address: str(formData, 'address')
   };
 
@@ -93,15 +83,10 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   else if (promo.message) message = promo.message;
   else if (!redemption) message = MESSAGES.redemption;
   else if (redeemsOnline(redemption) && !values.orderingUrl) {
-    // Required whenever the link has an "Order online" door: that door lands
-    // here via /go, so a restaurant without one has nowhere to send its
-    // guests. An in-store-only restaurant may leave it empty — its link
-    // opens the hosted page and never redirects anywhere.
+    // Required whenever the offer has an online door; in-store-only may leave it empty.
     message = "Please enter the link to the restaurant's online ordering site.";
   } else if (values.orderingUrl && !isHttpUrl(values.orderingUrl)) {
-    // A present-but-broken address is refused in every mode: an in-store
-    // restaurant that later turns online on must not inherit one /go cannot
-    // redirect to.
+    // Refused in every mode: a later switch to online must not inherit a broken link.
     message = 'The ordering site link must be a full http(s) address.';
   } else if (!isValidTimeZone(values.timezone)) message = MESSAGES.timezone;
   else if (values.contactEmail && !EMAIL_RE.test(values.contactEmail)) {
@@ -117,9 +102,7 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
       slug: values.slug,
       offerDescription: values.offerDescription,
       welcomePromoCode: promo.code,
-      // 'online' only reaches the row when `message` is null, and then only
-      // because `redemption` parsed; the fallback keeps the type honest for
-      // the failure payload nobody writes to the database.
+      // The fallback only ever reaches a failure payload nobody writes.
       redemption: redemption ?? 'online',
       orderingUrl: values.orderingUrl || null,
       timezone: values.timezone,
@@ -156,11 +139,9 @@ export interface ParsedRestaurantSettings {
 }
 
 /**
- * The settings form: the provisioning facts, and nothing an owner edits.
- *
- * It never reads `slug`, `orderingUrl`, `contactEmail`, the welcome offer or a
- * logo, so no post can reach them through this form however it is crafted —
- * the save writes `parsed` as it stands.
+ * The settings form: the provisioning facts, and nothing an owner edits. It
+ * never reads `slug`, `orderingUrl`, `contactEmail`, the welcome offer or a
+ * logo, so no crafted post can reach them.
  */
 export function parseRestaurantSettings(formData: FormData): ParsedRestaurantSettings {
   const values: RestaurantSettingsValues = {

@@ -12,8 +12,7 @@ const NY = 'America/New_York';
 
 describe('parseDateTimeLocalInZone', () => {
   it('reads the wall clock in the given zone, not the machine zone', () => {
-    // The broadcast composer's headline bug: on workerd (zone UTC) a bare
-    // `new Date('2026-08-15T18:00')` was 18:00Z, four hours early for New York.
+    // On workerd (zone UTC) a bare `new Date('2026-08-15T18:00')` is 18:00Z.
     expect(parseDateTimeLocalInZone('2026-08-15T18:00', NY)!.toISOString()).toBe(
       '2026-08-15T22:00:00.000Z'
     );
@@ -28,10 +27,10 @@ describe('parseDateTimeLocalInZone', () => {
   it('rejects blank, malformed, non-calendar and out-of-range values', () => {
     expect(parseDateTimeLocalInZone('', NY)).toBeNull();
     expect(parseDateTimeLocalInZone('tomorrow at noon', NY)).toBeNull();
-    // Never rolled into March — a typo becomes a message, not a silent date.
+    // Never rolled into March.
     expect(parseDateTimeLocalInZone('2026-02-31T10:00', NY)).toBeNull();
     expect(parseDateTimeLocalInZone('2026-08-15T25:00', NY)).toBeNull();
-    // The grammar is exactly what the input emits — no seconds.
+    // The grammar is exactly what the input emits: no seconds.
     expect(parseDateTimeLocalInZone('2026-08-15T18:00:30', NY)).toBeNull();
   });
 
@@ -42,9 +41,7 @@ describe('parseDateTimeLocalInZone', () => {
   });
 
   it('shifts a spring-forward gap time forward by the gap, never skipping it', () => {
-    // 02:30 on 2026-03-08 does not exist in New York — the clock jumps
-    // 02:00 → 03:00. The policy keeps the pre-transition offset, so the gap
-    // time lands where 03:30 EDT does: an hour later on the wall, never lost.
+    // 02:30 on 2026-03-08 does not exist in New York; it lands where 03:30 EDT does.
     expect(parseDateTimeLocalInZone('2026-03-08T02:30', NY)!.toISOString()).toBe(
       '2026-03-08T07:30:00.000Z'
     );
@@ -58,12 +55,9 @@ describe('parseDateTimeLocalInZone', () => {
   });
 
   it('applies the same DST policy east of UTC, where the naive math inverts', () => {
-    // Paris jumps 02:00 → 03:00 on 2026-03-29 and falls back 03:00 → 02:00 on
-    // 2026-10-25. Sampling the offset at the wall time (instead of around it)
-    // resolves these in the opposite direction east of UTC — the regression
-    // this test exists for.
+    // Sampling the offset at the wall time resolves these the opposite way east of UTC.
     expect(parseDateTimeLocalInZone('2026-03-29T02:30', 'Europe/Paris')!.toISOString()).toBe(
-      '2026-03-29T01:30:00.000Z' // 03:30 CEST — forward by the gap
+      '2026-03-29T01:30:00.000Z' // 03:30 CEST, forward by the gap
     );
     expect(parseDateTimeLocalInZone('2026-10-25T02:30', 'Europe/Paris')!.toISOString()).toBe(
       '2026-10-25T00:30:00.000Z' // first occurrence, still CEST
@@ -71,8 +65,6 @@ describe('parseDateTimeLocalInZone', () => {
   });
 
   it('is exact for real times either side of a DST transition', () => {
-    // Sampling the offset at a single instant gets these wrong by an hour,
-    // which is why zonedTimeToUtc brackets the transition instead.
     expect(parseDateTimeLocalInZone('2026-03-08T03:00', NY)!.toISOString()).toBe(
       '2026-03-08T07:00:00.000Z'
     );
@@ -88,7 +80,6 @@ describe('parseDateTimeLocalInZone', () => {
   });
 
   it("round-trips through the editor's inverse formatter", () => {
-    // What keeps a saved schedule from drifting on every open-and-save.
     const picks = [
       '2026-08-15T18:00',
       '2026-03-08T01:59',
@@ -104,8 +95,6 @@ describe('parseDateTimeLocalInZone', () => {
 
 describe('formatOfferDate', () => {
   it('renders the date as seen in the restaurant, not in UTC', () => {
-    // 01:30 UTC on Jul 23 is still the evening of Jul 22 in New York, and the
-    // guest's email has to agree with the staff member's screen.
     const instant = new Date('2026-07-23T01:30:00Z');
     expect(formatOfferDate(instant, NY)).toBe('July 22, 2026');
     expect(formatOfferDate(instant, 'UTC')).toBe('July 23, 2026');
@@ -123,8 +112,6 @@ describe('formatTimestamp', () => {
   });
 
   it('renders in the zone it was given', () => {
-    // Same instant, the previous evening in New York — and the zone is named,
-    // so the two readings can't be mistaken for each other.
     const shown = formatTimestamp(new Date('2026-07-23T01:30:00Z'), NY);
     expect(shown).toContain('July 22, 2026');
     expect(shown).toContain('21:30');
@@ -144,8 +131,6 @@ describe('formatDuration', () => {
 
 describe('formatAge', () => {
   it('rounds down, so an outage is never flattered', () => {
-    // 119 minutes reported as "1 hour" understates the gap; that matters when
-    // the number is how long the sends have been stopped.
     expect(formatAge(119 * 60)).toBe('1 hour ago');
     expect(formatAge(120 * 60)).toBe('2 hours ago');
   });

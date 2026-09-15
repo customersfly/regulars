@@ -94,9 +94,7 @@
                 stage.live ? 'bg-primary/15 text-primary-ink' : 'bg-muted text-muted-foreground'
               )}
             >
-              <!-- The demo sends the welcome pair and nothing else (functional
-                   spec §8). Saying so on each card is the difference between a
-                   preview and a promise. -->
+              <!-- The demo sends the welcome pair and nothing else; each card says which. -->
               {stage.live
                 ? data.sample
                   ? 'Really sent, at signup'
