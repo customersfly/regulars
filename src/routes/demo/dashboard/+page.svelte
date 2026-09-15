@@ -78,7 +78,12 @@
       <!-- Its own row on a phone, as on the owner's band, so the name keeps
            the whole line. -->
       <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
-        <Badge variant="secondary" class="rounded-full px-3 py-1.5">Demo &middot; read-only</Badge>
+        <!-- The same words the demo restaurant's real owner band wears
+             (`dashboard/[slug]/+layout.svelte`): the two are meant to be one
+             screen, and they used to describe the figures differently. -->
+        <Badge variant="secondary" class="rounded-full px-3 py-1.5"
+          >Demo &middot; sample figures</Badge
+        >
       </div>
     </div>
 

@@ -17,7 +17,7 @@
    * offered two of them unlabelled.
    *
    * The mark is the guest's own `brand-mark`, logo or monogram, not a bare
-   * `<img>` that vanishes for a restaurant without a logo — an admin scanning
+   * image element that vanishes for a restaurant without a logo — an admin scanning
    * this list is looking for a restaurant they know by its sign, and half the
    * list having no mark at all is what made every row look alike.
    */
@@ -143,7 +143,7 @@
   </Card.Content>
 
   <Card.Content class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-    <h3 class="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Setup</h3>
+    <h3 class="text-sm font-medium text-muted-foreground">Setup</h3>
     <SetupGaps state={r.setup} variant="chips" />
   </Card.Content>
 
