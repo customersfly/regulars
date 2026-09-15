@@ -22,15 +22,30 @@
   import Logo from '$lib/assets/logo.svelte';
   import { fade } from 'svelte/transition';
 
+  /**
+   * `app` is the chrome for the signed-in surfaces, /dashboard and /admin (the
+   * root layout decides). Everything this header says to a visitor — the
+   * landing nav, "Log in", "Try the demo" — is dropped there, and the wordmark
+   * goes to the account's dashboard rather than back to the sales page: the
+   * reader already has an account, and each of those pages carries its own
+   * band saying where they are. What survives is the theme and the account.
+   */
+  let { app = false }: { app?: boolean } = $props();
+
   // `section` is the id of the landing section a link scrolls to; a link with
   // one is marked current while that section holds the middle of the viewport
   // (see the observer below), which is the only way a one-page nav can say
   // where the reader is. `path` is for links that are real routes instead.
-  const navLinks = [
+  // Typed rather than inferred: every link today is a section, but the shape
+  // still admits a route (`path`), and the current-link lookup below reads it.
+  const navLinks: { title: string; href: string; section?: string; path?: string }[] = [
     { title: 'How it works', href: '/#how-it-works', section: 'how-it-works' },
-    { title: 'The proof', href: '/#results', section: 'results' },
-    { title: "What's included", href: '/#included', section: 'included' },
-    { title: 'Demo', href: '/demo', path: '/demo' }
+    // Not "The proof": the band draws a sample restaurant, and a label that
+    // calls sample figures proof is a claim nobody can check.
+    { title: 'The dashboard', href: '/#results', section: 'results' },
+    { title: "What's included", href: '/#included', section: 'included' }
+    // No "Demo" link here: the "Try the demo" button at the end of this bar is
+    // the same destination, and the page offered it twice within one row.
   ];
 
   let mobileMenuOpen = $state(false);
@@ -38,7 +53,6 @@
   let scrollY = $state(0);
   let scrolled = $derived(scrollY > 12);
   let activeSection = $state('');
-  let progress = $state(0);
 
   let current = $derived.by(() => {
     const route = navLinks.find((l) => l.path && l.path === page.url.pathname);
@@ -75,9 +89,10 @@
   // the middle of the viewport, so at most one section is ever intersecting and
   // the last one to cross it stays marked in the gaps between sections — which
   // is what a reader means by "where am I". Only the landing page carries these
-  // ids; every other route clears the mark rather than showing a stale one.
+  // ids; every other route clears the mark rather than showing a stale one, and
+  // the app header, which draws no nav to mark, observes nothing at all.
   $effect(() => {
-    if (page.url.pathname !== '/') {
+    if (app || page.url.pathname !== '/') {
       activeSection = '';
       return;
     }
@@ -96,14 +111,6 @@
     return () => observer.disconnect();
   });
 
-  // How far down the document the reader is, drawn as a hairline along the
-  // bottom of the bar. Measured in the handler rather than derived from
-  // `scrollY`, because the document's height is not reactive.
-  function trackProgress() {
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    progress = max > 0 ? Math.min(1, window.scrollY / max) : 0;
-  }
-
   async function signOut() {
     signOutDialogOpen = false;
     mobileMenuOpen = false;
@@ -118,8 +125,6 @@
 
 <svelte:window
   bind:scrollY
-  onscroll={trackProgress}
-  onresize={trackProgress}
   onkeydown={(e) => {
     if (e.key === 'Escape') mobileMenuOpen = false;
   }}
@@ -136,65 +141,53 @@
         : 'border-transparent bg-transparent'
     ]}
   >
-    <!-- Reading progress, drawn inside the pill rather than across the top of the
-         viewport, so it belongs to the bar instead of impersonating browser chrome. -->
-    <div
-      class={[
-        'pointer-events-none absolute inset-x-3 bottom-0 h-px transition-opacity duration-300',
-        scrolled && !mobileMenuOpen ? 'opacity-100' : 'opacity-0'
-      ]}
-      aria-hidden="true"
-    >
-      <div class="h-full origin-left bg-primary-ink/70" style="transform: scaleX({progress})"></div>
-    </div>
-
     <div class="flex items-center gap-7">
       <a
         class="group flex items-center gap-2 text-lg font-semibold tracking-tight"
-        href="/"
-        aria-label="CustomersFly home"
+        href={app && user ? '/dashboard' : '/'}
+        aria-label={app && user ? 'CustomersFly dashboard' : 'CustomersFly home'}
       >
-        <Logo
-          class="size-8 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:rotate-6"
-        />
+        <Logo class="size-8" />
         CustomersFly
       </a>
 
-      <NavigationMenu.Root class="max-lg:hidden">
-        <NavigationMenu.List class="gap-0.5">
-          {#each navLinks as { title, href } (href)}
-            {@const isCurrent = current === href}
-            <NavigationMenu.Item>
-              <NavigationMenu.Link>
-                {#snippet child()}
-                  <a
-                    class={[
-                      'group/nav flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors',
-                      isCurrent ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
-                    ]}
-                    aria-current={isCurrent ? 'true' : undefined}
-                    {href}
-                  >
-                    <!-- Where the reader is, said as a mark and not by colour alone;
-                         `aria-current` carries the same fact to anyone who cannot
-                         see the dot. -->
-                    <span
+      {#if !app}
+        <NavigationMenu.Root class="max-lg:hidden">
+          <NavigationMenu.List class="gap-0.5">
+            {#each navLinks as { title, href } (href)}
+              {@const isCurrent = current === href}
+              <NavigationMenu.Item>
+                <NavigationMenu.Link>
+                  {#snippet child()}
+                    <a
                       class={[
-                        'size-1.5 rounded-full transition-all duration-300',
-                        isCurrent
-                          ? 'scale-125 bg-primary-ink'
-                          : 'bg-border group-hover/nav:bg-primary-ink/40'
+                        'group/nav flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors',
+                        isCurrent ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                       ]}
-                      aria-hidden="true"
-                    ></span>
-                    {title}
-                  </a>
-                {/snippet}
-              </NavigationMenu.Link>
-            </NavigationMenu.Item>
-          {/each}
-        </NavigationMenu.List>
-      </NavigationMenu.Root>
+                      aria-current={isCurrent ? 'true' : undefined}
+                      {href}
+                    >
+                      <!-- Where the reader is, said as a mark and not by colour alone;
+                           `aria-current` carries the same fact to anyone who cannot
+                           see the dot. -->
+                      <span
+                        class={[
+                          'size-1.5 rounded-full transition-all duration-300',
+                          isCurrent
+                            ? 'scale-125 bg-primary-ink'
+                            : 'bg-border group-hover/nav:bg-primary-ink/40'
+                        ]}
+                        aria-hidden="true"
+                      ></span>
+                      {title}
+                    </a>
+                  {/snippet}
+                </NavigationMenu.Link>
+              </NavigationMenu.Item>
+            {/each}
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+      {/if}
     </div>
 
     <div class="flex items-center gap-2">
@@ -285,21 +278,14 @@
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Root>
-        {:else}
+        {:else if !app}
           <Button variant="ghost" class="text-muted-foreground hover:text-foreground" href="/login"
             >Log in</Button
           >
-          <a
-            class="group/cta inline-flex h-10 items-center gap-2.5 rounded-full bg-primary pr-1.5 pl-4 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/30 transition-all hover:shadow-md hover:shadow-primary/40 active:translate-y-px"
-            href="/demo"
-          >
+          <Button href="/demo" variant="cta" size="cta-sm">
             Try the demo
-            <span
-              class="flex size-7 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover/cta:translate-x-0.5"
-            >
-              <ArrowRightIcon class="size-3.5" />
-            </span>
-          </a>
+            <ArrowRightIcon />
+          </Button>
         {/if}
       </div>
 
@@ -343,21 +329,22 @@
     transition:fade={{ duration: 150 }}
   >
     <div class="flex min-h-svh flex-col gap-8 px-6 pt-21 pb-6">
-      <div class="flex flex-col border-t border-border/60">
-        {#each navLinks as { title, href }, i (href)}
-          <a
-            class="flex items-baseline gap-4 border-b border-border/60 py-4 font-display text-3xl font-medium active:opacity-60"
-            {href}
-            onclick={() => (mobileMenuOpen = false)}
-          >
-            <span class="font-sans text-xs font-semibold tracking-[0.2em] text-primary-ink">
-              {`0${i + 1}`}
-            </span>
-            {title}
-            <ArrowRightIcon class="ml-auto size-5 self-center text-muted-foreground" />
-          </a>
-        {/each}
-      </div>
+      <!-- The landing links are a visitor's; the app menu is the account and
+           the theme alone, the same two things its bar carries. -->
+      {#if !app}
+        <div class="flex flex-col border-t border-border/60">
+          {#each navLinks as { title, href } (href)}
+            <a
+              class="flex items-center gap-4 border-b border-border/60 py-4 font-display text-3xl font-medium active:opacity-60"
+              {href}
+              onclick={() => (mobileMenuOpen = false)}
+            >
+              {title}
+              <ArrowRightIcon class="ml-auto size-5 text-muted-foreground" />
+            </a>
+          {/each}
+        </div>
+      {/if}
 
       <div class="mt-auto flex flex-col gap-8">
         <div class="flex flex-col gap-3">
@@ -425,11 +412,11 @@
                 {/snippet}
               </Item.Root>
             </Item.Group>
-          {:else}
+          {:else if !app}
             <Button
               href="/demo"
-              size="lg"
-              class="h-12 rounded-full text-base"
+              variant="cta"
+              size="cta"
               onclick={() => (mobileMenuOpen = false)}
             >
               Try the live demo

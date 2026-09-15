@@ -1,5 +1,6 @@
 <script lang="ts">
   import { reveal } from '$lib/actions/reveal';
+  import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -11,17 +12,6 @@
   // phone — that is the whole point of showing the segment count beside it.
   const welcomeSms =
     'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm Reply STOP to opt out';
-
-  const marqueeItems = [
-    'VIP signups',
-    'Welcome offers',
-    'Tracked ordering links',
-    'Four-day reminders',
-    'Review requests',
-    'Birthday offers',
-    'One-time campaigns',
-    'Owner dashboard'
-  ];
 
   // Thirty days of link clicks, drawn as the dashboard draws them. Hand-picked
   // rather than random so the shape is the same on the server and the client.
@@ -47,36 +37,9 @@
 {/snippet}
 
 <section class="grain relative -mt-17 overflow-hidden pt-17">
-  <!-- warm ambient background -->
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-32 -right-40 size-144 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute top-1/3 -left-48 size-112 rounded-full bg-accent/60 blur-3xl dark:bg-accent/25"
-    ></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_70%_60%_at_50%_35%,black,transparent)] bg-size-[28px_28px] opacity-[0.5]"
-    ></div>
-  </div>
-
   <div class="relative mx-auto w-full max-w-6xl px-6 pt-14 sm:pt-20 lg:pt-24">
     <div class="grid items-end gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-14">
       <div class="flex flex-col items-start gap-6">
-        <p
-          use:reveal
-          class="inline-flex items-center gap-2.5 rounded-full bg-secondary py-1.5 pr-4 pl-3 text-[0.8rem] font-medium text-secondary-foreground"
-        >
-          <span class="relative flex size-2" aria-hidden="true">
-            <span
-              class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-            ></span>
-            <span class="relative inline-flex size-2 rounded-full bg-primary-ink"></span>
-          </span>
-          <!-- Kept short enough to hold one line at 390px: a pill that wraps
-               puts its status dot beside neither line. "Independent" is carried
-               by the sections below and by the footer. -->
-          Done-for-you retention for restaurants
-        </p>
-
         <h1
           use:reveal={60}
           class="font-display text-[clamp(2.85rem,7vw,4.7rem)] leading-[0.98] font-semibold tracking-tight text-balance"
@@ -110,21 +73,15 @@
       <div use:reveal={140} class="flex flex-col items-start gap-6 lg:pb-2">
         <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
           A code on the table collects the guest. An offer by email and text gives them a reason to
-          order again. A tracked link proves they did. We run all of it; you run the restaurant.
+          order again. A tracked link shows who tapped it. We set it up and keep it running; you run the
+          restaurant.
         </p>
 
         <div class="flex flex-wrap items-center gap-3">
-          <a
-            class="group inline-flex h-13 items-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/30"
-            href="/demo"
-          >
+          <Button href="/demo" variant="cta" size="cta">
             Try the live demo
-            <span
-              class="flex size-9 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover:translate-x-0.5"
-            >
-              <ArrowRightIcon class="size-4" />
-            </span>
-          </a>
+            <ArrowRightIcon />
+          </Button>
           <a
             class="group inline-flex h-13 items-center gap-2 rounded-full px-5 text-base font-medium text-muted-foreground transition-colors hover:text-foreground"
             href="#how-it-works"
@@ -197,7 +154,7 @@
           </div>
           <p class="mt-2 font-display text-4xl font-semibold tracking-tight">61</p>
           <p class="mt-1 text-[0.65rem] text-muted-foreground">
-            first taps only, counted once each
+            first taps only, counted once each &middot; sample figures
           </p>
           <div class="mt-4 flex h-10 items-end gap-[3px]">
             {#each clicks as value, i (i)}
@@ -212,28 +169,6 @@
           </div>
           <p class="mt-2 text-[0.6rem] tracking-wide text-muted-foreground">Last 30 days</p>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- marquee -->
-  <div class="relative border-y bg-card/60 py-3.5" aria-hidden="true">
-    <div
-      class="flex overflow-hidden mask-[linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]"
-    >
-      <div class="flex w-max shrink-0 animate-marquee">
-        {#each [0, 1] as copy (copy)}
-          <div class="flex shrink-0 items-center">
-            {#each marqueeItems as item (item)}
-              <span
-                class="px-5 text-sm font-medium tracking-wide whitespace-nowrap text-muted-foreground"
-              >
-                {item}
-              </span>
-              <span class="text-primary-ink/50">&#10022;</span>
-            {/each}
-          </div>
-        {/each}
       </div>
     </div>
   </div>

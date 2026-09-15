@@ -205,31 +205,31 @@
   <div class="mt-6">
     <Pager total={data.sends.total} page={data.sends.page} perPage={data.sends.perPage} />
   </div>
-{:else}
-  <!-- The healthy state of this page is empty, so it is worth drawing properly
-       rather than as one grey line across a table with nothing in it. -->
-  <Empty.Root class="border">
+{:else if data.sends.total}
+  <!-- Past the end of the list: a state with a way out, so it keeps the full
+       treatment and the button. -->
+  <Empty.Root>
     <Empty.Header>
       <Empty.Media variant="icon">
         <MailCheckIcon />
       </Empty.Media>
-      <Empty.Title>
-        {data.sends.total ? 'Nothing on this page' : 'Nothing failed'}
-      </Empty.Title>
-      <Empty.Description>
-        {#if data.sends.total}
-          That page number is past the end of the list.
-        {:else}
-          Every welcome, reminder and review request this restaurant has sent reached its guest.
-        {/if}
-      </Empty.Description>
+      <Empty.Title>Nothing on this page</Empty.Title>
+      <Empty.Description>That page number is past the end of the list.</Empty.Description>
     </Empty.Header>
-    {#if data.sends.total}
-      <Empty.Content>
-        <Button href="/admin/restaurants/{data.restaurant.id}/sends" variant="outline" size="sm">
-          Back to the first page
-        </Button>
-      </Empty.Content>
-    {/if}
+    <Empty.Content>
+      <Button href="/admin/restaurants/{data.restaurant.id}/sends" variant="outline" size="sm">
+        Back to the first page
+      </Button>
+    </Empty.Content>
   </Empty.Root>
+{:else}
+  <!-- The healthy state of this page is empty, and healthy should read as
+       quiet: one line, not a box drawn as if something needed looking at. -->
+  <p class="flex items-start gap-2 py-6 text-sm text-muted-foreground">
+    <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+    <span>
+      Nothing failed. Every welcome, reminder and review request this restaurant has sent reached
+      its guest.
+    </span>
+  </p>
 {/if}

@@ -84,63 +84,63 @@
   {/snippet}
 
   <!-- dashboard mock -->
-  <div class="relative" aria-hidden="true">
-    <div class="absolute -inset-8 rounded-[3rem] bg-primary/10 blur-3xl"></div>
-    <div class="relative rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8 sm:p-6">
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <p class="text-sm font-semibold">{who.name}</p>
-          <p class="text-xs text-muted-foreground">Results</p>
-        </div>
-        <div class="flex items-center gap-1 rounded-full bg-muted p-1">
-          {#each ranges as range (range)}
-            <span
-              class={[
-                'rounded-full px-2.5 py-1 text-[0.65rem] font-medium',
-                range === '30 days' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-              ]}
-            >
-              {range}
-            </span>
-          {/each}
-        </div>
+  <div
+    class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8 sm:p-6"
+    aria-hidden="true"
+  >
+    <div class="flex items-center justify-between gap-4">
+      <div>
+        <p class="text-sm font-semibold">{who.name}</p>
+        <p class="text-xs text-muted-foreground">Results</p>
       </div>
-
-      <div class="mt-5 grid grid-cols-2 gap-3">
-        {#each tiles as { label, value, delta, dot } (label)}
-          <div class="rounded-2xl border bg-background/70 p-4">
-            <div class="flex items-center gap-1.5">
-              <span class={['size-1.5 rounded-full', dot]}></span>
-              <p class="text-xs text-muted-foreground">{label}</p>
-            </div>
-            <p class="mt-1.5 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              {value}
-            </p>
-            <p class="mt-1 text-[0.65rem] leading-snug text-muted-foreground">{delta}</p>
-          </div>
+      <div class="flex items-center gap-1 rounded-full bg-muted p-1">
+        {#each ranges as range (range)}
+          <span
+            class={[
+              'rounded-full px-2.5 py-1 text-[0.65rem] font-medium',
+              range === '30 days' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+            ]}
+          >
+            {range}
+          </span>
         {/each}
       </div>
+    </div>
 
-      <div class="mt-3 rounded-2xl border bg-background/70 p-4">
-        <div class="flex items-baseline justify-between gap-3">
-          <p class="text-xs text-muted-foreground">Link clicks, by the day the first tap landed</p>
-          <span
-            class="flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[0.6rem] text-muted-foreground"
-          >
-            <TableIcon class="size-2.5" />
-            View as table
-          </span>
+    <div class="mt-5 grid grid-cols-2 gap-3">
+      {#each tiles as { label, value, delta, dot } (label)}
+        <div class="rounded-2xl border bg-background/70 p-4">
+          <div class="flex items-center gap-1.5">
+            <span class={['size-1.5 rounded-full', dot]}></span>
+            <p class="text-xs text-muted-foreground">{label}</p>
+          </div>
+          <p class="mt-1.5 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+            {value}
+          </p>
+          <p class="mt-1 text-[0.65rem] leading-snug text-muted-foreground">{delta}</p>
         </div>
-        <div class="mt-3 flex h-20 items-end gap-1">
-          {#each days as value, i (i)}
-            <div
-              class={['flex-1 rounded-t-sm', i >= days.length - 5 ? 'bg-chart-2' : 'bg-chart-2/40']}
-              style="height: {Math.max((value / peak) * 100, 3)}%"
-            ></div>
-          {/each}
-        </div>
-        <p class="mt-2 text-[0.6rem] text-muted-foreground">Last 30 days &middot; by day</p>
+      {/each}
+    </div>
+
+    <div class="mt-3 rounded-2xl border bg-background/70 p-4">
+      <div class="flex items-baseline justify-between gap-3">
+        <p class="text-xs text-muted-foreground">Link clicks, by the day the first tap landed</p>
+        <span
+          class="flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[0.6rem] text-muted-foreground"
+        >
+          <TableIcon class="size-2.5" />
+          View as table
+        </span>
       </div>
+      <div class="mt-3 flex h-20 items-end gap-1">
+        {#each days as value, i (i)}
+          <div
+            class={['flex-1 rounded-t-sm', i >= days.length - 5 ? 'bg-chart-2' : 'bg-chart-2/40']}
+            style="height: {Math.max((value / peak) * 100, 3)}%"
+          ></div>
+        {/each}
+      </div>
+      <p class="mt-2 text-[0.6rem] text-muted-foreground">Last 30 days &middot; by day</p>
     </div>
   </div>
 </SlideShell>

@@ -49,19 +49,20 @@
   <div class="mx-auto w-full max-w-6xl px-6">
     <div class="grid items-center gap-16 lg:grid-cols-[0.9fr_1.1fr]">
       <div class="max-w-xl">
-        <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary uppercase">
-          The proof
-        </p>
         <h2
           use:reveal={80}
-          class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
+          class="font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
         >
-          Four numbers.<br />No storytelling.
+          A few numbers.<br />No storytelling.
         </h2>
+        <!-- "A few", not "four": a restaurant with an in-store door gets a fifth
+             tile. And the figures beside this are a sample restaurant's, so the
+             copy promises what a real dashboard counts, not that these were
+             counted. -->
         <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-          Your dashboard is deliberately short. Every figure on it was measured — a signup that
-          happened, a link somebody tapped, a review that appeared — and each one is a lifetime
-          total with the change across the range you picked underneath it.
+          Your dashboard is deliberately short. Everything on it is something that happened — a
+          signup, a link somebody tapped, a gift shown to staff, a review that appeared — and each
+          one is a lifetime total with the change across the range you picked underneath it.
         </p>
         <ul use:reveal={240} class="mt-8 flex flex-col gap-3 text-muted-foreground">
           <li class="flex items-start gap-3">
@@ -92,12 +93,11 @@
 
       <!-- dashboard mock -->
       <div use:reveal={200} class="relative" aria-hidden="true">
-        <div class="absolute -inset-8 rounded-[3rem] bg-primary/10 blur-3xl"></div>
         <div class="relative rounded-3xl border bg-card p-5 shadow-2xl shadow-black/40 sm:p-6">
           <div class="flex items-center justify-between gap-4">
             <div>
               <p class="text-sm font-semibold">Trattoria Sole</p>
-              <p class="text-xs text-muted-foreground">Results</p>
+              <p class="text-xs text-muted-foreground">Results &middot; sample restaurant</p>
             </div>
             <div class="flex items-center gap-1 rounded-full bg-background/60 p-1">
               {#each ranges as range (range)}

@@ -123,27 +123,9 @@
     </Alert.Root>
   {/if}
 
-  <!-- The printable card leads: it is the thing an admin comes here to get,
-       and the QR code below is the ingredient it is made from. -->
-  <CardRecipe
-    title="Printable table card"
-    fileLabel="Table card"
-    prompt={data.prompt}
-    pdf={data.pdf}
-    pdfAccept={data.pdfAccept}
-    svgHref="{base}/download"
-    pdfHref="{base}/pdf"
-    timezone={data.restaurant.timezone}
-  >
-    {#snippet description()}
-      A half-Letter card (5.5 × 8.5 in) for the table, designed by whatever AI agent you use — the
-      app doesn't generate PDFs itself — and kept here so it can be reprinted without redesigning
-      it.
-    {/snippet}
-  </CardRecipe>
-
-  <!-- The code itself, second: it is what the card is built from, and the
-       downloads a sign printer needs on their own. -->
+  <!-- The code itself leads: it is what an admin on the phone with a restaurant
+       is most often asked for, and its downloads are two clicks. The card
+       recipe below it is the long, occasional job. -->
   <Card.Root>
     <Card.Header>
       <Card.Title>The QR code</Card.Title>
@@ -158,7 +140,7 @@
       </div>
       <div class="flex min-w-56 flex-1 flex-col gap-4">
         <div>
-          <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Opens</p>
+          <p class="text-sm font-medium text-muted-foreground">Opens</p>
           <div class="mt-1.5 flex items-start gap-1.5">
             <code class="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs break-all">
               {data.signupUrl}
@@ -185,6 +167,23 @@
       </div>
     </Card.Content>
   </Card.Root>
+
+  <CardRecipe
+    title="Printable table card"
+    fileLabel="Table card"
+    prompt={data.prompt}
+    pdf={data.pdf}
+    pdfAccept={data.pdfAccept}
+    svgHref="{base}/download"
+    pdfHref="{base}/pdf"
+    timezone={data.restaurant.timezone}
+  >
+    {#snippet description()}
+      A half-Letter card (5.5 × 8.5 in) for the table, designed by whatever AI agent you use — the
+      app doesn't generate PDFs itself — and kept here so it can be reprinted without redesigning
+      it.
+    {/snippet}
+  </CardRecipe>
 
   <!-- Partner codes, last: each is this same code with a key on the end, made
        and printed the same way, so it reads as a variation on what is above. -->

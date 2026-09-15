@@ -52,52 +52,49 @@
     {/if}
   {/snippet}
 
-  <div class="relative">
-    <div class="absolute -inset-8 rounded-[3rem] bg-primary/10 blur-3xl" aria-hidden="true"></div>
-    <div class="relative rounded-3xl border bg-card p-6 shadow-xl shadow-foreground/8 sm:p-8">
-      <div class="flex items-baseline justify-between gap-3">
-        <p class="text-sm font-semibold">Google reviews</p>
-        <p class="text-xs text-muted-foreground">{prospect?.town} · read Aug 2026</p>
-      </div>
-
-      {#if gap > 0}
-        <BigStat
-          class="mt-5"
-          value={String(gap)}
-          label="reviews between you and the busiest listing on the block"
-        />
-      {/if}
-
-      <!-- review-count chart: hand-rolled so it renders server-side -->
-      <ol class="mt-7 flex flex-col gap-4" aria-label="Google review counts on the block">
-        {#each block as entry (entry.name)}
-          <li>
-            <div class="flex items-baseline justify-between gap-3 text-sm">
-              <span class={['flex items-center gap-2', entry.you && 'font-semibold']}>
-                {entry.name}
-                {#if entry.you}
-                  <Badge variant="secondary" class="rounded-full px-2 py-0 text-[0.65rem]">
-                    you
-                  </Badge>
-                {/if}
-              </span>
-              <span class="shrink-0 text-muted-foreground tabular-nums">
-                <span aria-hidden="true">★</span>
-                {entry.rating.toFixed(1)}
-                <span class="mx-1 text-muted-foreground/50">·</span>
-                <span class={[entry.you && 'font-semibold text-foreground']}>{entry.reviews}</span>
-              </span>
-            </div>
-            <div class="mt-2 h-4 rounded-full bg-muted">
-              <div
-                class={['h-full rounded-full', entry.you ? 'bg-primary' : 'bg-primary/35']}
-                style="width: {(entry.reviews / max) * 100}%"
-              ></div>
-            </div>
-          </li>
-        {/each}
-      </ol>
+  <div class="rounded-3xl border bg-card p-6 shadow-xl shadow-foreground/8 sm:p-8">
+    <div class="flex items-baseline justify-between gap-3">
+      <p class="text-sm font-semibold">Google reviews</p>
+      <p class="text-xs text-muted-foreground">{prospect?.town} · read Aug 2026</p>
     </div>
+
+    {#if gap > 0}
+      <BigStat
+        class="mt-5"
+        value={String(gap)}
+        label="reviews between you and the busiest listing on the block"
+      />
+    {/if}
+
+    <!-- review-count chart: hand-rolled so it renders server-side -->
+    <ol class="mt-7 flex flex-col gap-4" aria-label="Google review counts on the block">
+      {#each block as entry (entry.name)}
+        <li>
+          <div class="flex items-baseline justify-between gap-3 text-sm">
+            <span class={['flex items-center gap-2', entry.you && 'font-semibold']}>
+              {entry.name}
+              {#if entry.you}
+                <Badge variant="secondary" class="rounded-full px-2 py-0 text-[0.65rem]">
+                  you
+                </Badge>
+              {/if}
+            </span>
+            <span class="shrink-0 text-muted-foreground tabular-nums">
+              <span aria-hidden="true">★</span>
+              {entry.rating.toFixed(1)}
+              <span class="mx-1 text-muted-foreground/50">·</span>
+              <span class={[entry.you && 'font-semibold text-foreground']}>{entry.reviews}</span>
+            </span>
+          </div>
+          <div class="mt-2 h-4 rounded-full bg-muted">
+            <div
+              class={['h-full rounded-full', entry.you ? 'bg-primary' : 'bg-primary/35']}
+              style="width: {(entry.reviews / max) * 100}%"
+            ></div>
+          </div>
+        </li>
+      {/each}
+    </ol>
   </div>
 
   {#if prospect?.blockNote}

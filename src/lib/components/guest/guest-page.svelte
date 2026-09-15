@@ -1,11 +1,39 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { guestAccent } from '$lib/guest-accent';
 
   // The shell every guest-facing page (VIP signup, hosted offer) renders inside:
   // a full-viewport "paper menu" backdrop, a centred column, and the one line
   // of CustomersFly attribution. The root layout drops its header and footer
   // for these routes (BARE_ROUTES), so this is all the chrome there is.
-  let { stepper, children }: { stepper?: Snippet; children: Snippet } = $props();
+  //
+  // `accent` is the restaurant's chosen ink (`$lib/guest-accent`): the paper is
+  // the same stock for every restaurant, the ink is theirs. Omitted — a guest
+  // error page that could not name the restaurant — it is the house amber.
+  let {
+    stepper,
+    accent = null,
+    children
+  }: { stepper?: Snippet; accent?: string | null; children: Snippet } = $props();
+
+  let ink = $derived(guestAccent(accent));
+  // Set on :root, not a wrapper, for the reason the palette below is: the
+  // in-store confirmation dialog is portalled to <body>, outside any wrapper,
+  // and its button must wear the same ink as the ticket that opened it. The
+  // values come from the fixed list, never from a request.
+  //
+  // `html:root`, not `:root`: the app stylesheet declares `--primary-ink` on
+  // `:root` and `.dark`, and the pinned palette below on `:root.dark`, and in
+  // dev the bundle's styles land after this tag — at equal specificity the ink
+  // lost to them and only the monogram's fill, which nothing else declares,
+  // changed. One extra type selector outranks all three without `!important`.
+  //
+  // The fill, its text and the focus ring follow the ink too: the buttons, the
+  // ticked checkbox and the live ticket's ring are the parts a guest acts on,
+  // and leaving them amber put two brands on one restaurant's page.
+  let inkStyle = $derived(
+    `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--mark-soft:${ink.soft};--primary:${ink.fill};--primary-foreground:${ink.onFill};--ring:${ink.fill};}</style>`
+  );
 </script>
 
 <!-- A guest scanning a table QR gets the printed-menu look every time, whatever
@@ -15,7 +43,8 @@
      cream while the dialog went dark. `:root.dark` outranks the `.dark` block in
      layout.css; the plain `:root` values there are already these. mode-watcher
      writes `color-scheme` inline, hence the !important. Mount-scoped: the rule
-     leaves the document with this component. -->
+     leaves the document with this component. The restaurant's ink comes after
+     the palette in the same head, so it wins over the pinned amber. -->
 <svelte:head>
   <style>
     :root {
@@ -30,7 +59,7 @@
       --popover-foreground: oklch(0.2422 0.0181 44);
       --primary: oklch(0.8 0.152 78);
       --primary-foreground: oklch(0.2137 0.0212 62);
-      --primary-ink: oklch(0.5632 0.1206 66);
+      --primary-ink: oklch(0.54 0.1206 66);
       --secondary: oklch(0.9351 0.0187 80);
       --secondary-foreground: oklch(0.3096 0.0223 44);
       --muted: oklch(0.9451 0.0129 76);
@@ -43,6 +72,8 @@
       --ring: oklch(0.8 0.152 78);
     }
   </style>
+  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+  {@html inkStyle}
 </svelte:head>
 
 <div class="guest-page flex min-h-svh flex-col text-foreground">
@@ -66,12 +97,17 @@
 
 <style>
   .guest-page {
-    /* Paper: a warm cream ground, a faint amber wash from the top, a soft
-       vignette at the edges, and a fine linen weave — all gradients, no image. */
+    /* Paper: a warm cream ground, a faint vignette at the foot, and a fine
+       linen weave — all gradients, no image. The vignette is mixed from the
+       restaurant's ink rather than a literal amber, so a navy restaurant's
+       paper does not warm to our colour at its foot. */
     background-color: var(--background);
     background-image:
-      radial-gradient(120% 60% at 50% -10%, oklch(0.8 0.152 78 / 0.22), transparent 65%),
-      radial-gradient(90% 90% at 50% 110%, oklch(0.5632 0.1206 66 / 0.1), transparent 60%),
+      radial-gradient(
+        90% 90% at 50% 110%,
+        color-mix(in oklab, var(--primary-ink) 10%, transparent),
+        transparent 60%
+      ),
       repeating-linear-gradient(45deg, oklch(0.3 0.03 50 / 0.022) 0 1px, transparent 1px 4px),
       repeating-linear-gradient(-45deg, oklch(0.3 0.03 50 / 0.022) 0 1px, transparent 1px 4px);
   }

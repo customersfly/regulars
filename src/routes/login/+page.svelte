@@ -93,11 +93,8 @@
     <div class="flex flex-1 items-center justify-center py-10 sm:py-14">
       <div class="w-full max-w-sm">
         {#if onCodeStep}
-          <p class="text-[0.7rem] font-semibold tracking-[0.22em] text-primary-ink uppercase">
-            Step two of two
-          </p>
           <h1
-            class="mt-3 font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
+            class="font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
           >
             Check your inbox.
           </h1>
@@ -201,8 +198,9 @@
 
             <Button
               type="submit"
-              size="lg"
-              class="mt-6 h-13 w-full rounded-full text-base shadow-lg shadow-primary/25"
+              variant="cta"
+              size="cta"
+              class="mt-6 w-full"
               disabled={submitting}
             >
               {#if submitting}
@@ -226,11 +224,8 @@
             </Button>
           </form>
         {:else}
-          <p class="text-[0.7rem] font-semibold tracking-[0.22em] text-primary-ink uppercase">
-            Owner &amp; admin sign-in
-          </p>
           <h1
-            class="mt-3 font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
+            class="font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
           >
             Your
             <span class="relative inline-block whitespace-nowrap">
@@ -259,14 +254,14 @@
             are waiting.
           </h1>
           <p class="mt-5 text-[0.95rem] leading-relaxed text-pretty text-muted-foreground">
-            Sign in to see who came back this week. We'll email you a six-digit code — there's no
-            password to remember.
+            Sign in to see this week's signups and the gifts your guests used. We'll email you a
+            six-digit code — there's no password to remember.
           </p>
 
           <form method="post" action="?/sendOtp" use:enhance={onSend} class="mt-8">
             <label
               for="owner-email"
-              class="text-[0.7rem] font-semibold tracking-[0.18em] text-muted-foreground uppercase"
+              class="text-sm font-medium"
             >
               Email
             </label>
@@ -297,21 +292,16 @@
 
             <Button
               type="submit"
-              size="lg"
-              class="group mt-5 h-13 w-full justify-between rounded-full pr-2 pl-6 text-base shadow-lg shadow-primary/25"
+              variant="cta"
+              size="cta"
+              class="mt-5 w-full"
               disabled={submitting}
             >
-              <span class="flex items-center gap-2">
-                {#if submitting}
-                  <Spinner />
-                {/if}
-                Email me a sign-in code
-              </span>
-              <span
-                class="flex size-9 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover:translate-x-0.5"
-              >
-                <ArrowRightIcon class="size-4" />
-              </span>
+              {#if submitting}
+                <Spinner />
+              {/if}
+              Email me a sign-in code
+              <ArrowRightIcon />
             </Button>
           </form>
 
@@ -344,9 +334,6 @@
      owner gets a dark form. Only the panel beside it is fixed. */
   .paper {
     background-color: var(--background);
-    background-image:
-      radial-gradient(100% 55% at 50% -5%, oklch(0.8 0.152 78 / 0.12), transparent 60%),
-      radial-gradient(80% 70% at 100% 100%, oklch(0.5632 0.1206 66 / 0.07), transparent 60%);
   }
 
   /* The tear across the docket: a dashed rule with a punched half-circle at

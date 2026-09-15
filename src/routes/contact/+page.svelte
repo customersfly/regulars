@@ -65,8 +65,14 @@
       submitting = false;
       if (result.type === 'success') done = String(result.data?.name ?? '');
       await update();
+      // Take the reader to the field the refusal is about — on a phone the
+      // message and the field used to be a screen apart.
+      const field = result.type === 'failure' ? result.data?.field : null;
+      if (typeof field === 'string') document.getElementById(`contact-${field}`)?.focus();
     };
   }
+
+  const errorFor = (field: string) => (failure?.field === field ? failure.error : null);
 
   async function copyEmail() {
     try {
@@ -141,11 +147,6 @@
 
 <!-- ── Hero ─────────────────────────────────────────────────────────────── -->
 <section class="grain relative overflow-hidden border-b bg-card px-4 sm:px-6">
-  <div
-    class="pointer-events-none absolute -top-56 left-1/2 h-96 w-240 -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
-    aria-hidden="true"
-  ></div>
-
   <!-- The address rides in the hero rather than under the form: half the people
        who open a contact page want to write from their own mail client, and
        making them scroll past a form to find the address is the one thing a
@@ -154,16 +155,9 @@
     class="relative mx-auto grid w-full max-w-6xl items-end gap-12 py-16 sm:py-24 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
   >
     <div>
-      <div use:reveal class="flex items-center gap-3">
-        <span class="h-px w-10 bg-primary-ink/50" aria-hidden="true"></span>
-        <p class="text-[0.7rem] font-semibold tracking-[0.22em] text-primary-ink uppercase">
-          Contact
-        </p>
-      </div>
-
       <h1
         use:reveal={60}
-        class="mt-6 max-w-4xl font-display text-[clamp(2.6rem,7vw,5rem)] leading-[1.02] font-semibold tracking-tight text-balance"
+        class="max-w-4xl font-display text-[clamp(2.6rem,7vw,5rem)] leading-[1.02] font-semibold tracking-tight text-balance"
       >
         Talk to the people who'd <span class="text-primary-ink italic">set it up</span>.
       </h1>
@@ -328,18 +322,22 @@
 
               <Field.FieldGroup>
                 <div class="grid gap-4 sm:grid-cols-2">
-                  <Field.Field>
+                  <Field.Field data-invalid={errorFor('name') ? true : undefined}>
                     <Field.FieldLabel for="contact-name">Your name</Field.FieldLabel>
                     <Input
                       id="contact-name"
                       name="name"
                       autocomplete="name"
                       required
-                      aria-invalid={failure?.field === 'name' ? 'true' : undefined}
+                      aria-invalid={errorFor('name') ? 'true' : undefined}
+                      aria-describedby={errorFor('name') ? 'contact-name-error' : undefined}
                       value={failure?.name ?? ''}
                     />
+                    {#if errorFor('name')}
+                      <Field.FieldError id="contact-name-error">{errorFor('name')}</Field.FieldError>
+                    {/if}
                   </Field.Field>
-                  <Field.Field>
+                  <Field.Field data-invalid={errorFor('email') ? true : undefined}>
                     <Field.FieldLabel for="contact-email">Email</Field.FieldLabel>
                     <Input
                       id="contact-email"
@@ -347,9 +345,14 @@
                       type="email"
                       autocomplete="email"
                       required
-                      aria-invalid={failure?.field === 'email' ? 'true' : undefined}
+                      aria-invalid={errorFor('email') ? 'true' : undefined}
+                      aria-describedby={errorFor('email') ? 'contact-email-error' : undefined}
                       value={failure?.email ?? ''}
                     />
+                    {#if errorFor('email')}
+                      <Field.FieldError id="contact-email-error">{errorFor('email')}</Field.FieldError
+                      >
+                    {/if}
                   </Field.Field>
                 </div>
 
@@ -382,7 +385,7 @@
                   </Field.Field>
                 </div>
 
-                <Field.Field>
+                <Field.Field data-invalid={errorFor('message') ? true : undefined}>
                   <Field.FieldLabel for="contact-message">What can we help with?</Field.FieldLabel>
                   <Textarea
                     id="contact-message"
@@ -392,10 +395,16 @@
                     required
                     maxlength={MESSAGE_MAX}
                     placeholder="The kind of place you run, how guests order today, and what you're hoping to fix."
-                    aria-invalid={failure?.field === 'message' ? 'true' : undefined}
+                    aria-invalid={errorFor('message') ? 'true' : undefined}
+                    aria-describedby={errorFor('message') ? 'contact-message-error' : undefined}
                     value={failure?.message ?? ''}
                     oninput={(e) => (typed = e.currentTarget.value.length)}
                   />
+                  {#if errorFor('message')}
+                    <Field.FieldError id="contact-message-error"
+                      >{errorFor('message')}</Field.FieldError
+                    >
+                  {/if}
                   {#if typed > MESSAGE_MAX - 500}
                     <Field.FieldDescription>
                       {MESSAGE_MAX - typed} characters left.
@@ -403,7 +412,9 @@
                   {/if}
                 </Field.Field>
 
-                {#if failure?.error}
+                <!-- Only refusals about the whole message sit here; one about a
+                     field is shown under that field. -->
+                {#if failure?.error && !failure.field}
                   <Alert.Root variant="destructive">
                     <CircleAlertIcon />
                     <Alert.Description>{failure.error}</Alert.Description>

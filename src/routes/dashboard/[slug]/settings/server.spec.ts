@@ -303,6 +303,60 @@ describe('/dashboard/[slug]/settings', () => {
     });
   });
 
+  describe('saveAccent', () => {
+    async function accentOf(id: string) {
+      const [row] = await db
+        .select({ accent: restaurant.accent })
+        .from(restaurant)
+        .where(eq(restaurant.id, id));
+      return row?.accent;
+    }
+
+    it('stores a known ink, and stores the house amber as no choice at all', async () => {
+      const rest = await makeRestaurant();
+      const owner = await makeUser();
+      await makeMember(owner.id, rest.id);
+
+      expect(
+        await actions.saveAccent(eventFor(owner, rest.slug, { fields: { accent: 'navy' } }))
+      ).toEqual({ accentSaved: true });
+      expect(await accentOf(rest.id)).toBe('navy');
+
+      // "Never chose" and "chose the default" are one state, not two that look
+      // identical and diverge the day the default changes.
+      await actions.saveAccent(eventFor(owner, rest.slug, { fields: { accent: 'amber' } }));
+      expect(await accentOf(rest.id)).toBeNull();
+    });
+
+    it('refuses a colour that is not on the measured list, and keeps the stored one', async () => {
+      // A free value could not be promised to hold AA on the guest cream.
+      const rest = await makeRestaurant({ accent: 'forest' });
+      const owner = await makeUser();
+      await makeMember(owner.id, rest.id);
+
+      const result = (await actions.saveAccent(
+        eventFor(owner, rest.slug, { fields: { accent: '#ff00ff' } })
+      )) as { status: number; data: { accentMessage: string } };
+
+      expect(result.status).toBe(400);
+      expect(await accentOf(rest.id)).toBe('forest');
+    });
+
+    it('will not save onto another restaurant', async () => {
+      const mine = await makeRestaurant();
+      const theirs = await makeRestaurant();
+      const owner = await makeUser();
+      await makeMember(owner.id, mine.id);
+
+      const thrown = await thrownBy(() =>
+        actions.saveAccent(eventFor(owner, theirs.slug, { fields: { accent: 'plum' } }))
+      );
+
+      expect(thrown?.status).toBe(404);
+      expect(await accentOf(theirs.id)).toBeNull();
+    });
+  });
+
   describe('uploadLogo', () => {
     it('stores the file, points the row at it, then deletes the old object — in that order', async () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });

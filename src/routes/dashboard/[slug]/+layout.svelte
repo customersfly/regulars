@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { rail } from '$lib/actions/rail';
   import { Button } from '$lib/components/ui/button';
   import * as Command from '$lib/components/ui/command';
   import * as Popover from '$lib/components/ui/popover';
@@ -26,10 +27,6 @@
    * ways across three tabs and the pause banner appeared on only one of them.
    * Here the band says whose dashboard this is and whether it is sending, and
    * each page below is free to lead with its own work.
-   *
-   * The ambient wash is the landing page's, deliberately: an owner who
-   * arrives from the marketing site should not feel handed off to a different
-   * product at the login boundary.
    */
   let base = $derived(`/dashboard/${data.restaurant.slug}`);
   let links = $derived([
@@ -74,15 +71,6 @@
 </script>
 
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <!-- The landing page's warm wash, at a quarter of the volume: enough to
-       place the app in the same world, not enough to compete with a chart. -->
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-40 -right-24 size-96 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
-    ></div>
-  </div>
-
   <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
       <!-- The same mark the guest sees: `brand-mark` is the one component that
@@ -95,9 +83,6 @@
       />
 
       <div class="min-w-0 flex-1">
-        <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-primary-ink uppercase">
-          Your VIP club
-        </p>
         <h1
           class="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl"
           title={data.restaurant.name}
@@ -106,7 +91,9 @@
         </h1>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <!-- Its own row on a phone, the way the console's email chip is: sharing
+           the name's line, the chip and the switcher left the h1 as "Bel…". -->
+      <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
         <!-- A pause is true of every tab, so it is announced on every tab.
              Stated here as a status rather than as an alert: the page each
              tab opens still explains what it means for what that page shows. -->
@@ -121,12 +108,7 @@
           <span
             class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
           >
-            <span class="relative flex size-1.5">
-              <span
-                class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-              ></span>
-              <span class="relative inline-flex size-1.5 rounded-full bg-primary-ink"></span>
-            </span>
+            <span class="size-1.5 rounded-full bg-primary-ink"></span>
             Live
           </span>
         {/if}
@@ -150,16 +132,20 @@
                 `aria-haspopup`, `aria-expanded` and `aria-controls` itself —
                 do not re-declare them here, and do not restore the role
                 without also giving the button a value to expose.
+
+                Icon-only below `sm`, at the far end of its row. The
+                `aria-label` is what names it either way, so hiding the visible
+                text costs a screen reader nothing.
               -->
               {#snippet child({ props })}
                 <Button
                   {...props}
                   variant="outline"
                   size="sm"
-                  class="max-w-full justify-between gap-2 rounded-full bg-background/70 sm:w-56"
+                  class="max-w-full justify-between gap-2 rounded-full bg-background/70 max-sm:ml-auto max-sm:size-8 max-sm:justify-center max-sm:px-0! sm:w-56"
                   aria-label="Switch restaurant, currently {data.restaurant.name}"
                 >
-                  <span class="truncate">Switch restaurant</span>
+                  <span class="truncate max-sm:hidden">Switch restaurant</span>
                   <ChevronsUpDownIcon data-icon="inline-end" class="opacity-50" />
                 </Button>
               {/snippet}
@@ -199,8 +185,13 @@
     <!-- A segmented rail rather than an underline: the tabs now sit under a
          title of their own weight, and an underline three sizes below a
          display serif reads as a leftover rule rather than a control. The
-         track scrolls on a narrow phone instead of wrapping into two rows. -->
-    <nav class="-mx-4 mt-6 overflow-x-auto px-4 pb-4" aria-label="Dashboard sections">
+         track scrolls on a narrow phone instead of wrapping into two rows, and
+         `rail` fades a clipped edge and keeps the current tab in view. -->
+    <nav
+      use:rail
+      class="rail-fade -mx-4 mt-6 overflow-x-auto px-4 pb-4"
+      aria-label="Dashboard sections"
+    >
       <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
         {#each links as link (link.href)}
           {@const Icon = link.icon}

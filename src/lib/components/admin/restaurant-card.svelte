@@ -118,7 +118,7 @@
             </span>
             <span>
               <span class="font-display text-xl font-semibold">{r.activity.clicks}</span>
-              <span class="text-xs text-muted-foreground">clicked</span>
+              <span class="text-xs text-muted-foreground">clicked, all offers</span>
             </span>
           </p>
           <p class="text-xs text-muted-foreground">
@@ -147,9 +147,7 @@
     <SetupGaps state={r.setup} variant="chips" />
   </Card.Content>
 
-  <Card.Footer class="p-0">
-    <div class="w-full">
-      <RestaurantLinks id={r.id} slug={r.slug} name={r.name} />
-    </div>
+  <Card.Footer class="bg-transparent py-3">
+    <RestaurantLinks id={r.id} slug={r.slug} name={r.name} />
   </Card.Footer>
 </Card.Root>

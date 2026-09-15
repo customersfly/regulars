@@ -7,14 +7,8 @@
   import { TAGLINE } from '$lib/constants';
 </script>
 
-<!-- warm ambient background -->
-<div class="pointer-events-none absolute inset-0" aria-hidden="true">
-  <div class="absolute -bottom-40 -left-40 size-144 rounded-full bg-primary/10 blur-3xl"></div>
-  <div class="absolute top-1/4 -right-48 size-112 rounded-full bg-accent/60 blur-3xl"></div>
-</div>
-
 <div
-  class="relative mx-auto flex w-full max-w-3xl flex-col items-center gap-6 px-6 py-12 text-center"
+  class="mx-auto flex w-full max-w-3xl flex-col items-center gap-6 px-6 py-12 text-center"
 >
   <h2
     use:reveal

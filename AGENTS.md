@@ -80,6 +80,22 @@ the timings, the channel defaults and the four dashboard tiles are stated once.
 itself when the reader flips the site to dark. It is the only thing on the marketing site that opts
 out of the theme tokens, and every colour in it is a literal `oklch()` rather than a token.
 
+**There is no ambient decoration anywhere in the product** — no blurred colour pools, no dot-grid
+overlays, no pinging status dots, no marquee, no floating cards, no hover lifts. It was the
+landing page's look and it had spread into the owner band, the admin band, the demo and the error
+pages, where it said nothing and read as a template. The brand is its paper objects: the table
+card, the dockets, the gift ticket, the message mocks. A "Live" chip is a static dot, because
+"Live" is a setting, not an event. Do not add the kit back to make a surface feel warmer; see
+`docs/decisions.md` §55.
+
+**Type does the labelling, not letter-spacing.** A heading carries its own weight, so there is no
+tracked-caps kicker above one — "The problem" over "They loved dinner." said the same thing twice.
+Tracked caps survive only where they label a printed object (the table card, a docket, the gift
+ticket, a pitch piece) or a real sequence marker (a timeline's "Day four"). The display serif is for
+page and section titles; a card's title is sans. `--primary-ink` is set dark enough (L 0.54) to hold
+AA as 11px text, and is mirrored by hand in `guest-page.svelte`, `src/error.html` and the email
+`PALETTE`.
+
 Two utilities in `src/routes/layout.css` exist for these surfaces: `grain` lays an inert
 `feTurbulence` overlay over a `relative` host (the host owes `overflow-hidden` if it is rounded),
 and `--animate-draw` draws an SVG stroke on once — the element sets `--draw-length` and its
@@ -107,9 +123,26 @@ the same shape `/login` uses.
 footer links and the failure message names. One literal, four readers. (The legal pages and the
 pitch deck still write it out; they are prose, and were not worth the import.)
 
+### The signed-in shell
+
+`/dashboard/*` and `/admin/*` wear the **app** variant of `header.svelte` and `footer.svelte`
+(`app` is passed from the root layout off the route id): the wordmark, the theme and account
+menus, and a one-line legal footer. The marketing nav, its scroll-spy, "Log in" and the demo CTA
+belong to the public site and must not come back onto an owner's or an admin's screen — an owner
+had been sold "The dashboard" on every page after signing in. The root layout also draws a 2px
+navigation bar while `navigating.to` is set, after 150ms so fast moves never flash it.
+
+Every horizontally scrolling tab rail takes the `rail` action (`$lib/actions/rail.ts`) and the
+`rail-fade` utility: the current tab is scrolled into view and a clipped edge fades, because at
+390px the rails used to hide "Handbook", "Failed sends" and "QR & print" with no sign they existed.
+
+The call to action is `Button` with `variant="cta"` (or `cta-inverse` on the amber band) and size
+`cta` / `cta-sm`; a guest-page door is `size="guest"`, 48px. Do not hand-write the pill with its
+arrow in a nested circle again — it had seven copies and seven shadows.
+
 ## The sign-in page
 
-`/login` is chrome-free — it is in `BARE_ROUTES` alongside `/pitch` and the two guest pages — and is
+`/login` is chrome-free — it is in `BARE_ROUTES` alongside `/pitch` and the guest pages — and is
 built as an artefact beside a form: `src/lib/components/login/sign-in-art.svelte` on the left,
 the email/code form on the right. `docs/decisions.md` §49 has the reasoning; four things there are
 load-bearing.
@@ -223,7 +256,14 @@ and a foreign id is a 404. Every surface that renders an offer's text — this p
 re-send, retries, the reminder, the demo — goes through `giftsToShow`, so a guest is never shown a
 gift they can no longer take. A guest with one gift sees exactly the page the component was
 extracted from — the mark and the name inside the ticket's own header, via the `masthead` snippet —
-and a choice puts them above the stack with a "Gift 2 of 3" eyebrow on each ticket.
+and a choice puts them above the stack with a printed "No. 2" in each ticket's corner.
+
+**While choosing, a ticket offers "Choose this gift" instead of its doors, and its code stays
+hidden.** Choosing one is page state (`selectedId`) and writes nothing: that ticket shows its code,
+its doors and a line saying that using it makes it the pick, and every other gift folds to a row that
+can be chosen instead. A refusal selects the gift it names, so its message is drawn where the guest
+can see it. The server is unchanged: the pick is still the first door tapped (§52, "Choosing before
+using").
 
 Six things there are load-bearing. **The doors are POSTs** — `?/online` stamps the click and
 redirects, `?/redeem` runs `redeemOffer` in `src/lib/server/redeem-offer.ts` — because a GET that
@@ -254,8 +294,21 @@ non-null exactly when the offer is engaged, and why every counter, `unengaged()`
 `chosenOf` reads its only gift as the answer — and `ensureOfferItems` tops an offer up only while it
 is unpicked.
 
+Every guest page is printed in the **restaurant's ink** — `restaurant.accent`, a key into the eight
+measured colours in `$lib/guest-accent`, passed to `GuestPage` as `accent` and set on `:root` as
+`--primary-ink`, `--mark-soft`, `--primary`, `--primary-foreground` and `--ring` (the dialog is
+portalled, so a wrapper would miss it). The fill follows the ink as well as the text: buttons, the
+ticked checkbox and the focus ring are what a guest acts on, and leaving them amber put our colour
+on the restaurant's page. The house amber keeps its light fill with dark text. The paper stays
+cream for everyone. Never store a free colour: `guest-accent.spec.ts` measures every ink
+against the cream, and that is the only reason small ink text on a ticket is safe (§56).
+
 The route is in `RESERVED_SLUGS` and `BARE_ROUTES`; the payload carries no customer name and no
-token, since the URL is a bearer credential scanners prefetch. `redeemOffer` is one conditional
+token, since the URL is a bearer credential scanners prefetch. It is also one of the root layout's
+`GUEST_ROUTES` — with `/[slug]/vip`, `/unsubscribe` and `/resubscribe` — which **stay chrome-free
+when they fail**: a retired link or an unknown slug renders the route's own `+error.svelte`
+(`guest/guest-error.svelte`) on the guest paper, never the app's error page with its demo pill and
+sales footer. A guest holding a restaurant's card is not our funnel. `redeemOffer` is one conditional
 UPDATE on the offer — unredeemed, and unpicked or already picked this gift — and nothing else — the
 review request is the hourly job's (`engagedAt`), and `offer_customer_active_uq` stays a full
 index: a redeemed gift is spent, not vacated.
@@ -418,6 +471,12 @@ in a new tab, marked with the outward arrow the restaurant pages' doors wear. It
 current tab — an admin reading the deck is not on an admin surface — and it is a link rather than a
 page under `/admin` because a second copy of the deck behind the guard is a second one to keep in
 step. Handbook stays last regardless.
+
+A restaurant's **Customers** and **Offers** pages search by guest — a case-insensitive substring
+of name, email or phone, `guestMatches` in `customers.ts`, which `offer-list.ts` reuses — as a GET
+`?q=`, because the lists are paged on the server and a filter over the rows on screen would miss
+the guest on page nine. Below `md`, Customers is a stacked list rather than a table, since the
+nowrap cells used to drop three columns off the right of a phone.
 
 `/admin/leads` is the same console in list form: a lead is a restaurant owner to call, so the
 address and the number are the two controls on each row. `notifiedAt` there is **our** alert mail,

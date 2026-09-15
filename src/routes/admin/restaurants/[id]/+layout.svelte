@@ -1,10 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { rail } from '$lib/actions/rail';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Button } from '$lib/components/ui/button';
   import * as Command from '$lib/components/ui/command';
   import * as Popover from '$lib/components/ui/popover';
-  import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import CheckIcon from '@lucide/svelte/icons/check';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
@@ -44,7 +44,7 @@
    *   count riding on its tab, since that is the one of them that can be
    *   urgent while nothing on the page you are reading says so.
    *
-   * The palette is the console's, not the owner dashboard's: no amber wash, an
+   * The palette is the console's, not the owner dashboard's: no amber, an
    * inverted pill under the current tab. §43 is about the two surfaces being
    * told apart at a glance, and a nested band is still this surface.
    */
@@ -87,69 +87,10 @@
   }
 </script>
 
+<!-- No "All restaurants" link above the identity any more: the console rail
+     directly over this band already has a Restaurants tab, and a back link
+     beside it was a third tier of navigation saying the same thing. -->
 <div class="mb-8 overflow-hidden rounded-2xl border bg-card/50">
-  <!-- The way out, and the way sideways, on one line above the identity: both
-       are about leaving this restaurant, and neither is part of it. -->
-  <div
-    class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-background/50 px-3 py-2 sm:px-4"
-  >
-    <a
-      href="/admin"
-      class="flex items-center gap-1.5 rounded-full px-2 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-    >
-      <ArrowLeftIcon class="size-4" />
-      All restaurants
-    </a>
-
-    {#if data.restaurants.length > 1}
-      <Popover.Root bind:open={switcherOpen}>
-        <Popover.Trigger>
-          <!-- A disclosure button, not a combobox: bits-ui points its
-               `aria-controls` at a dialog, and the restaurant's name is stated
-               in the band below rather than by this button. Same reasoning as
-               the owner dashboard's switcher, which this mirrors. -->
-          {#snippet child({ props })}
-            <Button
-              {...props}
-              variant="ghost"
-              size="sm"
-              class="gap-2 rounded-full text-muted-foreground"
-              aria-label="Switch restaurant, currently {data.restaurant.name}"
-            >
-              Switch restaurant
-              <ChevronsUpDownIcon data-icon="inline-end" class="opacity-50" />
-            </Button>
-          {/snippet}
-        </Popover.Trigger>
-        <Popover.Content class="w-72 p-0" align="end">
-          <Command.Root>
-            <Command.Input placeholder="Search restaurants…" />
-            <Command.List>
-              <Command.Empty>No restaurant found.</Command.Empty>
-              <Command.Group value="restaurants">
-                {#each data.restaurants as rest (rest.id)}
-                  <!-- Keyed on the slug, which is unique; the name is what the
-                       search matches, via keywords, since two restaurants can
-                       share one. -->
-                  <Command.LinkItem
-                    value={rest.slug}
-                    keywords={[rest.name]}
-                    href={switchTo(rest.id)}
-                    onSelect={() => (switcherOpen = false)}
-                    aria-current={rest.id === data.restaurant.id ? 'true' : undefined}
-                  >
-                    <CheckIcon class={cn(rest.id !== data.restaurant.id && 'text-transparent')} />
-                    <span class="truncate">{rest.name}</span>
-                  </Command.LinkItem>
-                {/each}
-              </Command.Group>
-            </Command.List>
-          </Command.Root>
-        </Popover.Content>
-      </Popover.Root>
-    {/if}
-  </div>
-
   <div class="flex flex-wrap items-center gap-x-4 gap-y-4 px-4 py-5 sm:px-5">
     <!-- The guest's own mark, so the restaurant an admin knows by its sign is
          the restaurant they see here. `brand-mark` is the one component that
@@ -190,22 +131,18 @@
           </span>
         {:else}
           <span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <span class="relative flex size-1.5" aria-hidden="true">
-              <span
-                class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-              ></span>
-              <span class="relative inline-flex size-1.5 rounded-full bg-primary-ink"></span>
-            </span>
+            <span class="size-1.5 rounded-full bg-primary-ink" aria-hidden="true"></span>
             Sending
           </span>
         {/if}
       </div>
     </div>
 
-    <!-- The two screens this restaurant has that are not ours. Both leave
-         /admin, so both open in a new tab and say so with the arrow glyph —
-         an admin checking what an owner or a guest sees is mid-task here. -->
-    <div class="flex flex-wrap gap-2">
+    <!-- The two screens this restaurant has that are not ours, then the way
+         sideways. The first two leave /admin, so both open in a new tab and
+         say so with the arrow glyph — an admin checking what an owner or a
+         guest sees is mid-task here. The switcher stays in this tab. -->
+    <div class="flex flex-wrap items-center gap-2">
       <Button
         href="/dashboard/{data.restaurant.slug}"
         target="_blank"
@@ -230,43 +167,95 @@
         Guest signup
         <ExternalLinkIcon data-icon="inline-end" class="size-3 opacity-60" />
       </Button>
+
+      {#if data.restaurants.length > 1}
+        <Popover.Root bind:open={switcherOpen}>
+          <Popover.Trigger>
+            <!-- A disclosure button, not a combobox: bits-ui points its
+                 `aria-controls` at a dialog, and the restaurant's name is
+                 stated beside it in the band rather than by this button. Same
+                 reasoning as the owner dashboard's switcher, which this
+                 mirrors. -->
+            {#snippet child({ props })}
+              <Button
+                {...props}
+                variant="ghost"
+                size="sm"
+                class="gap-2 rounded-full text-muted-foreground"
+                aria-label="Switch restaurant, currently {data.restaurant.name}"
+              >
+                Switch restaurant
+                <ChevronsUpDownIcon data-icon="inline-end" class="opacity-50" />
+              </Button>
+            {/snippet}
+          </Popover.Trigger>
+          <Popover.Content class="w-72 p-0" align="end">
+            <Command.Root>
+              <Command.Input placeholder="Search restaurants…" />
+              <Command.List>
+                <Command.Empty>No restaurant found.</Command.Empty>
+                <Command.Group value="restaurants">
+                  {#each data.restaurants as rest (rest.id)}
+                    <!-- Keyed on the slug, which is unique; the name is what the
+                         search matches, via keywords, since two restaurants can
+                         share one. -->
+                    <Command.LinkItem
+                      value={rest.slug}
+                      keywords={[rest.name]}
+                      href={switchTo(rest.id)}
+                      onSelect={() => (switcherOpen = false)}
+                      aria-current={rest.id === data.restaurant.id ? 'true' : undefined}
+                    >
+                      <CheckIcon
+                        class={cn(rest.id !== data.restaurant.id && 'text-transparent')}
+                      />
+                      <span class="truncate">{rest.name}</span>
+                    </Command.LinkItem>
+                  {/each}
+                </Command.Group>
+              </Command.List>
+            </Command.Root>
+          </Popover.Content>
+        </Popover.Root>
+      {/if}
     </div>
   </div>
 
-  <nav
-    class="overflow-x-auto border-t bg-background/50 px-3 py-2 sm:px-4"
-    aria-label="{data.restaurant.name} sections"
-  >
-    <div class="inline-flex gap-1">
-      {#each sections as section (section.href)}
-        {@const Icon = section.icon}
-        {@const current = isCurrent(section.href)}
-        <a
-          href={section.href}
-          class={cn(
-            'flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors sm:px-3.5',
-            current
-              ? 'bg-foreground text-background shadow-sm'
-              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-          )}
-          aria-current={current ? 'page' : undefined}
-        >
-          <Icon class="size-4" />
-          {section.label}
-          <!-- Zero-suppressed: "Failed sends 0" is a number nobody needs, and
-               the tab already reads as empty when it is. -->
-          {#if section.count}
-            <span
-              class={cn(
-                'rounded-full px-1.5 text-xs tabular-nums',
-                current ? 'bg-background/20' : 'bg-destructive/15 text-destructive'
-              )}
-            >
-              {section.count}
-            </span>
-          {/if}
-        </a>
-      {/each}
+  <!-- The tint and the rule stay on the nav; the scroller inside carries the
+       fade, since a mask fades everything its element paints. -->
+  <nav class="border-t bg-background/50" aria-label="{data.restaurant.name} sections">
+    <div use:rail class="rail-fade overflow-x-auto px-3 py-2 sm:px-4">
+      <div class="inline-flex gap-1">
+        {#each sections as section (section.href)}
+          {@const Icon = section.icon}
+          {@const current = isCurrent(section.href)}
+          <a
+            href={section.href}
+            class={cn(
+              'flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors sm:px-3.5',
+              current
+                ? 'bg-foreground text-background shadow-sm'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            )}
+            aria-current={current ? 'page' : undefined}
+          >
+            <Icon class="size-4" />
+            {section.label}
+            <!-- Zero-suppressed: "Failed sends 0" is a number nobody needs, and
+                 the tab already reads as empty when it is. -->
+            {#if section.count}
+              <span
+                class={cn(
+                  'rounded-full px-1.5 text-xs tabular-nums',
+                  current ? 'bg-background/20' : 'bg-destructive/15 text-destructive'
+                )}
+              >
+                {section.count}
+              </span>
+            {/if}
+          </a>
+        {/each}
+      </div>
     </div>
   </nav>
 </div>

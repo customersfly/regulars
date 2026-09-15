@@ -58,10 +58,6 @@
         <div
           class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6 sm:w-52"
         >
-          <div
-            class="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[22px_22px] opacity-70"
-            aria-hidden="true"
-          ></div>
           <!--
             The sheet's shape, not its artwork. A PDF cannot be rendered here
             (no PDF library runs on workerd — the constraint the whole feature
@@ -130,10 +126,6 @@
         <div
           class="relative flex items-center justify-center overflow-hidden bg-primary/10 p-6 sm:w-52"
         >
-          <div
-            class="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[22px_22px] opacity-70"
-            aria-hidden="true"
-          ></div>
           <!-- White backing, whatever the theme: the code is pinned dark-on-white
                and many scanners reject an inverted one. -->
           <div

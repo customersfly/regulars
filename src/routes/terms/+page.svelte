@@ -7,7 +7,8 @@
 
 <Seo title="Terms of Service" description="The terms that apply to using {SITE_NAME}." />
 
-<div class="mx-auto w-full max-w-3xl px-6 py-16 sm:py-20">
+<!-- `max-w-2xl`: a reading measure, the same column the privacy policy uses. -->
+<div class="mx-auto w-full max-w-2xl px-6 py-16 sm:py-20">
   <h1 class="font-display text-4xl font-semibold tracking-tight">Terms of Service</h1>
   <p class="mt-3 text-sm text-muted-foreground">Last updated {updated}</p>
 

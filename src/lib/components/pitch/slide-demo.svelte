@@ -34,9 +34,6 @@
     </div>
 
     <div class="relative mx-auto flex max-w-2xl flex-col items-center text-center">
-      <p class="text-sm font-semibold tracking-[0.2em] uppercase opacity-80">
-        Don't take our word for it
-      </p>
       <h2
         class="mt-4 font-display text-[clamp(2.6rem,7vw,4.8rem)] leading-[0.98] font-semibold tracking-tight text-balance"
       >
@@ -63,7 +60,7 @@
 
       <a
         href="/demo"
-        class="group mt-10 inline-flex h-13 items-center gap-2 rounded-full bg-primary-foreground px-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-all hover:-translate-y-0.5 hover:shadow-2xl"
+        class="group mt-10 inline-flex h-13 items-center gap-2 rounded-full bg-primary-foreground px-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-shadow hover:shadow-2xl"
       >
         Open the live demo
         <ArrowRightIcon class="size-4.5 transition-transform group-hover:translate-x-1" />

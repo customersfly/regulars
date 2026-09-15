@@ -25,7 +25,10 @@
   --popover-foreground: oklch(0.2422 0.0181 44);
   --primary: oklch(0.8 0.152 78);
   --primary-foreground: oklch(0.2137 0.0212 62);
-  --primary-ink: oklch(0.5632 0.1206 66);
+  /* 4.95:1 on the background and 5.15:1 on a card, so it holds as small text:
+     at 0.5632 it was 4.49:1 on the cream and failed AA wherever it set an 11px
+     label. Mirrored in guest-page.svelte, error.html and the email PALETTE. */
+  --primary-ink: oklch(0.54 0.1206 66);
   --secondary: oklch(0.9351 0.0187 80);
   --secondary-foreground: oklch(0.3096 0.0223 44);
   --muted: oklch(0.9451 0.0129 76);
@@ -139,32 +142,12 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --animate-marquee: marquee 32s linear infinite;
-  --animate-float: float 7s ease-in-out infinite;
-  --animate-float-slow: float 11s ease-in-out infinite;
-  /* Draws an SVG stroke on. The element sets `--draw-length` to its own path
+  /* The one authored motion on the marketing surfaces. There is deliberately no
+     marquee, float or other looping decoration any more (decisions.md §55).
+     Draws an SVG stroke on. The element sets `--draw-length` to its own path
      length (and the same value as `stroke-dasharray`), so one keyframe serves
      strokes of any length. */
   --animate-draw: draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.45s both;
-
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-50%);
-    }
-  }
-
-  @keyframes float {
-    0%,
-    100% {
-      transform: translateY(0) rotate(var(--float-rotate, 0deg));
-    }
-    50% {
-      transform: translateY(-12px) rotate(var(--float-rotate, 0deg));
-    }
-  }
 
   @keyframes draw {
     from {
@@ -185,6 +168,16 @@
   }
   html {
     @apply scroll-smooth font-sans;
+  }
+  /* The browser's own surfaces, drawn from the palette rather than left at
+     the platform blue: a selection, the caret, and a link's underline gap. */
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 40%, transparent);
+    color: var(--foreground);
+  }
+  input,
+  textarea {
+    caret-color: var(--primary-ink);
   }
 }
 
@@ -220,6 +213,35 @@
   font-variation-settings:
     'SOFT' 60,
     'WONK' 0;
+  /* Figures set in the display serif are nearly always counts. Lining so they
+     sit on the baseline beside a label, tabular so a column of them lines up. */
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* The fading edge of a horizontal tab rail, driven by the `rail` action
+   (`$lib/actions/rail.ts`), which sets `data-fade-start` / `data-fade-end` while
+   content is clipped on that side. A tab cut off at a hard edge reads as the
+   end of the rail; one dissolving into the edge reads as more beyond it. Each
+   edge is its own variable so either can fade alone — a rail scrolled to its
+   start fades only its end. The mask fades everything the element paints, so
+   the scroller itself should carry no background or border. */
+@utility rail-fade {
+  --rail-fade-start: #000;
+  --rail-fade-end: #000;
+  mask-image: linear-gradient(
+    to right,
+    var(--rail-fade-start),
+    #000 2.5rem,
+    #000 calc(100% - 2.5rem),
+    var(--rail-fade-end)
+  );
+
+  &[data-fade-start] {
+    --rail-fade-start: transparent;
+  }
+  &[data-fade-end] {
+    --rail-fade-end: transparent;
+  }
 }
 
 /* Scroll-triggered reveal, driven by the `reveal` action adding `.is-revealed`.
@@ -260,14 +282,12 @@
     transform: none;
     transition: none;
   }
-  /* `animate-ping` is Tailwind's own, and it repeats forever — the dashboard's
-     "Live" chip and the hero's badge both wear one, on pages a reader may sit
-     on for minutes. It belongs in this list for exactly the reason the others
-     are here. */
-  .animate-marquee,
-  .animate-float,
-  .animate-float-slow,
-  .animate-ping {
+  /* Tailwind's own looping utilities. Nothing in the app uses them any more —
+     a "Live" chip is a setting, not an event, and a pulse implied activity the
+     hourly schedule does not have — but a spinner or a future pulse still
+     stops for a reader who asked for stillness. */
+  .animate-ping,
+  .animate-pulse {
     animation: none;
   }
   /* The hero's underline draws itself once and stops, but it starts from a

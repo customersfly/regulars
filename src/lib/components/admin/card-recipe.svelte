@@ -59,6 +59,7 @@
   let removing = $state(false);
   let removeOpen = $state(false);
   let copied = $state(false);
+  let promptOpen = $state(false);
 
   // The file input is visually hidden behind a styled trigger, so the chosen
   // file's name is the only thing telling the admin something is staged.
@@ -261,8 +262,21 @@
                   {/if}
                 </Button>
               </div>
+              <!-- Three lines until asked: the prompt is copied, not read, and
+                   left open it was the tallest thing on the page. -->
               <pre
-                class="max-h-56 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap">{prompt}</pre>
+                class={[
+                  'overflow-auto p-3 font-mono text-xs whitespace-pre-wrap',
+                  promptOpen ? 'max-h-96' : 'max-h-16 overflow-hidden'
+                ]}>{prompt}</pre>
+              <button
+                type="button"
+                onclick={() => (promptOpen = !promptOpen)}
+                aria-expanded={promptOpen}
+                class="w-full border-t bg-muted/30 px-3 py-1.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                {promptOpen ? 'Show less' : 'Show the whole prompt'}
+              </button>
             </div>
           {/snippet}
           {@render step(

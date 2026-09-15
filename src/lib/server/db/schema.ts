@@ -67,6 +67,12 @@ export const restaurant = pgTable(
     // Reply-To on guest-facing email, so a guest who replies reaches the
     // restaurant rather than the send-only sending address.
     contactEmail: text('contact_email'),
+    // The ink a restaurant's guest pages are printed in: its name on the ticket,
+    // its monogram, its gift lines. A key into `GUEST_ACCENTS` in
+    // `$lib/guest-accent`, never a free colour — every ink there is measured to
+    // hold AA as small text on the guest cream. Null is the house amber. Owner-set
+    // on Settings; the paper itself stays cream for every restaurant.
+    accent: text('accent'),
     // Google Places (New) place ID, captured when the admin picks the restaurant
     // from search. Kept so review counts can later be refreshed from the Places
     // API instead of typed in by hand.
