@@ -85,12 +85,12 @@
 <svelte:window {onkeydown} />
 
 <!-- `light` pins the deck to the cream palette whatever theme the presenter's
-     browser is in; the slides that want the espresso band carry `dark`
-     themselves (see `ESPRESSO` in deck.ts) and win by proximity. Without it the
-     deck's alternation disappears the moment the laptop is in dark mode.
-     It wraps the controls as well as the slides — they are fixed, so they sit
-     outside the scroll container and would otherwise be the one part of the
-     deck still wearing the app's theme. -->
+     browser is in: the deck is one light artefact, and its rhythm is the `WARM`
+     half-step in deck.ts rather than espresso bands (decisions.md §48), so no
+     slide forces `dark` and deck.spec.ts fails one that does. It wraps the
+     controls as well as the slides — they are fixed, so they sit outside the
+     scroll container and would otherwise be the one part of the deck still
+     wearing the app's theme. -->
 <div class="light">
   <div
     class="deck h-svh snap-y snap-mandatory overflow-y-auto overscroll-contain bg-background text-foreground"

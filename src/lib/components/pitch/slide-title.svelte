@@ -55,7 +55,9 @@
         />
       </svg>
     </span>
-    through the door — and back again.
+    <!-- A non-breaking space before the dash, so a wrap never starts a line
+         with "— and". -->
+    through the door&nbsp;— and back again.
   </h1>
 
   <p

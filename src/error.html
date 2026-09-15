@@ -207,7 +207,7 @@
             </svg>
             Back to home
           </a>
-          <button class="button button-ghost" type="button" onclick="history.back()">
+          <button class="button button-ghost" type="button" onclick="history.length > 1 ? history.back() : location.assign('/')">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"

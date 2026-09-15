@@ -1,7 +1,6 @@
 <script lang="ts">
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Logo from '$lib/assets/logo.svelte';
-  import { Button } from '$lib/components/ui/button';
   import { CONTACT_EMAIL, SITE_NAME, TAGLINE } from '$lib/constants';
 
   /**
@@ -73,14 +72,13 @@
             <Logo class="size-8" />
             {SITE_NAME}
           </a>
+          <!-- No demo button here: by the footer a reader has passed the hero's,
+               the header's and the demo band's, and "Live demo" is already the
+               last link of the Product column beside this. -->
           <p class="max-w-xs text-sm leading-relaxed text-muted-foreground">
             {TAGLINE}. The done-for-you retention system for independent restaurants — set up, sent
             and watched by us.
           </p>
-          <Button href="/demo" variant="cta" size="cta-sm">
-            Try the live demo
-            <ArrowRightIcon />
-          </Button>
         </div>
 
         {#each columns as { title, links } (title)}
