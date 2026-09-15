@@ -97,6 +97,8 @@
 
   let step = $state(0);
   let submitting = $state(false);
+  /** The field the last Continue or Create stopped on, in words. */
+  let problem = $state<string | null>(null);
   let formEl = $state<HTMLFormElement | null>(null);
   let logoFile = $state<File | null>(null);
 
@@ -148,12 +150,28 @@
    * stop, whether it was moving forward or submitting.
    */
   async function reportFirstInvalid(scope: ParentNode): Promise<boolean> {
+    formEl?.querySelectorAll('[aria-invalid="true"][data-wizard-invalid]').forEach((el) => {
+      el.removeAttribute('aria-invalid');
+      el.removeAttribute('data-wizard-invalid');
+    });
     const invalid = scope.querySelector<HTMLInputElement>(':invalid');
-    if (!invalid) return false;
+    if (!invalid) {
+      problem = null;
+      return false;
+    }
     step = stepOf(invalid);
     // The field is `display: none` until the step it is in is the current one,
     // and a hidden field cannot be focused or annotated.
     await tick();
+    // Said on the page as well as in the browser's bubble, which disappears on
+    // the next keystroke and is never read out twice: the admin keeps a line
+    // naming the field until the step is valid.
+    const label = invalid.id
+      ? formEl?.querySelector(`label[for="${CSS.escape(invalid.id)}"]`)?.textContent?.trim()
+      : null;
+    invalid.setAttribute('aria-invalid', 'true');
+    invalid.setAttribute('data-wizard-invalid', '');
+    problem = `${label ? `${label}: ` : ''}${invalid.validationMessage}`;
     invalid.reportValidity();
     return true;
   }
@@ -256,9 +274,6 @@
 <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
   <Card.Root>
     <Card.Header>
-      <Card.Description class="text-xs font-semibold tracking-[0.14em] uppercase">
-        Step {step + 1} of {steps.length}
-      </Card.Description>
       <Card.Title class="font-display text-xl">{steps[step].title}</Card.Title>
       <Card.Description class="max-w-prose">{steps[step].blurb}</Card.Description>
     </Card.Header>
@@ -293,6 +308,13 @@
             {/each}
           </Field.FieldGroup>
         {/each}
+
+        {#if problem}
+          <Alert.Root variant="destructive" class="mt-6" aria-live="polite">
+            <CircleAlertIcon />
+            <Alert.Description>{problem}</Alert.Description>
+          </Alert.Root>
+        {/if}
 
         {#if form?.message}
           <Alert.Root variant="destructive" class="mt-6">

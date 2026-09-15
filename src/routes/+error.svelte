@@ -11,28 +11,26 @@
   import HouseIcon from '@lucide/svelte/icons/house';
 
   let notFound = $derived(page.status === 404);
-  let title = $derived(notFound ? 'Page not found' : 'Something went wrong');
+  let title = $derived(notFound ? 'Nothing at this address' : 'Something went wrong');
+  // Said plainly. The pun it replaced ("flown off somewhere") was the one line
+  // on the page with nothing to act on.
   let description = $derived(
     notFound
-      ? 'This page seems to have flown off somewhere. Check the address, or head back to the homepage.'
-      : page.error?.message || 'An unexpected error occurred. Please try again in a moment.'
+      ? 'The address may be mistyped, or the page may have moved. If you followed a link from a restaurant, ask them for a fresh one.'
+      : page.error?.message || 'The page did not load this time. Try again in a moment.'
   );
+
+  // Opened directly — from a bookmark or a pasted link — there is no page to go
+  // back to, and `history.back()` silently did nothing.
+  function goBack() {
+    if (history.length > 1) history.back();
+    else location.assign('/');
+  }
 </script>
 
 <Seo {title} description="CustomersFly error page." />
 
 <section class="relative flex flex-1 items-center overflow-hidden">
-  <!-- warm ambient background -->
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-32 -right-40 size-144 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute -bottom-40 -left-48 size-112 rounded-full bg-accent/60 blur-3xl dark:bg-accent/25"
-    ></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_70%_60%_at_50%_45%,black,transparent)] bg-size-[28px_28px] opacity-[0.5]"
-    ></div>
-  </div>
-
   <div
     class="relative mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 py-20 text-center"
   >
@@ -51,17 +49,14 @@
     </p>
 
     <div class="mt-2 flex flex-wrap items-center justify-center gap-3">
-      <Button
-        href="/"
-        class="h-12 rounded-full px-6 text-base shadow-lg shadow-primary/25 transition-shadow hover:shadow-xl hover:shadow-primary/30"
-      >
+      <Button href="/" variant="cta" size="cta">
         <HouseIcon />
         Back to home
       </Button>
       <Button
         variant="ghost"
         class="h-12 rounded-full px-5 text-base text-muted-foreground"
-        onclick={() => history.back()}
+        onclick={goBack}
       >
         <ArrowLeftIcon />
         Go back

@@ -42,7 +42,10 @@ describe('the unsubscribe page', () => {
     const cust = await guest();
     expect(await loadWith(cust.unsubscribeToken)).toEqual({
       status: 'confirm',
-      restaurantName: 'Testaurant'
+      restaurantName: 'Testaurant',
+      // Carried so the page can wear the restaurant's own mark.
+      logoKey: null,
+      accent: null
     });
   });
 

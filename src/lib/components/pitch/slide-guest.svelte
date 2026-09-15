@@ -62,7 +62,7 @@
   <div class="flex flex-col gap-4" aria-hidden="true">
     <div
       use:reveal={200}
-      class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8 [--float-rotate:-1.5deg] sm:animate-float-slow"
+      class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8"
     >
       <div class="flex items-center justify-between gap-3 pb-3">
         <p class="text-xs font-semibold">Welcome text</p>
@@ -87,8 +87,7 @@
 
     <div
       use:reveal={280}
-      class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8 [--float-rotate:1.5deg] sm:animate-float"
-      style="animation-delay: -3s"
+      class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8"
     >
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
         <MailIcon class="size-3.5 text-primary-ink" />

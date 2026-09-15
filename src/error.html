@@ -27,20 +27,29 @@
       } catch (e) {}
     </script>
     <style>
+      /* The app's display face, self-hosted from static/fonts because this page
+         cannot reach the bundle's @fontsource import. Georgia stands in until
+         it loads, and for good if it cannot. */
+      @font-face {
+        font-family: 'Fraunces Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url('/fonts/fraunces-latin-wght.woff2') format('woff2-variations');
+      }
       :root {
         --background: oklch(0.9818 0.0089 78);
         --foreground: oklch(0.2422 0.0181 44);
         --primary: oklch(0.8 0.152 78);
         --primary-foreground: oklch(0.2137 0.0212 62);
-        --primary-ink: oklch(0.5632 0.1206 66);
+        --primary-ink: oklch(0.54 0.1206 66);
         --accent: oklch(0.9401 0.0331 85);
-        --accent-glow: oklch(0.9401 0.0331 85 / 60%);
         --muted-foreground: oklch(0.5057 0.0263 47);
         --border: oklch(0.9024 0.0164 76);
         --font-sans:
           ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
           sans-serif;
-        --font-display: Georgia, 'Times New Roman', serif;
+        --font-display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
       }
       .dark {
         --background: oklch(0.1684 0.0122 48);
@@ -49,7 +58,6 @@
         --primary-foreground: oklch(0.2137 0.0212 62);
         --primary-ink: oklch(0.8203 0.1397 82);
         --accent: oklch(0.2965 0.0221 51);
-        --accent-glow: oklch(0.2965 0.0221 51 / 25%);
         --muted-foreground: oklch(0.7197 0.0217 60);
         --border: oklch(1 0 0 / 10%);
       }
@@ -78,41 +86,6 @@
         flex: 1;
         align-items: center;
         overflow: hidden;
-      }
-      .ambient {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-      }
-      .ambient::before,
-      .ambient::after {
-        content: '';
-        position: absolute;
-        border-radius: 9999px;
-        filter: blur(64px);
-      }
-      .ambient::before {
-        top: -8rem;
-        right: -10rem;
-        width: 36rem;
-        height: 36rem;
-        background: color-mix(in oklch, var(--primary) 10%, transparent);
-      }
-      .ambient::after {
-        bottom: -10rem;
-        left: -12rem;
-        width: 28rem;
-        height: 28rem;
-        background: var(--accent-glow);
-      }
-      .dots {
-        position: absolute;
-        inset: 0;
-        background-image: radial-gradient(var(--border) 1px, transparent 1px);
-        background-size: 28px 28px;
-        opacity: 0.5;
-        mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black, transparent);
-        -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black, transparent);
       }
       .content {
         position: relative;
@@ -210,10 +183,6 @@
   </head>
   <body>
     <main>
-      <div class="ambient" aria-hidden="true">
-        <div class="dots"></div>
-      </div>
-
       <div class="content">
         <p class="status">%sveltekit.status%</p>
         <h1>Something went wrong</h1>
@@ -238,7 +207,7 @@
             </svg>
             Back to home
           </a>
-          <button class="button button-ghost" type="button" onclick="history.back()">
+          <button class="button button-ghost" type="button" onclick="history.length > 1 ? history.back() : location.assign('/')">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"

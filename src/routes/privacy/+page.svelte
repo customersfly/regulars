@@ -12,7 +12,9 @@
   description="How {SITE_NAME} collects, uses and protects guest information."
 />
 
-<div class="mx-auto w-full max-w-3xl px-6 py-16 sm:py-20">
+<!-- `max-w-2xl`: about 65 characters a line at this size, a reading measure
+     rather than the 85 the wider column ran to. -->
+<div class="mx-auto w-full max-w-2xl px-6 py-16 sm:py-20">
   <h1 class="font-display text-4xl font-semibold tracking-tight">Privacy Policy</h1>
   <p class="mt-3 text-sm text-muted-foreground">Last updated {updated}</p>
 

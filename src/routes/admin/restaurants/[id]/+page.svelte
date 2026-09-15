@@ -502,37 +502,27 @@
         </Alert.Root>
       {/if}
 
-      <!-- The Save, following the scroll. Three cards deep, a button at the
-           bottom is a button an admin has to go looking for after every edit —
-           and one at the top is a button that claims there is something to
-           save when there is not. This says which of the two it is. -->
-      <div class="sticky bottom-4 z-20">
+      <!-- The Save, following the scroll — and only while there is something
+           to save. Three cards deep, a button at the bottom is one an admin has
+           to go looking for after every edit; a bar that stays up when clean
+           is a live "Save changes" claiming work that does not exist. -->
+      {#if dirty}
         <div
-          class={cn(
-            'flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-lg backdrop-blur',
-            dirty ? 'border-primary/40 bg-card/95' : 'bg-card/90'
-          )}
+          class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm"
         >
           <p class="flex items-center gap-2 text-sm text-muted-foreground">
-            {#if dirty}
-              <span class="size-2 shrink-0 rounded-full bg-primary-ink" aria-hidden="true"></span>
-              Unsaved changes
-            {:else}
-              <CircleCheckIcon class="size-4 shrink-0" />
-              Everything here is saved
-            {/if}
+            <span class="size-2 shrink-0 rounded-full bg-primary-ink" aria-hidden="true"></span>
+            Unsaved changes
           </p>
           <div class="flex items-center gap-2">
-            {#if dirty}
-              <Button type="button" variant="ghost" size="sm" onclick={discard}>Discard</Button>
-            {/if}
+            <Button type="button" variant="ghost" size="sm" onclick={discard}>Discard</Button>
             <Button type="submit" disabled={submitting}>
               {#if submitting}<Spinner />{/if}
               Save changes
             </Button>
           </div>
         </div>
-      </div>
+      {/if}
     </form>
 
     <section id="access" data-settings-section class="scroll-mt-24">

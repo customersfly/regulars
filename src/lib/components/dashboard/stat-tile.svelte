@@ -1,9 +1,6 @@
 <script lang="ts">
-  import type { Component } from 'svelte';
   import * as Card from '$lib/components/ui/card';
   import Sparkline from './sparkline.svelte';
-  import TrendingDownIcon from '@lucide/svelte/icons/trending-down';
-  import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
   import type { Delta } from '$lib/dashboard/series';
 
   /**
@@ -15,19 +12,25 @@
    *
    * ## The colour is the tile's identity, not decoration
    *
-   * Each tile owns one slot of the amber ramp, carried by the rail at its top,
-   * the icon medallion and the sparkline — and the chart below that plots the
-   * same series uses the same slot. That is what lets an owner glance from the
-   * "Link clicks" tile to the "Link clicks" chart without reading either
-   * heading. The ramp is one hue by design (decisions.md §16), so these read as
-   * depths of the same colour rather than as a categorical palette; nothing
-   * here asks the reader to tell two slots apart.
+   * Each tile owns one slot of the amber ramp, carried by the dot before its
+   * label and by the sparkline — and the chart below that plots the same series
+   * uses the same slot. That is what lets an owner glance from the "Link clicks"
+   * tile to the "Link clicks" chart without reading either heading. The ramp is
+   * one hue by design (decisions.md §16), so these read as depths of the same
+   * colour rather than as a categorical palette; nothing here asks the reader
+   * to tell two slots apart.
+   *
+   * The header is the label alone. An icon medallion and a delta pill used to
+   * share its row, and at five across that squeezed the label onto two lines
+   * and clipped the pill; the change now lives in the line under the number,
+   * where it was already half-stated.
    */
   let {
-    icon,
     label,
     value,
     delta = null,
+    /** `total` for a flow's window count, `change` for a level's net movement. */
+    deltaKind = 'change',
     /** Names the comparison window, e.g. "previous 30 days". */
     previousLabel,
     /** Renders the delta's magnitude — currency for money, plain counts otherwise. */
@@ -54,11 +57,10 @@
     /** The tile's slot of the chart ramp. Must clear 3:1 against the card. */
     color = 'var(--chart-1)'
   }: {
-    /** A Lucide icon — all this needs is that it takes a class and a style. */
-    icon: Component<{ class?: string; style?: string }>;
     label: string;
     value: string;
     delta?: Delta | null;
+    deltaKind?: 'total' | 'change';
     previousLabel?: string;
     deltaFormat?: (n: number) => string;
     sub?: string;
@@ -68,24 +70,27 @@
     color?: string;
   } = $props();
 
-  const Icon = $derived(icon);
-
   const percent = new Intl.NumberFormat('en-US', {
     style: 'percent',
     maximumFractionDigits: 0,
     signDisplay: 'exceptZero'
   });
 
-  // A true minus sign rather than a hyphen: at this size a hyphen next to a
-  // digit reads as a dash in the label.
+  // What `delta.value` is depends on the series. A level (reviews) reports net
+  // change, so it is signed. A flow (signups, clicks) reports the window's
+  // *total* — `flowDelta` — and printing that as "+38" beside "−5%" read as
+  // growth and decline at once, when 38 was simply how many happened. A true
+  // minus sign rather than a hyphen: at this size a hyphen reads as a dash.
   let signed = $derived(
-    delta
-      ? `${delta.value > 0 ? '+' : delta.value < 0 ? '−' : ''}${deltaFormat(Math.abs(delta.value))}`
-      : ''
+    !delta
+      ? ''
+      : deltaKind === 'total'
+        ? `${deltaFormat(delta.value)} this period`
+        : `${delta.value > 0 ? '+' : delta.value < 0 ? '−' : ''}${deltaFormat(Math.abs(delta.value))}`
   );
 
   /**
-   * A rise gets the accent chip, anything else the quiet one.
+   * A rise gets the accent ink, anything else the quiet one.
    *
    * A decline is stated plainly rather than dressed up: the point of the tile is
    * to be worth trusting on the days it has bad news, or it is worth nothing on
@@ -93,43 +98,19 @@
    * red — a quiet week is not an error, and the one red thing on this dashboard
    * should stay "we could not deliver your messages".
    */
-  let rising = $derived(delta !== null && delta.value > 0);
-  let falling = $derived(delta !== null && delta.value < 0);
+  // A flow's total is never negative, so for one of those "rising" is the
+  // comparison with the window before, not the count itself.
+  let rising = $derived(
+    delta !== null &&
+      (deltaKind === 'total' ? delta.ratio !== null && delta.ratio > 0 : delta.value > 0)
+  );
 </script>
 
-<Card.Root class="relative h-full gap-3">
-  <!-- The tile's colour, stated once at the top edge and fading out: enough to
-       pair the tile with its chart, not enough to read as a status. -->
-  <div
-    class="absolute inset-x-0 top-0 h-[3px]"
-    style="background: linear-gradient(to right, {color}, transparent)"
-    aria-hidden="true"
-  ></div>
-
-  <Card.Header class="grid-cols-[auto_1fr_auto] items-center gap-x-2.5">
-    <span
-      class="flex size-8 items-center justify-center rounded-xl"
-      style="background-color: color-mix(in oklab, {color} 14%, transparent)"
-      aria-hidden="true"
-    >
-      <Icon class="size-4" style="color: {color}" />
-    </span>
+<Card.Root class="h-full gap-3">
+  <Card.Header class="flex items-center gap-2">
+    <span class="size-2 shrink-0 rounded-full" style="background-color: {color}" aria-hidden="true"
+    ></span>
     <span class="text-sm font-medium text-muted-foreground">{label}</span>
-
-    {#if delta}
-      <span
-        class="flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums {rising
-          ? 'bg-primary/20 text-primary-ink'
-          : 'bg-muted text-muted-foreground'}"
-      >
-        {#if rising}
-          <TrendingUpIcon class="size-3" />
-        {:else if falling}
-          <TrendingDownIcon class="size-3" />
-        {/if}
-        {signed}
-      </span>
-    {/if}
   </Card.Header>
 
   <Card.Content class="flex flex-col gap-1.5">
@@ -137,10 +118,10 @@
          the page worth reading from across the counter. -->
     <p class="font-display text-4xl leading-none font-semibold tracking-tight">{value}</p>
     {#if delta && previousLabel}
-      <p class="text-xs text-muted-foreground">
-        {#if delta.ratio !== null}
-          <span class="font-medium text-foreground">{percent.format(delta.ratio)}</span>
-        {/if}
+      <p class="text-xs text-muted-foreground tabular-nums">
+        <span class={rising ? 'font-medium text-primary-ink' : ''}>
+          {signed}{#if delta.ratio !== null}&nbsp;· {percent.format(delta.ratio)}{/if}
+        </span>
         vs {previousLabel}
       </p>
     {/if}

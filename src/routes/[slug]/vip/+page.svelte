@@ -5,7 +5,7 @@
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import MenuRule from '$lib/components/guest/menu-rule.svelte';
-  import { joinOffers } from '$lib/offer-text';
+  import { midSentence } from '$lib/offer-text';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Checkbox } from '$lib/components/ui/checkbox';
@@ -13,7 +13,6 @@
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import * as Alert from '$lib/components/ui/alert';
-  import MailCheckIcon from '@lucide/svelte/icons/mail-check';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';
@@ -38,6 +37,14 @@
 
   let submitting = $state(false);
   let consentError = $state(false);
+
+  // The input a server refusal is about. Shown under that input and focused,
+  // so a guest on a phone is not left scrolling for the field an alert at the
+  // bottom of the form was talking about. A refusal about the whole signup
+  // (rate limits, a duplicate) has no field and stays above the button.
+  let invalidField = $derived(form && 'field' in form ? form.field : null);
+  let formMessage = $derived(form && 'message' in form ? form.message : null);
+  const errorId = (field: string) => `${field}-error`;
   let succeeded = $derived(form && 'status' in form ? form : null);
   // Only present for a genuinely new signup of the demo restaurant, whose
   // walkthrough hands the link over directly. A real restaurant's guest is
@@ -58,6 +65,32 @@
   );
   // "text and email" / "text" / "email"
   let channel = $derived(emailSent && smsSent ? 'text and email' : smsSent ? 'text' : 'email');
+
+  // The welcome set as the guest will meet it, blanks dropped for the reason
+  // `joinOffers` drops them: a blank description is a provisioning fault.
+  let welcomeGifts = $derived(
+    data.restaurant.offerDescriptions.map((d) => d.trim()).filter(Boolean)
+  );
+
+  /**
+   * The ticket stub at the top of the success panel: the gift, and where it
+   * went. Only where something is on its way or waiting — an unsubscribed
+   * address has been sent a confirmation, not a gift, and a failed send on a
+   * real restaurant has nothing to point at. A re-send names no gift: a guest
+   * who has already picked is re-sent their pick, which this page cannot see.
+   */
+  let stub = $derived.by(() => {
+    if (!succeeded || succeeded.status === 'confirm' || !(anySent || continueToken)) return null;
+    const count = welcomeGifts.length;
+    const gift =
+      succeeded.status !== 'new'
+        ? 'Your welcome gift'
+        : count > 1
+          ? `${count} gifts — pick yours from ${anySent ? 'the message' : 'the page below'}`
+          : (welcomeGifts[0] ?? 'Your welcome gift');
+    const where = anySent ? `On its way to ${inbox}` : 'Saved and waiting below';
+    return { gift, where };
+  });
 </script>
 
 <Seo
@@ -65,7 +98,7 @@
   description="Join the {data.restaurant.name} VIP list and get a welcome gift on your next visit."
 />
 
-<GuestPage>
+<GuestPage accent={data.restaurant.accent}>
   {#snippet stepper()}
     {#if data.restaurant.isDemo}
       <DemoStepper step={1} tone="paper" />
@@ -80,11 +113,19 @@
 
   {#if succeeded}
     <section class="paper-card px-6 py-10 text-center sm:px-10">
-      <div
-        class="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-primary/15 text-primary-ink ring-1 ring-primary-ink/20 ring-offset-4 ring-offset-card"
-      >
-        <MailCheckIcon class="size-7" />
-      </div>
+      {#if stub}
+        <!-- A stub of the gift itself rather than an icon in a circle: what the
+             guest just earned, and where it went. The inbox wording reads the
+             same flags as every sentence below it. -->
+        <div
+          class="mx-auto mb-6 max-w-xs rounded-xl border-2 border-dashed border-primary-ink/30 px-5 py-4"
+        >
+          <p class="font-display text-lg leading-snug text-balance text-primary-ink italic">
+            {stub.gift}
+          </p>
+          <p class="mt-2 text-sm text-muted-foreground">{stub.where}</p>
+        </div>
+      {/if}
       <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
         {data.restaurant.name}
       </p>
@@ -176,18 +217,37 @@
         logoKey={data.restaurant.logoKey}
         class="mx-auto mb-6"
       />
-      <p class="mb-3 text-[11px] font-semibold tracking-[0.32em] text-primary-ink uppercase">
-        VIP Club
-      </p>
       <h1 class="font-display text-4xl leading-[1.05] text-balance sm:text-5xl">
         {data.restaurant.name}
       </h1>
       <MenuRule class="mx-auto my-6 max-w-40" />
-      <p class="mx-auto max-w-sm text-lg leading-snug text-foreground/85">
-        Join the VIP club and get
-        <span class="font-display text-[1.35em] leading-none text-primary-ink italic"
-          >{joinOffers(data.restaurant.offerDescriptions).toLowerCase()}</span
-        >
+      {#if welcomeGifts.length > 1}
+        <!-- Several gifts are a short list, one per line: run together into a
+             sentence, three of them wrapped to four lines of italic. -->
+        <p class="mx-auto max-w-sm text-lg leading-snug text-foreground/85">
+          Join the VIP club and pick one of {welcomeGifts.length} welcome gifts
+        </p>
+        <ul class="mx-auto mt-4 flex max-w-sm flex-col gap-2">
+          {#each welcomeGifts as description, index (index)}
+            <li
+              class={[
+                'font-display text-xl leading-snug text-balance text-primary-ink italic',
+                index > 0 && 'border-t border-foreground/15 pt-2'
+              ]}
+            >
+              {description}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="mx-auto max-w-sm text-lg leading-snug text-foreground/85">
+          Join the VIP club and get
+          <span class="font-display text-[1.35em] leading-none text-primary-ink italic"
+            >{midSentence(welcomeGifts[0] ?? '')}</span
+          >
+        </p>
+      {/if}
+      <p class="mx-auto mt-3 max-w-sm text-sm text-muted-foreground">
         — plus the occasional treat, only for VIPs.
       </p>
     </header>
@@ -205,24 +265,39 @@
             return;
           }
           submitting = true;
-          return async ({ update }) => {
+          return async ({ result, update }) => {
             submitting = false;
             await update();
+            const field =
+              result.type === 'failure' && typeof result.data?.field === 'string'
+                ? result.data.field
+                : null;
+            if (field) {
+              document.getElementById(field === 'birthday' ? 'birthdayMonth' : field)?.focus();
+            }
           };
         }}
       >
+        {#snippet fieldError(field: string)}
+          {#if invalidField === field && formMessage}
+            <Field.FieldError id={errorId(field)}>{formMessage}</Field.FieldError>
+          {/if}
+        {/snippet}
         <Field.FieldGroup>
-          <Field.Field>
+          <Field.Field data-invalid={invalidField === 'name' ? true : undefined}>
             <Field.FieldLabel for="name">Full name</Field.FieldLabel>
             <Input
               id="name"
               name="name"
               autocomplete="name"
               required
+              aria-invalid={invalidField === 'name' ? true : undefined}
+              aria-describedby={invalidField === 'name' ? errorId('name') : undefined}
               value={form?.values?.name ?? ''}
             />
+            {@render fieldError('name')}
           </Field.Field>
-          <Field.Field>
+          <Field.Field data-invalid={invalidField === 'email' ? true : undefined}>
             <Field.FieldLabel for="email">Email</Field.FieldLabel>
             <Input
               id="email"
@@ -230,10 +305,13 @@
               type="email"
               autocomplete="email"
               required
+              aria-invalid={invalidField === 'email' ? true : undefined}
+              aria-describedby={invalidField === 'email' ? errorId('email') : undefined}
               value={form?.values?.email ?? ''}
             />
+            {@render fieldError('email')}
           </Field.Field>
-          <Field.Field>
+          <Field.Field data-invalid={invalidField === 'phone' ? true : undefined}>
             <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
             <Input
               id="phone"
@@ -242,11 +320,12 @@
               autocomplete="tel"
               inputmode="tel"
               required
+              aria-invalid={invalidField === 'phone' ? true : undefined}
+              aria-describedby={invalidField === 'phone' ? errorId('phone') : undefined}
               value={form?.values?.phone ?? ''}
             />
+            {@render fieldError('phone')}
           </Field.Field>
-
-          <MenuRule glyph="◆" />
 
           <Field.Field>
             <Field.FieldLabel for="birthdayMonth"
@@ -282,8 +361,16 @@
               </NativeSelect.Root>
             </div>
             <Field.FieldDescription>So we can send you a birthday treat.</Field.FieldDescription>
+            {@render fieldError('birthday')}
           </Field.Field>
-          <Field.Field orientation="horizontal" data-invalid={consentError ? true : undefined}>
+          <!-- The whole row is the tap target: the label's ::after stretches
+               over the padded row, so a thumb that lands on the fine print still
+               ticks the box. The privacy link sits above that layer. -->
+          <Field.Field
+            orientation="horizontal"
+            class="relative -mx-3 min-h-11 w-auto rounded-lg p-3"
+            data-invalid={consentError || invalidField === 'consent' ? true : undefined}
+          >
             <Checkbox
               id="consent"
               name="consent"
@@ -293,14 +380,17 @@
               }}
             />
             <Field.FieldContent>
-              <Field.FieldLabel for="consent" class="font-normal">
+              <Field.FieldLabel
+                for="consent"
+                class="font-normal after:absolute after:inset-0 after:cursor-pointer after:rounded-lg after:content-['']"
+              >
                 Yes — send me my welcome gift and occasional offers from {data.restaurant.name} by email
                 and text.
               </Field.FieldLabel>
               <Field.FieldDescription>
                 Sent by {data.restaurant.name} via CustomersFly. Up to about 4 messages a month. Msg &amp;
                 data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe anytime. See our
-                <a class="underline underline-offset-2 hover:text-foreground" href="/privacy"
+                <a class="relative z-10 underline underline-offset-2 hover:text-foreground" href="/privacy"
                   >Privacy Policy</a
                 >.
               </Field.FieldDescription>
@@ -308,6 +398,8 @@
                 <Field.FieldError
                   >Please tick the box so we can send you your gift.</Field.FieldError
                 >
+              {:else}
+                {@render fieldError('consent')}
               {/if}
             </Field.FieldContent>
           </Field.Field>
@@ -320,10 +412,10 @@
             </Field.Field>
           {/if}
 
-          {#if form?.message}
+          {#if formMessage && !invalidField}
             <Alert.Root variant="destructive">
               <CircleAlertIcon />
-              <Alert.Description>{form.message}</Alert.Description>
+              <Alert.Description>{formMessage}</Alert.Description>
             </Alert.Root>
           {/if}
 

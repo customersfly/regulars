@@ -1,5 +1,6 @@
 <script lang="ts">
   import { reveal } from '$lib/actions/reveal';
+  import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import UserIcon from '@lucide/svelte/icons/user';
   import ScanLineIcon from '@lucide/svelte/icons/scan-line';
@@ -25,19 +26,6 @@
     use:reveal
     class="grain relative mx-auto flex max-w-6xl flex-col overflow-hidden rounded-[2.5rem] bg-primary text-primary-foreground lg:flex-row"
   >
-    <!-- decorative rings -->
-    <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-      <div
-        class="absolute -top-24 -left-24 size-96 rounded-full border border-primary-foreground/15"
-      ></div>
-      <div
-        class="absolute -top-10 -left-10 size-64 rounded-full border border-primary-foreground/10"
-      ></div>
-      <div
-        class="absolute -right-32 -bottom-40 size-112 rounded-full border border-primary-foreground/15"
-      ></div>
-    </div>
-
     <div
       class="absolute top-0 right-80 z-10 hidden size-7 translate-x-1/2 -translate-y-1/2 rounded-full bg-background lg:block"
       aria-hidden="true"
@@ -48,9 +36,8 @@
     ></div>
 
     <div class="relative flex-1 px-6 py-14 sm:px-12 sm:py-20 lg:py-24 lg:pl-16">
-      <p class="text-sm font-semibold tracking-[0.2em] uppercase opacity-80">The live demo</p>
       <h2
-        class="mt-4 max-w-2xl font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.02] font-semibold tracking-tight text-balance"
+        class="max-w-2xl font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.02] font-semibold tracking-tight text-balance"
       >
         Play both sides.
       </h2>
@@ -60,17 +47,10 @@
       </p>
 
       <div class="mt-10 flex flex-wrap items-center gap-x-3 gap-y-4">
-        <a
-          href="/demo"
-          class="group inline-flex h-13 items-center gap-2.5 rounded-full bg-primary-foreground pr-2 pl-7 text-base font-semibold text-primary shadow-xl shadow-black/15 transition-all hover:-translate-y-0.5 hover:shadow-2xl"
-        >
+        <Button href="/demo" variant="cta-inverse" size="cta">
           Try the live demo
-          <span
-            class="flex size-9 items-center justify-center rounded-full bg-primary/15 transition-transform duration-300 group-hover:translate-x-0.5"
-          >
-            <ArrowRightIcon class="size-4" />
-          </span>
-        </a>
+          <ArrowRightIcon />
+        </Button>
         <!-- The other door out of the page: someone who has read this far and
              would rather ask a question than click through a demo has nowhere
              else on the landing page to go. -->

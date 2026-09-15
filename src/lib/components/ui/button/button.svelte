@@ -16,9 +16,21 @@
           'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         destructive:
           'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30',
-        link: 'text-primary underline-offset-4 hover:underline'
+        link: 'text-primary underline-offset-4 hover:underline',
+        // The product's one call to action. It used to be hand-written seven
+        // times — a pill with its arrow sat in a second, nested circle, each
+        // copy with its own shadow. One pill, one fill, the arrow inline and
+        // nudged on hover. `cta-inverse` is the same control on an amber band.
+        cta: "rounded-full bg-primary font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5",
+        'cta-inverse':
+          "rounded-full bg-primary-foreground font-semibold text-primary shadow-sm hover:bg-primary-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5"
       },
       size: {
+        // Sized for the call-to-action variants, and for any control a guest
+        // taps on a phone: 48px is the floor for a thumb at a table.
+        'cta-sm': "h-10 gap-2 px-4 text-sm [&_svg:not([class*='size-'])]:size-4",
+        cta: "h-12 gap-2.5 px-6 text-base [&_svg:not([class*='size-'])]:size-4",
+        guest: "h-12 gap-2 rounded-full px-6 text-base [&_svg:not([class*='size-'])]:size-4",
         default:
           'h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",

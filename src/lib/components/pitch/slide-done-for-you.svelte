@@ -79,14 +79,7 @@
   {/snippet}
 
   <!-- the message ledger, which is where "what went out" actually lives -->
-  <div use:reveal={280} class="relative mx-auto w-full max-w-md" aria-hidden="true">
-    <div
-      class="absolute -top-6 -right-3 rotate-3 animate-float rounded-2xl border bg-card px-4 py-3 shadow-lg shadow-foreground/8 [--float-rotate:3deg]"
-    >
-      <p class="text-xs text-muted-foreground">Click-through rate</p>
-      <p class="font-display text-2xl font-semibold text-primary-ink">48%</p>
-    </div>
-
+  <div use:reveal={280} class="mx-auto w-full max-w-md" aria-hidden="true">
     <div class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
       <div class="border-b pb-4">
         <p class="text-sm font-semibold">Messages</p>

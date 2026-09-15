@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { rail } from '$lib/actions/rail';
   import type { Component } from 'svelte';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import BookOpenIcon from '@lucide/svelte/icons/book-open';
@@ -15,9 +16,9 @@
    *
    * Structurally the owner dashboard's band — same mark-then-title-then-rail
    * shape, same segmented pills — and deliberately **not** the same colour.
-   * The owner's is warm: an amber wash behind it, an amber pill under the
-   * current tab, the restaurant's own logo at the front. This one is grave:
-   * no wash, a shield in place of the logo, and an inverted pill. An admin
+   * The owner's is warm: an amber eyebrow, an amber pill under the current
+   * tab, the restaurant's own logo at the front. This one is grave: no amber
+   * anywhere, a shield in place of the logo, and an inverted pill. An admin
    * lands on both surfaces for the same restaurant within a click of each
    * other, and "which of these am I on?" was a question the two answered
    * identically. Now the page says it before anything is read.
@@ -71,15 +72,9 @@
 </script>
 
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <!-- The dot grid without the amber blob. The owner's band gets the warm
-       wash; this one keeps the texture and drops the colour, which is the
-       whole of the distinction and is meant to be felt rather than read. -->
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
-    ></div>
-  </div>
-
+  <!-- The distinction from the owner's band is the palette alone: no amber
+       tint on the eyebrow or the rail, a shield where the logo goes, and an
+       inverted pill under the current tab (§43). -->
   <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
       <span
@@ -90,9 +85,6 @@
       </span>
 
       <div class="min-w-0 flex-1">
-        <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-          CustomersFly
-        </p>
         <h1 class="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl">
           Admin console
         </h1>
@@ -114,7 +106,11 @@
       </span>
     </div>
 
-    <nav class="-mx-4 mt-6 overflow-x-auto px-4 pb-4" aria-label="Admin sections">
+    <nav
+      use:rail
+      class="rail-fade -mx-4 mt-6 overflow-x-auto px-4 pb-4"
+      aria-label="Admin sections"
+    >
       <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
         {#each links as link (link.href)}
           {@const Icon = link.icon}

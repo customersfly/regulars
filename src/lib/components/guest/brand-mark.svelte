@@ -38,7 +38,9 @@
 {:else}
   <div
     class={cn(
-      'flex size-20 items-center justify-center rounded-full bg-primary/15 font-display text-3xl font-bold text-primary-ink ring-1 ring-foreground/15 ring-offset-4 ring-offset-background',
+      // `--mark-soft` is the restaurant's ink fill on the guest paper
+      // (`guest-page.svelte`); everywhere else it falls back to the amber tint.
+      'flex size-20 items-center justify-center rounded-full bg-[var(--mark-soft,color-mix(in_oklab,var(--primary)_15%,transparent))] font-display text-3xl font-bold text-primary-ink ring-1 ring-foreground/15 ring-offset-4 ring-offset-background',
       className
     )}
     aria-hidden="true"

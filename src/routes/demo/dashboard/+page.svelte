@@ -2,6 +2,7 @@
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import { reveal } from '$lib/actions/reveal';
+  import { rail } from '$lib/actions/rail';
   import Results from '$lib/components/dashboard/results.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Badge } from '$lib/components/ui/badge';
@@ -59,16 +60,10 @@
 
 <!-- The owner dashboard's own header band, rebuilt here rather than linked to:
      the point of the last step is that this is the screen a real owner opens,
-     so it wears the same mark, the same eyebrow and the same live chip that
-     `dashboard/[slug]/+layout.svelte` gives every restaurant. -->
+     so it wears the same mark and the same rail that
+     `dashboard/[slug]/+layout.svelte` gives every restaurant. It carries no
+     "Live" chip: these numbers are generated, and the badge says so instead. -->
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-40 -right-24 size-96 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_130%_at_25%_0%,black,transparent)] bg-size-[26px_26px] opacity-60"
-    ></div>
-  </div>
-
   <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
       <BrandMark
@@ -77,30 +72,22 @@
         class="size-12 text-xl ring-offset-2 sm:size-14 sm:text-2xl"
       />
       <div class="min-w-0 flex-1">
-        <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-primary-ink uppercase">
-          Your VIP club
-        </p>
         <h1 class="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl">
           {data.restaurantName}
         </h1>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <span
-          class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
-        >
-          <span class="relative flex size-1.5" aria-hidden="true">
-            <span
-              class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-            ></span>
-            <span class="relative inline-flex size-1.5 rounded-full bg-primary-ink"></span>
-          </span>
-          Live
-        </span>
+      <!-- Its own row on a phone, as on the owner's band, so the name keeps
+           the whole line. -->
+      <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
         <Badge variant="secondary" class="rounded-full px-3 py-1.5">Demo &middot; read-only</Badge>
       </div>
     </div>
 
-    <nav class="-mx-4 mt-6 overflow-x-auto px-4 pb-4" aria-label="Dashboard sections">
+    <nav
+      use:rail
+      class="rail-fade -mx-4 mt-6 overflow-x-auto px-4 pb-4"
+      aria-label="Dashboard sections"
+    >
       <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
         {#each tabs as { label, icon: Icon, here } (label)}
           <span
@@ -159,7 +146,13 @@
     <Card.Root class="gap-2">
       <Card.Header>
         <Card.Title class="text-base">Recent activity</Card.Title>
-        <Card.Description>The last few things guests did, newest first.</Card.Description>
+        <!-- The rows below "That's you" are written by hand, not read from the
+             generated history, so the card says so rather than passing them
+             off as events. -->
+        <Card.Description>
+          The last few things guests did, newest first. Your own rows are real; the rest are
+          sample entries.
+        </Card.Description>
       </Card.Header>
       <Card.Content>
         <ul class="flex flex-col">
@@ -226,32 +219,24 @@
     </Card.Root>
   </div>
 
-  <div
-    use:reveal
-    class="grain relative mt-12 flex flex-col items-center gap-4 overflow-hidden rounded-[2rem] border bg-card px-6 py-12 text-center"
-  >
-    <div
-      class="pointer-events-none absolute -top-24 left-1/2 size-96 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
-      aria-hidden="true"
-    ></div>
-    <p class="relative text-xs font-semibold tracking-[0.22em] text-primary-ink uppercase">
-      {data.visitor ? 'That was all four steps' : 'The end of the loop'}
-    </p>
+  <!-- The walkthrough's sign-off: a rule and a sentence under the last card,
+       not a card of its own — the dashboard above is the thing being shown. -->
+  <div use:reveal class="mt-12 flex flex-col items-center gap-4 border-t pt-12 text-center">
     <h2
-      class="relative font-display text-[clamp(1.8rem,4vw,2.6rem)] leading-tight font-semibold tracking-tight text-balance"
+      class="font-display text-[clamp(1.8rem,4vw,2.6rem)] leading-tight font-semibold tracking-tight text-balance"
     >
       Card on the table, number on the screen.
     </h2>
-    <p class="relative max-w-lg text-sm leading-relaxed text-pretty text-muted-foreground">
-      Signup, welcome offer, reminder, the tap, the review request, and the four numbers underneath.
+    <p class="max-w-lg text-sm leading-relaxed text-pretty text-muted-foreground">
+      Signup, welcome offer, reminder, the tap, the review request, and the numbers underneath.
       CustomersFly sets it up and runs it for your restaurant — you serve the food.
     </p>
-    <div class="relative mt-1 flex flex-wrap items-center justify-center gap-3">
-      <Button href="/#how-it-works" size="lg" class="rounded-full">
+    <div class="mt-1 flex flex-wrap items-center justify-center gap-3">
+      <Button href="/#how-it-works" variant="cta" size="cta">
         See how it works for yours
         <ArrowRightIcon />
       </Button>
-      <Button href="/{data.demoSlug}/vip" variant="outline" class="rounded-full">
+      <Button href="/{data.demoSlug}/vip" variant="outline" size="cta" class="rounded-full">
         Replay as another guest
       </Button>
     </div>

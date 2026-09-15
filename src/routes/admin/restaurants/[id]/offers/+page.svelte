@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
@@ -75,11 +76,15 @@
 <!-- A segmented track, matching the rails above it: three views of one list,
      drawn as one control. Each is a real link, so a filtered view is
      shareable and the back button works. -->
-<div class="mb-4 inline-flex gap-1 rounded-full border bg-card p-1">
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+<!-- The segment scrolls rather than wraps on a phone: four options in two rows
+     read as two controls. -->
+<div class="max-w-full overflow-x-auto">
+<div class="inline-flex gap-1 rounded-full border bg-card p-1">
   {#each filters as f (f.value)}
     {@const current = data.filter === f.value}
     <a
-      href={f.value === 'all' ? base : `${base}?filter=${f.value}`}
+      href={`${base}?${new URLSearchParams({ ...(f.value === 'all' ? {} : { filter: f.value }), ...(data.query ? { q: data.query } : {}) })}`.replace(/\?$/, '')}
       class={cn(
         'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
         current
@@ -92,10 +97,18 @@
     </a>
   {/each}
 </div>
+</div>
+<GuestSearch
+  query={data.query}
+  keep={data.filter === 'all' ? {} : { filter: data.filter }}
+  clearHref={data.filter === 'all' ? base : `${base}?filter=${data.filter}`}
+/>
+</div>
 
 {#if data.offers.rows.length}
-  <div class="overflow-hidden rounded-xl border bg-card">
-    <Table.Root>
+  <!-- Scrolls rather than clips: a narrow screen keeps every column reachable. -->
+  <div class="overflow-x-auto rounded-xl border bg-card">
+    <Table.Root class="min-w-[44rem]">
       <Table.Header>
         <Table.Row class="bg-muted/40 hover:bg-muted/40">
           <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
@@ -121,9 +134,19 @@
                 <span class="text-xs text-muted-foreground">{row.email}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class="py-3">
-              <div class="flex flex-col">
-                <span class="max-w-xs">{row.description}</span>
+            <!-- `whitespace-normal`: the table primitive sets nowrap on every
+                 cell, and a gift description is prose — left on one line it
+                 ran across the Issued and Link columns. -->
+            <Table.Cell class="py-3 whitespace-normal">
+              <div class="flex max-w-sm flex-col">
+                {#if !row.picked && row.giftCount > 1}
+                  <span class="font-medium">{row.giftCount} gifts, none picked</span>
+                  <span class="text-xs leading-relaxed text-muted-foreground">
+                    {row.description}
+                  </span>
+                {:else}
+                  <span>{row.description}</span>
+                {/if}
                 <!-- Which campaign issued it, since the follow-up rules differ
                      by type — a broadcast offer gets no reminder at all. -->
                 <span

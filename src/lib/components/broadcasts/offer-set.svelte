@@ -437,9 +437,7 @@
            retired last season's dessert comes back looking for it, and the
            whole reason it was retired and not deleted is that it can return. -->
       <section class="mt-2 border-t border-dashed pt-4">
-        <h4 class="text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-          Retired
-        </h4>
+        <h4 class="text-sm font-medium text-muted-foreground">Retired</h4>
         <ul class="mt-3 flex flex-col gap-2">
           {#each retired as offer (offer.id)}
             <li class="flex items-center gap-3 text-sm text-muted-foreground">

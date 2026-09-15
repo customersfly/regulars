@@ -10,9 +10,6 @@
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
-  import SendIcon from '@lucide/svelte/icons/send';
-  import StoreIcon from '@lucide/svelte/icons/store';
-  import Trash2Icon from '@lucide/svelte/icons/trash-2';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -55,8 +52,9 @@
     data.progress === 'none' ? 'Sign up first' : 'Pick your gift first'
   ]);
 
-  // The pass repeats whichever card is `current`, on purpose: it is the one
-  // control above the fold, and the one a returning visitor comes back for.
+  // The pass repeats whichever card is `current`, on purpose: on a wide screen
+  // it is the one control above the fold, and the one a returning visitor comes
+  // back for. Below `lg` the pass hides it, since the card is right there.
   let primary = $derived({
     href: hrefs[done] ?? `/${data.demoSlug}/vip`,
     label: ctas[done]
@@ -70,17 +68,14 @@
 
   let truths = $derived([
     {
-      icon: SendIcon,
       title: 'The messages are real',
       copy: "The welcome text and the welcome email go out through the same code a paying restaurant's do, to the number and the address you type in."
     },
     {
-      icon: StoreIcon,
       title: 'The restaurant is not',
       copy: 'Trattoria Sole is invented, so its ordering site is a stand-in page and its dashboard sits on generated sample numbers rather than earned ones.'
     },
     {
-      icon: Trash2Icon,
       title: 'Your details do not stay',
       copy: `Everything a demo visitor enters is deleted automatically after ${data.retentionDays} days, and counts towards nothing we report.`
     }
@@ -93,35 +88,12 @@
 />
 
 <section class="grain relative overflow-hidden border-b">
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div class="absolute -top-40 -right-32 size-128 rounded-full bg-primary/10 blur-3xl"></div>
-    <div
-      class="absolute -bottom-32 -left-40 size-112 rounded-full bg-accent/50 blur-3xl dark:bg-accent/20"
-    ></div>
-    <div
-      class="absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] mask-[radial-gradient(ellipse_75%_65%_at_45%_40%,black,transparent)] bg-size-[28px_28px] opacity-50"
-    ></div>
-  </div>
-
   <div
     class="relative mx-auto grid w-full max-w-6xl gap-10 px-6 py-14 sm:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16"
   >
     <div class="flex flex-col items-start gap-6">
-      <p
-        use:reveal
-        class="inline-flex items-center gap-2.5 rounded-full bg-secondary py-1.5 pr-4 pl-3 text-[0.8rem] font-medium text-secondary-foreground"
-      >
-        <span class="relative flex size-2" aria-hidden="true">
-          <span
-            class="absolute inline-flex size-full animate-ping rounded-full bg-primary-ink opacity-60"
-          ></span>
-          <span class="relative inline-flex size-2 rounded-full bg-primary-ink"></span>
-        </span>
-        Fictional restaurant, real system
-      </p>
-
       <h1
-        use:reveal={60}
+        use:reveal
         class="font-display text-[clamp(2.6rem,6.5vw,4.2rem)] leading-[1] font-semibold tracking-tight text-balance"
       >
         Be the guest.<br />Then be the
@@ -149,18 +121,22 @@
         </span>
       </h1>
 
-      <p
-        use:reveal={120}
-        class="max-w-lg text-lg leading-relaxed text-pretty text-muted-foreground"
-      >
-        {#if data.name}
-          Welcome back, {data.name}. Pick up where you left off — the loop runs from the code on the
-          table to the number on the owner's dashboard.
-        {:else}
-          Walk one guest through the whole loop, from the code on the table to the number on the
-          owner's dashboard. No account, no call, and nothing to install.
-        {/if}
-      </p>
+      <div use:reveal={60} class="flex max-w-lg flex-col gap-3">
+        <p class="text-lg leading-relaxed text-pretty text-muted-foreground">
+          {#if data.name}
+            Welcome back, {data.name}. Pick up where you left off — the loop runs from the code on
+            the table to the number on the owner's dashboard.
+          {:else}
+            Walk one guest through the whole loop, from the code on the table to the number on the
+            owner's dashboard. No account, no call, and nothing to install.
+          {/if}
+        </p>
+        <!-- A sentence under the lede rather than a chip above the heading: it
+             is a qualification of the promise, and it reads as one here. -->
+        <p class="text-sm text-muted-foreground">
+          The restaurant is fictional; the system running it is the real one.
+        </p>
+      </div>
     </div>
 
     <div use:reveal={180} class="lg:pl-4">
@@ -177,7 +153,7 @@
     {@const from = act === 'guest' ? 0 : 3}
     <div class={act === 'owner' ? 'mt-12' : ''}>
       <div use:reveal class="mb-5 flex items-center gap-4">
-        <p class="text-xs font-semibold tracking-[0.22em] text-primary-ink uppercase">
+        <p class="text-sm font-medium text-primary-ink">
           {act === 'guest' ? 'Act one — you are the guest' : 'Act two — you are the owner'}
         </p>
         <span class="h-px flex-1 bg-border" aria-hidden="true"></span>
@@ -227,19 +203,19 @@
     >
       What's real here, and what isn't
     </h2>
-    <div class="mt-8 grid gap-6 sm:grid-cols-3">
-      {#each truths as { icon: Icon, title, copy }, i (title)}
-        <div use:reveal={i * 80} class="flex flex-col gap-2.5">
-          <span
-            class="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary-ink"
-          >
-            <Icon class="size-4.5" />
-          </span>
-          <p class="font-semibold">{title}</p>
-          <p class="text-sm leading-relaxed text-pretty text-muted-foreground">{copy}</p>
-        </div>
+    <!-- A definition list: each row is a claim and its terms, and the three
+         read down one column pair rather than as three look-alike tiles. -->
+    <dl
+      use:reveal
+      class="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
+    >
+      {#each truths as { title, copy } (title)}
+        <dt class="font-semibold">{title}</dt>
+        <dd class="-mt-3 text-sm leading-relaxed text-pretty text-muted-foreground sm:mt-0">
+          {copy}
+        </dd>
       {/each}
-    </div>
+    </dl>
 
     <div use:reveal class="mt-12 flex flex-wrap items-center gap-x-5 gap-y-3 border-t pt-8">
       <p class="text-sm text-muted-foreground">Run a restaurant yourself?</p>

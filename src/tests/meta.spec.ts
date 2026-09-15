@@ -147,7 +147,8 @@ describe('the shared framework-free modules', () => {
       'src/lib/redemption.ts',
       'src/lib/redeem-window.ts',
       'src/lib/offer-text.ts',
-      'src/lib/slugify.ts'
+      'src/lib/slugify.ts',
+      'src/lib/guest-accent.ts'
     ];
     const offenders = shared
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))

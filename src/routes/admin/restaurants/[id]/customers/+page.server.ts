@@ -1,5 +1,5 @@
 import { restaurantFromParams } from '$lib/server/admin-routes';
-import { listCustomers } from '$lib/server/customers';
+import { listCustomers, parseQuery } from '$lib/server/customers';
 import { parsePage } from '$lib/server/paging';
 import type { PageServerLoad } from './$types';
 
@@ -7,8 +7,10 @@ import type { PageServerLoad } from './$types';
 // every route under the prefix inherits.
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
+  const query = parseQuery(event.url);
   return {
     restaurant: rest,
-    customers: await listCustomers(rest.id, parsePage(event.url))
+    query,
+    customers: await listCustomers(rest.id, parsePage(event.url), query)
   };
 };

@@ -28,29 +28,9 @@
 <aside
   class="panel grain relative flex flex-col justify-between overflow-hidden px-6 py-8 sm:px-10 lg:w-[46%] lg:shrink-0 lg:p-10 xl:w-[50%] xl:p-14"
 >
-  <!-- Warm ambient light, the same composition the landing hero uses: two soft
-       amber pools and a dot grid masked to the middle. -->
+  <!-- Vignette: the panel is a photograph, and its edges fall off. That falloff
+       is what keeps the espresso from reading as flat ink. -->
   <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div
-      class="absolute inset-0 mask-[radial-gradient(ellipse_70%_60%_at_50%_42%,black,transparent)]
-      bg-size-[26px_26px] opacity-70"
-      style="background-image: radial-gradient(oklch(0.8 0.152 78 / 0.5) 1px, transparent 1px)"
-    ></div>
-    <div
-      class="absolute -top-44 -left-36 size-[32rem] rounded-full blur-3xl"
-      style="background: oklch(0.8 0.152 78 / 0.1)"
-    ></div>
-    <!-- The pool the dockets hang in, so the paper is lit rather than floating
-         on flat brown. -->
-    <div
-      class="absolute top-1/3 left-1/2 size-[26rem] -translate-x-1/2 rounded-full blur-3xl"
-      style="background: oklch(0.8 0.152 78 / 0.11)"
-    ></div>
-    <div
-      class="absolute -right-48 -bottom-56 size-[36rem] rounded-full blur-3xl"
-      style="background: oklch(0.5632 0.1206 66 / 0.16)"
-    ></div>
-    <!-- Vignette: the panel is a photograph, and its edges fall off. -->
     <div
       class="absolute inset-0"
       style="background: radial-gradient(ellipse 78% 68% at 50% 45%, transparent 40%,
@@ -77,7 +57,9 @@
     <DocketSpike />
   </div>
 
-  <div class="relative max-w-md">
+  <!-- On a phone's code step only the wordmark stays: the caption is 200px the
+       six slots and the Sign in button need once the keyboard is up. -->
+  <div class={['relative max-w-md', step === 'code' && 'max-lg:hidden']}>
     <!-- Hand-drawn rule, the same gesture the landing hero underlines
          "regulars" with. Drawn on once; `--draw-length` is the path's own
          length, and the reduced-motion block in layout.css clears the offset
@@ -104,7 +86,7 @@
       <p
         class="font-display text-[1.4rem] leading-[1.15] font-semibold text-balance lg:text-[1.75rem]"
       >
-        Six digits, the same way your guests get theirs.
+        A code on a ticket — the same kind of paper your guests are handed.
       </p>
       <p
         class="mt-3 hidden text-[0.95rem] leading-relaxed lg:block"
@@ -123,8 +105,8 @@
         class="mt-3 hidden text-[0.95rem] leading-relaxed lg:block"
         style="color: oklch(0.7197 0.0217 60)"
       >
-        Scan, send, return — that is the whole machine, and it has been running while you were in
-        the kitchen. This is the door to the ticket rail.
+        Scan, send, tap — that is the whole machine, and it has been running while you were in the
+        kitchen. Sign in to see what landed on the spike.
       </p>
     {/if}
   </div>
