@@ -89,7 +89,7 @@
   {/if}
 
   <div class="flex flex-1 flex-col items-center px-4 pt-8 pb-10 sm:pt-14">
-    <div class="guest-enter w-full max-w-md">
+    <div class="w-full max-w-md">
       {@render children()}
     </div>
   </div>
@@ -130,24 +130,7 @@
       0 30px 60px -30px oklch(0.3 0.03 50 / 0.28);
   }
 
-  .guest-enter {
-    animation: guest-enter 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  @keyframes guest-enter {
-    from {
-      opacity: 0;
-      transform: translateY(0.75rem);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .guest-enter {
-      animation: none;
-    }
-  }
+  /* No entrance animation: the column used to fade and rise in over 0.7s on
+     every load, the last piece of entrance motion outside the pitch deck (§55).
+     A guest at a table has just scanned a card; the paper is simply there. */
 </style>

@@ -185,7 +185,7 @@
        click away on whichever restaurant the reader picks. -->
   <Card.Root class="mb-6">
     <Card.Content class="flex flex-wrap items-center gap-x-2">
-      <h2 class="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+      <h2 class="text-sm font-medium text-muted-foreground">
         Across {data.admin ? 'all' : 'your'}
         {data.restaurants.length} restaurants
       </h2>
@@ -194,7 +194,7 @@
            The pause rides here for the same reason: it is a fact about the
            list, not a fourth measure of it. -->
       {#if total.paused}
-        <span class="text-[11px] font-medium tracking-wide text-destructive uppercase">
+        <span class="text-sm font-medium text-destructive">
           &middot; {num.format(total.paused)} paused
         </span>
       {/if}
