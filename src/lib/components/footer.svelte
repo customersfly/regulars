@@ -76,8 +76,7 @@
                the header's and the demo band's, and "Live demo" is already the
                last link of the Product column beside this. -->
           <p class="max-w-xs text-sm leading-relaxed text-muted-foreground">
-            {TAGLINE}. The done-for-you retention system for independent restaurants, set up, sent
-            and watched by us.
+            {TAGLINE}. Set up, sent and watched by us, for independent restaurants.
           </p>
         </div>
 
@@ -129,8 +128,7 @@
             {CONTACT_EMAIL}
           </a>
           <p class="text-sm leading-relaxed text-muted-foreground">
-            Run a restaurant? Write to us, or tick the box in the demo and we'll come to you. Nobody
-            can sign themselves up; every account is one we create.
+            Run a restaurant? Write to us and we'll come to you. Every account is one we create.
           </p>
           <p class="text-sm text-muted-foreground">Belmont, Massachusetts</p>
         </div>

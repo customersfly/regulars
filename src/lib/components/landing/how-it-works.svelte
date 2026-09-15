@@ -1,49 +1,44 @@
 <script lang="ts">
-
   /**
    * The loop, with the real clock on it.
    *
    * The timings are the ones the schedules actually use: the welcome goes out at
    * signup (it is on no cron), the reminder selects offers issued four days ago
-   * whose link is still untouched, and the review request follows the *click*
-   * rather than the offer — one to three days after it, so the ask lands after
-   * the food rather than while the cart is still open. `detail` is the piece of
-   * the system each step really is, which is the difference between describing
-   * a loop and showing one.
+   * whose link is still untouched, and the review request follows the *tap*
+   * rather than the offer — one to three days after the earlier of the click
+   * and the in-store redemption, so the ask lands after the food rather than
+   * while the cart is still open. Step four names both doors (decisions.md §50):
+   * a restaurant with no ordering site is still a restaurant this page sells to.
    *
    * That clock is what sets the product apart, so `when` is the only marker a
-   * step carries — no icon, no ordinal. The order is already the page's order.
+   * step carries — no icon, no ordinal, no mono "detail" chip restating the copy.
+   * The order is already the page's order.
    */
   const steps = [
     {
       when: 'Minute one',
       title: 'They scan, they join',
-      copy: 'A guest scans the code on the table and lands on your own signup page. Name, email, phone; birthday if they feel like it. One consent box covers both channels.',
-      detail: 'customersfly.com/your-restaurant/vip'
+      copy: 'The card on the table opens your own signup page. Name, email, phone, and one consent box for both channels.'
     },
     {
-      when: 'Minute one',
+      when: 'Same minute',
       title: 'The offer goes out',
-      copy: 'Email and text at the same moment, carrying the offer, its tracked ordering link, and the promo code if it has one. Nothing is queued and nothing waits for a job to run.',
-      detail: 'email + text · sent at signup'
+      copy: 'Email and text, straight away, carrying the offer, its tracked link and the promo code.'
     },
     {
       when: 'Day four',
-      title: 'One nudge, and only one',
-      copy: 'If the link is still untouched four days later, they get a single reminder. It goes by email unless you turn texts on for it. That switch starts off, because texts cost money.',
-      detail: 'only while the link is unclicked'
+      title: 'One nudge, only one',
+      copy: 'If the link is still untouched, a single reminder by email. Texts for it stay off until you turn them on.'
     },
     {
       when: 'Whenever they tap',
-      title: 'They order, on your site',
-      copy: 'The link records the tap and redirects them straight to your own online-ordering site, code in hand. Your POS honours the code. We never see the order, and never take a cut of it.',
-      detail: '/go/{token} → your ordering site'
+      title: 'They order, or show it at the counter',
+      copy: 'Online, the link records the tap and drops them on your own ordering site, code in hand, for your till to honour. In store, it opens a ticket to show staff. We never see the order.'
     },
     {
       when: 'One to three days later',
       title: 'Then the ask',
-      copy: 'A Google review request, timed off the tap rather than off the offer: the closest thing we have to "they ate", and late enough that the meal has happened.',
-      detail: 'straight to your Google review link'
+      copy: 'A Google review request, timed off the tap rather than the offer, so it lands after the meal.'
     }
   ];
 
@@ -65,20 +60,13 @@
         One loop,<br />five moments.
       </h2>
       <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-        From the code on the table to the review on Google. Every step below is a thing the system
-        does on its own. The only human in it is the guest.
-      </p>
-      <p
-        class="mt-8 rounded-2xl border border-dashed border-primary-ink/30 bg-primary/8 p-5 text-sm leading-relaxed text-pretty"
-      >
-        <span class="font-semibold">And offers never expire.</span>
-        There is no "valid until", nothing to explain at handover, and nothing that retires a link sitting
-        in somebody's inbox two years from now.
+        From the card on the table to the review on Google, every step runs on its own. The only
+        human in it is the guest.
       </p>
     </div>
 
     <ol class="relative flex flex-col">
-      {#each steps as { when, title, copy, detail }, i (title)}
+      {#each steps as { when, title, copy }, i (title)}
         <!-- `--dot-y` is the dot's distance from the top of its row, centring it
              on the title's first line (leading-9, so 2.25rem tall). Narrow rows
              stack the `when` label (leading-5) and a 0.25rem gap above the
@@ -108,19 +96,16 @@
               {title}
             </h3>
             <p class="mt-2.5 leading-relaxed text-pretty text-muted-foreground">{copy}</p>
-            <p
-              class="mt-3 inline-block rounded-lg bg-muted px-2.5 py-1 font-mono text-xs text-muted-foreground"
-            >
-              {detail}
-            </p>
           </div>
         </li>
       {/each}
 
-      <li class="{row} mt-2 border-t pt-8 text-sm leading-relaxed text-pretty text-muted-foreground">
+      <li
+        class="{row} mt-2 border-t pt-8 text-sm leading-relaxed text-pretty text-muted-foreground"
+      >
         <p class="col-start-2 lg:col-start-3">
-          After that, the birthday automation and any one-time campaigns you send keep the loop
-          turning: the same offers, the same tracked links, the same numbers underneath.
+          Offers never expire, so there is nothing to explain at the till. Birthdays and any one-off
+          campaign you send run through the same links and land on the same numbers.
         </p>
       </li>
     </ol>

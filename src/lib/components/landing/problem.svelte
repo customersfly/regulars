@@ -1,5 +1,4 @@
 <script lang="ts">
-
   // Three rows, each one gap and the single thing that answers it. The answer
   // column is deliberately short — one clause, no verbs to spare — because it is
   // read as a rebuttal rather than as a feature, which is also why it is set as
@@ -7,17 +6,17 @@
   const gaps = [
     {
       title: 'No list',
-      copy: 'Your guests belong to the delivery apps and to the algorithm. When they walk out the door, you have no way to reach them again.',
-      answer: 'A code on the table, and the list is yours.'
+      copy: 'Your guests belong to the delivery apps and the algorithm. Once they walk out, you have no way to reach them.',
+      answer: 'A card on the table, and the list is yours.'
     },
     {
       title: 'No reason',
-      copy: 'People rarely come back on memory alone. A good offer at the right moment is what turns "we should go back there" into an order.',
+      copy: 'Nobody comes back on memory alone. An offer at the right moment turns "we should go back there" into an order.',
       answer: 'An offer in their hand before the check is.'
     },
     {
       title: 'No proof',
-      copy: 'Marketing money disappears into likes and impressions, and none of it can tell you which of those people actually ate here.',
+      copy: 'Marketing money disappears into likes and impressions, and none of it can say who actually ate here.',
       answer: 'One tracked link. Tapped, or not tapped.'
     }
   ];
@@ -33,9 +32,8 @@
         <span class="text-muted-foreground">Then they forgot you.</span>
       </h2>
       <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-        Most first-time guests never come back. Not because the food failed them, but because
-        nothing invited them back. Their next night out goes to whoever turns up in their feed.
-        Three gaps do all of that damage, and each one has an answer.
+        Most first-time guests never come back. The food was fine; nothing invited them. Their next
+        night out goes to whoever turns up in their feed.
       </p>
     </div>
 
@@ -43,7 +41,7 @@
          single argument down the page, and cards would cut them into three
          unrelated boxes. -->
     <div class="mt-14 border-t sm:mt-16">
-      {#each gaps as { title, copy, answer }, i (title)}
+      {#each gaps as { title, copy, answer } (title)}
         <div
           class="grid items-baseline gap-x-8 gap-y-3 border-b py-8 sm:py-10 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,17rem)]"
         >

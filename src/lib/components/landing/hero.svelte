@@ -8,7 +8,7 @@
   // The real welcome text, assembled the way `welcomeOfferSms` assembles it:
   // brand lead, the offer, the code, the tracked link, the STOP notice. Quoted
   // here rather than paraphrased so the length on the page is the length in the
-  // phone — that is the whole point of showing the segment count beside it.
+  // phone — the footer says it fits one text, which is only true at this length.
   const welcomeSms =
     'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm Reply STOP to opt out';
 
@@ -70,9 +70,8 @@
 
       <div class="flex flex-col items-start gap-6 lg:pb-2">
         <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
-          A code on the table collects the guest. An offer by email and text gives them a reason to
-          order again. A tracked link shows who tapped it. We set it up and keep it running; you run the
-          restaurant.
+          A card on the table collects the guest. An offer by email and text brings them back, and
+          one tracked link shows who tapped it.
         </p>
 
         <div class="flex flex-wrap items-center gap-3">
@@ -90,7 +89,7 @@
         </div>
 
         <p class="text-sm text-muted-foreground/80">
-          Self-guided &middot; about 3 minutes &middot; you play guest and owner
+          Three minutes. You play the guest, then the owner.
         </p>
       </div>
     </div>
@@ -107,7 +106,7 @@
       class="relative flex flex-col items-center gap-8 xl:flex-row xl:items-center xl:justify-between xl:gap-2"
     >
       <div class="shrink-0">
-        <TableCard class="rotate-[-4deg] transition-transform duration-500 hover:rotate-[-1deg]" />
+        <TableCard class="rotate-[-4deg]" />
       </div>
 
       <!-- The flight path, drawn one hop at a time between the artifacts rather
@@ -135,7 +134,7 @@
             <p
               class="rounded-full bg-primary/15 px-2 py-0.5 text-[0.65rem] font-semibold text-primary-ink"
             >
-              1 segment
+              Fits in one text
             </p>
           </div>
         </div>
@@ -152,7 +151,7 @@
           </div>
           <p class="mt-2 font-display text-4xl font-semibold tracking-tight">61</p>
           <p class="mt-1 text-[0.65rem] text-muted-foreground">
-            first taps only, counted once each &middot; sample figures
+            each guest counted once &middot; sample figures
           </p>
           <div class="mt-4 flex h-10 items-end gap-[3px]">
             {#each clicks as value, i (i)}
