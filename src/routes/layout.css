@@ -4,23 +4,12 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/fraunces';
 
-/* Not inside the guest paper. The guest pages pin their palette to cream
-   whatever mode the device is in, but pinning tokens does not stop Tailwind's
-   `dark:` utilities — inputs, selects and outline buttons still picked up grey
-   `dark:bg-input/30` fills on a dark-mode phone. `.guest-page` is the paper's
-   own wrapper; `html.guest-paper` is set while it is mounted, for the dialog
-   that is portalled outside it. */
+/* Not inside the guest paper: pinning tokens does not stop Tailwind's `dark:`
+   utilities. `html.guest-paper` covers the dialog portalled outside `.guest-page`. */
 @custom-variant dark (&:is(.dark *):not(.guest-page *, .guest-paper *));
 
-/* `.light` re-declares the light palette *inside* a dark tree, for a surface
-   that is a designed artefact rather than a page: the pitch deck alternates
-   cream and espresso slides on purpose, and a deck that repaints itself
-   because the presenter's laptop is in dark mode loses the alternation
-   entirely. Same reasoning as `table-card.svelte` and `signup-preview.svelte`,
-   which pin the guest cream — but done by widening this selector rather than
-   copying the values, because two copies of a palette is two palettes. A slide
-   that wants the espresso band still puts `dark` on itself and wins by
-   proximity. */
+/* `.light` re-declares the light palette inside a dark tree (the pitch deck) by
+   widening this selector rather than copying the values. */
 :root,
 .light {
   --background: oklch(0.9818 0.0089 78);
@@ -31,9 +20,8 @@
   --popover-foreground: oklch(0.2422 0.0181 44);
   --primary: oklch(0.8 0.152 78);
   --primary-foreground: oklch(0.2137 0.0212 62);
-  /* 4.95:1 on the background and 5.15:1 on a card, so it holds as small text:
-     at 0.5632 it was 4.49:1 on the cream and failed AA wherever it set an 11px
-     label. Mirrored in guest-page.svelte, error.html and the email PALETTE. */
+  /* 4.95:1 on the background and 5.15:1 on a card, so it holds AA as 11px text.
+     Mirrored in guest-page.svelte, error.html and the email PALETTE. */
   --primary-ink: oklch(0.54 0.1206 66);
   --secondary: oklch(0.9351 0.0187 80);
   --secondary-foreground: oklch(0.3096 0.0223 44);
@@ -45,13 +33,9 @@
   --border: oklch(0.9024 0.0164 76);
   --input: oklch(0.9024 0.0164 76);
   --ring: oklch(0.8 0.152 78);
-  /* shadcn-svelte's `amber` theme — the Tailwind amber ramp — but anchored at
-     the dark end, because the registry ships one set of values for both modes
-     and its light steps are unreadable on this card. amber-300 is 1.42:1 here.
-     Light mode therefore runs 600→950, dark runs 300→700; every step clears the
-     3:1 WCAG floor for a graphical object in the mode it appears in. Keep the
-     two ramps mirrored, and re-measure if you reorder them.
-     See docs/decisions.md §16. */
+  /* Light mode: the Tailwind amber ramp 600 to 950, not the registry's shared set,
+     whose light steps fail 3:1 on this card. Contrast is computed, never eyeballed;
+     see docs/decisions.md, "The chart palette". */
   --chart-1: oklch(0.666 0.179 58.318); /* amber-600, 3.14:1 on the card */
   --chart-2: oklch(0.555 0.163 48.998); /* amber-700, 4.97:1 */
   --chart-3: oklch(0.473 0.137 46.201); /* amber-800, 7.02:1 */
@@ -88,9 +72,7 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.8203 0.1397 82);
-  /* Same amber ramp, anchored at the light end for the dark card. amber-800 and
-     darker fail here (2.48:1 and below), which is why the registry's single
-     shared set cannot be used verbatim. See docs/decisions.md §16. */
+  /* Dark mode: amber 300 to 700. amber-800 and darker fail 3:1 on the dark card. */
   --chart-1: oklch(0.879 0.169 91.605); /* amber-300, 12.20:1 on the card */
   --chart-2: oklch(0.828 0.189 84.429); /* amber-400, 10.28:1 */
   --chart-3: oklch(0.769 0.188 70.08); /* amber-500, 8.23:1 */
@@ -148,11 +130,8 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  /* The one authored motion on the marketing surfaces. There is deliberately no
-     marquee, float or other looping decoration any more (decisions.md §55).
-     Draws an SVG stroke on. The element sets `--draw-length` to its own path
-     length (and the same value as `stroke-dasharray`), so one keyframe serves
-     strokes of any length. */
+  /* Draws an SVG stroke on. The element sets `--draw-length` to its own path
+     length (and the same value as `stroke-dasharray`). */
   --animate-draw: draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.45s both;
 
   @keyframes draw {
@@ -175,8 +154,6 @@
   html {
     @apply scroll-smooth font-sans;
   }
-  /* The browser's own surfaces, drawn from the palette rather than left at
-     the platform blue: a selection, the caret, and a link's underline gap. */
   ::selection {
     background-color: color-mix(in oklab, var(--primary) 40%, transparent);
     color: var(--foreground);
@@ -187,14 +164,8 @@
   }
 }
 
-/* Fine paper grain, laid over a section as an inert overlay. The marketing
-   surfaces are meant to read as printed stock — a table card, a receipt — and a
-   flat oklch fill does not. Generated rather than shipped as an asset: it is a
-   few hundred bytes of `feTurbulence` inline, and an image here would be one
-   more thing to keep in `static/`.
-
-   The host needs `relative` and, if it has rounded corners, `overflow-hidden`;
-   the overlay is `absolute inset-0` and never takes a pointer event. */
+/* Paper grain as an inert overlay. The host needs `relative` and, if it has
+   rounded corners, `overflow-hidden`. */
 @utility grain {
   &::after {
     content: '';
@@ -206,9 +177,6 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
-  /* The noise is grey, so on the espresso background it reads as haze rather
-     than tooth. Dialled back rather than dropped — some texture is still what
-     keeps the dark band from looking like flat ink. */
   .dark &::after {
     opacity: 0.06;
   }
@@ -219,18 +187,13 @@
   font-variation-settings:
     'SOFT' 60,
     'WONK' 0;
-  /* Figures set in the display serif are nearly always counts. Lining so they
-     sit on the baseline beside a label, tabular so a column of them lines up. */
+  /* Display-serif figures are counts: lining and tabular. */
   font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* The fading edge of a horizontal tab rail, driven by the `rail` action
-   (`$lib/actions/rail.ts`), which sets `data-fade-start` / `data-fade-end` while
-   content is clipped on that side. A tab cut off at a hard edge reads as the
-   end of the rail; one dissolving into the edge reads as more beyond it. Each
-   edge is its own variable so either can fade alone — a rail scrolled to its
-   start fades only its end. The mask fades everything the element paints, so
-   the scroller itself should carry no background or border. */
+/* The fading edge of a tab rail, driven by the `rail` action's `data-fade-start` /
+   `data-fade-end`. The mask fades everything the element paints, so the scroller
+   itself should carry no background or border. */
 @utility rail-fade {
   --rail-fade-start: #000;
   --rail-fade-end: #000;
@@ -250,9 +213,8 @@
   }
 }
 
-/* Scroll-triggered reveal, driven by the `reveal` action adding `.is-revealed`.
-   Elements stay visible when JS never runs (SSR/no-JS) because the hidden state
-   is only applied under `.js-reveal` scoping set by the action itself. */
+/* Scroll-triggered reveal. The hidden state applies only under `.js-reveal`, set by
+   the action itself, so elements stay visible when JS never runs. */
 @utility reveal {
   opacity: 1;
   transform: none;
@@ -272,8 +234,7 @@
   }
 }
 
-/* Print shows every page at once, so nothing is ever "scrolled into view" —
-   without this, slides below the fold print as blank boxes. */
+/* Print never scrolls anything into view; without this, slides below the fold print blank. */
 @media print {
   .reveal.js-reveal {
     opacity: 1;
@@ -288,17 +249,12 @@
     transform: none;
     transition: none;
   }
-  /* Tailwind's own looping utilities. Nothing in the app uses them any more —
-     a "Live" chip is a setting, not an event, and a pulse implied activity the
-     hourly schedule does not have — but a spinner or a future pulse still
-     stops for a reader who asked for stillness. */
   .animate-ping,
   .animate-pulse {
     animation: none;
   }
-  /* The hero's underline draws itself once and stops, but it starts from a
-     fully offset dash — killing the animation without also clearing the offset
-     would leave the stroke permanently invisible. */
+  /* The stroke starts fully offset: killing the animation without clearing the
+     offset would leave it permanently invisible. */
   .animate-draw {
     animation: none;
     stroke-dashoffset: 0;

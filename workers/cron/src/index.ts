@@ -1,16 +1,7 @@
 /**
- * customersfly-cron — the schedules, and nothing else.
- *
- * The app itself cannot carry a cron trigger: adapter-cloudflare regenerates
- * its worker entry on every build and offers no way to add a `scheduled`
- * export, so the schedule has to live somewhere the adapter doesn't touch.
- * See docs/decisions.md, "The schedule is a separate Worker".
- *
- * Three schedules, at three endpoints: the message sequence hourly, the
- * birthday automation hourly on a different minute, and broadcast runs every
- * minute. All three are just a POST — the work happens behind the endpoint, and
- * this only decides when.
- *
+ * customersfly-cron: the schedules, and nothing else. adapter-cloudflare
+ * regenerates the app's Worker entry on every build and cannot add a
+ * `scheduled` export. See docs/decisions.md, "The schedule is a separate Worker".
  * Deliberately has no database, no bindings and no imports from the app.
  */
 
@@ -40,15 +31,12 @@ async function post(url: string, secret: string, label: string): Promise<void> {
       method: 'POST',
       headers: {
         authorization: `Bearer ${secret}`,
-        // JSON on purpose. SvelteKit's pre-routing CSRF check tests the
-        // content type first and only guards form encodings, so this passes
-        // where a form-encoded post would 403 in production (decisions.md, "No Twilio webhooks").
+        // JSON on purpose: SvelteKit's CSRF check 403s a form-encoded post.
         'content-type': 'application/json'
       },
       body: '{}'
     });
-    // The body is the run summary — counts of what was due, claimed and sent.
-    // Logging it is the only visibility into a run that nobody watches.
+    // The run summary; logging it is the only visibility into the run.
     const body = (await res.text()).slice(0, 500);
     if (res.ok) console.log(`cron: ${label} ${res.status} ${body}`);
     else console.error(`cron: ${label} ${res.status} ${body}`);
@@ -59,14 +47,10 @@ async function post(url: string, secret: string, label: string): Promise<void> {
 
 export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    // Explicit cases with a default that does nothing. A fallthrough here would
-    // run the hourly sequence once a minute, which is far worse than a
-    // schedule that silently does nothing and shows up in the logs.
+    // A default that does nothing: a fallthrough would run the hourly sequence once a minute.
     switch (controller.cron) {
       case SEQUENCE_HOURLY:
-        // waitUntil keeps the invocation alive for the whole request; the
-        // sequence paces its sends and a full batch takes appreciably longer
-        // than a moment.
+        // waitUntil keeps the invocation alive for the whole paced request.
         ctx.waitUntil(post(env.CRON_TARGET_URL, env.CRON_SECRET, 'sequence'));
         break;
       case BIRTHDAYS_HOURLY:

@@ -7,7 +7,7 @@ import type { RequestHandler } from './$types';
 /**
  * A partner code's printable card, as the owner's download.
  *
- * The same rule as the restaurant's own card (`../../pdf`, decisions.md §41):
+ * The same rule as the restaurant's own card (`../../pdf`):
  * the card is designed for this restaurant and handed to it, so the owner can
  * reprint without asking us; designing, uploading and replacing stay admin
  * work. `requireMembership` is the whole authorization, and `private, no-store`

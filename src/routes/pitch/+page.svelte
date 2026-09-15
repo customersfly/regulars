@@ -6,8 +6,6 @@
 
   let { data } = $props();
 
-  // Which slides exist depends on the prospect: a known one unlocks the
-  // comparison slide. Resolved once in the load, derived once here.
   const slides = $derived(slidesFor(data.prospect));
 
   let current = $state(0);
@@ -33,11 +31,8 @@
     e.preventDefault();
   }
 
-  // The most-visible slide is `current` — one source of truth for keyboard,
-  // swipe, scrollbar, and hash-anchor entry. Multiple thresholds keep this
-  // correct even when a slide is taller than the viewport on small screens.
-  // Reads `slides` so a different deck (a client-side `?for=` change) gets a
-  // fresh observer over its own sections rather than the previous deck's.
+  // The most-visible slide is `current`. Multiple thresholds keep this correct when a
+  // slide is taller than the viewport; reading `slides` re-creates the observer for a new deck.
   $effect(() => {
     const count = slides.length;
     const ratios = new Map<Element, number>();
@@ -61,10 +56,8 @@
     return () => io.disconnect();
   });
 
-  // Keep the URL hash on the current slide so a reload or shared link resumes
-  // the deck in place. replaceState avoids piling up history entries. The mount
-  // run is skipped: the router isn't initialized yet, and it would clobber a
-  // deep-linked hash before the observer has caught up.
+  // Keep the URL hash on the current slide. The mount run is skipped: the router is not
+  // initialized yet, and it would clobber a deep-linked hash before the observer catches up.
   let hashSyncReady = false;
   $effect(() => {
     const hash = `#${slides[Math.min(current, slides.length - 1)].id}`;
@@ -84,13 +77,8 @@
 
 <svelte:window {onkeydown} />
 
-<!-- `light` pins the deck to the cream palette whatever theme the presenter's
-     browser is in: the deck is one light artefact, and its rhythm is the `WARM`
-     half-step in deck.ts rather than espresso bands (decisions.md §48), so no
-     slide forces `dark` and deck.spec.ts fails one that does. It wraps the
-     controls as well as the slides — they are fixed, so they sit outside the
-     scroll container and would otherwise be the one part of the deck still
-     wearing the app's theme. -->
+<!-- `light` pins the deck to the cream palette whatever theme the presenter is in; no slide
+     forces `dark` (deck.spec.ts). It wraps the fixed controls too, or they would keep the app's theme. -->
 <div class="light">
   <div
     class="deck h-svh snap-y snap-mandatory overflow-y-auto overscroll-contain bg-background text-foreground"

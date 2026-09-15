@@ -16,13 +16,9 @@ import { welcomeOfferEmail } from './templates/welcome-offer';
 
 const EXPIRES = new Date('2026-07-29T03:59:59.999Z');
 
-// A guest chooses their own name at signup, and an owner writes their own
-// broadcast body. Both end up inside an HTML email.
 const HOSTILE = '<img src=x onerror="alert(1)">';
-// The name variant has no whitespace: greetings take the first word of the
-// name (`$lib/guest-name`), and a payload that splits at a space would be
-// truncated to `<img` before it ever met the escaper — proving nothing. Slashes
-// separate attributes just as well, so this is the same live payload.
+// No whitespace: greetings take the first word of the name, and a payload that
+// splits at a space would be truncated before it met the escaper.
 const HOSTILE_NAME = '<img/src=x/onerror="alert(1)">';
 const UNSUBSCRIBE = 'https://test.local/unsubscribe?token=abc';
 const LOGO = 'https://test.local/testaurant/logo';
@@ -87,11 +83,7 @@ const birthday = (postalAddress?: string, logoUrl?: string) =>
     logoUrl
   });
 
-/**
- * Every template a guest can receive, each built with an optional address and
- * an optional logo URL. Built with neither by default, so the "no raw `<img`"
- * assertion below stays a clean proof that the hostile payload is inert.
- */
+/** Every template a guest can receive. Built logo-less by default so the "no raw `<img`" proof stays clean. */
 const GUEST_TEMPLATES: [string, (postalAddress?: string, logoUrl?: string) => EmailMessage][] = [
   ['welcome offer', welcome],
   ['reminder', reminder],
@@ -113,9 +105,7 @@ describe('escapeHtml', () => {
 describe.each(GUEST_TEMPLATES)('%s email', (_name, build) => {
   it('never emits guest- or owner-supplied markup raw', () => {
     const { html } = build();
-    // What matters is that the payload cannot open a tag or close an
-    // attribute. The substring `onerror=` survives escaping — neither
-    // character is HTML-special — but sitting in a text node it is inert.
+    // `onerror=` survives escaping (neither character is HTML-special) but is inert in a text node.
     expect(html).not.toContain(HOSTILE);
     expect(html).not.toContain(HOSTILE_NAME);
     expect(html).not.toContain('<img');
@@ -124,8 +114,6 @@ describe.each(GUEST_TEMPLATES)('%s email', (_name, build) => {
   });
 
   it('carries the unsubscribe link in both the HTML and the plain text', () => {
-    // Required by the sending policy, and by every inbox provider worth
-    // reaching — a missing one is a deliverability problem, not a cosmetic one.
     const { html, text } = build();
     expect(html).toContain(UNSUBSCRIBE);
     expect(text).toContain(UNSUBSCRIBE);
@@ -140,8 +128,7 @@ describe.each(GUEST_TEMPLATES)('%s email', (_name, build) => {
 });
 
 describe('the compliance footer', () => {
-  // CAN-SPAM wants the advertiser's postal address on every commercial message,
-  // and for a restaurant's offer the advertiser is the restaurant — not us.
+  // CAN-SPAM: the advertiser's postal address, and for a restaurant's offer that is the restaurant.
   const ADDRESS = '12 Harbour Row, Portland, ME 04101';
 
   it.each(GUEST_TEMPLATES)('%s carries the restaurant’s own address', (_name, build) => {
@@ -153,32 +140,25 @@ describe('the compliance footer', () => {
   });
 
   it.each(GUEST_TEMPLATES)('%s falls back to ours when the restaurant has none', (_name, build) => {
-    // Restaurants provisioned before the address existed still send, and the
-    // demo restaurant is fictional — its mail really is CustomersFly's own.
     const { html, text } = build();
     expect(html).toContain(COMPANY_ADDRESS);
     expect(text).toContain(COMPANY_ADDRESS);
   });
 
   it('treats a blank address as none rather than printing an empty line', () => {
-    // The form stores '' as null, but nothing stops a direct write. `||`
-    // rather than `??` is what makes this hold.
+    // `||` rather than `??` is what makes this hold.
     const { html, text } = welcome('');
     expect(html).toContain(COMPANY_ADDRESS);
     expect(text).toContain(COMPANY_ADDRESS);
   });
 
   it('escapes the address, which is free text an admin typed', () => {
-    // Ampersands are ordinary in a street address ("Smith & Sons Building").
     const { html } = welcome('1 Smith & Sons Building <Suite 2>');
     expect(html).toContain('1 Smith &amp; Sons Building &lt;Suite 2&gt;');
     expect(html).not.toContain('<Suite 2>');
   });
 
   it('keeps our address on platform mail, which no restaurant advertises', () => {
-    // Sign-in codes go to owners and admins on our own behalf. The template
-    // takes no address at all, and this is the assertion that says so on
-    // purpose rather than by omission.
     const { html } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
     expect(html).toContain(COMPANY_ADDRESS);
   });
@@ -190,12 +170,10 @@ describe('the restaurant logo', () => {
     (_n, build) => {
       const { html, text } = build(undefined, LOGO);
       expect(html).toContain(`<img src="${LOGO}"`);
-      // With images blocked, the alt text is what stands in the masthead.
       expect(html).toContain('alt="Testaurant"');
-      // Exactly one image — the logo. The hostile name is still text.
+      // Exactly one image, the logo; the hostile name is still text.
       expect(html.split('<img').length - 1).toBe(1);
       expect(html).toContain('&lt;img');
-      // The plain-text part carries no image.
       expect(text).not.toContain('/logos/');
     }
   );
@@ -218,9 +196,7 @@ describe('the restaurant logo', () => {
   });
 
   it('fits the mark to a box without distorting it', () => {
-    // A fixed height with a capped width squashed any wordmark wider than
-    // about 3:1, because email has no `object-fit`. Both dimensions auto with
-    // both maxima is what CSS resolves aspect-preserving.
+    // Email has no `object-fit`; both dimensions auto with both maxima is what keeps the ratio.
     const img = welcome(undefined, LOGO).html.match(/<img [^>]*>/)?.[0] ?? '';
     expect(img).toContain('width:auto;height:auto;max-width:240px;max-height:64px');
     expect(img).not.toMatch(/style="[^"]*;height:64px/);
@@ -241,8 +217,6 @@ describe('the restaurant logo', () => {
 
 describe('platform mail', () => {
   it('is the wordmark alone — no logo, no monogram, no "Powered by"', () => {
-    // A "C" badge would read as a restaurant with no logo, and CustomersFly
-    // powering CustomersFly is not a line worth printing.
     const { html } = signInOtpEmail({ otp: '123456', expiresMinutes: 10 });
     expect(html).not.toContain('<img');
     expect(html).not.toContain(monogram('CustomersFly'));
@@ -282,23 +256,18 @@ describe('offer-bearing emails', () => {
     });
     expect(html).not.toContain('Use code at checkout');
     expect(text).not.toContain('Use code at checkout');
-    // The link is still the message.
     expect(html).toContain('https://test.local/go/tok');
   });
 
   it('word the button for the doors the restaurant has', () => {
-    // The online wording is byte-for-byte what every message said before the
-    // in-store door existed, so an online restaurant's mail is unchanged —
-    // and a missing mode reads as online for the same reason.
+    // A missing mode reads as online.
     const base = {
       restaurantName: 'Testaurant',
       name: 'Alice',
       offerUrl: 'https://test.local/go/tok',
       unsubscribeUrl: UNSUBSCRIBE
     };
-    // The welcome and its reminder take a *set* of gifts and the birthday one
-    // present, so each is wrapped to a common single-gift signature — the same
-    // wording has to come out of all three.
+    // Each wrapped to a common single-gift signature; the same wording must come out of all three.
     const builders = [
       (extra: { redemption?: string }) =>
         welcomeOfferEmail({
@@ -370,8 +339,6 @@ describe('offer-bearing emails', () => {
 
 describe('reminder email', () => {
   it('does not call the offer a welcome gift, since broadcasts issue offers too', () => {
-    // The copy was wrong once: every unredeemed broadcast offer got a day-four
-    // nudge describing itself as a welcome gift.
     const { html, text } = reminder();
     expect(html.toLowerCase()).not.toContain('welcome gift');
     expect(text.toLowerCase()).not.toContain('welcome gift');
@@ -435,9 +402,7 @@ describe('job health email', () => {
   });
 
   it('names the things worth checking, since the reader is mid-incident', () => {
-    // The alert is useless if it only says something broke. These three are
-    // the actual causes: an undeployed worker, a detached schedule, a secret
-    // that drifted between the two Workers.
+    // The three actual causes: an undeployed worker, a detached schedule, a drifted secret.
     const { html, text } = down();
     for (const body of [html, text]) {
       expect(body).toContain('customersfly-cron');
@@ -457,8 +422,7 @@ describe('job health email', () => {
     expect(subject).not.toContain('stopped');
     for (const body of [html, text]) {
       expect(body).toContain('1 hour');
-      // The gap is not replayed — saying so is what stops someone waiting for
-      // the missed sends to arrive.
+      // The gap is not replayed, and the mail must say so.
       expect(body.toLowerCase()).toContain('skipped');
     }
   });
@@ -486,8 +450,7 @@ describe('lead notification email', () => {
   });
 
   it('omits the phone row entirely when the lead predates collection', () => {
-    // A dash or "unknown" would read as a data problem to chase; the row was
-    // simply captured before phones were stored.
+    // A dash or "unknown" would read as a data problem to chase.
     const { html, text } = lead(null);
     expect(html).not.toContain('Phone');
     expect(text).not.toContain('Phone');
@@ -539,16 +502,13 @@ describe('confirm resubscribe email', () => {
     });
 
   it('carries the confirmation link in both bodies', () => {
-    // The link is the entire message — nothing else can clear the opt-out.
     const { html, text } = confirm();
     expect(html).toContain(RESUBSCRIBE);
     expect(text).toContain(RESUBSCRIBE);
   });
 
   it('is the one guest email with no unsubscribe link, deliberately', () => {
-    // It is excluded from GUEST_TEMPLATES above for this reason: the reader is
-    // already unsubscribed, so offering to unsubscribe them is circular. This
-    // asserts the exclusion rather than leaving it to look like an oversight.
+    // Excluded from GUEST_TEMPLATES for this reason; asserted so it does not look like an oversight.
     const { html, text, listUnsubscribeUrl } = confirm();
     expect(html).not.toContain('/unsubscribe');
     expect(text).not.toContain('/unsubscribe');
@@ -561,9 +521,7 @@ describe('confirm resubscribe email', () => {
   });
 
   it('tells a recipient who did not ask that ignoring it changes nothing', () => {
-    // Someone else can type your address into the form. The copy has to work
-    // for that reader too, or the email reads as a subscription they must act
-    // to stop.
+    // Someone else can type your address into the form.
     const { html, text } = confirm();
     for (const body of [html, text]) {
       expect(body.toLowerCase()).toContain('ignore this email');

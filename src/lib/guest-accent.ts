@@ -1,22 +1,12 @@
 /**
- * The ink a restaurant's guest pages are printed in.
+ * The ink a restaurant's guest pages are printed in: a short list, never a free
+ * colour. Each ink is `--primary-ink` on the guest paper and sets 11px text
+ * there, so every value is measured, not chosen by eye: at least 4.9:1 against
+ * the guest cream and 4.4:1 against its muted fill, and the ink clears `soft`
+ * (the monogram's fill) at 4.2:1 at the monogram's display size.
  *
- * The guest pages are one piece of paper for every restaurant — the cream stock,
- * the linen weave, the tear line — and that is deliberate (`guest-page.svelte`).
- * But printed in CustomersFly amber for all of them, every restaurant without a
- * logo was the same page with a different initial, which is a strange thing to
- * hand a guest of "your own VIP club". So a restaurant picks its ink.
- *
- * A short list, never a free colour. Each ink is `--primary-ink` for the guest
- * paper, and `--primary-ink` sets 11px text there — the restaurant's name on a
- * ticket, the countdown's caption — so every value below is measured, not
- * chosen by eye: at least 4.9:1 against the guest cream and 4.4:1 against its
- * muted fill, and `soft` is the monogram's fill, which the ink clears at 4.2:1
- * at the monogram's display size. A colour picker could not promise any of that.
- *
- * Framework-free and shared with the browser (the Settings page draws the
- * swatches from this list), so it must not import `$lib/server`; the guard in
- * `src/tests/meta.spec.ts` holds that.
+ * Framework-free and shared with the browser, so it must not import
+ * `$lib/server` (guarded in `src/tests/meta.spec.ts`).
  */
 
 export interface GuestAccent {
@@ -26,12 +16,7 @@ export interface GuestAccent {
   ink: string;
   /** The monogram's fill behind the ink. */
   soft: string;
-  /**
-   * What a guest presses: the primary button's fill, the ticked checkbox, the
-   * focus ring. The ink stopping at text left every restaurant's buttons in
-   * CustomersFly amber, so "your own club" failed at the one colour a guest
-   * acts on.
-   */
+  /** What a guest presses: the primary button's fill, the ticked checkbox, the focus ring. */
   fill: string;
   /** Text on `fill` — measured against it, like the ink against the cream. */
   onFill: string;
@@ -42,8 +27,7 @@ const CREAM = 'oklch(0.985 0.012 85)';
 
 export const GUEST_ACCENTS = [
   {
-    // The house fill stays the light amber the app uses everywhere, with dark
-    // text on it — a restaurant that never chose sees exactly today's page.
+    // The house fill stays the app's light amber, with dark text on it.
     key: 'amber',
     label: 'Amber',
     ink: 'oklch(0.54 0.1206 66)',

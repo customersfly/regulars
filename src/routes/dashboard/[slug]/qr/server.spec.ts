@@ -5,10 +5,8 @@ import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/
 import { GET } from './+server';
 
 /**
- * An endpoint runs no parent load, so the dashboard layout's guard does not
- * cover this route: the `requireMembership` call inside it is the only thing
- * between an owner and another restaurant's QR code. Nothing else in the suite
- * would notice if it went missing, which is what this file is for.
+ * An endpoint runs no parent load, so its own `requireMembership` call is the
+ * only thing between an owner and another restaurant's QR code.
  */
 
 const eventFor = (user: unknown, slug: string) =>
@@ -44,14 +42,12 @@ describe('GET /dashboard/[slug]/qr', () => {
     expect(res.headers.get('content-disposition')).toBe(
       `attachment; filename="${rest.slug}-signup-qr.png"`
     );
-    // A real file rather than a `data:` URI on the page, because Safari ignores
-    // an anchor's `download` for those and navigates instead.
+    // A real file, not a `data:` URI: Safari ignores `download` on those.
     expect([...body.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
   });
 
   it('encodes the signup page on the origin the request came from', async () => {
-    // Not an env var: the code an owner downloads from a preview has to point at
-    // that preview, and the one downloaded from production at production.
+    // Not an env var: a code downloaded from a preview has to point at that preview.
     const rest = await makeRestaurant();
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
@@ -75,7 +71,7 @@ describe('GET /dashboard/[slug]/qr', () => {
   });
 
   it('serves an admin any restaurant, membership or not', async () => {
-    // An admin is an owner of every restaurant on this surface (decisions.md §38).
+    // An admin is an owner of every restaurant on this surface.
     const rest = await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
@@ -97,8 +93,7 @@ describe('GET /dashboard/[slug]/qr', () => {
   });
 
   it('is not for the staff login', async () => {
-    // Staff hold a password on a shared device; the printable assets are the
-    // owner's, and `requireMembership` is where that line is drawn.
+    // The printable assets are the owner's; `requireMembership` draws that line.
     const rest = await makeRestaurant();
     const staff = await makeUser({ role: 'staff' });
     await makeMember(staff.id, rest.id);

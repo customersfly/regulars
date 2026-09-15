@@ -4,15 +4,8 @@ import { fakeBucket, type FakeBucket } from '../../../../../tests/support/r2';
 import { makeMember, makeRestaurant, makeUser } from '../../../../../tests/support/seed';
 import { GET } from './+server';
 
-/**
- * The owner's copy of the printable table card.
- *
- * An endpoint runs no parent load, so the dashboard layout's guard does not
- * cover this route: the `requireMembership` call inside it is the only thing
- * between an owner and another restaurant's card. Nothing else in the suite
- * would notice if it went missing, which is what this file is for — the same
- * reason its sibling `qr/server.spec.ts` exists.
- */
+// An endpoint runs no parent load, so the `requireMembership` call inside it
+// is the only guard; nothing else in the suite would notice it going missing.
 
 const eventFor = (user: unknown, slug: string, bucket: FakeBucket | null, fallback?: FakeBucket) =>
   ({
@@ -57,8 +50,6 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
       `attachment; filename="${rest.slug}-table-card.pdf"`
     );
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
-    // `private` because it is behind a membership check; `no-store` because
-    // this URL names the restaurant and the object behind it is replaced.
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(BODY);
   });
@@ -76,7 +67,6 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
   });
 
   it('serves an admin any restaurant, membership or not', async () => {
-    // An admin is an owner of every restaurant on this surface (decisions.md §38).
     const bucket = fakeBucket();
     const rest = await restWithCard(bucket);
     const admin = await makeUser({ role: 'admin' });
@@ -97,8 +87,6 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
   });
 
   it('is not for the staff login', async () => {
-    // Staff hold a password on a shared device; the printable assets are the
-    // owner's, and `requireMembership` is where that line is drawn.
     const bucket = fakeBucket();
     const rest = await restWithCard(bucket);
     const staff = await makeUser({ role: 'staff' });
@@ -110,8 +98,6 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
   });
 
   it('404s when no card has been made yet', async () => {
-    // The normal state for a new restaurant, and the page renders no download
-    // in it — reachable only by typing the URL.
     const rest = await makeRestaurant();
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
@@ -143,8 +129,7 @@ describe('GET /dashboard/[slug]/qr/pdf', () => {
   });
 
   it('serves a card only production holds, on a preview', async () => {
-    // The membership check still runs first: the read-through decides where
-    // the bytes come from, never who may have them.
+    // The read-through decides where the bytes come from, never who may have them.
     const bucket = fakeBucket();
     const fallback = fakeBucket();
     const rest = await restWithCard(fallback, 'qr-pdf-production.pdf');

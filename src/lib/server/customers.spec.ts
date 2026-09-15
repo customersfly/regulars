@@ -13,10 +13,7 @@ import {
 import { customerCsvRows, listCustomers } from './customers';
 import { DEFAULT_PER_PAGE } from './paging';
 
-/**
- * The admin guest list. The secret-leak half of this surface is covered by
- * src/tests/meta.spec.ts; these are the numbers an admin reads.
- */
+// The secret-leak half of this surface is covered by src/tests/meta.spec.ts.
 const page = (n = 1, perPage = DEFAULT_PER_PAGE) => ({
   page: n,
   perPage,
@@ -31,10 +28,8 @@ describe('listCustomers', () => {
     const { campaign: welcome } = await makeWelcome(rest.id);
     const regular = await makeCustomer(rest.id);
     const newcomer = await makeCustomer(rest.id);
-    // The regular used their welcome offer's ordering link and holds an
-    // untouched broadcast offer. Two campaigns, not two welcome offers:
-    // `offer_customer_active_uq` allows one live offer per customer per send,
-    // and a click no longer frees the slot the way a redemption once did.
+    // Two campaigns, not two welcome offers: `offer_customer_active_uq` allows
+    // one offer per customer per send.
     const broadcast = await makeBroadcast(rest.id, { status: 'sent' });
     const run = await makeRun(broadcast.id, { status: 'done' });
     await makeOffer(
@@ -78,8 +73,7 @@ describe('listCustomers', () => {
     const last = await listCustomers(rest.id, page(2, 2));
     expect(last.rows).toEqual([expect.objectContaining({ id: oldest.id })]);
 
-    // Past the end: an empty page that still knows the total, so the pager
-    // renders rather than teleporting the admin back to page one.
+    // Past the end: an empty page that still knows the total, so the pager renders.
     const past = await listCustomers(rest.id, page(9, 2));
     expect(past.rows).toEqual([]);
     expect(past.total).toBe(3);

@@ -24,23 +24,11 @@ import {
 import { partnerKeyProblem } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
-/**
- * The signup QR page: the code itself with its downloads, the prompt an AI
- * agent turns into a printable half-Letter PDF, the upload slot for the
- * result — and the restaurant's **partner codes**, the same code carrying a
- * `?via=` key for each place it hangs outside the restaurant (decisions.md
- * §53). The /admin guard in hooks is the whole authorization story.
- *
- * Partners live here rather than on a tab of their own because everything a
- * partner is to an admin is print work — a key that cannot change once
- * printed, a code, a card — and the restaurant's rail is already at the five
- * tabs §44 names as its limit.
- */
+// The signup QR page: the code and its downloads, the PDF prompt and upload
+// slot, and the restaurant's partner codes. The /admin guard in hooks is the
+// whole authorization.
 
-// The columns this page needs beyond `restaurantFromParams` — deliberately
-// not widened onto it, since every field there carries a reason shared by all
-// subpages: the PDF pair is this page's alone, and `address` is only here so
-// the prompt can put it on the printed card.
+// The columns this page alone needs beyond `restaurantFromParams`.
 async function ownColumns(id: string) {
   const [row] = await db
     .select({
@@ -63,16 +51,12 @@ export const load: PageServerLoad = async (event) => {
     listPartners(rest.id)
   ]);
 
-  // The request origin, like every link the app hands out — never SITE_URL.
+  // The request origin, never SITE_URL.
   const signupUrl = `${event.url.origin}/${rest.slug}/vip`;
 
-  // No welcome offer, no prompt: the signup page 500s in that state
-  // (`requireWelcome`), so a card printed from invented copy would advertise a
-  // gift that is neither configured nor claimable. The page says why instead.
+  // No welcome offer, no prompt: a card printed then would advertise a gift nobody can claim.
   const offerDescription = welcome?.description.trim();
 
-  // Only once there is a partner to count for: a restaurant without one pays
-  // no query for a section that draws nothing.
   const counts = partners.length ? await sourceCounts(rest.id, welcome?.campaignId) : new Map();
 
   return {
@@ -142,14 +126,12 @@ export const actions: Actions = {
         .where(eq(restaurant.id, rest.id));
     } catch (e) {
       console.error(`admin: saving QR PDF failed: ${e instanceof Error ? e.message : e}`);
-      // The new object would be orphaned; best-effort clean-up, never a
-      // second error — same handling as the owner logo upload.
+      // Best-effort clean-up of the orphaned object, never a second error.
       await deleteQrPdf(bucket, upload.key);
       return fail(500, { pdfMessage: "Couldn't save that PDF just now." });
     }
 
-    // Only once the row points at the new object, so a failure above can never
-    // leave the restaurant referencing a PDF we already deleted.
+    // Only once the row points at the new object.
     await deleteQrPdf(bucket, old.qrPdfKey);
 
     return { pdfSaved: true as const };
@@ -158,11 +140,9 @@ export const actions: Actions = {
   removePdf: async (event) => {
     const rest = await restaurantFromParams(event);
     const old = await ownColumns(rest.id);
-    // Already gone is the outcome asked for, not a failure.
     if (!old.qrPdfKey) return { pdfRemoved: true as const };
 
-    // Clear the reference first: an orphaned object is cheaper than a row
-    // pointing at a deleted one.
+    // Clear the reference first: an orphaned object is cheaper than a row pointing at a deleted one.
     try {
       await db
         .update(restaurant)
@@ -179,10 +159,7 @@ export const actions: Actions = {
     return { pdfRemoved: true as const };
   },
 
-  /**
-   * A new partner code. The key is printed on the code, so it is checked here
-   * and never changed afterwards — there is deliberately no rename action.
-   */
+  /** The key is printed on the code, so there is deliberately no rename action. */
   addPartner: async (event) => {
     const rest = await restaurantFromParams(event);
     const form = await event.request.formData();

@@ -6,34 +6,15 @@ import { getUpload } from '$lib/server/uploads';
 import type { RequestHandler } from './$types';
 
 /**
- * A restaurant's *current* logo, at an address that never changes.
- *
- * This is the URL the emails carry. An email is delivered once and kept for
- * years, so it cannot point at `/logos/<key>`: replacing the logo writes a new
- * key and deletes the old object, and every message already in an inbox would
- * turn into a broken image. Named by slug, the same `<img>` shows whatever the
- * restaurant's logo is *today* — swap it and old mail follows.
- *
- * The pages keep `/logos/<key>`: they re-render with the new key on the spot,
- * so they get to cache the object immutably. This one cannot — its content is
- * meant to change — so it is `no-cache`: clients keep a copy but revalidate
- * it on every use, and the answer is a bodiless 304 from R2's own conditional
- * get whenever nothing changed. A `max-age` was tried first and showed its
- * cost in the first minute: the owner uploaded a new logo and their own
- * automation preview kept showing the old one from the browser cache. Mail
- * opens are cheap enough this way; a wrong logo on screen is not.
- *
- * A restaurant that has *removed* its logo gets a transparent pixel here
- * rather than a 404: the email already sent still has an `<img>` in its
- * masthead, and an empty 64px box over the printed name reads as nothing,
- * where a broken-image icon reads as a fault. Served without touching R2, so
- * it works even where the bucket is unbound.
- *
- * Deliberately public, like `/logos/<key>` — guest mail carries no session —
- * and the slug is already public on every table QR.
+ * A restaurant's current logo at an address that never changes: the URL the
+ * emails carry, since mail outlives the `/logos/<key>` object. `no-cache`, not
+ * `max-age`, or a replaced logo keeps showing the old one from the browser
+ * cache. A removed logo serves a transparent pixel rather than a 404, because
+ * sent mail still carries the `<img>`. Public, like `/logos/<key>`.
+ * See docs/decisions.md, "Guest emails carry the logo".
  */
 
-/** A 1×1 fully transparent RGBA PNG, 68 bytes. Hand-encoded: no raster library runs on workerd (decisions.md §33). */
+/** A 1×1 transparent PNG, hand-encoded: no raster library runs on workerd. */
 // prettier-ignore
 const TRANSPARENT_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -72,18 +53,10 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   const env = platform?.env;
   if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
 
-  // R2 evaluates the condition itself and hands back metadata without a body
-  // when the client's copy is still good — so a 304 costs no object read.
-  // `httpEtag` is the quoted form browsers send back; `etagDoesNotMatch` wants
-  // the bare one, and a weak validator's `W/` has to go too.
-  //
-  // The two calls are kept apart rather than folded into one with an optional
-  // argument, and that is load-bearing: `getUpload` is overloaded like
-  // `R2Bucket.get`, so only the branch that passes `onlyIf` is typed as
-  // possibly returning a bodiless `R2Object`. Passing `{ onlyIf } | undefined`
-  // to a single call selects the other overload, and the `'body' in object`
-  // check below silently becomes dead code to the type checker while staying
-  // live at runtime — which is exactly how someone comes to delete it.
+  // `etagDoesNotMatch` wants the bare etag: no quotes, no weak `W/`.
+  // The two `getUpload` calls stay separate: it is overloaded like
+  // `R2Bucket.get`, and only the `onlyIf` branch is typed as possibly
+  // returning a bodiless `R2Object`, which the `'body' in object` check needs.
   const inm = request.headers.get('if-none-match');
   const onlyIf = inm
     ? { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') }
@@ -93,15 +66,8 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   let object = await read(key);
 
   if (!object) {
-    // The row and the object are read in two steps, and a replace or a remove
-    // (put new → point row → delete old) can land between them: the key read
-    // a moment ago then names an object that is already gone. That is the one
-    // case this URL exists to never 404 on, so re-read the row once and follow
-    // it — to the new object, or to the pixel if the logo was removed. Only a
-    // row still pointing at the missing key is a genuine 404. This recovery
-    // sits *above* the fallback, not beside it: `getUpload` has already tried
-    // both buckets, so reaching here means the key is nowhere, which is the
-    // same thing it meant before a preview had two.
+    // A replace (put new, point row, delete old) can land between the row read
+    // and the object read, so re-read the row once and follow it.
     const fresh = await currentKey(params.slug);
     if (fresh === undefined) error(404, 'Not found');
     if (!fresh) return pixel();

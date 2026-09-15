@@ -6,17 +6,7 @@ import { makeCustomer, makeRestaurant, makeWelcome } from '../../../tests/suppor
 import { campaign, customer, message } from '$lib/server/db/schema';
 import { actions } from './+page.server';
 
-/**
- * When a signup texts, now that texting is not the demo's alone.
- *
- * Twilio toll-free verification came through, so `restaurant.isDemo` stopped
- * being the gate and `campaign.channels` became it. That swap moved a public,
- * unauthenticated POST from "can never cost money" to "can", which is why every
- * remaining guard between the form and the bill is pinned here: the campaign's
- * own channels, the new-customer rule, consent, pausing, configuration, and the
- * spend caps. The old gate had no test at all — this file is the one that would
- * have caught it being removed by accident rather than on purpose.
- */
+// Every guard between the public signup POST and the Twilio bill is pinned here.
 
 const PHONE = '+12125550123';
 
@@ -57,14 +47,12 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('texts the guest, though the restaurant is not the demo', async () => {
-    // The change itself. Every guard below exists because this line does.
     const { rest } = await textingRestaurant();
     const result = await signUp(rest.slug);
 
     const { sendSms } = await smsSpy();
     expect(sendSms).toHaveBeenCalledTimes(1);
-    // E.164, not the string the guest typed: this is the value Twilio's console
-    // shows and the ledger has to match it to be searchable.
+    // E.164, not the string the guest typed.
     expect(sendSms.mock.calls[0][0]).toBe(PHONE);
     expect(result).toMatchObject({ smsSent: true, emailSent: true });
   });
@@ -75,8 +63,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
 
     const rows = await ledger(rest.id);
     expect(rows.map((r) => `${r.channel}:${r.status}`).sort()).toEqual(['email:sent', 'sms:sent']);
-    // One offer, cited by both — a guest holding two codes for one signup would
-    // be able to redeem twice.
+    // One offer, cited by both.
     expect(new Set(rows.map((r) => r.offerId)).size).toBe(1);
 
     const { sendSms } = await smsSpy();
@@ -88,9 +75,6 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('does not text when the campaign is on email alone', async () => {
-    // The gate, in its new form. Migration 0019 put every welcome campaign on
-    // 'both', so this is the state an owner has to choose — but choosing it has
-    // to actually stop the texts.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, { channels: 'email' });
 
@@ -99,15 +83,12 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
     expect((await ledger(rest.id)).map((r) => r.channel)).toEqual(['email']);
-    // ...and the email is untouched by the decision.
     expect(await sentTo()).toEqual(['guest@example.test']);
   });
 
   it('never texts the number on file for an address that already exists', async () => {
-    // A security control, not a preference, and the one this ungating made
-    // load-bearing everywhere rather than in the demo alone: the form proves
-    // nothing about who submitted it, so a re-send goes to the inbox and
-    // nowhere else. Texting would hand the offer code to whoever posted it.
+    // The form proves nothing about who submitted it; texting would hand the
+    // offer code to whoever posted it.
     const { rest } = await textingRestaurant();
     await makeCustomer(rest.id, {
       email: 'guest@example.test',
@@ -132,8 +113,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('skips the text, but not the email, when Twilio is not configured', async () => {
-    // Preview deployments have no Twilio secrets. The email is the reliable
-    // half of the signup and must not depend on the other half's configuration.
+    // Preview deployments have no Twilio secrets.
     const { rest } = await textingRestaurant();
     const { isSmsConfigured, sendSms } = await smsSpy();
     isSmsConfigured.mockReturnValue(false);
@@ -146,13 +126,8 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('lets the email through when the SMS budget is spent, and ledgers the lost text', async () => {
-    // The reason the spend caps are charged after the email is decided: an
-    // exhausted SMS budget is a cost ceiling, not an outage. But the text a
-    // budget refusal costs a guest is the one send with no second chance —
-    // `isNewCustomer` forbids another attempt — so the refusal is recorded as
-    // a `failed` row, which is what puts it on the admin retry worklist for
-    // when the window resets. Silence here was a guest losing their welcome
-    // text permanently with no record it ever nearly happened.
+    // The welcome text has no second chance (`isNewCustomer`), so a budget
+    // refusal is a `failed` row for the admin retry worklist.
     const { rest } = await textingRestaurant();
     const db = await testDb();
     await db.execute(
@@ -171,9 +146,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('records nothing for a refusal on the abuse caps', async () => {
-    // The opposite record from a budget refusal, on purpose: the per-phone and
-    // per-IP caps refuse requests that should never have happened, and a bot
-    // hammering the form must not be able to fill the ledger with rows.
+    // A bot hammering the form must not be able to fill the ledger with rows.
     const { rest } = await textingRestaurant();
     const db = await testDb();
     await db.execute(
@@ -189,10 +162,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('does not email when the welcome campaign is text-only', async () => {
-    // 'sms' is a legal value of the channels column even though no current UI
-    // writes it onto a welcome campaign. The email leg consults the column
-    // exactly as the SMS leg does — "text-only" silently meaning "text and
-    // email" is how two modules end up disagreeing about what a value means.
+    // 'sms' is a legal channels value even though no current UI writes it.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, { channels: 'sms' });
 
@@ -205,9 +175,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('caches an opt-out and records no row when Twilio answers 21610', async () => {
-    // 21610 is Twilio saying the guest replied STOP. That is an opt-out we did
-    // not know about, not a delivery failure — putting it in a retryable ledger
-    // would make re-sending it one click away, which is a compliance bug.
+    // 21610 is a STOP we did not know about; a retryable ledger row would be a compliance bug.
     const { rest } = await textingRestaurant();
     const { sendSms } = await smsSpy();
     sendSms.mockResolvedValue({ ok: false, error: 'unsubscribed recipient', code: 21610 });
@@ -225,12 +193,8 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('refunds the spend tokens when Twilio throttles, and keeps the abuse charges', async () => {
-    // A 20429 means nothing left the building and nothing was billed, so the
-    // spend ceilings get their tokens back — repeated throttles must not be
-    // able to drain the day's capacity having sent nothing. The per-phone and
-    // per-IP caps stay charged: they meter requests, and this was one. The
-    // failed row is still written, because the welcome text has no "still
-    // owed" state — the admin worklist is its only retry.
+    // A 20429 billed nothing, so the spend ceilings get their tokens back; the
+    // abuse caps meter requests and stay charged.
     const { rest } = await textingRestaurant();
     const { sendSms } = await smsSpy();
     sendSms.mockResolvedValue({
@@ -267,7 +231,7 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
     const [row] = (await ledger(rest.id)).filter((r) => r.channel === 'sms');
     expect(row.status).toBe('failed');
     expect(row.error).toContain('21211');
-    // The opt-out cache is for 21610 alone — a bad number is not a STOP.
+    // The opt-out cache is for 21610 alone.
     const db = await testDb();
     const [guest] = await db
       .select()
@@ -277,8 +241,6 @@ describe('a signup at a restaurant whose welcome campaign texts', () => {
   });
 
   it('reads the campaign it is sending, not some other restaurant’s', async () => {
-    // `channels` is per campaign, so the lookup has to be scoped. A query that
-    // found any welcome campaign would make one restaurant's choice everyone's.
     const quiet = await makeRestaurant();
     await makeWelcome(quiet.id, { channels: 'email' });
     const { rest } = await textingRestaurant();

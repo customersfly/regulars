@@ -12,25 +12,16 @@
   const who = $derived(prospect ?? GENERIC);
 
   /**
-   * The welcome text, at the length it actually sends at. Quoted rather than
-   * re-assembled: `welcomeOfferSms` lives under `$lib/server` and a client
-   * component cannot import it, and a second assembly here would be a second
-   * answer to what the guest receives. The parts are in the order that template
-   * puts them — brand lead, offer, code, tracked link, STOP notice — and the
-   * link is a real `/go/{token}` length, which is what makes the count below
-   * mean anything.
-   *
-   * The *count* is not quoted: `segments` is the same shared function the send
-   * bills against (`$lib/sms`), so the number on the slide is the number on the
-   * invoice.
+   * The welcome text, quoted in the template's order with a real-length link,
+   * since `welcomeOfferSms` is server-only. The count is not quoted: `segments`
+   * is the same function the send bills against.
    */
   const welcomeSms = $derived(
     `${who.name} VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm ${STOP_NOTICE}`
   );
 </script>
 
-<!-- Declared outside <SlideShell>: a snippet written inside a component's tag
-     becomes one of that component's props, and this one is a local helper. -->
+<!-- Declared outside <SlideShell>: a snippet inside a component's tag becomes one of its props. -->
 {#snippet bullet(text: string)}
   <li class="flex items-start gap-3">
     <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary-ink"></span>
@@ -60,10 +51,7 @@
 
   <!-- the two messages, at the size a guest reads them -->
   <div class="flex flex-col gap-4" aria-hidden="true">
-    <div
-      use:reveal={200}
-      class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8"
-    >
+    <div use:reveal={200} class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
       <div class="flex items-center justify-between gap-3 pb-3">
         <p class="text-xs font-semibold">Welcome text</p>
         <p class="text-[0.7rem] text-muted-foreground">sent at signup</p>
@@ -85,10 +73,7 @@
       </div>
     </div>
 
-    <div
-      use:reveal={280}
-      class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8"
-    >
+    <div use:reveal={280} class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
         <MailIcon class="size-3.5 text-primary-ink" />
         Welcome to the family, Sofia

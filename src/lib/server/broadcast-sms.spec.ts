@@ -15,19 +15,9 @@ import { runDueBroadcasts } from './broadcast-drain';
 import { countRecipients, getBroadcast, listBroadcasts, sendTestBroadcast } from './broadcasts';
 import { customer, message, offer } from './db/schema';
 
-/**
- * Broadcasts that text as well as mail.
- *
- * PGlite runs one statement at a time, so nothing here is a real race — every
- * "two things at once" scenario is written as the exact interleaving it would
- * resolve into, which is what the rest of the drain's specs do and for the same
- * reason.
- *
- * The property under test throughout is that the two channels are independent
- * claims over one offer: a guest reachable on both gets one code delivered
- * twice, a guest reachable on one gets it once, and whatever happens to one
- * channel leaves the other's row alone.
- */
+// PGlite runs one statement at a time, so every "two things at once" scenario
+// here is written as the exact interleaving it would resolve into. Throughout,
+// the two channels are independent claims over one offer.
 
 const ORIGIN = 'https://test.local';
 
@@ -88,8 +78,7 @@ describe('a broadcast on both channels', () => {
     expect(rows.every((r) => r.status === 'sent')).toBe(true);
 
     const db = await testDb();
-    // One offer each, cited by both of that guest's rows. Two codes for one
-    // send would be two redemptions.
+    // One offer each, cited by both of that guest's rows.
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
     for (const c of customers) {
       const mine = rows.filter((r) => r.customerId === c.id);
@@ -99,8 +88,7 @@ describe('a broadcast on both channels', () => {
   });
 
   it('addresses the text in E.164 and leads with the restaurant name', async () => {
-    // One toll-free number sends for every restaurant, so the brand line is the
-    // only sender identification the guest gets.
+    // One toll-free number sends for every restaurant, so the brand line is the only sender identification.
     const { rest, customers } = await sending(1, { smsBody: 'Two for one tonight.' });
 
     await runDueBroadcasts(ORIGIN);
@@ -114,9 +102,6 @@ describe('a broadcast on both channels', () => {
   });
 
   it('texts the guest who unsubscribed from email but consented to texts', async () => {
-    // The audience widening, and the reason it is an OR: an unconditional
-    // "email not opted out" made this guest invisible to a send they had every
-    // right to receive.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, {
       status: 'sending',
@@ -136,8 +121,6 @@ describe('a broadcast on both channels', () => {
   });
 
   it('mails, but does not text, a guest who never consented', async () => {
-    // SMS is opt-in and email is opt-out; the two eligibility rules are
-    // deliberately asymmetric and both apply per guest.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, {
       status: 'sending',
@@ -184,9 +167,7 @@ describe('when a text cannot be sent', () => {
   });
 
   it('caches an opt-out on 21610 and settles it skipped, not failed', async () => {
-    // Skipped keeps it off the admin retry worklist, which lists failures. A
-    // one-click re-send to somebody who replied STOP is a compliance bug, not a
-    // convenience — and the row still has to exist, or the run never drains.
+    // Skipped keeps it off the retry worklist; the row still has to exist, or the run never drains.
     const { run, customers } = await sending(1);
     const { sendSms } = await smsSpy();
     sendSms.mockResolvedValue({ ok: false, error: 'unsubscribed recipient', code: 21610 });
@@ -217,9 +198,7 @@ describe('when a text cannot be sent', () => {
   });
 
   it('skips a number it cannot dial, and still closes the run', async () => {
-    // A recipient with no row for a channel is due again every tick, so a
-    // number predating the signup form's E.164 validation would hold the run
-    // open forever. The skipped row is what lets it drain.
+    // A recipient with no row is due again every tick; the skipped row is what lets the run drain.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, {
       status: 'sending',
@@ -239,10 +218,7 @@ describe('when a text cannot be sent', () => {
   });
 
   it('leaves the run open when the day’s SMS budget runs out, and finishes it later', async () => {
-    // The refund-free rate limit: the budget is charged before the claim, so a
-    // refusal writes nothing and the recipient is simply still owed their text.
-    // Written as the interleaving it would be in production — pass one under an
-    // exhausted ceiling, pass two after the window resets.
+    // The budget is charged before the claim, so a refusal writes nothing.
     const { run, customers } = await sending(1);
     await exhaust('sms:global');
 
@@ -256,7 +232,6 @@ describe('when a text cannot be sent', () => {
     });
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
-    // No claim was written, which is the whole point: nothing to unwind.
     expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
 
     const db = await testDb();
@@ -265,7 +240,6 @@ describe('when a text cannot be sent', () => {
     const second = await runDueBroadcasts(ORIGIN);
 
     expect(second.runs[0]).toMatchObject({ sent: 0, sentSms: 1, finished: true });
-    // ...and the guest was not mailed twice on the way through.
     expect(await sentTo()).toHaveLength(1);
     const rows = await rowsFor(run.id);
     expect(rows).toHaveLength(2);
@@ -273,11 +247,7 @@ describe('when a text cannot be sent', () => {
   });
 
   it('mints no offer for a recipient with no open channel', async () => {
-    // The budget refusal flips wantsSms off for the rest of the pass; on a
-    // text-only run that leaves recipients with no channel at all, and minting
-    // for them would create an offer cited by no message row — a tracked link
-    // nobody was ever told about, which a date-keyed run can close out at
-    // midnight never having delivered.
+    // An offer cited by no message row is a tracked link nobody was told about.
     const rest = await makeRestaurant();
     const template = await makeTemplate(rest.id);
     const broadcast = await makeBroadcast(rest.id, {
@@ -298,8 +268,6 @@ describe('when a text cannot be sent', () => {
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(0);
     expect(await rowsFor(run.id)).toHaveLength(0);
 
-    // The window resets; the recipients were still due, so the run finishes
-    // and the offers exist exactly when their messages do.
     await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
     const second = await runDueBroadcasts(ORIGIN);
     expect(second.runs[0]).toMatchObject({ sentSms: 2, finished: true });
@@ -307,8 +275,7 @@ describe('when a text cannot be sent', () => {
   });
 
   it('does not text at all when Twilio is unconfigured, and mails as normal', async () => {
-    // Every preview deployment. The recipients stay due rather than collecting
-    // rows nobody can settle, and no spend budget is charged proving it.
+    // Every preview deployment. The recipients stay due rather than collecting rows nobody can settle.
     const { run } = await sending(1);
     const { isSmsConfigured, sendSms } = await smsSpy();
     isSmsConfigured.mockReturnValue(false);
@@ -328,11 +295,8 @@ describe('a Twilio throttle mid-run', () => {
   });
 
   it('returns the held SMS tokens when the email leg hits a rate limit', async () => {
-    // The budget is consumed at the top of the iteration, before the offer is
-    // minted; the email leg's 429 breaks out of the batch before the SMS leg
-    // ever runs. The refund lives in a single `finally` precisely because
-    // this exit — and the throw path beside it — shipped without their inline
-    // refunds.
+    // The budget is consumed before the offer is minted, and the email leg's
+    // 429 breaks out before the SMS leg runs.
     const { run } = await sending(1);
     const { sendEmail } = await emailSpy();
     sendEmail.mockResolvedValue({ ok: false, rateLimited: true });
@@ -340,9 +304,7 @@ describe('a Twilio throttle mid-run', () => {
     const first = await runDueBroadcasts(ORIGIN);
 
     expect(first.runs[0]).toMatchObject({ rateLimited: true, stopped: true, finished: false });
-    // Neither leg wrote a row — the recipient is still fully due...
     expect(await rowsFor(run.id)).toHaveLength(0);
-    // ...and neither spend token stayed burned.
     const db = await testDb();
     const counts = await db.execute<{ key: string; count: number }>(
       sql`select key, count from rate_limit where key like 'sms:%'`
@@ -351,11 +313,8 @@ describe('a Twilio throttle mid-run', () => {
   });
 
   it('releases the claim, refunds the budget, and resumes next tick', async () => {
-    // A request-level 429 is transient: nothing was sent, nothing was billed.
-    // Settling it `failed` would drop the guest from the run for good, because
-    // the anti-join tests row existence rather than status — the same reason
-    // the email leg refunds a Resend 429. Written as the interleaving it would
-    // be in production: one throttled tick, then one that succeeds.
+    // Settling a 429 `failed` would drop the guest from the run for good: the
+    // anti-join tests row existence, not status.
     const { run } = await sending(1);
     const { sendSms } = await smsSpy();
     sendSms.mockResolvedValue({
@@ -374,9 +333,7 @@ describe('a Twilio throttle mid-run', () => {
       smsRateLimited: true,
       finished: false
     });
-    // The claim went back, so the guest is still owed their text...
     expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
-    // ...and the budget tokens went back with it: nothing was sent on them.
     const db = await testDb();
     const counts = await db.execute<{ key: string; count: number }>(
       sql`select key, count from rate_limit where key like 'sms:%'`
@@ -398,9 +355,6 @@ describe('a resumed run', () => {
   });
 
   it('works only the channel that is still owed', async () => {
-    // The per-channel anti-join. A guest whose email went out yesterday and
-    // whose text did not must come back for the text — and must not be mailed
-    // a second time on the way.
     const { run, customers } = await sending(1);
     await makeMessage(
       {
@@ -423,10 +377,7 @@ describe('a resumed run', () => {
   });
 
   it('gives one claim to one sender when two drains reach the same text', async () => {
-    // Claim A, claim B, settle A — the interleaving two concurrent drains
-    // resolve into. The partial unique index on (run, customer, channel) is the
-    // arbiter, and it is per channel, so the email claim does not stand in for
-    // the text's.
+    // Claim A, claim B, settle A: the interleaving two concurrent drains resolve into.
     const { run, customers } = await sending(1);
     await makeMessage(
       {
@@ -441,11 +392,10 @@ describe('a resumed run', () => {
 
     const tick = await runDueBroadcasts(ORIGIN);
 
-    // The other sender holds the text; this drain mails and leaves it alone.
     const { sendSms } = await smsSpy();
     expect(sendSms).not.toHaveBeenCalled();
     expect(tick.runs[0]).toMatchObject({ sent: 1, sentSms: 0 });
-    // A pending row in flight also means the run is not finished.
+    // A pending row in flight means the run is not finished.
     expect(tick.runs[0].finished).toBe(false);
     const rows = await rowsFor(run.id);
     expect(rows.filter((r) => r.channel === 'sms')).toHaveLength(1);
@@ -459,12 +409,8 @@ describe('progress on a both-channel run', () => {
   });
 
   it('keeps counting recipients whose texts are still owed after every email went', async () => {
-    // `worked` marks a recipient on any settled row, so once the emails all
-    // land it equals the planned total — and the page would read 100% and
-    // hide its countdown while the texts sleep on an exhausted budget,
-    // possibly into tomorrow. `remaining` is counted by the drain's own due
-    // rule, so it keeps saying two guests are owed until the texts actually
-    // go.
+    // `worked` hits the planned total once the emails land; `remaining` is
+    // counted by the drain's own due rule.
     const { rest, broadcast } = await sending(2);
     await exhaust('sms:global');
 
@@ -473,10 +419,8 @@ describe('progress on a both-channel run', () => {
     const before = await getBroadcast(rest.id, broadcast.id);
     expect(before?.progress.worked).toBe(2);
     expect(before?.run?.plannedRecipients).toBe(2);
-    // The honest countdown: both guests are still owed their text.
     expect(before?.progress.remaining).toBe(2);
-    // The campaigns list must say the same thing — two screens disagreeing
-    // about the same run is the failure the countdown exists to end.
+    // The campaigns list must say the same thing.
     const [listed] = await listBroadcasts(rest.id);
     expect(listed.progress.remaining).toBe(2);
 
@@ -485,7 +429,6 @@ describe('progress on a both-channel run', () => {
     await runDueBroadcasts(ORIGIN);
 
     const after = await getBroadcast(rest.id, broadcast.id);
-    // The run closed, so the page shows the sent state, not a countdown.
     expect(after?.status).toBe('sent');
     expect(after?.progress.remaining).toBeNull();
   });
@@ -498,9 +441,7 @@ describe('the test send', () => {
   });
 
   it('refuses a text-only broadcast — there is no email to test', async () => {
-    // The editor hides the card for this case; refusing here is what makes a
-    // crafted post get the same answer instead of "[Test] " built from the
-    // hidden, possibly empty subject and body.
+    // The editor hides the card; a crafted post must get the same answer.
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, {
       channels: 'sms',
@@ -531,8 +472,7 @@ describe('the audience', () => {
   beforeEach(resetDb);
 
   it('counts a guest once however many channels reach them', async () => {
-    // The denominator is recipients, not messages: counting rows would let a
-    // 'both' broadcast report progress past its own total.
+    // The denominator is recipients, not messages.
     const rest = await makeRestaurant();
     await makeCustomer(rest.id, consented());
     await makeCustomer(rest.id, consented());
@@ -562,7 +502,7 @@ describe('the audience', () => {
     await makeCustomer(rest.id, consented({ smsOptedOutAt: new Date() }));
 
     expect(await countRecipients(rest.id, { channels: 'sms' })).toBe(0);
-    // ...but still perfectly reachable by email, which is a separate opt-out.
+    // Still reachable by email, which is a separate opt-out.
     expect(await countRecipients(rest.id, { channels: 'both' })).toBe(1);
   });
 });

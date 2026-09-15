@@ -1,34 +1,15 @@
-// Shared building blocks for the emails a guest receives from a restaurant,
-// and for CustomersFly's own platform mail. Inline styles and tables only —
-// email clients strip stylesheets and most ignore `<style>`, so there is no
-// Tailwind here. The same functions render the real sends and the on-screen
-// previews (/demo/messages, the automation pages, the broadcast composer),
-// which is what keeps those previews honest.
-//
-// What the clients do to this markup, and what the shell does about it:
-// - Images are blocked by default in Outlook and many corporate Gmail tenants,
-//   so the restaurant's name is always printed under the logo, the logo's
-//   `alt` is the name, and a restaurant with no logo gets an HTML monogram
-//   rather than a hosted placeholder image that would be blocked too.
-// - Outlook's Word engine ignores border-radius and max-width on divs: widths
-//   are attributes on tables, the amber rule is a table cell, and a square
-//   badge or button is the accepted degradation.
-// - There is no `object-fit`, so the logo is never cropped or stretched: it
-//   fits a 240×64 box with its ratio kept (see `masthead`), not the circle the
-//   signup page crops it to.
-// - Webfonts (Fraunces in the app) are stripped by Gmail, Outlook and Yahoo;
-//   Georgia carries the serif masthead so every client shows the same email.
-// - Dark-mode clients recolour: the color-scheme metas ask Apple Mail not to,
-//   and the cream/ink/amber palette keeps contrast where Gmail does anyway.
-// See docs/decisions.md, "Guest emails carry the restaurant's logo".
+// Shared building blocks for guest and platform mail. Inline styles and tables
+// only: clients strip stylesheets, Outlook's Word engine ignores border-radius
+// and max-width on divs, images are blocked by default (so the name is always
+// printed under the logo), and webfonts are stripped (Georgia carries the
+// serif). See docs/decisions.md, "Guest emails carry the logo".
 
 import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '$lib/constants';
 import { monogramLetter } from '$lib/monogram';
 
 /**
- * Hex transcriptions of the app's oklch tokens in src/routes/layout.css. Email
- * clients don't do oklch, so these are copied by hand; if the app theme moves,
- * move these with it — the drift is visible here, not silent.
+ * Hex transcriptions of the app's oklch tokens in src/routes/layout.css, copied
+ * by hand because email clients don't do oklch. Move these when the theme moves.
  */
 export const PALETTE = {
   /** --background */
@@ -69,11 +50,7 @@ export function heading(text: string): string {
   return `<h1 style="font-family:${FONT_DISPLAY};font-size:24px;line-height:1.25;font-weight:700;margin:0 0 12px;color:${PALETTE.ink};">${escapeHtml(text)}</h1>`;
 }
 
-/**
- * A body paragraph. `inner` is **markup the caller has already escaped** — it
- * is taken raw so a template can bold an expiry or link an address — so never
- * pass guest- or owner-supplied text through without `escapeHtml` first.
- */
+/** A body paragraph. `inner` is markup the caller has already escaped. */
 export function paragraph(
   inner: string,
   opts: { muted?: boolean; small?: boolean; margin?: string } = {}
@@ -97,11 +74,8 @@ export function button(href: string, label: string): string {
 }
 
 /**
- * The offer as a voucher: the description in one dashed block, with the promo
- * code beneath it when the campaign has one — the code the guest types at the
- * restaurant's own ordering checkout. No expiry line: validity, if any, lives
- * in the offer text itself and is enforced by the restaurant's POS. The label
- * default is a literal the tests and the plain-text bodies share.
+ * The offer as a voucher: the description in one dashed block, the promo code
+ * beneath it when there is one. No expiry line: validity lives in the offer text.
  */
 export function offerTicket(opts: { description: string; promoCode?: string | null }): string {
   const { description, promoCode } = opts;
@@ -116,15 +90,7 @@ export function offerTicket(opts: { description: string; promoCode?: string | nu
 </td></tr></table>`;
 }
 
-/**
- * A guest's gifts, one ticket each.
- *
- * Stacked rather than merged into one block: each gift has its own description
- * and its own checkout code, and a single ticket listing three codes gives a
- * guest no way to tell which belongs to which. One ticket per gift is also what
- * the offer page draws, so the message and the page it links to are the same
- * object twice (decisions.md §52).
- */
+/** A guest's gifts, one ticket each, as the offer page draws them. */
 export function offerTickets(
   offers: Array<{ description: string; promoCode?: string | null }>
 ): string {
@@ -141,17 +107,14 @@ export function codeBlock(code: string, label = 'Your offer code'): string {
 }
 
 /**
- * Somebody else's words, set apart from ours: a hairline-ruled block on the
- * canvas tint, with the line breaks they typed kept as `<br />`. `text` is
- * plain text and is escaped here — it is the one helper whose whole purpose is
- * carrying input a stranger wrote, so it must never take markup.
+ * Somebody else's words, set apart from ours, line breaks kept. `text` is plain
+ * text and is escaped here; it must never take markup.
  */
 export function quoteBlock(text: string, label?: string): string {
   const caption = label
     ? `<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};margin:0 0 8px;">${escapeHtml(label)}</div>`
     : '';
-  // CRLF first, or a Windows-typed message gains a stray carriage return in
-  // front of every break.
+  // CRLF first, or a Windows-typed message gains a stray carriage return per break.
   const body = escapeHtml(text).replaceAll('\r\n', '\n').replaceAll('\n', '<br />');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
 <td bgcolor="${PALETTE.canvas}" style="border:1px solid ${PALETTE.hairline};border-radius:12px;background:${PALETTE.canvas};padding:18px 20px;">
@@ -175,12 +138,7 @@ ${cells}
 </table>`;
 }
 
-/**
- * The no-logo masthead badge: the monogram on an amber tint — the same badge,
- * letter and all, that the signup page shows (`$lib/monogram` is the one
- * source for the letter). Pure HTML, so it survives image blocking and needs
- * no asset; Outlook draws it square, which is fine.
- */
+/** The no-logo masthead badge, in pure HTML so it survives image blocking. */
 export function monogram(name: string): string {
   return `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 14px;"><tr>
 <td width="56" height="56" align="center" valign="middle" bgcolor="${PALETTE.amberTint}" style="width:56px;height:56px;border-radius:9999px;background:${PALETTE.amberTint};font-family:${FONT_DISPLAY};font-size:26px;line-height:56px;font-weight:700;color:${PALETTE.amberInk};">${escapeHtml(monogramLetter(name))}</td>
@@ -188,15 +146,9 @@ export function monogram(name: string): string {
 }
 
 function masthead(brandName: string, logoUrl: string | undefined, platform: boolean): string {
-  // The mark fits a 240×64 box with its aspect ratio kept: `width:auto` and
-  // `height:auto` with *both* maxima is the one combination CSS resolves on a
-  // replaced element without distorting it (CSS 2.1 §10.4), which matters
-  // because there is no `object-fit` in email and a wordmark can be 8:1. Fixing
-  // the height and capping the width — the first attempt — squashed exactly
-  // those. Outlook's Word engine ignores `max-*`, so the `height` attribute is
-  // left as its fallback: it keeps the ratio when given a height alone. The
-  // name is always printed underneath — with images blocked, it is all the
-  // reader gets.
+  // `width:auto; height:auto` with both maxima is the one combination that fits
+  // a replaced element into 240x64 without distorting it (no `object-fit` in
+  // mail). The `height` attribute is Outlook's fallback, which ignores `max-*`.
   const mark = logoUrl
     ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(brandName)}" height="64" style="display:block;margin:0 auto 14px;width:auto;height:auto;max-width:240px;max-height:64px;border:0;outline:none;text-decoration:none;" />`
     : platform
@@ -211,27 +163,11 @@ export function emailShell(opts: {
   preheader: string;
   contentHtml: string;
   unsubscribeUrl?: string;
-  /**
-   * The advertiser's postal address, which CAN-SPAM requires on every
-   * commercial message. For a restaurant's offer that is the restaurant, so
-   * guest-facing mail passes `restaurant.address`. Omitted — or stored blank —
-   * it falls back to CustomersFly's own, which is what platform mail and the
-   * fictional demo restaurant want.
-   */
+  /** The advertiser's postal address (CAN-SPAM). Omitted or blank, CustomersFly's own. */
   postalAddress?: string;
-  /**
-   * Absolute URL of the restaurant's logo — `/{slug}/logo` on the request
-   * origin, built by `logoUrl()` in `$lib/server/logos`, and stable across
-   * replacements because mail outlives the object. Omitted, the masthead shows
-   * the monogram instead.
-   */
+  /** Absolute logo URL from `logoUrl()` in `$lib/server/logos`. Omitted, the monogram shows. */
   logoUrl?: string;
-  /**
-   * CustomersFly's own mail — sign-in codes, invites, internal alerts. The
-   * masthead is the wordmark alone (a "C" badge would read as a restaurant
-   * with no logo) and the footer drops "on behalf of" and "Powered by", which
-   * would have CustomersFly powering CustomersFly.
-   */
+  /** CustomersFly's own mail: wordmark only, no "on behalf of" or "Powered by". */
   platform?: boolean;
 }): string {
   const {
@@ -243,8 +179,6 @@ export function emailShell(opts: {
     logoUrl,
     platform = false
   } = opts;
-  // Platform mail drops the "on behalf of" line: COMPANY_ADDRESS already opens
-  // with our name, and the address is the footer.
   const footerLines = [
     ...(platform ? [] : [`Sent by ${SITE_NAME} on behalf of ${escapeHtml(brandName)}`]),
     escapeHtml(postalAddress || COMPANY_ADDRESS),
@@ -257,8 +191,7 @@ export function emailShell(opts: {
   const poweredBy = platform
     ? ''
     : `<div style="margin-top:10px;">Powered by <a href="${SITE_URL}" style="color:${PALETTE.muted};font-weight:600;text-decoration:none;">${SITE_NAME}</a></div>`;
-  // The &nbsp;&zwnj; run after the preheader keeps clients from pulling the
-  // first body words into the inbox snippet once the preheader runs out.
+  // Keeps clients from pulling body words into the inbox snippet after the preheader.
   const snippetPad = '&nbsp;&zwnj;'.repeat(30);
   return `<!doctype html>
 <html lang="en">
@@ -295,8 +228,7 @@ ${poweredBy}
 </html>`;
 }
 
-// Plain-text footer mirroring emailShell's, appended to each email's text body.
-// `postalAddress` follows the same rule as emailShell's — see there.
+/** Plain-text footer mirroring emailShell's, appended to each email's text body. */
 export function textFooter(
   brandName: string,
   unsubscribeUrl?: string,

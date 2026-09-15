@@ -18,16 +18,9 @@
   import { zonedDateFormat } from '$lib/wall-clock';
 
   /**
-   * A printable card, and the recipe for making one: download the QR, copy the
-   * prompt, hand both to an AI agent, upload the PDF it returns (decisions.md
-   * §41). The restaurant's own table card and every partner code's window card
-   * are made the same way, so the recipe is written once, here — two copies of
-   * a page that is mostly instructions is two sets of instructions to keep in
-   * step.
-   *
-   * The page it sits on owns the two actions it posts to, `?/uploadPdf` and
-   * `?/removePdf`, and the alerts their results raise; this owns the steps, the
-   * stored-file row and their pending state.
+   * A printable card and the recipe for making one, shared by the table card and
+   * every partner code's window card. The page owns the `?/uploadPdf` and
+   * `?/removePdf` actions; this owns the steps, the stored-file row and pending state.
    */
   let {
     title,
@@ -44,7 +37,7 @@
     description: Snippet;
     /** What the stored file is called on its row: "Table card", "Window card". */
     fileLabel: string;
-    /** Null when there is no welcome offer to put on a card — the page says why. */
+    /** Null when there is no welcome offer to put on a card. */
     prompt: string | null;
     pdf: { uploaded: boolean; uploadedAt: Date | null };
     pdfAccept: string;
@@ -61,32 +54,20 @@
   let copied = $state(false);
   let promptOpen = $state(false);
 
-  // The file input is visually hidden behind a styled trigger, so the chosen
-  // file's name is the only thing telling the admin something is staged.
+  // The file input is visually hidden, so the chosen file's name is what says something is staged.
   let fileInput: HTMLInputElement | null = $state(null);
   let fileName: string | null = $state(null);
 
-  /**
-   * The steps follow the stored PDF until the admin says otherwise: a card
-   * already printed doesn't need the recipe under it, but the one time it does
-   * — designing a replacement — is a click away. `null` means "nobody has
-   * decided", which is what lets a fresh upload collapse them.
-   */
+  // `null` means "nobody has decided", which is what lets a fresh upload collapse the steps.
   let stepsOpen: boolean | null = $state(null);
   let showSteps = $derived(stepsOpen ?? !pdf.uploaded);
 
-  // Pinned to the restaurant's zone so SSR and the viewer's browser agree on
-  // which day the PDF was uploaded.
+  // Pinned to the restaurant's zone so SSR and the browser agree on the day.
   let dateFormat = $derived(
     zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
-  /**
-   * The remove confirmation is closed from here, as the request goes out:
-   * `AlertDialog.Action` only dismisses the dialog while it *is* the button,
-   * and given `type="submit"` inside the form it becomes the form's submitter
-   * and that behaviour goes with it.
-   */
+  // Closes the remove dialog itself: an `AlertDialog.Action` given `type="submit"` no longer does.
   function track(which: 'upload' | 'remove') {
     if (which === 'upload') uploading = true;
     else {
@@ -102,7 +83,6 @@
     }) => {
       uploading = false;
       removing = false;
-      // The reset clears the input; the name shown beside it is ours to clear.
       if (result.type === 'success') fileName = null;
       await update({ reset: result.type === 'success' });
     };
@@ -121,10 +101,7 @@
   }
 </script>
 
-<!--
-  One numbered step of the recipe. The connector line is drawn by the step above
-  its own marker, so the last step doesn't trail one into empty space.
--->
+<!-- One numbered step; the connector line belongs to the step above, so the last one trails none. -->
 {#snippet step(n: number, last: boolean, stepTitle: string, hint: string, action: Snippet)}
   <li class="relative flex gap-4 {last ? '' : 'pb-6'}">
     {#if !last}
@@ -169,10 +146,8 @@
             <DownloadIcon />
             Download PDF
           </Button>
-          <!-- Removing deletes the only stored copy; it cannot be undone from
-               here, so it asks first. The form lives inside the dialog's
-               content: that is portalled to the end of the document, so a
-               button in there is in no form that wraps the dialog. -->
+          <!-- The form lives inside the dialog content: it is portalled, so a button in there
+               is in no form that wraps the dialog. -->
           <AlertDialog.Root bind:open={removeOpen}>
             <AlertDialog.Trigger>
               {#snippet child({ props })}
@@ -205,15 +180,13 @@
     {/if}
 
     {#if prompt === null}
-      <!-- The signup page 500s without a welcome campaign, so a card printed
-           now would advertise a gift nobody can claim. Say why, offer nothing
-           to copy. -->
+      <!-- The signup page 500s without a welcome campaign; say why, offer nothing to copy. -->
       <Alert.Root variant="destructive">
         <CircleAlertIcon />
         <Alert.Description>
-          This restaurant has no welcome offer, so there is nothing to put on a card, and its
-          signup page won't work until that's fixed. Save the offer on the restaurant page, then
-          come back here.
+          This restaurant has no welcome offer, so there is nothing to put on a card, and its signup
+          page won't work until that's fixed. Save the offer on the restaurant page, then come back
+          here.
         </Alert.Description>
       </Alert.Root>
     {:else}
@@ -262,8 +235,6 @@
                   {/if}
                 </Button>
               </div>
-              <!-- Three lines until asked: the prompt is copied, not read, and
-                   left open it was the tallest thing on the page. -->
               <pre
                 class={[
                   'overflow-auto p-3 font-mono text-xs whitespace-pre-wrap',

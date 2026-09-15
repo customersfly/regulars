@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { REDEEM_WINDOW_MS, countdown, isLive, liveElapsedMs, remainingMs } from './redeem-window';
 
 /**
- * The window's boundary, exercised with explicit timestamps rather than fake
- * timers: the component has no test harness (the suite runs server-side
- * only), so the crossing itself is pinned here and the component contributes
- * nothing but wiring — a `$derived` over these functions and an interval that
- * stops when `isLive` goes false.
+ * The window's boundary, with explicit timestamps rather than fake timers:
+ * the component has no test harness, so the crossing is pinned here.
  */
 describe('the staff-facing window', () => {
   const t0 = 1_700_000_000_000; // any fixed instant; only differences matter
@@ -16,9 +13,7 @@ describe('the staff-facing window', () => {
   });
 
   it('is live through the whole window on the action path (age near zero)', () => {
-    // The action returns the server-computed age at response time, so any
-    // latency between the stamp and the response shortens the remaining
-    // window instead of extending it past ten minutes.
+    // Latency between the stamp and the response shortens the window, never extends it.
     const anchor = { clientMs: t0, ageMs: 4_000 };
 
     expect(isLive(anchor, t0)).toBe(true);
@@ -27,8 +22,7 @@ describe('the staff-facing window', () => {
   });
 
   it('crosses the boundary exactly, on the reload path', () => {
-    // A reload nine minutes after redemption: live for exactly the minute the
-    // redemption has left, not for a fresh ten.
+    // A reload nine minutes in is live for the minute left, not a fresh ten.
     const anchor = { clientMs: t0, ageMs: 540_000 };
 
     expect(isLive(anchor, t0 + 59_999)).toBe(true);
@@ -46,8 +40,7 @@ describe('the staff-facing window', () => {
 
     expect(liveElapsedMs(anchor, t0)).toBe(10_000);
     expect(liveElapsedMs(anchor, t0 + 25_000)).toBe(35_000);
-    // A now earlier than the anchor (clock adjusted mid-view) clamps rather
-    // than going negative.
+    // A clock adjusted mid-view clamps rather than going negative.
     expect(liveElapsedMs(anchor, t0 - 60_000)).toBe(0);
   });
 

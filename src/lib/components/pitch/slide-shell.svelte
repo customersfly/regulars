@@ -2,40 +2,24 @@
   import type { Snippet } from 'svelte';
   import { reveal } from '$lib/actions/reveal';
 
-  /**
-   * The frame every non-bespoke slide is built in, so the deck has one rhythm:
-   * a numbered eyebrow, one heading scale, one lede scale, one gutter.
-   *
-   * The opener, the closer and the demo block deliberately do *not* use it —
-   * they are full-bleed and centred, and a shell that stretched to cover them
-   * would have a mode for each of them and describe nothing.
-   *
-   * `text-primary-ink` is correct on the espresso slides as well as the cream
-   * ones: the token is redefined under `.dark` to the light amber (layout.css),
-   * and every espresso slide carries `dark` on its own section.
-   */
+  // The frame every non-bespoke slide is built in. The opener, the closer and
+  // the demo block are full-bleed and deliberately do not use it.
   interface Props {
-    /** The tracked line beside the numeral. */
     eyebrow: string;
     /** 1-based position in the deck, drawn as the eyebrow's numeral. */
     index: number;
     title: Snippet;
     lede?: Snippet;
-    /** Sits under the lede, inside the header column — bullets, a footnote. */
+    /** Sits under the lede, inside the header column. */
     aside?: Snippet;
-    /**
-     * `split` puts the header beside the body — the shape for a slide whose
-     * body is one mock. `stack` puts the body underneath, full width.
-     */
+    /** `split` puts the header beside the body; `stack` puts the body underneath. */
     layout?: 'stack' | 'split';
     children: Snippet;
   }
 
   let { eyebrow, index, title, lede, aside, layout = 'stack', children }: Props = $props();
   const numeral = $derived(String(index).padStart(2, '0'));
-  // The split layout's header column is about half the width of the stacked
-  // one's, so it takes the smaller of the two scales — one size across both put
-  // a four-line heading beside a mock.
+  // The split layout's header column is about half as wide, so it takes the smaller scale.
   const headingScale = $derived(
     layout === 'split' ? 'text-[clamp(2.2rem,4.6vw,3.6rem)]' : 'text-[clamp(2.4rem,6vw,4.6rem)]'
   );

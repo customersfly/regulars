@@ -2,16 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import { handleGuards } from './hooks.server';
 
-/**
- * The hook is the **only** role guard for the `+server.ts` endpoints and form
- * actions under `/admin` (decisions.md §36) — nothing below it re-checks the
- * role, deliberately. That makes narrowing it the one change that silently
- * opens every admin action to any signed-in account while the whole suite
- * stays green. These tests are the tripwire: they call the guard the way a
- * POST to a form action reaches it, with no layout load anywhere in sight.
- *
- * No database: the guard reads `locals.user` and the pathname, nothing else.
- */
+// The hook is the only role guard for the endpoints and form actions under
+// `/admin`; nothing below it re-checks the role. These tests call it the way a
+// POST to a form action reaches it, with no layout load.
 
 function run(pathname: string, user: unknown) {
   const resolve = vi.fn(async () => new Response('resolved'));
@@ -41,7 +34,6 @@ const admin = { id: 'u3', role: 'admin' };
 const roleless = { id: 'u4', role: null };
 
 describe('handleGuards: /admin', () => {
-  // The path of a form action POST — no page, no layout, just the hook.
   const ACTION = '/admin/restaurants/some-id?/removeOwner';
 
   it('refuses every non-admin role with a 403, actions included', async () => {
@@ -67,8 +59,6 @@ describe('handleGuards: /admin', () => {
   });
 
   it('guards the prefix, not the literal path', async () => {
-    // A route added under /admin later inherits this check — that inheritance
-    // is the reason the guard lives here and not in a layout.
     expect((await thrownBy(() => run('/admin/some/future/route', owner).result))?.status).toBe(403);
   });
 

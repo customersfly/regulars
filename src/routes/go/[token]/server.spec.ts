@@ -5,20 +5,13 @@ import { makeCustomer, makeOffer, makeWelcomedGuest } from '../../../tests/suppo
 import { offer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
 
-/**
- * The tracked offer link every guest message carries.
- *
- * For an online-only restaurant with one answer it is the redirect it always
- * was: the load records the click and sends the guest on to the ordering site.
- * With a choice to make, or an in-store door, it is a page, and the doors are
- * POSTs. An offer may carry several gifts and the guest picks one — the first
- * door tapped on any gift — so both halves are pinned here, and so is the pick.
- */
+// The tracked offer link: a redirect for an online-only restaurant with one
+// answer, a page with POST doors otherwise. Both halves and the pick are pinned.
 
 type Thrown = { status: number; location?: string };
 type Failure = { status: number; data: { message: string; item: string; refused?: string } };
 
-/** One gift as the page payload carries it — see the load. */
+/** One gift as the page payload carries it. */
 type Gift = {
   id: string;
   description: string;
@@ -26,10 +19,7 @@ type Gift = {
   canOrderOnline: boolean;
 };
 
-/**
- * `item` is the gift the doors post back — the URL's token names the offer
- * while the body names the gift.
- */
+/** `item` is the gift the doors post back: the token names the offer, the body the gift. */
 function eventFor(
   token: string,
   headers: Record<string, string> = {},
@@ -152,9 +142,7 @@ describe('an online-only restaurant’s link', () => {
   });
 
   it('does not count a prefetch or a HEAD probe as a click', async () => {
-    // Mail clients and link scanners fetch links the guest never tapped; the
-    // ones that identify themselves must not gate a reminder off or trigger a
-    // review request.
+    // Mail scanners fetch links the guest never tapped.
     const { off } = await offerFor();
 
     expect((await visit(off.token, { 'sec-purpose': 'prefetch;anonymous-client-ip' })).status).toBe(
@@ -167,8 +155,7 @@ describe('an online-only restaurant’s link', () => {
   });
 
   it('redirects temporarily, because the ordering URL is an editable field', async () => {
-    // A 301 would be cached in the guest's browser past an edit, and the next
-    // message would silently send them to the old site.
+    // A 301 would be cached past an edit.
     const { off } = await offerFor();
     expect((await visit(off.token)).status).toBe(302);
   });
@@ -226,8 +213,7 @@ describe('an online-only restaurant’s link', () => {
   });
 
   it('resolves the right restaurant when several have offers out', async () => {
-    // The token is the only thing scoping this, so a query that lost its join
-    // would send one restaurant's guests to another's ordering site.
+    // A query that lost its join would send guests to another restaurant's site.
     const mine = await offerFor({ orderingUrl: 'https://order.example/mine' });
     await offerFor({ orderingUrl: 'https://order.example/theirs' });
 
@@ -242,8 +228,7 @@ describe('an online-only restaurant’s link', () => {
 
   describe('with a gift to pick', () => {
     it('renders the page instead of choosing for the guest', async () => {
-      // One link cannot 302 to several destinations, and redirecting to the
-      // first would make the pick behind a jump the guest never sees.
+      // Redirecting to the first gift would pick for them.
       const { off } = await offerFor({}, TWO);
 
       const data = await runLoad(off.token);
@@ -263,8 +248,7 @@ describe('an online-only restaurant’s link', () => {
       expect((await online(off.token, dessert.id)).location).toBe('https://order.example/dessert');
       expect((await stampsOf(off.id)).chosenItemId).toBe(dessert.id);
 
-      // A fresh offer, the other way round: no link of its own falls back to
-      // the restaurant's page.
+      // No link of its own falls back to the restaurant's page.
       const second = await offerFor({ orderingUrl: rest.orderingUrl }, TWO);
       expect((await online(second.off.token, second.off.items[0].id)).location).toBe(
         rest.orderingUrl
@@ -379,8 +363,7 @@ describe('a restaurant with an in-store door', () => {
     });
 
     it('is a dead end for a gift that belongs to another offer', async () => {
-      // The token is the credential; the posted id is looked up inside the
-      // offer it resolved to, so someone else's gift matches nothing.
+      // The posted id is looked up inside the offer the token resolved to.
       const mine = await offerFor({ redemption: 'both' });
       const theirs = await offerFor({ redemption: 'both' });
 
@@ -398,8 +381,7 @@ describe('a restaurant with an in-store door', () => {
       expect((await online(own.token, own.items[0].id)).location).toBe(
         'https://order.example/items/tiramisu'
       );
-      // A gift with its own link has a door even before the restaurant's page
-      // is filled in.
+      // A gift with its own link has a door before the restaurant's page is filled in.
       const {
         rest: bare,
         welcome: w2,
@@ -481,8 +463,6 @@ describe('a restaurant with an in-store door', () => {
     });
 
     it('still redeems the pick after its online door was used', async () => {
-      // Ordering online first and redeeming in store later is two engagements
-      // on one gift; the pick is what they share.
       const { off } = await offerFor({ redemption: 'both' }, TWO);
       await online(off.token, off.items[0].id);
 
@@ -490,10 +470,8 @@ describe('a restaurant with an in-store door', () => {
     });
 
     it('settles two gifts tapped at once: one pick wins', async () => {
-      // PGlite is single-connection, so the interleaving is written out: two
-      // phones opened the page before either tapped (both loads see a choice),
-      // then the online tap on the starter lands, then the in-store tap on the
-      // dessert. The conditional UPDATE decides it, not anything either read.
+      // PGlite is single-connection, so the interleaving is written out: both
+      // loads see a choice, then the online tap lands, then the in-store tap.
       const { off } = await offerFor({ redemption: 'both' }, TWO);
       const [starter, dessert] = off.items;
       expect((await runLoad(off.token)).items).toHaveLength(2); // A's read
@@ -519,8 +497,7 @@ describe('a restaurant with an in-store door', () => {
     });
 
     it('carries a recent redemption back through the load, as an age', async () => {
-      // A reload at the counter keeps the countdown: the load says how old
-      // the redemption is, and the page decides from that alone.
+      // A reload at the counter keeps the countdown.
       const { off, gift } = await offerFor({ redemption: 'both' });
       await redeem(off.token, gift);
 
@@ -544,9 +521,8 @@ describe('a restaurant with an in-store door', () => {
     });
 
     it('is a dead end for a token that means nothing, and counts the miss per IP', async () => {
-      // Sixty misses an hour per address, then a 429 — and the valid path
-      // draws on a different budget, so a flood of junk cannot disable the
-      // door for every guest on the venue's Wi-Fi.
+      // Sixty misses an hour per address, then a 429; the valid path draws on
+      // a different budget, so junk cannot disable the door for the venue's Wi-Fi.
       for (let i = 0; i < 60; i++) {
         await expect(redeem('junk-' + i, '', '198.51.100.7')).rejects.toMatchObject({
           status: 404

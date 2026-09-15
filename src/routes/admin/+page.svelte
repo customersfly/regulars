@@ -10,15 +10,11 @@
   import StoreIcon from '@lucide/svelte/icons/store';
   import type { PageData } from './$types';
 
-  // Display only, deliberately: this page has no actions. Everything done *to* a
-  // restaurant — including inviting and removing its owners — belongs on the
-  // restaurant's own page, which every card's name and Manage link open.
+  // Display only: everything done to a restaurant belongs on its own page.
   let { data }: { data: PageData } = $props();
 
   let anyStale = $derived(data.jobs.some((job) => job.status === 'stale'));
-  // `null` is a count that could not be taken, and is not the same as zero —
-  // so it stays out of the total and the sentence says nothing rather than
-  // reporting a loss of none.
+  // `null` is a count that could not be taken, not zero, so it stays out of the total.
   let agedOutTotal = $derived((data.agedOut.reminders ?? 0) + (data.agedOut.reviewRequests ?? 0));
   let agedOutSentence = $derived(
     [
@@ -35,13 +31,7 @@
 
   let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);
 
-  /**
-   * Filtering appears only once scanning stops working.
-   *
-   * Below a screenful the box is worse than nothing — one more control between
-   * an admin and a list they can already read in full. The threshold is
-   * roughly what fits above the fold, not a round number.
-   */
+  // Filtering appears only past a screenful.
   let query = $state('');
   let showFilter = $derived(data.restaurants.length > 6);
   let needle = $derived(query.trim().toLowerCase());
@@ -56,10 +46,8 @@
 
 <Seo title="Admin" description="CustomersFly administration." noindex />
 
-<!-- The health strip leads, because it is the one thing on this page that is
-     time-critical: the schedules watch each other, and this page is the last
-     trigger in that ring — the only one that fires when all three have stopped
-     together. Small while everything runs, red-edged when it does not. -->
+<!-- The health strip leads: this page is the last trigger in the job-health
+     ring, the only one that fires when all three schedules have stopped together. -->
 <Card.Root class="mb-8 {anyStale ? 'ring-destructive/40' : ''}">
   <Card.Content>
     <h2 class="font-display text-lg font-semibold">Scheduled jobs</h2>
@@ -75,9 +63,7 @@
   >
     {#each data.jobs as job (job.job)}
       <div class="flex items-center gap-3 px-4 py-3">
-        <!-- The dot is decoration; the word beside it carries the state. A
-             colour-only status is one an admin reading in bright sun, or with
-             any colour-vision difference, would read as "fine". -->
+        <!-- The dot is decoration; the word beside it carries the state. -->
         {#if job.status === 'stale'}
           <span class="size-2 shrink-0 rounded-full bg-destructive" aria-hidden="true"></span>
         {:else if job.status === 'never'}
@@ -95,9 +81,7 @@
               <span class="font-medium text-destructive">Overdue</span>
               <span class="text-muted-foreground">· last success {job.ageLabel}</span>
             {:else if job.status === 'never'}
-              <!-- Deliberately not red: on a fresh database this is simply the
-                   state before the first run, and nothing distinguishes it from
-                   a job that was never deployed. -->
+              <!-- Not red: on a fresh database this is the state before the first run. -->
               <span class="text-muted-foreground">No run recorded yet</span>
             {:else}
               <span class="text-muted-foreground">Ran {job.ageLabel}</span>
@@ -108,10 +92,7 @@
     {/each}
   </div>
 
-  <!-- Zero-suppressed on purpose: this card's whole design is that silence
-       means healthy, and a permanent "0 aged out" would be the one line on it
-       that says nothing. Not red either — nothing has failed, and the jobs
-       above are what red means here. -->
+  <!-- Zero-suppressed: silence means healthy. Not red either, since nothing has failed. -->
   {#if agedOutTotal > 0}
     <Card.Content>
       <p class="text-sm text-muted-foreground">
@@ -128,9 +109,7 @@
     <h2 class="font-display text-xl font-semibold">Restaurants</h2>
     <p class="mt-0.5 max-w-prose text-sm text-muted-foreground">
       {#if needAttention > 0}
-        <!-- Counted, not a ratio: the demo can never be in the numerator, so
-             any denominator drawn from the full list understates how many
-             restaurants were even eligible. -->
+        <!-- Counted, not a ratio: the demo can never be in the numerator. -->
         {needAttention}
         {needAttention === 1 ? 'restaurant' : 'restaurants'} still {needAttention === 1
           ? 'needs'
@@ -159,8 +138,6 @@
         aria-label="Filter restaurants"
       />
     </InputGroup.Root>
-    <!-- Announced rather than only drawn: a filter that silently empties the
-         list below it is the one state a screen reader would never hear. -->
     <p class="sr-only" role="status">
       {shown.length} of {data.restaurants.length} restaurants shown
     </p>

@@ -21,130 +21,50 @@ import { logoUrl } from './logos';
 import { sendsEmail, sendsSms } from './sending';
 import { broadcastSms } from './sms/templates/broadcast';
 
-/**
- * Draining broadcast runs, a batch a minute.
- *
- * The claim (`message.runId`) is what makes this safe to run twice at once and
- * safe to resume after a crash: winning the insert grants the right to mail
- * somebody, so nobody is mailed twice however the run is interrupted. The
- * design and the arithmetic behind these constants are in decisions.md,
- * "A broadcast is a run, and the run names the claim".
- */
+// Draining broadcast runs, a batch a minute. The claim (`message.runId`) is
+// what makes a tick safe to run twice at once and to resume after a crash. The
+// arithmetic behind the constants is in docs/decisions.md, "A broadcast is a
+// campaign_run".
 
 /**
- * Recipients per run, per tick.
- *
- * **Bounded by the clock, not by subrequests** — which is a correction, not a
- * restatement. This was derived from Cloudflare's ~1000 subrequests per
- * invocation, a limit Cloudflare retired in February 2026 (the paid-plan
- * default is 10,000, and a full tick spends under 900). The number survives the
- * correction; the reason for it does not.
- *
- * The real arithmetic is time. A full batch of ~110 was measured at ~29s
- * against a real provider — ~264ms a recipient, which is the Resend round trip
- * and not `GAP_MS`, so the provider paces this and the gap is only insurance.
- * At that rate:
- *
- *     BATCH 100        100 x 0.264      = 26.4 s   of DRAIN_DEADLINE_MS 45 s
- *     both runs        2 x 26.4         = 52.8 s   over it, deliberately
- *
- * So one run gets its whole batch with a third of the deadline in hand — the
- * margin `DRAIN_DEADLINE_MS` claims, reached from the other side — and a second
- * concurrent run gets ~70 before the deadline stops it and it resumes next
- * tick. A loaded tick therefore delivers ~170, not 200.
- *
- * That the retired ceiling unlocks nothing here is the point worth keeping:
- * raising this spends the same 45 seconds, so a bigger batch simply takes them
- * from the second restaurant's run, which is exactly the "my send hasn't
- * started" failure `MAX_RUNS_PER_TICK` exists to prevent. The lever, if
- * throughput is ever wanted, is `DRAIN_DEADLINE_MS` against the 60-second cron
- * interval — and 45 of 60 is already thin.
+ * Recipients per run, per tick. Bounded by `DRAIN_DEADLINE_MS`, not by
+ * subrequests: a Resend round trip is ~264ms, so 100 spends ~26s of 45.
+ * Raising it only takes seconds from the second run of the tick.
  */
 export const BATCH = BROADCAST_PER_MINUTE;
 
-/**
- * The same ceiling for a run that texts as well as mails.
- *
- * By time rather than by subrequests, now: a recipient on 'both' spends two
- * pacing slots and two provider calls where an email-only one spends one, so
- * ~528ms against ~264ms. `45 x 0.528 ≈ 23.8s` — the same wall clock a full
- * email batch costs, which is the whole purpose of a per-mix batch. A value
- * derived purely from time would be ~50; 45 is that with a margin, and it lands
- * where the old subrequest arithmetic did.
- *
- * Deliberately more than half of `BATCH` rather than exactly half: the 21610 and
- * unusable-number paths settle without sending, and an audience where only part
- * of the list consented to texts costs less than the worst case this assumes.
- */
+/** The ceiling for a run that texts as well as mails: two provider calls a recipient. */
 export const BATCH_BOTH_CHANNELS = BROADCAST_PER_MINUTE_BOTH;
 
 /**
- * And for a run that only texts — equal to `BATCH`, which is a change.
- *
- * It was 70, and the 30 it was missing was pure subrequest residue: a text-only
- * recipient costs ~6 subrequests against email's ~4, which mattered under the
- * ~1000 ceiling and does not under 10,000. **By time the two are the same
- * shape** — one pacing slot, one provider call, one recipient — so a text-only
- * batch has no reason to be smaller than an email one.
- *
- * The honest caveat, because it is the reason this was held at 70 for a while:
- * the email figure of ~264ms a recipient is *measured*, and **no Twilio
- * per-request latency has ever been measured here**. If Twilio's round trip is
- * nearer 500ms, 100 recipients is ~50s and every text-only tick truncates at
- * the deadline and resumes on the next one. That is designed behaviour rather
- * than breakage — the batch shortens, nothing is lost, and a send takes a tick
- * or two longer — but it would mean this number is quoting an optimism it has
- * not earned. `sendSms` logs its own duration precisely so the next person to
- * touch this can settle it from production instead of arguing from shape.
+ * For a run that only texts. Equal to `BATCH` by shape (one call a recipient),
+ * but no Twilio per-request latency has been measured here; `sendSms` logs its
+ * duration so this can be settled from production.
  */
 export const BATCH_SMS_ONLY = BROADCAST_PER_MINUTE_TEXT_ONLY;
 
-/** The batch size a run's channel mix allows. The values above own the why. */
+/** The batch size a run's channel mix allows. */
 function batchFor(channels: string): number {
   if (sendsSms(channels)) return sendsEmail(channels) ? BATCH_BOTH_CHANNELS : BATCH_SMS_ONLY;
   return BATCH;
 }
 
 /**
- * Minimum spacing between send *starts* — a ceiling of 8/s, under Resend's
- * documented **10 requests/second per team**. That limit is fixed per team
- * rather than by plan, and Resend raises it by request.
- *
- * In practice it rarely bites: a Resend round trip is ~265ms, so sequential
- * awaits already pace near 4/s on their own. It is insurance for the day the
- * provider is fast, which is exactly when a flat post-send sleep would fail to
- * hold the line.
- *
- * A 429 is not catastrophic — the claim is refunded and the recipient comes
- * back next tick — but it costs a round trip and stops the batch.
+ * Minimum spacing between send starts: a ceiling of 8/s, under Resend's 10
+ * requests/second per team. Insurance for the day the provider is fast.
  */
 export const GAP_MS = 125;
 
 /**
- * Runs drained per tick, oldest first.
- *
- * Two rather than one deliberately, and the reason has changed with the ceiling
- * it used to cite. One run per tick would *not* let `BATCH` double: the batch is
- * bounded by `DRAIN_DEADLINE_MS`, which one run already spends 26 of 45 seconds
- * of, so a single campaign would finish somewhat faster and not twice as fast.
- *
- * What two buys is that a second restaurant's broadcast starts *now* rather
- * than after the first finishes entirely. It costs that second run part of its
- * batch — the two share one deadline, so it gets roughly 70 of 100 before being
- * stopped and resuming — and that is the right trade: "my send hasn't started"
- * is a worse experience than "it took eighteen minutes".
+ * Runs drained per tick, oldest first. Two so a second restaurant's broadcast
+ * starts now rather than after the first finishes; they share one deadline.
  */
 export const MAX_RUNS_PER_TICK = 2;
 
 /**
- * Wall-clock stop, inside Cloudflare's ~100s edge timeout on the cron Worker's
- * fetch and inside the one-minute cron interval, so ticks cannot routinely
- * overlap.
- *
- * A full batch measured ~29s against a real provider, so there is roughly a
- * third in hand. It is the binding constraint on a slow day — which is the
- * point: the batch shortens and the run continues next tick, rather than the
- * invocation being cut off mid-send with claims left dangling.
+ * Wall-clock stop, inside Cloudflare's ~100s edge timeout and the one-minute
+ * cron interval. On a slow day the batch shortens and resumes next tick rather
+ * than being cut off mid-send with claims dangling.
  */
 export const DRAIN_DEADLINE_MS = 45_000;
 
@@ -176,13 +96,7 @@ export interface BroadcastTickSummary {
   swept: number;
   /**
    * Crashed two-step transitions completed here: a finished run whose campaign
-   * never got its flip to `sent`, and a cancelled campaign whose run was never
-   * flipped off `running` (`repairCrashedCancels`).
-   *
-   * Counted rather than left silent because it is the only evidence each close
-   * is two writes: a repair that logged nothing would make a Worker dying in
-   * that window indistinguishable from an idle tick, however often it happened.
-   * A repaired campaign drains nothing, so it has no `runs` entry to appear in.
+   * never flipped to `sent`, and a cancelled campaign whose run stayed `running`.
    */
   repaired: number;
   runs: DrainSummary[];
@@ -190,21 +104,9 @@ export interface BroadcastTickSummary {
 
 /**
  * Settles claims left behind by an invocation that died between claiming and
- * settling. Without this they stay `pending` forever and their run can never
- * finish, because completion requires nothing in flight.
- *
- * Deliberately **not** scoped to broadcast claims, even though it lives here. A
- * reminder or review-request that died the same way is worse off: nothing else
- * sweeps it, and `alreadyHandled` tests whether a row exists rather than what it
- * says, so that guest silently never gets that email again. Settling it `failed`
- * both frees the stage and puts the casualty in the admin retry worklist, which
- * only lists `failed`.
- *
- * The upshot is that `pending` now means "in flight right now" everywhere, which
- * is what `message_stale_claim_idx` is sized against.
- *
- * Fifteen minutes is far longer than the deadline above, so this can never
- * catch a send that is merely still running.
+ * settling. Deliberately not scoped to broadcast claims: a stuck reminder or
+ * review-request has no other sweeper, and `failed` puts it in the admin retry
+ * worklist. Fifteen minutes is far past the deadline, so a live send is never caught.
  */
 async function sweepStale(now: Date): Promise<number> {
   const cutoff = new Date(now.getTime() - STALE_PENDING_MINUTES * 60_000);
@@ -217,19 +119,10 @@ async function sweepStale(now: Date): Promise<number> {
 }
 
 /**
- * The next recipients this run has not reached, oldest signup first.
- *
- * Two halves matter. `createdAt <= startedAt` freezes the audience at the run's
- * start, so the set is finite and guests who join mid-drain are left to the
- * welcome sequence. The `notExists` is the anti-join against the claim, which
- * is what makes the batch advance — a reached recipient drops out, so the query
- * cannot keep returning the same head of the queue the way a purely
- * age-ordered batch would.
- *
- * The claim anti-join is the *only* thing that drops a recipient — offer state
- * never does. An offer drop mints before it claims, so a recipient whose claim
- * came back (a 429 refund, a crash) is re-selected here still holding this
- * run's offer, which `ensureOffer` then adopts rather than re-minting.
+ * The next recipients this run has not reached, oldest signup first. The
+ * audience is frozen at `startedAt`; the claim anti-join is the only thing
+ * that drops a recipient, never offer state, so a refunded claim is re-selected
+ * still holding this run's offer.
  */
 function dueRecipients(
   restaurantId: string,
@@ -238,12 +131,8 @@ function dueRecipients(
   limit: number,
   channels: string
 ) {
-  // Due on a channel means: this run sends on it, this guest is reachable on
-  // it, and no row for it exists yet. Owed on *either* channel is enough to
-  // select the guest — the engine then works whichever legs are still open, so
-  // a text that failed its budget yesterday brings its recipient back today
-  // without re-mailing them. `owedOn` is shared with the progress page's
-  // remaining count, so what the UI calls "left" is what this query will send.
+  // Owed on either channel selects the guest; `owedOn` is shared with the
+  // progress page's remaining count.
   return db
     .select(recipientColumns)
     .from(customer)
@@ -266,24 +155,13 @@ async function loadContext(campaignId: string) {
   return row;
 }
 
-/**
- * How often the loop re-asks whether it should still be sending.
- *
- * The batch is selected once, but pausing a restaurant and cancelling a
- * broadcast are both things somebody does *while* mail is moving and expects to
- * take effect immediately. Re-reading per recipient would cost a query per
- * send; this bounds how many more guests can be mailed after a stop to at most
- * this many, for one extra query per this many sends.
- */
+/** How often the loop re-asks whether it should still be sending: the most guests mailed after a stop. */
 const STOP_CHECK_EVERY = 20;
 
 /**
- * Whether this run may still send — one query answering pause *and* cancel
- * together, because they are the same question from the sender's point of view.
- *
- * The campaign leaving `sending`, the run leaving `running`, or the restaurant
- * being paused all mean stop. Checking only one of them is how "Stop sending"
- * ends up mailing another hundred people.
+ * Whether this run may still send. Campaign leaving `sending`, run leaving
+ * `running`, or the restaurant paused all mean stop; checking only one is how
+ * "Stop sending" mails another hundred people.
  */
 async function stillSending(campaignId: string, runId: string): Promise<boolean> {
   const [row] = await db
@@ -326,8 +204,7 @@ async function drainRun(
 
   const ctx = await loadContext(work.campaignId);
   if (!ctx) return empty;
-  // Re-read rather than trusting the batch query, which was taken at the top of
-  // the tick: a pause or a cancel between then and now means stop.
+  // A pause or cancel since the batch query at the top of the tick means stop.
   if (!(await stillSending(work.campaignId, work.runId))) return empty;
 
   const channels = ctx.c.channels;
@@ -339,8 +216,7 @@ async function drainRun(
       restaurantId: work.restaurantId,
       label: 'broadcast',
       due: (limit) => dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, channels),
-      // An announcement issues nothing; the presence of a template IS the
-      // distinction between the two shapes of broadcast.
+      // An announcement issues nothing; the template's presence is the distinction.
       offer: ctx.t
         ? {
             templateId: ctx.t.id,
@@ -349,8 +225,7 @@ async function drainRun(
             orderingUrl: ctx.t.orderingUrl
           }
         : null,
-      // Handing the engine a builder is what turns a channel on, so the
-      // campaign's `channels` is consulted here and nowhere else in this file.
+      // Handing the engine a builder is what turns a channel on.
       email: sendsEmail(channels)
         ? (row, issued) =>
             broadcastEmail({
@@ -393,8 +268,7 @@ async function drainRun(
     }
   );
 
-  // A finished run means a finished broadcast. `fanOutRun` won the CAS on the
-  // run, so this flips the campaign exactly once however many drains raced.
+  // `fanOutRun` won the CAS on the run, so this flips the campaign exactly once.
   if (result.finished) {
     await db
       .update(campaign)
@@ -407,8 +281,7 @@ async function drainRun(
 
 /**
  * One tick: sweep abandoned claims, promote schedules whose time has come, then
- * drain the oldest runs. Never throws — a broadcast is not worth failing a
- * scheduled invocation over, and the next tick a minute later retries.
+ * drain the oldest runs. Never throws; the next tick retries.
  */
 export async function runDueBroadcasts(
   origin: string,
@@ -428,13 +301,9 @@ export async function runDueBroadcasts(
       try {
         let runId = item.runId;
         if (!runId) {
-          // No live run can mean two very different crashes, and they need
-          // opposite repairs. A `done` run means the broadcast already finished
-          // and the Worker died between closing the run and flipping the
-          // campaign — so complete the flip and move on. Creating a run here
-          // instead would re-send: for an announcement there is no offer
-          // anti-join, so the whole list would be mailed twice. A broadcast is
-          // one-shot, which is what makes any `done` run proof of completion.
+          // A `done` run means the Worker died between closing the run and
+          // flipping the campaign: complete the flip. Creating a run instead
+          // would mail an announcement's whole list twice.
           const [finished] = await db
             .select({ finishedAt: campaignRun.finishedAt })
             .from(campaignRun)
@@ -446,19 +315,13 @@ export async function runDueBroadcasts(
               .set({ status: 'sent', sentAt: finished.finishedAt ?? new Date() })
               .where(and(eq(campaign.id, item.campaignId), eq(campaign.status, 'sending')));
             summary.repaired++;
-            // Named individually as well as counted: the count says the crash
-            // window is being hit, this says which send it caught. A warning
-            // rather than an error — the repair worked, and nobody is paged for
-            // a broadcast that finished correctly a minute late.
             console.warn(`broadcast: completed a crashed flip for ${item.campaignId}`);
             continue;
           }
-          // Otherwise the campaign was promoted a moment ago, or its Worker
-          // died between promotion and ensureRun — same repair either way.
+          // Otherwise promoted a moment ago, or the Worker died before ensureRun.
           runId = await ensureRun(
             item.campaignId,
-            // Counted by the same rule the drain sends by, so the progress
-            // denominator matches the audience rather than the whole list.
+            // Counted by the rule the drain sends by, so the progress denominator matches.
             await countRecipients(item.restaurantId, { channels: item.channels })
           );
         }

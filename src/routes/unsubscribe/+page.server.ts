@@ -19,15 +19,9 @@ async function lookup(token: string) {
   return row;
 }
 
-// This page is the email opt-out, and only that. Texts are stopped by replying
-// STOP, which Twilio enforces on its own block list — so there is deliberately
-// no button here for them. Offering one would create a second kind of SMS
-// opt-out that exists only in our database, leaving smsOptedOutAt as something
-// to reason about rather than a plain cache of what Twilio already knows.
-//
-// GET is intentionally read-only: email link-scanners issue GET requests, so
-// unsubscribing here would opt people out who never clicked. The actual opt-out
-// is the POST action below, reached from the page's own form.
+// The email opt-out only: texts are stopped by replying STOP, which Twilio
+// enforces, so there is deliberately no SMS button here. GET is read-only:
+// link scanners issue GETs, so the opt-out is the POST action below.
 export const load: PageServerLoad = async ({ url }) => {
   const token = url.searchParams.get('token') ?? '';
   if (!token) return { status: 'not-found' as const };
@@ -36,7 +30,6 @@ export const load: PageServerLoad = async ({ url }) => {
   return {
     status: row.emailOptedOutAt ? ('already' as const) : ('confirm' as const),
     restaurantName: row.restaurantName,
-    // The page is the restaurant's, drawn on the guest paper with its mark.
     logoKey: row.logoKey,
     accent: row.accent
   };

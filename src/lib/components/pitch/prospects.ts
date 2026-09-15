@@ -1,16 +1,7 @@
 /**
- * Prospect profiles for the pitch deck (`/pitch?for=<slug>`).
- *
- * Static and client-safe on purpose: the deck is a sales instrument shown in
- * person or by link, a profile is a handful of public business facts about the
- * prospect's street, and a database row would buy nothing but a form. Nothing
- * here may be private — no contact details, no figures the prospect shared
- * with us — because the page is reachable by anyone who has the link.
- *
- * `?for=` is matched as an exact slug. Anything else keeps the original
- * behaviour — the value is shown verbatim in the title slide's "Prepared for"
- * badge — so `?for=Corner%20Pizza` still works as a name typed on the spot and
- * never silently becomes a different restaurant's profile.
+ * Prospect profiles for the pitch deck (`/pitch?for=<slug>`). Static and
+ * client-safe: public business facts only, no contact details and nothing a
+ * prospect told us in confidence, because the page is reachable by link.
  */
 
 export interface BlockEntry {
@@ -28,22 +19,14 @@ export type PlacementGroup = 'yours' | 'neighbours' | 'institutions';
 export interface Placement {
   /** 1 = the most eyes; unique and ascending within a list. */
   tier: number;
-  /** Where it sits — the prospect's own property, a neighbour, or an institution. */
   group: PlacementGroup;
   place: string;
-  /**
-   * Who passes it and how often. Absent on the generic list, which names no
-   * street — a number here is a claim about a real place.
-   */
+  /** Who passes it and how often. Absent on the generic list: a number here is a claim about a real place. */
   traffic?: string;
   audience: string;
   /** What the printed piece says. */
   wording: string;
-  /**
-   * The short line printed above the offer on the piece itself ("Waiting for
-   * the 73?"). Only the prospect's own placements get printed, so only they
-   * carry one.
-   */
+  /** The short line printed above the offer on the piece. Only the prospect's own placements carry one. */
   hook?: string;
 }
 
@@ -55,11 +38,7 @@ export interface Offer {
 export interface Prospect {
   /** The `?for=` key: lowercase, `[a-z0-9-]`. */
   slug: string;
-  /**
-   * The provisioned restaurant's slug — `/{restaurantSlug}/vip` is the signup
-   * page the pieces' QR codes point at, so the deck's examples scan for real.
-   * Not the `?for=` key: that names a profile, this names a restaurant.
-   */
+  /** The provisioned restaurant's slug, which the QR codes point at. Not the `?for=` key. */
   restaurantSlug: string;
   name: string;
   /** Fits on a box sticker. */
@@ -77,16 +56,11 @@ export const DEFAULT_OFFER: Offer = {
   sub: 'Scan, tell us where to send it, and it is yours next visit.'
 };
 
-/**
- * What the pieces and placements slides say when nobody is named. The fictional
- * demo restaurant rather than "your restaurant", so the generic deck is one
- * consistent restaurant from the guest slide through to the pieces.
- */
+/** What the pieces and placements slides say when nobody is named: the demo restaurant. */
 export const GENERIC: Pick<Prospect, 'name' | 'shortName' | 'offer' | 'restaurantSlug'> = {
   name: 'Trattoria Sole',
   shortName: 'Trattoria Sole',
-  // DEMO_SLUG in $lib/server/demo.ts, which a client module cannot import. The
-  // generic deck's codes open the live demo's signup page.
+  // DEMO_SLUG in $lib/server/demo.ts, which a client module cannot import.
   restaurantSlug: 'trattoria-sole',
   offer: DEFAULT_OFFER
 };
@@ -158,18 +132,10 @@ export const GENERIC_PLACEMENTS: Placement[] = [
   }
 ];
 
-/**
- * No profile ships today. The map is the extension point: add a `Prospect`
- * here and `/pitch?for=<slug>` picks it up — the title badge names them, the
- * placements and pieces slides speak about their street, and the `block` slide
- * appears if they carry competitor figures (see `deck.ts`).
- */
+/** No profile ships today; add a `Prospect` here and `/pitch?for=<slug>` picks it up. */
 export const PROSPECTS: Record<string, Prospect> = {};
 
-/**
- * Exact slug match after trim + lowercase; anything else is null, which the
- * deck treats as "no profile" and the title slide shows verbatim.
- */
+/** Exact slug match; anything else is null and the title slide shows the value verbatim. */
 export function resolveProspect(raw: string | null | undefined): Prospect | null {
   if (!raw) return null;
   return PROSPECTS[raw.trim().toLowerCase()] ?? null;

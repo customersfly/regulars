@@ -26,8 +26,7 @@ export const actions: Actions = {
       return fail(500, { values: form.values, message: 'Uploads are not configured.' });
     }
 
-    // Upload before the insert, so a saved row never points at a logo that was
-    // never stored. The reverse — an object with no row — is cleaned up below.
+    // Upload before the insert, so a saved row never points at a logo that was never stored.
     const newLogo = form.logo.status === 'ok' ? form.logo : null;
     if (newLogo && bucket) {
       try {
@@ -38,8 +37,7 @@ export const actions: Actions = {
       }
     }
 
-    // The welcome text and its promo code belong to the restaurant's welcome
-    // campaign, not to the restaurant row.
+    // The welcome text and promo code belong to the welcome campaign, not the restaurant row.
     const { offerDescription, welcomePromoCode, ...restaurantColumns } = form.parsed;
 
     let created;
@@ -49,9 +47,7 @@ export const actions: Actions = {
         .values({ ...restaurantColumns, logoKey: newLogo?.key ?? null })
         .returning({ id: restaurant.id });
     } catch (e) {
-      // No row will reference this upload, and a duplicate slug is an ordinary
-      // mistake to make twice — without this, each retry leaves an object in R2
-      // that nothing points at and nothing will ever collect.
+      // No row will reference this upload; nothing else would ever collect it.
       if (newLogo && bucket) await deleteLogo(bucket, newLogo.key);
 
       if (uniqueViolationConstraint(e) !== null) {
@@ -70,8 +66,7 @@ export const actions: Actions = {
         promoCode: welcomePromoCode
       });
     } catch (e) {
-      // A restaurant that can't issue its welcome offer is worse than no
-      // restaurant: its signup page would 500 for every guest. There are no
+      // A restaurant without a welcome offer 500s its signup page. No
       // transactions here, so undo the parts that did land.
       console.error(
         `admin: creating welcome campaign failed: ${e instanceof Error ? e.message : e}`
@@ -82,22 +77,9 @@ export const actions: Actions = {
     }
 
     try {
-      // Deliberately its own try, and deliberately not fatal. The birthday
-      // campaign sends on its own schedule, so a restaurant without one is
-      // merely missing a feature until the next save — unlike the welcome
-      // campaign above, whose absence 500s the signup page. Undoing a perfectly
-      // good restaurant over it would be the wrong trade, and the edit form's
-      // self-heal picks it up on the next save — as a *draft*, so a restaurant
-      // that lands here is one whose owner has to switch the automation on. The
-      // rare error path erring towards not sending is the right way round; it
-      // is the reason to read this log line rather than ignore it.
-      //
-      // It opens on the welcome offer's own text: the admin typed that for this
-      // restaurant a moment ago, which makes it a better first birthday offer
-      // than any sentence we could write for every restaurant — and it is
-      // already short enough for a text, which our own wording was not. The
-      // promo code is deliberately *not* copied; a code minted for the welcome
-      // offer is not one this campaign may spend.
+      // Not fatal: a missing birthday campaign is a feature the settings
+      // save's self-heal fills in later, as a draft. It opens on the welcome
+      // text; the promo code is deliberately not copied.
       await ensureBirthdayCampaign(created.id, { description: offerDescription });
     } catch (e) {
       console.error(

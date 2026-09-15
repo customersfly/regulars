@@ -5,17 +5,12 @@ import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
 import { customer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
 
-/**
- * The mirror of /unsubscribe, and the only way back onto the list. The VIP
- * form deliberately cannot do this job (see the signup spec), so if this route
- * is wrong there is no second path that quietly compensates.
- */
+/** The mirror of /unsubscribe, and the only way back onto the list. */
 
 const url = (token?: string) =>
   new URL(`https://test.local/resubscribe${token !== undefined ? `?token=${token}` : ''}`);
 
-// The generated PageServerLoad admits `void`, which this load never returns;
-// narrowed so the assertions can read `.status` without a per-call cast.
+// Narrowed past the generated type's `void`, so assertions can read `.status`.
 const loadWith = (token?: string) =>
   load({ url: url(token) } as Parameters<typeof load>[0]) as Promise<
     Exclude<Awaited<ReturnType<typeof load>>, void>
@@ -25,8 +20,7 @@ const resubscribe = (token?: string) =>
 
 const OPTED_OUT = new Date('2026-07-01T12:00:00Z');
 
-// The slug is left to the builder's own counter — two guests in one test are
-// two restaurants, and a pinned slug would collide on the unique index.
+// The slug is left to the builder's counter: a pinned one would collide on the unique index.
 async function guest(over: Parameters<typeof makeCustomer>[1] = {}) {
   const rest = await makeRestaurant({ name: 'Testaurant' });
   const cust = await makeCustomer(rest.id, over);
@@ -55,9 +49,7 @@ describe('the resubscribe page', () => {
   });
 
   it('does NOT resubscribe the guest just for opening the link', async () => {
-    // The counterpart to the same rule on /unsubscribe: link-scanners issue
-    // GET requests, and resubscribing on one would put people back on a list
-    // they left without anyone ever clicking.
+    // Link scanners issue GET requests.
     const { cust } = await guest({ emailOptedOutAt: OPTED_OUT });
     await loadWith(cust.unsubscribeToken);
     expect((await row(cust.id)).emailOptedOutAt).toEqual(OPTED_OUT);
@@ -97,8 +89,7 @@ describe('the resubscribe action', () => {
   });
 
   it('leaves a guest who never opted out completely untouched', async () => {
-    // Guarded on isNotNull, so a replayed or guessed POST cannot move the
-    // consent stamp of someone who was already subscribed.
+    // A replayed POST must not move the consent stamp of someone already subscribed.
     const consent = new Date('2026-02-02T00:00:00Z');
     const { cust } = await guest({ emailConsentAt: consent });
 
@@ -114,8 +105,7 @@ describe('the resubscribe action', () => {
   });
 
   it('leaves the SMS channel alone', async () => {
-    // Same split as /unsubscribe, from the other side: texts are governed by
-    // Twilio's block list, so this page must not pretend to speak for them.
+    // Texts are governed by Twilio's block list; this page must not speak for them.
     const stopped = new Date('2026-06-01T00:00:00Z');
     const { cust } = await guest({ emailOptedOutAt: OPTED_OUT, smsOptedOutAt: stopped });
 

@@ -6,17 +6,10 @@ import { message } from '$lib/server/db/schema';
 import { svixHeaders, verifySvixSignature } from '$lib/server/svix';
 import type { RequestHandler } from './$types';
 
-/**
- * Resend delivery events, folded back onto the ledger row that sent them.
- *
- * Unlike Twilio's callbacks (decisions.md, "No Twilio webhooks"), this needs no CSRF workaround:
- * SvelteKit's pre-routing check only guards form content types and Resend posts
- * JSON. The other side of that coin is that nothing guards it either — hence
- * the signature check, which is the only thing standing between this endpoint
- * and the open internet (decisions.md, "The Resend webhook verifies a signature").
- */
+// Resend delivery events, folded back onto the ledger row that sent them. Resend
+// posts JSON, so SvelteKit's CSRF check does not apply; the signature check is
+// the only guard. See docs/decisions.md, "The Resend webhook".
 
-/** What we read out of a payload. Everything else in it is ignored. */
 interface ResendEvent {
   type?: string;
   created_at?: string;
@@ -39,8 +32,7 @@ function eventTime(...candidates: (string | undefined)[]): Date {
 }
 
 export const POST: RequestHandler = async ({ request }) => {
-  // Read the body as text, not JSON: the signature covers the exact bytes, and
-  // parsing then re-serialising would change them.
+  // As text, not JSON: the signature covers the exact bytes.
   const body = await request.text();
 
   const verified = await verifySvixSignature({
@@ -49,9 +41,7 @@ export const POST: RequestHandler = async ({ request }) => {
     body
   });
   if (!verified) {
-    // Deliberately unspecific, and deliberately not logged: an endpoint on the
-    // open internet gets background noise, and neither the caller nor our logs
-    // benefit from a running commentary on it.
+    // Deliberately unspecific and not logged: an open endpoint gets background noise.
     error(401, 'Not authorized.');
   }
 
@@ -63,9 +53,8 @@ export const POST: RequestHandler = async ({ request }) => {
   }
 
   const providerId = event.data?.email_id;
-  // Nothing to correlate. Operational mail (invites, sign-in codes, lead
-  // alerts) is deliberately outside the ledger, so this is the ordinary case
-  // rather than a problem — and it must answer 200, or Svix retries for hours.
+  // Operational mail is outside the ledger, so this is ordinary; it must answer
+  // 200 or Svix retries for hours.
   if (!providerId) return json({ ok: true });
 
   const [row] = await db
@@ -77,8 +66,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
   switch (event.type) {
     case 'email.delivered':
-      // First delivery wins; a duplicate webhook must not move the timestamp.
-      // Deliberately leaves `status` alone — it records what *we* did.
+      // First delivery wins. `status` is left alone: it records what we did.
       await db
         .update(message)
         .set({ deliveredAt: eventTime(event.data?.created_at, event.created_at) })
@@ -87,8 +75,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
     case 'email.clicked': {
       const link = event.data?.click?.link ?? '';
-      // Every automated email carries an unsubscribe link, and counting a click
-      // on it as engagement would make the review-request numbers a lie.
+      // An unsubscribe click is not engagement.
       if (link.includes('/unsubscribe')) break;
       await db
         .update(message)
@@ -102,10 +89,7 @@ export const POST: RequestHandler = async ({ request }) => {
     case 'email.failed': {
       const bounce = event.data?.bounce;
       const detail = [bounce?.type, bounce?.subType].filter(Boolean).join('/');
-      // Overwrites a 'sent' status on purpose: Resend accepting a message and
-      // the mailbox accepting it are different facts, and this is the later,
-      // truer one. sentAt and deliveredAt are left as they were — both did
-      // happen, and erasing them would lose the sequence of events.
+      // Overwrites a 'sent' status on purpose; sentAt and deliveredAt stay.
       await db
         .update(message)
         .set({
@@ -116,9 +100,8 @@ export const POST: RequestHandler = async ({ request }) => {
       break;
     }
 
-    // email.sent, email.opened, email.delivery_delayed and anything Resend adds
-    // later: acknowledged, deliberately unrecorded. There is no openedAt column
-    // and open tracking is a different decision from delivery tracking.
+    // email.sent, email.opened, email.delivery_delayed and anything later:
+    // acknowledged, deliberately unrecorded.
     default:
       break;
   }

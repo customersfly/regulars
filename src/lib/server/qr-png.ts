@@ -1,33 +1,17 @@
 import { encode } from 'uqr';
 
 /**
- * The signup QR as PNG bytes.
- *
- * Hand-encoded because there is nothing to encode it with: `uqr` renders SVG
- * only, and every raster library that would do this in one line — sharp, canvas,
- * resvg — is a native binary that does not run on workerd. What `uqr` does give
- * is `encode()`, a boolean module matrix, and a PNG of a QR code is about the
- * easiest image there is to write by hand: no palette, no filtering worth the
- * name, and `CompressionStream('deflate')` is the whole compressor, since its
- * output is zlib-wrapped and that is exactly what IDAT holds. A typical signup
- * URL lands around 1220px and 20 KB.
- *
- * This is the download; `qrSvg` in `./qr.ts` is the on-page render. They differ
- * in one thing on purpose — the quiet zone, see below.
+ * The signup QR as PNG bytes, hand-encoded over uqr's module matrix: no raster
+ * library runs on workerd, and `CompressionStream('deflate')` is zlib-wrapped,
+ * which is exactly what IDAT holds. This is the download; `qrSvg` is the
+ * on-page render, and they deliberately differ in the quiet zone.
  */
 
 /** 300 DPI expressed in PNG's own unit, pixels per metre (300 / 0.0254). */
 const PIXELS_PER_METRE = 11811;
 
-/**
- * The white margin around the code, in modules.
- *
- * Four, the number the QR spec asks for, where `qrSvg` leaves uqr's default of
- * one. The on-page render borrows its quiet zone from the white card behind it;
- * a downloaded file has no card and gets dropped onto a poster, a dark slide, a
- * photo of a table. The margin has to be inside the image or the code stops
- * scanning as soon as someone puts it somewhere we did not choose.
- */
+// Four modules, the QR spec's number, where `qrSvg` leaves uqr's default of
+// one: the on-page render has a white card behind it, a downloaded file does not.
 const QUIET_ZONE = 4;
 
 const SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -55,8 +39,7 @@ function chunk(type: string, body: Uint8Array): Uint8Array {
   return out;
 }
 
-// `BufferSource` rather than `Uint8Array` is what `CompressionStream` accepts,
-// and typing the source as anything narrower makes `pipeThrough` unassignable.
+// `BufferSource`: anything narrower makes `pipeThrough` unassignable.
 async function deflate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   const source = new ReadableStream<BufferSource>({
     start(controller) {
@@ -69,21 +52,16 @@ async function deflate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<Array
 }
 
 /**
- * @param targetPx the width to aim for. The result is a whole number of pixels
- * per module and so never exactly `targetPx`: a module split across a
- * fractional pixel boundary is a blurred edge, and a blurred edge at print size
- * is a code a phone gives up on. Rounded up rather than down, because a printer
- * downsampling an image costs nothing and upsampling one costs sharpness.
- * 1200px is roughly four inches at the 300 DPI the file declares.
+ * `targetPx` is rounded up to a whole number of pixels per module: a module
+ * split across a pixel is a blurred edge a phone gives up on. 1200px is about
+ * four inches at the 300 DPI the file declares.
  */
 export async function qrPng(data: string, targetPx = 1200): Promise<Uint8Array<ArrayBuffer>> {
   const qr = encode(data, { border: QUIET_ZONE });
   const scale = Math.max(1, Math.ceil(targetPx / qr.size));
   const width = qr.size * scale;
 
-  // 8-bit greyscale: one filter byte per scanline (0, "no filter" — the rows are
-  // runs of two values and deflate handles them without help), then one byte per
-  // pixel. Each module row is built once and copied `scale` times.
+  // 8-bit greyscale, one filter byte (0) per scanline then one byte per pixel.
   const stride = width + 1;
   const raw = new Uint8Array(stride * width);
   const row = new Uint8Array(stride);
@@ -102,8 +80,7 @@ export async function qrPng(data: string, targetPx = 1200): Promise<Uint8Array<A
   header[9] = 0; // colour type 0, greyscale
   // The remaining three — compression, filter, interlace — are 0, as PNG requires.
 
-  // pHYs, so a print shop's software opens the file at 300 DPI rather than
-  // guessing 72 and offering a four-inch code as a seventeen-inch one.
+  // pHYs, so print software opens the file at 300 DPI rather than guessing 72.
   const density = new Uint8Array(9);
   const perMetre = new DataView(density.buffer);
   perMetre.setUint32(0, PIXELS_PER_METRE);

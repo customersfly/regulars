@@ -1,20 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  /**
-   * The opening line of one of a restaurant's pages.
-   *
-   * It replaced `back-link.svelte`, which each of these pages used to lead
-   * with: a grey arrow and the restaurant's name, doing the work of both
-   * navigation and identity and doing neither visibly. Both moved up into the
-   * band (`/admin/restaurants/[id]/+layout.svelte`) — the band names the
-   * restaurant, the rail navigates it — so a page below is free to lead with
-   * its own subject, which is what this is.
-   *
-   * `description` is a snippet rather than a string because every one of these
-   * pages counts something in it, and a count that has to read well at zero,
-   * one and four hundred is a sentence with markup in it.
-   */
+  // The opening line of one of a restaurant's admin pages; the band above names
+  // the restaurant. `description` is a snippet because it usually carries a count.
   let { title, description, actions }: { title: string; description?: Snippet; actions?: Snippet } =
     $props();
 </script>

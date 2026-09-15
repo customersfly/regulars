@@ -12,26 +12,16 @@ import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/prov
 import { makeMember, makeRestaurant, makeUser, makeWelcome } from '../../../../tests/support/seed';
 import { actions } from './+page.server';
 
-/**
- * Inviting and removing an owner are the same work in two directions, on the
- * same list of people, which is why they live on this page rather than the
- * restaurant list. Both have to be exactly as narrow: one membership row, never
- * the account. An owner may hold other restaurants.
- *
- * The invite's account-*creation* path is not covered here. It goes through
- * `auth.api.createUser`, and nothing in the suite exercises Better Auth —
- * standing one up would mean a suite-wide mock in `server-mocks.ts`, since this
- * project shares one module registry and specs register no mocks of their own.
- * Everything that decides *whether* to create is covered below.
- */
+// The invite's account-creation path (`auth.api.createUser`) is not covered:
+// nothing in the suite exercises Better Auth. Everything that decides whether
+// to create is.
 
 function eventFor(id: string, fields: Record<string, string>) {
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
   return {
     params: { id },
-    // `headers` is what authorizes `auth.api.createUser` in a real request; the
-    // paths here never reach it, but the action reads the property.
+    // The action reads `headers` even on paths that never reach `createUser`.
     request: { formData: async () => form, headers: new Headers() },
     url: new URL(`https://test.local/admin/restaurants/${id}`)
   } as unknown as Parameters<typeof actions.removeOwner>[0];
@@ -134,8 +124,7 @@ describe('inviteOwner', () => {
     expect(result).toEqual({ invited: true, email: 'dana@owner.test', emailSent: false });
   });
 
-  // `inviteMessage`, never `message` — the page renders `message` inside the
-  // settings form, where a refused invite would read as a failed save.
+  // `inviteMessage`, never `message`: the page renders `message` inside the settings form.
   it.each([
     ['an address that is not one', { ...FIELDS, email: 'dana at owner dot test' }],
     ['a missing name', { ...FIELDS, name: '   ' }]
@@ -197,9 +186,6 @@ describe('removeOwner', () => {
   });
 
   it('refuses a member that is not an owner', async () => {
-    // Membership rows are only created for owners today, but the guard is on
-    // the role, not the assumption — a future non-owner member must not be
-    // deletable through a button labelled for owners.
     const rest = await makeRestaurant();
     const other = await makeUser({ role: 'admin' });
     await makeMember(other.id, rest.id);
@@ -210,8 +196,7 @@ describe('removeOwner', () => {
     };
 
     expect(result.status).toBe(400);
-    // `removeMessage`, not `message` — the page shows `message` inside the
-    // settings form, where this failure would read as a failed save.
+    // `removeMessage`, not `message`, for the same reason as `inviteMessage`.
     expect(result.data.removeMessage).toContain('Only owners');
     expect(result.data.message).toBeUndefined();
     expect(await membershipsOf(other.id)).toHaveLength(1);
@@ -229,8 +214,7 @@ describe('removeOwner', () => {
 describe('save', () => {
   beforeEach(resetDb);
 
-  // The provisioning facts — the only fields the settings form carries
-  // (decisions.md §54).
+  // The provisioning facts, the only fields the settings form carries.
   const FIELDS = {
     name: 'Testaurant Renamed',
     redemption: 'online',
@@ -298,10 +282,8 @@ describe('save', () => {
   });
 
   it('fills in a missing birthday campaign as a draft, from the stored welcome text', async () => {
-    // The self-heal exists for restaurants provisioned before birthday offers
-    // did. Their owner has never been shown the automation and this save is
-    // usually about something else, so it must not start texting their guests
-    // at 9am tomorrow.
+    // A routine save must not start texting the guests of a restaurant
+    // provisioned before birthday offers existed.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {}, [{ description: 'A free tiramisù on your next visit' }]);
 
@@ -341,8 +323,6 @@ describe('save', () => {
   });
 
   it('refuses a switch to a mode with an online door while there is no ordering site', async () => {
-    // The admin cannot type one on this page any more, and `online` without it
-    // makes every link a 404.
     const rest = await makeRestaurant({ redemption: 'in-store', orderingUrl: null });
     await makeWelcome(rest.id);
 
@@ -355,8 +335,6 @@ describe('save', () => {
   });
 
   it('still saves a restaurant already missing its ordering site when the mode stays', async () => {
-    // The guard is about a switch; it must not lock an admin out of fixing a
-    // name on a restaurant that already has the gap.
     const rest = await makeRestaurant({ orderingUrl: null });
     await makeWelcome(rest.id);
 
@@ -365,9 +343,8 @@ describe('save', () => {
   });
 
   it('restores the first welcome offer when every offer was retired', async () => {
-    // The residual race in retireAutomationTemplate: two retires at once leave
-    // nothing active, the signup page 500s and the owner page 404s. Written as
-    // the end state directly, since PGlite cannot run the two at once.
+    // The residual race in retireAutomationTemplate, written as its end state
+    // since PGlite is single-connection and cannot run two retires at once.
     const rest = await makeRestaurant();
     const { campaign: welcome } = await makeWelcome(rest.id, {}, [
       { description: 'A free starter' },

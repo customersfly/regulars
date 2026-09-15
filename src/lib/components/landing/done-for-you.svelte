@@ -2,9 +2,6 @@
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 
-  // Four ruled rows, the same device the problem band uses: one claim each,
-  // one sentence of how. Not a checklist of ticks, which read as a pricing
-  // table's feature column.
   const included = [
     {
       title: 'Your signup page, your code, your table card',
@@ -19,19 +16,14 @@
       copy: 'No hardware, no POS integration, no training day. Your promo code, honoured by your own till.'
     },
     {
-      // Reconciled against the handbook's "What an owner can change": the
-      // welcome offers and text switches on Campaigns, three values on Settings.
+      // Reconcile against the handbook's "What an owner can change" before editing.
       title: 'The parts that stay yours',
       copy: 'The offers, up to five for guests to pick from. Your ordering link, your logo, and whether a message also goes by text. Everything else is ours to run.'
     }
   ];
 
-  /**
-   * A slice of the message ledger, which is the honest version of "we watch
-   * every send". The pair of channels is the point: email has a webhook and
-   * text does not, so the two columns cannot say the same thing and the panel
-   * does not pretend otherwise.
-   */
+  // A slice of the message ledger. Email has a webhook and text does not, so
+  // the two channels must not claim the same thing.
   const ledger = [
     { campaign: 'Welcome offer', channel: 'email', status: 'Delivered', tone: 'good' },
     { campaign: 'Welcome offer', channel: 'text', status: 'Accepted', tone: 'soft' },
@@ -63,7 +55,6 @@
       </ul>
     </div>
 
-    <!-- The ledger, which is what "we watch every send" actually looks like. -->
     <div class="relative mx-auto w-full max-w-md lg:sticky lg:top-28">
       <div class="rounded-3xl border bg-card p-6 shadow-xl shadow-foreground/8" aria-hidden="true">
         <div class="border-b pb-4">

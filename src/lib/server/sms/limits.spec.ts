@@ -3,18 +3,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { consumeSendSmsBudget, consumeSignupSmsBudget, refundSendSmsBudget } from './limits';
 
-/**
- * The caps are asserted through their behaviour rather than by exporting the
- * numbers: what matters is which key each path charges and which refusal stops
- * it, not that a constant equals 500. Charging the wrong key is the failure
- * that costs money — a per-restaurant cap keyed on something shared would let
- * one restaurant spend everyone's budget.
- */
+// The caps are asserted through behaviour, not exported numbers: what matters
+// is which key each path charges and which refusal stops it.
 
 /** Runs a key up to its refusal, so a test can assert what happens after. */
 async function exhaust(key: string, spend: () => Promise<unknown>): Promise<void> {
-  // Rather than calling several hundred times: charge once so the row exists,
-  // then park its count above any cap this module sets.
+  // Charge once so the row exists, then park its count above any cap.
   await spend();
   const db = await testDb();
   await db.execute(sql`update rate_limit set count = 100000 where key = ${key}`);
@@ -38,8 +32,7 @@ describe('consumeSendSmsBudget', () => {
   it('refuses when the restaurant has spent its day', async () => {
     await exhaust('sms:rest:rest-1', () => consumeSendSmsBudget('rest-1'));
     expect(await consumeSendSmsBudget('rest-1')).toBe(false);
-    // ...and only that restaurant. A per-restaurant cap that stopped everyone
-    // would make one busy list an outage for every other client.
+    // And only that restaurant.
     expect(await consumeSendSmsBudget('rest-2')).toBe(true);
   });
 
@@ -50,9 +43,7 @@ describe('consumeSendSmsBudget', () => {
 
   it('does not let a spent global ceiling inflate a restaurant that sent nothing', async () => {
     // The restaurant key is charged before the global one, so a global refusal
-    // must give it back: an hourly job re-asking during a global outage would
-    // otherwise push the restaurant's own counter past its cap on refusals
-    // alone, locking it out of a window it never spent.
+    // must give it back.
     await exhaust('sms:global', () => consumeSendSmsBudget('rest-1'));
     const before = await countOf('sms:rest:rest-2');
     expect(await consumeSendSmsBudget('rest-2')).toBe(false);
@@ -61,14 +52,11 @@ describe('consumeSendSmsBudget', () => {
   });
 
   it('holds the demo to a tighter day than a real restaurant', async () => {
-    // The demo's signup form is the one public, unauthenticated surface that
-    // texts strangers on demand — its old hard ceiling was 100/day, and moving
-    // to the shared module must not quintuple it as a side effect.
+    // The demo's signup form is the one public surface that texts strangers on demand.
     const db = await testDb();
     await consumeSendSmsBudget('demo-rest', { demo: true });
     await db.execute(sql`update rate_limit set count = 100 where key = 'sms:rest:demo-rest'`);
     expect(await consumeSendSmsBudget('demo-rest', { demo: true })).toBe(false);
-    // The same count is nowhere near a real restaurant's cap.
     await consumeSendSmsBudget('real-rest');
     await db.execute(sql`update rate_limit set count = 100 where key = 'sms:rest:real-rest'`);
     expect(await consumeSendSmsBudget('real-rest')).toBe(true);
@@ -123,9 +111,7 @@ describe('consumeSignupSmsBudget', () => {
   });
 
   it('does not charge the daily budget for a request the phone cap already refused', async () => {
-    // The whole point of the ordering: a bot hammering one number must not be
-    // able to burn the restaurant's day on sends that were never going to
-    // happen. Each check short-circuits, so the spend keys stay untouched.
+    // A bot hammering one number must not burn the restaurant's day.
     await exhaust('sms:phone:+15551234567', () =>
       consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')
     );
@@ -144,10 +130,8 @@ describe('consumeSignupSmsBudget', () => {
   });
 
   it('shares the daily ceilings with the scheduled sends, and names the refusal', async () => {
-    // One budget, whichever path spends it: a restaurant that texted its whole
-    // day away on broadcasts has none left for signups either. The reason is
-    // 'budget', not 'abuse' — the caller ledgers this one, because the guest
-    // it refused was real and the welcome text is never retried on its own.
+    // 'budget', not 'abuse': the caller ledgers this one, since the guest was
+    // real and the welcome text is never retried on its own.
     await exhaust('sms:rest:rest-1', () => consumeSendSmsBudget('rest-1'));
     expect(await consumeSignupSmsBudget('+15551234567', '203.0.113.9', 'rest-1')).toEqual({
       ok: false,

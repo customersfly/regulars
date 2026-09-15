@@ -1,18 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  /**
-   * An email, in something shaped like the client it arrives in.
-   *
-   * The preview itself is a sandboxed iframe of the real template's HTML, and
-   * an iframe on its own is a rectangle with no sender, no subject and no
-   * indication that what is inside it is mail at all. The header strip is what
-   * makes it read as an inbox rather than as an embedded page — and it carries
-   * the two lines the template does not render for itself: who it comes from,
-   * and the subject line the send actually sets. No window buttons above it:
-   * three grey dots are a desktop browser's chrome, and no mail app a guest
-   * reads this in has them.
-   */
+  // An email preview with the two lines the template does not render for
+  // itself: the sender and the subject the send actually sets.
   let { from, subject, children }: { from: string; subject: string; children: Snippet } = $props();
 </script>
 

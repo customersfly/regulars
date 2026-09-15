@@ -2,14 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { segments } from '$lib/sms';
 import { reviewRequestEmailFor, reviewRequestSmsFor } from './review-request';
 
-/**
- * The one rule this module exists to hold: the two channels link to *different*
- * places, and neither may drift to the other's.
- *
- * Three callers render this stage — the hourly backstop, the inline send at
- * redemption, and the admin retry worklist — so the failure being guarded here
- * is a fourth one copying the wrong half of the pair.
- */
+/** The two channels link to different places, and neither may drift to the other's. */
 
 const GOOGLE_URL =
   'https://search.google.com/local/writereview?placeid=ChIJrTLr-GyuEmsRBfy61i59si0&hl=en';
@@ -31,12 +24,10 @@ describe('the review-request message pair', () => {
   it('sends the email straight to the restaurant’s own review page', () => {
     const email = reviewRequestEmailFor(ctx);
 
-    // Escaped in the markup, bare in the plain-text part. A real review URL
-    // carries query parameters, so the `&` is the interesting character here.
+    // Escaped in the markup, bare in the plain-text part.
     expect(email.html).toContain(GOOGLE_URL.replace(/&/g, '&amp;'));
     expect(email.text).toContain(GOOGLE_URL);
-    // Nothing in the mail should route through the short redirect: it exists to
-    // buy septets, and an email has no such budget to spend.
+    // The short redirect exists to buy septets; an email has no such budget.
     expect(email.html).not.toContain('/review/');
     expect(email.subject).toBe('How was your visit to Testaurant?');
     expect(email.replyTo).toBe('hello@testaurant.example');
@@ -64,9 +55,7 @@ describe('the review-request message pair', () => {
   });
 
   it('names the logo by slug, from the same origin as every other link', () => {
-    // By slug and not by object key: the email outlives the object, which a
-    // later replace deletes. And a preview deployment holds its own R2
-    // objects, so a URL pointing at production would 404 from there.
+    // By slug and not by object key: the email outlives the object.
     const email = reviewRequestEmailFor({
       ...ctx,
       logoKey: 'abc.png',
@@ -82,8 +71,7 @@ describe('the review-request message pair', () => {
   it('leaves the compliance footer out of neither channel', () => {
     const email = reviewRequestEmailFor({ ...ctx, contactEmail: null, postalAddress: null });
 
-    // A null address is allowed through — the shell decides what to render — but
-    // the unsubscribe link is not optional on any marketing mail.
+    // A null address is allowed through, but the unsubscribe link is not optional.
     expect(email.text).toContain('unsubscribe?token=unsub-token-1');
     expect(email.replyTo).toBeUndefined();
   });

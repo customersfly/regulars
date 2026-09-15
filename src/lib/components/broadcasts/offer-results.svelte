@@ -4,19 +4,8 @@
   import * as Table from '$lib/components/ui/table';
   import type { OfferStat } from '$lib/server/campaign-stats';
 
-  /**
-   * Which offer in a set guests actually pick — the question a set makes
-   * askable.
-   *
-   * Every guest is given every active offer and takes one (decisions.md §52).
-   * So "Offered" counts the guests who had each to choose, "Picked" counts the
-   * guests who took it, and the Picked column adds up to the guests who used
-   * their welcome gift — the figure in the tiles above. The caption says so.
-   *
-   * Drawn only where the set has ever been plural. One offer's numbers are the
-   * tiles' numbers, and a table repeating them would be a second answer to a
-   * question already on the page.
-   */
+  // Which offer in a set guests pick. "Offered" counts the guests who had each
+  // to choose, "Picked" the guests who took it, so Picked sums to the tiles' used figure.
 
   let {
     offers,
@@ -24,9 +13,7 @@
     showRedemptions
   }: {
     offers: OfferStat[];
-    /** The restaurant has an online door, so clicks are a figure at all. */
     showClicks: boolean;
-    /** …and a counter, so in-store redemptions are. */
     showRedemptions: boolean;
   } = $props();
 
@@ -44,86 +31,74 @@
     </p>
   </div>
 
-  <!-- Wrapped, because the cells are `whitespace-nowrap`: in a narrow column
-       an unwrapped table quietly clips its right-hand figures instead of
-       scrolling. The ring sits on the outer box and the scroller carries the
-       `rail` fade, so a clipped Use rate column says so at the edge instead of
-       ending mid-figure. -->
+  <!-- The cells are `whitespace-nowrap`, so the table scrolls inside the ring with the `rail` fade. -->
   <div class="rounded-xl ring-1 ring-foreground/10">
-    <!-- A focusable region, so a keyboard can scroll a table wider than the
-         column (a plain div with overflow is unreachable without a mouse).
-         The scrollable-region pattern the compiler's rule does not know:
-         a labelled region with tabindex="0" is what the ARIA authoring
-         practices prescribe for exactly this. -->
+    <!-- A labelled region with tabindex="0" so a keyboard can scroll it: the ARIA scrollable-region pattern. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       use:rail
-      class="rail-fade overflow-x-auto rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      class="overflow-x-auto rounded-xl rail-fade focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       role="region"
       aria-label="Results by offer"
       tabindex="0"
     >
-    <Table.Root>
-      <Table.Header>
-        <Table.Row>
-          <Table.Head>Offer</Table.Head>
-          <Table.Head class="text-right">Offered</Table.Head>
-          <Table.Head class="text-right">Picked</Table.Head>
-          {#if showClicks && showRedemptions}
-            <Table.Head class="text-right">Clicks</Table.Head>
-            <Table.Head class="text-right">In store</Table.Head>
-          {/if}
-          <!-- "Use rate", the words the Results tile and the automation's own
-               tiles use for the same ratio; "Take-up" was a third name. -->
-          <Table.Head class="text-right">Use rate</Table.Head>
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {#each offers as offer (offer.templateId)}
-          {@const counted =
-            showClicks && showRedemptions
-              ? offer.used
-              : showRedemptions
-                ? offer.redeemed
-                : offer.clicked}
-          <Table.Row class={offer.retiredAt !== null ? 'text-muted-foreground' : ''}>
-            <Table.Cell class="max-w-64 truncate whitespace-normal">
-              {offer.description}
-              {#if offer.retiredAt !== null}
-                <Badge variant="outline" class="ms-2 align-middle text-[10px]">Retired</Badge>
-              {/if}
-            </Table.Cell>
-            <Table.Cell class="text-right tabular-nums">{num.format(offer.issued)}</Table.Cell>
-            <Table.Cell class="text-right tabular-nums">{num.format(offer.used)}</Table.Cell>
+      <Table.Root>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head>Offer</Table.Head>
+            <Table.Head class="text-right">Offered</Table.Head>
+            <Table.Head class="text-right">Picked</Table.Head>
             {#if showClicks && showRedemptions}
-              <!-- Only where there are two doors: with one, every pick came
-                   through it and a second column would repeat Picked. -->
-              <Table.Cell class="text-right tabular-nums">{num.format(offer.clicked)}</Table.Cell>
-              <Table.Cell class="text-right tabular-nums">{num.format(offer.redeemed)}</Table.Cell>
+              <Table.Head class="text-right">Clicks</Table.Head>
+              <Table.Head class="text-right">In store</Table.Head>
             {/if}
-            <Table.Cell class="text-right">
-              <!-- The figure, then the same figure as a shape. No rate until
-                   something has been offered: no rate is not a bad rate. -->
-              <span class="tabular-nums">
-                {offer.rate === null ? '—' : pct.format(offer.rate)}
-              </span>
-              <span class="block text-[11px] text-muted-foreground tabular-nums">
-                {num.format(counted)} of {num.format(offer.issued)}
-              </span>
-              <div
-                class="ms-auto mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-muted"
-                aria-hidden="true"
-              >
-                <div
-                  class="h-full rounded-full transition-[width] duration-500"
-                  style="width: {(offer.rate ?? 0) * 100}%; background-color: var(--chart-2)"
-                ></div>
-              </div>
-            </Table.Cell>
+            <Table.Head class="text-right">Use rate</Table.Head>
           </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
+        </Table.Header>
+        <Table.Body>
+          {#each offers as offer (offer.templateId)}
+            {@const counted =
+              showClicks && showRedemptions
+                ? offer.used
+                : showRedemptions
+                  ? offer.redeemed
+                  : offer.clicked}
+            <Table.Row class={offer.retiredAt !== null ? 'text-muted-foreground' : ''}>
+              <Table.Cell class="max-w-64 truncate whitespace-normal">
+                {offer.description}
+                {#if offer.retiredAt !== null}
+                  <Badge variant="outline" class="ms-2 align-middle text-[10px]">Retired</Badge>
+                {/if}
+              </Table.Cell>
+              <Table.Cell class="text-right tabular-nums">{num.format(offer.issued)}</Table.Cell>
+              <Table.Cell class="text-right tabular-nums">{num.format(offer.used)}</Table.Cell>
+              {#if showClicks && showRedemptions}
+                <!-- With one door, a second column would repeat Picked. -->
+                <Table.Cell class="text-right tabular-nums">{num.format(offer.clicked)}</Table.Cell>
+                <Table.Cell class="text-right tabular-nums">{num.format(offer.redeemed)}</Table.Cell
+                >
+              {/if}
+              <Table.Cell class="text-right">
+                <span class="tabular-nums">
+                  {offer.rate === null ? '—' : pct.format(offer.rate)}
+                </span>
+                <span class="block text-[11px] text-muted-foreground tabular-nums">
+                  {num.format(counted)} of {num.format(offer.issued)}
+                </span>
+                <div
+                  class="ms-auto mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-muted"
+                  aria-hidden="true"
+                >
+                  <div
+                    class="h-full rounded-full transition-[width] duration-500"
+                    style="width: {(offer.rate ?? 0) * 100}%; background-color: var(--chart-2)"
+                  ></div>
+                </div>
+              </Table.Cell>
+            </Table.Row>
+          {/each}
+        </Table.Body>
+      </Table.Root>
     </div>
   </div>
 </section>

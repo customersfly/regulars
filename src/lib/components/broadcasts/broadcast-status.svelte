@@ -10,12 +10,7 @@
   }: {
     broadcast: BroadcastSummary;
     showCounts?: boolean;
-    /**
-     * The "you can close this page" pace paragraph. Editor-page copy — on a
-     * list row it lands inline beside the name, telling the owner to close a
-     * page they are not on — so the page that is the send asks for it and the
-     * list does not.
-     */
+    /** The "you can close this page" pace paragraph; editor-page copy, not for a list row. */
     pace?: boolean;
   } = $props();
 
@@ -34,20 +29,14 @@
     LABELS[broadcast.status] ?? { text: broadcast.status, variant: 'secondary' }
   );
   let total = $derived(broadcast.run?.plannedRecipients ?? 0);
-  // `remaining` when the page has it — recipients still owed something on any
-  // channel, counted by the drain's own due rule — because `worked` is only a
-  // floor: a settled email marks a guest worked while their text can stay
-  // owed, so a both-channel run would read complete with texts still going
-  // out. `worked` is the fallback for surfaces that don't pay for the count;
-  // never `sent + failed`, whose halves overlap on a two-channel run and can
-  // exceed the denominator.
+  // `remaining` when the page has it, since `worked` is only a floor on a both-channel
+  // run; never `sent + failed`, whose halves overlap and can exceed the denominator.
   let done = $derived(
     broadcast.progress.remaining != null
       ? Math.max(total - broadcast.progress.remaining, 0)
       : broadcast.progress.worked
   );
-  // A texting run drains a smaller batch per minute; quoting the email-only
-  // pace at it would promise half the real wait.
+  // A texting run drains a smaller batch per minute.
   let perMinute = $derived(broadcastPerMinute(broadcast.channels));
 </script>
 
@@ -56,9 +45,7 @@
 
   {#if showCounts && broadcast.run}
     <span class="text-sm text-muted-foreground">
-      <!-- Recipients reached, not messages sent: a broadcast on both channels
-           writes two rows per guest, and counting those against a denominator
-           of guests reads as a bug however it is labelled. -->
+      <!-- Recipients reached, not messages sent: a both-channel broadcast writes two rows per guest. -->
       {num.format(broadcast.progress.sent)} reached
       {#if total > 0 && broadcast.status === 'sending'}
         of {num.format(total)}
@@ -67,8 +54,6 @@
         · {num.format(broadcast.progress.smsSent)} texted
       {/if}
     </span>
-    <!-- Failures are the only count worth interrupting for: everything else is
-         either fine or still moving. -->
     {#if broadcast.progress.failed > 0}
       <Badge variant="destructive" class="rounded-full">
         {num.format(broadcast.progress.failed)} couldn't be delivered

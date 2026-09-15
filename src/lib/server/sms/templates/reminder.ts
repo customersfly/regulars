@@ -21,28 +21,18 @@ export interface ReminderSmsData {
 }
 
 /**
- * The reminder text: the same offer, code and link as the reminder email, four
- * days on and still unclicked.
- *
- * Assembled against a septet budget rather than written as a fixed string, for
- * the reason the welcome text is: the offer URL is ~61 characters in production
- * and ~96 on a preview, so a layout that fits one segment locally silently
- * becomes two in CI. The description is what gives way — the email carries it
- * in full, and the link is right there.
+ * The reminder text, assembled against a septet budget: the offer URL is ~35
+ * septets longer on a preview than in production. The description gives way.
  */
 export function reminderSms(data: ReminderSmsData): SmsMessage {
-  // The code, the link and the STOP notice are the parts with no shorter form:
-  // a trimmed code is wrong and a trimmed URL is dead. Everything else is
-  // measured against what they leave.
+  // The code, the link and the STOP notice have no shorter form; everything
+  // else is measured against what they leave.
   const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
   const lead = brandLead(data.restaurantName);
 
   let room = SMS_LIMIT - septets(`${lead} ${tail}`);
 
-  // The nudge is what makes this a reminder rather than a second welcome text,
-  // so it is the last thing dropped — but it *is* droppable. A preview
-  // deployment's offer URL is ~35 septets longer than production's, which is
-  // enough on its own to leave no room for a sentence.
+  // The nudge is the last thing dropped, but it is droppable.
   const nudge = 'Your gift is still waiting.';
   const withNudge = room >= septets(nudge) + 1 ? nudge : '';
   if (withNudge) room -= septets(withNudge) + 1;

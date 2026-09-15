@@ -5,20 +5,9 @@ import RouteIcon from '@lucide/svelte/icons/route';
 import type { Component } from 'svelte';
 
 /**
- * The handbook, divided into the four questions it answers.
- *
- * One list because three things read it and none of them may disagree: the
- * rail down the side of `/admin/handbook`, the section headings on the page
- * itself, and `sections.spec.ts`, which fails the suite when a rail row names
- * an anchor no heading carries.
- *
- * The section headings are rendered by the page from `title` here, so those
- * four cannot drift by construction. The *topic* headings are written in the
- * section components, where the prose is — which is the drift the spec exists
- * to catch.
- *
- * `label` is what the rail shows and is terse for that reason; `title` is the
- * heading on the page and may be longer.
+ * The handbook's rail and section headings, read by the page and by
+ * `sections.spec.ts`. Topic headings are written in the section components, so
+ * they can drift from this list; the spec is what catches that.
  */
 export interface HandbookTopic {
   /** The heading's `id`, its `#hash`, and the rail row's target. */

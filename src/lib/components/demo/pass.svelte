@@ -7,18 +7,9 @@
   import TicketIcon from '@lucide/svelte/icons/ticket';
 
   /**
-   * The hub's status artefact: a guest pass, torn along its stub.
-   *
-   * It answers "how far am I?" and "what do I press?" together — a visitor
-   * returning mid-walkthrough (the cookie outlives the tab) opens the hub
-   * needing exactly those two answers. Progress is said once, by the chips: a
-   * tick is a finished beat, and the count beside "Admits one" is the same
-   * number in words. A bar and a "N to go" beside them were the same fact drawn
-   * twice more.
-   *
-   * The notch circles are painted in the page background and hung half outside
-   * the panel; `overflow-hidden` clips each to the half that lands inside, which
-   * is what cuts the hole. Same trick as the landing page's demo ticket.
+   * The hub's status artefact: a guest pass, torn along its stub. The notch
+   * circles are painted in the page background and hung half outside the
+   * panel; `overflow-hidden` clips them, which is what cuts the hole.
    */
   let {
     name,
@@ -41,8 +32,7 @@
   <div class="relative px-6 pt-6 pb-7 sm:px-8">
     <div class="flex items-start justify-between gap-4">
       <div class="min-w-0">
-        <!-- Caps here and nowhere else on the hub: it is the label printed on
-             the pass, not a kicker over a heading. -->
+        <!-- Tracked caps: the label printed on the pass, not a kicker over a heading. -->
         <p
           class="flex items-center gap-1.5 text-[0.65rem] font-semibold tracking-[0.24em] text-primary-ink uppercase"
         >
@@ -87,20 +77,14 @@
       {/each}
     </ol>
 
-    <!-- Desktop only. Below `lg` the pass stacks above the step list, and the
-         current step card carries this same button a screen further down — two
-         identical CTAs one scroll apart read as two different actions. On a
-         wide screen the pass sits beside the heading with the list out of view,
-         so it is the one control above the fold. -->
+    <!-- Desktop only: below `lg` the current step card carries this same button a screen down. -->
     <Button href={primary.href} variant="cta" size="cta" class="mt-6 w-full max-lg:hidden">
       {primary.label}
       <ArrowRightIcon />
     </Button>
   </div>
 
-  <!-- The tear. The notches hang off the stub's own top edge rather than a
-       fixed offset from the bottom, so they stay on the rule whatever the
-       stub's copy wraps to. -->
+  <!-- The tear. The notches hang off the stub's top edge, so they stay on the rule however the copy wraps. -->
   <div class="relative border-t border-dashed px-6 py-4 sm:px-8">
     <div
       class="absolute top-0 -left-3 size-6 -translate-y-1/2 rounded-full bg-background"

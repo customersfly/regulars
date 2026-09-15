@@ -7,21 +7,10 @@ import { qrPng } from '$lib/server/qr-png';
 import type { RequestHandler } from './$types';
 
 /**
- * The signup QR as a downloadable file.
- *
- * A real response with Content-Disposition rather than a `data:` URI on the
- * page: Safari ignores an anchor's `download` attribute for `data:` URIs and
- * navigates to the content instead, which would leave an admin unable to get
- * the file they need to send to a printer. This is the same approach the demo
- * lead CSV export already uses.
- *
- * `?format=png` for the raster version — the one that goes into a design tool
- * or a post, where SVG is refused. SVG stays the default so the existing button,
- * the runbook and anyone's bookmark keep meaning what they meant.
- *
- * Lives under `qr/download` because the parent `qr/` route is the page that
- * owns the buttons — a clicked download link sends `accept: text/html`, which
- * a sibling +server.ts would lose to the page in content negotiation.
+ * The signup QR as a downloadable file: a real response with Content-Disposition,
+ * since Safari ignores `download` on `data:` URIs. `?format=png` for the raster;
+ * SVG by default. Under `qr/download` because a clicked download link negotiates
+ * as HTML and a sibling +server.ts would lose to the page.
  */
 export const GET: RequestHandler = async ({ params, url }) => {
   const [row] = await db

@@ -1,27 +1,11 @@
 import { vi } from 'vitest';
 
-/**
- * Stand-ins for the two things that talk to the outside world.
- *
- * Flow tests mock these modules rather than intercepting HTTP: what they are
- * checking is our own ledger — who got claimed, what got settled, whose claim
- * came back — and a module mock lets one call in a batch return a rate limit
- * while the rest succeed, which is awkward to arrange over the wire.
- *
- * The adapters' own behaviour (error mapping, auth headers, the `rateLimited`
- * flag) is tested for real against msw in resend.spec.ts and twilio.spec.ts —
- * they run in the `isolated` project, where nothing mocks them.
- *
- * Registered once for the whole `server` project in ./server-mocks.ts; specs
- * must not register their own copies (the comment there says why).
- */
+// Mocks for the email and SMS adapters, registered once for the whole `server`
+// project in ./server-mocks.ts; specs must not register their own copies. The
+// real adapters are tested against msw in the `isolated` project.
 
-// One instance each per worker, behind global symbols like the PGlite in
-// ./db.ts: the mock factories can be re-run by the runtime (module-registry
-// invalidation between files, `vi.resetModules` in the isolated project), and
-// every re-run must hand back the same spies — an app module that captured
-// last epoch's `sendEmail` and a spec reading this epoch's would otherwise
-// watch two different call logs.
+// One instance each per worker, behind global symbols: the mock factories can
+// be re-run by the runtime, and every re-run must hand back the same spies.
 const EMAIL = Symbol.for('customersfly.tests.emailMock');
 const SMS = Symbol.for('customersfly.tests.smsMock');
 
@@ -77,20 +61,12 @@ export async function sentTo(): Promise<string[]> {
 }
 
 /**
- * Clears recorded calls *and* restores the default success behaviour.
- *
- * `vi.clearAllMocks()` only does the first half — an implementation set with
- * `mockResolvedValue` in one test survives into the next, so a test that made
- * one send fail silently makes every later send fail too. Call this in
- * `beforeEach` instead.
+ * Clears recorded calls and restores the default success behaviour.
+ * `vi.clearAllMocks()` keeps implementations, so call this in `beforeEach` instead.
  */
 export async function resetProviders(): Promise<void> {
-  // Only whichever modules this spec file actually mocked — most mock email
-  // alone, and resetting a real function would throw.
   // `mockImplementation`, not `mockResolvedValue`: the latter evaluates the id
-  // once, so every send in a test would come back with the same provider
-  // handle — and a test asserting that two sends produced two distinct
-  // `providerId`s would pass or fail for a reason of the harness's making.
+  // once, so every send in a test would share one provider handle.
   const email = await emailSpy();
   if (vi.isMockFunction(email.sendEmail)) {
     email.sendEmail.mockReset().mockImplementation(async () => ({

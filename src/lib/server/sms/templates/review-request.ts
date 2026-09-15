@@ -4,41 +4,26 @@ import type { SmsMessage } from '../twilio';
 export interface ReviewRequestSmsData {
   restaurantName: string;
   /**
-   * The `/review/{token}` short link, **not** the restaurant's raw Google URL.
-   *
-   * That distinction is the whole reason the route exists: a Google review URL
-   * is arbitrary, routinely over ninety characters, and — unlike an offer
-   * description — cannot be trimmed, because a truncated URL is a dead one. The
-   * short form is a predictable length, which is what lets this message be
-   * assembled against a budget at all.
+   * The `/review/{token}` short link, not the raw Google URL, which is
+   * routinely over ninety characters and cannot be trimmed.
    */
   reviewUrl: string;
 }
 
-/**
- * Longest first. This is the one automated text that asks the guest for
- * something rather than giving them something, and a curt version reads worse —
- * so the warmth is spent whenever it is affordable, and given up in steps
- * rather than all at once when it is not.
- */
+/** Longest first: warmth is spent when affordable and given up in steps. */
 const ASKS = [
   'Thanks for coming in! Would you leave us a quick review?',
   'Thanks for coming in! Leave us a review?',
   'Leave us a review?'
 ];
 
-/**
- * The review-request text, sent the moment a redemption is confirmed.
- *
- * Carries no offer code, which is what leaves room for a sentence at all.
- */
+/** The review-request text. Carries no offer code, which is what leaves room for a sentence. */
 export function reviewRequestSms(data: ReviewRequestSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
   const tail = `${gsm7(data.reviewUrl)} ${STOP_NOTICE}`;
   const room = SMS_LIMIT - septets(`${lead} ${tail}`) - 1;
 
-  // The shortest is used even when it does not fit: there is no version of this
-  // message without an ask, and the warning below is how that gets noticed.
+  // The shortest is used even when it does not fit; the warning below is how that gets noticed.
   const ask = ASKS.find((a) => septets(a) <= room) ?? ASKS[ASKS.length - 1];
   const body = `${lead} ${ask} ${tail}`;
 

@@ -8,16 +8,9 @@
   const who = $derived(prospect ?? GENERIC);
 
   /**
-   * The owner dashboard as it actually is: four lifetime totals, each with the
-   * change across the selected range underneath, then the charts. Nothing here
-   * is a figure the real page does not carry — the mock showed a fifth tile
-   * ("review requests sent") and a monthly summary once, and a mock that shows
-   * a fifth tile is a mock that sells one.
-   *
-   * Same numbers as the landing page's `results.svelte`, deliberately: a
-   * prospect who visits the site after the pitch should meet the same
-   * restaurant. The dot on each tile is the chart-ramp slot its chart uses,
-   * which is the only thing pairing a tile to a drawing on the real page too.
+   * The owner dashboard as it actually is: nothing here is a figure the real page
+   * does not carry. Same numbers as the landing page's `results.svelte`, so a
+   * prospect who visits the site after the pitch meets the same restaurant.
    */
   const tiles = [
     {
@@ -38,8 +31,7 @@
 
   const ranges = ['7 days', '30 days', '90 days'];
 
-  // Thirty local days of first clicks. Fixed values, so the drawing is the same
-  // on the server as it is after hydration.
+  // Fixed values, so the drawing is the same on the server as after hydration.
   const days = [
     1, 0, 2, 1, 3, 2, 1, 4, 2, 3, 5, 2, 4, 3, 6, 3, 5, 4, 7, 4, 6, 5, 8, 6, 5, 9, 7, 6, 9, 8
   ];
@@ -68,14 +60,9 @@
       </li>
       <li class="flex items-start gap-3">
         <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary-ink"></span>
-        <!-- True of an online-ordering restaurant, which is who this deck is
-             pitched to. A counter restaurant's staff glance at a countdown on
-             the guest's phone (decisions.md §50) — still no hardware. -->
         <span>No POS connection, no new hardware, nothing for your staff to do</span>
       </li>
     </ul>
-    <!-- The absence is the argument; it is also the sentence that keeps the
-         deck honest about what the dashboard will never show. -->
     <p class="mt-7 border-t border-primary-ink/25 pt-5 text-base leading-relaxed text-pretty">
       There is no revenue figure anywhere in it. The order is placed on your own site and we never
       see it. <span class="text-primary-ink">A modelled number is not a measured one</span>, so the

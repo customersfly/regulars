@@ -12,12 +12,7 @@ import { customer } from '$lib/server/db/schema';
 import { setPartnerRetired } from '$lib/server/partners';
 import { actions, load } from './+page.server';
 
-/**
- * A partner code is the signup page with `?via={key}` on the end, and the only
- * thing it changes is which source a new guest is credited to (decisions.md
- * §53). Everything here is about that credit: when it is written, when it is
- * not, and that a code which names nothing still signs the guest up.
- */
+// The partner credit: when it is written, when it is not, and that an unknown key still signs up.
 
 // Outside the range `makeCustomer` mints numbers from.
 const PHONE = '+12125550123';

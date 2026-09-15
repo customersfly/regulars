@@ -4,15 +4,9 @@ import { birthdaySms } from './birthday';
 import { reminderSms } from './reminder';
 import { reviewRequestSms } from './review-request';
 
-/**
- * The three automated texts.
- *
- * Every one of them has to hold three things at once: one segment, the
- * restaurant's name (one toll-free number sends for every client, so the brand
- * line is the only sender identification), and the STOP notice. The long-input
- * cases are the ones worth writing down — a preview deployment's URL is ~35
- * characters longer than production's, so "it fitted locally" proves nothing.
- */
+// Every text must hold one segment, the restaurant's name and the STOP notice.
+// A preview URL is ~35 characters longer than production's, so "it fitted
+// locally" proves nothing.
 
 const PROD_URL = `https://customersfly.com/go/${'a'.repeat(32)}`;
 const PREVIEW_URL = `https://pr-142-customersfly-com.pages.dev/go/${'a'.repeat(32)}`;
@@ -60,8 +54,6 @@ describe('reminderSms', () => {
   });
 
   it('drops the offer description first when the link is a preview one', () => {
-    // A preview deployment's offer URL is ~17 septets longer than production's,
-    // which with the promo code is enough to cost the description.
     const { body } = reminderSms({ ...base, offerUrl: PREVIEW_URL });
     expect(segments(body)).toBe(1);
     expect(body).toContain('still waiting');
@@ -69,8 +61,6 @@ describe('reminderSms', () => {
   });
 
   it('drops the nudge itself before it pays for a second segment', () => {
-    // The last thing to go, because it is what makes this a reminder rather
-    // than a second welcome text — but it does go.
     const { body } = reminderSms({
       ...base,
       restaurantName: LONG_NAME,
@@ -126,7 +116,6 @@ describe('birthdaySms', () => {
   });
 
   it('gives up the name before it gives up a segment', () => {
-    // A birthday wish without the name beats one billed twice.
     const { body } = birthdaySms({
       ...base,
       restaurantName: LONG_NAME,

@@ -3,8 +3,7 @@ import { segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
 import { broadcastSms, smsBodyBudget } from './broadcast';
 
 const PROD = 'https://customersfly.com';
-// A preview host is ~35 septets longer, which is exactly the gap that makes a
-// message fit in CI and cost two segments in production, or the reverse.
+// A preview host is ~35 septets longer: a message can fit in CI and cost two segments in production.
 const PREVIEW = 'https://pr-142-customersfly-com.pages.dev';
 
 const base = {
@@ -19,8 +18,7 @@ describe('broadcastSms', () => {
   });
 
   it('leads with the restaurant name, which is the only sender identification', () => {
-    // One toll-free number sends for every restaurant, so nothing else in the
-    // message tells the guest who it is from.
+    // One toll-free number sends for every restaurant.
     expect(broadcastSms(base).body.startsWith('Testaurant:')).toBe(true);
   });
 
@@ -57,8 +55,7 @@ describe('broadcastSms', () => {
   });
 
   it('clamps a body that outgrew its budget rather than paying for a second segment', () => {
-    // Reachable only if the budget moved under a saved draft — the composer
-    // refuses anything longer. A cut message beats a doubled bill.
+    // Reachable only if the budget moved under a saved draft.
     const { body } = broadcastSms({ ...base, body: 'x'.repeat(400) });
     expect(segments(body)).toBe(1);
     expect(septets(body)).toBeLessThanOrEqual(SMS_LIMIT);
@@ -120,7 +117,6 @@ describe('smsBodyBudget', () => {
       hasOffer: true
     });
     expect(preview).toBeLessThan(prod);
-    // ...and the preview's own promise still holds exactly.
     const body = fillsExactly({ origin: PREVIEW, hasOffer: true, restaurantName: 'Testaurant' });
     expect(septets(body)).toBe(SMS_LIMIT);
   });
@@ -143,8 +139,7 @@ describe('smsBodyBudget', () => {
   });
 
   it('gives less room to a longer promo code, which the tail carries', () => {
-    // The budget is per *template*: two templates whose codes differ in length
-    // give the owner different room, and the composer re-derives on selection.
+    // The budget is per template; the composer re-derives on selection.
     const short = smsBodyBudget({
       restaurantName: 'Testaurant',
       promoCode: 'AB',

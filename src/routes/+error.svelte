@@ -3,7 +3,7 @@
   // not reach this component on a full-page request: SvelteKit answers it with
   // `src/error.html`, which repeats this look by hand. Only a client-side
   // navigation gets here, from the JSON the same error becomes for a data
-  // request. Change one, change both (decisions.md §36).
+  // request. Change one, change both.
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
   import { Button } from '$lib/components/ui/button';

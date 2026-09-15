@@ -28,13 +28,11 @@
   let highlighted = $state(-1);
   let loading = $state(false);
   let problem = $state<string | null>(null);
-  // One token spans the whole "type, then pick" interaction so Google bills it
-  // as a single session; a fresh one starts after each selection.
+  // One token spans "type, then pick" so Google bills it as a single session.
   let sessionToken = $state(crypto.randomUUID());
 
-  // Our own endpoints sit behind the admin guard, which redirects rather than
-  // 401s when a session lapses — fetch follows that into the login page and
-  // reports 200. So never trust the status alone; require JSON back.
+  // The admin guard redirects a lapsed session to the login page, which fetch
+  // follows and reports 200. So require JSON back, never trust the status alone.
   async function postJson<T>(url: string, body: unknown, signal: AbortSignal): Promise<T> {
     const response = await fetch(url, {
       method: 'POST',
@@ -50,9 +48,8 @@
     return data as T;
   }
 
-  // Debounce on the query alone. The cleanup both cancels the pending timer and
-  // aborts a request already in flight, so a slower earlier response can never
-  // overwrite the suggestions for what is now typed.
+  // The cleanup aborts a request in flight, so a slower earlier response can
+  // never overwrite the suggestions for what is now typed.
   $effect(() => {
     const q = query.trim();
     if (q.length < 2) {
@@ -88,8 +85,7 @@
   });
 
   async function choose(suggestion: Suggestion) {
-    // Clearing the query first stops the debounce effect from firing another
-    // search for the name we just filled in.
+    // Clearing the query first stops the debounce firing another search.
     query = '';
     suggestions = [];
     loading = true;
@@ -118,8 +114,7 @@
       event.preventDefault();
       highlighted = (highlighted - 1 + suggestions.length) % suggestions.length;
     } else if (event.key === 'Enter' && highlighted >= 0) {
-      // Only swallow Enter when a suggestion is actually highlighted, so the
-      // key still submits the form the rest of the time.
+      // Enter still submits the form when nothing is highlighted.
       event.preventDefault();
       choose(suggestions[highlighted]);
     } else if (event.key === 'Escape') {

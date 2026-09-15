@@ -7,11 +7,7 @@ import { fakeBucket, type FakeBucket } from '../../../../../tests/support/r2';
 import { makeRestaurant, makeWelcome } from '../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
-/**
- * The QR page's PDF slot. The replace order — store-new → point-row →
- * delete-old — is the same discipline the logo save follows, and the `calls`
- * log on the fake bucket is what proves it held.
- */
+/** The QR page's PDF slot. The fake bucket's `calls` log proves the store-new, point-row, delete-old order. */
 
 function eventFor(id: string, opts: { file?: File | null; bucket?: FakeBucket | null } = {}) {
   const form = new FormData();
@@ -77,9 +73,7 @@ describe('/admin/restaurants/[id]/qr load', () => {
   });
 
   it('offers no prompt when the welcome campaign is missing', async () => {
-    // The signup page 500s in this state (`requireWelcome`), so a card printed
-    // from invented copy would advertise a gift nobody can claim. The QR and
-    // upload sections stay useful; the prompt is withheld and the page says why.
+    // The signup page 500s in this state (`requireWelcome`); the prompt is withheld, the QR stays.
     const rest = await makeRestaurant();
     const data = await loadData(eventFor(rest.id));
     expect(data.prompt).toBeNull();
@@ -108,7 +102,6 @@ describe('uploadPdf', () => {
     const stored = bucket.store.get(row.qrPdfKey!);
     expect(stored?.contentType).toBe('application/pdf');
     expect(new TextDecoder().decode(stored?.bytes)).toBe('%PDF-1.7\nfake body');
-    // The page reports it too.
     expect((await loadData(eventFor(rest.id, { bucket }))).pdf.uploaded).toBe(true);
   });
 
@@ -124,8 +117,7 @@ describe('uploadPdf', () => {
     expect(newKey).not.toBe(oldKey);
     expect(bucket.store.has(newKey)).toBe(true);
     expect(bucket.store.has(oldKey)).toBe(false);
-    // Store-new → point-row → delete-old, in that order: a failure part-way
-    // can orphan an object but never leave the row pointing at a deleted one.
+    // A failure part-way can orphan an object but never leave the row pointing at a deleted one.
     expect(bucket.calls.indexOf(`delete:${oldKey}`)).toBeGreaterThan(
       bucket.calls.indexOf(`put:${newKey}`)
     );
