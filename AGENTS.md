@@ -256,7 +256,14 @@ and a foreign id is a 404. Every surface that renders an offer's text — this p
 re-send, retries, the reminder, the demo — goes through `giftsToShow`, so a guest is never shown a
 gift they can no longer take. A guest with one gift sees exactly the page the component was
 extracted from — the mark and the name inside the ticket's own header, via the `masthead` snippet —
-and a choice puts them above the stack with a "Gift 2 of 3" eyebrow on each ticket.
+and a choice puts them above the stack with a printed "No. 2" in each ticket's corner.
+
+**While choosing, a ticket offers "Choose this gift" instead of its doors, and its code stays
+hidden.** Choosing one is page state (`selectedId`) and writes nothing: that ticket shows its code,
+its doors and a line saying that using it makes it the pick, and every other gift folds to a row that
+can be chosen instead. A refusal selects the gift it names, so its message is drawn where the guest
+can see it. The server is unchanged: the pick is still the first door tapped (§52, "Choosing before
+using").
 
 Six things there are load-bearing. **The doors are POSTs** — `?/online` stamps the click and
 redirects, `?/redeem` runs `redeemOffer` in `src/lib/server/redeem-offer.ts` — because a GET that
@@ -286,6 +293,12 @@ non-null exactly when the offer is engaged, and why every counter, `unengaged()`
 `engagedAt()` stayed exactly as they were (§52). A single-gift offer is not picked at issue —
 `chosenOf` reads its only gift as the answer — and `ensureOfferItems` tops an offer up only while it
 is unpicked.
+
+Every guest page is printed in the **restaurant's ink** — `restaurant.accent`, a key into the eight
+measured colours in `$lib/guest-accent`, passed to `GuestPage` as `accent` and set on `:root` as
+`--primary-ink` and `--mark-soft` (the dialog is portalled, so a wrapper would miss it). The paper
+stays cream for everyone. Never store a free colour: `guest-accent.spec.ts` measures every ink
+against the cream, and that is the only reason small ink text on a ticket is safe (§56).
 
 The route is in `RESERVED_SLUGS` and `BARE_ROUTES`; the payload carries no customer name and no
 token, since the URL is a bearer credential scanners prefetch. It is also one of the root layout's

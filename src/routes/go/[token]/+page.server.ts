@@ -89,6 +89,7 @@ async function lookup(token: string) {
       redeemedAt: offer.redeemedAt,
       restaurantName: restaurant.name,
       logoKey: restaurant.logoKey,
+      accent: restaurant.accent,
       timezone: restaurant.timezone,
       // The fallback for a gift that carries no link of its own. Resolved per
       // gift below rather than in SQL, since each has its own destination.
@@ -150,6 +151,8 @@ export const load: PageServerLoad = async ({ params, request }) => {
   return {
     restaurantName: row.restaurantName,
     logoKey: row.logoKey,
+    /** The restaurant's ink for the guest paper (`$lib/guest-accent`). */
+    accent: row.accent,
     timezone: row.timezone,
     isDemo: row.isDemo,
     /** Whether the gifts can be redeemed at the counter — the mode, per page. */

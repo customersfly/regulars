@@ -1,11 +1,35 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { guestAccent } from '$lib/guest-accent';
 
   // The shell every guest-facing page (VIP signup, hosted offer) renders inside:
   // a full-viewport "paper menu" backdrop, a centred column, and the one line
   // of CustomersFly attribution. The root layout drops its header and footer
   // for these routes (BARE_ROUTES), so this is all the chrome there is.
-  let { stepper, children }: { stepper?: Snippet; children: Snippet } = $props();
+  //
+  // `accent` is the restaurant's chosen ink (`$lib/guest-accent`): the paper is
+  // the same stock for every restaurant, the ink is theirs. Omitted — a guest
+  // error page that could not name the restaurant — it is the house amber.
+  let {
+    stepper,
+    accent = null,
+    children
+  }: { stepper?: Snippet; accent?: string | null; children: Snippet } = $props();
+
+  let ink = $derived(guestAccent(accent));
+  // Set on :root, not a wrapper, for the reason the palette below is: the
+  // in-store confirmation dialog is portalled to <body>, outside any wrapper,
+  // and its button must wear the same ink as the ticket that opened it. The
+  // values come from the fixed list, never from a request.
+  //
+  // `html:root`, not `:root`: the app stylesheet declares `--primary-ink` on
+  // `:root` and `.dark`, and the pinned palette below on `:root.dark`, and in
+  // dev the bundle's styles land after this tag — at equal specificity the ink
+  // lost to them and only the monogram's fill, which nothing else declares,
+  // changed. One extra type selector outranks all three without `!important`.
+  let inkStyle = $derived(
+    `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--mark-soft:${ink.soft};}</style>`
+  );
 </script>
 
 <!-- A guest scanning a table QR gets the printed-menu look every time, whatever
@@ -15,7 +39,8 @@
      cream while the dialog went dark. `:root.dark` outranks the `.dark` block in
      layout.css; the plain `:root` values there are already these. mode-watcher
      writes `color-scheme` inline, hence the !important. Mount-scoped: the rule
-     leaves the document with this component. -->
+     leaves the document with this component. The restaurant's ink comes after
+     the palette in the same head, so it wins over the pinned amber. -->
 <svelte:head>
   <style>
     :root {
@@ -43,6 +68,8 @@
       --ring: oklch(0.8 0.152 78);
     }
   </style>
+  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+  {@html inkStyle}
 </svelte:head>
 
 <div class="guest-page flex min-h-svh flex-col text-foreground">

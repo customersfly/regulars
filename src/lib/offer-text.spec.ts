@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { giftWord, joinOffers, smsOfferText } from './offer-text';
+import { giftWord, joinOffers, midSentence, smsOfferText } from './offer-text';
 
 /**
  * The prose a welcome set becomes. A guest picks one gift (decisions.md §52),
@@ -24,6 +24,28 @@ describe('joinOffers', () => {
   it('drops blank descriptions rather than punctuating around them', () => {
     expect(joinOffers(['A', '  ', 'C'])).toBe('A or C');
     expect(joinOffers([])).toBe('');
+  });
+});
+
+describe('midSentence', () => {
+  it('lowercases a leading article-like word', () => {
+    expect(midSentence('A free starter')).toBe('a free starter');
+    expect(midSentence('An espresso on us')).toBe('an espresso on us');
+    expect(midSentence('The chef’s tiramisù')).toBe('the chef’s tiramisù');
+    expect(midSentence('Free garlic knots')).toBe('free garlic knots');
+    expect(midSentence('Complimentary Limoncello')).toBe('complimentary Limoncello');
+  });
+
+  it('leaves a gift that opens on a name alone', () => {
+    // Lowercasing the whole line was the first build: "aperol spritz".
+    expect(midSentence('Aperol Spritz on the house')).toBe('Aperol Spritz on the house');
+    expect(midSentence('Theo’s famous meatballs')).toBe('Theo’s famous meatballs');
+  });
+
+  it('trims, and survives a one-word or empty description', () => {
+    expect(midSentence('  One dessert  ')).toBe('one dessert');
+    expect(midSentence('Free')).toBe('free');
+    expect(midSentence('')).toBe('');
   });
 });
 

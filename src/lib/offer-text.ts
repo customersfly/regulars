@@ -1,16 +1,14 @@
 /**
  * Naming a set of offers in one line of prose.
  *
- * A welcome offer can carry several gifts (decisions.md §52), and three
+ * A welcome offer can carry several gifts (decisions.md §52), and several
  * surfaces have to say so in running text: the signup page's pitch line, the
- * email preheader, and the welcome text message. One module because they must
- * agree — a guest who reads "a free starter, a free dessert and a drink on the
- * house" on the signup page and something differently punctuated in the text
- * has caught us describing the same gift set twice.
+ * email preheaders, and the welcome text message. One module because they must
+ * agree — a guest who reads a gift one way on the signup page and differently
+ * worded in the text has caught us describing the same gift set twice.
  *
- * Framework-free and outside `$lib/server` on purpose: the signup page and the
- * admin preview join the list in the browser, and the templates join it on the
- * server. Same rule as `$lib/sms` — this module must never import from
+ * Framework-free and outside `$lib/server` on purpose: the signup page sets
+ * its line in the browser, and the templates join the list on the server. Same rule as `$lib/sms` — this module must never import from
  * `$lib/server`.
  */
 
@@ -39,6 +37,23 @@ export function joinOffers(descriptions: string[], conjunction: 'and' | 'or' = '
   if (parts.length === 0) return '';
   if (parts.length === 1) return parts[0];
   return `${parts.slice(0, -1).join(', ')} ${conjunction} ${parts[parts.length - 1]}`;
+}
+
+/** Opening words that read as grammar rather than as part of a gift's name. */
+const LEADING_WORDS = new Set(['a', 'an', 'the', 'one', 'free', 'complimentary']);
+
+/**
+ * One gift's description, set mid-sentence: "Join the VIP club and get a free
+ * starter". Only a leading article-like word is lowercased. Lowercasing the
+ * whole description was the first build, and it turned "Aperol Spritz on the
+ * house" into "aperol spritz on the house" — restaurants write their own
+ * proper nouns, and those are theirs to capitalise.
+ */
+export function midSentence(description: string): string {
+  const text = description.trim();
+  const match = /^(\S+)(\s|$)/.exec(text);
+  if (!match || !LEADING_WORDS.has(match[1].toLowerCase())) return text;
+  return match[1].toLowerCase() + text.slice(match[1].length);
 }
 
 /**

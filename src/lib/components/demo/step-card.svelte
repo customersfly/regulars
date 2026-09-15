@@ -9,21 +9,26 @@
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
   /**
-   * One beat of the walkthrough, in one of three states.
+   * One beat of the walkthrough, in one of four states.
    *
-   * The three do not look like one another on purpose. A list where every row
-   * is an identical card is a list that cannot answer "what do I do next?", and
-   * that was the old hub's whole problem: four equal cards, one of them dimmed
-   * with no word about why.
+   * The four do not look like one another on purpose: a list of identical cards
+   * cannot answer "what do I do next?". Only the two open states get a full
+   * card; the other two are lines, so the eye lands on what can be done now.
    *
    * - `done` collapses to a line. It has been read; it only has to stay
-   *   reachable, so it keeps a link and gives up its copy.
+   *   reachable, so it keeps a Revisit link and gives up its copy.
    * - `current` is the only card with a button and a ring.
-   * - `ready` is open but is not the next thing — reachable, quiet, no button.
-   *   The walkthrough really does open two doors at once after signup (the
-   *   message and the link inside it), and dimming the second one shut would
-   *   be a lie the visitor can disprove by clicking it.
-   * - `locked` says what unlocks it rather than just going grey.
+   * - `ready` is open but is not the next thing — a full card with its copy,
+   *   reachable, no button. The walkthrough really does open two doors at once
+   *   after signup (the message and the link inside it), and drawing the second
+   *   one shut would be a claim the visitor can disprove by clicking it.
+   * - `locked` collapses to a line too — its copy describes a screen the
+   *   visitor cannot open yet — and says what unlocks it rather than just
+   *   going grey.
+   *
+   * The step number is a Fraunces numeral before the title in every state. The
+   * act header above the list already says whose screen it is, so the card
+   * does not say it again.
    */
   let {
     step,
@@ -72,17 +77,29 @@
       <span class="hidden sm:inline">Revisit</span>
     </span>
   </a>
+{:else if state === 'locked'}
+  <!-- Not a link: `href` is null here, and there is nowhere to go yet. -->
+  <div
+    class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-dashed bg-card/40 px-4 py-3"
+  >
+    <!-- `basis-56`: on a phone the unlock line drops under the title instead
+         of squeezing it into a column three words wide. -->
+    <p class="min-w-0 flex-1 basis-56 text-sm font-semibold text-muted-foreground">
+      <span class="mr-1.5 font-display italic">{n}.</span>{step.title}
+    </p>
+    <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <LockIcon class="size-3.5" />
+      {unlocks}
+    </span>
+  </div>
 {:else}
-  <svelte:element
-    this={href ? 'a' : 'div'}
-    href={href ?? undefined}
+  <a
+    {href}
     class={cn(
       'group relative flex gap-4 overflow-hidden rounded-3xl border p-5 transition-colors sm:gap-6 sm:p-7',
       state === 'current'
         ? 'grain border-primary-ink/25 bg-card ring-2 ring-primary/40 hover:ring-primary/60'
-        : state === 'ready'
-          ? 'border-dashed bg-card/40 hover:border-primary-ink/40 hover:bg-card'
-          : 'border-dashed bg-card/40'
+        : 'border-dashed bg-card/40 hover:border-primary-ink/40 hover:bg-card'
     )}
   >
     <div class="relative flex shrink-0 flex-col items-center gap-3">
@@ -94,11 +111,7 @@
             : 'bg-muted text-muted-foreground'
         )}
       >
-        {#if state === 'locked'}
-          <LockIcon class="size-5" />
-        {:else}
-          <Icon class="size-5" />
-        {/if}
+        <Icon class="size-5" />
       </span>
       <!-- The rule under the badge is what ties the card to the one below it,
            so the four read as a route rather than as four offers. -->
@@ -114,24 +127,8 @@
     </div>
 
     <div class="relative min-w-0 flex-1 pb-1">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p
-          class={cn(
-            'text-[0.7rem] font-semibold tracking-[0.16em] uppercase',
-            state === 'current' ? 'text-primary-ink' : 'text-muted-foreground'
-          )}
-        >
-          {n}. {step.role}
-        </p>
-      </div>
-
-      <h3
-        class={cn(
-          'mt-1.5 font-display text-xl font-semibold tracking-tight text-balance sm:text-2xl',
-          state === 'locked' && 'text-muted-foreground'
-        )}
-      >
-        {step.title}
+      <h3 class="font-display text-xl font-semibold tracking-tight text-balance sm:text-2xl">
+        <span class="mr-1.5 font-normal text-muted-foreground italic">{n}.</span>{step.title}
       </h3>
       <p class="mt-2 text-sm leading-relaxed text-pretty text-muted-foreground">{step.copy}</p>
 
@@ -148,7 +145,7 @@
             <ClockIcon class="size-3.5" />
             {step.takes}
           </span>
-        {:else if state === 'ready'}
+        {:else}
           <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-ink">
             {cta}
             <ArrowRightIcon class="size-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -157,13 +154,8 @@
             <ClockIcon class="size-3.5" />
             {step.takes}
           </span>
-        {:else}
-          <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <LockIcon class="size-3.5" />
-            {unlocks}
-          </span>
         {/if}
       </div>
     </div>
-  </svelte:element>
+  </a>
 {/if}

@@ -27,7 +27,7 @@
 
 <Seo title="Resubscribe" description="Manage your email preferences." noindex />
 
-<GuestPage>
+<GuestPage accent={data.status === 'not-found' ? null : data.accent}>
   <section class="paper-card px-6 py-10 text-center sm:px-10">
     {#if data.status !== 'not-found'}
       <BrandMark name={data.restaurantName} logoKey={data.logoKey} class="mx-auto mb-6 size-16" />

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cn } from '$lib/utils';
   import { DEMO_STEPS, type DemoStepNumber } from './steps';
-  import SparklesIcon from '@lucide/svelte/icons/sparkles';
+  import TicketIcon from '@lucide/svelte/icons/ticket';
   import CheckIcon from '@lucide/svelte/icons/check';
 
   // The walkthrough's "you are here", carried by every step page — including
@@ -49,7 +49,8 @@
       href="/demo"
       class="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-75"
     >
-      <SparklesIcon class="size-4" />
+      <!-- The hub's guest pass, in miniature: this link goes back to it. -->
+      <TicketIcon class="size-4" />
       <span class="hidden sm:inline">Live demo</span>
       <span class="sm:hidden">Demo</span>
     </a>

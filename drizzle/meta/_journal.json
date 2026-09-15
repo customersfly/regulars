@@ -253,6 +253,13 @@
       "when": 1789346059645,
       "tag": "0035_partners",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1789431389962,
+      "tag": "0036_restaurant_accent",
+      "breakpoints": true
     }
   ]
 }

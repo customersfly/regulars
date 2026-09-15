@@ -382,6 +382,75 @@
     </div>
   </section>
 
+  <!--
+    The ink the guest pages are printed in. Radio swatches, not a colour picker:
+    each ink is measured to hold AA as small text on the guest cream
+    (`$lib/guest-accent`), and a free colour could not promise that. The preview
+    beside them is the guest's own ticket letterhead in the chosen ink, so an
+    owner is choosing what a guest will see rather than a dot.
+  -->
+  <section id="guest-ink" use:reveal class="flex scroll-mt-24 flex-col gap-4">
+    <div>
+      <h2 class="font-display text-xl font-semibold tracking-tight">Your ink</h2>
+      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+        The colour your signup page and your guests' gift tickets are printed in — your name, your
+        initial and the gifts themselves. The paper stays cream; emails are not recoloured.
+      </p>
+    </div>
+
+    <Card.Root>
+      <Card.Content>
+        <form
+          method="post"
+          action="?/saveAccent"
+          use:enhance
+          class="flex flex-col gap-5"
+        >
+          {#if form && 'accentMessage' in form}
+            <Alert.Root variant="destructive">
+              <CircleAlertIcon />
+              <Alert.Description>{form.accentMessage}</Alert.Description>
+            </Alert.Root>
+          {:else if form && 'accentSaved' in form}
+            <Alert.Root>
+              <CircleCheckIcon />
+              <Alert.Description>Saved — your guest pages use it from now on.</Alert.Description>
+            </Alert.Root>
+          {/if}
+
+          <fieldset class="flex flex-col gap-3">
+            <legend class="sr-only">Guest page ink</legend>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {#each data.accents as accent (accent.key)}
+                <label
+                  class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors has-checked:border-foreground/40 has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                >
+                  <input
+                    type="radio"
+                    name="accent"
+                    value={accent.key}
+                    checked={(data.accent ?? 'amber') === accent.key}
+                    class="sr-only"
+                  />
+                  <span
+                    class="flex size-7 shrink-0 items-center justify-center rounded-full font-display text-sm font-bold"
+                    style="background-color: {accent.soft}; color: {accent.ink}"
+                    aria-hidden="true"
+                  >
+                    {data.restaurantName.charAt(0).toUpperCase()}
+                  </span>
+                  {accent.label}
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+
+          <Button type="submit" variant="outline" class="w-fit rounded-full">Save ink</Button>
+        </form>
+      </Card.Content>
+    </Card.Root>
+  </section>
+
   <section id="logo-section" use:reveal class="flex scroll-mt-24 flex-col gap-4">
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Your mark</h2>

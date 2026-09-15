@@ -143,7 +143,7 @@
       What an owner can change
     </h4>
     <p>
-      Their Settings page edits exactly three values. Everything else on it reports — including how
+      Their Settings page edits exactly four values. Everything else on it reports — including how
       their guests redeem (online, in store or both), which the page states and says to ask us to
       change: it changes what every link already in guests' inboxes does, so it is set by us.
     </p>
@@ -161,6 +161,11 @@
       <li>
         The <strong>logo</strong> — upload, replace or remove. It appears on the signup page and at the
         top of every guest email; without one, both show the restaurant's initial.
+      </li>
+      <li>
+        The <strong>ink</strong> their guest pages are printed in — one of eight measured colours for
+        the restaurant's name, monogram and gift lines on the signup page, the gift ticket and the
+        email-preference pages. The paper stays cream for everyone, and emails are not recoloured.
       </li>
     </ul>
     <p>

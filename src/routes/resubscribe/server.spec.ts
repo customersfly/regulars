@@ -49,7 +49,8 @@ describe('the resubscribe page', () => {
       restaurantName: 'Testaurant',
       // Carried so the confirmed page can point back at the VIP form.
       restaurantSlug: rest.slug,
-      logoKey: null
+      logoKey: null,
+      accent: null
     });
   });
 
