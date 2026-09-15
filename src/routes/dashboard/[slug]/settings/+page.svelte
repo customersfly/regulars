@@ -565,7 +565,8 @@
           <BrandMark
             name={data.restaurantName}
             logoKey={data.logoKey}
-            class="size-14 text-xl ring-offset-2"
+            size="lg"
+            class="ring-offset-2"
           />
           <p class="mt-1 font-display text-sm font-semibold tracking-tight">
             {data.restaurantName}
@@ -587,7 +588,9 @@
             <BrandMark
               name={data.restaurantName}
               logoKey={data.logoKey}
-              class="size-10 text-base ring-offset-0"
+              size="xs"
+              framed={false}
+              class="ring-offset-0"
             />
           </div>
           <div class="flex flex-col items-center gap-1.5" aria-hidden="true">

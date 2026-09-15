@@ -102,7 +102,8 @@
       name={displayName}
       {logoKey}
       src={logoSrc}
-      class="size-14 text-xl ring-offset-2 ring-offset-[#fcf8f3]"
+      size="lg"
+      class="ring-offset-2 ring-offset-[#fcf8f3]"
     />
     <p class="text-[0.65rem] font-semibold tracking-[0.2em] uppercase" style="color: #9a7b44">
       VIP Club

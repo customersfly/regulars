@@ -3231,7 +3231,7 @@ written into the tag; that would make Outlook exact too, and is the upgrade if i
 
 Outlook draws the pill button and the monogram square. The logo is shown un-cropped inside a
 240×64 box, so a restaurant whose logo is a wide wordmark gets a wide wordmark — which is what they
-uploaded — rather than the circle the signup page shows. Every open of an old email is a request
+uploaded — and the pages now draw it the same way (§57). Every open of an old email is a request
 to the Worker and a slug lookup, where the key URL was a CDN hit; the bodiless 304 is the
 mitigation. And `templates.spec.ts` keeps its guest
 fixtures logo-less by default so that "no raw `<img`" remains a clean proof that a hostile first
@@ -4598,3 +4598,47 @@ a second rendering of this list.
 
 A restaurant whose brand colour none of the eight approximates. The answer then is a ninth measured
 ink added to the list, not a free field.
+
+## 57. The logo keeps the shape it was uploaded in
+
+**Decided:** September 2026, pre-launch.
+
+**Decision:** `brand-mark.svelte` fits an uploaded logo into a box in its own proportions, never
+cropped: both dimensions `auto` under a `max-height` and a `max-width`, the email masthead's own
+rule. The logo is mounted on a small ticket stub (card stock, a notch punched in each side by a
+radial mask, a dashed rule inset) that follows its shape. The monogram keeps its ringed circle.
+Every caller names a `size`, which maps to a box and a stub width for a logo and a diameter for the
+monogram; size is never a class passed through `class`. The settings page's email preview passes
+`framed={false}`, because the email cannot draw the stub.
+
+### What forced it
+
+Every page drew the logo as `rounded-full object-cover` in a square box. Arlington Cafe uploaded a
+406×120 wordmark over a photo, and its signup page showed the middle third of the word in a circle.
+The owner's Settings page promised the opposite beside the upload field ("a square mark or a wide
+wordmark both work… never cropped"), which was true of the email masthead (§37) and false of every
+page, including the preview panel next to the sentence.
+
+### Why a ticket stub
+
+The bare file looked unfinished on the page: a photo banner pasted onto cream with nothing around
+it. The stub is the gift ticket's tear line drawn small, so the frame is one of the product's paper
+objects (§55) rather than a ring in our colour. It is masked rather than drawn with circles in the
+page colour, as the ticket's notches are, because the mark sits on cream, on cards and on espresso;
+a drop-shadow on a wrapper traces the masked edge, since a mask clips its own element's shadow.
+
+### Why not a capsule, or the circle for square files
+
+A pill with padding and the old ring clips the ends of a photo banner into a stadium and shrinks a
+square logo to fit the inset; the stub's straight sides frame both shapes without cutting either. Keeping the
+circle for square logos needs the file's dimensions, which are not recorded: reading them at upload
+means a migration and a header parser per format with no raster library on workerd. That stays the
+upgrade §37 already names, and it would make Outlook's size exact too.
+
+### What it costs
+
+A square logo is a rounded square rather than a ringed circle, so a logo and a monogram no longer
+share a silhouette in lists. The mark's width now varies by restaurant, so a wide wordmark takes
+up to three times its height beside a name. In the header band on a phone that cost the
+restaurant its name, so the band caps a logo at twice its height below `sm`, and anything wider is
+drawn shorter rather than truncating the name. The stub adds a few pixels on every side.

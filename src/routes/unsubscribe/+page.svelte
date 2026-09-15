@@ -35,7 +35,12 @@
         <strong class="font-semibold text-foreground">STOP</strong> to any of its texts.
       </p>
     {:else}
-      <BrandMark name={data.restaurantName} logoKey={data.logoKey} class="mx-auto mb-6 size-16" />
+      <BrandMark
+        name={data.restaurantName}
+        logoKey={data.logoKey}
+        size="xl"
+        class="mx-auto mb-6"
+      />
       <h1 class="font-display text-3xl leading-tight text-balance">
         {unsubscribed ? 'You’re unsubscribed' : `Stop emails from ${data.restaurantName}?`}
       </h1>

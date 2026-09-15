@@ -246,7 +246,8 @@
                 <BrandMark
                   name={rest.name}
                   logoKey={rest.logoKey}
-                  class="size-11 text-lg ring-offset-2 ring-offset-card"
+                  size="sm"
+                  class="ring-offset-2 ring-offset-card"
                 />
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">

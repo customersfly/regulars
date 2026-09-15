@@ -159,7 +159,12 @@
          restaurant's name belong to the stack rather than to whichever gift
          happens to be first. Focus returns here when a selection is undone. -->
     <header id="gift-choice" tabindex="-1" class="mb-7 text-center outline-none">
-      <BrandMark name={data.restaurantName} logoKey={data.logoKey} class="mx-auto mb-5 size-16" />
+      <BrandMark
+        name={data.restaurantName}
+        logoKey={data.logoKey}
+        size="xl"
+        class="mx-auto mb-5"
+      />
       <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
         {data.restaurantName}
       </p>
@@ -223,7 +228,8 @@
               <BrandMark
                 name={data.restaurantName}
                 logoKey={data.logoKey}
-                class="mx-auto mb-5 size-16"
+                size="xl"
+                class="mx-auto mb-5"
               />
             {/if}
           {/snippet}
