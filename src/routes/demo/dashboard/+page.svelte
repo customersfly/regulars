@@ -70,9 +70,6 @@
         class="size-12 text-xl ring-offset-2 sm:size-14 sm:text-2xl"
       />
       <div class="min-w-0 flex-1">
-        <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-primary-ink uppercase">
-          Your VIP club
-        </p>
         <h1 class="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl">
           {data.restaurantName}
         </h1>
@@ -224,9 +221,6 @@
     use:reveal
     class="grain relative mt-12 flex flex-col items-center gap-4 overflow-hidden rounded-[2rem] border bg-card px-6 py-12 text-center"
   >
-    <p class="relative text-xs font-semibold tracking-[0.22em] text-primary-ink uppercase">
-      {data.visitor ? 'That was all four steps' : 'The end of the loop'}
-    </p>
     <h2
       class="relative font-display text-[clamp(1.8rem,4vw,2.6rem)] leading-tight font-semibold tracking-tight text-balance"
     >

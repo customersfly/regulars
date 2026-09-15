@@ -35,9 +35,6 @@
 
 <div class="mx-auto w-full max-w-4xl px-4 py-10 sm:py-14">
   <div use:reveal class="max-w-2xl">
-    <p class="text-xs font-semibold tracking-[0.22em] text-primary-ink uppercase">
-      Step 2 &middot; still the guest
-    </p>
     <h1
       class="mt-3 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.05] font-semibold tracking-tight text-balance"
     >

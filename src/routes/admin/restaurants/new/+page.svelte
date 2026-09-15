@@ -274,9 +274,6 @@
 <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
   <Card.Root>
     <Card.Header>
-      <Card.Description class="text-xs font-semibold tracking-[0.14em] uppercase">
-        Step {step + 1} of {steps.length}
-      </Card.Description>
       <Card.Title class="font-display text-xl">{steps[step].title}</Card.Title>
       <Card.Description class="max-w-prose">{steps[step].blurb}</Card.Description>
     </Card.Header>

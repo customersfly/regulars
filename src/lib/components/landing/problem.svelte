@@ -29,9 +29,6 @@
 <section class="relative py-24 sm:py-32">
   <div class="mx-auto w-full max-w-6xl px-6">
     <div class="max-w-3xl">
-      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">
-        The problem
-      </p>
       <h2
         use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"

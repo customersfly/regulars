@@ -84,9 +84,6 @@
       </span>
 
       <div class="min-w-0 flex-1">
-        <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-          CustomersFly
-        </p>
         <h1 class="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl">
           Admin console
         </h1>

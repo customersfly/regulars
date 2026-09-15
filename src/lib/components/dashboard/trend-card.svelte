@@ -129,7 +129,9 @@
         style="background-color: {color}"
         aria-hidden="true"
       ></span>
-      <Card.Title class="font-display text-base font-semibold tracking-tight">{title}</Card.Title>
+      <!-- A card title, so the sans: the display serif is kept for page and
+           section titles, which is the one rule that lets the two tell apart. -->
+      <Card.Title class="text-sm font-semibold">{title}</Card.Title>
     </div>
     {#if description}
       <Card.Description class="leading-relaxed">{description}</Card.Description>

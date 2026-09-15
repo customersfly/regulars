@@ -184,9 +184,6 @@
         logoKey={data.restaurant.logoKey}
         class="mx-auto mb-6"
       />
-      <p class="mb-3 text-[11px] font-semibold tracking-[0.32em] text-primary-ink uppercase">
-        VIP Club
-      </p>
       <h1 class="font-display text-4xl leading-[1.05] text-balance sm:text-5xl">
         {data.restaurant.name}
       </h1>

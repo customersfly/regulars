@@ -90,9 +90,7 @@
 </script>
 
 <div class="flex flex-col gap-3">
-  <p class="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-    What the guest gets
-  </p>
+  <p class="text-sm font-medium text-muted-foreground">What the guest gets</p>
 
   <!-- The signup page, at a glance. Cream, ruled and centred, because that is
        what a phone shows after the table card is scanned. -->

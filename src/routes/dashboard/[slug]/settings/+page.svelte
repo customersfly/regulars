@@ -491,9 +491,7 @@
         page, which is the only check that proves any of it.
       -->
       <aside class="flex flex-col gap-3 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
-        <p class="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-          Where it appears
-        </p>
+        <p class="text-sm font-medium text-muted-foreground">Where it appears</p>
 
         <div class="flex flex-col items-center gap-2 rounded-xl bg-background p-5 text-center">
           <BrandMark

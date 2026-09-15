@@ -155,16 +155,9 @@
     class="relative mx-auto grid w-full max-w-6xl items-end gap-12 py-16 sm:py-24 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
   >
     <div>
-      <div use:reveal class="flex items-center gap-3">
-        <span class="h-px w-10 bg-primary-ink/50" aria-hidden="true"></span>
-        <p class="text-[0.7rem] font-semibold tracking-[0.22em] text-primary-ink uppercase">
-          Contact
-        </p>
-      </div>
-
       <h1
         use:reveal={60}
-        class="mt-6 max-w-4xl font-display text-[clamp(2.6rem,7vw,5rem)] leading-[1.02] font-semibold tracking-tight text-balance"
+        class="max-w-4xl font-display text-[clamp(2.6rem,7vw,5rem)] leading-[1.02] font-semibold tracking-tight text-balance"
       >
         Talk to the people who'd <span class="text-primary-ink italic">set it up</span>.
       </h1>

@@ -53,7 +53,7 @@
         <div class="flex items-baseline justify-between gap-3 pt-1">
           <span
             class="text-[0.58rem] font-semibold tracking-[0.22em] uppercase"
-            style="color: oklch(0.5632 0.1206 66)"
+            style="color: oklch(0.54 0.1206 66)"
           >
             {docket.kind}
           </span>
