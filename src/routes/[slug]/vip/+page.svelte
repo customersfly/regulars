@@ -182,7 +182,7 @@
           {/if}
           <!-- The same tracked link the message carries: it opens the same
                offer page the text and the email do. -->
-          <Button href="/go/{continueToken}" size="lg" class="rounded-full px-7">
+          <Button href="/go/{continueToken}" size="guest" class="px-7">
             Open your gift
             <ArrowRightIcon />
           </Button>
@@ -203,7 +203,7 @@
             We just sent it to {inbox} — open it to view your offer.
           </p>
         {:else if data.restaurant.isDemo}
-          <Button href="/demo/dashboard" size="lg" variant="outline" class="rounded-full px-7">
+          <Button href="/demo/dashboard" size="guest" variant="outline" class="px-7">
             See the owner dashboard
             <ArrowRightIcon />
           </Button>
@@ -288,6 +288,7 @@
             <Field.FieldLabel for="name">Full name</Field.FieldLabel>
             <Input
               id="name"
+              class="h-11 px-3 md:text-base"
               name="name"
               autocomplete="name"
               required
@@ -301,6 +302,7 @@
             <Field.FieldLabel for="email">Email</Field.FieldLabel>
             <Input
               id="email"
+              class="h-11 px-3 md:text-base"
               name="email"
               type="email"
               autocomplete="email"
@@ -315,6 +317,7 @@
             <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
             <Input
               id="phone"
+              class="h-11 px-3 md:text-base"
               name="phone"
               type="tel"
               autocomplete="tel"
@@ -332,15 +335,16 @@
               >Birthday <span class="font-normal text-muted-foreground">(optional)</span
               ></Field.FieldLabel
             >
-            <!-- Full-width (wrapper defaults to w-fit) and 16px on mobile so
-                 iOS Safari doesn't zoom on focus, matching the Input. Option
+            <!-- Full-width (wrapper defaults to w-fit), and the Inputs' 44px and
+                 16px at every width — 16px also keeps iOS Safari from zooming
+                 on focus. Option
                  values are strings so a restored form value (also a string)
                  re-selects correctly after a failed submit. -->
             <div class="grid grid-cols-2 gap-2">
               <NativeSelect.Root
                 id="birthdayMonth"
                 name="birthdayMonth"
-                class="w-full [&>select]:text-base md:[&>select]:text-sm"
+                class="w-full [&>select]:h-11 [&>select]:pl-3 [&>select]:text-base"
                 value={form?.values?.birthdayMonth ?? ''}
               >
                 <NativeSelect.Option value="">Month</NativeSelect.Option>
@@ -351,7 +355,7 @@
               <NativeSelect.Root
                 name="birthdayDay"
                 aria-label="Birthday day"
-                class="w-full [&>select]:text-base md:[&>select]:text-sm"
+                class="w-full [&>select]:h-11 [&>select]:pl-3 [&>select]:text-base"
                 value={form?.values?.birthdayDay ?? ''}
               >
                 <NativeSelect.Option value="">Day</NativeSelect.Option>
@@ -428,8 +432,8 @@
 
           <Button
             type="submit"
-            size="lg"
-            class="h-12 w-full rounded-full text-base shadow-[0_10px_24px_-12px] shadow-primary-ink/60"
+            size="guest"
+            class="w-full"
             disabled={submitting}
           >
             {#if submitting}

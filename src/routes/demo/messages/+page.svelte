@@ -3,7 +3,6 @@
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import MailFrame from '$lib/components/demo/mail-frame.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
-  import { reveal } from '$lib/actions/reveal';
   import { cn } from '$lib/utils';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -35,7 +34,7 @@
 <DemoStepper step={2} done={data.hasOffer ? 1 : 0} />
 
 <div class="mx-auto w-full max-w-4xl px-4 py-10 sm:py-14">
-  <div use:reveal class="max-w-2xl">
+  <div class="max-w-2xl">
     <h1
       class="font-display text-[clamp(2rem,5vw,3rem)] leading-[1.05] font-semibold tracking-tight text-balance"
     >
@@ -56,7 +55,7 @@
 
   <ol class="mt-12 flex flex-col">
     {#each data.stages as stage, i (stage.id)}
-      <li use:reveal={i * 60} class="relative flex gap-4 pb-10 last:pb-0 sm:gap-6">
+      <li class="relative flex gap-4 pb-10 last:pb-0 sm:gap-6">
         <!-- One connector per stage, skipped on the last, so the spine can only
              ever run between two dots rather than off the end of the clock.
              The spine is a wide-screen device: on a phone its column cost the
@@ -151,7 +150,6 @@
   </ol>
 
   <div
-    use:reveal
     class="mt-4 flex flex-col items-center gap-4 rounded-3xl border bg-card px-6 py-9 text-center"
   >
     <p class="max-w-lg text-sm leading-relaxed text-pretty text-muted-foreground">

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
   import CheckIcon from '@lucide/svelte/icons/check';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
@@ -44,12 +43,11 @@
   <div class="mx-auto grid w-full max-w-6xl items-start gap-16 px-6 lg:grid-cols-2">
     <div class="max-w-xl">
       <h2
-        use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
       >
         We run it.<br />You run the restaurant.
       </h2>
-      <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
+      <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
         CustomersFly is done-for-you, not another dashboard to babysit. Nobody signs themselves up
         here — we provision the account, set the whole thing running, and keep it running. The only
         thing that changes in your day is who walks back through the door.
@@ -57,7 +55,7 @@
 
       <ul class="mt-10 flex flex-col gap-5">
         {#each included as { title, copy }, i (title)}
-          <li use:reveal={200 + i * 80} class="flex items-start gap-4">
+          <li class="flex items-start gap-4">
             <span
               class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
             >
@@ -73,7 +71,7 @@
     </div>
 
     <!-- The ledger, which is what "we watch every send" actually looks like. -->
-    <div use:reveal={240} class="relative mx-auto w-full max-w-md lg:sticky lg:top-28">
+    <div class="relative mx-auto w-full max-w-md lg:sticky lg:top-28">
       <div class="rounded-3xl border bg-card p-6 shadow-xl shadow-foreground/8" aria-hidden="true">
         <div class="border-b pb-4">
           <p class="text-sm font-semibold">Every message, one ledger</p>

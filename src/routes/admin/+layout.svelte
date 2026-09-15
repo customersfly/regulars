@@ -69,8 +69,37 @@
       ? path === '/admin' || path.startsWith('/admin/restaurants')
       : path.startsWith(href);
   }
+
+  /**
+   * Inside one restaurant the console steps back to a single line.
+   *
+   * Those pages carry the restaurant's own band and rail (§44), and under the
+   * app header that made the console's title and rail a third tier and the
+   * page's own section list a fourth — four rows of navigation before any
+   * work. The restaurant is what an admin is working on there, so its band
+   * leads and the console shrinks to the way back and the signed-in account.
+   */
+  let inRestaurant = $derived(page.route.id?.startsWith('/admin/restaurants/[id]') ?? false);
 </script>
 
+{#if inRestaurant}
+  <div class="border-b border-border/70 bg-card/40">
+    <nav
+      aria-label="Admin console"
+      class="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-sm"
+    >
+      <ShieldIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span class="text-muted-foreground">Admin console</span>
+      <span class="text-muted-foreground/60" aria-hidden="true">/</span>
+      <a href="/admin" class="font-medium text-foreground underline-offset-4 hover:underline">
+        All restaurants
+      </a>
+      <span class="ml-auto truncate text-xs text-muted-foreground max-sm:hidden">
+        {data.admin.email}
+      </span>
+    </nav>
+  </div>
+{:else}
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
   <!-- The distinction from the owner's band is the palette alone: no amber
        tint on the eyebrow or the rail, a shield where the logo goes, and an
@@ -150,6 +179,7 @@
     </nav>
   </div>
 </header>
+{/if}
 
 <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
   {@render children()}

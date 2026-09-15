@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import TableIcon from '@lucide/svelte/icons/table';
 
@@ -50,7 +49,6 @@
     <div class="grid items-center gap-16 lg:grid-cols-[0.9fr_1.1fr]">
       <div class="max-w-xl">
         <h2
-          use:reveal={80}
           class="font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
         >
           A few numbers.<br />No storytelling.
@@ -59,12 +57,12 @@
              tile. And the figures beside this are a sample restaurant's, so the
              copy promises what a real dashboard counts, not that these were
              counted. -->
-        <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
+        <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
           Your dashboard is deliberately short. Everything on it is something that happened — a
           signup, a link somebody tapped, a gift shown to staff, a review that appeared — and each
           one is a lifetime total with the change across the range you picked underneath it.
         </p>
-        <ul use:reveal={240} class="mt-8 flex flex-col gap-3 text-muted-foreground">
+        <ul class="mt-8 flex flex-col gap-3 text-muted-foreground">
           <li class="flex items-start gap-3">
             <span class="mt-2 size-1.5 shrink-0 rounded-full bg-primary"></span>
             One range control — 7, 30 or 90 days — scopes everything below the tiles
@@ -82,7 +80,6 @@
           </li>
         </ul>
         <a
-          use:reveal={320}
           href="/demo"
           class="group mt-8 inline-flex items-center gap-2 font-medium text-primary"
         >
@@ -92,7 +89,7 @@
       </div>
 
       <!-- dashboard mock -->
-      <div use:reveal={200} class="relative" aria-hidden="true">
+      <div class="relative" aria-hidden="true">
         <div class="relative rounded-3xl border bg-card p-5 shadow-2xl shadow-black/40 sm:p-6">
           <div class="flex items-center justify-between gap-4">
             <div>
@@ -161,7 +158,6 @@
 
     <!-- The absence is the argument, so it gets the size of one. -->
     <figure
-      use:reveal
       class="mt-20 border-t border-primary/25 pt-10 sm:mt-24 lg:grid lg:grid-cols-[0.9fr_1.1fr] lg:gap-16"
     >
       <p class="text-sm font-semibold tracking-[0.2em] text-primary uppercase">

@@ -87,9 +87,10 @@
   }
 </script>
 
-<!-- No "All restaurants" link above the identity any more: the console rail
-     directly over this band already has a Restaurants tab, and a back link
-     beside it was a third tier of navigation saying the same thing. -->
+<!-- The way back is the console's one-line breadcrumb above this band
+     (`admin/+layout.svelte`), which is all of the console these pages show:
+     this band and its rail are the navigation here, not a second tier under
+     the console's own. -->
 <div class="mb-8 overflow-hidden rounded-2xl border bg-card/50">
   <div class="flex flex-wrap items-center gap-x-4 gap-y-4 px-4 py-5 sm:px-5">
     <!-- The guest's own mark, so the restaurant an admin knows by its sign is
