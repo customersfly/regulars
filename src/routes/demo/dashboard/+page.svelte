@@ -60,8 +60,9 @@
 
 <!-- The owner dashboard's own header band, rebuilt here rather than linked to:
      the point of the last step is that this is the screen a real owner opens,
-     so it wears the same mark, the same eyebrow and the same live chip that
-     `dashboard/[slug]/+layout.svelte` gives every restaurant. -->
+     so it wears the same mark and the same rail that
+     `dashboard/[slug]/+layout.svelte` gives every restaurant. It carries no
+     "Live" chip: these numbers are generated, and the badge says so instead. -->
 <header class="relative overflow-hidden border-b border-border/70 bg-card/40">
   <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -78,12 +79,6 @@
       <!-- Its own row on a phone, as on the owner's band, so the name keeps
            the whole line. -->
       <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
-        <span
-          class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
-        >
-          <span class="size-1.5 rounded-full bg-primary-ink" aria-hidden="true"></span>
-          Live
-        </span>
         <Badge variant="secondary" class="rounded-full px-3 py-1.5">Demo &middot; read-only</Badge>
       </div>
     </div>
@@ -224,25 +219,24 @@
     </Card.Root>
   </div>
 
-  <div
-    use:reveal
-    class="grain relative mt-12 flex flex-col items-center gap-4 overflow-hidden rounded-[2rem] border bg-card px-6 py-12 text-center"
-  >
+  <!-- The walkthrough's sign-off: a rule and a sentence under the last card,
+       not a card of its own — the dashboard above is the thing being shown. -->
+  <div use:reveal class="mt-12 flex flex-col items-center gap-4 border-t pt-12 text-center">
     <h2
-      class="relative font-display text-[clamp(1.8rem,4vw,2.6rem)] leading-tight font-semibold tracking-tight text-balance"
+      class="font-display text-[clamp(1.8rem,4vw,2.6rem)] leading-tight font-semibold tracking-tight text-balance"
     >
       Card on the table, number on the screen.
     </h2>
-    <p class="relative max-w-lg text-sm leading-relaxed text-pretty text-muted-foreground">
+    <p class="max-w-lg text-sm leading-relaxed text-pretty text-muted-foreground">
       Signup, welcome offer, reminder, the tap, the review request, and the numbers underneath.
       CustomersFly sets it up and runs it for your restaurant — you serve the food.
     </p>
-    <div class="relative mt-1 flex flex-wrap items-center justify-center gap-3">
-      <Button href="/#how-it-works" size="lg" class="rounded-full">
+    <div class="mt-1 flex flex-wrap items-center justify-center gap-3">
+      <Button href="/#how-it-works" variant="cta" size="cta">
         See how it works for yours
         <ArrowRightIcon />
       </Button>
-      <Button href="/{data.demoSlug}/vip" variant="outline" class="rounded-full">
+      <Button href="/{data.demoSlug}/vip" variant="outline" size="cta" class="rounded-full">
         Replay as another guest
       </Button>
     </div>

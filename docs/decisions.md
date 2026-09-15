@@ -4366,6 +4366,22 @@ expires while its siblings do not, or one that can be revoked. Those are propert
 an item is not a grant: it has no token, no message and no slot of its own. That shape wants item
 stamps back, or several offers.
 
+### Choosing before using (September 2026)
+
+The first page drew every door on every ticket, so a guest with three gifts met six equal buttons,
+and the first "Order online" they brushed wrote the pick and left the site with no way back. The only
+warning was one muted sentence above the stack.
+
+The offer page now separates the two. While there is a choice each ticket offers **Choose this gift**
+and nothing else, with its promo code hidden; choosing one opens that ticket's doors, shows its code
+and a line saying that using it makes it the pick, and folds every other gift into a row that can be
+chosen instead. The selection is client state — it moves freely and is never sent — and a refusal
+selects the gift it names, so the message is drawn where the guest can see it.
+
+Nothing on the server moved. The pick is still written by the first door tapped, in the same one
+conditional UPDATE that stamps the offer, so everything under "How the pick holds" stands as written.
+A guest who chooses and never taps a door has picked nothing.
+
 ## 53. A partner code is a source on the guest, not a campaign of its own
 
 **Decided:** September 2026, pre-launch.
@@ -4533,3 +4549,39 @@ owner across from the marketing site. The warmth is meant to come from the objec
 A decoration that is itself one of the objects — lamplight falling on the table card, drawn once,
 motivated by the thing it lights — is a different claim from a colour pool behind a heading, and
 would be argued on its own merits rather than restored by habit.
+
+## 56. A restaurant's guest pages are printed in its own ink, chosen from a measured list
+
+**Decided:** September 2026, pre-launch.
+
+**Decision:** `restaurant.accent` holds a key into `GUEST_ACCENTS` (`$lib/guest-accent`), eight
+inks the owner picks between on Settings. The guest paper — signup, the offer page and the
+email-preference pages — sets `--primary-ink` and the monogram's fill from it. The paper itself,
+the layout, the emails and everything on the owner and admin surfaces are unchanged. Null is the
+house amber, and choosing amber stores null.
+
+### What forced it
+
+The guest pages are promised to the owner as "your own VIP club", and for every restaurant
+without a logo they were the same page with a different initial: CustomersFly amber on CustomersFly
+cream. A guest at Bella Vista and a guest at Trattoria Sole met one brand, and it was ours.
+
+### Why a list and not a colour picker
+
+`--primary-ink` on the guest paper sets small text — the restaurant's name over a ticket, the
+countdown's caption — and a freely chosen colour cannot be promised to read there. Every ink in the
+list holds at least 4.9:1 on the cream; `guest-accent.spec.ts` computes it rather than trusting the
+values, so an ink added by eye fails the suite instead of shipping an unreadable ticket. A key is
+stored rather than a colour so a later change to an ink's exact value repaints every restaurant
+that chose it.
+
+### What it costs
+
+A fourth owner setting, and the handbook's "exactly three values" became four. Emails keep the
+house amber: the mail shell is hand-copied hex (`PALETTE`), and per-restaurant inks there would be
+a second rendering of this list.
+
+### What would change the answer
+
+A restaurant whose brand colour none of the eight approximates. The answer then is a ninth measured
+ink added to the list, not a free field.

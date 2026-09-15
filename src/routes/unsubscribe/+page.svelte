@@ -24,7 +24,7 @@
 
 <Seo title="Unsubscribe" description="Manage your email preferences." noindex />
 
-<GuestPage>
+<GuestPage accent={data.status === 'not-found' ? null : data.accent}>
   <section class="paper-card px-6 py-10 text-center sm:px-10">
     {#if data.status === 'not-found'}
       <h1 class="font-display text-3xl leading-tight text-balance">This link doesn’t work</h1>

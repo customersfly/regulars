@@ -7,6 +7,7 @@ import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo, readLogoUpload } from '$lib/serv
 import { requireMembership } from '$lib/server/membership';
 import { EMAIL_RE, isHttpUrl } from '$lib/server/validation';
 import { parseRedemption, redeemsOnline } from '$lib/redemption';
+import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -35,6 +36,9 @@ export const load: PageServerLoad = async (event) => {
     redemption: rest.redemption,
     orderingUrl: rest.orderingUrl ?? '',
     contactEmail: rest.contactEmail ?? '',
+    /** The guest paper's ink; null is the house amber (`$lib/guest-accent`). */
+    accent: parseGuestAccent(rest.accent),
+    accents: GUEST_ACCENTS,
     /**
      * The address every guest email is sent *from*, so the page can show the
      * pair rather than describe it. Not a secret — it is the From header on
@@ -120,6 +124,33 @@ export const actions: Actions = {
     // Which way it went, so the page can say "replies now go to …" or "guest
     // replies now reach nobody" rather than one word for two outcomes.
     return { contactSaved: true as const, cleared: contactEmail === '' };
+  },
+
+  /**
+   * The ink the guest pages are printed in. Only a key `GUEST_ACCENTS` knows is
+   * stored — never a posted colour — because every ink there is measured to hold
+   * AA as small text on the guest cream, and a free value could not promise that.
+   * Choosing the house amber stores null, so "never chose" and "chose the
+   * default" are one state rather than two that look identical.
+   *
+   * Each action re-checks the membership named in the URL; a POST runs no
+   * parent load.
+   */
+  saveAccent: async (event) => {
+    const rest = await requireMembership(event, event.params.slug);
+    const accent = parseGuestAccent((await event.request.formData()).get('accent')?.toString());
+    if (!accent) return fail(400, { accentMessage: 'Please choose one of the inks shown.' });
+
+    try {
+      await db
+        .update(restaurant)
+        .set({ accent: accent === DEFAULT_GUEST_ACCENT ? null : accent })
+        .where(eq(restaurant.id, rest.id));
+    } catch (e) {
+      console.error(`settings: saving accent failed: ${e instanceof Error ? e.message : e}`);
+      return fail(500, { accentMessage: "Couldn't save that just now." });
+    }
+    return { accentSaved: true as const };
   },
 
   /**

@@ -9,10 +9,12 @@
   /**
    * The hub's status artefact: a guest pass, torn along its stub.
    *
-   * It is the one place on the page that answers "how far am I?" and "what do I
-   * press?" together, which is why the primary button lives inside it rather
-   * than under the headline — a visitor returning mid-walkthrough (the cookie
-   * outlives the tab) opens the hub needing exactly those two answers.
+   * It answers "how far am I?" and "what do I press?" together — a visitor
+   * returning mid-walkthrough (the cookie outlives the tab) opens the hub
+   * needing exactly those two answers. Progress is said once, by the chips: a
+   * tick is a finished beat, and the count beside "Admits one" is the same
+   * number in words. A bar and a "N to go" beside them were the same fact drawn
+   * twice more.
    *
    * The notch circles are painted in the page background and hung half outside
    * the panel; `overflow-hidden` clips each to the half that lands inside, which
@@ -33,15 +35,14 @@
   } = $props();
 
   let total = DEMO_STEPS.length;
-  let percent = $derived((done / total) * 100);
 </script>
 
-<div
-  class="grain relative overflow-hidden rounded-[2rem] border bg-card shadow-2xl shadow-foreground/10"
->
+<div class="relative overflow-hidden rounded-[2rem] border bg-card shadow-md shadow-foreground/5">
   <div class="relative px-6 pt-6 pb-7 sm:px-8">
     <div class="flex items-start justify-between gap-4">
-      <div>
+      <div class="min-w-0">
+        <!-- Caps here and nowhere else on the hub: it is the label printed on
+             the pass, not a kicker over a heading. -->
         <p
           class="flex items-center gap-1.5 text-[0.65rem] font-semibold tracking-[0.24em] text-primary-ink uppercase"
         >
@@ -51,57 +52,47 @@
         <p class="mt-2 font-display text-2xl leading-tight font-semibold tracking-tight">
           Trattoria Sole
         </p>
-        <p class="mt-1 text-sm text-muted-foreground">
-          {#if name}
-            Admits <span class="font-medium text-foreground">{name}</span> — guest, then owner
-          {:else}
-            Admits one — guest, then owner
-          {/if}
-        </p>
       </div>
-      <p
-        class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[0.7rem] font-medium text-muted-foreground"
-      >
-        ~3 min
+      <p class="shrink-0 text-xs text-muted-foreground">~3 min</p>
+    </div>
+
+    <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <p class="text-sm text-muted-foreground">
+        {#if name}
+          Admits <span class="font-medium text-foreground">{name}</span> — guest, then owner
+        {:else}
+          Admits one — guest, then owner
+        {/if}
       </p>
+      <p class="text-xs text-muted-foreground">{done} of {total} done</p>
     </div>
 
-    <div class="mt-6">
-      <div class="flex items-baseline justify-between gap-3">
-        <p class="text-sm font-semibold">
-          {done} of {total} steps done
-        </p>
-        <p class="text-xs text-muted-foreground">
-          {done === total ? 'Walkthrough complete' : `${total - done} to go`}
-        </p>
-      </div>
-      <div class="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-        <div
-          class="h-full rounded-full bg-primary transition-[width] duration-700 ease-out"
-          style="width: {percent}%"
-        ></div>
-      </div>
-      <ol class="mt-3 flex flex-wrap gap-1.5">
-        {#each DEMO_STEPS as { label }, i (label)}
-          {@const complete = i < done}
-          <li
-            class={cn(
-              'flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem]',
-              complete
-                ? 'bg-primary/15 font-medium text-primary-ink'
-                : 'bg-muted text-muted-foreground'
-            )}
-          >
-            {#if complete}
-              <CheckIcon class="size-3" />
-            {/if}
-            {label}
-          </li>
-        {/each}
-      </ol>
-    </div>
+    <ol class="mt-5 flex flex-wrap gap-1.5" aria-label="Walkthrough steps">
+      {#each DEMO_STEPS as { label }, i (label)}
+        {@const complete = i < done}
+        <li
+          class={cn(
+            'flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem]',
+            complete
+              ? 'bg-primary/15 font-medium text-primary-ink'
+              : 'bg-muted text-muted-foreground'
+          )}
+        >
+          {#if complete}
+            <CheckIcon class="size-3" />
+            <span class="sr-only">Done:</span>
+          {/if}
+          {label}
+        </li>
+      {/each}
+    </ol>
 
-    <Button href={primary.href} variant="cta" size="cta" class="mt-6 w-full">
+    <!-- Desktop only. Below `lg` the pass stacks above the step list, and the
+         current step card carries this same button a screen further down — two
+         identical CTAs one scroll apart read as two different actions. On a
+         wide screen the pass sits beside the heading with the list out of view,
+         so it is the one control above the fold. -->
+    <Button href={primary.href} variant="cta" size="cta" class="mt-6 w-full max-lg:hidden">
       {primary.label}
       <ArrowRightIcon />
     </Button>

@@ -23,8 +23,17 @@
    * A component because an offer carries a gift per welcome offer
    * (decisions.md §52) and the page draws one of these each. A guest holding
    * one sees exactly the page this was extracted from: the `masthead` snippet
-   * is where the mark and the restaurant's name go in that case, and a set puts
-   * them above the stack and gives each ticket an `eyebrow` instead.
+   * and the `letterhead` are where the mark and the restaurant's name go in
+   * that case, and a set puts them above the stack and numbers each ticket
+   * instead.
+   *
+   * While the guest is still choosing, a ticket does not offer its doors
+   * straight away. `choice` is `'open'` until the guest chooses it — the stub
+   * holds one "Choose this gift" button and the code stays hidden — and
+   * `'selected'` once they have, when the doors appear with a line saying that
+   * using one makes this the pick. Choosing writes nothing: the pick is still
+   * the first door tapped, in the server's conditional UPDATE. The page owns
+   * which ticket is selected, because choosing one collapses the others.
    *
    * Every door is a POST. Mail clients, link scanners and hover preloads all
    * GET, and a GET that stamped a click would count a scanner as a guest.
@@ -45,7 +54,12 @@
     anchor = null,
     now,
     failMessage = null,
-    eyebrow = null,
+    letterhead = null,
+    number = null,
+    setSize = null,
+    choice = null,
+    onChoose,
+    onChange,
     heading = null,
     masthead,
     footer,
@@ -62,7 +76,16 @@
     now: number;
     /** A refusal that named *this* gift, and no other. */
     failMessage?: string | null;
-    eyebrow?: string | null;
+    /** The restaurant's name above a lone ticket's heading. */
+    letterhead?: string | null;
+    /** The printed ticket number in a set, and the set's size for readers. */
+    number?: number | null;
+    setSize?: number | null;
+    /** Null when there is nothing to choose; otherwise where this ticket stands. */
+    choice?: 'open' | 'selected' | null;
+    onChoose?: () => void;
+    /** Puts the selection back, so every gift offers its Choose button again. */
+    onChange?: () => void;
     heading?: string | null;
     masthead?: Snippet;
     footer?: Snippet;
@@ -83,6 +106,11 @@
   let redeemed = $derived(anchor !== null || gift.redeemedAt !== null);
   let liveVisible = $derived(isLive(anchor, now));
   let remaining = $derived(anchor ? countdown(remainingMs(anchor, now)) : '0:00');
+
+  // A code is something to type at checkout, so it is shown only on a ticket
+  // whose doors are showing — or were, once it is spent. Three codes on three
+  // unchosen tickets read as three gifts to use.
+  let showCode = $derived(Boolean(gift.promoCode) && choice !== 'open');
 
   // Device-local on purpose: staff and guest are in the same room, and this
   // renders only after hydration. Derived from the anchor, not the server's
@@ -141,14 +169,31 @@
 </script>
 
 <!-- `overflow-hidden` is what turns the two notch circles into cut-outs in the
-     card's edge. -->
-<article class={['paper-card overflow-hidden text-center', liveVisible && 'ring-2 ring-primary']}>
-  <header class="px-6 pt-9 pb-7 sm:px-10">
+     card's edge. The id and tabindex let the page move focus here when the
+     guest chooses this gift, since the button they pressed is replaced. -->
+<article
+  id="gift-{gift.id}"
+  tabindex="-1"
+  class={[
+    'paper-card overflow-hidden text-center outline-none',
+    liveVisible && 'ring-2 ring-primary'
+  ]}
+>
+  <header class="relative px-6 pt-9 pb-7 sm:px-10">
+    {#if number !== null}
+      <!-- The printed number in the corner of a ticket from a book of them.
+           Readers get the count in words; the "No." is for the eye. -->
+      <p class="absolute top-3 right-5 font-display text-sm text-muted-foreground">
+        <span aria-hidden="true">No. {number}</span>
+        <span class="sr-only">Gift {number}{setSize ? ` of ${setSize}` : ''}</span>
+      </p>
+    {/if}
+
     {@render masthead?.()}
 
-    {#if eyebrow}
+    {#if letterhead}
       <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
-        {eyebrow}
+        {letterhead}
       </p>
     {/if}
 
@@ -180,7 +225,7 @@
         </span>
       {/if}
     </div>
-    {#if gift.promoCode}
+    {#if showCode}
       <p class="mt-4 text-sm text-muted-foreground">
         {liveVisible ? 'Code for the till' : 'Code'}
         <!-- Struck through once spent, so it does not read as a code to use. -->
@@ -235,6 +280,12 @@
       <p class="text-sm text-muted-foreground">
         Used{redeemedOn ? ` on ${redeemedOn}` : ''}. We hope it was delicious.
       </p>
+    {:else if choice === 'open'}
+      <!-- Choosing is a page state, not a write: nothing reaches the server
+           until a door on the chosen ticket is tapped. -->
+      <Button size="guest" variant="outline" class="w-full" onclick={() => onChoose?.()}>
+        Choose this gift
+      </Button>
     {:else}
       <p class="text-sm text-muted-foreground">
         {#if gift.canOrderOnline && canRedeemInStore}
@@ -253,7 +304,7 @@
                `goto()`, which refuses to leave this origin. -->
           <form method="post" action="?/online" class="w-full">
             <input type="hidden" name="item" value={gift.id} />
-            <Button type="submit" size="lg" class="w-full rounded-full">
+            <Button type="submit" size="guest" class="w-full">
               Order online
               <ArrowUpRightIcon />
             </Button>
@@ -266,9 +317,9 @@
               {#snippet child({ props })}
                 <Button
                   {...props}
-                  size="lg"
+                  size="guest"
                   variant={gift.canOrderOnline ? 'outline' : 'default'}
-                  class="w-full rounded-full"
+                  class="w-full"
                 >
                   <StoreIcon />
                   Redeem in store
@@ -294,13 +345,13 @@
               {/if}
 
               <AlertDialog.Footer>
-                <AlertDialog.Cancel>Not yet</AlertDialog.Cancel>
+                <AlertDialog.Cancel size="guest">Not yet</AlertDialog.Cancel>
                 <!-- Inside `Content`: it is portalled to the end of the
                      document, so a button in here is in no form that wraps the
                      dialog. Closed from the callback above. -->
-                <form method="post" action="?/redeem" use:enhance={track}>
+                <form method="post" action="?/redeem" use:enhance={track} class="w-full sm:w-auto">
                   <input type="hidden" name="item" value={gift.id} />
-                  <Button type="submit" disabled={submitting}>
+                  <Button type="submit" size="guest" class="w-full" disabled={submitting}>
                     {#if submitting}<Spinner />{/if}
                     Yes — staff are watching
                   </Button>
@@ -310,6 +361,21 @@
           </AlertDialog.Root>
         {/if}
       </div>
+
+      {#if choice === 'selected'}
+        <!-- The one warning the choice needs, where the doors are: the first
+             door tapped writes the pick for good (decisions.md §52). -->
+        <p class="text-sm text-muted-foreground">
+          Using this gift makes it your pick, and the others go away.
+          <button
+            type="button"
+            class="ms-1 inline-flex min-h-11 items-center font-medium text-primary-ink underline underline-offset-4"
+            onclick={() => onChange?.()}
+          >
+            Change<span class="sr-only"> gift</span>
+          </button>
+        </p>
+      {/if}
     {/if}
 
     {@render footer?.()}

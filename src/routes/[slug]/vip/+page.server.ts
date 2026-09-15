@@ -326,6 +326,8 @@ export const load: PageServerLoad = async ({ params, url }) => {
       // (`joinOffers`).
       offerDescriptions: welcome.offers.map((o) => o.description),
       logoKey: found.logoKey,
+      /** The restaurant's ink for the guest paper (`$lib/guest-accent`). */
+      accent: found.accent,
       isDemo: found.isDemo
     }
   };

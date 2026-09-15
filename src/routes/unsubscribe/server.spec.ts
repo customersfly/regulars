@@ -44,7 +44,8 @@ describe('the unsubscribe page', () => {
       status: 'confirm',
       restaurantName: 'Testaurant',
       // Carried so the page can wear the restaurant's own mark.
-      logoKey: null
+      logoKey: null,
+      accent: null
     });
   });
 
