@@ -318,9 +318,7 @@
         <Icon class="size-4" />
       </span>
       <span class="min-w-0 flex-1">
-        <span class="block text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          {tile.label}
-        </span>
+        <span class="block text-sm font-medium text-muted-foreground">{tile.label}</span>
         <span
           class={cn(
             'block font-display text-2xl leading-tight font-semibold tabular-nums',
@@ -339,10 +337,12 @@
   {/each}
 </div>
 
-{#if data.setup.kind !== 'ready'}
+{#if data.setup.kind === 'gaps'}
   <!-- Only when there is something to say, and full width when there is: a
        permanent green "all good" card is scenery, and a list of consequences
-       squeezed into a 20rem rail is a list nobody finishes reading.
+       squeezed into a 20rem rail is a list nobody finishes reading. The demo
+       draws no card either — a card whose whole content was "Not applicable"
+       was the same scenery — and its exemption is one sentence on Sending.
 
        It lists the settled checks alongside the outstanding ones, which the
        old panel did not: five items with two left is a state of provisioning,
@@ -361,42 +361,33 @@
         {/if}
       </Card.Title>
       <Card.Description>
-        {#if data.setup.kind === 'demo'}
-          The demo restaurant is exempt: its ordering link is deliberately our own, and CustomersFly
-          really is the advertiser behind its emails.
-        {:else}
-          Each of these still works without the missing piece — it just quietly does less.
-        {/if}
+        Each of these still works without the missing piece — it just quietly does less.
       </Card.Description>
     </Card.Header>
     <Card.Content>
-      {#if data.setup.kind === 'demo'}
-        <SetupGaps state={data.setup} variant="full" />
-      {:else}
-        <!-- A bar rather than a ring: it sits directly above the list of the
-             very items it counts, so each segment is *that* check rather than
-             the count filled in from the left — a bar whose third segment was
-             lit while the third row was outstanding would be answering a
-             different question than the one it looks like it is answering.
-             Decoration: the count beside the heading says the same in text and
-             every segment's row is below it in words. -->
-        <div class="mb-4 flex gap-1" aria-hidden="true">
-          {#each data.setupChecks as check (check.key)}
-            <span
-              class={cn(
-                'h-1.5 flex-1 rounded-full',
-                outstanding.has(check.key) ? 'bg-muted' : 'bg-primary-ink'
-              )}
-            ></span>
-          {/each}
-        </div>
-        <SetupGaps
-          state={data.setup}
-          variant="checklist"
-          checks={data.setupChecks}
-          targets={SETUP_TARGETS}
-        />
-      {/if}
+      <!-- A bar rather than a ring: it sits directly above the list of the
+           very items it counts, so each segment is *that* check rather than
+           the count filled in from the left — a bar whose third segment was
+           lit while the third row was outstanding would be answering a
+           different question than the one it looks like it is answering.
+           Decoration: the count beside the heading says the same in text and
+           every segment's row is below it in words. -->
+      <div class="mb-4 flex gap-1" aria-hidden="true">
+        {#each data.setupChecks as check (check.key)}
+          <span
+            class={cn(
+              'h-1.5 flex-1 rounded-full',
+              outstanding.has(check.key) ? 'bg-muted' : 'bg-primary-ink'
+            )}
+          ></span>
+        {/each}
+      </div>
+      <SetupGaps
+        state={data.setup}
+        variant="checklist"
+        checks={data.setupChecks}
+        targets={SETUP_TARGETS}
+      />
     </Card.Content>
   </Card.Root>
 {/if}
@@ -556,6 +547,10 @@
             {:else}
               Guests get their welcome offer as they sign up, and the follow-up automations run on
               schedule behind it.
+            {/if}
+            {#if isDemo}
+              The demo is exempt from setup: its ordering link is deliberately our own, and
+              CustomersFly really is the advertiser behind its emails.
             {/if}
           </Card.Description>
         </Card.Header>
