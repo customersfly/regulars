@@ -36,13 +36,16 @@
   // one is marked current while that section holds the middle of the viewport
   // (see the observer below), which is the only way a one-page nav can say
   // where the reader is. `path` is for links that are real routes instead.
-  const navLinks = [
+  // Typed rather than inferred: every link today is a section, but the shape
+  // still admits a route (`path`), and the current-link lookup below reads it.
+  const navLinks: { title: string; href: string; section?: string; path?: string }[] = [
     { title: 'How it works', href: '/#how-it-works', section: 'how-it-works' },
     // Not "The proof": the band draws a sample restaurant, and a label that
     // calls sample figures proof is a claim nobody can check.
     { title: 'The dashboard', href: '/#results', section: 'results' },
-    { title: "What's included", href: '/#included', section: 'included' },
-    { title: 'Demo', href: '/demo', path: '/demo' }
+    { title: "What's included", href: '/#included', section: 'included' }
+    // No "Demo" link here: the "Try the demo" button at the end of this bar is
+    // the same destination, and the page offered it twice within one row.
   ];
 
   let mobileMenuOpen = $state(false);

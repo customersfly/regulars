@@ -11,12 +11,21 @@
   import HouseIcon from '@lucide/svelte/icons/house';
 
   let notFound = $derived(page.status === 404);
-  let title = $derived(notFound ? 'Page not found' : 'Something went wrong');
+  let title = $derived(notFound ? 'Nothing at this address' : 'Something went wrong');
+  // Said plainly. The pun it replaced ("flown off somewhere") was the one line
+  // on the page with nothing to act on.
   let description = $derived(
     notFound
-      ? 'This page seems to have flown off somewhere. Check the address, or head back to the homepage.'
-      : page.error?.message || 'An unexpected error occurred. Please try again in a moment.'
+      ? 'The address may be mistyped, or the page may have moved. If you followed a link from a restaurant, ask them for a fresh one.'
+      : page.error?.message || 'The page did not load this time. Try again in a moment.'
   );
+
+  // Opened directly — from a bookmark or a pasted link — there is no page to go
+  // back to, and `history.back()` silently did nothing.
+  function goBack() {
+    if (history.length > 1) history.back();
+    else location.assign('/');
+  }
 </script>
 
 <Seo {title} description="CustomersFly error page." />
@@ -40,17 +49,14 @@
     </p>
 
     <div class="mt-2 flex flex-wrap items-center justify-center gap-3">
-      <Button
-        href="/"
-        class="h-12 rounded-full px-6 text-base shadow-lg shadow-primary/25 transition-shadow hover:shadow-xl hover:shadow-primary/30"
-      >
+      <Button href="/" variant="cta" size="cta">
         <HouseIcon />
         Back to home
       </Button>
       <Button
         variant="ghost"
         class="h-12 rounded-full px-5 text-base text-muted-foreground"
-        onclick={() => history.back()}
+        onclick={goBack}
       >
         <ArrowLeftIcon />
         Go back
