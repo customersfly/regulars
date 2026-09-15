@@ -154,8 +154,7 @@ const AUTOMATION_DEFAULTS: Record<
   AutomationType,
   { name: string; status: string; channels: string }
 > = {
-  // Both automations ship active on both channels; see docs/decisions.md,
-  // "The birthday automation ships on".
+  // Both automations start active on both channels.
   welcome: { name: 'Welcome offer', status: 'active', channels: 'both' },
   birthday: { name: 'Birthday offer', status: 'active', channels: 'both' }
 };

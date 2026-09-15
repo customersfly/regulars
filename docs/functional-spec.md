@@ -1,292 +1,193 @@
-# CustomersFly Functional Specification
+# Functional specification
 
-What the system does. See [product-spec.md](product-spec.md) for positioning and
-[decisions.md](decisions.md) for why non-obvious things are shaped the way they are.
+Current implemented behavior. [Product](product-spec.md) covers scope; the admin handbook at
+`/admin/handbook` covers operation; [decisions](decisions.md) explains non-obvious constraints.
 
-## Flow
+## Guests and signup
 
-```
-Guest scans the VIP QR code and signs up
-→ Welcome email and text carrying the offer link (and promo code, if any)
-→ Reminder four days later if the offer is still unused
-→ Guest taps the link: ordered online, or redeemed in store
-→ Review request one to three days after that
-→ Owner sees results on the dashboard
-```
+Each restaurant is one location with a branded, chrome-free `/{slug}/vip` page and QR code.
+Signup requires name, email, a normalised E.164 phone number and consent to email and text.
+Birthday is optional, month and day only. Messages greet the guest by the first word of their name.
 
-Each restaurant account is one location. One owner login can hold several restaurants.
+Guests are unique by email and by phone within a restaurant. Signup matches email first:
 
-## 1. VIP signup
+- **New guest:** records consent, issues a welcome offer and attempts the enabled welcome channels.
+- **Existing email:** reuses the welcome offer and re-sends email. Updates name and consent,
+  clears the local SMS opt-out cache, and fills an unset birthday. Does not change phone or clear
+  an email opt-out. No second welcome text.
+- **Existing phone only:** updates no customer fields and re-sends to the email on file, without
+  revealing which detail matched. No second welcome text. The demo instead replaces the old
+  customer when a different email reuses a phone.
+- **Email opted out:** writes no customer changes and sends a resubscribe confirmation, unless the
+  restaurant is paused. Only the tokenised confirmation flow can restore email consent.
 
-Each restaurant has a branded, chrome-free signup page at `/{slug}/vip` with its own QR code,
-available from the admin and owner dashboards. A restaurant can also have **partner codes**: the same
-URL with `?via={key}`, one per local business that puts a card in its window. An unknown or retired
-key still signs the guest up (retired keys still credit their partner); a guest already on the list
-is never credited to a partner.
+An existing guest missing an offer after a partial failure gets one. An unpicked welcome offer
+receives newly added gifts on resubmission; a picked offer keeps only its chosen gift. Real
+restaurants deliver the offer URL only in messages. Only a new demo signup also receives it on screen.
 
-| Field             | Required | Notes                                                                                   |
-| ----------------- | -------- | --------------------------------------------------------------------------------------- |
-| Full name         | Yes      | Stored as typed. Messages greet the guest by the first word; lists show the whole name. |
-| Email             | Yes      |                                                                                         |
-| Phone             | Yes      | Validated to E.164 (US-first) and stored normalised. Used for the welcome text.         |
-| Birthday          | No       | Month and day only.                                                                     |
-| Marketing consent | Yes      | One checkbox covering email and text; records `emailConsentAt` and `smsConsentAt`.      |
+Partner codes use `?via={key}` on the same signup page. Attribution is recorded only on a new
+customer. Unknown keys join as direct; retired keys still credit their partner. Keys cannot change.
 
-The consent timestamps hold the most recent opt-in; `createdAt` is the first. Ownership of the
-address and number is never verified, so a re-submission may only: update the name, refresh consent,
-clear an SMS opt-out (Twilio enforces a real STOP regardless), and set a birthday when none is on
-record. It may not change the phone or clear an email opt-out.
+## Offers and redemption
 
-After submit:
+An offer has one unguessable `/go/{token}` link. Welcome offers carry up to five ordered gifts;
+birthdays use the first active gift in their automation, and one-time offer drops carry one gift.
+Each gift snapshots its description, optional promo code and ordering URL. Without its own URL,
+the online door uses the restaurant's current ordering URL.
 
-- **New guest**: save, issue their offer, send the welcome email and text, show the confirmation.
-- **Existing guest** (matched by email, then by phone, within the restaurant): re-send the welcome to
-  the address on file and say "You're already a VIP". No new offer, nothing updated, and nothing
-  revealing which detail matched. The demo restaurant is the exception: a returning phone number
-  there starts a fresh run.
-- **Opted-out address**: write nothing, send one confirmation email with a tokenised `/resubscribe`
-  link, and show "Almost there, check your email" without saying why.
+Codes are 2-16 letters, digits or dashes, uppercased on save and honoured by the restaurant's POS.
+Offers never expire. Retiring a gift stops new issuance without withdrawing issued gifts or their
+results. The first online or in-store action selects one gift permanently. The two timestamps
+are independently first-write-only; each action writes its timestamp and the pick together.
 
-A real restaurant's guest gets the offer link by message only; the demo restaurant also shows it on
-screen.
+The admin sets redemption mode, including on later settings saves:
 
-## 2. The offer
+| Mode     | `/go/{token}` behavior                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------------------------- |
+| Online   | With one gift or an existing pick, stamps the first click and redirects with 302. Otherwise shows a choice of gifts. |
+| In store | Shows gifts with a redemption button.                                                                                |
+| Both     | Shows available online and in-store buttons.                                                                         |
 
-Every new signup gets exactly one offer: a row with an unguessable token and a link `/go/{token}`.
-The welcome automation owns an ordered set of up to five gifts, and the guest's offer carries one
-`offer_item` per active gift, each with its own description, promo code and optional link
-snapshotted at issue. The guest **picks one**: the first door tapped on any gift is the pick, and
-the others are gone. Birthday and one-time campaigns issue a single gift.
+Hosted-page doors are POSTs. Expanding a gift to see its code does not select it. Online submits
+redirect to the ordering site; in-store submits ask the guest to confirm they are in front of
+staff, then show a ten-minute countdown followed by a dated redemption badge. Repeat redemption
+and switching to another gift are refused. In `both` mode a guest can use both doors on their pick.
+There is no staff login or verification that staff witnessed the tap.
 
-- Promo codes are literal (A-Z, 0-9, dash, 2-16 characters). The restaurant's POS honours them; we
-  never validate them.
-- A gift's link, if set, is where its online door lands; otherwise the restaurant's ordering site.
-- Offers never expire. An owner can retire a gift, which stops it going to new guests and keeps its
-  figures.
-- A text carrying several gifts says how many there are and prints no code.
+For direct online redirects, HEAD and prefetch requests do not stamp; plain scanner GETs can.
+An unknown token or an online-only offer without any usable destination returns 404. Hosted pages
+omit an online button when that gift has no destination. Pausing does not disable issued links.
 
-Recorded per offer: customer, restaurant, issuing campaign, token, issue date, first click, in-store
-redemption, and the picked gift. The two dates and the pick are written in one statement.
+## Messaging
 
-## 3. The offer link
+Resend sends email; Twilio sends SMS. Pausing a restaurant suppresses welcome, follow-up, birthday
+and broadcast sends while signup still records customers and offers. No welcome catch-up job runs
+when the restaurant resumes.
 
-`restaurant.redemption` is `online` (default), `in-store` or `both`, set by the admin at creation and
-read-only to the owner.
+| Stage             | Audience and timing                                                                | Default channels |
+| ----------------- | ---------------------------------------------------------------------------------- | ---------------- |
+| Welcome           | At signup; email can be re-sent, SMS only for a new customer                       | Email + SMS      |
+| Reminder          | Unused welcome or birthday offer, 4-7 days after issue                             | Email            |
+| Review request    | Welcome offer, 1-3 days after first click or redemption; needs a Google review URL | Email + SMS      |
+| Birthday          | Matching birthday, from 9am local time; at most once per guest per year            | Email + SMS      |
+| One-time campaign | Audience at run start, sent now or at a scheduled local time                       | Email            |
 
-**Online-only with one answer** (one gift, or a pick made): `/go/{token}` stamps `clickedAt` if null
-and 302s to the gift's link or the restaurant's ordering site. `HEAD` and prefetch requests do not
-stamp; a plain GET from a scanner does. A paused restaurant still redirects. An unknown token or no
-ordering site is a 404.
+The [cron Worker](../workers/cron/README.md) runs the sequence and birthdays hourly and broadcasts
+every minute. Demo restaurants receive no scheduled follow-ups or birthdays. Sequence sends past
+their windows are skipped; missed birthdays are not carried into the next day.
 
-**Otherwise** the link opens a hosted, chrome-free offer page: one ticket per gift while choosing
-("Choose this gift" reveals a gift's code and doors), the pick alone afterwards. Doors are POSTs:
+Email uses the restaurant's name, logo (or monogram), reply-to address and postal address
+(CustomersFly's address as fallback). Gift emails show the available gifts. Each marketing email
+has an unsubscribe link and `List-Unsubscribe`, without one-click `List-Unsubscribe-Post`.
+`/unsubscribe` and `/resubscribe` show confirmation on GET and change email consent on POST.
 
-- **Order online** stamps the click and redirects.
-- **Redeem in store** confirms ("only in front of staff"), stamps `redeemedAt` exactly once, and
-  turns the ticket into a staff screen with the code and a ten-minute countdown, after which it
-  settles to "Redeemed on {date}". The countdown is measured from the server as an age, so a wrong
-  phone clock does not distort it. A second tap, or a door on another gift, is refused with a
-  message naming the gift.
+Email and text opt out independently. STOP is enforced by the shared Twilio Messaging Service
+across all restaurants. A new consent submission can clear the local SMS cache, not Twilio's block.
+Texts lead with the restaurant name, fit one GSM-7 segment and include a STOP notice. Multiple-gift
+texts state the number of choices and omit promo codes. Review texts redirect through `/review/{token}`;
+review-link clicks are not measured.
 
-There is no staff login. The reminder goes to guests who have done neither; the review request
-follows the earlier of the two stamps; the dashboard counts each door.
+### Delivery, limits and retries
 
-## 4. Messaging
+Campaign sends use the message ledger; operational emails (login codes, invites, internal alerts,
+contact messages and resubscribe confirmations) do not. Scheduled sends claim before calling the
+provider. Welcome sends are recorded afterwards. Resend's signed JSON webhook updates delivery,
+click, bounce and complaint state. There is no SMS webhook; `sent` means Twilio accepted the request.
+A Twilio opt-out response updates the customer's cache: welcome writes no message row, while a
+scheduled claim is settled as skipped.
 
-All email goes through Resend, all SMS through a Twilio Messaging Service. A separate cron Worker
-calls the app's endpoints on a schedule; previews have no cron.
+Failed rows require an admin retry. A retry uses the same row and rechecks consent, restaurant and
+campaign state, and whether the stage is still appropriate. Only one duplicate failed sibling can
+be retried; stopped campaigns cannot. Pending claims left by interrupted sends are swept to failed.
+Provider rate limits can release scheduled claims for a later pass; this is not a retry of a failed row.
 
-**Sequence.** The hourly job sends the **reminder** to offers issued four to seven days ago that are
-still unused, and the **review request** one to three days after the first engagement. Reminders
-follow the welcome and birthday automations; the review request follows the welcome alone; one-time
-campaigns get no follow-ups. Each send claims its ledger row before the provider call, so a repeated
-pass never mails twice. A failed send is recorded and retried only by an admin. Each stage drains its
-window across as many hourly passes as the budget allows; sends that fall past the window are
-skipped.
+SMS limits are shared across sending paths, per restaurant and globally:
 
-**Look and sender.** Guest emails open with the restaurant's logo (or its initial in a monogram), its
-name, and a ticket per gift; the footer reads "Powered by CustomersFly" and carries an unsubscribe
-link, `List-Unsubscribe` (not `-Post`), and the restaurant's postal address (ours as fallback).
-Sent from the verified subdomain with the restaurant's name, `Reply-To` set to the restaurant's
-contact email, which the owner edits.
+- A welcome text refused by the daily spend budget is recorded as failed for admin retry.
+- Broadcast SMS debt waits for budget to return.
+- Sequence SMS debt waits only within its stage window; birthday debt only within that local day.
+- Missing credentials, absent consent and signup abuse limits do not create retryable failures.
 
-**Unsubscribe.** `/unsubscribe` (GET shows a confirmation, POST performs it) sets `emailOptedOutAt`
-and says to reply STOP for texts. `/resubscribe` is its mirror on the same token. The channels opt
-out independently.
+## Campaigns
 
-**Ledger.** Every guest send on either channel is a `message` row with campaign, stage (`initial`,
-`reminder`, `review-request`), recipient, provider id, and error. The Resend webhook folds
-delivery, bounce and complaint events onto the row. Operational mail (invites, sign-in codes, lead
-alerts, the resubscribe confirmation) is not in the ledger.
+Owners and admins use `/dashboard/{slug}/campaigns`. Automation pages show results, message
+previews, gifts and channel switches. Welcome gifts can be edited, added up to five, reordered,
+retired and restored; the last active gift cannot be retired. Birthdays have a single editable gift.
+Results include a per-gift breakdown when more than one gift has been offered.
 
-### SMS
+Welcome is always active. Birthday is switchable and is created active with the welcome wording,
+without its code. If a missing birthday campaign is repaired during admin settings save, it is
+created as a draft. Birthday sending currently uses only the first active gift.
 
-Every restaurant texts from one shared toll-free number, so every text leads with the restaurant's
-name and a guest's STOP covers every restaurant. Whether a campaign texts is `campaign.channels`;
-each follow-up stage has its own column.
+Each follow-up stage has its own text switch. Enabling it confirms the audience: welcome reaches
+future new signups; reminder and review switches can reach guests already inside their windows on
+the next pass; birthdays reach guests with a birthday on file. SMS-only campaigns cannot disable
+SMS through this switch.
 
-| Message        | Default | Switch                     |
-| -------------- | ------- | -------------------------- |
-| Welcome offer  | On      | Welcome automation's page  |
-| Offer reminder | Off     | Each automation's page     |
-| Review request | On      | Welcome automation's page  |
-| Birthday offer | On      | Birthday automation's page |
-| Broadcast      | Off     | The composer               |
+One-time campaigns are **offer drops** (one tracked offer per recipient) or **announcements**
+(no offer). They use plain-text subject/body, optional SMS copy, sending-code previews and an
+email-only test send. Scheduling uses the restaurant's timezone. The audience is fixed at run
+start, includes existing offer holders, and respects each channel's consent. Interrupted runs
+resume without re-sending claimed recipients. Sending again requires a new campaign.
+Stopping prevents further sends after the next state check, not instantly; delivered
+messages and links remain. There is a ten-campaign limit per restaurant per day. Pacing targets
+about 100 guests per minute on one channel, 50 on both, subject to budgets and provider response.
 
-Switching texts **on** is confirmed with the audience it actually reaches: the welcome text reaches
-nobody already on the list; the reminder and review switches reach every guest already inside their
-window on the next hourly pass; the birthday reaches guests with a birthday on file. A campaign on
-`channels: 'sms'` cannot have texts switched off.
+## Owner dashboard
 
-Eligibility: the campaign's channels include SMS, `smsConsentAt` is set, `smsOptedOutAt` is null,
-and for the welcome text the signup created the customer. A 21610 from Twilio is cached as
-`smsOptedOutAt` and writes no row. There is no status callback and no inbound webhook, so a `sent`
-row may be a text a carrier dropped.
+Accounts with one restaurant go directly to `/dashboard/{slug}`; others get a chooser. Results show
+all-time signups and **welcome-offer** clicks, in-store redemptions and use rate. The chooser and
+admin restaurant cards count clicks across all offers. Available tiles follow the redemption mode.
 
-Messages are one GSM-7 segment assembled against a septet budget: restaurant-supplied text is folded
-to GSM-7, the offer description and greeting are given up first when there is no room, and the code,
-the link and the STOP notice never are. The review text links through `/review/{token}`. Spend is
-capped per restaurant and globally per day; a send over budget is not an error and is still owed.
+- Click-through rate = clicked welcome offers / issued welcome offers.
+- Redemption rate = redeemed welcome offers / issued welcome offers.
+- Offer use rate = welcome offers clicked or redeemed, counted once / issued welcome offers.
+- Net new Google reviews = latest total minus first recorded total, without campaign attribution.
 
-### Campaigns
+The 7 / 30 / 90 day control scopes tile changes and charts. Ninety-day charts group by week;
+shorter ranges group by day. Charts have table alternatives. Partner restaurants also show
+signups by source for the selected range.
 
-One **Campaigns** page per restaurant, reached by the owner from their dashboard and by an admin
-through the same URL.
+Google reviews are snapshots from scheduled Places lookups for unpaused restaurants with a place
+ID and configured key, due when no reading is newer than 20 hours. The first successful reading
+is the baseline. Missing readings carry the previous level; a range with no opening baseline is
+not charted. Review-link clicks and order revenue are not reported.
 
-**Always on** automations list what each sends, whether it is on, whether it texts, offers sent,
-used, and the rate. Each opens its own page showing results (with a **By offer** table when the
-automation has ever sent more than one gift: Offered, Picked, clicks and redemptions of the picks,
-rate), a preview of every message rendered by the real template functions (a stage whose text is
-off says so; one that cannot send says why), the ordered set of gifts (add up to five, reorder,
-retire, edit in place; the last active gift cannot be retired), and the channel switches. A paused
-restaurant's page says so and reads "Paused".
+Settings edits the ordering URL, reply-to, logo and guest-page ink (one of eight colours). Owners
+see redemption mode read-only. Signup QR PNGs and uploaded table-card PDFs are downloadable;
+active partner codes and their downloads are read-only on Campaigns.
 
-- **Welcome offer**: sent at signup, always on.
-- **Birthday offer**: created active on email and text, carrying the welcome offer's text (not its
-  code), sent at 9am in the restaurant's timezone, at most once per guest per year. Turning it off is
-  confirmed. A restaurant provisioned before this automation existed gains it as a draft on the next
-  admin settings save.
+## Administration and access
 
-**One-time campaigns** (broadcasts in code) are an offer drop (each recipient gets their own link,
-one gift) or an announcement (no offer). Plain-text subject and body; optional SMS copy with a live
-budget; a preview through the sending code; an email-only test send. Sent now or scheduled in the
-restaurant's timezone. Rules:
+Accounts sign in with an emailed six-digit code. There is no public account registration or
+password login. Admins are provisioned in the database and reach every restaurant; owners require
+a `restaurant_member` row, checked on every dashboard load and action. Invites link to login;
+removing membership leaves the account and its other restaurants intact.
 
-- Nobody is mailed twice: each recipient is claimed before the send, so an interrupted run resumes.
-- The audience is fixed when the run starts.
-- A sent broadcast is finished; re-sending is a new broadcast.
-- An offer drop reaches the whole list, offer holders included.
-- Stopping prevents further sends within a few seconds; nothing is unsent.
-- Each guest is reached on the channels they agreed to, counted as guests, not messages.
-- Texts are capped by the daily SMS budget; a run over it stays open and finishes the next day.
-- Ten broadcasts per restaurant per day.
+The console provides restaurant creation, provisioning settings, owner access, customer/offer
+search, failed-send retries, CSV exports, demo leads, QR/PDF uploads and partner management.
+After creation, admins edit owner fields through Owner view. The slug cannot change. Logo uploads
+accept PNG/JPEG/WebP up to 2 MB; table-card PDFs up to 10 MB. Campaign editing uses the owner's URL.
 
-Sending is paced at roughly a hundred guests a minute by email, about half that on both channels.
+Restaurant cards show setup gaps, activity and failed-send counts. Scheduled jobs show last
+successful heartbeats. Jobs watch one another; loading `/admin` also checks for outages. Alerts and
+recoveries require the production origin, configured email and notification recipients. A job that
+never ran is labelled separately and does not alert. A database outage prevents these checks too.
+The sequence also reports sends that aged out of their windows.
 
-## 5. Review request
+Customer and offer CSVs exclude the demo and never contain offer or unsubscribe tokens. Offer
+export times use the restaurant's timezone; customer and lead timestamps use UTC.
 
-One to three days after a guest first uses their gift, the hourly job sends the restaurant's Google
-review link, welcome-issued offers only, and only when `googleReviewUrl` is set. Review link clicks
-are not tracked (Resend click tracking is domain-wide). Net-new reviews are measured from the daily
-Places refresh (§6). Demo restaurants send nothing.
+## Demo and contact
 
-## 6. Owner dashboard
+`/demo` walks through signup, messages, offer use and sample results, tracked by the
+`cf_demo_offer` cookie. Welcome messages use real providers when configured; follow-ups are
+labelled previews. The demo supports both redemption doors and uses `/demo/ordering` as its
+ordering destination. Its dashboard combines sample figures with the visitor's activity.
 
-`/dashboard` redirects an account with one restaurant and shows a card per restaurant otherwise.
-`/dashboard/{slug}` shows:
+Signup and sending are rate-limited. Demo customer data is purged about a week after signup;
+opted-in sales leads are stored separately and retained, with internal email alerts.
+`/contact` emails the internal notification list, stores no message and sends no automatic reply.
 
-- Tiles: total signups; link clicks (online and both); in-store redemptions (in-store and both); the
-  rate (click-through, redemption, or offer use for `both`); Google reviews now with baseline and
-  net new. Each tile is all-time, with the change over the selected range beneath.
-- A 7 / 30 / 90 day control scoping the charts: clicks per day, redemptions per day (where the door
-  exists), and new Google reviews plotted as the gain over the range. Ninety days is grouped by
-  week. Every chart has a "View as table" twin.
-- **Signups by source**, a table, when the restaurant has partner codes.
-
-```
-Click-through rate     = offers clicked ÷ offers issued
-Offer use rate         = offers clicked or redeemed (each once) ÷ offers issued
-Net new Google reviews = current reviews − starting reviews
-```
-
-There is no revenue figure. Review counts refresh once a day from the Places API; the first reading
-is the baseline. A range whose opening level was never read is not charted.
-
-The dashboard also carries Campaigns (§4) and **Settings**, where the owner edits the ordering site
-link, the reply-to address, the logo and the guest-page ink, and sees the redemption mode read-only.
-The results page offers the signup QR code as a PNG and the printable table card as a download when
-one has been made (design and upload stay with CustomersFly). Partner codes are listed read-only on
-Campaigns with their downloads.
-
-## 7. Admin console
-
-A CustomersFly administrator can:
-
-- Create a restaurant: name, slug (fixed once created; it is printed), logo (PNG/JPEG/WebP, 2 MB,
-  any proportions, never cropped), Google review link, redemption mode, ordering site (required
-  when the mode includes online), first welcome offer and promo code, timezone, reply-to, postal
-  address. A Google Places search fills in what it can and stores the place id.
-- After creation, edit the provisioning facts only (name, timezone, address, place id, review link,
-  mode); the owner's fields are edited through Owner view. Switching to a mode with an online door
-  is refused while there is no ordering site.
-- Invite an owner (creates the account, emails a sign-in link; an existing owner gains the
-  restaurant; an admin's address is refused) and remove one (the link only).
-- Keep a library of offers a broadcast can attach; compose and stop broadcasts.
-- Download the signup QR (SVG or PNG), hold the table-card PDF (the app serves a prompt for an AI
-  agent and stores the upload), and manage partner codes (name and a fixed key, each with its own
-  QR, card and page).
-- View customers and offers (searchable by guest), failed sends with retry (same row, re-checks
-  consent and state; a stopped broadcast's rows cannot be retried; one of duplicate siblings is
-  retryable), CSV exports (never carrying tokens; the demo excluded), and demo leads.
-- Pause a restaurant, which suppresses every automated send; the signup page stays live and links
-  keep working.
-- See each restaurant's setup gaps (owner, ordering site, address, review link, reply-to), signups,
-  clicks and last signup, and the scheduled jobs' heartbeats. CustomersFly is emailed when a job
-  goes quiet and when it recovers.
-
-There is no self-serve signup.
-
-## 8. Public demo
-
-`/demo` walks a visitor through four beats across six routes, playing every role: the demo
-restaurant's real signup page (plus an "I run a restaurant" lead checkbox), the messages (the
-welcome email and text are really sent; the follow-ups are previewed and badged as such), using the
-gift (the demo restaurant has both doors; the online door lands on `/demo/ordering`, a stand-in
-ordering site), and a dashboard seeded with sample figures plus the visitor's own activity.
-Progress comes from the `cf_demo_offer` cookie and what the database records (the offer exists, the
-offer was used); the dashboard beat is never marked done.
-
-Guardrails: rate limits per IP and per address (SMS additionally per phone, per restaurant and
-globally); the demo restaurant is excluded from reporting and exports; demo customers, offers and
-clicks are purged about a week after signup by the hourly job and opportunistically on demo
-requests; leads are stored separately and not purged, each alerting CustomersFly by email.
-
-`/pitch` is a chrome-free, `noindex` slide deck pinned to the light palette, deep-linkable by hash,
-reachable from the admin rail. `?for=<slug>` selects a prospect profile from
-`pitch/prospects.ts` (public facts only; the map ships empty today).
-
-## Roles
-
-| Role          | Signs in with        | Can                                                                                                 |
-| ------------- | -------------------- | --------------------------------------------------------------------------------------------------- |
-| Guest         | Nothing              | Sign up, receive an offer, use it.                                                                  |
-| Owner         | Emailed 6-digit code | See and switch between their restaurants' dashboards, edit campaigns and settings, send broadcasts. |
-| Administrator | Emailed 6-digit code | Everything, including any restaurant's owner dashboard.                                             |
-
-Membership is a `restaurant_member` row per pair; every dashboard load and action re-checks it.
-Admins pass by role. Nobody can sign themselves up, no account has a password, and administrators
-are inserted directly in the database.
-
-## Requirements
-
-- Mobile-first guest pages and messages.
-- First click and in-store redemption each recorded exactly once, at the database level.
-- One welcome offer per person: unique per restaurant by email and by phone.
-- Consent recorded; opt-outs respected by every automated send.
-- Strict per-restaurant scoping for owners; CSV export; failed sends retryable by an admin.
-- Multiple restaurants from the start, one location each.
-
-## Later
-
-Win-back campaigns, per-restaurant SMS senders, a guest preference centre, Twilio delivery-status
-ingestion, an automated monthly owner summary, and multi-location brands.
+`/pitch` is a chrome-free, noindex slide deck reached from the admin rail. `?for=<slug>` selects
+an optional public-facts profile from `pitch/prospects.ts`.

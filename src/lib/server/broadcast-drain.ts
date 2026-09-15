@@ -23,8 +23,7 @@ import { broadcastSms } from './sms/templates/broadcast';
 
 // Draining broadcast runs, a batch a minute. The claim (`message.runId`) is
 // what makes a tick safe to run twice at once and to resume after a crash. The
-// arithmetic behind the constants is in docs/decisions.md, "A broadcast is a
-// campaign_run".
+// run lifecycle is described in docs/decisions.md, "A broadcast is a campaign_run".
 
 /**
  * Recipients per run, per tick. Bounded by `DRAIN_DEADLINE_MS`, not by

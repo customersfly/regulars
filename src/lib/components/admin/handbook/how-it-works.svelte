@@ -1,14 +1,5 @@
 <script lang="ts">
   import Callout from './callout.svelte';
-
-  /**
-   * What CustomersFly does, for somebody who has to explain it on the phone.
-   *
-   * Ordered so each topic is answerable from the one above it: the loop, then
-   * what the one signal in it actually proves, then what moves it while nobody
-   * is looking, then the two channels it moves on, then who is allowed to
-   * touch any of it.
-   */
 </script>
 
 <div class="flex flex-col gap-8">
@@ -18,77 +9,42 @@
       data-handbook-anchor
       class="scroll-mt-24 text-base font-semibold tracking-tight"
     >
-      The loop
+      The guest experience
     </h4>
     <p>
-      A guest scans the code on the table and lands on the restaurant's own signup page at
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/{'{slug}'}/vip</code>.
-      They give their name, email and phone (phone is required, birthday is optional) and tick one
-      consent box that covers both channels.
+      A guest scans the restaurant's QR code, enters their name, email and phone, optionally adds
+      their birthday, and consents to email and text. A new signup receives the welcome on enabled
+      channels. Returning guests can have their welcome email re-sent; they get no second welcome
+      text.
     </p>
     <p>
-      Submitting writes a customer row, issues one offer with its own unguessable token, and sends
-      the welcome message on both channels straight away: the tracked link, plus the promo code when
-      the offer carries one. The welcome campaign can hold an ordered set of up to five offers, and
-      then the guest gets <strong>a choice</strong>: the message lists every one and the guest
-      <strong>picks one</strong>. The first button they tap on any offer is the pick, and the others
-      are gone for good. It stays one link and one message: what tapping
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/go/{'{token}'}</code>
-      does follows how the restaurant was set up (<strong>online</strong>,
-      <strong>in store</strong>
-      or <strong>both</strong>):
+      The welcome can offer up to five gifts through one link. Expanding a gift shows its code;
+      ordering online or redeeming in store selects it permanently. The restaurant's mode decides
+      which actions are available:
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        <strong>Online</strong>: the link records the click and redirects the guest to the restaurant's
-        own online-ordering site with the code in hand. No page, nothing for staff to do. The restaurant's
-        POS is what honours the code; we never see the order. A guest who still has a choice to make gets
-        the page instead, with an order button per offer. Jumping straight to the first would pick for
-        them. Once they have picked, the link goes straight to their pick.
+        <strong>Online:</strong> one gift goes straight to its ordering destination. Multiple gifts open
+        a choice page.
       </li>
       <li>
-        <strong>In store</strong>: the link opens a hosted offer page, a ticket per offer until the
-        guest picks. The guest taps <strong>Redeem in store</strong> on one, confirms they are in front
-        of staff, and that ticket becomes a screen for staff: the gift, the code for the till, and a countdown
-        from ten minutes. That tap is also the pick, so the other tickets disappear. A second tap is refused.
-        A live countdown means it just happened; a settled "Redeemed on" badge means the gift is spent.
+        <strong>In store:</strong> the guest confirms redemption in front of staff. The screen shows a
+        ten-minute countdown, then a dated redeemed badge. The gift cannot be redeemed again.
       </li>
       <li>
-        <strong>Both</strong>: the same tickets with both buttons. Whichever button the guest taps first,
-        on whichever offer, is the pick; they can still redeem their pick in store after ordering it online,
-        but never a different offer.
+        <strong>Both:</strong> the guest can use both actions on their chosen gift, but cannot switch
+        gifts.
       </li>
     </ul>
     <p>
-      Two follow-ups hang off those two signals (the click and the redemption) and only off them:
-    </p>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
-      <li>
-        A <strong>reminder</strong> four days after the offer was issued, to a guest who has done neither.
-        With a set, that is a guest who has not picked yet. It lists the offers again and asks them
-        to pick one.
-      </li>
-      <li>
-        A <strong>review request</strong> one to three days after the first of the two. Each is the closest
-        signal we have to "they ate", and the day's delay puts the ask after the food rather than while
-        the cart is still open. A guest who does both is asked once.
-      </li>
-    </ul>
-    <p>
-      <strong>Offers never expire</strong>: there is no window to explain at handover, and nothing
-      takes one back off a guest. An owner can <strong>retire</strong> an offer, which stops it
-      going out to new guests and leaves it on the page of any guest still choosing. An offer the
-      owner
-      <em>adds</em> reaches a returning guest who has not picked yet, never one who has. An in-store redemption
-      marks the gift used; it does not free the guest's slot for a second welcome offer, and there is
-      deliberately no staff login and no code to type at the counter. The safeguard that staff saw the
-      tap is the page's copy and the countdown, nothing technical.
+      Offers never expire. Retiring a gift stops new issuance without withdrawing it from guests. A
+      returning guest who has not picked can receive newly added welcome choices; a guest who has
+      picked keeps that gift. Real offer links arrive in messages only.
     </p>
     <p>
-      The fastest way to hold all of this at once is to walk it as a guest. The
-      <a class="font-medium underline underline-offset-4" href="/demo">public demo</a>
-      plays every role in the loop in a few minutes, and sends real messages to the address and number
-      entered.
+      Use the <a class="font-medium underline underline-offset-4" href="/demo">public demo</a>
+      to try both actions and show staff the redemption screen. It sends real welcome messages when the
+      providers are configured.
     </p>
   </div>
 
@@ -98,29 +54,19 @@
       data-handbook-anchor
       class="scroll-mt-24 text-base font-semibold tracking-tight"
     >
-      What a click or a redemption proves, and what it does not
+      What the results mean
     </h4>
     <p>
-      The first click on an offer's link is stamped once, enforced at the database level. Later taps
-      still redirect the guest, and move nothing. Prefetches are not clicks: a
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">HEAD</code>
-      request, or one carrying a prefetch header, skips the stamp. For an online-only restaurant, though,
-      a security scanner issuing a plain
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">GET</code>
-      is indistinguishable from a guest and does count. On the hosted offer page both doors are button
-      presses, so nothing that merely fetches the page counts.
+      A link click records an online redirect, not a completed order. An in-store redemption records
+      the guest's tap, not staff approval: the guest could tap at home despite the confirmation.
+      Each action is counted once per offer. Neither proves a sale, and the dashboard reports no
+      revenue.
     </p>
     <p>
-      An in-store redemption is stamped once too, and it proves a tap in front of staff: not a
-      sale, and not that staff honoured it. A guest who taps it alone at home has spent a gift
-      nobody served; the page warns them before the tap and cannot stop them.
-    </p>
-    <p>
-      There is <strong>deliberately no revenue figure anywhere in the product</strong>. The order is
-      placed on the restaurant's own site, which we never see, and a modelled number with nothing
-      measured underneath it is a promise the dashboard cannot keep. The click is the honest
-      boundary of what we can attest to, and it is worth saying so plainly to an owner who asks for
-      dollars rather than letting the dashboard imply we chose not to bother.
+      Hosted-page buttons require a submit, so merely opening the page does not count. Direct online
+      redirects ignore HEAD and prefetch requests, but a scanner's ordinary GET can count as a
+      click. Google review figures show changes in the restaurant's total, without attributing
+      reviews to our requests.
     </p>
   </div>
 
@@ -132,38 +78,30 @@
     >
       The three schedules
     </h4>
-    <p>
-      A separate worker drives everything that is not triggered by a guest. There are three
-      schedules and they do different work:
-    </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
-      <li>The <strong>message sequence</strong>, hourly: reminders and review requests.</li>
       <li>
-        <strong>Birthdays</strong>, hourly: each restaurant becomes due at 9am in its own timezone,
-        which is what lets one hourly job serve every zone.
+        <strong>Message sequence, hourly:</strong> reminders for unused welcome and birthday offers aged
+        4-7 days; review requests 1-3 days after first use of a welcome offer, when a Google review link
+        exists.
       </li>
-      <li><strong>One-time campaigns</strong>, every minute: the broadcast drain.</li>
+      <li>
+        <strong>Birthdays, hourly:</strong> offers from 9am in the restaurant's timezone, at most once
+        per guest per year. Missed birthdays are not carried into the next day.
+      </li>
+      <li>
+        <strong>One-time campaigns, every minute:</strong> sends the next batch of a running campaign.
+      </li>
     </ul>
     <p>
-      <strong>Welcome messages are not on any of them.</strong> The signup itself sends the welcome email
-      and text, so an overdue job means no reminders and no review requests for anyone while welcomes
-      keep going out exactly as before. That is the single most useful thing to know when an owner reports
-      that "the emails stopped".
+      Welcome messages send during signup, independently of these jobs. Demo follow-ups are
+      previews; the demo receives no scheduled follow-ups or birthdays. Check each job separately on
+      the console's <a class="font-medium underline underline-offset-4" href="/admin"
+        >Scheduled jobs</a
+      > card.
     </p>
-    <p>
-      Each job writes a heartbeat on every successful run, because a job that stops firing writes
-      nothing at all (no failed rows, nothing to retry) and would otherwise be invisible. Each
-      also checks another job for staleness, since a job cannot notice its own silence. That ring is
-      why the
-      <a class="font-medium underline underline-offset-4" href="/admin">Scheduled jobs</a>
-      card exists on the console's front page: it is the last trigger left when all three have stopped
-      together.
-    </p>
-    <Callout tone="note" title="Previews do not run the schedules, and do not text">
-      No cron points at a preview deployment, and the SMS credentials are deliberately left unset
-      there: a text is skipped before any spend is charged and the welcome email goes out as
-      normal. Neither is a misconfiguration to report. Anything time-based has to be checked against
-      production.
+    <Callout tone="note" title="Previews have no automatic schedules or texts">
+      Preview deployments have no cron and leave SMS credentials unset. Developers can invoke job
+      endpoints in a test environment; configured email providers can still send real mail.
     </Callout>
   </div>
 
@@ -173,34 +111,18 @@
       data-handbook-anchor
       class="scroll-mt-24 text-base font-semibold tracking-tight"
     >
-      Email and text are not equally certain
+      Email and text
     </h4>
     <p>
-      Every guest message on either channel is recorded in one ledger, naming its campaign and its
-      stage. The two channels do not report back equally, and reading them as though they did is the
-      most common way to misdiagnose a delivery complaint.
+      Email delivery, bounces and complaints update the send record. Text has no delivery callback:
+      <strong>sent means Twilio accepted it</strong>, and a carrier may still drop it. Use Twilio's
+      logs to investigate delivery.
     </p>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
-      <li>
-        <strong>Email</strong> has a webhook. Delivery, bounces and complaints are folded back onto the
-        row, so a message a mailbox rejected reads as failed here.
-      </li>
-      <li>
-        <strong>Text has no webhook, deliberately.</strong> Twilio accepting the message is all the
-        ledger ever learns, so a row can read
-        <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">sent</code>
-        for a text a carrier silently dropped.
-      </li>
-    </ul>
     <p>
-      Every restaurant texts from <strong>one shared verified toll-free number</strong>. That is why
-      every text leads with the restaurant's name (the brand line is the only identification a
-      guest gets) and it has one consequence worth stating at every handover:
-      <strong>
-        a guest who replies STOP to one restaurant has stopped hearing from every restaurant on the
-        number
-      </strong>, not only theirs. Texts also cost money per message, and spend is capped per
-      restaurant per day and globally per day.
+      All restaurants share one toll-free sender. Every text starts with the restaurant's name,
+      costs money per message and counts toward restaurant and platform limits.
+      <strong>A guest's STOP blocks texts from every restaurant on that number.</strong>
+      Email opt-outs affect that restaurant's email list independently.
     </p>
   </div>
 
@@ -209,32 +131,21 @@
       Who can do what
     </h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
+      <li><strong>Guests:</strong> join and use offers without an account.</li>
       <li>
-        <strong>Guest</strong>: no account. Signs up, receives an offer, orders through its tracked link.
+        <strong>Owners:</strong> access their restaurants' results, settings and campaigns. One account
+        can hold several restaurants.
       </li>
       <li>
-        <strong>Restaurant owner</strong>: an account created by an admin, which may hold several restaurants.
-        Sees the dashboard of every restaurant they hold and nothing else.
-      </li>
-      <li>
-        <strong>CustomersFly administrator</strong>: created by hand, directly in the database, and
-        belonging to no restaurant. Reaches every restaurant through this console, and opens any
-        restaurant's owner dashboard at the <em>same</em> URL its owner uses rather than through a copy
-        of it.
+        <strong>Admins:</strong> provision restaurants and owners, manage operations, and open every owner
+        dashboard through Owner view.
       </li>
     </ul>
     <p>
-      <strong>No account has a password.</strong>
-      <a class="font-medium underline underline-offset-4" href="/login">Signing in</a>
-      is a six-digit code emailed on request, for owners and admins alike. Inviting an owner is therefore
-      just creating their account and emailing them a link to that form. There is no invitation token,
-      and a forwarded invite grants nothing, because signing in still requires reading a code sent to
-      that owner's inbox.
-    </p>
-    <p>
-      <strong>Nobody can sign themselves up.</strong> There is no registration form anywhere: CustomersFly
-      provisions every account, which is what makes the next section a written procedure rather than a
-      product surface.
+      Owners and admins <a class="font-medium underline underline-offset-4" href="/login">sign in</a
+      >
+      with an emailed six-digit code. There are no passwords or public account registration. An invitation
+      links to the login form; forwarding it does not grant access to the recipient's inbox.
     </p>
   </div>
 </div>

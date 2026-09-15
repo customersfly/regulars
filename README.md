@@ -1,101 +1,88 @@
-# customersfly.com
+# CustomersFly
 
-CustomersFly is a customer-retention system designed to help independent restaurants turn first-time guests into repeat customers.
+A managed guest-retention service for independent restaurants. Guests join through a QR code,
+receive offers, and use them online or in store. Owners see signups and offer activity.
 
-## Tech Stack
+## Documentation
 
-- **[SvelteKit](https://svelte.dev)** (Svelte 5, runes) - framework and routing
-- **[Tailwind CSS](https://tailwindcss.com)** (Tailwind v4) - styling
-- **[shadcn-svelte](https://www.shadcn-svelte.com)** - UI components
-- **[Better Auth](https://better-auth.com)** - authentication
-- **[Drizzle ORM](https://orm.drizzle.team)** - database queries and migrations
-- **[Neon](https://neon.com)** - serverless Postgres
-- **[Resend](https://resend.com)** - email delivery
-- **[Twilio](https://www.twilio.com)** - SMS delivery
-- **[Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service)** - restaurant lookup for admin provisioning and review links
-- **[Cloudflare Workers](https://www.cloudflare.com/products/workers)** - deployment
-- **[Cloudflare R2](https://www.cloudflare.com/products/r2)** - object storage (restaurant logos and assets)
+| Reference                                            | Purpose                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------- |
+| [Product](docs/product-spec.md)                      | Audience, service model and scope                             |
+| [Functional spec](docs/functional-spec.md)           | Current behavior                                              |
+| [Provisioning](docs/provisioning.md)                 | Environment setup and restaurant handover checklist           |
+| [Decisions](docs/decisions.md)                       | Reasons behind constraints that are easy to undo accidentally |
+| [Admin handbook](src/lib/components/admin/handbook/) | Operator instructions, served at `/admin/handbook`            |
+| [Cron Worker](workers/cron/README.md)                | Schedules and local invocation                                |
+| [AGENTS.md](AGENTS.md)                               | Contribution rules and architecture guardrails                |
 
-## Developing
+## Stack
 
-Once you've installed dependencies with `npm install`, start a development server:
+SvelteKit / Svelte 5, Tailwind CSS 4, shadcn-svelte, Better Auth, Drizzle / Neon Postgres,
+Resend, Twilio, Google Places API, and Cloudflare Workers / R2. Versions live in `package.json`.
+
+## Local development
+
+Use Node 24, matching CI.
 
 ```sh
+npm ci
+cp .env.example .env
+# Set DATABASE_URL to the development database and fill in the needed secrets.
+npm run db:migrate
 npm run dev
 ```
 
-## Database migrations (Drizzle + Neon)
+[.env.example](.env.example) describes each setting. Never use production credentials for local
+development. Local sends use real providers when configured; blank Twilio settings disable SMS.
 
-The Postgres database is a [Neon](https://neon.com) project with two branches:
+| Command                             | Purpose                                                  |
+| ----------------------------------- | -------------------------------------------------------- |
+| `npm run check`                     | Svelte and TypeScript checks                             |
+| `npm test`                          | All tests once; no network, secrets or external database |
+| `npm run test:unit`                 | Watch tests                                              |
+| `npm run lint`                      | Check formatting                                         |
+| `npm run build` / `npm run preview` | Build / serve the production build locally               |
+| `npm run db:studio`                 | Browse the configured database                           |
+| `npm run db:seed`                   | Rebuild the development fixture, `bella-vista-kitchen`   |
 
-- **`dev`** — for local development. Your local `.env` sets `DATABASE_URL` to the `dev` branch's connection string.
-- **`production`** — the live database. Its connection string lives only in the `DATABASE_URL` GitHub Actions secret (used by CI to migrate) and on the deployed Worker — you never need it locally.
+The seed requires its ownership marker before replacing a restaurant. It refuses a database with
+other restaurants unless `SEED_FORCE=1`; that flag does not bypass the ownership check. Its owner
+email is derived from the first `LEAD_NOTIFY_EMAIL` address.
 
-The project is on Neon's paid **Launch** plan on purpose: the cron Worker polls the app every minute, so the compute never suspends. See `docs/decisions.md`, "Platform".
+## Schema changes
 
-`drizzle-kit` reads `DATABASE_URL` from `.env` automatically, so every `db:*` script targets the `dev` branch unless you override the variable.
+1. Edit `src/lib/server/db/schema.ts`. For auth tables, change the Better Auth configuration and
+   run `npm run auth:schema` instead of editing `auth.schema.ts`.
+2. Run `npm run db:generate -- --name describe_the_change`.
+3. Commit the schema, generated SQL and `drizzle/meta/` snapshot together.
+4. Run `npm run db:migrate` against development and verify the change.
 
-### Making a schema change
+`drizzle-kit` reads `DATABASE_URL` from `.env`. Use committed migrations for deployments; do not
+use `db:push` against shared environments or edit migrations already applied to retained data.
 
-1. Edit the schema in `src/lib/server/db/schema.ts`. (Auth tables are generated — run `npm run auth:schema` after changing the Better Auth config instead of editing `auth.schema.ts` by hand.)
+### Large indexes
 
-2. Generate a migration from the schema diff:
+Migrations run in a transaction, so they cannot contain `CREATE INDEX CONCURRENTLY`. Index
+migrations need `IF NOT EXISTS` and a resettable `lock_timeout`, enforced by `meta.spec.ts`.
+For a table too large to index during deployment:
 
-   ```sh
-   npm run db:generate
-   ```
+1. Prepare the migration with those guards.
+2. Build the exact index manually on the target database with `CONCURRENTLY`, outside a transaction.
+3. Verify its definition and validity in `pg_index`; `IF NOT EXISTS` checks the name only.
+4. Merge. The migration skips the already-built index.
 
-   This writes a new SQL file to `drizzle/` plus a snapshot in `drizzle/meta/`. Both are part of the migration history — commit them together with the schema change. To give the file a meaningful name: `npm run db:generate -- --name add_widgets_table`.
+## Deployment
 
-3. Apply pending migrations to the `dev` branch:
+GitHub Actions deploys both Workers using the Cloudflare adapter already configured in
+`vite.config.ts`:
 
-   ```sh
-   npm run db:migrate
-   ```
+- **PR:** type-check, test, verify schema/migration consistency, build, create a Neon branch
+  `preview/pr-<number>`, migrate it, and deploy the app's `preview` environment. Closing the PR
+  deletes its Neon branch. The preview Worker and upload bucket are shared across PRs.
+- **Main:** test, build, migrate production, then deploy `customersfly` and `customersfly-cron`.
 
-4. Verify with the app locally (or browse the database with `npm run db:studio`).
+Production migrations normally run through CI. The large-index procedure above is the manual
+preparation exception. Previews have no schedules; keep Twilio credentials unset there. Preview
+uploads go to a separate bucket, with reads falling back to production objects.
 
-### Applying migrations to preview and production
-
-Never run migrations against the `production` branch manually — CI/CD does it (see `.github/workflows/`):
-
-1. Open a PR. The **Deploy Preview** workflow verifies the schema and migrations are in sync (it re-runs `db:generate` and fails if that produces uncommitted changes in `drizzle/`), creates a throwaway Neon branch `preview/pr-<number>`, runs `npm run db:migrate` against it, and deploys a preview Worker wired to that branch.
-2. Merge the PR. The **Deploy Production** workflow runs `npm run db:migrate` against the `production` branch (its connection string lives in the `DATABASE_URL` GitHub Actions secret), then deploys the Worker — so migrations are always applied before the new code goes live.
-
-`db:migrate` only applies migration files not yet recorded in the target database's `__drizzle_migrations` table, so re-runs are safe.
-
-Every pending migration runs inside one transaction, so `CREATE INDEX CONCURRENTLY` cannot appear in one. Write index migrations with `IF NOT EXISTS` and, for a large table, build the index by hand first; `docs/provisioning.md` has the steps.
-
-## Scheduled jobs
-
-The message sequence (`POST /api/cron/messages`), birthdays (`POST /api/cron/birthdays`) and the
-broadcast drain (`POST /api/cron/broadcasts`) are called on a schedule by the separate
-`customersfly-cron` Worker, authenticated with `CRON_SECRET`. See [`workers/cron/`](workers/cron/README.md).
-
-Run it by hand at any time:
-
-```sh
-curl -X POST -H "authorization: Bearer $CRON_SECRET" \
-     -H 'content-type: application/json' -d '{}' \
-     http://localhost:5173/api/cron/messages
-```
-
-Running it repeatedly is safe; each send is claimed in the ledger before it is attempted.
-
-Resend posts delivery events to `/api/resend`, which verifies the Svix signature and records them
-against the send.
-
-Both need secrets set on the Workers — `CRON_SECRET` and `RESEND_WEBHOOK_SECRET`, described in
-`.env.example`.
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+The [provisioning guide](docs/provisioning.md) covers Worker secrets, webhooks and account setup.

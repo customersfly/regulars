@@ -11,12 +11,12 @@
 
   // The operator's manual. It has no load and must not gain one: the page most
   // likely to be opened while something is broken must not depend on the
-  // database (docs/decisions.md, "The handbook page has no load"). Paths that
+  // database. Paths that
   // need a restaurant id are written in `<code>`, never as anchors.
   const SECTION_BODIES = [HowItWorks, Onboarding, OwnerDashboard, RunningIt];
 
   /** When the page was last walked against the product, not merely edited. */
-  const reviewed = 'September 14, 2026';
+  const reviewed = 'September 15, 2026';
 
   let activeId = $state<string>(HANDBOOK_SECTIONS[0].id);
 
