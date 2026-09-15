@@ -589,6 +589,7 @@
               name={data.restaurantName}
               logoKey={data.logoKey}
               size="xs"
+              framed={false}
               class="ring-offset-0"
             />
           </div>

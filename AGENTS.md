@@ -764,8 +764,9 @@ the layout's switcher rather than running a second query. See `docs/decisions.md
   two match, and two implementations of "which letter" is how they would stop matching. The
   dashboard's own header band and the settings page's "where it appears" panel render
   `brand-mark.svelte` as well, deliberately: the owner is being shown the guest's mark, so it has
-  to _be_ the guest's mark. A logo there is drawn at a fixed height in its own proportions, never
-  cropped and with no ring (`docs/decisions.md` §57); the circle and ring are the monogram's alone.
+  to _be_ the guest's mark. A logo there is fitted in its own proportions, never cropped, on a small
+  ticket stub (`docs/decisions.md` §57); the circle and ring are the monogram's alone, and the
+  settings page's email preview passes `framed={false}` because mail cannot draw the stub.
   Size it with the `size` prop, never a `size-*` class through `class`, which would square it again.
 - `src/lib/guest-name.ts` is the fifth: `firstName`, the word a guest is _greeted_ by. Signup
   collects a full name and `customer.name` stores it as typed; every template and page that speaks
