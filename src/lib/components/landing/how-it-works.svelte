@@ -30,19 +30,19 @@
     {
       when: 'Day four',
       title: 'One nudge, and only one',
-      copy: 'If the link is still untouched four days later, they get a single reminder. It goes by email unless you turn texts on for it — that switch starts off, because texts cost money.',
+      copy: 'If the link is still untouched four days later, they get a single reminder. It goes by email unless you turn texts on for it. That switch starts off, because texts cost money.',
       detail: 'only while the link is unclicked'
     },
     {
       when: 'Whenever they tap',
       title: 'They order, on your site',
-      copy: 'The link records the tap and redirects them straight to your own online-ordering site, code in hand. Your POS honours the code. We never see the order — and never take a cut of it.',
+      copy: 'The link records the tap and redirects them straight to your own online-ordering site, code in hand. Your POS honours the code. We never see the order, and never take a cut of it.',
       detail: '/go/{token} → your ordering site'
     },
     {
       when: 'One to three days later',
       title: 'Then the ask',
-      copy: 'A Google review request, timed off the tap rather than off the offer — the closest thing we have to "they ate", and late enough that the meal has happened.',
+      copy: 'A Google review request, timed off the tap rather than off the offer: the closest thing we have to "they ate", and late enough that the meal has happened.',
       detail: 'straight to your Google review link'
     }
   ];
@@ -109,7 +109,7 @@
             </h3>
             <p class="mt-2.5 leading-relaxed text-pretty text-muted-foreground">{copy}</p>
             <p
-              class="mt-3 inline-block rounded-lg bg-muted px-2.5 py-1 font-mono text-[0.7rem] text-muted-foreground"
+              class="mt-3 inline-block rounded-lg bg-muted px-2.5 py-1 font-mono text-xs text-muted-foreground"
             >
               {detail}
             </p>
@@ -120,7 +120,7 @@
       <li class="{row} mt-2 border-t pt-8 text-sm leading-relaxed text-pretty text-muted-foreground">
         <p class="col-start-2 lg:col-start-3">
           After that, the birthday automation and any one-time campaigns you send keep the loop
-          turning — the same offers, the same tracked links, the same numbers underneath.
+          turning: the same offers, the same tracked links, the same numbers underneath.
         </p>
       </li>
     </ol>

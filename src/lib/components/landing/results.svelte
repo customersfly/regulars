@@ -65,7 +65,7 @@
         <ul class="mt-8 flex flex-col gap-3 text-muted-foreground">
           <li class="flex items-start gap-3">
             <span class="mt-2 size-1.5 shrink-0 rounded-full bg-primary"></span>
-            One range control — 7, 30 or 90 days — scopes everything below the tiles
+            One range control (7, 30 or 90 days) scopes everything below the tiles
           </li>
           <li class="flex items-start gap-3">
             <span class="mt-2 size-1.5 shrink-0 rounded-full bg-primary"></span>
@@ -156,15 +156,11 @@
       </div>
     </div>
 
-    <!-- The absence is the argument, so it gets the size of one. -->
-    <figure
-      class="mt-20 border-t border-primary/25 pt-10 sm:mt-24 lg:grid lg:grid-cols-[0.9fr_1.1fr] lg:gap-16"
-    >
-      <p class="text-sm font-semibold tracking-[0.2em] text-primary uppercase">
-        What is missing, on purpose
-      </p>
+    <!-- The absence is the argument, so it gets the size of one. No kicker
+         over it: the sentence says what is missing and why by itself. -->
+    <figure class="mt-20 max-w-4xl border-t border-primary/25 pt-10 sm:mt-24">
       <blockquote
-        class="mt-4 font-display text-[clamp(1.6rem,3.4vw,2.5rem)] leading-[1.18] font-semibold tracking-tight text-balance lg:mt-0"
+        class="font-display text-[clamp(1.6rem,3.4vw,2.5rem)] leading-[1.18] font-semibold tracking-tight text-balance"
       >
         There is no revenue figure anywhere in this product. The order is placed on your site, and
         we never see it — <span class="text-primary">a modelled number is not a measured one</span>,

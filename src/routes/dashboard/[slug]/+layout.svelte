@@ -141,19 +141,24 @@
                 do not re-declare them here, and do not restore the role
                 without also giving the button a value to expose.
 
-                Icon-only below `sm`, at the far end of its row. The
-                `aria-label` is what names it either way, so hiding the visible
-                text costs a screen reader nothing.
+                One word below `sm`, at the far end of its row: it was an
+                icon-only circle there, and a chevrons-up-down glyph on its own
+                reads as a sort control. The `aria-label` names it in full
+                either way.
               -->
               {#snippet child({ props })}
                 <Button
                   {...props}
                   variant="outline"
                   size="sm"
-                  class="max-w-full justify-between gap-2 rounded-full bg-background/70 max-sm:ml-auto max-sm:size-8 max-sm:justify-center max-sm:px-0! sm:w-56"
+                  class="max-w-full justify-between gap-2 rounded-full bg-background/70 max-sm:ml-auto sm:w-56"
                   aria-label="Switch restaurant, currently {data.restaurant.name}"
                 >
-                  <span class="truncate max-sm:hidden">Switch restaurant</span>
+                  <span class="truncate"
+                    ><span class="sm:hidden">Switch</span><span class="max-sm:hidden"
+                      >Switch restaurant</span
+                    ></span
+                  >
                   <ChevronsUpDownIcon data-icon="inline-end" class="opacity-50" />
                 </Button>
               {/snippet}

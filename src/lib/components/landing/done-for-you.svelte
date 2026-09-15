@@ -14,14 +14,14 @@
     },
     {
       title: 'Links that land on your own ordering site',
-      copy: 'No hardware, no POS integration, no training day — and no cut of the order. Your promo code, honoured by your own till.'
+      copy: 'No hardware, no POS integration, no training day, and no cut of the order. Your promo code, honoured by your own till.'
     },
     {
       // Reconciled against the handbook's "What an owner can change": three
       // values on Settings, the welcome offers and the text switches on
       // Campaigns, and the one-time campaigns they write themselves.
       title: 'The parts that stay yours',
-      copy: 'Your ordering link, reply-to address and logo. Your welcome offers — the wording, codes and links, up to five for guests to pick from. Which messages also go by text, and any one-off campaign you want to write. We keep the rest running.'
+      copy: 'Your ordering link, reply-to address and logo. Your welcome offers: the wording, codes and links, up to five for guests to pick from. Which messages also go by text, and any one-off campaign you want to write. We keep the rest running.'
     }
   ];
 

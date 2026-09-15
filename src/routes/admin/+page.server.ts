@@ -2,6 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { JOBS, type JobName, checkJobHealth, jobHealth } from '$lib/server/job-health';
+import { failedSendCounts } from '$lib/server/retries';
 import { countAgedOut } from '$lib/server/sequence';
 import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
 import { formatAge } from '$lib/server/time';
@@ -29,7 +30,7 @@ export const load: PageServerLoad = async ({ url }) => {
   //
   // New queries go before those two, never after: the trailing entries are the
   // ones nobody destructures, and that has to stay visible at a glance.
-  const [restaurants, members, activity, agedOutReminders, agedOutReviews, jobs] =
+  const [restaurants, members, activity, failed, agedOutReminders, agedOutReviews, jobs] =
     await Promise.all([
       db
         .select({
@@ -62,6 +63,9 @@ export const load: PageServerLoad = async ({ url }) => {
         .innerJoin(user, eq(user.id, restaurantMember.userId))
         .orderBy(asc(user.email)),
       restaurantActivity(),
+      // One grouped count for the whole list, so each card can carry the one
+      // alarm number without a query per restaurant.
+      failedSendCounts(),
       // Guests who reached the end of the sequence's window unsent. Recomputed
       // here rather than read from anywhere: the run that noticed only ever wrote
       // it to a log line, and re-deriving with the same function the sender uses
@@ -100,6 +104,7 @@ export const load: PageServerLoad = async ({ url }) => {
         // Derived here rather than in the template so the list and the detail
         // page cannot reach different verdicts from the same row.
         setup: setupGaps({ ...r, hasOwner }),
+        failedSends: failed.get(r.id) ?? 0,
         // Each field named rather than spread: the age is the one that needs
         // formatting, and a rest-spread would carry a future fourth field
         // through raw without anyone noticing it had been missed.

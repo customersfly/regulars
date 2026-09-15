@@ -50,7 +50,9 @@
     </h4>
     <p>
       Each restaurant has a <strong>Failed sends</strong> tab, and its count rides that tab from every
-      page of the restaurant so it cannot be urgent while the page being read says nothing.
+      page of the restaurant so it cannot be urgent while the page being read says nothing. The
+      same count sits on the restaurant's card on the console's front page, so you do not have to
+      open each restaurant to find the one with a problem.
     </p>
     <p>
       <strong>Nothing is ever retried automatically.</strong> A failed row deliberately blocks the hourly
