@@ -73,7 +73,7 @@
       <div use:reveal={140} class="flex flex-col items-start gap-6 lg:pb-2">
         <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
           A code on the table collects the guest. An offer by email and text gives them a reason to
-          order again. A tracked link proves they did. We set it up and keep it running; you run the
+          order again. A tracked link shows who tapped it. We set it up and keep it running; you run the
           restaurant.
         </p>
 

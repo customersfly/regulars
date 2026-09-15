@@ -250,6 +250,7 @@
       label="VIP signups"
       value={num.format(stats.signups)}
       delta={signupDelta}
+      deltaKind="total"
       previousLabel={range.previousLabel}
       deltaFormat={(n) => num.format(n)}
       sub="{num.format(stats.signupsThisWeek)} joined in the last 7 days"
@@ -263,6 +264,7 @@
         label="Link clicks"
         value={num.format(stats.clicked)}
         delta={clickDelta}
+        deltaKind="total"
         previousLabel={range.previousLabel}
         deltaFormat={(n) => num.format(n)}
         sub="Welcome-offer guests who opened their ordering link"
@@ -277,6 +279,7 @@
         label="In-store redemptions"
         value={num.format(stats.redeemed)}
         delta={redemptionDelta}
+        deltaKind="total"
         previousLabel={range.previousLabel}
         deltaFormat={(n) => num.format(n)}
         sub="Welcome-offer guests who showed their gift to staff"
