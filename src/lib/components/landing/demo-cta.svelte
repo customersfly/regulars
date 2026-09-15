@@ -6,9 +6,9 @@
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
 
   const roles = [
-    { icon: UserIcon, label: 'Guest', copy: 'sign up and get the offer' },
-    { icon: ScanLineIcon, label: 'The link', copy: 'order like a returning guest' },
-    { icon: ChartColumnIcon, label: 'Owner', copy: 'watch the click land' }
+    { icon: UserIcon, label: 'Guest', copy: 'sign up, get the offer' },
+    { icon: ScanLineIcon, label: 'Regular', copy: 'tap the link, order' },
+    { icon: ChartColumnIcon, label: 'Owner', copy: 'watch it land' }
   ];
 </script>
 
@@ -40,8 +40,8 @@
         Play both sides.
       </h2>
       <p class="mt-6 max-w-xl text-lg leading-relaxed text-pretty opacity-85">
-        Sign up as a guest at a restaurant that does not exist, use your own tracked ordering link,
-        and watch the tap land on the owner's dashboard. About three minutes, and nobody calls you.
+        Sign up as a guest at a restaurant that does not exist, tap your own link, and watch it land
+        on the owner's dashboard. Nobody calls you.
       </p>
 
       <div class="mt-10 flex flex-wrap items-center gap-x-3 gap-y-4">
@@ -62,7 +62,7 @@
 
       <p class="mt-5 max-w-lg text-sm leading-relaxed opacity-70">
         The email and the text really are sent, to the address and number you enter. Run a
-        restaurant? Say so in the demo and we'll get back to you.
+        restaurant? Say so in the demo and we'll write back.
       </p>
     </div>
 
