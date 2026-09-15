@@ -1,13 +1,9 @@
 import { createHmac } from 'node:crypto';
 
 /**
- * Mints the signature Resend's webhook would send.
- *
- * Deliberately re-implements the signing side with node:crypto rather than
- * reusing anything from `svix.ts`: a verifier tested against its own signer
- * agrees with itself no matter how wrong both are. This computes what the Svix
- * spec says — HMAC-SHA256 over `id.timestamp.body`, keyed with the
- * base64-decoded secret — so the tests prove interoperability, not symmetry.
+ * Mints the signature Resend's webhook would send. Re-implemented with
+ * node:crypto rather than reusing `svix.ts`: a verifier tested against its own
+ * signer agrees with itself no matter how wrong both are.
  */
 export interface SignedSvix {
   id: string;

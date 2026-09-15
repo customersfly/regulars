@@ -12,13 +12,8 @@ import { reviewCountEntry } from './db/schema';
 import { localToday } from './dashboard-history';
 import { ownerStats } from './dashboard-stats';
 
-/**
- * The figures the dashboard leads with, and the shape the components read.
- *
- * The assembly under test pulls five results out of one `Promise.all`; the risk
- * it carries is a silent mismatch between that array and its destructuring, which
- * no type would catch and which would land on the page an owner opens first.
- */
+// The assembly pulls five results out of one `Promise.all`; the risk is a
+// silent mismatch between that array and its destructuring.
 
 beforeEach(resetDb);
 
@@ -40,15 +35,12 @@ describe('a restaurant with nothing yet', () => {
     const rest = await makeRestaurant({ timezone: 'Asia/Tokyo' });
     const stats = await ownerStats(rest);
     expect(stats.today).toBe(localToday('Asia/Tokyo'));
-    // Carried so "as of" and "counting since" — instants, not calendar days —
-    // render in the restaurant's zone rather than drifting to the reader's.
+    // Carried so "as of" and "counting since" render in the restaurant's zone.
     expect(stats.timezone).toBe('Asia/Tokyo');
   });
 
   it('reports zero clicks, which is what the clicks chart’s empty state reads', async () => {
-    // The clicks series always *has* buckets — a quiet month is thirty real
-    // zeroes — so the card decides between "nothing yet" and "nothing lately"
-    // from this figure rather than from the array being empty.
+    // The series always has buckets, so the card reads this figure, not the array's length.
     const rest = await makeRestaurant();
     expect((await ownerStats(rest)).clicked).toBe(0);
   });
@@ -72,8 +64,7 @@ describe('the headline figures', () => {
       { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
       { clickedAt: new Date() }
     );
-    // Issued and never opened. It stays in the denominator: removing it would
-    // make the rate *rise* the more guests ignored their offer.
+    // Issued and never opened stays in the denominator.
     await makeOffer({ restaurantId: rest.id, customerId: other.id, campaignId: welcome.id });
 
     const stats = await ownerStats(rest);
@@ -138,9 +129,7 @@ describe('the review summary', () => {
     await addReading(rest.id, 40, new Date());
 
     const stats = await ownerStats(rest);
-    // Dates survive SvelteKit's serialisation, but `new Date(...)` in the
-    // component has to accept whatever arrives — strings are what it is written
-    // against, so this pins the contract rather than trusting it.
+    // The component is written against strings; this pins the contract.
     expect(typeof stats.reviews!.updatedAt).toBe('string');
     expect(Number.isNaN(Date.parse(stats.reviews!.updatedAt))).toBe(false);
   });
@@ -189,9 +178,7 @@ describe('the in-store figures', () => {
   });
 
   it('leaves an in-store restaurant its clicks and redemptions apart, never summed', async () => {
-    // A counter restaurant that was `both` keeps its old online clicks; the
-    // tile it draws is over `redeemed`, and the page reads that from the
-    // separate counts, so the summed `used` must stay separate from both.
+    // A counter restaurant that was `both` keeps its old online clicks.
     const rest = await makeRestaurant({ redemption: 'in-store' });
     const { campaign: welcome } = await makeWelcome(rest.id);
     for (const stamps of [{ clickedAt: new Date() }, { redeemedAt: new Date() }]) {
@@ -266,8 +253,7 @@ describe('the history handed to the charts', () => {
 
     const stats = await ownerStats(rest);
     const charted = stats.history.clicks.reduce((sum, p) => sum + p.value, 0);
-    // The tile and the chart are the same clicks seen two ways; if this drifts,
-    // one of them is lying.
+    // The tile and the chart are the same clicks seen two ways.
     expect(charted).toBe(stats.clicked);
     expect(charted).toBe(3);
   });

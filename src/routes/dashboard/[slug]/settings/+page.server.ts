@@ -11,15 +11,8 @@ import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/gues
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * The owner's own settings: the logo, the ordering site every guest offer link
- * redirects to, and the address guest replies go to — the things a restaurant
- * will want to change without asking us. The rest of the restaurant record
- * (name, postal address, review link) stays with the admin form, which is
- * where it was provisioned from.
- *
- * `requireMembership` returns the full row, which is where `orderingUrl` comes
- * from — the dashboard layout exposes the id, name, slug, `logoKey` and whether
- * the restaurant is paused, and nothing else.
+ * The owner's own settings: logo, ordering site, reply-to address, ink. The
+ * provisioning facts (name, address, review link) stay with the admin form.
  */
 export const load: PageServerLoad = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
@@ -27,37 +20,23 @@ export const load: PageServerLoad = async (event) => {
     restaurantName: rest.name,
     slug: rest.slug,
     logoKey: rest.logoKey,
-    /**
-     * Read-only here: the mode changes what every link already in guests'
-     * inboxes does, so it is set by us at provisioning and the page only says
-     * which it is. Carried as the column's string; the template compares it
-     * to the literal modes.
-     */
+    /** Read-only here: the mode changes what every link already in inboxes does. */
     redemption: rest.redemption,
     orderingUrl: rest.orderingUrl ?? '',
     contactEmail: rest.contactEmail ?? '',
     /** The guest paper's ink; null is the house amber (`$lib/guest-accent`). */
     accent: parseGuestAccent(rest.accent),
     accents: GUEST_ACCENTS,
-    /**
-     * The address every guest email is sent *from*, so the page can show the
-     * pair rather than describe it. Not a secret — it is the From header on
-     * mail we send to strangers — and read here rather than hardcoded so a
-     * deployment that changes it does not leave the page lying about it.
-     */
+    /** The From address on every guest email. Not a secret. */
     sendingAddress: env.EMAIL_FROM ?? '',
     logoAccept: LOGO_ACCEPT_ATTR
   };
 };
 
 export const actions: Actions = {
-  /**
-   * The ordering site. The online door of every guest's /go/{token} link
-   * lands here, so the validation matches the admin form exactly: required
-   * whenever the restaurant's mode has that door, absolute http(s) whenever
-   * present. Each action re-checks the membership named in the URL; a POST
-   * runs no parent load.
-   */
+  // Each action re-checks the membership named in the URL; a POST runs no parent load.
+
+  /** Validation matches the admin form: required when the mode has an online door, http(s) when present. */
   saveOrderingUrl: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
     const orderingUrl = (
@@ -88,19 +67,8 @@ export const actions: Actions = {
   },
 
   /**
-   * Where guest replies land — `Reply-To` on every email we send on the
-   * restaurant's behalf.
-   *
-   * Validated exactly like the admin form: lower-cased, `EMAIL_RE`, and blank
-   * clears it. **Clearing is allowed on purpose.** An empty contact email is a
-   * real state the rest of the system already handles — `setupGaps` lists it
-   * as a gap and the templates simply omit the header — so refusing it here
-   * would invent a requirement the admin form does not have, and would trap an
-   * owner who typed the wrong address into keeping it. What the page owes
-   * instead is saying plainly what an empty one costs, which it does.
-   *
-   * Each action re-checks the membership named in the URL; a POST runs no
-   * parent load.
+   * `Reply-To` on every guest email. Clearing is allowed on purpose: an empty
+   * contact email is a state `setupGaps` and the templates already handle.
    */
   saveContactEmail: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
@@ -121,20 +89,12 @@ export const actions: Actions = {
       console.error(`settings: saving contact email failed: ${e instanceof Error ? e.message : e}`);
       return fail(500, { contactMessage: "Couldn't save that address just now." });
     }
-    // Which way it went, so the page can say "replies now go to …" or "guest
-    // replies now reach nobody" rather than one word for two outcomes.
     return { contactSaved: true as const, cleared: contactEmail === '' };
   },
 
   /**
-   * The ink the guest pages are printed in. Only a key `GUEST_ACCENTS` knows is
-   * stored — never a posted colour — because every ink there is measured to hold
-   * AA as small text on the guest cream, and a free value could not promise that.
-   * Choosing the house amber stores null, so "never chose" and "chose the
-   * default" are one state rather than two that look identical.
-   *
-   * Each action re-checks the membership named in the URL; a POST runs no
-   * parent load.
+   * Only a key `GUEST_ACCENTS` knows is stored, never a posted colour: every ink
+   * there is measured for AA on the guest cream. The house amber stores null.
    */
   saveAccent: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
@@ -154,13 +114,8 @@ export const actions: Actions = {
   },
 
   /**
-   * Upload or replace the logo. The same three steps, in the same order, as
-   * the admin `save` action: store the new object, point the row at it, and
-   * only then delete the old one — so a failure part-way can never leave the
-   * restaurant referencing a logo that is already gone. Deleting the old
-   * object is safe for mail already sent, because emails link `/{slug}/logo`,
-   * not the object — they show the new logo from here on. Each action
-   * re-checks the membership named in the URL; a POST runs no parent load.
+   * Store the new object, point the row at it, only then delete the old one, so
+   * a failure part-way never leaves the row referencing a logo already gone.
    */
   uploadLogo: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
@@ -182,8 +137,7 @@ export const actions: Actions = {
       await db.update(restaurant).set({ logoKey: upload.key }).where(eq(restaurant.id, rest.id));
     } catch (e) {
       console.error(`settings: saving logo failed: ${e instanceof Error ? e.message : e}`);
-      // The new object is orphaned, which is cheaper than a row pointing at
-      // nothing; best-effort clean-up, never a second error.
+      // Best-effort clean-up of the orphaned object, never a second error.
       await deleteLogo(bucket, upload.key);
       return fail(500, { message: "Couldn't save that logo just now." });
     }
@@ -192,12 +146,7 @@ export const actions: Actions = {
     return { uploaded: true as const };
   },
 
-  /**
-   * Back to no logo: the signup page and new emails show the monogram, and
-   * emails already sent a blank where the logo was
-   * (`/{slug}/logo` serves a transparent pixel). Row first, object second,
-   * for the same reason.
-   */
+  /** Row first, object second, for the same reason. */
   removeLogo: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
     if (!rest.logoKey) return { removed: true as const };

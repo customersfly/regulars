@@ -1,20 +1,13 @@
 import type { R2Bucket } from '@cloudflare/workers-types';
 
 /**
- * The printable QR PDF — a half-Letter table card an admin has designed
- * *outside* the app and uploaded here. No PDF library runs on workerd (the
- * same constraint that shaped qr-png.ts, decisions.md §33), so the app's part
- * is a prompt for whatever AI agent the admin uses, plus storage for the
- * result. Stored in the UPLOADS bucket like the logos, under a random flat
- * key, and served through two download endpoints — the admin's
- * (`/admin/restaurants/[id]/qr/pdf`) and the owner's
- * (`/dashboard/[slug]/qr/pdf`), each gated its own way. Only the *download* is
- * shared: everything in this module that writes is admin-only.
+ * The printable QR PDF: a table card designed outside the app and uploaded
+ * here, since no PDF library runs on workerd. The app's part is a prompt plus
+ * storage in UPLOADS. Only the download is shared with the owner; every write
+ * here is admin-only. See docs/decisions.md, "The table-card PDF is designed
+ * outside the app".
  */
 
-// A print PDF embeds fonts and possibly raster art, so it is allowed more room
-// than a logo — but still bounded, so a bad upload can't sit in a Worker
-// request for long.
 const MAX_BYTES = 10 * 1024 * 1024;
 
 export const QR_PDF_ACCEPT_ATTR = 'application/pdf,.pdf';
@@ -24,18 +17,13 @@ export type QrPdfUpload =
   | { status: 'invalid'; message: string }
   | { status: 'ok'; key: string; body: ArrayBuffer };
 
-// Every PDF opens with this, whatever produced it.
 const MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
 
 /**
- * Validates a PDF file from a multipart form field. An empty file input still
- * submits a File with size 0, which is "they didn't choose one", not an error.
- *
- * The `%PDF-` magic bytes are what decides, not the client-supplied MIME type:
- * `file.type` must never be trusted, and some browsers submit `.pdf` files
- * with an empty type. Async because the sniff reads the bytes — which are then
- * returned as `body`, so the store never reads the File a second time (and the
- * DOM `File` / workers-types `Blob` mismatch logos.ts documents never comes up).
+ * Validates a PDF from a multipart form field. An empty file input submits a
+ * File of size 0, which is "none", not an error. The magic bytes decide, never
+ * the client's MIME type; the bytes read for the sniff are returned as `body`
+ * so the store never reads the File twice.
  */
 export async function readQrPdfUpload(value: FormDataEntryValue | null): Promise<QrPdfUpload> {
   if (!(value instanceof File) || value.size === 0) return { status: 'none' };
@@ -47,8 +35,7 @@ export async function readQrPdfUpload(value: FormDataEntryValue | null): Promise
   if (MAGIC.some((byte, i) => head[i] !== byte)) {
     return { status: 'invalid', message: "That file isn't a PDF." };
   }
-  // Flat key (an R2 route param cannot contain a slash), prefixed so a bucket
-  // listing tells PDFs from logos at a glance.
+  // Flat key: an R2 route param cannot contain a slash.
   return { status: 'ok', key: `qr-pdf-${crypto.randomUUID()}.pdf`, body };
 }
 
@@ -60,8 +47,7 @@ export async function putQrPdf(bucket: R2Bucket, upload: Extract<QrPdfUpload, { 
 }
 
 /**
- * Best-effort removal of a replaced PDF. Never throws: the new file is already
- * stored and referenced, so failing here leaves an orphaned object, which is
+ * Best-effort removal of a replaced PDF. Never throws: an orphaned object is
  * cheaper than failing a save that has otherwise succeeded.
  */
 export async function deleteQrPdf(bucket: R2Bucket, key: string | null | undefined) {
@@ -74,41 +60,23 @@ export async function deleteQrPdf(bucket: R2Bucket, key: string | null | undefin
 }
 
 /**
- * The prompt an admin hands to an AI agent, together with the QR SVG from the
- * same page, to get the table card designed. Deliberately short: it pins the
- * deliverable, the QR rules and what the card must say, sets the mood with one
- * image (a window poster from a local print shop), and leaves everything else
- * — colour included — to the agent. A first version prescribed the app's
- * nine-hex amber palette and got back tasteful, bland cards; the palette is a
- * cage here, not a brand guarantee.
- *
- * The offer is required, never invented: a restaurant with no welcome
- * campaign is a broken state the signup route answers with a 500
- * (`requireWelcome`), and a printed card must not advertise a gift that is
- * neither configured nor claimable — the page shows why instead of a prompt.
- *
- * One SVG-specific rule matters: unlike the PNG download, `qrSvg` carries only
- * a thin built-in border and leans on the white backing its callers give it —
- * so the prompt makes the agent supply the quiet zone.
+ * The prompt an admin hands to an AI agent, with the QR SVG, to get the card
+ * designed. Deliberately short and leaves colour to the agent: prescribing the
+ * palette got back bland cards. The offer is required, never invented. The
+ * prompt makes the agent supply the quiet zone, since `qrSvg` leans on the
+ * white backing its callers give it.
  */
 export function qrPdfPrompt(opts: {
   restaurantName: string;
   signupUrl: string;
   offerDescription: string;
   address: string | null;
-  /**
-   * The partner business whose window this card hangs in, for a partner code's
-   * card (decisions.md §53). It changes two lines — what the card is and where
-   * it is read from — and nothing else, for the reason the rest of this prompt
-   * is short.
-   */
+  /** The partner business whose window this card hangs in, for a partner code's card. */
   partner?: { name: string } | null;
 }): string {
-  // Lowercased the way the VIP page renders it mid-sentence; how it is set on
-  // the card is the agent's call.
+  // Lowercased the way the VIP page renders it mid-sentence.
   const offer = opts.offerDescription.toLowerCase();
-  // Optional: a restaurant without a stored address gets no line at all,
-  // rather than a blank for the agent to improvise into.
+  // No address, no line: nothing for the agent to improvise into.
   const address = opts.address ? `\n- Somewhere quiet, the address: ${opts.address}` : '';
   const piece = opts.partner ? 'window card' : 'table card';
   const setting = opts.partner

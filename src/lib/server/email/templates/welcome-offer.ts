@@ -19,59 +19,31 @@ export interface OfferEmailData {
   offerDescription: string;
   /** The literal code the guest uses at the ordering checkout, when there is one. */
   promoCode: string | null;
-  /**
-   * The tracked /go/{token} link: the ordering site for an online restaurant,
-   * the hosted offer page for one with an in-store door.
-   */
+  /** The tracked /go/{token} link. */
   offerUrl: string;
-  /**
-   * How this restaurant's guests use the offer — `restaurant.redemption`, as
-   * the column's string. Decides the sentence over the button and the
-   * button's label; absent or unknown reads as online, the wording every
-   * message carried before there was an in-store door.
-   */
+  /** `restaurant.redemption` as the column's string; absent or unknown reads as online. */
   redemption?: string;
   unsubscribeUrl: string;
-  // The restaurant's own address, so a guest replying to this email ("can I
-  // book a table?") reaches them rather than the send-only sender.
+  /** Reply-To, so a guest replying reaches the restaurant rather than the send-only sender. */
   contactEmail?: string;
-  /** The restaurant's postal address for the compliance footer — see emailShell. */
+  /** The restaurant's postal address for the compliance footer. */
   postalAddress?: string;
-  /** Absolute URL of the restaurant's logo, if it has one — see emailShell. */
+  /** Absolute URL of the restaurant's logo, if it has one. */
   logoUrl?: string;
 }
 
 /**
- * The same email, for the two templates whose offer can be a **set**.
- *
- * A welcome offer carries one gift per active welcome template, and the
- * reminder chases the same offer, so both of them list gifts (decisions.md
- * §52). The birthday present and a broadcast's attached offer are one gift each
- * and keep `OfferEmailData` — the plural type is not a widening of every
- * template, it is the shape of the two that genuinely have a set.
- *
- * One tracked link for the whole set, not one per gift: the offer is the
- * guest's single grant, and the page behind that link is where each gift has
- * its own doors.
+ * For the welcome and reminder templates, whose offer is a set of gifts. One
+ * tracked link for the whole set: the page behind it is where each gift has its doors.
  */
 export interface OfferSetEmailData extends Omit<OfferEmailData, 'offerDescription' | 'promoCode'> {
   offers: OfferLike[];
 }
 
 /**
- * What the offer button says and what the sentence over it asks, in the
- * restaurant's own terms — one helper so the four offer-bearing templates
- * cannot drift on what a link does.
- *
- * `thing` is the word the template uses for the offer ("gift", "treat",
- * "offer"); the online wording is exactly what every message said before the
- * in-store door existed, so an online restaurant's mail is unchanged.
- *
- * `count` is how many gifts the link carries, and only its plurality matters. A
- * set of gifts is still one link and one button, so nothing about the shape
- * changes — the words just have to agree with what the guest is about to see:
- * a choice, and one gift taken from it (decisions.md §52).
- * Every single-gift caller leaves it at 1 and reads exactly as it always did.
+ * What the offer button says and what the sentence over it asks, shared by the
+ * four offer-bearing templates. `thing` is the template's word for the offer;
+ * `count` is how many gifts the link carries, and only its plurality matters.
  */
 export function offerCta(
   redemption: string | undefined,
@@ -142,14 +114,7 @@ export function offerTextLines(
   return `${data.promoCode ? `${cta.codeLabel}: ${data.promoCode}\n` : ''}${cta.textLabel}: ${data.offerUrl}`;
 }
 
-/**
- * The plain-text block for a set: a line per gift, then the one link.
- *
- * Each gift's code goes on its gift's own line rather than in a list of codes
- * underneath, for the reason the HTML draws a ticket each — a guest holding
- * three codes needs to know which is which, and plain text has no ticket to
- * carry the pairing for it.
- */
+/** The plain-text block for a set: a line per gift with its own code, then the one link. */
 export function offerSetTextLines(data: OfferSetEmailData, thing = 'gift'): string {
   const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
   const cta = offerCta(data.redemption, anyCode, thing, data.offers.length);

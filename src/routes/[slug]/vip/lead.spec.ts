@@ -6,19 +6,8 @@ import type { EmailMessage } from '$lib/server/email/resend';
 import { demoLead } from '$lib/server/db/schema';
 import { actions } from './+page.server';
 
-/**
- * Sales-lead capture off the demo signup ("I run a restaurant — tell me about
- * CustomersFly").
- *
- * The rules under test: one row per email, insert-only — a conflict never
- * backfills the phone, so rows predating collection stay null; the phone is
- * stored E.164-normalized, not as typed; and the notification is keyed on
- * `notifiedAt`, so a lead whose first notification failed is retried from the
- * *stored* row, which may carry no phone.
- *
- * No env overrides: the suite-wide env mock (tests/support/env.ts) carries
- * LEAD_NOTIFY_EMAIL from .env.test.
- */
+// Sales-lead capture off the demo signup. One row per email, insert-only; the
+// phone is stored E.164; the notification is keyed on `notifiedAt`.
 
 /** The notify address from .env.test. */
 const NOTIFY = 'leads@test.local';
@@ -102,13 +91,11 @@ describe('demo lead capture', () => {
     const rows = await leadRows();
     expect(rows).toHaveLength(1);
     expect(rows[0].phone).toBeNull();
-    // Already notified — the resubmission must not mail the team again.
+    // Already notified: the resubmission must not mail the team again.
     expect(await notifications()).toHaveLength(0);
   });
 
   it('retries a failed notification from the stored row, not the form', async () => {
-    // A pre-collection lead whose first notification never went out: the retry
-    // must reflect what the row holds (no phone), not what this submit typed.
     const rest = await demoRestaurant();
     const db = await testDb();
     await db.insert(demoLead).values({ name: 'Dana', email: 'dana@restaurant.test' });

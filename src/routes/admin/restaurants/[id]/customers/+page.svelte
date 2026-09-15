@@ -13,20 +13,11 @@
   import { zonedDateFormat } from '$lib/wall-clock';
   import type { PageData } from './$types';
 
-  /**
-   * One restaurant's guests.
-   *
-   * The columns are what an admin is here to check rather than what the table
-   * happens to hold: who they are, whether we can still reach them on each
-   * channel, whether they have ever used a gift — clicked, or redeemed in
-   * store — and which partner code, if any, brought them in. The consent state is the
-   * reason this page exists at all — a guest who opted out is one the sends
-   * page will never explain, because nothing was ever attempted for them.
-   */
+  // One restaurant's guests. The consent state is why the page exists: a guest
+  // who opted out is one the sends page will never explain.
   let { data }: { data: PageData } = $props();
 
-  // Pinned to the restaurant's zone so SSR and the viewer's browser agree on
-  // which day a guest joined.
+  // The restaurant's zone, so SSR and the browser agree on which day a guest joined.
   let dateFormat = $derived(
     zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
@@ -42,12 +33,7 @@
   let base = $derived(`/admin/restaurants/${data.restaurant.id}/customers`);
 </script>
 
-<!--
-  Which door a guest used, in words. It was "0 · 0 / 1" with the key in a
-  hover title, which a phone never shows and a screen reader reads as three
-  numbers. Clicked and redeemed stay apart, because an admin reading this list
-  is asking which door a guest takes and a sum would hide it.
--->
+<!-- Which door a guest used, in words. Clicked and redeemed stay apart; a sum would hide the door. -->
 {#snippet used(guest: (typeof data.customers.rows)[number])}
   {#if guest.offersClicked === 0 && guest.offersRedeemed === 0}
     <span class="text-muted-foreground">
@@ -103,9 +89,7 @@
 </div>
 
 {#if data.customers.rows.length}
-  <!-- Below `md` a guest is a stacked row, not a table: the cells are nowrap,
-       and a narrow table silently dropped Birthday, Joined and Used off the
-       right edge. -->
+  <!-- Below `md` a stacked row, not a table: the nowrap cells dropped columns off the right edge. -->
   <ul class="flex flex-col divide-y rounded-xl border bg-card md:hidden">
     {#each data.customers.rows as guest (guest.id)}
       <li class="flex flex-col gap-2 px-4 py-3">
@@ -133,7 +117,10 @@
         </div>
         <p class="text-xs text-muted-foreground">
           Joined {dateFormat.format(guest.createdAt)} ·
-          {guest.partnerName ?? 'Table card / direct'}{birthday(guest.birthdayMonth, guest.birthdayDay)
+          {guest.partnerName ?? 'Table card / direct'}{birthday(
+            guest.birthdayMonth,
+            guest.birthdayDay
+          )
             ? ` · birthday ${birthday(guest.birthdayMonth, guest.birthdayDay)}`
             : ''}
         </p>
@@ -170,10 +157,6 @@
           <Table.Row class="last:border-0">
             <Table.Cell class="py-3">
               <div class="flex items-center gap-2.5">
-                <!-- Decoration: the name beside it is the content. It is here
-                     because a page of twenty-five addresses is a page with no
-                     shape, and an initial is the cheapest thing that gives a
-                     row somewhere for the eye to land. -->
                 <span
                   class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary-ink uppercase"
                   aria-hidden="true"
@@ -184,9 +167,7 @@
               </div>
             </Table.Cell>
             <Table.Cell class="py-3">
-              <!-- Each channel says its own state, because they fail apart:
-                   an emailable guest who stopped texts is a guest the welcome
-                   still reaches and the reminder text does not. -->
+              <!-- Each channel says its own state, because they opt out apart. -->
               <div class="flex flex-col gap-1">
                 <span class="flex items-center gap-2">
                   <a href="mailto:{guest.email}" class="underline underline-offset-2">
@@ -229,8 +210,7 @@
             <Table.Cell class="py-3 whitespace-nowrap text-muted-foreground">
               {dateFormat.format(guest.createdAt)}
             </Table.Cell>
-            <!-- The partner code they scanned, or the restaurant's own tables
-                 (decisions.md §53). -->
+            <!-- The partner code they scanned, or the restaurant's own tables. -->
             <Table.Cell class="py-3 whitespace-nowrap">
               {#if guest.partnerName}
                 {guest.partnerName}

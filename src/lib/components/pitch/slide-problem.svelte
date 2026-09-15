@@ -16,9 +16,7 @@
     },
     {
       number: '03',
-      // The old line here promised to show "the dollars it produced", which is
-      // a number this product deliberately does not have (docs/decisions.md,
-      // the tracked-links pivot). The complaint is the honest half of it.
+      // No revenue claim: the product deliberately has no such number.
       title: 'No proof',
       copy: 'Marketing money disappears into likes and impressions. You never find out which of it brought a single person back through the door.'
     }

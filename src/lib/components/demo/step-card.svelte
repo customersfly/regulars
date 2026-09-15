@@ -9,26 +9,9 @@
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
   /**
-   * One beat of the walkthrough, in one of four states.
-   *
-   * The four do not look like one another on purpose: a list of identical cards
-   * cannot answer "what do I do next?". Only the two open states get a full
-   * card; the other two are lines, so the eye lands on what can be done now.
-   *
-   * - `done` collapses to a line. It has been read; it only has to stay
-   *   reachable, so it keeps a Revisit link and gives up its copy.
-   * - `current` is the only card with a button and a ring.
-   * - `ready` is open but is not the next thing — a full card with its copy,
-   *   reachable, no button. The walkthrough really does open two doors at once
-   *   after signup (the message and the link inside it), and drawing the second
-   *   one shut would be a claim the visitor can disprove by clicking it.
-   * - `locked` collapses to a line too — its copy describes a screen the
-   *   visitor cannot open yet — and says what unlocks it rather than just
-   *   going grey.
-   *
-   * The step number is a Fraunces numeral before the title in every state. The
-   * act header above the list already says whose screen it is, so the card
-   * does not say it again.
+   * One beat of the walkthrough, in one of four states: `done` collapses to a
+   * line with a Revisit link, `current` is the only card with a button, `ready`
+   * is open but not next, and `locked` says what unlocks it.
    */
   let {
     step,
@@ -45,7 +28,7 @@
     icon: typeof CheckIcon;
     n: number;
     state: 'done' | 'current' | 'ready' | 'locked';
-    /** Null exactly when `state` is `locked` — there is nowhere to go yet. */
+    /** Null exactly when `state` is `locked`. */
     href: string | null;
     cta: string;
     /** What the visitor has to do first. Read only in the `locked` state. */
@@ -78,12 +61,10 @@
     </span>
   </a>
 {:else if state === 'locked'}
-  <!-- Not a link: `href` is null here, and there is nowhere to go yet. -->
   <div
     class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-dashed bg-card/40 px-4 py-3"
   >
-    <!-- `basis-56`: on a phone the unlock line drops under the title instead
-         of squeezing it into a column three words wide. -->
+    <!-- `basis-56`: on a phone the unlock line drops under the title. -->
     <p class="min-w-0 flex-1 basis-56 text-sm font-semibold text-muted-foreground">
       <span class="mr-1.5 font-display italic">{n}.</span>{step.title}
     </p>
@@ -93,9 +74,7 @@
     </span>
   </div>
 {:else}
-  <!-- The whole card is the link, so its accessible name would otherwise be
-       the title, the copy and the button run together. Named as the action
-       and the step instead, which is what a reader tabbing through wants. -->
+  <!-- The whole card is the link; named as the action and the step, not the whole copy. -->
   <a
     {href}
     aria-label="{cta}: {step.title}"
@@ -117,8 +96,6 @@
       >
         <Icon class="size-5" />
       </span>
-      <!-- The rule under the badge is what ties the card to the one below it,
-           so the four read as a route rather than as four offers. -->
       {#if connected}
         <span
           class={cn(
@@ -138,9 +115,7 @@
 
       <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         {#if state === 'current'}
-          <!-- The CTA's look on a span rather than a `<Button>`: the whole card
-               is already the link, and a link or button nested inside it is
-               invalid markup with two tab stops for one destination. -->
+          <!-- A span, not a `<Button>`: a button nested in the card's link is invalid markup. -->
           <span class={buttonVariants({ variant: 'cta', size: 'cta' })}>
             {cta}
             <ArrowRightIcon />

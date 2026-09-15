@@ -21,11 +21,7 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  /**
-   * What `enhance` hands its callback, for the two forms below that need the
-   * result as well as `update` — they echo the server's stored value back into
-   * the box, since both actions normalise what was typed.
-   */
+  /** What `enhance` hands its callback, for the forms that echo the stored value back. */
   type EnhanceResult = {
     result: { type: string };
     update: (opts?: { reset?: boolean }) => Promise<void>;
@@ -36,8 +32,7 @@
   let removeOpen = $state(false);
   let savingOrdering = $state(false);
   let savingContact = $state(false);
-  // Seeded once, then owned by the form, so a failed save keeps what was
-  // typed. untrack states that intent rather than leaving it inferred.
+  // Seeded once, then owned by the form, so a failed save keeps what was typed.
   let orderingUrl = $state(untrack(() => data.orderingUrl));
   let contactEmail = $state(untrack(() => data.contactEmail));
 
@@ -49,40 +44,23 @@
         ? 'Logo removed.'
         : null
   );
-  // Its own slot, like the admin page's removeMessage: an ordering-site
-  // failure rendered inside the logo card would read as a failed upload.
+  // Its own slot: an ordering-site failure inside the logo card would read as a failed upload.
   let orderingMessage = $derived(form && 'orderingMessage' in form ? form.orderingMessage : null);
   let orderingSaved = $derived(Boolean(form && 'orderingSaved' in form));
   let contactMessage = $derived(form && 'contactMessage' in form ? form.contactMessage : null);
   let contactSaved = $derived(form && 'contactSaved' in form ? form : null);
 
-  /**
-   * Whether replies currently reach anybody, read from the **saved** value.
-   *
-   * Not from the box: the warning is a statement about what is happening to
-   * guests right now, and following the keystrokes would clear it the moment
-   * an owner starts typing an address they have not saved yet.
-   */
+  // Read from the saved value, not the box: the warning is about what is happening now.
   let repliesLand = $derived(data.contactEmail !== '');
 
-  /**
-   * The mode is the column's raw string; an unknown value reads as online,
-   * the same strict fallback the server's setup check makes.
-   */
+  // An unknown mode reads as online, the same fallback the server's setup check makes.
   let inStoreOnly = $derived(data.redemption === 'in-store');
   // The admin form's own labels, so one vocabulary names the mode everywhere.
   let redemptionLabel = $derived(
     REDEMPTION_LABELS[parseRedemption(data.redemption) ?? 'online'].toLowerCase()
   );
 
-  /**
-   * The host of the saved ordering site, for the chip beside the field.
-   *
-   * Reads the *saved* value rather than what is being typed: the chip is a
-   * statement about where guests are being sent right now, and following it
-   * from a half-typed address would flicker through hosts nobody chose. An
-   * unparseable value shows nothing rather than guessing.
-   */
+  // The saved host, not the one being typed; an unparseable value shows nothing.
   let orderingHost = $derived.by(() => {
     try {
       return new URL(data.orderingUrl).host;
@@ -91,12 +69,8 @@
     }
   });
 
-  /**
-   * The remove confirmation is closed from here, as the request goes out:
-   * `AlertDialog.Action` only dismisses the dialog while it *is* the button,
-   * and given `type="submit"` inside the form it becomes the form's submitter
-   * and that behaviour goes with it (see the automation page's `announce`).
-   */
+  // The remove dialog is closed from here: an `AlertDialog.Action` given
+  // `type="submit"` no longer dismisses itself.
   function track(which: 'upload' | 'remove') {
     if (which === 'upload') uploading = true;
     else {
@@ -120,8 +94,7 @@
 <Seo title="Settings" description="Your restaurant's ordering site and branding." noindex />
 
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-8 pb-14 sm:pb-20">
-  <!-- The ids are what the admin console's setup checklist links to
-       (decisions.md §54); renaming one sends that link to the page top. -->
+  <!-- The section ids are what the admin console's setup checklist links to. -->
   <section id="ordering-site" class="flex scroll-mt-24 flex-col gap-4">
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">
@@ -141,8 +114,7 @@
           store in front of your staff. The online door sends guests here.
         {/if}
       </p>
-      <!-- Stated, not offered: the mode changes what every link already in
-           guests' inboxes does, so it is ours to set (§50). -->
+      <!-- Stated, not offered: the mode changes what every link already in inboxes does. -->
       <p class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span class="rounded-md bg-muted px-2 py-1">
           Guests redeem: <span class="font-medium text-foreground">{redemptionLabel}</span>
@@ -156,9 +128,7 @@
       </p>
     </div>
 
-    <!-- The same two-column grid as the section below, with only the first
-         column filled: it is what makes this card and the logo card line up
-         on both edges instead of ending at two arbitrary widths. -->
+    <!-- The same two-column grid as the sections below, so the cards line up. -->
     <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]" class:hidden={inStoreOnly}>
       <Card.Root>
         <Card.Content class="flex flex-col gap-6">
@@ -174,9 +144,6 @@
             </Alert.Root>
           {/if}
 
-          <!-- What a guest's tracked link actually resolves to, drawn as the
-               hop it is. The field below is one end of that arrow, and saying
-               so is cheaper than the sentence that used to try to. -->
           {#if orderingHost}
             <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span class="rounded-md bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
@@ -204,8 +171,7 @@
               return async ({ result, update }: EnhanceResult) => {
                 savingOrdering = false;
                 await update({ reset: false });
-                // `update` has just re-run the load, so `data` now holds what
-                // was actually stored — which is not always what was typed.
+                // `update` has re-run the load, so `data` holds what was stored, not what was typed.
                 if (result.type === 'success') orderingUrl = data.orderingUrl;
               };
             }}
@@ -236,11 +202,6 @@
     </div>
   </section>
 
-  <!--
-    Between the ordering site and the mark on purpose: those two are where a
-    guest is *sent* and what they *see*, and this is the third thing an owner
-    is on the hook for — where a guest who writes back ends up.
-  -->
   <section id="guest-replies" class="flex scroll-mt-24 flex-col gap-4">
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Guest replies</h2>
@@ -271,12 +232,6 @@
             </Alert.Root>
           {/if}
 
-          <!--
-            The header a guest actually sees, and where their reply goes,
-            drawn as the two lines they are. An owner asked to fill in a
-            "contact email" cannot tell from the words alone that our From
-            address is a dead end; shown side by side, it needs no explaining.
-          -->
           <div class="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 text-xs">
             <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <span class="w-14 shrink-0 text-muted-foreground">From</span>
@@ -309,10 +264,7 @@
               return async ({ result, update }: EnhanceResult) => {
                 savingContact = false;
                 await update({ reset: false });
-                // See `orderingUrl` above — and here it bites harder, because
-                // `saveContactEmail` lower-cases as well as trims. Without
-                // this the field kept "Hello@Bella.TEST" while the chip and
-                // the confirmation beside it both read "hello@bella.test".
+                // As above; `saveContactEmail` lower-cases as well as trims.
                 if (result.type === 'success') contactEmail = data.contactEmail;
               };
             }}
@@ -342,9 +294,7 @@
         </Card.Content>
       </Card.Root>
 
-      <!-- The consequence, stated once and only while it applies. Not an
-           `Alert` inside the card: this is the standing state of things, not
-           the outcome of the save the owner just made. -->
+      <!-- Not an `Alert` inside the card: this is the standing state, not a save's outcome. -->
       {#if !repliesLand}
         <aside
           class="flex flex-col gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 p-4"
@@ -360,9 +310,6 @@
           </p>
         </aside>
       {:else}
-        <!-- Deliberately not a second rendering of the header above it: what
-             this adds is *scope* — which messages carry the address, and that
-             it is email's answer and not a text's. -->
         <aside class="flex flex-col gap-2 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
           <p class="flex items-center gap-2 text-sm font-medium">
             <CornerUpLeftIcon class="size-4 shrink-0 text-primary-ink" />
@@ -381,13 +328,8 @@
     </div>
   </section>
 
-  <!--
-    The ink the guest pages are printed in. Radio swatches, not a colour picker:
-    each ink is measured to hold AA as small text on the guest cream
-    (`$lib/guest-accent`), and a free colour could not promise that. The preview
-    beside them is the guest's own ticket letterhead in the chosen ink, so an
-    owner is choosing what a guest will see rather than a dot.
-  -->
+  <!-- Radio swatches, not a colour picker: each ink is measured to hold AA on
+       the guest cream (`$lib/guest-accent`), and a free colour could not promise that. -->
   <section id="guest-ink" class="flex scroll-mt-24 flex-col gap-4">
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Your ink</h2>
@@ -399,12 +341,7 @@
 
     <Card.Root>
       <Card.Content>
-        <form
-          method="post"
-          action="?/saveAccent"
-          use:enhance
-          class="flex flex-col gap-5"
-        >
+        <form method="post" action="?/saveAccent" use:enhance class="flex flex-col gap-5">
           {#if form && 'accentMessage' in form}
             <Alert.Root variant="destructive">
               <CircleAlertIcon />
@@ -459,13 +396,6 @@
       </p>
     </div>
 
-    <!--
-      The fields, and what they change, side by side. A logo is the one setting
-      on this page whose effect is entirely visual, and it used to be changed
-      through a file picker with nothing on screen but the current file: the
-      only way to find out what an upload looked like on a signup page was to
-      go and load the signup page.
-    -->
     <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
       <Card.Root>
         <Card.Content class="flex flex-col gap-6">
@@ -505,10 +435,8 @@
               </Button>
 
               {#if data.logoKey}
-                <!-- Removing deletes the file; it cannot be undone from here, so it
-                     asks first. The form lives inside the dialog's content: that is
-                     portalled to the end of the document, so a button in there is
-                     in no form that wraps the dialog. -->
+                <!-- The form lives inside the dialog's content: that is portalled to the
+                     end of the document, so a button in there is in no form that wraps the dialog. -->
                 <AlertDialog.Root bind:open={removeOpen}>
                   <AlertDialog.Trigger>
                     {#snippet child({ props })}
@@ -548,16 +476,8 @@
         </Card.Content>
       </Card.Root>
 
-      <!--
-        The mark as its two audiences meet it. Both panels render the *same*
-        `BrandMark` the signup page renders, from the same `logoKey`, so this
-        cannot show a logo the guest will not get; the email panel is pinned to
-        the shell's own cream canvas, so a logo that disappears against it
-        disappears in the inbox too. The monogram fallback is drawn in the
-        app's tokens rather than the shell's, so treat the *letter* as the
-        promise there and not the exact tint. The link underneath is the real
-        page, which is the only check that proves any of it.
-      -->
+      <!-- Both panels render the same `BrandMark` the signup page renders, so
+           this cannot show a logo the guest will not get. -->
       <aside class="flex flex-col gap-3 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
         <p class="text-sm font-medium text-muted-foreground">Where it appears</p>
 
@@ -574,12 +494,8 @@
           <p class="text-[0.7rem] text-muted-foreground">Your signup page</p>
         </div>
 
-        <!-- The email shell's own colours, hand-copied from `PALETTE` in
-             `email/templates/layout.ts` — a component cannot import from
-             `$lib/server`, and the shell itself hand-copies them from the app's
-             oklch tokens for the same reason mail clients give: no variables.
-             Pinned rather than themed, because an inbox is not in dark mode
-             just because this dashboard is. -->
+        <!-- The email shell's colours, hand-copied from `PALETTE` in
+             `email/templates/layout.ts`; pinned, because an inbox is not in dark mode. -->
         <div
           class="flex flex-col gap-2 rounded-xl p-5 text-center"
           style="background-color: #fcf8f3"

@@ -11,12 +11,7 @@ import {
 import { reviewCountEntry } from './db/schema';
 import { dashboardHistory, localToday } from './dashboard-history';
 
-/**
- * These assertions are mostly about one thing: a day on this dashboard is a day
- * in the restaurant's own timezone. Grouped by UTC instead, a Friday dinner
- * service in New York lands half on Saturday, and the owner's busiest shift
- * disappears into two half-columns.
- */
+// Mostly one thing: a day on this dashboard is a day in the restaurant's own timezone.
 
 beforeEach(resetDb);
 
@@ -37,8 +32,7 @@ async function addReading(
 
 describe('localToday', () => {
   it('reads the date in the restaurant’s zone, not the server’s', () => {
-    // 02:00 UTC on the 29th is still the 28th in New York — which is the day the
-    // restaurant was open, and the day its owner counts.
+    // 02:00 UTC on the 29th is still the 28th in New York.
     const instant = new Date('2026-07-29T02:00:00Z');
     expect(localToday('America/New_York', instant)).toBe('2026-07-28');
     expect(localToday('UTC', instant)).toBe('2026-07-29');
@@ -64,7 +58,7 @@ describe('signups', () => {
     expect(history.signups).toEqual([
       { day: localToday('America/New_York', lateEvening), value: 1 }
     ]);
-    // And that is a different day from the UTC one, or this test proves nothing.
+    // A different day from the UTC one, or this test proves nothing.
     expect(history.signups[0].day).not.toBe(lateEvening.toISOString().slice(0, 10));
   });
 
@@ -179,7 +173,7 @@ describe('link clicks', () => {
     const { campaign: welcome } = await makeWelcome(rest.id);
     const cust = await makeCustomer(rest.id);
     const now = new Date();
-    // 03:00 UTC is 11pm the previous day in New York — the Friday dinner rush.
+    // 03:00 UTC is 11pm the previous day in New York.
     const lateShift = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 3, 0, 0)
     );
@@ -219,8 +213,7 @@ describe('link clicks', () => {
     });
     expect(scoped.clicks).toEqual([{ day: localToday(rest.timezone, clickedAt), value: 1 }]);
 
-    // Without a welcome campaign to scope to, every campaign's clicks count —
-    // the same fallback the dashboard's headline figures use.
+    // Without a welcome campaign to scope to, every campaign's clicks count.
     const all = await dashboardHistory({
       restaurantId: rest.id,
       timezone: rest.timezone
@@ -247,8 +240,7 @@ describe('review readings', () => {
   });
 
   it('follows a count downwards — a deleted review really does lower it', async () => {
-    // The reason this is not `max(count)` per day. A max would hold the total at
-    // its high-water mark and quietly refuse to report the loss.
+    // Why this is not `max(count)` per day.
     const rest = await eastern();
     const now = new Date();
     await addReading(rest.id, 114, new Date(now.getTime() - 3_600_000));
@@ -271,8 +263,7 @@ describe('review readings', () => {
       restaurantId: rest.id,
       timezone: rest.timezone
     });
-    // The newest of the out-of-window readings, not the oldest: it is the level
-    // the chart's left edge starts from.
+    // The newest of the out-of-window readings, not the oldest.
     expect(history.reviewBaseline).toBe(87);
     expect(history.reviews).toEqual([{ day: localToday(rest.timezone), value: 114 }]);
   });

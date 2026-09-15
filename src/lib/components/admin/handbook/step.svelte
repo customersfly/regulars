@@ -1,19 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  /**
-   * One step of the onboarding sequence.
-   *
-   * A numbered badge rather than an icon, and an `<ol>` around the four of them
-   * rather than four cards: this is one sequence with an order that matters,
-   * and cards would say "four separate things". The badge reuses the console's
-   * own chip shape so a step reads as part of `/admin` rather than as a
-   * typographic invention.
-   *
-   * `id` is written by the caller, not derived, because it is also a rail
-   * target and `sections.spec.ts` reads it as a literal out of the calling
-   * file.
-   */
+  // One step of the onboarding sequence. `id` is written by the caller, not
+  // derived: it is a rail target and `sections.spec.ts` reads it as a literal.
   let {
     id,
     n,

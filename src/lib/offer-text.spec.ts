@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { giftWord, joinOffers, midSentence, smsOfferText } from './offer-text';
 
 /**
- * The prose a welcome set becomes. A guest picks one gift (decisions.md §52),
- * so every surface that lists them has to offer a choice rather than promise
- * the lot, and a text message has to fit one segment whatever the restaurant
- * wrote.
+ * The prose a welcome set becomes: a choice, never a promise of every gift, and
+ * a text that fits one segment whatever the restaurant wrote.
  */
 
 describe('joinOffers', () => {

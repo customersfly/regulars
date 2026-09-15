@@ -12,30 +12,10 @@ import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from '
 import { uniqueViolationConstraint } from './validation';
 
 /**
- * Sending one run's worth of mail, for any campaign that fans out.
- *
- * This exists because it was written twice. The broadcast drain had it first;
- * the birthday automation grew its own copy beside it and reproduced, in order,
- * every failure the drain had already solved — a run that could not resume, a
- * rate-limited claim settled `failed`, an unbounded batch, a run closed while
- * another tick was still sending it, and a resumed run that started over. The
- * shape below is the drain's, and the second caller now inherits it rather than
- * rediscovering it.
- *
- * What stays outside: **which** run to work on. That is genuinely different —
- * a broadcast is a campaign somebody set to `sending`, a birthday is a date in
- * a restaurant's own timezone — so each caller selects and claims its own run
- * and hands the id in.
- *
- * It fans out on **both channels**. The seams assumed one email per recipient
- * until SMS went past the demo (decisions.md §23), and the temptation then was
- * a second engine for texts — which is precisely how the birthday job earned
- * §18 in the first place. Instead a caller supplies a builder per channel, and
- * the presence of a builder *is* that channel being on: `email` and `sms` are
- * both optional, one of them is required, and the caller derives which from its
- * campaign's `channels`. Everything the run lifecycle owns — the claim, the
- * pacing, the refund, closing only when the ledger is drained — is unchanged
- * and now spans two channels rather than being written twice.
+ * One run's worth of sending, for any campaign that fans out. Each caller
+ * selects and claims its own run and hands the id in; the engine owns the
+ * lifecycle, and a builder per channel is that channel being on.
+ * See docs/decisions.md, "Fanning out is one engine".
  */
 
 export interface IssuedOffer {
@@ -45,15 +25,7 @@ export interface IssuedOffer {
   promoCode: string | null;
 }
 
-/**
- * A fan-out issues an offer carrying exactly **one** gift.
- *
- * The plural case is the welcome offer's alone (decisions.md §52): a birthday
- * present is one present, and a broadcast attaches one template. So the engine
- * keeps `IssuedOffer`'s single `promoCode` — the one thing its builders need
- * from the row — and the item exists underneath it for the offer page and the
- * counters to read like any other.
- */
+/** A fan-out issues an offer carrying exactly one gift; the plural case is the welcome's alone. */
 const singleItem = (planned: PlannedOffer): PlannedItem[] => [
   {
     templateId: planned.templateId,
@@ -65,13 +37,8 @@ const singleItem = (planned: PlannedOffer): PlannedItem[] => [
 ];
 
 /**
- * Everyone a fan-out needs to know about a recipient.
- *
- * The eligibility columns come with the row rather than being re-queried per
- * channel: the caller's `due` query already filtered on them, and this is the
- * engine's own re-check against a row that may have gone stale between the
- * select and the send. Same rule for both channels, opposite defaults — email
- * is opt-out, SMS is opt-in (`canSms`).
+ * A recipient with its eligibility columns, so the engine can re-check a row
+ * that went stale between the select and the send.
  */
 export interface FanOutRecipient {
   id: string;
@@ -85,13 +52,7 @@ export interface FanOutRecipient {
   smsOptedOutAt: Date | null;
 }
 
-/**
- * The columns a `due` query owes the engine, ready to spread into a select.
- *
- * Shared so the two callers cannot drift from each other or from
- * `FanOutRecipient`: adding a channel means adding its columns here once, and
- * every caller's query grows them without being visited.
- */
+/** The columns a `due` query owes the engine, ready to spread into a select. */
 export const recipientColumns = {
   id: customer.id,
   name: customer.name,
@@ -115,56 +76,27 @@ export interface PlannedOffer {
 }
 
 /**
- * A run's send, described.
- *
- * `Offer` is the parameter that makes the impossible case unrepresentable. A
- * run either carries an offer or it does not — that is decided once, from the
- * campaign, not per recipient — so `offer` is a **value**, and `email` is handed
- * exactly what that value implies: a real `IssuedOffer` when one was planned,
- * `null` when none was.
- *
- * It was a callback returning `PlannedOffer | null` first, which forced every
- * caller's `email` to accept `IssuedOffer | null` and branch on a null half of
- * them could never see. The birthday spec papered over that with `!`, which
- * would have put the string "undefined" in a guest's offer code had the
- * invariant ever slipped. Neither caller used the `recipient` argument, which
- * was the clue that the decision was at the wrong level all along.
+ * A run's send, described. `offer` is a value decided once from the campaign,
+ * not per recipient, so the builders are handed exactly what it implies.
  */
 export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | null> {
   runId: string;
   campaignId: string;
   restaurantId: string;
   /**
-   * Recipients this run has **not** reached, oldest first, at most `limit`.
-   *
-   * Must exclude anyone already holding a message row for this run, or the run
-   * restarts from the top every tick — wasted work that grows with what is
-   * already done.
+   * Recipients this run has not reached, oldest first, at most `limit`. Must
+   * exclude anyone already holding a message row for this run, or the run
+   * restarts from the top every tick.
    */
   due(limit: number): Promise<FanOutRecipient[]>;
-  /**
-   * What this run issues each recipient, or null for a send carrying none.
-   *
-   * Computed once from the campaign, not per recipient: a run either carries
-   * an offer or it does not.
-   */
+  /** What this run issues each recipient, or null for a send carrying none. */
   offer: Offer;
   /**
-   * The email, given the offer this run issued to this recipient.
-   *
-   * Optional, and its presence is what turns the channel on — a run with no
-   * `email` builder writes no email claims and mails nobody. At least one of
-   * `email` and `sms` must be supplied; a spec with neither is a run that can
-   * never drain, so the engine throws rather than looping on it.
+   * The email builder; its presence turns the channel on. At least one of
+   * `email` and `sms` must be supplied, or the engine throws.
    */
   email?(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): EmailMessage;
-  /**
-   * The text, on the same terms as `email`.
-   *
-   * Both channels cite the **same** offer — it is issued once per recipient,
-   * before either send — so a guest on 'both' gets one tracked link delivered
-   * twice rather than two links to click.
-   */
+  /** The text, on the same terms as `email`; both channels cite the one offer issued. */
   sms?(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): SmsMessage;
   /**
    * Asked every `stopCheckEvery` recipients: may this run still send? Returning
@@ -189,41 +121,21 @@ export interface FanOutOptions {
 export interface FanOutResult {
   due: number;
   /**
-   * Recipients this pass actually worked, whatever came of them — the cost.
-   *
-   * Not the same as `sent + failed`. A send that throws, or a claim another
-   * sender took first, still spends an offer insert, a claim insert and a
-   * provider call. A caller budgeting by outcome rather than by work would let
-   * a batch of failures run without ever touching its ceiling.
-   *
-   * Counted per **recipient**, not per message: a recipient on both channels is
-   * one recipient's worth of the batch's limit, and costs roughly twice the
-   * subrequests — which is why the caller sizes its batch from its channels
-   * rather than from this number.
+   * Recipients this pass actually worked, whatever came of them: the cost, not
+   * `sent + failed`. Counted per recipient, not per message.
    */
   attempted: number;
-  /** Emails. Kept unqualified because every existing caller reads it. */
+  /** Emails. */
   sent: number;
   failed: number;
   sentSms: number;
   failedSms: number;
   /**
-   * Texts not attempted because the day's SMS spend was gone.
-   *
-   * Distinct from `failed`: nothing was claimed and nothing was sent, so these
-   * recipients are still owed their text and the run stays open for them. It is
-   * reported so a caller can say "resuming tomorrow" rather than looking stuck.
+   * Texts not attempted because the day's SMS spend was gone. Nothing was
+   * claimed, so those recipients are still owed their text and the run stays open.
    */
   smsBudgetExhausted: boolean;
-  /**
-   * Twilio declined a send on its own request limits mid-pass.
-   *
-   * The same recovery as `smsBudgetExhausted` — claim released, budget
-   * refunded, SMS skipped for the rest of the pass, recipients still owed —
-   * but reported apart from it, because "we spent the day's texts" and "the
-   * provider is throttling us" call for different responses from whoever reads
-   * the summary.
-   */
+  /** Twilio declined a send on its own request limits mid-pass; same recovery as the budget. */
   smsRateLimited: boolean;
   errors: number;
   rateLimited: boolean;
@@ -238,22 +150,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * This recipient's offer for this run, creating it if it isn't there.
  *
- * Runs *before* the claim on purpose. A crash between the two leaves an offer
- * nobody was told about, which the next tick adopts because the recipient still
- * has no message row — whereas claiming first would leave a stuck `pending` and
- * a guest who never gets their mail. The adopt path also covers two senders
- * racing on the same recipient.
- *
- * That recovery is only as good as the caller's `due` query: it depends on a
- * recipient holding one of *this run's* offers still being selectable. Neither
- * caller excludes offer holders from its audience — a recipient drops out only
- * on the message-claim anti-join — so a rate-limited recipient's orphan is
- * always re-selected and adopted.
- *
- * The adopt is scoped to this run and unconditional: an offer is a tracked
- * ordering link that never lapses, and `offer_customer_active_uq` is a full
- * unique index on (customer, send) now — at most one row can exist for this
- * pair, and whatever its state, it is the same link a fresh mint would carry.
+ * Runs before the claim on purpose: a crash between the two leaves an offer
+ * the next tick adopts, whereas claiming first would leave a stuck `pending`
+ * and a guest who never gets their mail. The adopt is scoped to this run and
+ * unconditional, since `offer_customer_active_uq` allows one row per pair.
  */
 export async function ensureOffer(
   args: {
@@ -268,11 +168,8 @@ export async function ensureOffer(
 
   for (let attempt = 1; ; attempt++) {
     try {
-      // Offer and gift in one statement — see `issueOffer` for why a two-step
-      // issue is not an option here. It returns everything the message needs,
-      // so the per-recipient path stays at one query: re-reading the row for
-      // its token would put a batch over the subrequest budget its size is
-      // derived from.
+      // Offer and gift in one statement; it returns everything the message
+      // needs, so the per-recipient path stays at one query.
       const created = await issueOffer(
         { ...args, token: generateOfferToken(), runId: args.runId },
         items
@@ -290,18 +187,14 @@ export async function ensureOffer(
           .where(and(eq(offer.customerId, args.customerId), eq(offer.runId, args.runId)))
           .limit(1);
         if (existing) {
-          // Top the adopted offer up before reading its gift back. The row it
-          // adopts was written by a request that may have died between the
-          // offer and its item — impossible through `issueOffer`, but the
-          // migration's backfill and any future issuer are not it, and an
-          // offer with no gift is a page that 404s at the guest.
+          // Top the adopted offer up before reading its gift back: an offer
+          // with no gift is a page that 404s at the guest.
           await ensureOfferItems(existing.id, items);
           const [gift] = await listOfferItems(existing.id);
           return { ...existing, promoCode: gift?.promoCode ?? planned.promoCode };
         }
-        // A row that conflicted a moment ago and is gone now — deleted out
-        // from under us. This throw costs one counted error; the next tick's
-        // insert goes through cleanly.
+        // Conflicted a moment ago and gone now: deleted from under us. The
+        // next tick's insert goes through cleanly.
         throw e;
       }
       // A token collision — vanishingly rare, retry with fresh values.
@@ -311,16 +204,9 @@ export async function ensureOffer(
 }
 
 /**
- * Closes the run, but only once there is nothing due **and** nothing in flight.
- *
- * Both halves are load-bearing. Two senders can work the same run — a cron that
- * fires twice, a manual trigger — and the one that finds every recipient
- * already claimed must not declare the run finished while the other is still
- * mid-list; if that one then died, its unreached recipients would never be
- * picked up, because a closed run is never resumed.
- *
- * The CAS on `status = 'running'` makes exactly one caller the winner, so a
- * caller acting on `finished` acts once.
+ * Closes the run only once nothing is due and nothing is in flight: another
+ * sender may still be mid-list, and a closed run is never resumed. The CAS on
+ * `status = 'running'` makes exactly one caller the winner.
  */
 async function finishIfDrained(spec: FanOutSpec<PlannedOffer | null>): Promise<boolean> {
   const remaining = await spec.due(1);
@@ -342,11 +228,8 @@ async function finishIfDrained(spec: FanOutSpec<PlannedOffer | null>): Promise<b
 }
 
 /**
- * One pass over a run: issue, claim, pace, send, settle — then close the run if
- * it is genuinely done.
- *
- * Never throws for a single recipient. One address that blows up must not cost
- * the rest of the batch theirs.
+ * One pass over a run: issue, claim, pace, send, settle, then close the run if
+ * it is genuinely done. Never throws for a single recipient.
  */
 export async function fanOutRun<Offer extends PlannedOffer | null>(
   spec: FanOutSpec<Offer>,
@@ -368,27 +251,19 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
   };
 
   if (!spec.email && !spec.sms) {
-    // A run with no channel would claim nothing, send nothing, and stay due
-    // forever. Loud, because the caller built this spec from a `channels`
-    // value it did not understand.
+    // A run with no channel would claim nothing, send nothing, and stay due forever.
     throw new Error(`${spec.label}: a fan-out needs at least one channel builder`);
   }
 
-  // Asked once for the whole pass rather than per recipient. An environment with
-  // no Twilio secrets — every preview deployment — must not claim SMS rows it
-  // cannot settle, and must not spend the day's budget proving it: the
-  // recipients simply stay due, and resume if the secrets ever appear.
+  // Asked once per pass: an environment with no Twilio secrets (every preview)
+  // must not claim SMS rows it cannot settle. The recipients simply stay due.
   const canText = Boolean(spec.sms) && isSmsConfigured();
 
   const rows = await spec.due(opts.limit);
   result.due = rows.length;
 
   // Earliest the next send may *start*, so the provider's own latency counts
-  // toward the interval. A flat sleep after each send would add to it instead:
-  // a Resend round trip is ~265ms on its own, so sequential awaits already pace
-  // near 4/s and the sleep would only make a batch slower without making it
-  // safer. Measuring from the start holds the ceiling at 1000/gapMs per second
-  // however fast or slow the provider happens to be.
+  // toward the interval rather than a flat sleep being added to it.
   let nextSlot = Date.now();
   let sinceStopCheck = 0;
 
@@ -398,9 +273,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
       break;
     }
 
-    // Cheap enough at this interval to be worth it: without it, "Stop sending"
-    // and pausing a restaurant would only take effect at the end of a batch
-    // that can still have a hundred recipients left in it.
+    // So "Stop sending" and a pause take effect mid-batch, not at its end.
     if (spec.stillRunning && ++sinceStopCheck > (opts.stopCheckEvery ?? 20)) {
       sinceStopCheck = 0;
       if (!(await spec.stillRunning())) {
@@ -409,51 +282,32 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
       }
     }
 
-    // Which channels this recipient is reachable on, re-checked against the row
-    // the batch actually selected. The `due` query filtered on these already;
-    // rows go stale between a select and a send, and the cheap re-read is what
-    // stops an unsubscribe landing mid-batch from being ignored. The predicates
-    // are `canEmail`/`canSms` minus the pause, which is `stillRunning`'s job.
+    // Re-checked against the row the batch selected: rows go stale between a
+    // select and a send. The pause is `stillRunning`'s job, not these.
     const wantsEmail = Boolean(spec.email) && emailEligibleRow(row);
     const wantsSms =
       canText && !result.smsBudgetExhausted && !result.smsRateLimited && smsEligibleRow(row);
 
-    // Parsed before the budget so a number that can never be dialled cannot
-    // consume it — that recipient's outcome is a `skipped` row, not a send.
+    // Parsed before the budget so an undialable number cannot consume it.
     const smsTo = wantsSms ? toE164(row.phone) : null;
 
-    // The text's budget, consumed before the offer is minted. Order is the
-    // point: a refusal on a recipient whose only channel is the text must
-    // leave *nothing* behind — a mint first would create an offer cited by no
-    // message row, a tracked link nobody was ever told about, and on a
-    // date-keyed birthday run the day can close at midnight without it ever
-    // being delivered. A refused recipient stays due (no row was written) and
-    // the pass-local flag stops the remaining recipients re-asking.
-    //
-    // From here to the end of the iteration, `smsBudgetHeld` means "these
-    // tokens are still refundable". The SMS leg flips it to false at the one
-    // moment the tokens are genuinely spent — a Twilio call that was billed —
-    // and the `finally` below is the single refund point for every other way
-    // out of the iteration: the email leg's rate-limit break, a lost claim, a
-    // throw. Refunding at each exit individually is how two of those exits
-    // shipped without one.
+    // Budget is consumed before the offer is minted: a refusal on a text-only
+    // recipient must leave nothing behind, and a refused recipient stays due.
+    // `smsBudgetHeld` means "still refundable"; only a billed Twilio call flips
+    // it to false, and the `finally` below is the one refund point.
     let smsBudgetHeld = false;
     if (wantsSms && smsTo) {
       smsBudgetHeld = await consumeSendSmsBudget(spec.restaurantId);
       if (!smsBudgetHeld) result.smsBudgetExhausted = true;
     }
 
-    // What the SMS leg below still owes this recipient: a real send when the
-    // budget is held, or the `skipped` row an undialable number is owed
-    // regardless — without which the recipient would be due again every tick
-    // and the run would never close.
+    // A real send when the budget is held, or the `skipped` row an undialable
+    // number is owed regardless, or the run would never close.
     const smsLegOpen = wantsSms && (smsBudgetHeld || !smsTo);
 
     // No open channel, no work — and, critically, no offer.
     if (!wantsEmail && !smsLegOpen) continue;
 
-    // Past the guards, so this recipient is going to cost work whatever
-    // happens to them.
     result.attempted++;
 
     try {
@@ -470,11 +324,8 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
         );
       }
 
-      // The one cast in the file, and it is the engine's to carry: `issued`
-      // is non-null exactly when `spec.offer` is, which the caller's own type
-      // states precisely — but inside this generic that correlation is not
-      // something TypeScript can re-derive. Both builders take the same
-      // argument, so both channels below share this one line.
+      // `issued` is non-null exactly when `spec.offer` is, a correlation
+      // TypeScript cannot re-derive inside this generic.
       const forBuilder = issued as Offer extends null ? null : IssuedOffer;
 
       if (wantsEmail) {
@@ -497,9 +348,8 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
           const sent = await sendEmail(row.email, spec.email!(row, forBuilder));
 
           if (!sent.ok && sent.rateLimited) {
-            // Nothing went out, so give the claim back and stop: the whole batch
-            // is behind the same limit, and settling these `failed` would drop
-            // them from the run for good.
+            // Nothing went out: give the claim back and stop, since the whole
+            // batch is behind the same limit.
             await releaseClaim(claimId);
             result.rateLimited = true;
             result.stopped = true;
@@ -518,12 +368,9 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
 
       if (smsLegOpen) {
         if (!smsTo) {
-          // A number we cannot dial. Claimed and settled `skipped` rather than
-          // skipped outright: a recipient with no row for this channel is due
-          // again every tick, so the run would never close. Not `failed`,
-          // because there is nothing an admin could usefully retry — the number
-          // predates the signup form's E.164 validation and will not improve.
-          // No budget was consumed for it: the parse ran first.
+          // Claimed and settled `skipped`, not skipped outright: a recipient
+          // with no row is due again every tick. Not `failed`, because a retry
+          // would not improve the number.
           const claimId = await claimBroadcastMessage({
             channel: 'sms',
             kind: 'initial',
@@ -538,13 +385,11 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
             await settleMessage(claimId, { status: 'skipped', error: 'unusable phone number' });
           }
         } else {
-          // The budget was consumed before the offer was minted (see the top
-          // of the loop), so an open leg here holds a token and owes a send.
+          // An open leg here holds a token and owes a send.
           const claimId = await claimBroadcastMessage({
             channel: 'sms',
             kind: 'initial',
-            // E.164 as dialled, not the string the guest typed: this is the
-            // value Twilio's console shows, and the ledger has to match it.
+            // E.164 as dialled: the value Twilio's console shows, and the ledger has to match it.
             recipient: smsTo,
             restaurantId: spec.restaurantId,
             customerId: row.id,
@@ -565,26 +410,15 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
               await settleMessage(claimId, { status: 'sent', providerId: texted.sid });
               result.sentSms++;
             } else if (texted.rateLimited) {
-              // Twilio declined on its own limits: nothing went out and nothing
-              // was billed. The email leg's rule applies verbatim — settling
-              // this `failed` would drop the guest from the run for good over a
-              // transient condition, so the claim goes back, the tokens stay
-              // refundable, and the rest of the pass skips its texts. Unlike
-              // the email 429 the batch itself continues: the throttle is on
-              // the SMS API, and the emails behind it are not.
+              // Nothing billed: release the claim and skip the rest of the
+              // pass's texts. The emails behind it continue; the throttle is
+              // on the SMS API alone.
               await releaseClaim(claimId);
               result.smsRateLimited = true;
             } else if (texted.code === SMS_ERROR_OPTED_OUT) {
-              // Twilio telling us the guest replied STOP — an opt-out we did not
-              // know about, not a delivery failure. The call happened, so the
-              // tokens are spent. Cached so later sends skip the call, and
-              // settled `skipped` rather than `failed` so it never appears on
-              // the admin retry worklist: a one-click re-send of a message to
-              // somebody who opted out is a compliance bug, not a convenience.
-              // The signup path writes no row at all for this; here the claim
-              // already exists, so `skipped` is the closest the claim-first
-              // shape can get, and its existence is what stops the run
-              // re-selecting them.
+              // The guest replied STOP: an opt-out we did not know about, and
+              // the call was billed. Cached, and settled `skipped` rather than
+              // `failed` so it never reaches the admin retry worklist.
               smsBudgetHeld = false;
               await cacheSmsOptOut(row.id);
               await settleMessage(claimId, {
@@ -592,14 +426,11 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
                 error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
               });
             } else if (texted.skipped) {
-              // Configuration vanished mid-run: Twilio was never reached, so
-              // the tokens stay refundable. Settle the claim so the run can
-              // close rather than sitting on a pending row until the stale
-              // sweep.
+              // Twilio was never reached, so the tokens stay refundable; settle
+              // so the run can close.
               await settleMessage(claimId, { status: 'skipped', error: 'sms not configured' });
             } else {
-              // A genuine provider failure: the call happened, the tokens are
-              // spent.
+              // The call happened, the tokens are spent.
               smsBudgetHeld = false;
               await settleMessage(claimId, {
                 status: 'failed',
@@ -611,8 +442,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
               result.failedSms++;
             }
           }
-          // A null claim — another sender reached them first — leaves the
-          // tokens refundable, and the `finally` returns them.
+          // A lost claim leaves the tokens refundable; the `finally` returns them.
         }
       }
     } catch (e) {
@@ -621,19 +451,12 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
         `${spec.label}: ${spec.runId}/${row.id} failed: ${e instanceof Error ? e.message : e}`
       );
     } finally {
-      // The one refund point. Every exit from this iteration that did not
-      // spend the tokens on a billed Twilio call passes through here: the
-      // email leg's rate-limit `break`, a claim lost to a concurrent sender,
-      // a config skip, a throw the catch above absorbed. Two of those exits
-      // shipped without their inline refund; a single point cannot be skipped
-      // by the next new exit.
+      // The one refund point for every exit that did not spend the tokens on a billed call.
       if (smsBudgetHeld) await refundSendSmsBudget(spec.restaurantId);
     }
   }
 
-  // Asked even when the batch stopped early: `finishIfDrained` reads the ledger
-  // rather than trusting this loop, so it answers no on its own whenever work
-  // is left. Skipping it here would only add a second, weaker guard.
+  // Asked even when the batch stopped early: `finishIfDrained` reads the ledger, not this loop.
   result.finished = await finishIfDrained(spec as FanOutSpec<PlannedOffer | null>);
   return result;
 }

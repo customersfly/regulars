@@ -5,15 +5,8 @@
   import { toast } from 'svelte-sonner';
 
   /**
-   * Copies one short string — an address, a code — and says so for two seconds.
-   *
-   * The failure branch is the reason this is a component rather than an
-   * `onclick`: `navigator.clipboard` refuses in an unfocused or untrusted
-   * document, and a button that silently does nothing there is worse than one
-   * that says "select it and copy it by hand". The partner signs surfaces both
-   * print a URL somebody is about to paste into a printer's email, so both get
-   * the same behaviour from one place. (The admin QR page predates this and
-   * keeps its own inline copy, embedded in that page's snippet recipe.)
+   * Copies one short string and says so for two seconds. `navigator.clipboard`
+   * refuses in an unfocused or untrusted document, so the failure is said aloud.
    */
   let {
     value,

@@ -30,47 +30,21 @@
   import type { ActionData, PageData } from './$types';
 
   /**
-   * A restaurant's overview — which is, in practice, its settings page.
-   *
-   * It holds the four things an admin *does* to a restaurant: finish its
-   * setup, keep its provisioning facts right, decide who at the restaurant can
-   * see the results, and decide whether it sends at all. What its guests are
-   * shown — the welcome offers, ordering site, reply-to address and logo — is
-   * the owner's, edited on the owner dashboard (decisions.md §54). The doors to its
-   * other pages are the band's rail above, where a door belongs; **do not put
-   * navigation cards back on this page** (decisions.md §44).
-   *
-   * The settings themselves used to be one card holding eleven fields in a
-   * single column, with the two decision panels stacked in a 20rem rail beside
-   * it. That shape had the page's longest thing and its shortest ones fighting
-   * for the same screenful: the form ran several viewports deep with its only
-   * Save at the very bottom, and the two panels an admin actually came for sat
-   * at the top of a column that was empty for the rest of the scroll.
-   *
-   * So the form is divided into the four groups it always was underneath
-   * (`restaurant-form-sections.ts`, shared with the create form so the two
-   * cannot disagree about which group a field is in), a rail down the left
-   * says where you are in it and jumps between sections, and the Save follows
-   * the scroll — it announces itself only when there is something unsaved, so
-   * an admin who came to read is not being asked to act.
-   *
-   * The record counts stay, as counts: they are how you tell a restaurant that
-   * is working from one that is merely configured, and a number is a reason to
-   * click where a heading is not.
+   * A restaurant's overview: setup, the provisioning facts, owner access and
+   * whether it sends. The owner-facing fields are edited on the owner
+   * dashboard, and navigation to the other pages is the rail's job, not
+   * cards on this page.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   let submitting = $state(false);
   let pauseDialogOpen = $state(false);
   let inviteOpen = $state(false);
-  // The owner whose removal is being confirmed; null closes the dialog. One
-  // dialog for the whole list rather than one per row, keyed by the row.
+  // The owner whose removal is being confirmed; null closes the dialog.
   let removing: { id: string; email: string } | null = $state(null);
   const justCreated = page.url.searchParams.has('created');
 
-  // Seeded from the saved restaurant once, then owned by the form: re-deriving
-  // would wipe an in-progress edit every time the page data refreshed. untrack
-  // states that intent rather than leaving it to be inferred.
+  // Seeded once, then owned by the form: re-deriving would wipe an in-progress edit.
   let values = $state(untrack(() => saved()));
 
   /** The stored restaurant, in the shape the form edits it in. */
@@ -86,14 +60,8 @@
     };
   }
 
-  /**
-   * Whether anything on this form differs from what is stored.
-   *
-   * Compared through the trim `parseRestaurantSettings` applies, because
-   * otherwise a save would come back and leave the bar claiming there were
-   * still unsaved changes, having just saved them. The slug is left out: the
-   * settings form shows it and never submits it.
-   */
+  // Compared through the trim `parseRestaurantSettings` applies, or a save
+  // comes back still claiming to be unsaved. The slug is shown, never submitted.
   let dirty = $derived.by(() => {
     const stored = saved();
     return (
@@ -123,15 +91,8 @@
 
   const number = new Intl.NumberFormat('en-US');
 
-  /**
-   * Where each setup gap is repaired.
-   *
-   * Here rather than beside the copy in `setup-state.ts`, because it is a fact
-   * about where the fields live and not about the rule: the same checks are
-   * drawn on the restaurant list, where none of these anchors exist. The two
-   * the owner owns open the owner's Settings in a new tab (decisions.md §54);
-   * the rest are sections of this page.
-   */
+  // Where each setup gap is repaired: the owner-owned ones open the owner's
+  // Settings in a new tab, the rest are sections of this page.
   let SETUP_TARGETS = $derived<
     Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>
   >({
@@ -148,17 +109,7 @@
     owner: { href: '#access' }
   });
 
-  /**
-   * The three record pages, stated as the numbers in them.
-   *
-   * The rail above already navigates; these do not exist to duplicate it. They
-   * exist because "12 guests, none of whom clicked" and "412 guests, 190 of
-   * whom did" are the same restaurant on every other part of this page, and
-   * that difference is the first thing an admin opening it wants to know.
-   */
-  // The demo's rows are visitors' walkthroughs, purged after a week, and its
-  // dashboard is generated — so its counts here are real but say so, rather
-  // than a bare 0 an admin reads as a restaurant nobody has joined.
+  // The demo's rows are visitors' walkthroughs, purged after a week, so its counts say so.
   let isDemo = $derived(data.setup.kind === 'demo');
 
   let tiles = $derived([
@@ -177,15 +128,11 @@
     {
       href: `${base}/offers`,
       icon: MousePointerClickIcon,
-      // "All campaigns", said in the label: the owner's Results counts welcome
-      // offers alone, so an admin holding both tabs meets two click totals for
-      // one restaurant, and the label is what says why they differ.
+      // "All campaigns": the owner's Results counts welcome offers alone.
       label: 'Ordering links, all campaigns',
       value: `${number.format(data.activity.clicked)}/${number.format(data.activity.issued)}`,
       detail: data.activity.issued
-        ? // The rate is the pair above said as one number — rounded, because a
-          // decimal here would imply a precision the click count does not have.
-          `${Math.round((data.activity.clicked / data.activity.issued) * 100)}% of every offer clicked`
+        ? `${Math.round((data.activity.clicked / data.activity.issued) * 100)}% of every offer clicked`
         : isDemo
           ? 'no demo offers this week'
           : 'no offers issued yet',
@@ -197,8 +144,6 @@
       label: 'Failed sends',
       value: number.format(data.failedSends),
       detail: data.failedSends ? 'never reached their guest' : 'everything was delivered',
-      // The one tile that can be a problem, and it says so rather than relying
-      // on the reader to notice a number is not zero.
       alarm: data.failedSends > 0
     }
   ]);
@@ -222,13 +167,8 @@
     };
   }
 
-  /**
-   * The invite's own callback, because `track` closes the dialogs it belongs to
-   * and this one must not: the result renders inside the invite dialog, so a
-   * failure keeps what was typed and one field can be corrected instead of
-   * retyping everything. The admin dismisses it themselves. Only a success
-   * clears the fields.
-   */
+  // Unlike `track`, this must not close the dialog: the result renders inside
+  // it, and only a success clears the fields.
   function trackInvite() {
     submitting = true;
     return async ({
@@ -257,10 +197,7 @@
   </Alert.Root>
 {/if}
 
-<!-- Only the outcome that outlives the dialog. A successful invite is already
-     visible: the Owner access panel gains the owner, and Setup loses its gap, on
-     same update. An email that did not send is the one thing the admin still
-     has to act on after dismissing. -->
+<!-- A failed invite email is the one outcome the admin still has to act on after dismissing. -->
 {#if invited && !invited.emailSent}
   <Alert.Root variant="destructive" class="mb-6">
     <CircleAlertIcon />
@@ -290,17 +227,13 @@
 {/if}
 
 {#if form && 'removeMessage' in form}
-  <!-- Not the `message` slot inside the settings form: an owner-removal
-       failure rendered under the timezone field reads as a failed save. -->
+  <!-- Not the settings form's `message` slot: there it reads as a failed save. -->
   <Alert.Root variant="destructive" class="mb-6">
     <CircleAlertIcon />
     <Alert.Description>{form.removeMessage}</Alert.Description>
   </Alert.Root>
 {/if}
 
-<!-- What this restaurant has actually done, and the way into the records
-     behind each number. One divided strip rather than three cards: they are
-     three readings of the same thing and are meant to be read across. -->
 <div
   class="mb-6 grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border bg-card/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0"
 >
@@ -341,17 +274,7 @@
 </div>
 
 {#if data.setup.kind === 'gaps'}
-  <!-- Only when there is something to say, and full width when there is: a
-       permanent green "all good" card is scenery, and a list of consequences
-       squeezed into a 20rem rail is a list nobody finishes reading. The demo
-       draws no card either — a card whose whole content was "Not applicable"
-       was the same scenery — and its exemption is one sentence on Sending.
-
-       It lists the settled checks alongside the outstanding ones, which the
-       old panel did not: five items with two left is a state of provisioning,
-       where the two alone is a complaint with no scale on it. And every
-       outstanding one carries the way to fix it, which on this page is a jump
-       to the section that holds the field. -->
+  <!-- Only when there is something to say; the demo draws no card either. -->
   <Card.Root class="mb-6">
     <Card.Header>
       <Card.Title class="flex flex-wrap items-center gap-2">
@@ -368,13 +291,8 @@
       </Card.Description>
     </Card.Header>
     <Card.Content>
-      <!-- A bar rather than a ring: it sits directly above the list of the
-           very items it counts, so each segment is *that* check rather than
-           the count filled in from the left — a bar whose third segment was
-           lit while the third row was outstanding would be answering a
-           different question than the one it looks like it is answering.
-           Decoration: the count beside the heading says the same in text and
-           every segment's row is below it in words. -->
+      <!-- Each segment is its own check, in list order. Decoration: the count
+           and the rows below say the same in text. -->
       <div class="mb-4 flex gap-1" aria-hidden="true">
         {#each data.setupChecks as check (check.key)}
           <span
@@ -395,10 +313,7 @@
   </Card.Root>
 {/if}
 
-<!-- No table-of-contents rail beside the sections any more. Under the app
-     header and the restaurant's own band and rail it was a fourth tier of
-     navigation, for five cards that fit in two scrolls; the setup checklist
-     above still jumps to the section holding each missing field. -->
+<!-- No table-of-contents rail beside the sections: the setup checklist jumps to them. -->
 <div>
   <div class="flex min-w-0 flex-col gap-6">
     <form method="post" action="?/save" use:enhance={trackSave} class="flex flex-col gap-6">
@@ -435,10 +350,7 @@
         </Alert.Root>
       {/if}
 
-      <!-- The Save, following the scroll — and only while there is something
-           to save. Three cards deep, a button at the bottom is one an admin has
-           to go looking for after every edit; a bar that stays up when clean
-           is a live "Save changes" claiming work that does not exist. -->
+      <!-- The Save follows the scroll, and only while there is something to save. -->
       {#if dirty}
         <div
           class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm"
@@ -481,10 +393,6 @@
                 <li
                   class="flex items-center gap-2 rounded-lg border bg-background/50 py-1.5 pr-1 pl-2"
                 >
-                  <!-- An initial rather than a bullet: the list is short and the
-                       addresses are long, so the first letter is what the eye
-                       actually finds a row by. Decoration — the address beside
-                       it is the content. -->
                   <span
                     class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary-ink uppercase"
                     aria-hidden="true"
@@ -494,10 +402,7 @@
                   <span class="min-w-0 flex-1 truncate text-sm" title={owner.email}>
                     {owner.email}
                   </span>
-                  <!-- Named per owner: sighted users read the email beside the
-                       button, but it is a sibling, so a reader tabbing the
-                       list would otherwise hear "Remove" several times with
-                       nothing to tell them apart. -->
+                  <!-- Named per owner, or a screen reader hears "Remove" several times. -->
                   <Button
                     variant="ghost"
                     size="sm"
@@ -511,9 +416,7 @@
               {/each}
             </ul>
           {/if}
-          <!-- Beside the owners it creates, and the only place an owner can be
-               invited from — the restaurant list deliberately carries no second
-               button for it. -->
+          <!-- The only place an owner can be invited from. -->
           <Button
             variant="outline"
             size="sm"
@@ -527,11 +430,7 @@
       </Card.Root>
     </section>
 
-    <!-- Last, and on its own: it is the only control on this page that changes
-         what guests receive the moment it is clicked, rather than what they
-         would receive next time. Sending, stated before it is switched — the
-         heading used to be "Campaign" over a lone button, which named the
-         machinery rather than the decision. -->
+    <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
     <section id="sending" data-settings-section class="scroll-mt-24">
       <Card.Root class={paused ? 'ring-1 ring-destructive/25' : ''}>
         <Card.Header>
@@ -581,13 +480,12 @@
     <Dialog.Header>
       <Dialog.Title>Invite an owner to {data.restaurant.name}</Dialog.Title>
       <Dialog.Description>
-        We'll create their account and email them a link to sign in. There's no password. They get
-        a code by email each time. An address that already owns somewhere gains this restaurant
-        rather than being refused.
+        We'll create their account and email them a link to sign in. There's no password. They get a
+        code by email each time. An address that already owns somewhere gains this restaurant rather
+        than being refused.
       </Dialog.Description>
     </Dialog.Header>
-    <!-- Inside Dialog.Content: the dialog is portalled to the end of the
-         document, so a form wrapping it would not contain this. -->
+    <!-- Inside Dialog.Content: the dialog is portalled, so a form wrapping it would not contain this. -->
     <form method="post" action="?/inviteOwner" use:enhance={trackInvite}>
       <Field.FieldGroup>
         <Field.Field>
@@ -635,8 +533,7 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <!-- The form lives inside Content: the dialog is portalled to the end of
-           the document, so a form wrapping the dialog would not contain it. -->
+      <!-- Inside Content: the dialog is portalled, so a form wrapping it would not contain this. -->
       <form method="post" action="?/removeOwner" use:enhance={track}>
         <input type="hidden" name="userId" value={removing?.id ?? ''} />
         <AlertDialog.Action type="submit">Remove owner</AlertDialog.Action>

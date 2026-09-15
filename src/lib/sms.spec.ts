@@ -12,13 +12,7 @@ import {
   STOP_NOTICE
 } from './sms';
 
-/**
- * The septet arithmetic itself. The templates' own specs assert that each
- * assembled message fits; these assert that "fits" means the same thing here as
- * it does at the carrier — and, now that the broadcast composer counts with
- * these same functions in the browser, that the count an owner sees while
- * typing is the count the send is billed for.
- */
+/** The septet arithmetic itself: "fits" must mean the same thing here as at the carrier. */
 
 describe('gsm7', () => {
   it('leaves text that is already GSM-7 alone', () => {
@@ -27,8 +21,7 @@ describe('gsm7', () => {
   });
 
   it('folds the punctuation a phone keyboard produces', () => {
-    // Curly quotes and en dashes arrive from any owner composing on a Mac or a
-    // phone, and a single one of them costs the whole message its budget.
+    // A single curly quote switches the whole message to UCS-2.
     expect(gsm7('“It’s a — treat…”')).toBe('"It\'s a - treat..."');
   });
 
@@ -37,22 +30,15 @@ describe('gsm7', () => {
   });
 
   it('keeps the accented letters the GSM alphabet actually has', () => {
-    // é, ü, ñ, ä, ö and à are in the basic set, so folding them to ASCII would
-    // misspell a restaurant's name for no saving at all.
     expect(gsm7('Café Über Señor Ärger')).toBe('Café Über Señor Ärger');
   });
 
   it('strips the accented letters it does not have', () => {
-    // ë is not in the set — it costs nothing to keep the letter underneath, and
-    // keeping the character itself would cost the message half its budget.
     expect(gsm7('Zoë')).toBe('Zoe');
   });
 
   it('drops what has no ASCII skeleton at all', () => {
-    // An emoji or a CJK character cannot be represented, and keeping it would
-    // switch the entire message to UCS-2 — 70 characters instead of 160. The
-    // surrounding spaces stay: the fold works character by character and has no
-    // view on the whitespace an author typed.
+    // The surrounding spaces stay: the fold works character by character.
     expect(gsm7('Free pizza 🍕 今日')).toBe('Free pizza  ');
   });
 
@@ -84,8 +70,7 @@ describe('segments', () => {
   });
 
   it('bills two the moment it goes over, because the multipart header costs room', () => {
-    // 161 septets do not fit in one part *or* leave 160 for the first of two:
-    // a split message carries a header, so each part holds 153.
+    // A split message carries a header, so each part holds 153.
     expect(segments('x'.repeat(SMS_LIMIT + 1))).toBe(2);
     expect(segments('x'.repeat(306))).toBe(2);
     expect(segments('x'.repeat(307))).toBe(3);
@@ -107,8 +92,6 @@ describe('clamp', () => {
   });
 
   it('keeps a single long word rather than returning nothing', () => {
-    // Backing off to a word boundary would leave an empty string here, which
-    // reads as a broken message rather than a truncated one.
     expect(clamp('Supercalifragilistic', 10)).toBe('Supercalif');
   });
 
@@ -118,19 +101,14 @@ describe('clamp', () => {
   });
 
   it('leaves no dangling punctuation where it cut', () => {
-    // The cut lands after "wine", but the word-boundary back-off still applies
-    // and takes the comma with it — a fragment ending in "," reads as a
-    // truncation bug to the guest, which is worse than one word less.
+    // The word-boundary back-off takes the comma with it.
     expect(clamp('Free dessert, wine, and coffee', 18)).toBe('Free dessert');
   });
 });
 
 describe('brandLead', () => {
   it('clamps and folds exactly as the send does', () => {
-    // This is the composer's preview contract: the preview renders this same
-    // lead, so a long or curly-quoted restaurant name must come out identical
-    // here and in the sent message. Five templates once carried their own
-    // BRAND_MAX for this; one drifted preview was the price.
+    // The composer's preview renders this same lead, so it must match the sent message.
     const long = "Giuseppe's Family Trattoria & Pizzeria";
     expect(septets(brandLead(long))).toBeLessThanOrEqual(BRAND_MAX + 1);
     expect(brandLead(long)).toBe(`${clampBrand(long)}:`);

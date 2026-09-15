@@ -6,13 +6,8 @@ import { resetDb } from '../../../../tests/support/db';
 import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
-/**
- * The owner's own settings. Two things are guarded here: that every entry
- * point — the load and every action — re-checks the membership named in the
- * URL (a POST runs no parent load, so the layout's guard is not in the way),
- * and that the logo's replace order is store-new → point-row → delete-old, so
- * a failure can never leave the row referencing an object that is already gone.
- */
+// Every entry point re-checks the membership named in the URL (a POST runs no
+// parent load), and the logo's replace order is store-new, point-row, delete-old.
 
 type Bucket = { put: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
 
@@ -83,10 +78,7 @@ describe('/dashboard/[slug]/settings', () => {
       expect(data.logoKey).toBe('old.png');
       expect(data.orderingUrl).toBe(rest.orderingUrl);
       expect(data.contactEmail).toBe('hello@bella.test');
-      // The From address the page shows beside it, from `.env.test`'s
-      // EMAIL_FROM. Read from the environment rather than hardcoded in the
-      // page, so a deployment that changes it cannot leave the page describing
-      // a header it no longer sends.
+      // `.env.test`'s EMAIL_FROM, read from the environment rather than hardcoded in the page.
       expect(data.sendingAddress).toBe('vip@test.local');
       expect(data.logoAccept).toContain('image/png');
     });
@@ -112,7 +104,6 @@ describe('/dashboard/[slug]/settings', () => {
     });
 
     it('hands an admin any restaurant, membership or not', async () => {
-      // An admin is an owner of every restaurant on this surface (decisions.md §38).
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const admin = await makeUser({ role: 'admin' });
 
@@ -178,14 +169,10 @@ describe('/dashboard/[slug]/settings', () => {
       expect(relative.status).toBe(400);
       expect(relative.data.orderingMessage).toContain('full http(s) address');
 
-      // Neither attempt moved the stored value.
       expect(await orderingUrlOf(rest.id)).toBe(rest.orderingUrl);
     });
 
     it('lets an in-store-only restaurant clear the link, and no other', async () => {
-      // No door lands there, so an empty box is a real state rather than a
-      // mistake — the same rule the admin form applies. A restaurant with the
-      // online door keeps the requirement.
       const counter = await makeRestaurant({ redemption: 'in-store' });
       const owner = await makeUser();
       await makeMember(owner.id, counter.id);
@@ -196,7 +183,6 @@ describe('/dashboard/[slug]/settings', () => {
       expect(cleared).toEqual({ orderingSaved: true });
       expect(await orderingUrlOf(counter.id)).toBeNull();
 
-      // Present but broken is still refused in every mode.
       const broken = (await actions.saveOrderingUrl(
         eventFor(owner, counter.slug, { fields: { orderingUrl: 'order.new.test' } })
       )) as { status: number };
@@ -212,8 +198,6 @@ describe('/dashboard/[slug]/settings', () => {
     });
 
     it('will not save onto another restaurant', async () => {
-      // A POST runs no parent load, so the action's own requireMembership is
-      // the whole guard.
       const mine = await makeRestaurant();
       const theirs = await makeRestaurant();
       const owner = await makeUser();
@@ -253,11 +237,7 @@ describe('/dashboard/[slug]/settings', () => {
     });
 
     it('lets an owner clear it, and says which way it went', async () => {
-      // A real state the rest of the system handles — `setupGaps` lists it as
-      // a gap, the templates omit the header — so refusing a blank here would
-      // invent a requirement the admin form does not have and would trap an
-      // owner who typed the wrong address. `cleared` is what lets the page say
-      // "replies now reach nobody" instead of "saved".
+      // `cleared` is what lets the page say "replies now reach nobody" instead of "saved".
       const rest = await makeRestaurant({ contactEmail: 'old@bella.test' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
@@ -285,8 +265,6 @@ describe('/dashboard/[slug]/settings', () => {
     });
 
     it('will not save onto another restaurant', async () => {
-      // A POST runs no parent load, so the action's own requireMembership is
-      // the whole guard.
       const mine = await makeRestaurant();
       const theirs = await makeRestaurant({ contactEmail: 'theirs@bella.test' });
       const owner = await makeUser();
@@ -322,14 +300,12 @@ describe('/dashboard/[slug]/settings', () => {
       ).toEqual({ accentSaved: true });
       expect(await accentOf(rest.id)).toBe('navy');
 
-      // "Never chose" and "chose the default" are one state, not two that look
-      // identical and diverge the day the default changes.
+      // "Never chose" and "chose the default" are one state.
       await actions.saveAccent(eventFor(owner, rest.slug, { fields: { accent: 'amber' } }));
       expect(await accentOf(rest.id)).toBeNull();
     });
 
     it('refuses a colour that is not on the measured list, and keeps the stored one', async () => {
-      // A free value could not be promised to hold AA on the guest cream.
       const rest = await makeRestaurant({ accent: 'forest' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
@@ -383,7 +359,6 @@ describe('/dashboard/[slug]/settings', () => {
         httpMetadata: { contentType: 'image/png' }
       });
       expect(bucket.delete).toHaveBeenCalledWith('old.png');
-      // The delete saw the row already pointing at the new key.
       expect(order).toEqual(['put', `delete:${key}`]);
     });
 

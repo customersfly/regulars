@@ -11,9 +11,8 @@
   const who = $derived(prospect ?? GENERIC);
   const offer = $derived(who.offer.headline);
 
-  // One piece per placement the restaurant controls, in the placements
-  // slide's order, so the hook printed on each piece is the one the owner just
-  // read next to its location. Five shapes; a sixth placement has nowhere to go.
+  // One piece per placement the restaurant controls, in the placements slide's
+  // order. Five shapes; a sixth placement has nowhere to go.
   const SHAPES = ['poster', 'card', 'sticker', 'tray', 'tent'] as const;
   const LABELS: Record<(typeof SHAPES)[number], string> = {
     poster: 'Window poster',
@@ -30,22 +29,16 @@
   );
   const hookOf = (p: Placement) => p.hook ?? 'First time here?';
 
-  /**
-   * The caption names the shape, then where it goes — unless the placement is
-   * already saying the same thing in other words ("Box sticker · Delivery bag /
-   * box sticker"). Compared loosely for that reason: the two strings are a
-   * label and a location, and they overlap more often than they match.
-   */
+  // Shape, then location, unless the location already names the shape
+  // ("Box sticker · Delivery bag / box sticker").
   const captionFor = (shape: (typeof SHAPES)[number], place: string) => {
     const label = LABELS[shape];
     const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, '');
     return norm(place).includes(norm(label)) ? label : `${label} · ${place}`;
   };
 
-  // The codes are real. Same renderer and colours as the app's own QR codes
-  // (`$lib/server/qr.ts`, which a client component cannot import), pointed at
-  // the restaurant's signup page — so an owner can scan the slide and land on
-  // their own VIP page. Safe to {@html}: uqr's SVG from a URL we built from a
+  // The codes are real: same renderer and colours as `$lib/server/qr.ts`, which
+  // a client component cannot import. Safe to {@html}: the URL is built from a
   // slug the profile file fixes, never user input.
   const qr = $derived(
     renderSVG(`${SITE_URL}/${who.restaurantSlug}/vip`, {
@@ -106,8 +99,8 @@
     Small, simple, everywhere.
   {/snippet}
   {#snippet lede()}
-    One offer, one code, five shapes, printed in your colours. A guest scans, tells us where to
-    send it, and the gift is in their inbox and on their phone before the pizza is boxed.
+    One offer, one code, five shapes, printed in your colours. A guest scans, tells us where to send
+    it, and the gift is in their inbox and on their phone before the pizza is boxed.
   {/snippet}
 
   <!-- print mocks: decorative, the copy above says what they are -->

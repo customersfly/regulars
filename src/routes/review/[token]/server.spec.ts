@@ -5,13 +5,8 @@ import { makeOffer, makeWelcomedGuest } from '../../../tests/support/seed';
 import { restaurant } from '$lib/server/db/schema';
 import { GET } from './+server';
 
-/**
- * The short review link a review-request text carries.
- *
- * It exists so that message can be assembled against a budget at all: a Google
- * review URL is arbitrary, routinely over ninety characters, and cannot be
- * trimmed the way an offer description can.
- */
+// The short review link a review-request text carries, because a Google
+// review URL is arbitrary length and cannot be trimmed.
 
 /** Calls the handler and returns the thrown redirect or error response. */
 async function visit(token: string) {
@@ -46,8 +41,7 @@ describe('the review redirect', () => {
   });
 
   it('redirects temporarily, because the review URL is an editable field', async () => {
-    // A 301 would be cached in the guest's browser past an edit, and the next
-    // text would silently send them to the old link.
+    // A 301 would be cached in the guest's browser past an edit.
     const { off } = await offerFor();
     expect((await visit(off.token)).status).toBe(302);
   });
@@ -65,8 +59,6 @@ describe('the review redirect', () => {
   });
 
   it('resolves the right restaurant when several have offers out', async () => {
-    // The token is the only thing scoping this, so a query that lost its join
-    // would send one restaurant's guests to another's review page.
     const mine = await offerFor({ googleReviewUrl: 'https://g.page/r/mine/review' });
     await offerFor({ googleReviewUrl: 'https://g.page/r/theirs/review' });
 

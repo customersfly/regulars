@@ -1,13 +1,7 @@
 <script lang="ts">
-  // The three beats of the loop, as the paper a kitchen actually handles: three
-  // dockets on a spike. Purely decorative — every figure on them is the same
-  // fictional restaurant the landing page uses (Trattoria Sole), and nothing
-  // here claims revenue, which is a rule this page inherits from the marketing
-  // site even though it is not one.
-  //
-  // The tickets are cream in both themes for the reason `table-card.svelte` is:
-  // they are pieces of paper, and paper does not repaint itself when the reader
-  // flips the site to dark. Every colour is therefore a literal `oklch()`.
+  // Three dockets on a spike, purely decorative; nothing here may claim
+  // revenue. Pinned to cream in both themes like `table-card.svelte`, so every
+  // colour is a literal `oklch()`.
   const dockets = [
     {
       kind: 'Scan',
@@ -35,8 +29,6 @@
 </script>
 
 <div class="relative w-full max-w-xs" aria-hidden="true">
-  <!-- The spike itself: the wire the paper is pushed onto. It runs behind the
-       tickets and through the punched hole at the top of each one. -->
   <div
     class="spike"
     style="background: linear-gradient(to bottom, oklch(0.8 0.152 78 / 0.9), oklch(0.8 0.152 78 / 0))"
@@ -99,16 +91,13 @@
     color: oklch(0.2422 0.0181 44);
     background: oklch(0.985 0.012 85);
     border-radius: 0.5rem 0.5rem 0 0;
-    /* Torn from the roll: semicircular notches punched along the bottom edge.
-       A mask clips box-shadow along with everything else, which is why these
-       carry none — cream on espresso needs no help separating. */
+    /* Notches along the bottom edge. A mask clips box-shadow too, so these carry none. */
     --notch: 6px;
     mask-image: radial-gradient(var(--notch) at 50% 100%, #0000 98%, #000);
     mask-size: calc(2 * var(--notch)) 100%;
     mask-repeat: repeat-x;
   }
 
-  /* The punched hole the spike passes through. */
   .hole {
     position: absolute;
     top: 0.45rem;

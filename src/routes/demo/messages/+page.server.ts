@@ -18,25 +18,15 @@ import { findWelcomeCampaign } from '$lib/server/offers';
 import type { PageServerLoad } from './$types';
 
 /**
- * What the walkthrough's second beat shows: every message this restaurant's
- * welcome automation sends, rendered by the exact template functions the real
- * send calls.
- *
- * Two facts about the demo decide the shape of this page, and both are stated
- * on it rather than left to be assumed. The welcome pair really is sent — email
- * and text, at signup, to whatever the visitor typed in. The reminder and the
- * review request are **never** sent during the demo (functional spec §8): they
- * are shown here so the automation is visible without a four-day wait and
- * without a public button that mails strangers.
- *
- * Which channels a stage uses is read from the campaign's own columns rather
- * than described in prose, so the page cannot promise a text the send would not
- * make — the same rule `automation-preview.ts` follows for owners.
+ * Every message the demo's welcome automation sends, rendered by the real
+ * template functions. Only the welcome pair is really sent; the reminder and
+ * the review request are previews and the page says so. Which channels a
+ * stage uses is read from the campaign's columns, never described in prose.
  */
 export const load: PageServerLoad = async ({ cookies, url }) => {
   const rest = await ensureDemoRestaurant();
 
-  // Use the visitor's own offer data when we have it, sample data otherwise
+  // The visitor's own offer when there is one, sample data otherwise.
   const token = cookies.get(DEMO_OFFER_COOKIE);
   let visitor;
   if (token) {
@@ -49,16 +39,11 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     visitor = row && { ...row, items: parseItems(row.items) };
   }
 
-  // Without a visitor offer, preview what the welcome campaign would send.
   const welcome = await findWelcomeCampaign(rest.id);
 
   const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.customer.unsubscribeToken ?? 'sample'}`;
-  // The gifts on the visitor's own offer, or what the welcome campaign would
-  // hand them. Every offer-bearing preview below is built from this list rather
-  // than from one description, the same way the real sends are: a welcome
-  // offers the whole set until the guest picks one, and each gift keeps its own code (decisions.md §52).
-  // The demo's own set is one — its walkthrough is about the loop, not about
-  // how many vouchers fit in a message — so these previews normally draw one.
+  // The gifts still open to the visitor, or the welcome's whole set: every
+  // preview is built from the list, as the real sends are.
   const offers = visitor
     ? giftsToShow(visitor.items, visitor.offer.chosenItemId)
     : (welcome?.offers ?? []).map((o) => ({
@@ -71,34 +56,21 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     name: visitor?.customer.name ?? 'Sofia',
     offers,
     offerUrl: visitor ? `${url.origin}/go/${visitor.offer.token}` : `${url.origin}/demo`,
-    // The demo restaurant has both doors, and the button says so.
     redemption: rest.redemption,
     unsubscribeUrl,
-    // Carried so the preview keeps matching the real send, which sets this as
-    // the Reply-To.
     contactEmail: rest.contactEmail ?? undefined,
-    // Same reason. The demo restaurant is fictional and has none, so the footer
-    // falls back to CustomersFly's own address — which is the honest one here,
-    // since demo mail really is our marketing.
     postalAddress: rest.address ?? undefined,
-    // The demo restaurant has no logo either, so this is the monogram masthead
-    // on display — the fallback every unbranded restaurant gets.
     logoUrl: logoUrl(url.origin, rest)
   };
 
-  // The texts get their own URLs rather than reusing offerData's. Without a
-  // visitor that one falls back to /demo, which is ~30 characters against a real
-  // tracked link's ~61 — enough shorter that the preview would keep description
-  // text a real send has to clamp, and report a segment count no real message
-  // has. offerData.offerUrl can't just be changed: the email previews below
-  // render it as a button, and a placeholder token would leave it dead.
+  // The texts build a real-length /go URL: the /demo fallback is ~30 characters
+  // shorter than a tracked link, which would leave room the real send has to
+  // clamp and report a segment count no real message has.
   const smsOfferUrl = visitor
     ? `${url.origin}/go/${visitor.offer.token}`
     : `${url.origin}/go/${generateOfferToken()}`;
-  // The review text carries the /review short link, never the raw Google URL —
-  // see `reviewRequestSms`. There is no live one to use: a review request is
-  // never issued in the demo, so this is a real-length placeholder and the
-  // preview must not render it as a link.
+  // A real-length placeholder: no review request is ever issued in the demo,
+  // and the preview must not render it as a link.
   const smsReviewUrl = `${url.origin}/review/${generateOfferToken()}`;
 
   const withSms = (message: { body: string }, live = false) => ({
@@ -117,8 +89,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       label: 'The welcome offer',
       when: 'The moment you sign up',
       condition: null,
-      // The one stage the demo really sends. Everything below it is a preview,
-      // and the page says which is which.
+      // The one stage the demo really sends.
       live: true,
       email: pick(welcomeOfferEmail(offerData)),
       sms: welcomeTexts
@@ -128,8 +99,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
               ...smsOfferText(offers),
               offerUrl: smsOfferUrl
             }),
-            // Only the visitor's own offer link goes anywhere; the placeholder
-            // used for length fidelity must not be a dead clickable link.
+            // Only the visitor's own link goes anywhere; the placeholder must not be clickable.
             Boolean(visitor)
           )
         : null,
@@ -144,9 +114,6 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       condition: 'Only while the ordering link is still unused. One reminder, never two',
       live: false,
       email: pick(reminderEmail(offerData)),
-      // Read from the column, not asserted: the reminder's texts start off for
-      // every restaurant, because a reminder is an unprompted second message
-      // and each text costs money.
       sms: reminderTexts
         ? withSms(
             reminderSms({
@@ -170,8 +137,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
         reviewRequestEmail({
           restaurantName: rest.name,
           name: offerData.name,
-          // The email carries the raw Google URL, as the real send does; only
-          // the text uses the /review short link.
+          // The email carries the raw Google URL; only the text uses the /review link.
           reviewUrl: rest.googleReviewUrl ?? '',
           unsubscribeUrl,
           contactEmail: rest.contactEmail ?? undefined,
@@ -192,8 +158,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     name: firstName(offerData.name),
     sample: !visitor,
     restaurantName: rest.name,
-    // Either door: the visitor has used their gift, so the next beat is the
-    // dashboard rather than the link.
+    // Either door counts as used.
     clicked: Boolean(visitor?.offer.clickedAt || visitor?.offer.redeemedAt),
     hasOffer: Boolean(visitor),
     offerToken: visitor?.offer.token ?? null,

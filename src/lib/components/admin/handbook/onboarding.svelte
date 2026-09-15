@@ -4,18 +4,8 @@
   import Callout from './callout.svelte';
   import Step from './step.svelte';
 
-  /**
-   * The four steps, in the order they are done.
-   *
-   * `docs/provisioning.md` is the runbook this is drawn from and stays the
-   * longer of the two. What is here is what an admin needs while they are
-   * inside the console doing it: where the control is, what the field costs
-   * when it is wrong, and which decisions cannot be taken back.
-   *
-   * The field table is the one place the eleven values are listed with who may
-   * change each afterwards, which is the question a handover raises and neither
-   * form answers on its own.
-   */
+  // The four provisioning steps. `docs/provisioning.md` is the runbook and
+  // stays the longer of the two.
 
   /** The five gaps `/admin` flags, and what each silently costs. */
   const GAPS = [
@@ -76,8 +66,8 @@
           New restaurant
         </a>
         is <strong>three steps and one save</strong>. Nothing is written until
-        <em>Create restaurant</em> on the last step, and no step is ever unmounted along the way, so
-        a logo picked on step three survives being sent back to step one.
+        <em>Create restaurant</em> on the last step, and no step is ever unmounted along the way, so a
+        logo picked on step three survives being sent back to step one.
       </p>
       <p>
         <strong>Use the preview panel down the right.</strong> It draws the guest's side of what is
@@ -94,12 +84,7 @@
         is hidden and every field is typed by hand.
       </p>
 
-      <!-- `overflow-x-auto`, not the console's usual `overflow-hidden`: those
-           tables have a whole page to sit in and this one has a prose column,
-           so hiding the overflow silently drops the last column rather than
-           letting it be reached. Requiredness rides in the field's own cell
-           for the same reason — a fourth column does not fit here, and it is a
-           property of the field rather than an answer about it. -->
+      <!-- `overflow-x-auto`, not `overflow-hidden`: in a prose column hiding the overflow drops the last column. -->
       <div class="overflow-x-auto rounded-xl border bg-card">
         <Table.Root>
           <Table.Header>
@@ -210,9 +195,9 @@
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
                 PNG, JPEG or WebP up to 2 MB. SVG is rejected, being a scriptable document served
-                from our own origin. Any proportions: shown at a fixed height and never cropped, on the
-                signup page and atop every guest email; without
-                one both show the restaurant's initial, the same initial in each.
+                from our own origin. Any proportions: shown at a fixed height and never cropped, on
+                the signup page and atop every guest email; without one both show the restaurant's
+                initial, the same initial in each.
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">Owner, from Settings</Table.Cell>
             </Table.Row>
@@ -241,9 +226,9 @@
       <Callout title="No ordering site means the online door has nowhere to go">
         For an online-only restaurant every offer link answers 404; for one with both doors the page
         shows "Redeem in store" alone. It is flagged on the setup list rather than gated at signup,
-        deliberately. So a restaurant with the field empty will happily take signups all evening
-        and send every one of those guests to a dead link, with no error raised anywhere. This is
-        the gap worth closing first. An in-store-only restaurant has no such door, and no such gap.
+        deliberately. So a restaurant with the field empty will happily take signups all evening and
+        send every one of those guests to a dead link, with no error raised anywhere. This is the
+        gap worth closing first. An in-store-only restaurant has no such door, and no such gap.
       </Callout>
 
       <p>
@@ -255,10 +240,10 @@
         The birthday campaign is created carrying the same wording typed into the welcome offer box,
         so that box wants to be an offer the restaurant is happy to honour on any day of the year,
         not only at signup. The promo code is not copied across.
-        <strong>There is no admin step here. Leave it alone.</strong> The wording and the switch
-        are the owner's, on their own Campaigns page. A restaurant provisioned before this
-        automation existed gains its campaign the next time anyone saves its settings, and that one
-        arrives switched <em>off</em>: its owner has never been shown the feature, and a save about
+        <strong>There is no admin step here. Leave it alone.</strong> The wording and the switch are
+        the owner's, on their own Campaigns page. A restaurant provisioned before this automation
+        existed gains its campaign the next time anyone saves its settings, and that one arrives
+        switched <em>off</em>: its owner has never been shown the feature, and a save about
         something else must not start texting their guests.
       </Callout>
     </Step>
@@ -288,11 +273,11 @@
       </Callout>
       <p>
         <strong>Taking a restaurant away from an owner</strong> (a sold restaurant, a partner who
-        left, a test owner you are done with) is the same card, <strong>Remove</strong> beside their
-        email. It removes that one link and nothing else: the account stays, any other restaurant it holds
-        stays, and an owner left with none simply has nothing to look at until they are invited somewhere.
-        Nothing is sent to them. A dashboard they have open loses the restaurant on its next click, since
-        every page re-checks the membership. Deleting an account outright is still a by-hand operation.
+        left, a test owner you are done with) is the same card, <strong>Remove</strong> beside their email.
+        It removes that one link and nothing else: the account stays, any other restaurant it holds stays,
+        and an owner left with none simply has nothing to look at until they are invited somewhere. Nothing
+        is sent to them. A dashboard they have open loses the restaurant on its next click, since every
+        page re-checks the membership. Deleting an account outright is still a by-hand operation.
       </p>
     </Step>
 
@@ -323,11 +308,11 @@
         end,
         <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]"
           >/{'{slug}'}/vip?via=main-street-barber</code
-        >, so every guest who joins from that window is credited to that partner, and gets exactly the
-        same welcome offers. The key is printed, so it cannot be changed; make a new code instead. Each
-        code has its own page with the same card recipe and its own downloads. Retire a code when the
-        partnership ends: a guest who still scans it is still credited to it, and one whose key names
-        nothing at all simply joins as direct.
+        >, so every guest who joins from that window is credited to that partner, and gets exactly
+        the same welcome offers. The key is printed, so it cannot be changed; make a new code
+        instead. Each code has its own page with the same card recipe and its own downloads. Retire
+        a code when the partnership ends: a guest who still scans it is still credited to it, and
+        one whose key names nothing at all simply joins as direct.
       </p>
     </Step>
 
@@ -338,19 +323,19 @@
           The <strong>owner's email address</strong>: they sign in and get a code by email.
         </li>
         <li>
-          The <strong>printed QR code</strong> for the table (the half-Letter card when one has been
-          made, the bare code otherwise) and a note that their dashboard holds both files, so reprints
-          do not come through us.
+          The <strong>printed QR code</strong> for the table (the half-Letter card when one has been made,
+          the bare code otherwise) and a note that their dashboard holds both files, so reprints do not
+          come through us.
         </li>
       </ul>
       <p>
         Worth saying at the same time: the <strong>welcome offers</strong>, the
         <strong>logo</strong>, the <strong>ordering site link</strong> and the
         <strong>reply-to address</strong> are theirs to change, on their own Campaigns and Settings pages.
-        If what we entered at creation goes stale they do not need to come back to us for it. After
-        creation our restaurant page does not edit those four at all: we change them through Owner view
-        too. The reply-to is the one most likely to: a restaurant that changes its info@ address will
-        otherwise go on losing guest replies silently, and nothing bounces to tell them.
+        If what we entered at creation goes stale they do not need to come back to us for it. After creation
+        our restaurant page does not edit those four at all: we change them through Owner view too. The
+        reply-to is the one most likely to: a restaurant that changes its info@ address will otherwise
+        go on losing guest replies silently, and nothing bounces to tell them.
       </p>
       <p>
         And the three facts about texts an owner should hear from us rather than discover: they

@@ -9,12 +9,8 @@ import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions } from './$types';
 
 /**
- * The public contact form. It writes no rows: a message is an email to the
- * team, not a record the app does anything with, and `demo_lead` is keyed one
- * row per address for a flow that has no message body to keep. The consequence
- * is that a send Resend refuses is a message lost — which is why the failure
- * path says so on screen and hands over will@customersfly.com, instead of the
- * usual "we'll be in touch" that would be a lie here.
+ * The public contact form. It writes no rows, so a send Resend refuses is a
+ * message lost: the failure path says so and hands over the address.
  */
 
 const MESSAGE_MIN = 10;
@@ -49,10 +45,7 @@ export const actions: Actions = {
     const form = await event.request.formData();
     const input = values(form);
 
-    // Honeypot. Hidden from people and from screen readers, so anything in it
-    // came from something filling every input on the page. Answered with the
-    // success the bot is looking for rather than an error it could learn from,
-    // and nothing is sent.
+    // Honeypot, answered with success rather than an error a bot could learn from.
     if ((form.get('website')?.toString() ?? '').trim()) {
       return { sent: true as const, name: input.name };
     }
@@ -87,11 +80,7 @@ export const actions: Actions = {
       });
     }
 
-    // Three limits, the same shape every other public send path uses (see the
-    // sign-in form): per-IP catches one machine hammering the form, per-address
-    // caps how much mail one claimed sender can generate, and the daily global
-    // backstops both for the botnet that rotates IPs. Consumed only after
-    // validation, so a mistyped address costs nobody their allowance.
+    // Consumed only after validation, so a mistyped address costs nobody their allowance.
     const email = input.email.toLowerCase();
     const withinIp = await consumeRateLimit(`contact:ip:${event.getClientAddress()}`, 5, 3600);
     const withinEmail = await consumeRateLimit(`contact:email:${email}`, 5, 3600);
@@ -106,9 +95,7 @@ export const actions: Actions = {
 
     const recipients = platformNotifyRecipients();
     if (recipients.length === 0) {
-      // Nobody configured to receive it. Silence is the right behaviour for the
-      // job-health alerts that share this list, and the wrong one here: the
-      // person is waiting for an answer that would never come.
+      // Not silent, unlike the job-health alerts that share this list: a person is waiting.
       console.error('contact: LEAD_NOTIFY_EMAIL is empty, the message has nowhere to go');
       return fail(500, { ...input, error: CONTACT_LOST, field: null });
     }
@@ -117,14 +104,11 @@ export const actions: Actions = {
       name: input.name,
       email,
       restaurant: input.restaurant || null,
-      // Normalized when it parses, so the number is dialable straight from the
-      // inbox; as typed otherwise, since a number we can't parse is still worth
-      // reading — nothing texts it, so it only has to be legible.
+      // Normalized when it parses; as typed otherwise, since nothing texts it.
       phone: toE164(input.phone) ?? (input.phone || null),
       message: input.message
     });
-    // Hitting Reply on the alert answers the person who wrote in. EMAIL_FROM is
-    // send-only, so without this the reply reaches nobody.
+    // EMAIL_FROM is send-only, so without `replyTo` a reply reaches nobody.
     const sent = await sendEmail(recipients, { ...alert, replyTo: email });
     if (!sent.ok) {
       return fail(502, { ...input, error: CONTACT_LOST, field: null });

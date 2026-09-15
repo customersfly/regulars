@@ -4,9 +4,8 @@
    * comparison and the ROI result wear the same number — a deck that draws its
    * evidence three ways reads as three decks.
    *
-   * `note` is where a figure's source goes when it has to be visible rather
-   * than a code comment; the study always stays in the comment beside the
-   * number as well (AGENTS.md, "Pitch deck").
+   * `note` is where a figure's source goes when it has to be visible; the study
+   * stays in the comment beside the number as well.
    */
   interface Props {
     value: string;

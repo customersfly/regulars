@@ -29,8 +29,7 @@
     paused?: boolean;
   } = $props();
 
-  // Pinned to the restaurant's zone so SSR and the viewer's browser agree —
-  // the same rule as the dashboard's results.svelte.
+  // Pinned to the restaurant's zone so SSR and the viewer's browser agree.
   let day = $derived(
     zonedDateFormat(timezone, {
       month: 'short',
@@ -41,10 +40,8 @@
   );
   const num = new Intl.NumberFormat('en-US');
 
-  // One icon per status, so a scan down the list reads before the badges do.
-  // Keyed by the closed union, so a sixth status is a compile error here
-  // rather than a silently wrong icon; the render-site fallback stays because
-  // the status column reaches this type through a cast, not a check.
+  // Keyed by the closed union, so a sixth status is a compile error; the
+  // render-site fallback stays because the column reaches this type through a cast.
   const ICONS: Record<BroadcastSummary['status'], typeof SendIcon> = {
     draft: PencilLineIcon,
     scheduled: CalendarClockIcon,
@@ -53,13 +50,8 @@
     cancelled: BanIcon
   };
 
-  /**
-   * The dated column, labelled — a bare timestamp cannot say whether it is
-   * history or a commitment, and "Sent" next to "Scheduled for" is the
-   * difference between the two rows that share a date. A stopped campaign
-   * gets no date at all: `cancelBroadcast` keeps `scheduledFor`, and printing
-   * it would show a future date on a send that will never happen.
-   */
+  // A stopped campaign gets no date: `cancelBroadcast` keeps `scheduledFor`,
+  // and printing it would show a future date on a send that will never happen.
   function when(b: BroadcastSummary): { label: string; at: Date } | null {
     if (b.sentAt) return { label: 'Sent', at: new Date(b.sentAt) };
     if (b.status === 'scheduled' && b.scheduledFor)
@@ -75,9 +67,6 @@
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
         Write a message and send it to your VIP list once, with an offer or just news.
       </p>
-      <!-- The audience is the number this section is really about, so it is
-           given its own line rather than buried at the end of a sentence:
-           it is what an owner checks before deciding a send is worth writing. -->
       <p class="mt-2 flex items-center gap-1.5 text-sm font-medium">
         <UsersIcon class="size-4 text-primary-ink" />
         {num.format(recipients)} guest{recipients === 1 ? '' : 's'} would receive one today

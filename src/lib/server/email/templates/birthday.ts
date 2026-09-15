@@ -15,33 +15,19 @@ export interface BirthdayEmailData {
   restaurantName: string;
   name: string;
   offerDescription: string;
-  /** The literal code the guest uses at the ordering checkout, when there is one. */
   promoCode: string | null;
-  /** The tracked /go/{token} link — see `OfferEmailData`. */
+  /** The tracked /go/{token} link. */
   offerUrl: string;
-  /** `restaurant.redemption`, as the column's string — see `OfferEmailData`. */
+  /** `restaurant.redemption`, as the column's string. */
   redemption?: string;
   unsubscribeUrl: string;
   contactEmail?: string;
-  /** The restaurant's postal address for the compliance footer — see emailShell. */
+  /** For the compliance footer. */
   postalAddress?: string;
-  /** Absolute URL of the restaurant's logo, if it has one — see emailShell. */
   logoUrl?: string;
 }
 
-/**
- * The birthday offer (functional spec §4).
- *
- * Its own template rather than a `broadcastEmail` with birthday words in the
- * body: a broadcast's copy is written by the restaurant each time, while this
- * is sent by a machine on a day nobody is watching, so the wording has to be
- * right without anyone proofreading it. Only the offer text is the
- * restaurant's; the greeting around it is ours.
- *
- * Deliberately does not say how old anyone is. Signup collects month and day
- * with no year — see the birthday CHECK on `customer` — so the age is not ours
- * to guess, and guessing wrong is worse than staying quiet.
- */
+/** The birthday offer. Never says how old anyone is: signup collects no year. */
 export function birthdayEmail(data: BirthdayEmailData): EmailMessage {
   const cta = offerCta(data.redemption, data.promoCode, 'treat');
   const html = emailShell({

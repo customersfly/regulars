@@ -28,87 +28,37 @@
   import type { AutomationStats, OfferStat } from '$lib/server/campaign-stats';
   import type { AutomationTemplate } from '$lib/server/offers';
 
-  /**
-   * One automation's own page: what it sends, what it says, who gets it, and
-   * how it is doing.
-   *
-   * `/dashboard/[slug]/campaigns/automations/…` renders this from
-   * `automationPageData`, and an admin opens that URL for any restaurant
-   * (decisions.md §38), so an admin looking at a restaurant sees the page its
-   * owner sees — the same page, not a copy of it.
-   *
-   * ## The previews are the point
-   *
-   * Before this page the welcome and birthday messages had no preview surface
-   * anywhere in the app: an owner edited the wording in a two-row textarea and
-   * the first person to read the result was a guest. Every panel below is
-   * rendered by the same template function the real send calls, so what is on
-   * screen cannot drift from what goes out.
-   *
-   * ## The stages are a sequence, and are drawn as one
-   *
-   * A welcome automation is three messages spread over a week, and the second
-   * only goes out if the first is ignored. Drawn as three identical blocks in
-   * one card that was legible and silent about the ordering; the numbered rail
-   * is what carries it.
-   */
+  // One automation's own page. Every preview is rendered by the same template
+  // function the real send calls.
 
   interface Props {
-    /** Back to the campaigns list, labelled for whichever surface this is. */
     backHref: string;
     backLabel: string;
     copy: AutomationCopy;
-    /**
-     * The offers this automation sends, active and in the set's own order.
-     *
-     * A set, because a welcome offers a guest the choice of them
-     * (decisions.md §52) — which is why the single description/code/link this
-     * page used to take are gone. The birthday's set is one.
-     */
+    /** The offers this automation sends, active and in the set's own order. */
     offers: AutomationTemplate[];
     /** Retired ones, kept so the owner can send one again. */
     retired: AutomationTemplate[];
-    /** The same figures as the tiles, per offer — drawn once the set is plural. */
+    /** The same figures as the tiles, per offer; drawn once the set is plural. */
     offerStats: OfferStat[];
-    /** The ceiling on a welcome set, so the copy can name it. */
     maxOffers: number;
-    /** Whether "Add an offer" is drawn: welcome, and under the cap. */
     canAddOffer: boolean;
     /** Whether this automation may send more than one offer at all. */
     plural: boolean;
     status: string;
-    /** The restaurant is paused, so nothing here is sending whatever it says. */
     paused: boolean;
-    /** `campaign.channels` verbatim — 'email' | 'sms' | 'both'. */
+    /** `campaign.channels` verbatim: 'email' | 'sms' | 'both'. */
     channels: string;
-    /** `campaign.reminderChannels` verbatim, same three values. */
     reminderChannels: string;
-    /** Welcome only: `campaign.reviewChannels`, same three values. */
     reviewChannels: string;
-    /** Welcome carries three stages, birthday two. */
     preview: AutomationPreview | null;
     stats: AutomationStats;
-    /**
-     * The restaurant's redemption mode, as the column's string. The panel
-     * draws the redemption figures only where a guest could produce one, and
-     * drops the click figures where nobody can.
-     */
+    /** The restaurant's redemption mode, as the column's string. */
     redemption: string;
-    /** Who the automation's own text reaches — see `ownMessageAudience`. */
+    /** Who the automation's own text reaches; see `ownMessageAudience`. */
     smsAudience: string;
-    /**
-     * Who the reminder texts reach, which is a different set: they are sent by
-     * the hourly job off offers already inside its window, so switching them
-     * on texts guests who are already on the list. Null when the automation
-     * sends no reminder.
-     */
+    /** Each stage has its own audience sentence: the follow-ups reach guests already on the list. */
     reminderAudience: string | null;
-    /**
-     * Who the review-request texts reach — mostly guests from here on, since
-     * the request follows a guest's click on their ordering link, plus anyone
-     * whose click is already inside the window. Null when the automation sends
-     * no review request.
-     */
     reviewAudience: string | null;
     /** Today in the restaurant's zone, as the chart's days are keyed. */
     today: string;
@@ -143,69 +93,37 @@
   const num = new Intl.NumberFormat('en-US');
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
-  // Both halves of the answer from the same column. A campaign on 'sms' sends
-  // no email, and the row below used to announce that email was on regardless.
   let emails = $derived(sendsEmail(channels));
   let texts = $derived(sendsSms(channels));
   let reminderTexts = $derived(sendsSms(reminderChannels));
   let reviewTexts = $derived(sendsSms(reviewChannels));
 
-  /**
-   * Whether the per-offer table appears.
-   *
-   * Read off the offers rather than off `plural`: a welcome automation that has
-   * only ever had one offer has nothing to compare, and a table repeating the
-   * tiles' own numbers would be a second answer to a question already on the
-   * page. It appears the moment a second offer exists, retired ones included,
-   * since their figures are still worth seeing beside the live ones.
-   */
+  // The per-offer table appears once a second offer has ever existed, retired included.
   let hasSet = $derived(offers.length + retired.length > 1);
 
   let active = $derived(status === 'active');
   let message = $derived(form && 'message' in form ? (form.message as string) : null);
   let offOpen = $state(false);
 
-  // 30 days, one bucket each. The server fetched a slightly wider window so
-  // neither edge is clipped; `bucketSum` takes the days it needs and treats an
-  // absent day as the zero it genuinely is for a flow.
   const range = rangeFor('30d');
   let buckets = $derived(bucketSum(stats.clicks, buildBuckets(today, range)));
-  // The same buckets as a shape, for the tile above the chart.
   let clickSpark = $derived(buckets.map((b) => b.value));
   let redemptionBuckets = $derived(bucketSum(stats.redemptions, buildBuckets(today, range)));
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
-  // Which doors the restaurant's links have. Both tiles for `both`, one for
-  // the others — a click tile on a counter restaurant would sit at zero
-  // forever and read as a campaign that is not working.
+  // One tile per door the restaurant has.
   let showClicks = $derived(redemption !== 'in-store');
   let showRedemptions = $derived(redemption === 'in-store' || redemption === 'both');
   let tileCount = $derived(2 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
-  // The guest's act, in the owner's terms: a counter restaurant's guests have
-  // no ordering link to use.
   let usesGift = $derived(showRedemptions ? 'uses their gift' : 'uses their ordering link');
 
-  // The count `stats.rate` is over — the same choice `automationTotals` made.
+  // The count `stats.rate` is over, the same choice `automationTotals` makes.
   let rated = $derived(
     showClicks && showRedemptions ? stats.used : showRedemptions ? stats.redeemed : stats.clicked
   );
 
-  /**
-   * Posts a form and says what happened.
-   *
-   * `reset: false`, unlike the offer library's add form: this edits something
-   * that already exists, and resetting would blank the box the owner is looking
-   * at rather than leave their saved text in it.
-   *
-   * The toast is why this wraps `enhance` at all — before it a save was silent,
-   * and the only way to know it had landed was that nothing went wrong.
-   *
-   * `closes` dismisses the confirmation as the request goes out.
-   * `AlertDialog.Action` closes on click by itself, but only while it *is* the
-   * button — given `type="submit"` inside a form it becomes the form's
-   * submitter and that behaviour goes with it, leaving the dialog sitting open
-   * over the answer.
-   */
+  // Posts a form and toasts. `closes` dismisses the dialog itself: an
+  // `AlertDialog.Action` given `type="submit"` no longer closes on click.
   function announce(success: string, closes = false) {
     return () => {
       if (closes) offOpen = false;
@@ -239,12 +157,7 @@
     </Alert.Root>
   {/if}
 
-  <!--
-    A pause outranks everything else on this page. `canEmail` and `canSms` both
-    refuse while `restaurant.pausedAt` is set, so every message below is being
-    previewed rather than sent — and without saying so the page reads "Active"
-    over mail that is going nowhere.
-  -->
+  <!-- `canEmail`/`canSms` refuse while paused, so "Active" alone would mislead. -->
   {#if paused}
     <Alert.Root>
       <PauseIcon />
@@ -258,10 +171,7 @@
 
   <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
     <div>
-      <!-- `h2`, not `h1`: the page that renders this already has one — the
-           dashboard layout's header band names the restaurant — so a second
-           would leave the page with two top-level headings and no way to tell
-           which is the subject. -->
+      <!-- `h2`: the dashboard layout's header band is the page's `h1`. -->
       <h2 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h2>
       <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
         {copy.subtitle}
@@ -271,11 +181,6 @@
       </p>
     </div>
     <div class="flex items-center gap-2">
-      <!--
-        Paused wins the badge. "Active" is true of the campaign row and false of
-        what the guest experiences, and the guest's answer is the one an owner
-        is reading this page for.
-      -->
       <span
         class="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium {paused
           ? 'bg-destructive/10 text-destructive'
@@ -290,12 +195,7 @@
       </span>
       {#if copy.canSwitchOff}
         {#if active}
-          <!--
-            Only switching *off* is confirmed. Turning an automation on starts
-            it doing the thing it exists for; turning it off silently stops
-            guests receiving something they would otherwise have got, and
-            nothing on screen afterwards says so.
-          -->
+          <!-- Only switching off is confirmed: it silently stops guests receiving something. -->
           <AlertDialog.Root bind:open={offOpen}>
             <AlertDialog.Trigger>
               {#snippet child({ props })}
@@ -332,12 +232,7 @@
     </div>
   </div>
 
-  <!--
-    What an owner changes comes first — which gifts, and which messages also go
-    by text — then how it is doing, then the previews. It was the other way
-    round, which put the two controls on this page under about 3,000px of
-    tiles, charts and email frames.
-  -->
+  <!-- What an owner changes comes first, then how it is doing, then the previews. -->
   <OfferSet
     {offers}
     {retired}
@@ -356,17 +251,7 @@
       <Card.Description>{smsAudience} Texts cost money to send.</Card.Description>
     </Card.Header>
     <Card.Content class="flex flex-col gap-2.5">
-      <!--
-        Read from `channels`, not hardcoded. 'sms' is a value the toggle code
-        handles explicitly, and a row that always said "Email — On" announced a
-        message that campaign never sends. The copy is per-campaign too: "every
-        guest on your list has one" is true of the welcome offer and false of
-        the birthday offer, which reaches only guests who gave a birthday.
-
-        Drawn as a switch like the rows under it, and disabled: email is not
-        the owner's to turn off here, and an "On" pill beside three switches
-        read as a fourth control that did nothing when pressed.
-      -->
+      <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
       <div class="flex items-center justify-between gap-4 rounded-xl border px-3.5 py-3">
         <div class="min-w-0">
           <p class="text-sm font-medium" id="email-channel-label">Email</p>
@@ -389,14 +274,7 @@
         audience={smsAudience}
       />
 
-      <!--
-        Each follow-up stage gets its own switch: a welcome text is asked for
-        at the moment a guest hands over their number, a reminder arrives days
-        later unprompted, and a review request follows a redemption the guest
-        just made. Turning one on must not silently start another — which is
-        also why each dialog carries its own audience sentence; the two stages
-        reach different people at different moments.
-      -->
+      <!-- Each follow-up stage has its own switch and its own audience sentence. -->
       {#if copy.hasReminder}
         <ChannelSwitch
           action="?/toggleReminderText"
@@ -419,13 +297,6 @@
     </Card.Content>
   </Card.Root>
 
-  <!--
-    The same tiles the results dashboard uses, from the same component: an
-    automation's numbers and the restaurant's numbers are read by one person
-    across two tabs, and two shapes for "a number and the rate under it" is one
-    shape too many. Scoped to this campaign, all time — the chart below is the
-    30-day window.
-  -->
   <div>
     <h3 class="font-display text-xl font-semibold tracking-tight">How it's doing</h3>
     <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
@@ -440,11 +311,7 @@
       tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
     ]}
   >
-    <StatTile
-      label="Offers sent"
-      value={num.format(stats.issued)}
-      color="var(--chart-2)"
-    />
+    <StatTile label="Offers sent" value={num.format(stats.issued)} color="var(--chart-2)" />
     {#if showClicks}
       <StatTile
         label="Link clicks"
@@ -528,9 +395,7 @@
       {#each preview?.stages ?? [] as stage, i (stage.label)}
         {@const last = i === (preview?.stages.length ?? 0) - 1}
         <li class="relative flex gap-4 pb-8 last:pb-0 sm:gap-6">
-          <!-- The rail: a numbered node per stage, and a dashed line standing
-               for the wait until the next one. `aria-hidden` because the
-               ordinal is already carried by the <ol> itself. -->
+          <!-- `aria-hidden`: the ordinal is already carried by the <ol>. -->
           <div class="flex shrink-0 flex-col items-center" aria-hidden="true">
             <span
               class="flex size-9 items-center justify-center rounded-full bg-primary/15 font-display text-sm font-semibold text-primary-ink ring-4 ring-background"
@@ -542,28 +407,22 @@
             {/if}
           </div>
 
-          <!-- Each stage closed until asked: the previews are the reference an
-               owner checks once, not the page they manage the automation from,
-               and open they were three tall email frames in a row. -->
           <details class="group/stage min-w-0 flex-1">
             <summary
               class="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
             >
               <h4 class="text-base font-semibold">{stage.label}</h4>
               <p class="text-xs text-muted-foreground">{stage.when}</p>
-              <span class="text-xs font-medium text-primary-ink underline-offset-4 group-hover/stage:underline">
+              <span
+                class="text-xs font-medium text-primary-ink underline-offset-4 group-hover/stage:underline"
+              >
                 <span class="group-open/stage:hidden">Preview</span>
                 <span class="hidden group-open/stage:inline">Hide preview</span>
               </span>
             </summary>
 
             {#if stage.blocked}
-              <!--
-                Rendered but never sent. Saying so beside the preview is the
-                honest form: hiding the stage would leave an owner wondering
-                whether it exists, and showing it unmarked promises a message
-                their guests will not get.
-              -->
+              <!-- Rendered but never sent; say so rather than hide the stage. -->
               <p
                 class="mt-3 rounded-lg border border-dashed px-3 py-2 text-xs leading-relaxed text-muted-foreground"
               >

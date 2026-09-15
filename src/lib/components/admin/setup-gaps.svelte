@@ -6,30 +6,11 @@
   import type { SetupCheck, SetupCheckKey, SetupState } from '$lib/server/setup-state';
 
   /**
-   * What a restaurant still needs, rendered the same way in the list and on
-   * the detail page so the two can never disagree about "ready".
-   *
-   * `chips` is the list card: each gap a wrapping pill, so a restaurant with
-   * four of them stays one glanceable line rather than growing the card past
-   * its neighbours. `full` adds the consequence under each, which is the whole
-   * point of the detail page — a gap nobody can act on is just a dot.
-   * `compact` is the original table cell: labels only, stacked. `checklist` is
-   * the settings page's opening panel: **every** check, settled ones ticked
-   * beside outstanding ones, each outstanding one linking to the section that
-   * repairs it — a list of five with two left is progress, where a list of the
-   * two alone is only ever a complaint.
-   *
-   * `checklist` is the one variant that needs the checks it is *not* being
-   * given: `SetupState` carries the gaps, and the full list lives in
-   * `$lib/server/setup-state`, which a component cannot import from. So the
-   * page's load hands `SETUP_CHECKS` over as `checks` — the same array, from
-   * the same module the verdict came from, rather than a second copy of the
-   * copy.
-   *
-   * Deliberately muted rather than destructive. Every restaurant created five
-   * minutes ago has gaps by construction, so red would be permanent on new
-   * rows and teach the eye to skip the column — the same reasoning the
-   * scheduled-jobs card records for its deliberately-not-red "Never run".
+   * What a restaurant still needs, in four variants: `chips` (list card),
+   * `full` (detail page, with consequences), `compact` (table cell) and
+   * `checklist` (settings page, every check). `checklist` needs the full
+   * `SETUP_CHECKS` list as `checks`, because a component cannot import it from
+   * `$lib/server`. Muted, not destructive: every new restaurant has gaps.
    */
   let {
     state,
@@ -41,16 +22,11 @@
     variant?: 'compact' | 'full' | 'chips' | 'checklist';
     /** Required by `checklist`, ignored by every other variant. */
     checks?: readonly SetupCheck[];
-    /**
-     * Where the fix for each outstanding check lives, when there is one. An
-     * `external` target is on another surface — the owner's Settings — and
-     * opens in a new tab, marked as leaving the page (decisions.md §54).
-     */
+    /** Where each outstanding check is fixed; `external` opens the owner's Settings in a new tab. */
     targets?: Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>;
   } = $props();
 
-  // Membership rather than a second evaluation of the rules: the verdict is
-  // `setupGaps`'s to make, and this only asks which side of it a check is on.
+  // Membership only: the verdict is `setupGaps`'s to make.
   let outstanding = $derived(
     new Set<SetupCheckKey>(state.kind === 'gaps' ? state.gaps.map((gap) => gap.key) : [])
   );
@@ -59,10 +35,6 @@
 {#if state.kind === 'demo'}
   <span class="text-sm text-muted-foreground">Not applicable</span>
 {:else if variant === 'checklist'}
-  <!-- Every check, in `SETUP_CHECKS` order, whichever side of the verdict it
-       fell on. A settled one is a tick and its name; an outstanding one keeps
-       the consequence and gains the way to fix it, because this panel opens
-       the page the repair happens on. -->
   <ul class="flex flex-col divide-y">
     {#each checks as check (check.key)}
       {@const missing = outstanding.has(check.key)}
@@ -82,8 +54,7 @@
           {/if}
         </div>
         {#if missing && target}
-          <!-- Named per check: five links reading "Fix" is five identical
-               stops for anyone tabbing the list. -->
+          <!-- Named per check, or a screen reader hears "Fix" five times. -->
           <a
             href={target.href}
             target={target.external ? '_blank' : undefined}
@@ -102,9 +73,6 @@
   </ul>
 {:else if state.kind === 'ready'}
   {#if variant === 'chips'}
-    <!-- The one place "ready" is stated as a sentence rather than a badge: in
-         the card it sits where a list of gaps otherwise would, and a lone pill
-         reading "Ready" there looks like the first of several. -->
     <p class="flex items-center gap-1.5 text-sm text-muted-foreground">
       <CircleCheckIcon class="size-4 shrink-0 text-primary-ink" />
       Nothing outstanding
@@ -126,10 +94,6 @@
     {/each}
   </ul>
 {:else if variant === 'full'}
-  <!-- Two columns past a phone: the consequences are a paragraph each, and five
-       of them in one column is a wall the eye stops reading three gaps in.
-       Each cell is an independent item, so a grid changes nothing about the
-       order they are read in. -->
   <ul class="grid gap-3 sm:grid-cols-2 sm:gap-x-6">
     {#each state.gaps as gap (gap.key)}
       <li class="h-full rounded-lg border bg-background/40 p-3 text-sm">

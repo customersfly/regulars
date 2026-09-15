@@ -31,9 +31,7 @@
       stats: [
         // Bikky first-visit cohort data (Dave's Hot Chicken): ~18% of
         // first-time guests return unprompted. One chain's cohort, so the label
-        // says one chain rather than stating it as true of every restaurant.
-        // The PYMNTS / Paytronix "1 in 3 pick a restaurant for an offer" figure
-        // was cut: it named no report, which is the deck's own bar for a number.
+        // says one chain.
         { value: '1 in 5', label: 'first-time guests came back on their own, at one chain' }
       ]
     }
@@ -52,9 +50,6 @@
     the door.
   {/snippet}
 
-  <!-- A wall of figures rather than three cards: on the espresso band the
-       numbers are the slide, and card chrome around each one only makes them
-       smaller. -->
   <div class="grid divide-y lg:grid-cols-3 lg:divide-x lg:divide-y-0">
     {#each groups as { title, stats }, g (title)}
       <div use:reveal={240 + g * 100} class="py-7 lg:px-8 lg:py-0 lg:first:pl-0 lg:last:pr-0">

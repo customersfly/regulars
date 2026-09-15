@@ -3,15 +3,10 @@ import { parseBroadcastForm } from './broadcast-form';
 
 const NY = 'America/New_York';
 
-// Noon in New York on 2026-07-30 (EDT, so 16:00Z) — a clock where "today",
-// "this afternoon" and "yesterday" all mean something in the restaurant's zone.
+// Noon in New York on 2026-07-30 (EDT, so 16:00Z).
 const NOON = new Date('2026-07-30T16:00:00Z');
 
-/**
- * What the parser needs beyond the form itself. The restaurant's name, the
- * selected template's promo code and the origin are all spent out of an SMS
- * body's 160-character budget, so the validator cannot answer without them.
- */
+/** The name, promo code and origin are all spent out of an SMS body's budget. */
 function ctx(over: Record<string, unknown> = {}) {
   return {
     timeZone: NY,
@@ -50,8 +45,7 @@ describe('parseBroadcastForm', () => {
   });
 
   it('accepts an afternoon time that would already be past if misread as UTC', () => {
-    // 13:30 in New York is 17:30Z — ninety minutes ahead of the injected noon.
-    // Misread as UTC it would be two and a half hours in the past.
+    // 13:30 in New York is 17:30Z; misread as UTC it would be in the past.
     const { message, parsed } = parseBroadcastForm(
       form({ scheduledFor: '2026-07-30T13:30' }),
       ctx()
@@ -73,8 +67,7 @@ describe('parseBroadcastForm', () => {
 
 describe('the channels a broadcast sends on', () => {
   it('defaults to email, and reads an unrecognised value the same way', () => {
-    // The conservative direction. A typo in a posted field must not be able to
-    // start texting a restaurant's list.
+    // A typo in a posted field must not start texting a restaurant's list.
     expect(parseBroadcastForm(form(), ctx()).parsed.channels).toBe('email');
     expect(parseBroadcastForm(form({ channels: 'carrier-pigeon' }), ctx()).parsed.channels).toBe(
       'email'
@@ -102,10 +95,7 @@ describe('the channels a broadcast sends on', () => {
   });
 
   it('stops measuring a subject and a body once it only texts', () => {
-    // The editor carries both as hidden inputs so a channel switch never loses
-    // typed copy — which means an over-long draft from email mode rides along
-    // with a text-only save. Rejecting it would 400 the owner over a field
-    // that is not on screen, with no visible way to fix it.
+    // Hidden inputs carry the email draft along; rejecting it would 400 over a field not on screen.
     const { message } = parseBroadcastForm(
       form({
         channels: 'sms',
@@ -119,8 +109,6 @@ describe('the channels a broadcast sends on', () => {
   });
 
   it('keeps the text body when the broadcast goes back to email only', () => {
-    // An owner comparing the two by flipping the picker must not lose what they
-    // typed; the drain reads the column only when the channel is on.
     const { parsed } = parseBroadcastForm(
       form({ channels: 'email', smsBody: 'Wings tonight.' }),
       ctx()
@@ -133,16 +121,11 @@ describe('the channels a broadcast sends on', () => {
       form({ channels: 'both', smsBody: 'x'.repeat(200) }),
       ctx()
     );
-    // The number, not just "too long": the budget is arithmetic the owner
-    // cannot see, so "N characters too long" is the only actionable form.
     expect(message).toMatch(/^The text message is \d+ characters too long/);
   });
 
   it('measures that budget against this deployment, not a round number', () => {
-    // The same body fits in production and does not on a preview, where the
-    // offer link is ~35 characters longer.
-    // 40 characters: comfortably inside production's 45 for an offer drop, and
-    // outside the preview's, which the longer host eats ~16 characters of.
+    // 40 characters: inside production's budget for an offer drop, outside a preview's longer-host one.
     const smsBody = 'x'.repeat(40);
     const fields = { channels: 'both', templateId: 't1', smsBody };
     expect(parseBroadcastForm(form(fields), ctx()).message).toBeNull();

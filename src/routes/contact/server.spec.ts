@@ -5,16 +5,8 @@ import type { EmailMessage } from '$lib/server/email/resend';
 import { actions } from './+page.server';
 
 /**
- * The public contact form.
- *
- * It writes nothing, so the send *is* the behaviour: what reaches the team
- * inbox, who a reply goes to, and the two ways a message can be lost — a
- * refused send and an unconfigured notify list — both of which must say so
- * rather than thanking someone whose message went nowhere.
- *
- * No env overrides: the suite-wide env mock carries LEAD_NOTIFY_EMAIL from
- * .env.test. The rate limits are real (PGlite), which is why each case posts
- * from its own address and its own IP.
+ * The contact form writes nothing, so the send is the behaviour. The rate
+ * limits are real (PGlite), which is why each case posts from its own address and IP.
  */
 
 /** The notify address from .env.test. */
@@ -61,8 +53,7 @@ describe('the contact form', () => {
     expect(sent).toHaveLength(1);
     const [to, message] = sent[0];
     expect(to).toContain(NOTIFY);
-    // EMAIL_FROM is send-only: without this, hitting Reply reaches nobody.
-    // Lowercased, so a reply goes to one address however it was typed.
+    // EMAIL_FROM is send-only, so Reply must reach the sender; lowercased.
     expect(message.replyTo).toBe('dana@restaurant.test');
     expect(message.subject).toContain('Dana Marsh');
     expect(message.subject).toContain('The Oak Room');
@@ -88,16 +79,14 @@ describe('the contact form', () => {
   });
 
   it('answers the honeypot with success and sends nothing', async () => {
-    // A bot filling every input gets the outcome it is looking for; an error
-    // would teach it which field gave it away.
+    // An error would teach a bot which field gave it away.
     const result = await post({ website: 'https://example.test' });
     expect(result).toMatchObject({ sent: true });
     expect(await sends()).toHaveLength(0);
   });
 
   it('says the message was lost when the send fails, rather than thanking them', async () => {
-    // Nothing is stored, so a refused send is a message nobody will ever read.
-    // The failure has to hand over an address that works.
+    // Nothing is stored, so the failure has to hand over an address that works.
     const { sendEmail } = await emailSpy();
     sendEmail.mockResolvedValueOnce({ ok: false, error: 'Resend is down' });
 
@@ -108,8 +97,7 @@ describe('the contact form', () => {
 
   it('caps how many messages one address can send in an hour', async () => {
     const address = 'flood@restaurant.test';
-    // Each from a different IP, so it is the per-address limit under test and
-    // not the per-IP one.
+    // Each from a different IP, so it is the per-address limit under test.
     for (let i = 0; i < 5; i++) await post({ email: address });
     const result = await post({ email: address });
 

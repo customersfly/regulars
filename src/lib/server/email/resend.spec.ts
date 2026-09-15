@@ -3,18 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { setEnv } from '../../../tests/support/env';
 import { RESEND_SEND_URL, server } from '../../../tests/support/msw';
 
-// The unconfigured cases turn variables off through the suite-wide env mock —
-// see tests/support/env.ts for why this spec must not mock
-// `$env/dynamic/private` itself.
-
-/**
- * The adapter itself, against a fake Resend rather than a mocked module —
- * because what is under test *is* the request we build and the response we
- * map. Flow tests mock this module instead; see tests/support/providers.ts.
- *
- * The module caches its client and reads env at construction, so every test
- * re-imports through `vi.resetModules()`.
- */
+// The adapter against a fake Resend. The module caches its client and reads env
+// at construction, so every test re-imports through `vi.resetModules()`, and
+// the unconfigured cases go through `setEnv` rather than mocking
+// `$env/dynamic/private` here.
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -56,8 +48,7 @@ describe('sendEmail', () => {
   it.each(['rate_limit_exceeded', 'daily_quota_exceeded', 'monthly_quota_exceeded'])(
     'flags %s as worth retrying',
     async (name) => {
-      // Nothing was sent, so the caller gives the claim back rather than
-      // settling a failure that would drop the recipient permanently.
+      // Nothing was sent, so the caller gives the claim back.
       captureSend(() => HttpResponse.json({ name, message: 'slow down' }, { status: 429 }));
       const { sendEmail } = await freshSendEmail();
 
@@ -68,7 +59,6 @@ describe('sendEmail', () => {
   );
 
   it('does not flag an ordinary rejection as retryable', async () => {
-    // A bad address must settle as failed, or the sender loops on it forever.
     captureSend(() =>
       HttpResponse.json({ name: 'validation_error', message: 'invalid to' }, { status: 422 })
     );
@@ -81,8 +71,6 @@ describe('sendEmail', () => {
   });
 
   it('never throws when the network does', async () => {
-    // Callers treat a failed send as non-fatal and keep the guest's page
-    // moving; an exception here would take the signup down with it.
     server.use(http.post(RESEND_SEND_URL, () => HttpResponse.error()));
     const { sendEmail } = await freshSendEmail();
 
@@ -91,12 +79,6 @@ describe('sendEmail', () => {
   });
 
   it('gives up on a request that never comes back', async () => {
-    // Every guest-facing send sits inside a request somebody is waiting on —
-    // the signup form, the sign-in code, and the staff member's confirm at the
-    // counter, whose redemption is already committed by the time this runs. A
-    // Resend that accepts the connection and never answers would hold that
-    // response open until the platform killed it, and the caller would show an
-    // error for a write that succeeded.
     server.use(http.post(RESEND_SEND_URL, () => new Promise<Response>(() => {})));
     const { sendEmail } = await freshSendEmail();
 
@@ -108,10 +90,8 @@ describe('sendEmail', () => {
 
       expect(result.ok).toBe(false);
       expect(result.error).toMatch(/timed out/i);
-      // The load-bearing half. `rateLimited` means "nothing was sent, the
-      // recipient is still owed this", and callers act on it by releasing the
-      // claim. A timed-out POST may well have been accepted, so claiming that
-      // here would mail the guest twice; it settles `failed` instead.
+      // A timed-out POST may have been accepted, so it must not be `rateLimited`
+      // (which releases the claim and would mail the guest twice).
       expect(result.rateLimited).toBeFalsy();
     } finally {
       vi.useRealTimers();
@@ -124,8 +104,7 @@ describe('sendEmail', () => {
 
     await sendEmail('guest@example.test', { ...message, fromName: 'Tony"s <Pizza>' });
 
-    // RFC 5322 quoted-string: quotes and backslashes escaped, so the address
-    // cannot be terminated early.
+    // RFC 5322 quoted-string: quotes and backslashes escaped.
     expect(seen[0].body.from).toBe('"Tony\\"s <Pizza>" <vip@test.local>');
   });
 
@@ -154,8 +133,6 @@ describe('sendEmail', () => {
   });
 
   it('does not call out at all when the key is missing', async () => {
-    // The unconfigured case has to short-circuit: previews run without a key,
-    // and a request that cannot succeed should not be made.
     setEnv({ RESEND_API_KEY: '' });
     server.use(
       http.post(RESEND_SEND_URL, () => {

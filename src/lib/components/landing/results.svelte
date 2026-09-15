@@ -2,17 +2,9 @@
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import TableIcon from '@lucide/svelte/icons/table';
 
-  /**
-   * The owner dashboard, drawn the way it actually is for an online-ordering
-   * restaurant (the fictional one here is online-only; a restaurant with an
-   * in-store door gets a fifth tile, decisions.md §50): four lifetime totals,
-   * each with the change across the selected range beneath it, then the charts.
-   * Nothing here is a number the real page does not carry — a mock that shows a
-   * fifth tile is a mock that sells one.
-   *
-   * The dot on each tile is the chart-ramp slot its chart uses, which is the
-   * only thing pairing a tile with the drawing under it on the real page too.
-   */
+  // The owner dashboard as it is for an online-only restaurant: four tiles
+  // (an in-store door adds a fifth). Nothing here is a number the real page
+  // does not carry. The dot is the chart-ramp slot its chart uses.
   const tiles = [
     {
       label: 'Total VIP signups',
@@ -32,8 +24,7 @@
 
   const ranges = ['7 days', '30 days', '90 days'];
 
-  // Thirty local days of first clicks. Fixed values, so the drawing is the same
-  // on the server as it is after hydration.
+  // Fixed values, so the drawing is the same on the server as after hydration.
   const days = [
     1, 0, 2, 1, 3, 2, 1, 4, 2, 3, 5, 2, 4, 3, 6, 3, 5, 4, 7, 4, 6, 5, 8, 6, 5, 9, 7, 6, 9, 8
   ];
@@ -53,10 +44,7 @@
         >
           A few numbers.<br />No storytelling.
         </h2>
-        <!-- "A few", not "four": a restaurant with an in-store door gets a fifth
-             tile. And the figures beside this are a sample restaurant's, so the
-             copy promises what a real dashboard counts, not that these were
-             counted. -->
+        <!-- "A few", not "four": an in-store door adds a fifth tile. -->
         <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
           Everything on your dashboard is something that happened: a signup, a tap on a link, a gift
           shown to staff, a review that appeared. Each guest is counted once. Nothing is projected.
@@ -135,8 +123,6 @@
       </div>
     </div>
 
-    <!-- The absence is the argument, so it gets the size of one. No kicker
-         over it: the sentence says what is missing and why by itself. -->
     <figure class="mt-20 max-w-4xl border-t border-primary/25 pt-10 sm:mt-24">
       <blockquote
         class="font-display text-[clamp(1.6rem,3.4vw,2.5rem)] leading-[1.18] font-semibold tracking-tight text-balance"

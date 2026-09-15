@@ -21,19 +21,10 @@ async function lookup(token: string) {
 }
 
 /**
- * The mirror image of /unsubscribe: the only thing that may put an opted-out
- * address back on the list.
- *
- * It exists because the VIP signup form cannot do that job. The form is public
- * and unauthenticated — anyone who knows a guest's email can submit it — so
- * clearing `emailOptedOutAt` there would let a stranger resubscribe someone
- * else. The link that reaches this page is carried by `unsubscribeToken`, which
- * only ever travels to the guest's own inbox, so clicking it is proof of
- * ownership at the same strength as the unsubscribe click that opted them out.
- *
- * GET is read-only for the same reason as /unsubscribe, inverted: email
- * link-scanners issue GET requests, and resubscribing on one would re-enrol
- * people who never clicked. The POST action below is the only write.
+ * The only thing that may put an opted-out address back on the list: the
+ * public signup form cannot, or a stranger could resubscribe someone else.
+ * GET is read-only, since link scanners issue GETs; the POST is the only
+ * write. See docs/decisions.md, "Re-subscribing needs proof of inbox ownership".
  */
 export const load: PageServerLoad = async ({ url }) => {
   const token = url.searchParams.get('token') ?? '';
@@ -41,7 +32,6 @@ export const load: PageServerLoad = async ({ url }) => {
   const row = await lookup(token);
   if (!row) return { status: 'not-found' as const };
   return {
-    // Not opted out — nothing to confirm, so say they are already subscribed.
     status: row.emailOptedOutAt ? ('confirm' as const) : ('already' as const),
     restaurantName: row.restaurantName,
     restaurantSlug: row.restaurantSlug,
@@ -55,9 +45,8 @@ export const actions: Actions = {
     // Token comes from the query string, never from the body.
     const token = url.searchParams.get('token') ?? '';
     if (token) {
-      // Guarded on isNotNull so a guest who is not opted out is untouched —
-      // this must never move `emailConsentAt` on a subscribed row, and the
-      // guard is what keeps a replayed POST from doing so.
+      // Guarded on isNotNull so a replayed POST never moves `emailConsentAt`
+      // on a subscribed row.
       await db
         .update(customer)
         .set({ emailOptedOutAt: null, emailConsentAt: new Date() })

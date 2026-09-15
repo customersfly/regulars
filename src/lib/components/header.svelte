@@ -22,30 +22,16 @@
   import Logo from '$lib/assets/logo.svelte';
   import { fade } from 'svelte/transition';
 
-  /**
-   * `app` is the chrome for the signed-in surfaces, /dashboard and /admin (the
-   * root layout decides). Everything this header says to a visitor — the
-   * landing nav, "Log in", "Try the demo" — is dropped there, and the wordmark
-   * goes to the account's dashboard rather than back to the sales page: the
-   * reader already has an account, and each of those pages carries its own
-   * band saying where they are. What survives is the theme and the account.
-   */
+  // `app` is the chrome for the signed-in surfaces (/dashboard, /admin): no
+  // landing nav, "Log in" or demo CTA, and the wordmark goes to the dashboard.
   let { app = false }: { app?: boolean } = $props();
 
-  // `section` is the id of the landing section a link scrolls to; a link with
-  // one is marked current while that section holds the middle of the viewport
-  // (see the observer below), which is the only way a one-page nav can say
-  // where the reader is. `path` is for links that are real routes instead.
-  // Typed rather than inferred: every link today is a section, but the shape
-  // still admits a route (`path`), and the current-link lookup below reads it.
+  // `section` is a landing section id the scroll-spy marks current; `path` is
+  // for links that are real routes. The ids are a contract with the landing page.
   const navLinks: { title: string; href: string; section?: string; path?: string }[] = [
     { title: 'How it works', href: '/#how-it-works', section: 'how-it-works' },
-    // Not "The proof": the band draws a sample restaurant, and a label that
-    // calls sample figures proof is a claim nobody can check.
     { title: 'The dashboard', href: '/#results', section: 'results' },
     { title: "What's included", href: '/#included', section: 'included' }
-    // No "Demo" link here: the "Try the demo" button at the end of this bar is
-    // the same destination, and the page offered it twice within one row.
   ];
 
   let mobileMenuOpen = $state(false);
@@ -60,17 +46,11 @@
     return activeSection ? `/#${activeSection}` : '';
   });
 
-  // The server session (layout data) is the only source of truth here. Sign-in
-  // and sign-out both go through server actions, which the client-side
-  // useSession store never hears about — preferring it left this header
-  // showing "Log in" to someone who had just signed in. Nothing in the app is
-  // prerendered, so layout data is always request-time fresh; a route that
-  // ever opts into prerendering would bake user as undefined and need this
-  // revisited.
+  // Layout data is the only source of truth: sign-in and sign-out go through
+  // server actions, which the client-side useSession store never hears about.
   let user = $derived(page.data.user);
   let isAdmin = $derived(user?.role === 'admin');
-  // Admins reach the owner dashboard of every restaurant, so the entry is
-  // theirs too — under a name that does not call the results "yours".
+  // Admins reach the owner dashboard of every restaurant.
   let isOwner = $derived(user?.role === 'owner' || isAdmin);
   let dashboardLabel = $derived(isAdmin ? 'Restaurant dashboards' : 'Your results');
 
@@ -85,12 +65,8 @@
     };
   });
 
-  // Scroll-spy over the landing sections. The margins leave a thin band across
-  // the middle of the viewport, so at most one section is ever intersecting and
-  // the last one to cross it stays marked in the gaps between sections — which
-  // is what a reader means by "where am I". Only the landing page carries these
-  // ids; every other route clears the mark rather than showing a stale one, and
-  // the app header, which draws no nav to mark, observes nothing at all.
+  // Scroll-spy over the landing sections: the margins leave a thin band across
+  // the middle of the viewport, so at most one section is ever intersecting.
   $effect(() => {
     if (app || page.url.pathname !== '/') {
       activeSection = '';
@@ -134,8 +110,7 @@
   <div
     class={[
       'relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-2xl border px-3 pl-4 transition-all duration-300',
-      // While the mobile menu is open, the full-screen panel behind the bar provides
-      // the surface, so the pill goes transparent without moving.
+      // While the mobile menu is open the panel behind provides the surface.
       !mobileMenuOpen && scrolled
         ? 'border-border/80 bg-background/80 shadow-lg shadow-foreground/5 backdrop-blur-xl'
         : 'border-transparent bg-transparent'
@@ -162,14 +137,13 @@
                     <a
                       class={[
                         'group/nav flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors',
-                        isCurrent ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                        isCurrent
+                          ? 'text-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
                       ]}
                       aria-current={isCurrent ? 'true' : undefined}
                       {href}
                     >
-                      <!-- Where the reader is, said as a mark and not by colour alone;
-                           `aria-current` carries the same fact to anyone who cannot
-                           see the dot. -->
                       <span
                         class={[
                           'size-1.5 rounded-full transition-all duration-300',
@@ -319,9 +293,7 @@
   </div>
 </header>
 
-<!-- Full-screen mobile menu: sits at z-40 behind the z-50 header bar, which stays put
-     on top; the pill goes transparent while open so this surface shows through.
-     Top padding clears the bar (12px offset + 56px pill). -->
+<!-- Full-screen mobile menu at z-40 behind the z-50 bar. Top padding clears the bar (12px + 56px). -->
 {#if mobileMenuOpen}
   <div
     id="mobile-menu"
@@ -329,8 +301,6 @@
     transition:fade={{ duration: 150 }}
   >
     <div class="flex min-h-svh flex-col gap-8 px-6 pt-21 pb-6">
-      <!-- The landing links are a visitor's; the app menu is the account and
-           the theme alone, the same two things its bar carries. -->
       {#if !app}
         <div class="flex flex-col border-t border-border/60">
           {#each navLinks as { title, href } (href)}
@@ -413,12 +383,7 @@
               </Item.Root>
             </Item.Group>
           {:else if !app}
-            <Button
-              href="/demo"
-              variant="cta"
-              size="cta"
-              onclick={() => (mobileMenuOpen = false)}
-            >
+            <Button href="/demo" variant="cta" size="cta" onclick={() => (mobileMenuOpen = false)}>
               Try the live demo
               <ArrowRightIcon />
             </Button>

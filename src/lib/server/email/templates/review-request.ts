@@ -7,7 +7,7 @@ export interface ReviewRequestData {
   name: string;
   reviewUrl: string;
   unsubscribeUrl: string;
-  /** Reply-To, so a guest who replies reaches the restaurant (spec §4). */
+  /** Reply-To, so a guest who replies reaches the restaurant. */
   contactEmail?: string;
   /** The restaurant's postal address for the compliance footer — see emailShell. */
   postalAddress?: string;

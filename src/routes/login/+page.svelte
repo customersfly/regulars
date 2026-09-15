@@ -17,11 +17,8 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  // The code's real lifetime, carried over by the load rather than written out
-  // here — the clock beside the entry has to be the one the server keeps. The
-  // countdown and the resend pause are both cosmetic: the server's expiry and
-  // its three rate limits are what actually hold. They earn their place by
-  // telling the reader whether to keep waiting or start again.
+  // The server's number, never written here. The countdown and the resend
+  // pause are cosmetic; the server's expiry and rate limits are what hold.
   let expiryMs = $derived(data.codeExpirySeconds * 1000);
   let expiryMinutes = $derived(Math.round(data.codeExpirySeconds / 60));
   const RESEND_COOLDOWN_MS = 30_000;
@@ -29,14 +26,11 @@
   let submitting = $state(false);
   let code = $state('');
   let codeForm = $state<HTMLFormElement | null>(null);
-  // When the last code was actually sent. Kept here rather than derived from
-  // `form`, because a mistyped code re-renders the same step and must not
-  // restart a clock the server never restarted.
+  // Page state, not derived from `form`: a mistyped code re-renders the same
+  // step and must not restart a clock the server never restarted.
   let sentAt = $state(0);
   let now = $state(0);
 
-  // The server tells us which step to render. 'code' means a sign-in code has
-  // been sent (or was sent and mistyped); anything else is the starting form.
   let onCodeStep = $derived(form?.step === 'code');
   let redirectTo = $derived(page.url.searchParams.get('redirect') ?? '');
 
@@ -58,8 +52,7 @@
     return () => clearInterval(id);
   });
 
-  // A send that worked starts both clocks; a send that failed (rate limit,
-  // provider) leaves them where they were.
+  // Only a send that worked starts the clocks.
   const onSend: SubmitFunction = () => {
     submitting = true;
     return async ({ result, update }) => {
@@ -72,8 +65,7 @@
     };
   };
 
-  // A rejected code is cleared rather than left in the slots: it is wrong, and
-  // leaving it there means the next keystroke lands on a full field.
+  // A rejected code is cleared, or the next keystroke lands on a full field.
   const onVerify: SubmitFunction = () => {
     submitting = true;
     return async ({ result, update }) => {
@@ -113,10 +105,8 @@
             <input type="hidden" name="email" value={form?.email ?? ''} />
             <input type="hidden" name="redirect" value={redirectTo} />
 
-            <!-- The docket. A six-digit code printed on a ticket, torn across
-                 the middle — the same object the panel beside it hangs on a
-                 spike, which is the whole conceit of this page: the owner is
-                 signing in the way their guests are signed up. -->
+            <!-- The docket: the code on a ticket, the same object the panel
+                 beside it hangs on a spike. -->
             <div class="docket rounded-3xl border bg-card shadow-xl shadow-foreground/8">
               <div class="flex items-baseline justify-between gap-3 px-5 pt-4 pb-3">
                 <span class="text-[0.6rem] font-semibold tracking-[0.22em] uppercase">
@@ -230,9 +220,7 @@
             Your
             <span class="relative inline-block whitespace-nowrap">
               <em class="text-primary-ink italic">regulars</em>
-              <!-- The landing page underlines this same word with this same
-                   stroke. Continuity is the point: an owner arriving from the
-                   site should land somewhere that is obviously still us. -->
+              <!-- The same stroke the landing page draws under this word. -->
               <svg
                 class="absolute -bottom-2.5 left-0 w-full sm:-bottom-2"
                 height="12"
@@ -259,12 +247,7 @@
           </p>
 
           <form method="post" action="?/sendOtp" use:enhance={onSend} class="mt-8">
-            <label
-              for="owner-email"
-              class="text-sm font-medium"
-            >
-              Email
-            </label>
+            <label for="owner-email" class="text-sm font-medium"> Email </label>
             <div class="relative mt-2">
               <MailIcon
                 class="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground"
@@ -315,8 +298,7 @@
       </div>
     </div>
 
-    <!-- The footer is gone on this route, so the two links a sign-in page owes
-         a reader live here instead. -->
+    <!-- This route has no footer, so the legal links live here. -->
     <p
       class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[0.7rem] text-muted-foreground lg:justify-start"
     >
@@ -330,16 +312,12 @@
 </div>
 
 <style>
-  /* The form's half is paper too, but themed rather than pinned: a dark-mode
-     owner gets a dark form. Only the panel beside it is fixed. */
+  /* Themed, not pinned: only the art panel beside it is fixed. */
   .paper {
     background-color: var(--background);
   }
 
-  /* The tear across the docket: a dashed rule with a punched half-circle at
-     each end, the two together being what makes a rectangle read as a ticket.
-     The notches are filled with the page ground, not the card's, because that
-     is what a hole shows. */
+  /* The notches are filled with the page ground, not the card's: that is what a hole shows. */
   .tear {
     position: relative;
     height: 0;

@@ -1,19 +1,10 @@
 /**
- * Comparing a caller-supplied credential against the configured one.
- *
- * Naive `===` on strings short-circuits at the first differing byte, which in
- * principle leaks the shared prefix through timing. In practice a 32-byte
- * random token behind network jitter is not realistically attackable that way,
- * so this is cheap insurance rather than a load-bearing defence — but it costs
- * one loop, and getting it wrong later is harder than getting it right now.
- *
- * Not rigorously constant-time: JavaScript strings can't be, and the length
- * check below is itself a (harmless) early exit. What it guarantees is no early
- * exit on *content*.
+ * Compares a caller-supplied credential against the configured one with no
+ * early exit on content (`===` short-circuits at the first differing byte).
+ * Not rigorously constant-time; the length check is a harmless early exit.
  */
 export function secretMatches(provided: string | undefined, expected: string | undefined): boolean {
-  // An unset expectation must never match, or a misconfigured deploy would
-  // accept every caller.
+  // An unset expectation must never match, or a misconfigured deploy accepts every caller.
   if (!expected || !provided) return false;
   if (provided.length !== expected.length) return false;
   let diff = 0;

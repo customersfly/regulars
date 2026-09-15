@@ -6,7 +6,7 @@ import { parseRestaurantForm, parseRestaurantSettings } from './restaurant-form'
  * load-bearing field: every guest's /go/{token} link redirects to it, so a
  * restaurant cannot be created without one, and only an absolute http(s)
  * address is a place a redirect can send someone. On the settings form the
- * point is what it will not read (decisions.md §54).
+ * point is what it will not read.
  */
 
 const VALID = {

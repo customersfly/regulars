@@ -23,7 +23,7 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 /**
  * One partner code: its QR, its figures, and the same four-step card recipe the
- * restaurant's own card uses (decisions.md §41), with the prompt told the card
+ * restaurant's own card uses, with the prompt told the card
  * hangs in this partner's window.
  *
  * The upload keeps the restaurant card's discipline exactly — store the new

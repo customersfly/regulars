@@ -7,19 +7,12 @@
   import { sendsEmail, sendsSms } from '$lib/sms';
 
   interface Automation {
-    /** The first offer in the set — see `offerCount` for the rest. */
+    /** The first offer in the set. */
     description: string;
-    /**
-     * How many offers a guest of this automation picks from.
-     *
-     * A welcome can offer a guest a choice of several (decisions.md §52), and a
-     * card naming only the first would read as the whole of what a guest can take. The
-     * card says how many and its page lists them; one line cannot carry three
-     * offer descriptions and still be a line.
-     */
+    /** How many offers a guest of this automation picks from. */
     offerCount: number;
     status: string;
-    /** `campaign.channels` verbatim — 'email' | 'sms' | 'both'. */
+    /** `campaign.channels` verbatim: 'email' | 'sms' | 'both'. */
     channels: string;
     issued: number;
     /** How many of those offers had their ordering link clicked. */
@@ -33,20 +26,13 @@
   }
 
   // Both optional: a restaurant provisioned before an automation existed has
-  // no row for it until the admin form's self-heal runs. Rendering nothing is
-  // the honest answer — better than an empty box that saves into the void.
+  // no row for it until the admin form's self-heal runs.
   let {
     welcome,
     birthday,
-    /** Where the campaigns list lives, so each card can link below it. */
     basePath,
-    /** The restaurant is paused, so none of these is sending. */
     paused = false,
-    /**
-     * The restaurant's redemption mode, as the column's string. Decides the
-     * caption under the rate: "clicked" is the whole story for an online
-     * restaurant and a lie beside a rate that counts redemptions too.
-     */
+    /** The restaurant's redemption mode, as the column's string; decides the caption under the rate. */
     redemption = 'online'
   }: {
     welcome: Automation | undefined;
@@ -56,7 +42,7 @@
     redemption?: string;
   } = $props();
 
-  // Which count the rate is over, so the caption is the figure's own working.
+  // Which count the rate is over.
   let counted = $derived(
     redemption === 'both'
       ? { key: 'used' as const, word: 'used' }
@@ -66,20 +52,9 @@
   );
 
   const num = new Intl.NumberFormat('en-US');
-  // Whole percentages, matching the dashboard's click-through tile — a
-  // campaign's rate is a figure to compare, not to reconcile.
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
-  /**
-   * A card states, a page edits. Everything an automation can be changed to —
-   * its wording, its channels, whether it runs at all — lives on its own page,
-   * next to a preview of what it actually sends. What is left here is what an
-   * owner scans for: is it on, does it text, is it working.
-   *
-   * Each carries its own slot of the chart ramp, the same way the results
-   * tiles do, so the pair reads as two named things rather than two copies of
-   * one card.
-   */
+  // A card states, a page edits. Each carries its own slot of the chart ramp.
   let cards = $derived(
     [
       welcome
@@ -105,25 +80,12 @@
     ].filter((r) => r !== null)
   );
 
-  /**
-   * All three values the column can hold.
-   *
-   * The first version asked one boolean — "does it text?" — and printed "Email
-   * and text" whenever it was true. For `channels: 'sms'`, a state the toggle
-   * code handles explicitly, that claimed an email the campaign never sends.
-   */
   function channelLabel(channels: string): string {
     if (sendsEmail(channels) && sendsSms(channels)) return 'Email and text';
     return sendsSms(channels) ? 'Text only' : 'Email only';
   }
 
-  /**
-   * What the badge says, in the order that matters to a guest.
-   *
-   * Paused outranks active: `canEmail` and `canSms` both refuse while the
-   * restaurant is paused, so "Active" would be a true statement about the
-   * campaign row and a false one about anybody's inbox.
-   */
+  // Paused outranks active: `canEmail` and `canSms` refuse while paused.
   function state(status: string): { label: string; tone: 'live' | 'paused' | 'off' } {
     if (paused && status === 'active') return { label: 'Paused', tone: 'paused' };
     return status === 'active' ? { label: 'Active', tone: 'live' } : { label: 'Off', tone: 'off' };
@@ -143,10 +105,7 @@
     {#each cards as card (card.type)}
       {@const status = state(card.a.status)}
       {@const Icon = card.icon}
-      <!-- The link is stretched over the card (`after:absolute after:inset-0`)
-           rather than wrapping it: a card-sized <a> reads every badge, count
-           and percentage into one paragraph-long accessible name, where this
-           keeps the link's name the title alone. -->
+      <!-- The link is stretched over the card rather than wrapping it, so its accessible name is the title alone. -->
       <div
         class="group relative flex flex-col gap-4 rounded-2xl bg-card p-5 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/25 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring"
       >
@@ -188,13 +147,7 @@
           {card.a.description}{card.a.offerCount > 1 ? ` + ${card.a.offerCount - 1} more` : ''}
         </p>
 
-        <!--
-          The use rate leads, and the counts explain it. An owner scanning
-          this list is asking which automation is worth having, and "61%" is
-          that answer where "228 of 439" is the working. "—", not "0%", before
-          anything has been sent: no rate is not a bad rate. The caption names
-          the door(s) the rate counts, so the working matches the figure.
-        -->
+        <!-- "—", not "0%", before anything has been sent. -->
         <div class="mt-auto flex flex-col gap-2">
           <div class="flex items-baseline justify-between gap-3">
             <span class="font-display text-2xl font-semibold tracking-tight tabular-nums">
@@ -206,8 +159,7 @@
             </span>
           </div>
 
-          <!-- The same two numbers as a shape. `aria-hidden` because they are
-               already stated in full on the line above it. -->
+          <!-- `aria-hidden`: the figure is stated in full on the line above. -->
           <div class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
             <div
               class="h-full rounded-full transition-[width] duration-500"

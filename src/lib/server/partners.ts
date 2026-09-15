@@ -6,21 +6,10 @@ import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { SourceStats } from '$lib/dashboard/stats';
 
-/**
- * Partner codes: the places a restaurant's signup QR code hangs besides its own
- * tables — a barber's window, a gym's front desk — each told apart by a key on
- * the one signup URL (decisions.md §53).
- *
- * A partner is a **source**, not a campaign. A guest who scans one lands on the
- * same `/{slug}/vip`, gets the same welcome offers and joins the same list; the
- * only thing that differs is `customer.partner_id`, written once when the guest
- * row is created. So nothing about sending, offers or the follow-ups knows
- * partners exist, and every figure here is a grouping of rows that were always
- * counted.
- *
- * `restaurantId` goes into every WHERE, and a key is always looked up inside the
- * restaurant named by the URL — a key is only unique per restaurant.
- */
+// Partner codes: a key on the one signup URL. A partner is a source
+// (`customer.partner_id`, written once at signup), not a campaign; see
+// docs/decisions.md, "A partner code is a source on the guest". A key is only
+// unique per restaurant, so `restaurantId` goes into every WHERE.
 
 export type Partner = typeof partner.$inferSelect;
 
@@ -30,13 +19,7 @@ export const VIA_PARAM = 'via';
 /** What a signup with no partner is called wherever sources are listed. */
 export const DIRECT_SOURCE = 'Table card / direct';
 
-/**
- * `/{slug}/vip?via={key}` — the one place a partner code's URL is spelled.
- *
- * The QR code, the printable card's prompt, both download endpoints and the
- * admin page all build it here, because a code printed with a different
- * spelling is a code that credits nobody.
- */
+/** `/{slug}/vip?via={key}`: the one place a partner code's URL is spelled. */
 export function partnerSignupPath(slug: string, key: string): string {
   return `/${slug}/vip?${VIA_PARAM}=${encodeURIComponent(key)}`;
 }
@@ -57,13 +40,7 @@ export async function listPartners(restaurantId: string): Promise<Partner[]> {
     .orderBy(sql`${partner.retiredAt} is not null`, asc(partner.createdAt));
 }
 
-/**
- * One partner by the key on its code, live or retired.
- *
- * Retired partners are found on purpose. Retiring means the partnership ended;
- * a scan still arriving means the sign is still in the window, and the owner
- * would rather see that than have those guests read as table-card signups.
- */
+/** One partner by the key on its code. Retired partners are found on purpose: a retired key still credits. */
 export async function findPartner(restaurantId: string, key: string): Promise<Partner | undefined> {
   const normalized = normalizePartnerKey(key);
   if (!normalized) return undefined;
@@ -78,10 +55,7 @@ export async function findPartner(restaurantId: string, key: string): Promise<Pa
 export type CreatePartnerResult =
   { ok: true; partner: Partner } | { ok: false; reason: 'key-taken' };
 
-/**
- * Adds a partner. The key is the caller's, already checked with
- * `partnerKeyProblem`; the unique index is what decides a race or a duplicate.
- */
+/** Adds a partner. The key is already checked with `partnerKeyProblem`; the unique index decides a duplicate. */
 export async function createPartner(
   restaurantId: string,
   values: { name: string; key: string }
@@ -102,10 +76,7 @@ export async function createPartner(
 
 /**
  * Retires or restores a partner. Returns the row, or undefined when the key
- * names no partner of this restaurant.
- *
- * Retiring changes nothing about attribution (see `findPartner`); it moves the
- * partner under the live ones and off the owner's Campaigns page.
+ * names no partner of this restaurant. Retiring changes nothing about attribution.
  */
 export async function setPartnerRetired(
   restaurantId: string,
@@ -137,10 +108,7 @@ export interface SourceCounts {
 
 /**
  * The welcome offer joined to each guest, for the "used" half of a count.
- *
- * `offer_customer_active_uq` gives a guest at most one welcome offer, so the
- * join cannot fan a guest out into several rows. With no welcome campaign
- * there is nothing to have used, and the join matches nothing.
+ * `offer_customer_active_uq` gives a guest at most one, so the join cannot fan out.
  */
 const welcomeOfferJoin = (welcomeCampaignId: string | undefined) =>
   welcomeCampaignId
@@ -151,10 +119,7 @@ const usedSql = sql<number>`count(${offer.id}) filter (where ${offer.clickedAt} 
 
 /**
  * Lifetime signups and use per source for one restaurant, keyed by partner id,
- * with `null` for guests who joined with no partner.
- *
- * One grouped query. A partner nobody has scanned yet has no row; callers merge
- * with `listPartners` and read it as zero.
+ * with `null` for direct signups. A partner nobody has scanned has no row.
  */
 export async function sourceCounts(
   restaurantId: string,
@@ -180,23 +145,10 @@ export const countsFor = (counts: Map<string | null, SourceCounts>, id: string |
   counts.get(id) ?? ZERO;
 
 /**
- * The dashboard's "Signups by source": per source, the guests who joined on each
- * **local** day of the history window, and how many of those have since used
- * their welcome offer.
- *
- * Empty unless the restaurant has at least one partner — a restaurant whose
- * every guest came from its own tables has no sources to compare, and a table
- * with one row saying so would be noise.
- *
- * Bucketed by signup day with the dashboard's own `localDay`, over the same
- * window `dashboardHistory` fetches, so the page's range control can sum it
- * with the same buckets it sums the signups tile with. "Used" is keyed by the
- * day the guest *joined*, not the day they used it: a row reads "of the guests
- * who joined from here in this range, this many have used their gift", which
- * is the question a partnership is judged by.
- *
- * The direct row always comes first. A retired partner appears only while it
- * has signups inside the window; a live one always does.
+ * The dashboard's "Signups by source", per local signup day over the history
+ * window. Empty unless the restaurant has a partner. "Used" is keyed by the day
+ * the guest joined, not the day they used it. A retired partner appears only
+ * while it has signups inside the window.
  */
 export async function signupSources(scope: {
   restaurantId: string;
@@ -221,9 +173,8 @@ export async function signupSources(scope: {
         gte(customer.createdAt, sql`now() - make_interval(days => ${FETCH_DAYS})`)
       )
     )
-    // By position, for the reason `BY_DAY` gives: Drizzle qualifies a column
-    // inside `group by` but not in the select list, so repeating the
-    // expression would not match.
+    // By position: Drizzle qualifies a column inside `group by` but not in the
+    // select list, so repeating the expression would not match.
     .groupBy(sql`1, 2`)
     .orderBy(sql`1`);
 

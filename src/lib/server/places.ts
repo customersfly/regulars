@@ -1,16 +1,9 @@
 import { env } from '$env/dynamic/private';
 
 /**
- * Google Places (New). Two callers, deliberately separate: `placeDetails` fills
- * in a restaurant while an admin provisions it, and `placeReviewStats` refreshes
- * Google review counts on the schedule, reached through the place ID that
- * provisioning stored (functional spec §6).
- *
- * The API key stays on the server — the browser talks to our own
- * /admin/api/places/* endpoints, which sit behind the admin guard.
- *
- * With no key configured, provisioning degrades to typing the details in by
- * hand, and review counts simply stop refreshing. Neither breaks.
+ * Google Places (New). The key stays on the server; the browser talks to
+ * /admin/api/places/*. With no key, provisioning degrades to typing the details
+ * in by hand and review counts stop refreshing.
  */
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
@@ -41,11 +34,7 @@ export interface PlaceDetails {
   userRatingCount: number | null;
 }
 
-/**
- * The link that opens Google's "write a review" box for a place. Constructed
- * rather than fetched — Places returns a maps URI for *viewing* a place, which
- * is not what a review request wants to send a guest to.
- */
+/** Opens Google's "write a review" box. Constructed, since Places only returns a URI for viewing a place. */
 export function reviewUrlForPlace(placeId: string): string {
   return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
 }
@@ -59,13 +48,11 @@ async function callPlaces(url: string, fieldMask: string, body?: unknown): Promi
       ...(body ? { 'Content-Type': 'application/json' } : {})
     },
     body: body ? JSON.stringify(body) : undefined,
-    // A hung request here would stall whatever is waiting on it — for the
-    // scheduled refresh that is the rest of the cron run.
+    // A hung request would stall the rest of the cron run.
     signal: AbortSignal.timeout(10_000)
   });
   if (!response.ok) {
-    // Google puts the useful part in the body; the status alone rarely says
-    // whether it's a bad key, a disabled API or a malformed request.
+    // Google puts the useful part (bad key, disabled API, malformed request) in the body.
     const detail = await response.text().catch(() => '');
     throw new Error(`places ${response.status}: ${detail.slice(0, 300)}`);
   }
@@ -73,9 +60,8 @@ async function callPlaces(url: string, fieldMask: string, body?: unknown): Promi
 }
 
 /**
- * Restaurant suggestions for what the admin has typed so far. `sessionToken`
- * groups the keystrokes and the eventual details lookup into one billable
- * session, so it must be the same token throughout and fresh afterwards.
+ * Restaurant suggestions for what the admin has typed. `sessionToken` groups the
+ * keystrokes and the details lookup into one billable session: same token throughout, fresh afterwards.
  */
 export async function suggestPlaces(
   input: string,
@@ -87,8 +73,6 @@ export async function suggestPlaces(
     {
       input,
       sessionToken,
-      // Restaurants only — this form provisions restaurants, and unfiltered
-      // results bury the right answer under shops and streets.
       includedPrimaryTypes: ['restaurant'],
       includedRegionCodes: ['us']
     }
@@ -141,16 +125,10 @@ export async function placeDetails(placeId: string, sessionToken: string): Promi
 }
 
 /**
- * Just the review figures for a place, for the scheduled refresh.
- *
- * Separate from `placeDetails` rather than a parameter on it, because that call
- * is one half of an Autocomplete *billing session*: its `sessionToken` groups an
- * admin's keystrokes and their final lookup into a single charge. A background
- * refresh has no session and must not invent one.
- *
- * `rating` and `userRatingCount` are Enterprise-tier fields, so every call here
- * is metered. This may only be reached from a scheduled, throttled caller —
- * never from a page load, where each viewer would cost a request.
+ * Review figures for the scheduled refresh. Separate from `placeDetails`, which
+ * is half of a billing session a background refresh must not invent. The fields
+ * are Enterprise-tier, so this is only reached from a scheduled, throttled
+ * caller, never a page load.
  */
 export async function placeReviewStats(
   placeId: string

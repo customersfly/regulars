@@ -1,27 +1,8 @@
 <script lang="ts">
   /**
-   * The shape of a number, under the number itself.
-   *
-   * A headline figure and a delta say where a restaurant stands and which way
-   * it moved; neither says whether it got there steadily or in one Saturday.
-   * That is what this draws — the same window the delta compares, at the size
-   * of a line of text.
-   *
-   * ## It is decoration, and says so
-   *
-   * `aria-hidden`, with no tooltip and no hit target. Every value in here is
-   * already stated in full by the tile's own text and by the chart below,
-   * whose `View as table` is the reachable form. A sparkline that invited
-   * interaction would be a third rendering of the same series and the only one
-   * a keyboard could not reach; this one is a texture behind a number, which is
-   * the honest thing for it to be.
-   *
-   * ## No scale, deliberately
-   *
-   * It carries no axis and no zero line, so it can only be read as a shape.
-   * That is the point of the size: at 40 pixels tall a labelled axis would be a
-   * claim the drawing cannot support. `TrendCard` below is where the same
-   * series is drawn to be *read*.
+   * The shape of a number, under the number itself. `aria-hidden` with no
+   * hit target: every value is already stated by the tile's text and reachable
+   * in the chart's `View as table`. No axis, so it can only be read as a shape.
    */
   let {
     values,
@@ -37,15 +18,13 @@
     class?: string;
   } = $props();
 
-  // A fixed drawing box stretched to whatever width the tile gives it.
-  // `preserveAspectRatio="none"` is what allows that, and is why bars are
-  // plain rectangles (a rounded corner would stretch into an ellipse) and the
-  // line carries `vector-effect="non-scaling-stroke"` (or it would thin out).
+  // A fixed box stretched with `preserveAspectRatio="none"`, which is why bars
+  // are plain rects (a rounded corner would stretch into an ellipse) and the
+  // line carries `vector-effect="non-scaling-stroke"`.
   const W = 100;
   const H = 32;
 
-  // A flat series is drawn along the floor rather than halfway up: a
-  // restaurant with thirty zero days has a quiet month, not an average one.
+  // A flat series is drawn along the floor rather than halfway up.
   let top = $derived(Math.max(...values, 0) || 1);
   let bottom = $derived(Math.min(...values, 0));
   let span = $derived(top - bottom || 1);
@@ -53,18 +32,14 @@
   let y = $derived((v: number) => H - ((v - bottom) / span) * H);
   let x = $derived((i: number) => (values.length < 2 ? 0 : (i / (values.length - 1)) * W));
 
-  // Every bar gets a hairline even at zero, so a run of quiet days reads as
-  // days that happened rather than as missing data.
+  // Every bar gets a hairline even at zero, so quiet days do not read as missing data.
   let barWidth = $derived(values.length ? Math.max(W / values.length - 0.6, 0.6) : 0);
 
   let line = $derived(values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(v)}`).join(' '));
   let area = $derived(values.length ? `${line} L${W},${H} L0,${H} Z` : '');
 
-  // Unique per instance: two sparklines on one page would otherwise share a
-  // gradient id, and the second would paint with the first one's colour.
-  // `$props.id()` rather than a random string because it is the same value on
-  // the server and in the browser — a random one changes at hydration, which
-  // is a `url(#…)` pointing at a gradient that no longer exists.
+  // `$props.id()` rather than a random string: a random one changes at
+  // hydration, leaving `url(#…)` pointing at nothing.
   const uid = $props.id();
   const gradient = `spark-${uid}`;
 </script>

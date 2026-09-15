@@ -4,12 +4,7 @@ import { sendsEmail, sendsSms } from './sending';
 import { smsBodyBudget } from './sms/templates/broadcast';
 import { parseDateTimeLocalInZone } from './time';
 
-/**
- * Parsing and validation for the broadcast composer, shared by the admin and
- * owner routes so the two cannot drift apart on what counts as sendable.
- * Mirrors `restaurant-form.ts`, which does the same job for the two restaurant
- * forms.
- */
+/** Parsing and validation for the broadcast composer. */
 
 export interface BroadcastFormValues {
   name: string;
@@ -32,8 +27,6 @@ export interface ParsedBroadcastForm {
   parsed: BroadcastInput & { scheduledFor: Date | null };
 }
 
-// Long enough for a real promotion, short enough that nobody pastes a
-// newsletter into a field that renders as plain paragraphs.
 const MAX_BODY = 4_000;
 const MAX_SUBJECT = 150;
 
@@ -42,10 +35,8 @@ function str(formData: FormData, key: string): string {
 }
 
 /**
- * The schedule field on its own — the start action posts it without the rest
- * of the form. Same parse, same zone rule, same message as `save`, so the two
- * buttons can never drift on what counts as a valid send time. Blank is not
- * an error: it means "send now".
+ * The schedule field on its own, for the start action, which posts it without
+ * the rest of the form. Blank is not an error: it means "send now".
  */
 export function parseScheduledFor(
   value: string,
@@ -64,28 +55,17 @@ export interface BroadcastFormContext {
   timeZone: string;
   /** Leads every text, so it is part of the budget. */
   restaurantName: string;
-  /**
-   * The restaurant's offer templates, so the budget can be measured against
-   * the *selected* template's promo code — codes vary in length between
-   * templates, so the budget varies per template. An unknown or absent
-   * selection is measured code-less, which `saveBroadcast`'s own template
-   * check backstops.
-   */
+  /** The offer templates, so the budget is measured against the selected one's promo code. */
   templates: Array<{ id: string; promoCode: string | null }>;
-  /** The offer URL's host — ~35 septets longer on a preview than in production. */
+  /** The offer URL's host, ~35 septets longer on a preview than in production. */
   origin: string;
   now?: Date;
 }
 
 /**
- * The schedule picker is a wall clock in the restaurant's zone — `timeZone` is
- * what anchors it, never the server's zone (UTC on workerd) or the browser's.
- *
- * The SMS body is checked against the real send-time budget rather than a round
- * number, which is why this needs the restaurant and the origin: the same body
- * that fits in production is ~35 septets too long on a preview deployment, and
- * a composer that promised otherwise would produce two-segment messages that
- * bill double.
+ * The schedule picker is a wall clock in the restaurant's zone, never the
+ * server's or the browser's. The SMS body is checked against the real
+ * send-time budget, which is why this needs the restaurant and the origin.
  */
 export function parseBroadcastForm(
   formData: FormData,
@@ -102,8 +82,7 @@ export function parseBroadcastForm(
     scheduledFor: str(formData, 'scheduledFor')
   };
 
-  // Anything unrecognised reads as email — the conservative direction. A typo
-  // in a posted field must not be able to start texting a restaurant's list.
+  // Anything unrecognised reads as email: a typo must not start texting a list.
   const channels: BroadcastChannels = BROADCAST_CHANNELS.includes(
     values.channels as BroadcastChannels
   )
@@ -115,9 +94,7 @@ export function parseBroadcastForm(
   const schedule = parseScheduledFor(values.scheduledFor, timeZone);
   const scheduledFor = schedule.scheduledFor;
 
-  // Measured against the shape this broadcast will actually send: an offer drop
-  // spends its link — and its template's promo code, if it has one — out of the
-  // same 160.
+  // An offer drop spends its link and promo code out of the same 160.
   const smsBudget = smsBodyBudget({
     restaurantName: ctx.restaurantName,
     promoCode: ctx.templates.find((t) => t.id === values.templateId)?.promoCode ?? null,
@@ -130,10 +107,8 @@ export function parseBroadcastForm(
   if (!values.name) message = 'Please name this campaign, so you can find it later.';
   else if (needsEmail && !values.subject) message = 'Please write a subject line.';
   else if (needsEmail && values.subject.length > MAX_SUBJECT) {
-    // Gated on `needsEmail` like the emptiness check above: a text-only save
-    // carries subject and body as hidden inputs so the copy survives a channel
-    // switch, and rejecting it over a field that is not on screen strands the
-    // owner on an error they cannot see to fix.
+    // Gated on `needsEmail`: a text-only save carries subject and body as
+    // hidden inputs, and rejecting a field not on screen strands the owner.
     message = `Subject lines must be ${MAX_SUBJECT} characters or fewer.`;
   } else if (needsEmail && !values.body) message = 'Please write the message.';
   else if (needsEmail && values.body.length > MAX_BODY) {
@@ -141,9 +116,6 @@ export function parseBroadcastForm(
   } else if (needsSms && !values.smsBody) {
     message = 'Please write the text message.';
   } else if (needsSms && smsUsed > smsBudget) {
-    // The number, not just "too long": the owner is trying to fit a sentence
-    // into a budget they cannot see the arithmetic of, and "17 too many" is
-    // actionable where "too long" is a guessing game.
     message = `The text message is ${smsUsed - smsBudget} characters too long. It has to fit one message, including your name, the offer link and code, and the STOP notice.`;
   } else if (schedule.message) {
     message = schedule.message;

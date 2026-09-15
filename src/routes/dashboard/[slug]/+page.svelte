@@ -46,10 +46,7 @@
     owner puts on a table, and the code is the ingredient it is made from — the
     same order the admin page states for the same reason.
 
-    Download only. The card is designed outside the app and uploaded by an
-    admin (decisions.md §41), so an owner has nothing to upload and no way to
-    replace one; what they were missing was the finished file, which they had
-    to ask us for every time a card got spilled on.
+    Download only: the card is designed outside the app and uploaded by an admin.
   -->
   <div class="mt-4">
     <Card.Root class="gap-0 py-0">

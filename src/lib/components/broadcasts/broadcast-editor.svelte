@@ -59,33 +59,22 @@
     recipients: number;
     basePath: string;
     previewHtml: string;
-    /** The restaurant's IANA zone — every wall clock in this form lives in it. */
+    /** The restaurant's IANA zone; every wall clock in this form lives in it. */
     timezone: string;
-    /**
-     * `restaurant.redemption`, as the column's string. The offer link is the
-     * same URL whatever the mode; what it opens is not, and the copy under the
-     * offer picker has to say which.
-     */
+    /** `restaurant.redemption`, as the column's string. */
     redemption: string;
     /**
-     * Septets left for the text: without an offer, and per template when one is
-     * attached — templates' promo codes differ in length, so each has its own
-     * figure. Measured on the server against this deployment's origin, so the
-     * counter below is the send's own arithmetic rather than an approximation
-     * of it. `withOfferFloor` is the worst-case with-offer figure, for a
-     * selected template the map has no entry for.
+     * Septets left for the text, measured on the server: without an offer, per
+     * template when one is attached, and `withOfferFloor` for a template the map
+     * has no entry for.
      */
     smsBudget: { withoutOffer: number; withOfferFloor: number; byTemplate: Record<string, number> };
     restaurantName: string;
     form: Record<string, unknown> | null;
   } = $props();
 
-  // What the offer link is, in the owner's own terms: a straight ordering
-  // link for an online restaurant, a gift page with a door per mode otherwise.
   let inStore = $derived(redemption === 'in-store' || redemption === 'both');
   let linkWord = $derived(inStore ? 'gift link' : 'ordering link');
-  // Where the online door lands for the picked offer: its own link when it
-  // has one, the restaurant's ordering site otherwise.
   let onlineHost = $derived.by(() => {
     const url = selectedTemplate?.orderingUrl;
     if (!url) return null;
@@ -107,17 +96,11 @@
 
   const num = new Intl.NumberFormat('en-US');
 
-  // Floor for the schedule picker, on the restaurant's clock like the input
-  // itself. Convenience only — the server rejects a past time regardless,
-  // since nothing stops a crafted post.
+  // Convenience only; the server rejects a past time regardless.
   let nowLocal = $derived(dateTimeLocalInZone(new Date(), timezone));
 
-  /**
-   * What the send button says, from what the "Send at" field holds. The
-   * field's value is a wall-clock time in the restaurant's zone, so it is
-   * parsed field by field rather than through `new Date(string)`, which would
-   * read it in the browser's zone and could shift the day.
-   */
+  // The "Send at" value is a wall clock in the restaurant's zone, so it is
+  // parsed field by field: `new Date(string)` would read it in the browser's zone.
   const whenFormat = new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
@@ -135,16 +118,13 @@
   let sendOpen = $state(false);
   let stopOpen = $state(false);
 
-  // The inline "new offer" dialog keeps its whole lifecycle out of the save
-  // form's hands: its own submitting flag, and its errors held here rather
-  // than in `form`, so a failed create never raises the page-level alert.
+  // The "new offer" dialog's errors are held here rather than in `form`, so a
+  // failed create never raises the page-level alert.
   let offerOpen = $state(false);
   let offerSubmitting = $state(false);
   let offerError = $state<string | null>(null);
 
-  // Seeded once and then owned by the form, so a re-render can't clobber what
-  // is being typed. `untrack` is what the restaurant edit page does for the
-  // same reason.
+  // Seeded once and then owned by the form, so a re-render cannot clobber what is being typed.
   let values = $state(
     untrack(() => ({
       name: broadcast.name,
@@ -153,8 +133,7 @@
       subject: broadcast.subject,
       body: broadcast.body,
       templateId: broadcast.templateId ?? '',
-      // Rendered on the restaurant's clock — the exact inverse of how the
-      // server parsed it, so a saved value reloads as the string picked.
+      // The inverse of how the server parsed it, so a saved value reloads as the string picked.
       scheduledFor: broadcast.scheduledFor
         ? dateTimeLocalInZone(new Date(broadcast.scheduledFor), timezone)
         : ''
@@ -169,20 +148,11 @@
   let editable = $derived(broadcast.status === 'draft' || broadcast.status === 'scheduled');
   let live = $derived(broadcast.status === 'sending');
 
-  // The same predicates the sends read, imported from the shared module — a
-  // private spelling of 'both' here is how a future channel value updates the
-  // server and silently not this form.
   let sendsEmail = $derived(sendsEmailOn(values.channels));
   let sendsText = $derived(sendsSmsOn(values.channels));
 
-  // The same `gsm7`/`septets` the send uses, imported from the shared module —
-  // a second implementation here is how a composer promises one message and the
-  // bill says two.
-  // The *selected* template's budget, not a shared with-offer figure: switching
-  // templates re-derives the room, because a longer promo code costs the body.
   // A template the map has no entry for falls back to the worst-case with-offer
-  // floor, never the code-less budget — over-promising here is exactly the
-  // two-segment bill the shared arithmetic exists to prevent.
+  // floor, never the code-less budget.
   let smsRoom = $derived(
     values.templateId
       ? (smsBudget.byTemplate[values.templateId] ?? smsBudget.withOfferFloor)
@@ -193,12 +163,8 @@
 
   let selectedTemplate = $derived(templates.find((t) => t.id === values.templateId));
 
-  // What the guest's phone actually shows, assembled here from the same parts
-  // the template assembles server-side — `brandLead` included, so a long or
-  // curly-quoted restaurant name is clamped and folded here exactly as the
-  // send will clamp and fold it. The promo code is the selected template's
-  // real one; the link is a placeholder — each guest's is their own — and its
-  // *length* is what the budget above already accounted for.
+  // Assembled from the same parts as the server template, `brandLead` included.
+  // The link is a placeholder; its length is what the budget above accounted for.
   let smsPreview = $derived(
     [
       brandLead(restaurantName),
@@ -230,10 +196,9 @@
     };
   }
 
-  // Deliberately never calls `update()`: applyAction would replace the `form`
-  // prop, clearing whatever page-level alert is showing. Success refreshes the
-  // page data instead, and only then selects the new offer — a native select
-  // bound to a value with no matching option yet renders blank.
+  // Never calls `update()`: applyAction would replace the `form` prop and clear
+  // the page-level alert. The new offer is selected only after invalidateAll,
+  // because a native select bound to a value with no matching option renders blank.
   function trackNewOffer() {
     offerSubmitting = true;
     offerError = null;
@@ -247,8 +212,7 @@
       } else if (result.type === 'failure') {
         offerError = (result.data?.message as string | undefined) ?? 'Something went wrong.';
       } else if (result.type === 'redirect') {
-        // A signed-out session answers with a redirect to the login page —
-        // follow it rather than reporting it as an error.
+        // A signed-out session redirects to the login page; follow it.
         await applyAction(result);
       } else {
         offerError = 'Something went wrong.';
@@ -257,9 +221,6 @@
   }
 </script>
 
-<!-- The same container every other campaigns page sits in: `max-w-5xl` *with*
-     its `px-4`. Without the padding this one page ran sixteen pixels wider than
-     its siblings on each side. -->
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4">
   <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
     <div class="flex flex-col gap-2">
@@ -270,8 +231,7 @@
         <ArrowLeftIcon class="size-4" />
         All campaigns
       </a>
-      <!-- `h2` for the reason `automation-detail` gives: both layouts that
-           render this composer already carry the page's `h1`. -->
+      <!-- `h2`: both layouts that render this composer already carry the page's `h1`. -->
       <h2 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
         {broadcast.name || 'New one-time campaign'}
       </h2>
@@ -309,13 +269,6 @@
     </Alert.Root>
   {/if}
 
-  <!--
-    The send rail sticks. Composing a message is scrolling work — the body
-    box alone is ten rows — and the recipient count, the schedule and the
-    button that spends money all used to scroll away from the text they
-    apply to, so the last thing an owner saw before pressing send was
-    whatever happened to be beside it.
-  -->
   <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
     <Card.Root>
       <Card.Header>
@@ -383,8 +336,7 @@
                 </Field.FieldDescription>
               </Field.Field>
             {:else}
-              <!-- Carried, not dropped: switching back to email must not lose
-                   copy that is already written. -->
+              <!-- Carried, so switching back to email does not lose copy already written. -->
               <input type="hidden" name="subject" value={values.subject} />
               <input type="hidden" name="body" value={values.body} />
             {/if}
@@ -409,13 +361,8 @@
                   message a text can be.
                 </Field.FieldDescription>
                 {#if values.smsBody}
-                  <!-- The same phone mock the automation pages and the demo
-                       render, so an owner is shown one idea of what a text
-                       looks like rather than three. No segment count: the
-                       assembled string here carries a placeholder link, so a
-                       count taken from it would be a count of a message
-                       nobody receives — the budget under the field above is
-                       the send's own arithmetic. -->
+                  <!-- No segment count: the assembled string carries a placeholder
+                       link, so a count taken from it would be of a message nobody receives. -->
                   <div class="pt-1">
                     <SmsPreview {restaurantName} body={smsPreview} />
                   </div>
@@ -444,111 +391,100 @@
                   : ''}. Without one, this is an announcement.
               </Field.FieldDescription>
 
-              <!-- Wrapped: a vertical `Field` puts `w-full` on every direct
-                   child, which stretched this small secondary action across the
-                   whole column. -->
+              <!-- Wrapped: a vertical `Field` puts `w-full` on every direct child. -->
               {#if editable}
                 <div>
-                <Dialog.Root
-                  bind:open={offerOpen}
-                  onOpenChange={(open) => {
-                    if (open) offerError = null;
-                  }}
-                >
-                  <Dialog.Trigger>
-                    {#snippet child({ props })}
-                      <!-- type="button": this trigger sits inside the save
-                           form, and a bare <button> in there submits it. -->
-                      <Button {...props} type="button" variant="outline" size="sm" class="w-fit">
-                        New offer
-                      </Button>
-                    {/snippet}
-                  </Dialog.Trigger>
-                  <!--
-                    The form lives inside the dialog's own content —
-                    `Dialog.Content` is portalled to the end of the document,
-                    so it is not nested in the save form that surrounds the
-                    trigger.
-                  -->
-                  <Dialog.Content>
-                    <Dialog.Header>
-                      <Dialog.Title>New offer</Dialog.Title>
-                      <Dialog.Description>
-                        Goes into your offer library too, so any one-time campaign can attach it.
-                      </Dialog.Description>
-                    </Dialog.Header>
-                    <form method="post" action="?/addTemplate" use:enhance={trackNewOffer}>
-                      <Field.FieldGroup>
-                        {#if offerError}
-                          <Alert.Root variant="destructive">
-                            <CircleAlertIcon />
-                            <Alert.Description>{offerError}</Alert.Description>
-                          </Alert.Root>
-                        {/if}
-                        <div class="grid gap-4 sm:grid-cols-2">
+                  <Dialog.Root
+                    bind:open={offerOpen}
+                    onOpenChange={(open) => {
+                      if (open) offerError = null;
+                    }}
+                  >
+                    <Dialog.Trigger>
+                      {#snippet child({ props })}
+                        <!-- type="button": a bare <button> inside the save form submits it. -->
+                        <Button {...props} type="button" variant="outline" size="sm" class="w-fit">
+                          New offer
+                        </Button>
+                      {/snippet}
+                    </Dialog.Trigger>
+                    <!-- `Dialog.Content` is portalled, so the form inside it is not nested in the save form. -->
+                    <Dialog.Content>
+                      <Dialog.Header>
+                        <Dialog.Title>New offer</Dialog.Title>
+                        <Dialog.Description>
+                          Goes into your offer library too, so any one-time campaign can attach it.
+                        </Dialog.Description>
+                      </Dialog.Header>
+                      <form method="post" action="?/addTemplate" use:enhance={trackNewOffer}>
+                        <Field.FieldGroup>
+                          {#if offerError}
+                            <Alert.Root variant="destructive">
+                              <CircleAlertIcon />
+                              <Alert.Description>{offerError}</Alert.Description>
+                            </Alert.Root>
+                          {/if}
+                          <div class="grid gap-4 sm:grid-cols-2">
+                            <Field.Field>
+                              <Field.FieldLabel for="newTemplateName">Name</Field.FieldLabel>
+                              <Input
+                                id="newTemplateName"
+                                name="templateName"
+                                placeholder="Slow Tuesday"
+                                required
+                              />
+                              <Field.FieldDescription>
+                                Your label, never shown to guests.
+                              </Field.FieldDescription>
+                            </Field.Field>
+                            <Field.Field>
+                              <Field.FieldLabel for="newTemplatePromoCode"
+                                >Promo code</Field.FieldLabel
+                              >
+                              <Input
+                                id="newTemplatePromoCode"
+                                name="templatePromoCode"
+                                maxlength={16}
+                                placeholder="BOGOPIZZA"
+                                class="uppercase"
+                              />
+                              <Field.FieldDescription>
+                                Optional: the code guests enter at your ordering checkout.
+                              </Field.FieldDescription>
+                            </Field.Field>
+                          </div>
                           <Field.Field>
-                            <Field.FieldLabel for="newTemplateName">Name</Field.FieldLabel>
-                            <Input
-                              id="newTemplateName"
-                              name="templateName"
-                              placeholder="Slow Tuesday"
+                            <Field.FieldLabel for="newTemplateDescription">Offer</Field.FieldLabel>
+                            <Textarea
+                              id="newTemplateDescription"
+                              name="templateDescription"
+                              rows={2}
+                              placeholder="A free starter on your next visit"
                               required
                             />
                             <Field.FieldDescription>
-                              Your label, never shown to guests.
+                              Shown to guests exactly as written.
                             </Field.FieldDescription>
                           </Field.Field>
-                          <Field.Field>
-                            <Field.FieldLabel for="newTemplatePromoCode"
-                              >Promo code</Field.FieldLabel
-                            >
-                            <Input
-                              id="newTemplatePromoCode"
-                              name="templatePromoCode"
-                              maxlength={16}
-                              placeholder="BOGOPIZZA"
-                              class="uppercase"
-                            />
-                            <Field.FieldDescription>
-                              Optional: the code guests enter at your ordering checkout.
-                            </Field.FieldDescription>
-                          </Field.Field>
-                        </div>
-                        <Field.Field>
-                          <Field.FieldLabel for="newTemplateDescription">Offer</Field.FieldLabel>
-                          <Textarea
-                            id="newTemplateDescription"
-                            name="templateDescription"
-                            rows={2}
-                            placeholder="A free starter on your next visit"
-                            required
-                          />
-                          <Field.FieldDescription>
-                            Shown to guests exactly as written.
-                          </Field.FieldDescription>
-                        </Field.Field>
-                      </Field.FieldGroup>
-                      <Dialog.Footer class="mt-6">
-                        <Dialog.Close>
-                          {#snippet child({ props })}
-                            <Button {...props} type="button" variant="outline">Cancel</Button>
-                          {/snippet}
-                        </Dialog.Close>
-                        <Button type="submit" disabled={offerSubmitting}>
-                          {#if offerSubmitting}<Spinner />{/if}
-                          Add offer
-                        </Button>
-                      </Dialog.Footer>
-                    </form>
-                  </Dialog.Content>
-                </Dialog.Root>
+                        </Field.FieldGroup>
+                        <Dialog.Footer class="mt-6">
+                          <Dialog.Close>
+                            {#snippet child({ props })}
+                              <Button {...props} type="button" variant="outline">Cancel</Button>
+                            {/snippet}
+                          </Dialog.Close>
+                          <Button type="submit" disabled={offerSubmitting}>
+                            {#if offerSubmitting}<Spinner />{/if}
+                            Add offer
+                          </Button>
+                        </Dialog.Footer>
+                      </form>
+                    </Dialog.Content>
+                  </Dialog.Root>
                 </div>
               {/if}
             </Field.Field>
 
-            <!-- Secondary, deliberately: Send is the one primary on this page,
-                 and two amber buttons made saving a draft look as weighty as
-                 spending money. -->
             {#if editable}
               <Button type="submit" variant="outline" disabled={submitting} class="w-fit">
                 {#if submitting}<Spinner />{/if}
@@ -566,11 +502,6 @@
           <Card.Title class="font-display text-base font-semibold tracking-tight">Send</Card.Title>
         </Card.Header>
         <Card.Content class="flex flex-col gap-4">
-          <!-- The figure an owner needs from this card changes with the state.
-               Before sending it is the audience, the one number weighed before
-               pressing the button under it; afterwards it is who was actually
-               reached — the list size of today says nothing about a send that
-               already happened. -->
           {#if broadcast.status === 'sent'}
             <div class="flex items-baseline gap-2">
               <span class="font-display text-3xl font-semibold tracking-tight tabular-nums">
@@ -609,9 +540,6 @@
             <AlertDialog.Root bind:open={sendOpen}>
               <AlertDialog.Trigger>
                 {#snippet child({ props })}
-                  <!-- Named by what the field above it holds: a filled "Send
-                       now" beside a blank "Send at" read as the form's submit,
-                       and "Schedule" alone did not say for when. -->
                   <Button {...props} class="w-full" disabled={recipients === 0}>
                     <SendIcon />
                     {scheduledLabel}
@@ -682,14 +610,7 @@
         </Card.Content>
       </Card.Root>
 
-      <!-- The test send is the *email*, so the card only exists while the
-           broadcast has one. A text-only broadcast would otherwise offer a
-           test built from the hidden, possibly empty subject and body — a
-           message unrelated to anything that will actually go out. A real SMS
-           test is deliberately not offered: it spends money per click, and
-           the text preview beside the composer shows the assembled message
-           already. Only while the message can still change: a test of a
-           campaign that has gone out tests nothing. -->
+      <!-- The test send is the email alone; no SMS test, since it spends money per click. -->
       {#if sendsEmail && editable}
         <Card.Root>
           <Card.Header>
@@ -747,10 +668,6 @@
         </Card.Description>
       </Card.Header>
       <Card.Content class="flex flex-col gap-3">
-        <!-- The header line an inbox would show above the message. The
-             subject was a badge in the card header before, which put the
-             one line a guest reads first furthest from the thing it
-             belongs to. -->
         <div
           class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border border-b-0 bg-muted/50 px-4 py-3"
         >
@@ -762,9 +679,7 @@
             {broadcast.subject || 'No subject yet'}
           </span>
         </div>
-        <!-- The shared preview pane: srcdoc + sandbox="", so the composed
-             body cannot run anything or reach back into the page. One
-             component with /demo/messages and the automation pages. -->
+        <!-- srcdoc + sandbox="", so the composed body cannot run anything or reach the page. -->
         <EmailPreview
           subject={broadcast.subject}
           html={previewHtml}

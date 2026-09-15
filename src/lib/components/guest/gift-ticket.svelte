@@ -14,30 +14,10 @@
   import StoreIcon from '@lucide/svelte/icons/store';
   import type { Snippet } from 'svelte';
 
-  /**
-   * One gift on a guest's offer, drawn as the ticket it is: the gift above a
-   * perforated tear line, its doors on the stub below. After "Redeem in store"
-   * the stub becomes the screen for staff — one large countdown and nothing
-   * else — and after the window closes it settles to a stamped, spent stub.
-   *
-   * A component because an offer carries a gift per welcome offer
-   * (decisions.md §52) and the page draws one of these each. A guest holding
-   * one sees exactly the page this was extracted from: the `masthead` snippet
-   * and the `letterhead` are where the mark and the restaurant's name go in
-   * that case, and a set puts them above the stack and numbers each ticket
-   * instead.
-   *
-   * While the guest is still choosing, a ticket does not offer its doors
-   * straight away. `choice` is `'open'` until the guest chooses it — the stub
-   * holds one "Choose this gift" button and the code stays hidden — and
-   * `'selected'` once they have, when the doors appear with a line saying that
-   * using one makes this the pick. Choosing writes nothing: the pick is still
-   * the first door tapped, in the server's conditional UPDATE. The page owns
-   * which ticket is selected, because choosing one collapses the others.
-   *
-   * Every door is a POST. Mail clients, link scanners and hover preloads all
-   * GET, and a GET that stamped a click would count a scanner as a guest.
-   */
+  // One gift on a guest's offer, drawn as a ticket: the gift above a tear line,
+  // its doors on the stub below. Choosing (`choice`) is page state and writes
+  // nothing; the pick is the first door tapped. Every door is a POST: a GET
+  // that stamped a click would count a scanner as a guest.
   interface Gift {
     id: string;
     description: string;
@@ -89,32 +69,23 @@
     heading?: string | null;
     masthead?: Snippet;
     footer?: Snippet;
-    /**
-     * The redemption landed. The page owns the anchors, because the shared
-     * ticker has to see them: the age is the server's, mapped onto this
-     * device's clock at the moment the response arrived.
-     */
+    /** The redemption landed; the page owns the anchors so the shared ticker sees them. */
     onRedeemed: (giftId: string, ageMs: number) => void;
   } = $props();
 
   let confirmOpen = $state(false);
   let submitting = $state(false);
 
-  // Follows the anchor rather than `gift.redeemedAt` directly: the redemption
-  // is real the moment the action succeeds, and the ticket must say so even if
-  // the post-action re-fetch is still in flight (or failed).
+  // Follows the anchor, not `gift.redeemedAt` alone: the redemption is real
+  // before the post-action re-fetch lands.
   let redeemed = $derived(anchor !== null || gift.redeemedAt !== null);
   let liveVisible = $derived(isLive(anchor, now));
   let remaining = $derived(anchor ? countdown(remainingMs(anchor, now)) : '0:00');
 
-  // A code is something to type at checkout, so it is shown only on a ticket
-  // whose doors are showing — or were, once it is spent. Three codes on three
-  // unchosen tickets read as three gifts to use.
+  // Three codes on three unchosen tickets read as three gifts to use.
   let showCode = $derived(Boolean(gift.promoCode) && choice !== 'open');
 
-  // Device-local on purpose: staff and guest are in the same room, and this
-  // renders only after hydration. Derived from the anchor, not the server's
-  // epoch ms, so it agrees with the clock on the phone staff are looking at.
+  // Device-local on purpose, so it agrees with the phone staff are looking at.
   let confirmedTime = $derived(
     anchor
       ? new Date(anchor.clientMs - anchor.ageMs).toLocaleTimeString([], {
@@ -124,9 +95,7 @@
       : null
   );
 
-  // The settled badge's date, in the restaurant's zone like every stored date
-  // the guest is shown. The stored instant when the re-fetch has landed; the
-  // anchor's arithmetic while it has not.
+  // The settled badge's date, in the restaurant's zone.
   let day = $derived(
     zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
@@ -148,29 +117,25 @@
       update: () => Promise<void>;
     }) => {
       submitting = false;
-      // The dialog no longer closes itself once its action submits a form, so
-      // close it here on success. The anchor is handed up from the device clock
-      // at the moment the response arrived — the staff screen must not wait on
-      // the load re-fetch `update()` starts — and carries the server-computed
-      // age, so latency shortens the window instead of quietly extending it.
+      // The dialog does not close itself once its action submits a form. The
+      // anchor is handed up before `update()` so the staff screen does not wait
+      // on the re-fetch; it carries the server's age, so latency shortens the
+      // window rather than extending it.
       if (result.type === 'success') {
         confirmOpen = false;
         const age = result.data?.redeemedAgoMs;
         onRedeemed(gift.id, typeof age === 'number' ? age : 0);
       }
       await update();
-      // `update()` only re-fetches load data on success; after a refusal the
-      // ticket must stop offering a door that is shut, so re-fetch here. A 409
-      // means somebody redeemed it already and the fresh data settles it; on a
-      // 429 the gift is untouched and the dialog stays open showing the message.
+      // `update()` only re-fetches on success; after a refusal the ticket must
+      // stop offering a door that is shut.
       if (result.type === 'failure') await invalidateAll();
     };
   }
 </script>
 
-<!-- `overflow-hidden` is what turns the two notch circles into cut-outs in the
-     card's edge. The id and tabindex let the page move focus here when the
-     guest chooses this gift, since the button they pressed is replaced. -->
+<!-- `overflow-hidden` clips the notch circles into cut-outs. The id and tabindex
+     let the page move focus here when the Choose button is replaced. -->
 <article
   id="gift-{gift.id}"
   tabindex="-1"
@@ -181,8 +146,6 @@
 >
   <header class="relative px-6 pt-9 pb-7 sm:px-10">
     {#if number !== null}
-      <!-- The printed number in the corner of a ticket from a book of them.
-           Readers get the count in words; the "No." is for the eye. -->
       <p class="absolute top-3 right-5 font-display text-sm text-muted-foreground">
         <span aria-hidden="true">No. {number}</span>
         <span class="sr-only">Gift {number}{setSize ? ` of ${setSize}` : ''}</span>
@@ -202,9 +165,7 @@
       <MenuRule class="mx-auto my-5 max-w-32" />
     {/if}
 
-    <!-- Spent, the gift steps back to the muted ink rather than a faded amber:
-         a half-opacity amber was about 2:1 and unreadable to the staff member
-         the stub is shown to. -->
+    <!-- Spent, the gift steps back to the muted ink: half-opacity amber was ~2:1. -->
     <div class="relative">
       <p
         class={[
@@ -215,8 +176,6 @@
         {gift.description}
       </p>
       {#if redeemed && !liveVisible}
-        <!-- The rubber stamp lands across the gift itself, the way a stamp lands
-             on a spent ticket — never over the code or the line that says when. -->
         <span
           class="stamp pointer-events-none absolute top-1/2 left-1/2 font-display text-3xl font-bold tracking-[0.22em] text-primary-ink uppercase"
           aria-hidden="true"
@@ -228,7 +187,6 @@
     {#if showCode}
       <p class="mt-4 text-sm text-muted-foreground">
         {liveVisible ? 'Code for the till' : 'Code'}
-        <!-- Struck through once spent, so it does not read as a code to use. -->
         <span
           class={[
             'ms-1.5 rounded-md bg-muted px-2 py-1 font-mono text-base font-semibold tracking-wider',
@@ -244,23 +202,17 @@
   <div class="tear" role="presentation"></div>
 
   <div class="relative flex flex-col items-center gap-5 px-6 pt-7 pb-8 sm:px-10">
-    <!-- Always mounted so assistive tech reliably announces the text when it
-         appears — a live region created together with its content is skipped by
-         some screen readers. The message is stable on purpose: the per-second
-         countdown below is a timer, not a status, and must not be re-announced
-         on every tick. -->
+    <!-- Always mounted: a live region created together with its content is
+         skipped by some screen readers. The countdown is a timer, not a status. -->
     <p role="status" class="sr-only">
       {anchor ? 'Gift redeemed. Show this screen to the member of staff serving you.' : ''}
     </p>
 
     {#if liveVisible}
-      <!-- The screen for staff. One huge number that is visibly counting: a
-           screenshot shows a frozen one, the live page ticks down. -->
+      <!-- The screen for staff: a visibly counting number, which a screenshot cannot fake. -->
       <div class="flex w-full flex-col items-center gap-3 rounded-2xl bg-primary/10 px-6 py-6">
         <CircleCheckIcon class="size-10 text-primary-ink" />
-        <!-- role="timer" is implicitly aria-live="off": the tick is for the
-             eyes of staff, and screen readers already got the one-time
-             announcement above. -->
+        <!-- role="timer" is implicitly aria-live="off". -->
         <p
           role="timer"
           class="font-display text-7xl leading-none font-semibold tracking-tight tabular-nums sm:text-8xl"
@@ -275,14 +227,10 @@
         </p>
       </div>
     {:else if redeemed}
-      <!-- One sentence: the heading says it was enjoyed and the stamp says it
-           is spent, so the stub only has to say when. -->
       <p class="text-sm text-muted-foreground">
         Used{redeemedOn ? ` on ${redeemedOn}` : ''}. We hope it was delicious.
       </p>
     {:else if choice === 'open'}
-      <!-- Choosing is a page state, not a write: nothing reaches the server
-           until a door on the chosen ticket is tapped. -->
       <Button size="guest" variant="outline" class="w-full" onclick={() => onChoose?.()}>
         Choose this gift
       </Button>
@@ -298,9 +246,7 @@
       </p>
 
       {#if choice === 'selected'}
-        <!-- The one warning the choice needs, *above* the doors it is about:
-             the first door tapped writes the pick for good (decisions.md §52),
-             so it has to be read before the tap, not found under it. -->
+        <!-- Above the doors: the first door tapped writes the pick for good. -->
         <p class="text-sm text-muted-foreground">
           Using this gift makes it your pick, and the others go away.
           <button
@@ -313,17 +259,11 @@
         </p>
       {/if}
 
-      <!-- Two doors are drawn at equal weight. The page cannot know whether
-           the guest is at the table or on the sofa, and a filled "Order online"
-           over an outline "Redeem in store" decided for them — the bright one
-           is the thumb's target, it leaves the site, and it writes the pick. One
-           door alone keeps the fill, since there is nothing to choose between. -->
+      <!-- Two doors are drawn at equal weight: a filled one would decide for the guest. -->
       {@const twoDoors = gift.canOrderOnline && canRedeemInStore}
       <div class="flex w-full flex-col items-center gap-3">
         {#if gift.canOrderOnline}
-          <!-- A plain form on purpose: the action answers with a redirect to
-               the restaurant's own site, and `enhance` would hand that to
-               `goto()`, which refuses to leave this origin. -->
+          <!-- No `use:enhance`: the redirect leaves the origin and goto() refuses. -->
           <form method="post" action="?/online" class="w-full">
             <input type="hidden" name="item" value={gift.id} />
             <Button
@@ -359,8 +299,8 @@
                 <AlertDialog.Description>
                   Only do this <span class="font-semibold text-foreground"
                     >in front of a member of staff</span
-                  >. It uses this one-time gift for good and can't be undone. Staff will want to
-                  see the screen that follows.
+                  >. It uses this one-time gift for good and can't be undone. Staff will want to see
+                  the screen that follows.
                 </AlertDialog.Description>
               </AlertDialog.Header>
 
@@ -373,9 +313,7 @@
 
               <AlertDialog.Footer>
                 <AlertDialog.Cancel size="guest">Not yet</AlertDialog.Cancel>
-                <!-- Inside `Content`: it is portalled to the end of the
-                     document, so a button in here is in no form that wraps the
-                     dialog. Closed from the callback above. -->
+                <!-- Inside `Content`, which is portalled: a button here is in no form that wraps the dialog. -->
                 <form method="post" action="?/redeem" use:enhance={track} class="w-full sm:w-auto">
                   <input type="hidden" name="item" value={gift.id} />
                   <Button type="submit" size="guest" class="w-full" disabled={submitting}>
@@ -395,9 +333,7 @@
 </article>
 
 <style>
-  /* The perforation: a dashed rule with a semicircle bitten out of each edge.
-     The notches are painted in the page backdrop's colour and clipped by the
-     card's overflow, so they read as cut-outs rather than as circles on top. */
+  /* The perforation: notches painted in the backdrop colour and clipped by the card's overflow. */
   .tear {
     position: relative;
     height: 0;

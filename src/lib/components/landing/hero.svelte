@@ -5,15 +5,12 @@
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import TableCard from '$lib/components/landing/table-card.svelte';
 
-  // The real welcome text, assembled the way `welcomeOfferSms` assembles it:
-  // brand lead, the offer, the code, the tracked link, the STOP notice. Quoted
-  // here rather than paraphrased so the length on the page is the length in the
-  // phone — the footer says it fits one text, which is only true at this length.
+  // Assembled the way `welcomeOfferSms` assembles it, at real length: the
+  // footer says it fits one text, which is only true at this length.
   const welcomeSms =
     'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm Reply STOP to opt out';
 
-  // Thirty days of link clicks, drawn as the dashboard draws them. Hand-picked
-  // rather than random so the shape is the same on the server and the client.
+  // Hand-picked rather than random so the shape matches on server and client.
   const clicks = [2, 1, 3, 2, 4, 3, 5, 4, 3, 6, 5, 4, 7, 6, 8, 5, 7, 9, 6, 8];
   const peak = Math.max(...clicks);
 </script>
@@ -45,8 +42,7 @@
           Turn first-time guests into
           <span class="relative inline-block whitespace-nowrap">
             <em class="text-primary-ink italic">regulars</em>
-            <!-- Drawn on, once, the way a pen would. `--draw-length` and the
-                 dash array are the same number: the path's own length. -->
+            <!-- `--draw-length` and the dash array are the same number: the path's own length. -->
             <svg
               class="absolute -bottom-1 left-0 w-full sm:-bottom-2"
               height="14"
@@ -95,13 +91,9 @@
     </div>
   </div>
 
-  <!-- The loop as three physical things: the card on the table, the message it
-       sends, the number it moves. Connected left to right by the dashed flight
-       path, which is the only decoration on this page that is not an artifact. -->
   <div class="relative mx-auto w-full max-w-6xl px-6 pt-14 pb-16 sm:pt-16 lg:pb-24">
-    <!-- The three artifacts only go side by side from `xl`. Laid out in a row at
-         `lg` they come to 896px of fixed widths in a 976px column, which leaves
-         the card's rotated corner hanging over the page gutter. -->
+    <!-- Side by side only from `xl`: at `lg` the fixed widths overflow the
+         column and the card's rotated corner hangs over the gutter. -->
     <div
       class="relative flex flex-col items-center gap-8 xl:flex-row xl:items-center xl:justify-between xl:gap-2"
     >
@@ -109,13 +101,10 @@
         <TableCard class="rotate-[-4deg]" />
       </div>
 
-      <!-- The flight path, drawn one hop at a time between the artifacts rather
-           than as a single line behind them: a long path stretched over the row
-           is a curve that has to miss three boxes whose widths it cannot know. -->
+      <!-- One hop at a time: a single path behind the row would have to miss
+           three boxes whose widths it cannot know. -->
       {@render hop()}
 
-      <!-- The welcome text, at its real length, with the count that decides
-           what it costs. -->
       <div class="w-full max-w-sm shrink-0" aria-hidden="true">
         <div class="rounded-3xl border bg-card p-4 shadow-xl shadow-foreground/8">
           <div class="flex items-center justify-between gap-3 pb-3">
@@ -142,7 +131,6 @@
 
       {@render hop()}
 
-      <!-- What the click does on the owner's side. -->
       <div class="w-full max-w-64 shrink-0" aria-hidden="true">
         <div class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
           <div class="flex items-center gap-2 text-primary-ink">

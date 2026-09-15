@@ -2,14 +2,9 @@
   import type { Snippet } from 'svelte';
   import { guestAccent } from '$lib/guest-accent';
 
-  // The shell every guest-facing page (VIP signup, hosted offer) renders inside:
-  // a full-viewport "paper menu" backdrop, a centred column, and the one line
-  // of CustomersFly attribution. The root layout drops its header and footer
-  // for these routes (BARE_ROUTES), so this is all the chrome there is.
-  //
-  // `accent` is the restaurant's chosen ink (`$lib/guest-accent`): the paper is
-  // the same stock for every restaurant, the ink is theirs. Omitted — a guest
-  // error page that could not name the restaurant — it is the house amber.
+  // The shell every guest-facing page renders inside; these routes are
+  // BARE_ROUTES, so this is all the chrome there is. `accent` is the
+  // restaurant's ink (`$lib/guest-accent`); omitted, it is the house amber.
   let {
     stepper,
     accent = null,
@@ -24,34 +19,18 @@
     document.documentElement.classList.add('guest-paper');
     return () => document.documentElement.classList.remove('guest-paper');
   });
-  // Set on :root, not a wrapper, for the reason the palette below is: the
-  // in-store confirmation dialog is portalled to <body>, outside any wrapper,
-  // and its button must wear the same ink as the ticket that opened it. The
-  // values come from the fixed list, never from a request.
-  //
-  // `html:root`, not `:root`: the app stylesheet declares `--primary-ink` on
-  // `:root` and `.dark`, and the pinned palette below on `:root.dark`, and in
-  // dev the bundle's styles land after this tag — at equal specificity the ink
-  // lost to them and only the monogram's fill, which nothing else declares,
-  // changed. One extra type selector outranks all three without `!important`.
-  //
-  // The fill, its text and the focus ring follow the ink too: the buttons, the
-  // ticked checkbox and the live ticket's ring are the parts a guest acts on,
-  // and leaving them amber put two brands on one restaurant's page.
+  // Set on :root, not a wrapper: the confirmation dialog is portalled to
+  // <body>. `html:root`, not `:root`, because the app stylesheet declares
+  // these on `:root` and `.dark` and in dev its styles land after this tag; one
+  // extra type selector outranks them without `!important`.
   let inkStyle = $derived(
     `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--mark-soft:${ink.soft};--primary:${ink.fill};--primary-foreground:${ink.onFill};--ring:${ink.fill};}</style>`
   );
 </script>
 
-<!-- A guest scanning a table QR gets the printed-menu look every time, whatever
-     mode the device or the app is in. The palette is pinned on <html> rather than
-     on a wrapper div because the confirmation dialog on the offer page is
-     portalled to <body>, outside any wrapper — pinned lower, the page stayed
-     cream while the dialog went dark. `:root.dark` outranks the `.dark` block in
-     layout.css; the plain `:root` values there are already these. mode-watcher
-     writes `color-scheme` inline, hence the !important. Mount-scoped: the rule
-     leaves the document with this component. The restaurant's ink comes after
-     the palette in the same head, so it wins over the pinned amber. -->
+<!-- The guest paper is pinned light whatever mode the device is in. Pinned on
+     <html>, not a wrapper, because the offer page's dialog is portalled to
+     <body>. mode-watcher writes `color-scheme` inline, hence the !important. -->
 <svelte:head>
   <style>
     :root {
@@ -104,10 +83,7 @@
 
 <style>
   .guest-page {
-    /* Paper: a warm cream ground, a faint vignette at the foot, and a fine
-       linen weave — all gradients, no image. The vignette is mixed from the
-       restaurant's ink rather than a literal amber, so a navy restaurant's
-       paper does not warm to our colour at its foot. */
+    /* The vignette is mixed from the restaurant's ink, not a literal amber. */
     background-color: var(--background);
     background-image:
       radial-gradient(
@@ -119,8 +95,7 @@
       repeating-linear-gradient(-45deg, oklch(0.3 0.03 50 / 0.022) 0 1px, transparent 1px 4px);
   }
 
-  /* Card stock: the panel every guest page puts its content on. Global on
-     purpose — it is the look, and it lives in the one file that owns the look. */
+  /* Card stock: the panel every guest page puts its content on. Global on purpose. */
   .guest-page :global(.paper-card) {
     background-color: var(--card);
     border: 1px solid oklch(0.2422 0.0181 44 / 0.1);
@@ -129,8 +104,4 @@
       0 1px 2px oklch(0.3 0.03 50 / 0.06),
       0 30px 60px -30px oklch(0.3 0.03 50 / 0.28);
   }
-
-  /* No entrance animation: the column used to fade and rise in over 0.7s on
-     every load, the last piece of entrance motion outside the pitch deck (§55).
-     A guest at a table has just scanned a card; the paper is simply there. */
 </style>
