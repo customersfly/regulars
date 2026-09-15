@@ -43,9 +43,6 @@
 <section id="included" class="relative scroll-mt-24 py-24 sm:py-32">
   <div class="mx-auto grid w-full max-w-6xl items-start gap-16 px-6 lg:grid-cols-2">
     <div class="max-w-xl">
-      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">
-        Managed service
-      </p>
       <h2
         use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"

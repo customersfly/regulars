@@ -93,11 +93,8 @@
     <div class="flex flex-1 items-center justify-center py-10 sm:py-14">
       <div class="w-full max-w-sm">
         {#if onCodeStep}
-          <p class="text-[0.7rem] font-semibold tracking-[0.22em] text-primary-ink uppercase">
-            Step two of two
-          </p>
           <h1
-            class="mt-3 font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
+            class="font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
           >
             Check your inbox.
           </h1>
@@ -226,11 +223,8 @@
             </Button>
           </form>
         {:else}
-          <p class="text-[0.7rem] font-semibold tracking-[0.22em] text-primary-ink uppercase">
-            Owner &amp; admin sign-in
-          </p>
           <h1
-            class="mt-3 font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
+            class="font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
           >
             Your
             <span class="relative inline-block whitespace-nowrap">
@@ -266,7 +260,7 @@
           <form method="post" action="?/sendOtp" use:enhance={onSend} class="mt-8">
             <label
               for="owner-email"
-              class="text-[0.7rem] font-semibold tracking-[0.18em] text-muted-foreground uppercase"
+              class="text-sm font-medium"
             >
               Email
             </label>

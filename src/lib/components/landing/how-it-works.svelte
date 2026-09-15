@@ -61,9 +61,6 @@
     <!-- The heading holds still while the loop scrolls past it, which is the
          layout saying "these five are one thing". -->
     <div class="lg:sticky lg:top-28 lg:self-start">
-      <p use:reveal class="text-sm font-semibold tracking-[0.2em] text-primary-ink uppercase">
-        How it works
-      </p>
       <h2
         use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"

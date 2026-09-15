@@ -27,19 +27,29 @@
       } catch (e) {}
     </script>
     <style>
+      /* The app's display face, self-hosted from static/fonts because this page
+         cannot reach the bundle's @fontsource import. Georgia stands in until
+         it loads, and for good if it cannot. */
+      @font-face {
+        font-family: 'Fraunces Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url('/fonts/fraunces-latin-wght.woff2') format('woff2-variations');
+      }
       :root {
         --background: oklch(0.9818 0.0089 78);
         --foreground: oklch(0.2422 0.0181 44);
         --primary: oklch(0.8 0.152 78);
         --primary-foreground: oklch(0.2137 0.0212 62);
-        --primary-ink: oklch(0.5632 0.1206 66);
+        --primary-ink: oklch(0.54 0.1206 66);
         --accent: oklch(0.9401 0.0331 85);
         --muted-foreground: oklch(0.5057 0.0263 47);
         --border: oklch(0.9024 0.0164 76);
         --font-sans:
           ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
           sans-serif;
-        --font-display: Georgia, 'Times New Roman', serif;
+        --font-display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
       }
       .dark {
         --background: oklch(0.1684 0.0122 48);

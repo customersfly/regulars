@@ -48,7 +48,6 @@
     ></div>
 
     <div class="relative flex-1 px-6 py-14 sm:px-12 sm:py-20 lg:py-24 lg:pl-16">
-      <p class="text-sm font-semibold tracking-[0.2em] uppercase opacity-80">The live demo</p>
       <h2
         class="mt-4 max-w-2xl font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.02] font-semibold tracking-tight text-balance"
       >

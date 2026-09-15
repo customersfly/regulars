@@ -44,7 +44,7 @@ export const PALETTE = {
   /** --primary; the same amber as the logo */
   amber: '#f3b033',
   /** --primary-ink: amber dark enough to read as text or a border */
-  amberInk: '#a4650f',
+  amberInk: '#9d5e00',
   /** --primary at 15% over the card: badge and ticket fill */
   amberTint: '#fdf1db',
   /** --primary-foreground: text on an amber button */

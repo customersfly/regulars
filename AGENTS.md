@@ -88,6 +88,14 @@ card, the dockets, the gift ticket, the message mocks. A "Live" chip is a static
 "Live" is a setting, not an event. Do not add the kit back to make a surface feel warmer; see
 `docs/decisions.md` §55.
 
+**Type does the labelling, not letter-spacing.** A heading carries its own weight, so there is no
+tracked-caps kicker above one — "The problem" over "They loved dinner." said the same thing twice.
+Tracked caps survive only where they label a printed object (the table card, a docket, the gift
+ticket, a pitch piece) or a real sequence marker (a timeline's "Day four"). The display serif is for
+page and section titles; a card's title is sans. `--primary-ink` is set dark enough (L 0.54) to hold
+AA as 11px text, and is mirrored by hand in `guest-page.svelte`, `src/error.html` and the email
+`PALETTE`.
+
 Two utilities in `src/routes/layout.css` exist for these surfaces: `grain` lays an inert
 `feTurbulence` overlay over a `relative` host (the host owes `overflow-hidden` if it is rounded),
 and `--animate-draw` draws an SVG stroke on once — the element sets `--draw-length` and its

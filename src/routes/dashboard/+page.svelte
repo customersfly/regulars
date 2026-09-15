@@ -105,9 +105,6 @@
       </span>
 
       <div class="min-w-0 flex-1">
-        <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-primary-ink uppercase">
-          {data.admin ? 'CustomersFly' : 'Your VIP club'}
-        </p>
         <h1 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
           {data.admin ? 'Every restaurant' : 'Your restaurants'}
         </h1>

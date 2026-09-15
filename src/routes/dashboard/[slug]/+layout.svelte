@@ -82,9 +82,6 @@
       />
 
       <div class="min-w-0 flex-1">
-        <p class="text-[0.7rem] font-semibold tracking-[0.18em] text-primary-ink uppercase">
-          Your VIP club
-        </p>
         <h1
           class="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl"
           title={data.restaurant.name}

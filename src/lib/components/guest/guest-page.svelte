@@ -30,7 +30,7 @@
       --popover-foreground: oklch(0.2422 0.0181 44);
       --primary: oklch(0.8 0.152 78);
       --primary-foreground: oklch(0.2137 0.0212 62);
-      --primary-ink: oklch(0.5632 0.1206 66);
+      --primary-ink: oklch(0.54 0.1206 66);
       --secondary: oklch(0.9351 0.0187 80);
       --secondary-foreground: oklch(0.3096 0.0223 44);
       --muted: oklch(0.9451 0.0129 76);

@@ -25,7 +25,10 @@
   --popover-foreground: oklch(0.2422 0.0181 44);
   --primary: oklch(0.8 0.152 78);
   --primary-foreground: oklch(0.2137 0.0212 62);
-  --primary-ink: oklch(0.5632 0.1206 66);
+  /* 4.95:1 on the background and 5.15:1 on a card, so it holds as small text:
+     at 0.5632 it was 4.49:1 on the cream and failed AA wherever it set an 11px
+     label. Mirrored in guest-page.svelte, error.html and the email PALETTE. */
+  --primary-ink: oklch(0.54 0.1206 66);
   --secondary: oklch(0.9351 0.0187 80);
   --secondary-foreground: oklch(0.3096 0.0223 44);
   --muted: oklch(0.9451 0.0129 76);
@@ -166,6 +169,16 @@
   html {
     @apply scroll-smooth font-sans;
   }
+  /* The browser's own surfaces, drawn from the palette rather than left at
+     the platform blue: a selection, the caret, and a link's underline gap. */
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 40%, transparent);
+    color: var(--foreground);
+  }
+  input,
+  textarea {
+    caret-color: var(--primary-ink);
+  }
 }
 
 /* Fine paper grain, laid over a section as an inert overlay. The marketing
@@ -200,6 +213,9 @@
   font-variation-settings:
     'SOFT' 60,
     'WONK' 0;
+  /* Figures set in the display serif are nearly always counts. Lining so they
+     sit on the baseline beside a label, tabular so a column of them lines up. */
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 /* Scroll-triggered reveal, driven by the `reveal` action adding `.is-revealed`.
