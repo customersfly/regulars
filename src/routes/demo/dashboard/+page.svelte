@@ -133,7 +133,7 @@
       </p>
     </div>
   {:else}
-    <p class="mb-6 text-sm text-muted-foreground">
+    <p class="mb-6 max-w-prose text-sm text-muted-foreground">
       Sample data for a fictional restaurant. Walk the
       <a href="/demo" class="font-medium text-foreground underline underline-offset-4">
         guest side first
@@ -152,7 +152,7 @@
         <!-- The rows below "That's you" are written by hand, not read from the
              generated history, so the card says so rather than passing them
              off as events. -->
-        <Card.Description>
+        <Card.Description class="max-w-prose">
           The last few things guests did, newest first. Your own rows are real; the rest are
           sample entries.
         </Card.Description>

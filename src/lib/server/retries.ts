@@ -268,6 +268,22 @@ export async function countFailedSends(restaurantId: string): Promise<number> {
   return Number(row?.total ?? 0);
 }
 
+/**
+ * The same count for every restaurant at once, for the console's list: the
+ * failed-send count is the only red number in the product, and a list that
+ * hid it behind Manage → Failed sends had an admin opening every restaurant to
+ * find the one that needed them. Restaurants with no failures are absent from
+ * the map, which is what lets the card zero-suppress without a second check.
+ */
+export async function failedSendCounts(): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ restaurantId: message.restaurantId, total: count() })
+    .from(message)
+    .where(eq(message.status, 'failed'))
+    .groupBy(message.restaurantId);
+  return new Map(rows.map((row) => [row.restaurantId, Number(row.total)]));
+}
+
 type Joined = {
   id: string;
   channel: string;

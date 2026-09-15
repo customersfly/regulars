@@ -103,7 +103,7 @@
             <!-- No upload slot on purpose: an owner has nothing to upload, and
                  offering one would promise a design step that happens outside
                  the app. Asking us is the real next action. -->
-            <p class="text-xs text-muted-foreground">
+            <p class="max-w-prose text-sm text-muted-foreground">
               Ask us and we'll design one. The QR code below works on anything you print in the
               meantime.
             </p>

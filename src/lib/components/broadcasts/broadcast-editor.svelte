@@ -112,6 +112,25 @@
   // since nothing stops a crafted post.
   let nowLocal = $derived(dateTimeLocalInZone(new Date(), timezone));
 
+  /**
+   * What the send button says, from what the "Send at" field holds. The
+   * field's value is a wall-clock time in the restaurant's zone, so it is
+   * parsed field by field rather than through `new Date(string)`, which would
+   * read it in the browser's zone and could shift the day.
+   */
+  const whenFormat = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+  let scheduledLabel = $derived.by(() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(values.scheduledFor ?? '');
+    if (!m) return 'Send now';
+    const [, y, mo, d, h, mi] = m.map(Number);
+    return `Schedule for ${whenFormat.format(new Date(y, mo - 1, d, h, mi))}`;
+  });
+
   let submitting = $state(false);
   let sendOpen = $state(false);
   let stopOpen = $state(false);
@@ -591,9 +610,12 @@
             <AlertDialog.Root bind:open={sendOpen}>
               <AlertDialog.Trigger>
                 {#snippet child({ props })}
+                  <!-- Named by what the field above it holds: a filled "Send
+                       now" beside a blank "Send at" read as the form's submit,
+                       and "Schedule" alone did not say for when. -->
                   <Button {...props} class="w-full" disabled={recipients === 0}>
                     <SendIcon />
-                    {values.scheduledFor ? 'Schedule' : 'Send now'}
+                    {scheduledLabel}
                   </Button>
                 {/snippet}
               </AlertDialog.Trigger>

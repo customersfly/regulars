@@ -269,6 +269,11 @@ can be chosen instead. A refusal selects the gift it names, so its message is dr
 can see it. The server is unchanged: the pick is still the first door tapped (§52, "Choosing before
 using").
 
+**Two doors are drawn at equal weight, and the pick warning sits above them.** The page cannot
+know whether the guest is at the table or at home, and a filled "Order online" over an outline
+"Redeem in store" decided for them — the bright one is the thumb's target, leaves the site and
+writes the pick. A gift with one door keeps the fill.
+
 Six things there are load-bearing. **The doors are POSTs** — `?/online` stamps the click and
 redirects, `?/redeem` runs `redeemOffer` in `src/lib/server/redeem-offer.ts` — because a GET that
 stamped anything would count every mail scanner and hover preload as a guest. **The online form
@@ -452,7 +457,10 @@ features and leave the audience to be remembered. `/dashboard/{slug}` needs no d
 an admin is an owner of every restaurant there (§38).
 
 `restaurant-card.svelte` is one restaurant, and renders the guest's own `brand-mark` rather than a
-bare `<img>`: half the list having no mark at all is what made every row look alike. Its seven-day
+bare `<img>`: half the list having no mark at all is what made every row look alike. It carries the
+restaurant's **failed-send count** as a zero-suppressed red chip linking to the worklist —
+`failedSendCounts()` in `retries.ts`, one grouped query for the list — because it is the only alarm
+number in the product and a list that hid it had an admin opening every restaurant to find it. Its seven-day
 signup line is the dashboard's own `sparkline.svelte`, not a second chart — a `layerchart` instance
 per row would be a heavier drawing of a smaller claim, and that component's contract binds here as
 it does on a tile: it is `aria-hidden` decoration, so **the card must state the same figure in
@@ -561,7 +569,9 @@ holds their markup **once**, rendering one `section` per instance. The groups an
 `restaurant-form-sections.ts` — identity, offer, brand, contact — shared so the create form and
 the settings form cannot disagree about which group a field is in. A caller owes **every** section
 its mode lists: `googlePlaceId` is a hidden input inside `identity`, and a group left out is a column
-silently submitted empty.
+silently submitted empty. The Places lookup **leads** the create form ("Find on Google", it fills
+the fields under it) and **follows** the fields on the settings page ("Re-sync from Google"): an
+existing restaurant opening on a search box read as being provisioned again.
 
 **After creation the settings page holds the provisioning facts alone** (`docs/decisions.md` §54).
 The welcome offers, the ordering site, the reply-to address and the logo are the owner's, edited on

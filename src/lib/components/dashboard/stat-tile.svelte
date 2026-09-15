@@ -70,11 +70,7 @@
     color?: string;
   } = $props();
 
-  const percent = new Intl.NumberFormat('en-US', {
-    style: 'percent',
-    maximumFractionDigits: 0,
-    signDisplay: 'exceptZero'
-  });
+  const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
   // What `delta.value` is depends on the series. A level (reviews) reports net
   // change, so it is signed. A flow (signups, clicks) reports the window's
@@ -87,6 +83,20 @@
       : deltaKind === 'total'
         ? `${deltaFormat(delta.value)} this period`
         : `${delta.value > 0 ? '+' : delta.value < 0 ? '−' : ''}${deltaFormat(Math.abs(delta.value))}`
+  );
+
+  // The comparison in words, never as a second signed number: "+6 · −14%" on
+  // the reviews tile read as a rise and a fall at once, when it meant six new
+  // reviews, fewer than the window before. "up" and "down" cannot clash with
+  // the sign in front of them.
+  let compared = $derived(
+    !delta || delta.ratio === null
+      ? ''
+      : delta.ratio > 0
+        ? `up ${percent.format(delta.ratio)}`
+        : delta.ratio < 0
+          ? `down ${percent.format(-delta.ratio)}`
+          : 'level'
   );
 
   /**
@@ -117,16 +127,19 @@
     <!-- The display serif is the point of the tile: it is the one number on
          the page worth reading from across the counter. -->
     <p class="font-display text-4xl leading-none font-semibold tracking-tight">{value}</p>
+    <!-- `text-sm` on a phone, `text-xs` beside a wider tile: this line is the
+         one an owner between services came for, and 12px muted on a 390px
+         screen made it the smallest thing on the page. -->
     {#if delta && previousLabel}
-      <p class="text-xs text-muted-foreground tabular-nums">
+      <p class="text-sm text-muted-foreground tabular-nums sm:text-xs">
         <span class={rising ? 'font-medium text-primary-ink' : ''}>
-          {signed}{#if delta.ratio !== null}&nbsp;· {percent.format(delta.ratio)}{/if}
+          {signed}{#if compared}&nbsp;· {compared}{/if}
         </span>
         vs {previousLabel}
       </p>
     {/if}
     {#if sub}
-      <p class="text-xs leading-relaxed text-muted-foreground">{sub}</p>
+      <p class="text-sm leading-relaxed text-muted-foreground sm:text-xs">{sub}</p>
     {/if}
   </Card.Content>
 
