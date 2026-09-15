@@ -4556,7 +4556,10 @@ would be argued on its own merits rather than restored by habit.
 
 **Decision:** `restaurant.accent` holds a key into `GUEST_ACCENTS` (`$lib/guest-accent`), eight
 inks the owner picks between on Settings. The guest paper — signup, the offer page and the
-email-preference pages — sets `--primary-ink` and the monogram's fill from it. The paper itself,
+email-preference pages — sets `--primary-ink`, the monogram's fill, and the button fill, its text
+and the focus ring from it. The first version stopped at the text, and a re-audit found every
+restaurant's buttons still CustomersFly amber; each ink now carries a measured `fill`/`onFill`
+pair, and the house amber keeps today's light fill with dark text. The paper itself,
 the layout, the emails and everything on the owner and admin surfaces are unchanged. Null is the
 house amber, and choosing amber stores null.
 

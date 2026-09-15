@@ -296,8 +296,11 @@ is unpicked.
 
 Every guest page is printed in the **restaurant's ink** — `restaurant.accent`, a key into the eight
 measured colours in `$lib/guest-accent`, passed to `GuestPage` as `accent` and set on `:root` as
-`--primary-ink` and `--mark-soft` (the dialog is portalled, so a wrapper would miss it). The paper
-stays cream for everyone. Never store a free colour: `guest-accent.spec.ts` measures every ink
+`--primary-ink`, `--mark-soft`, `--primary`, `--primary-foreground` and `--ring` (the dialog is
+portalled, so a wrapper would miss it). The fill follows the ink as well as the text: buttons, the
+ticked checkbox and the focus ring are what a guest acts on, and leaving them amber put our colour
+on the restaurant's page. The house amber keeps its light fill with dark text. The paper stays
+cream for everyone. Never store a free colour: `guest-accent.spec.ts` measures every ink
 against the cream, and that is the only reason small ink text on a ticket is safe (§56).
 
 The route is in `RESERVED_SLUGS` and `BARE_ROUTES`; the payload carries no customer name and no
