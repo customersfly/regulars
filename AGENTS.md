@@ -85,8 +85,10 @@ overlays, no pinging status dots, no marquee, no floating cards, no hover lifts.
 landing page's look and it had spread into the owner band, the admin band, the demo and the error
 pages, where it said nothing and read as a template. The brand is its paper objects: the table
 card, the dockets, the gift ticket, the message mocks. A "Live" chip is a static dot, because
-"Live" is a setting, not an event. Do not add the kit back to make a surface feel warmer; see
-`docs/decisions.md` §55.
+"Live" is a setting, not an event. Nothing fades in on scroll either: the `reveal` action is the
+pitch deck's alone, where a slide arriving is the presentation, and a landing band, the contact
+page or a dashboard that hides its content until it is scrolled to is content a reader cannot
+skim. Do not add the kit back to make a surface feel warmer; see `docs/decisions.md` §55.
 
 **Type does the labelling, not letter-spacing.** A heading carries its own weight, so there is no
 tracked-caps kicker above one — "The problem" over "They loved dinner." said the same thing twice.
@@ -539,6 +541,11 @@ each is true of every page below rather than of one of them:
   QR & print also holds the restaurant's **partner codes** — a list, and a page per code at
   `qr/partners/[key]` that `isCurrent` keeps under the same tab — rather than a sixth tab (§53).
 
+On these pages **the console's own band steps back** to one breadcrumb line — Admin console /
+All restaurants, and the signed-in address — so the restaurant's band and rail are the only
+navigation under the app header (`admin/+layout.svelte`, on `page.route.id`). Title, console rail
+and restaurant rail together were three tiers before a page began.
+
 So a restaurant's sub-page carries **no back link and no restaurant name of its own** —
 `back-link.svelte` is gone, and `section-heading.svelte` (title, `description` snippet, `actions`
 snippet) is what those pages open with instead. The overview holds only what an admin _does_ to a
@@ -572,8 +579,9 @@ refuses a save that leaves the mode alone. The setup checklist's owner-owned gap
   validation with nothing focusable to complain about, so those handlers find the first `:invalid`
   field, open its step, `await tick()`, and only then `reportValidity()`. Never make Create a plain
   submit — the browser refuses silently.
-- **`/admin/restaurants/[id]` stacks the groups as cards** under a sticky rail, with Owner access
-  and Sending after them (each runs its own action, so neither can live inside the settings form).
+- **`/admin/restaurants/[id]` stacks the groups as cards**, with Owner access and Sending after
+  them — no table-of-contents rail beside them, which was a fourth tier of navigation (the setup
+  checklist is what jumps to a section) (each runs its own action, so neither can live inside the settings form).
   The Save follows the scroll and says whether there is anything to save; `dirty` compares against
   the stored row **through `parseRestaurantForm`'s own normalisations** — trim throughout, upper on
   the promo code, lower on the contact email — or a save comes back still claiming to be unsaved.
@@ -692,7 +700,10 @@ The owner dashboard (`/dashboard/[slug]`) and the public demo dashboard (`/demo/
 **same** component — `src/lib/components/dashboard/results.svelte` — from the same `DashboardStats`
 shape. Change one and you change both; that is the point. The owner's comes from its restaurant's
 rows, the demo's from `DEMO_BASELINE` plus `demoHistory()` in `src/lib/server/demo.ts` (generated in
-code, never seeded, because the demo purge would eat backdated rows).
+code, never seeded, because the demo purge would eat backdated rows). `demoDashboardStats` in
+`src/lib/server/demo-stats.ts` builds it, and the demo restaurant's **own** `/dashboard/{slug}`
+calls it too — counted, that page was a row of zeros under a "Live" chip — with its band chip
+reading "Demo · sample figures" instead (`restaurant.demo` from the layout load).
 
 **The restaurant is identified once, by `dashboard/[slug]/+layout.svelte`.** Its header band carries
 the mark, the name and whether the restaurant is sending; each page below leads with its own work

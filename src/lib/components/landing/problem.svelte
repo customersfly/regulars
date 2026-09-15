@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
 
   // Three rows, each one gap and the single thing that answers it. The answer
   // column is deliberately short — one clause, no verbs to spare — because it is
@@ -28,13 +27,12 @@
   <div class="mx-auto w-full max-w-6xl px-6">
     <div class="max-w-3xl">
       <h2
-        use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
       >
         They loved dinner.<br />
         <span class="text-muted-foreground">Then they forgot you.</span>
       </h2>
-      <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
+      <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
         Most first-time guests never come back — not because the food failed them, but because
         nothing invited them back. Their next night out goes to whoever turns up in their feed.
         Three gaps do all of that damage, and each one has an answer.
@@ -47,7 +45,6 @@
     <div class="mt-14 border-t sm:mt-16">
       {#each gaps as { title, copy, answer }, i (title)}
         <div
-          use:reveal={i * 90}
           class="grid items-baseline gap-x-8 gap-y-3 border-b py-8 sm:py-10 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,17rem)]"
         >
           <h3 class="font-display text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h3>

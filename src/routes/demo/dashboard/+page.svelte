@@ -1,7 +1,6 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
-  import { reveal } from '$lib/actions/reveal';
   import { rail } from '$lib/actions/rail';
   import Results from '$lib/components/dashboard/results.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
@@ -114,7 +113,6 @@
     <!-- The walkthrough's payoff: the visitor's own two events, named, above
          the numbers they moved. -->
     <div
-      use:reveal
       class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-primary-ink/25 bg-primary/8 px-5 py-4"
     >
       <PartyPopperIcon class="size-5 shrink-0 text-primary-ink" />
@@ -130,7 +128,7 @@
       </p>
     </div>
   {:else}
-    <p use:reveal class="mb-6 text-sm text-muted-foreground">
+    <p class="mb-6 text-sm text-muted-foreground">
       Sample data for a fictional restaurant. Walk the
       <a href="/demo" class="font-medium text-foreground underline underline-offset-4">
         guest side first
@@ -142,7 +140,7 @@
   <!-- The same component the owner dashboard renders, from the same shape. -->
   <Results stats={data.stats} />
 
-  <div use:reveal class="mt-6">
+  <div class="mt-6">
     <Card.Root class="gap-2">
       <Card.Header>
         <Card.Title class="text-base">Recent activity</Card.Title>
@@ -221,7 +219,7 @@
 
   <!-- The walkthrough's sign-off: a rule and a sentence under the last card,
        not a card of its own — the dashboard above is the thing being shown. -->
-  <div use:reveal class="mt-12 flex flex-col items-center gap-4 border-t pt-12 text-center">
+  <div class="mt-12 flex flex-col items-center gap-4 border-t pt-12 text-center">
     <h2
       class="font-display text-[clamp(1.8rem,4vw,2.6rem)] leading-tight font-semibold tracking-tight text-balance"
     >

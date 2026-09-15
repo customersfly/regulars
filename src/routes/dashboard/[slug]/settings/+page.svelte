@@ -3,7 +3,6 @@
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
-  import { reveal } from '$lib/actions/reveal';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -123,7 +122,7 @@
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-8 pb-14 sm:pb-20">
   <!-- The ids are what the admin console's setup checklist links to
        (decisions.md §54); renaming one sends that link to the page top. -->
-  <section id="ordering-site" use:reveal class="flex scroll-mt-24 flex-col gap-4">
+  <section id="ordering-site" class="flex scroll-mt-24 flex-col gap-4">
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">
         {inStoreOnly ? 'Offer links' : 'Ordering site'}
@@ -242,7 +241,7 @@
     guest is *sent* and what they *see*, and this is the third thing an owner
     is on the hook for — where a guest who writes back ends up.
   -->
-  <section id="guest-replies" use:reveal class="flex scroll-mt-24 flex-col gap-4">
+  <section id="guest-replies" class="flex scroll-mt-24 flex-col gap-4">
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Guest replies</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
@@ -389,7 +388,7 @@
     beside them is the guest's own ticket letterhead in the chosen ink, so an
     owner is choosing what a guest will see rather than a dot.
   -->
-  <section id="guest-ink" use:reveal class="flex scroll-mt-24 flex-col gap-4">
+  <section id="guest-ink" class="flex scroll-mt-24 flex-col gap-4">
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Your ink</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
@@ -451,7 +450,7 @@
     </Card.Root>
   </section>
 
-  <section id="logo-section" use:reveal class="flex scroll-mt-24 flex-col gap-4">
+  <section id="logo-section" class="flex scroll-mt-24 flex-col gap-4">
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Your mark</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">

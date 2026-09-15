@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
@@ -41,7 +40,6 @@
     <div class="grid items-end gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-14">
       <div class="flex flex-col items-start gap-6">
         <h1
-          use:reveal={60}
           class="font-display text-[clamp(2.85rem,7vw,4.7rem)] leading-[0.98] font-semibold tracking-tight text-balance"
         >
           Turn first-time guests into
@@ -70,7 +68,7 @@
         </h1>
       </div>
 
-      <div use:reveal={140} class="flex flex-col items-start gap-6 lg:pb-2">
+      <div class="flex flex-col items-start gap-6 lg:pb-2">
         <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
           A code on the table collects the guest. An offer by email and text gives them a reason to
           order again. A tracked link shows who tapped it. We set it up and keep it running; you run the
@@ -108,7 +106,7 @@
     <div
       class="relative flex flex-col items-center gap-8 xl:flex-row xl:items-center xl:justify-between xl:gap-2"
     >
-      <div use:reveal={200} class="shrink-0">
+      <div class="shrink-0">
         <TableCard class="rotate-[-4deg] transition-transform duration-500 hover:rotate-[-1deg]" />
       </div>
 
@@ -119,7 +117,7 @@
 
       <!-- The welcome text, at its real length, with the count that decides
            what it costs. -->
-      <div use:reveal={280} class="w-full max-w-sm shrink-0" aria-hidden="true">
+      <div class="w-full max-w-sm shrink-0" aria-hidden="true">
         <div class="rounded-3xl border bg-card p-4 shadow-xl shadow-foreground/8">
           <div class="flex items-center justify-between gap-3 pb-3">
             <p class="text-xs font-semibold">Welcome text</p>
@@ -146,7 +144,7 @@
       {@render hop()}
 
       <!-- What the click does on the owner's side. -->
-      <div use:reveal={360} class="w-full max-w-64 shrink-0" aria-hidden="true">
+      <div class="w-full max-w-64 shrink-0" aria-hidden="true">
         <div class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
           <div class="flex items-center gap-2 text-primary-ink">
             <CircleCheckIcon class="size-4" />

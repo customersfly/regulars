@@ -104,6 +104,14 @@
             <CirclePauseIcon class="size-3.5" />
             Messages paused
           </span>
+        {:else if data.restaurant.demo}
+          <!-- No dot: the dot is what says "live", and these figures are
+               generated. The chip says so in words instead. -->
+          <span
+            class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
+          >
+            Demo · sample figures
+          </span>
         {:else}
           <span
             class="flex items-center gap-1.5 rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"

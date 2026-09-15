@@ -17,6 +17,13 @@
   }: { stepper?: Snippet; accent?: string | null; children: Snippet } = $props();
 
   let ink = $derived(guestAccent(accent));
+
+  // Marks the document while the paper is mounted, so the `dark` variant in
+  // layout.css skips the portalled confirmation dialog as it skips the page.
+  $effect(() => {
+    document.documentElement.classList.add('guest-paper');
+    return () => document.documentElement.classList.remove('guest-paper');
+  });
   // Set on :root, not a wrapper, for the reason the palette below is: the
   // in-store confirmation dialog is portalled to <body>, outside any wrapper,
   // and its button must wear the same ink as the ticket that opened it. The

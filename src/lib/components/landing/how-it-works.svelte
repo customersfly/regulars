@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { reveal } from '$lib/actions/reveal';
 
   /**
    * The loop, with the real clock on it.
@@ -61,17 +60,15 @@
          layout saying "these five are one thing". -->
     <div class="lg:sticky lg:top-28 lg:self-start">
       <h2
-        use:reveal={80}
         class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
       >
         One loop,<br />five moments.
       </h2>
-      <p use:reveal={160} class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
+      <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
         From the code on the table to the review on Google. Every step below is a thing the system
         does on its own — the only human in it is the guest.
       </p>
       <p
-        use:reveal={240}
         class="mt-8 rounded-2xl border border-dashed border-primary-ink/30 bg-primary/8 p-5 text-sm leading-relaxed text-pretty"
       >
         <span class="font-semibold">And offers never expire.</span>
@@ -86,7 +83,7 @@
              on the title's first line (leading-9, so 2.25rem tall). Narrow rows
              stack the `when` label (leading-5) and a 0.25rem gap above the
              title, which pushes it down by 1.5rem. -->
-        <li use:reveal={i * 80} class="{row} [--dot-y:2.3125rem] lg:[--dot-y:0.8125rem]">
+        <li class="{row} [--dot-y:2.3125rem] lg:[--dot-y:0.8125rem]">
           <p class="mt-2 hidden text-sm leading-5 font-medium text-primary-ink lg:block">
             {when}
           </p>
