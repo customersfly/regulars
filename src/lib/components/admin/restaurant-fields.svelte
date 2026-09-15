@@ -365,7 +365,8 @@
       <BrandMark
         name={values.name}
         logoKey={currentLogoKey}
-        class="size-12 shrink-0 text-lg ring-offset-0"
+        size="md"
+        class="ring-offset-0"
       />
       <div class="min-w-0 flex-1">
         <p class="text-sm font-medium">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>

@@ -68,7 +68,12 @@
 
   <article class="paper-card overflow-hidden">
     <header class="px-6 pt-9 pb-6 text-center sm:px-10">
-      <BrandMark name={data.restaurantName} logoKey={null} class="mx-auto mb-5 size-16" />
+      <BrandMark
+        name={data.restaurantName}
+        logoKey={null}
+        size="xl"
+        class="mx-auto mb-5"
+      />
       <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
         {data.restaurantName}
       </p>

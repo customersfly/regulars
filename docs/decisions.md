@@ -3231,7 +3231,7 @@ written into the tag; that would make Outlook exact too, and is the upgrade if i
 
 Outlook draws the pill button and the monogram square. The logo is shown un-cropped inside a
 240×64 box, so a restaurant whose logo is a wide wordmark gets a wide wordmark — which is what they
-uploaded — rather than the circle the signup page shows. Every open of an old email is a request
+uploaded — and the pages now draw it the same way (§57). Every open of an old email is a request
 to the Worker and a slug lookup, where the key URL was a CDN hit; the bodiless 304 is the
 mitigation. And `templates.spec.ts` keeps its guest
 fixtures logo-less by default so that "no raw `<img`" remains a clean proof that a hostile first
@@ -4598,3 +4598,37 @@ a second rendering of this list.
 
 A restaurant whose brand colour none of the eight approximates. The answer then is a ninth measured
 ink added to the list, not a free field.
+
+## 57. The logo keeps the shape it was uploaded in
+
+**Decided:** September 2026, pre-launch.
+
+**Decision:** `brand-mark.svelte` draws an uploaded logo at a fixed height, in its own proportions,
+capped at a width and never cropped (`object-contain`, a small corner radius, no ring and no
+backing). The monogram keeps its ringed circle. Every caller names a `size`, which maps to a
+height for a logo and a diameter for the monogram; size is never a class passed through `class`.
+
+### What forced it
+
+Every page drew the logo as `rounded-full object-cover` in a square box. Arlington Cafe uploaded a
+406×120 wordmark over a photo, and its signup page showed the middle third of the word in a circle.
+The owner's Settings page promised the opposite beside the upload field ("a square mark or a wide
+wordmark both work… never cropped"), which was true of the email masthead (§37) and false of every
+page, including the preview panel next to the sentence.
+
+### Why not a capsule, or the circle for square files
+
+A pill with padding and the old ring keeps our chrome around the restaurant's mark, clips the ends
+of a photo banner and shrinks a square logo to fit the inset. The ring and the card backing were
+our colours on the restaurant's page, the same thing §56 removed from the buttons. Keeping the
+circle for square logos needs the file's dimensions, which are not recorded: reading them at upload
+means a migration and a header parser per format with no raster library on workerd. That stays the
+upgrade §37 already names, and it would make Outlook's size exact too.
+
+### What it costs
+
+A square logo is a rounded square rather than a ringed circle, so a logo and a monogram no longer
+share a silhouette in lists. The mark's width now varies by restaurant, so a wide wordmark takes
+up to three times its height beside a name. In the header band on a phone that cost the
+restaurant its name, so the band caps a logo at twice its height below `sm`, letterboxing anything
+wider rather than truncating the name.
