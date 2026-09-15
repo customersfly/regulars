@@ -30,7 +30,7 @@
       <h1 class="font-display text-3xl leading-tight text-balance">This link doesn’t work</h1>
       <MenuRule class="mx-auto my-6 max-w-40" />
       <p class="text-base leading-relaxed text-pretty text-muted-foreground">
-        It may be incomplete — some mail apps cut long links short. Open the unsubscribe link in a
+        It may be incomplete. Some mail apps cut long links short. Open the unsubscribe link in a
         recent email from the restaurant instead, or reply
         <strong class="font-semibold text-foreground">STOP</strong> to any of its texts.
       </p>

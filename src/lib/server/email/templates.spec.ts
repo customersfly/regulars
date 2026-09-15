@@ -507,7 +507,7 @@ describe('contact message email', () => {
 
   it('names the restaurant in the subject and keeps the message line breaks', () => {
     const { subject, html, text } = contact();
-    expect(subject).toBe('Contact form: Dana Marsh — The Oak Room');
+    expect(subject).toBe('Contact form: Dana Marsh (The Oak Room)');
     expect(html).toContain('First line.<br />Second line.');
     expect(text).toContain('First line.\nSecond line.');
     expect(html).toContain('mailto:dana@restaurant.test');

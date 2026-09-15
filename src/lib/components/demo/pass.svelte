@@ -59,9 +59,9 @@
     <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <p class="text-sm text-muted-foreground">
         {#if name}
-          Admits <span class="font-medium text-foreground">{name}</span> — guest, then owner
+          Admits <span class="font-medium text-foreground">{name}</span>: guest, then owner
         {:else}
-          Admits one — guest, then owner
+          Admits one: guest, then owner
         {/if}
       </p>
       <p class="text-xs text-muted-foreground">{done} of {total} done</p>

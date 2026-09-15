@@ -35,7 +35,7 @@ export const DEMO_STEPS: DemoStep[] = [
     act: 'guest',
     role: 'You play the guest',
     title: 'Scan the table card and join',
-    copy: "Trattoria Sole's own signup page — the one a real guest reaches from the code on the table. Submit it and a welcome text and a welcome email go out on the spot, to the number and the address you enter.",
+    copy: "Trattoria Sole's own signup page, the one a real guest reaches from the code on the table. Submit it and a welcome text and a welcome email go out on the spot, to the number and the address you enter.",
     takes: 'about a minute'
   },
   {
@@ -51,7 +51,7 @@ export const DEMO_STEPS: DemoStep[] = [
     act: 'guest',
     role: 'Still the guest',
     title: 'Open your link and choose a door',
-    copy: "The link opens your gifts: pick one, with two ways to use it. Order online sends you to the restaurant's ordering site — a stand-in page here, since Trattoria Sole is not real. Redeem in store shows staff a countdown on your phone. Either one is the engagement signal, counted once.",
+    copy: "The link opens your gifts: pick one, with two ways to use it. Order online sends you to the restaurant's ordering site (a stand-in page here, since Trattoria Sole is not real). Redeem in store shows staff a countdown on your phone. Either one is the engagement signal, counted once.",
     takes: 'a few seconds'
   },
   {
@@ -59,7 +59,7 @@ export const DEMO_STEPS: DemoStep[] = [
     act: 'owner',
     role: "Now you're the owner",
     title: 'Watch your own visit land',
-    copy: 'Your signup and whichever door you took appear on the owner dashboard, on top of six months of sample numbers. Signups, link clicks, in-store redemptions, the share of gifts used and Google reviews — the five things it reports for a restaurant with both doors, and nothing else.',
+    copy: 'Your signup and whichever door you took appear on the owner dashboard, on top of six months of sample numbers. Signups, link clicks, in-store redemptions, the share of gifts used and Google reviews: the five things it reports for a restaurant with both doors, and nothing else.',
     takes: 'as long as you like'
   }
 ];

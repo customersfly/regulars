@@ -58,7 +58,7 @@ const SLUG = 'bella-vista-kitchen';
  * or counts it.
  */
 const MARKER_TYPE = 'seed-fixture';
-const MARKER_NAME = 'Created by scripts/seed-dev.ts — deleting this un-marks the fixture';
+const MARKER_NAME = 'Created by scripts/seed-dev.ts. Deleting this un-marks the fixture';
 
 /**
  * The seeded owner's address, taken from `LEAD_NOTIFY_EMAIL`.
@@ -251,7 +251,7 @@ async function assertScratchDatabase(): Promise<void> {
   if (others.length === 0) return;
   if (process.env.SEED_FORCE === '1') {
     console.warn(
-      `  warning: ${others.length} other restaurant(s) live here — continuing because SEED_FORCE=1`
+      `  warning: ${others.length} other restaurant(s) live here. Continuing because SEED_FORCE=1`
     );
     return;
   }
@@ -260,7 +260,7 @@ async function assertScratchDatabase(): Promise<void> {
   throw new Error(
     `this database holds ${others.length} restaurant(s) that are not the fixture:\n${list}\n` +
       `  That looks like a shared or production database, not a scratch one.\n` +
-      `  Check DATABASE_URL. To seed anyway, re-run with SEED_FORCE=1 — the fixture\n` +
+      `  Check DATABASE_URL. To seed anyway, re-run with SEED_FORCE=1. The fixture\n` +
       `  marker still protects every one of those restaurants from being deleted.`
   );
 }
@@ -305,7 +305,7 @@ async function wipe(): Promise<void> {
           `  It carries no seed marker, so as far as this script can tell its guests,\n` +
           `  offers and campaigns are somebody's real data. Refusing to touch it.\n` +
           `\n` +
-          `  Check DATABASE_URL first. There is deliberately no flag to override this —\n` +
+          `  Check DATABASE_URL first. There is deliberately no flag to override this:\n` +
           `  a flag would make the guard advisory, which is the same as not having one.\n` +
           `  If you are certain it is disposable, delete it by hand and run again.`
       );
@@ -890,7 +890,7 @@ async function seed(): Promise<void> {
   console.log('');
   console.log('done. sign in at /login as a restaurant owner with:');
   console.log(`  ${OWNER_EMAIL}`);
-  console.log('  (a one-time code is emailed — owners have no password)');
+  console.log('  (a one-time code is emailed; owners have no password)');
   console.log(`  dashboard: /dashboard/${SLUG}`);
   if (OWNER_EMAIL.endsWith('.test')) {
     console.log('');

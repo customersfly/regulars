@@ -143,7 +143,7 @@
 
   {#if data.isDemo}
     <p class="mb-6 text-center text-sm text-muted-foreground">
-      This is the page your guest's link opens — from the text, the email, or the signup screen.
+      This is the page your guest's link opens, from the text, the email, or the signup screen.
     </p>
   {/if}
 
@@ -166,7 +166,7 @@
       <h1 class="font-display text-2xl leading-tight text-balance sm:text-3xl">{heading}</h1>
       <MenuRule class="mx-auto my-5 max-w-32" />
       <p class="text-sm text-muted-foreground">
-        {gifts.length} gifts to choose from — pick one, then use it {doors}.
+        {gifts.length} gifts to choose from. Pick one, then use it {doors}.
       </p>
     </header>
   {/if}

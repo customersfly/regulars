@@ -129,8 +129,8 @@
       </h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
         {#if data.redemption === 'online'}
-          Where guests order online. Every offer link in every message — welcome gifts, reminders,
-          birthday treats, one-time campaigns — sends them here, unless the offer carries a link of
+          Where guests order online. Every offer link in every message (welcome gifts, reminders,
+          birthday treats, one-time campaigns) sends them here, unless the offer carries a link of
           its own (set on the offer, from Campaigns).
         {:else if inStoreOnly}
           Every offer link in every message opens a page where the guest taps
@@ -148,9 +148,9 @@
           Guests redeem: <span class="font-medium text-foreground">{redemptionLabel}</span>
         </span>
         <span
-          >Set by CustomersFly — <a
+          >Set by CustomersFly. <a
             href="/contact"
-            class="underline underline-offset-2 hover:text-foreground">ask us</a
+            class="underline underline-offset-2 hover:text-foreground">Ask us</a
           > to change it.</span
         >
       </p>
@@ -246,7 +246,7 @@
       <h2 class="font-display text-xl font-semibold tracking-tight">Guest replies</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
         Every email your guests get is sent under your restaurant's name, from our sending address.
-        That address does not receive mail — this is where a guest's reply is delivered instead.
+        That address does not receive mail. This is where a guest's reply is delivered instead.
       </p>
     </div>
 
@@ -295,7 +295,7 @@
               {:else}
                 <span class="flex items-center gap-1.5 font-medium text-destructive">
                   <TriangleAlertIcon class="size-3.5 shrink-0" />
-                  Nobody — replies are lost
+                  Nobody: replies are lost
                 </span>
               {/if}
             </div>
@@ -328,7 +328,7 @@
                 placeholder="hello@yourrestaurant.com"
               />
               <Field.FieldDescription>
-                An inbox someone actually reads — a guest replying to an offer is a guest with a
+                An inbox someone actually reads. A guest replying to an offer is a guest with a
                 question. Leave it empty and replies go nowhere.
               </Field.FieldDescription>
             </Field.Field>
@@ -354,8 +354,8 @@
             Nothing catches a reply
           </p>
           <p class="text-xs leading-relaxed text-muted-foreground">
-            A guest who hits reply on their welcome offer — to ask about a table, an allergy, or the
-            offer itself — is writing to an address nobody reads. Their message is not bounced back
+            A guest who hits reply on their welcome offer (to ask about a table, an allergy, or the
+            offer itself) is writing to an address nobody reads. Their message is not bounced back
             to them either, so they are left waiting on an answer that will never come.
           </p>
         </aside>
@@ -369,7 +369,7 @@
             Which emails carry it
           </p>
           <p class="text-xs leading-relaxed text-muted-foreground">
-            All of them — welcome offers, reminders, birthday treats, review requests and your
+            All of them: welcome offers, reminders, birthday treats, review requests and your
             one-time campaigns. A guest hitting reply on any of them writes to you.
           </p>
           <p class="text-xs leading-relaxed text-muted-foreground">
@@ -392,7 +392,7 @@
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">Your ink</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        The colour your signup page and your guests' gift tickets are printed in — your name, your
+        The colour your signup page and your guests' gift tickets are printed in: your name, your
         initial and the gifts themselves. The paper stays cream; emails are not recoloured.
       </p>
     </div>
@@ -413,7 +413,7 @@
           {:else if form && 'accentSaved' in form}
             <Alert.Root>
               <CircleCheckIcon />
-              <Alert.Description>Saved — your guest pages use it from now on.</Alert.Description>
+              <Alert.Description>Saved. Your guest pages use it from now on.</Alert.Description>
             </Alert.Root>
           {/if}
 
@@ -455,7 +455,7 @@
       <h2 class="font-display text-xl font-semibold tracking-tight">Your mark</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
         The logo at the top of your signup page and of every email your guests receive. Without one,
-        guests see your restaurant's initial instead — and it is the same initial in both places.
+        guests see your restaurant's initial instead, and it is the same initial in both places.
       </p>
     </div>
 
@@ -494,7 +494,7 @@
               </Field.FieldLabel>
               <Input id="logo" name="logo" type="file" accept={data.logoAccept} required />
               <Field.FieldDescription>
-                PNG, JPEG or WebP, up to 2 MB. A square mark or a wide wordmark both work — it is
+                PNG, JPEG or WebP, up to 2 MB. A square mark or a wide wordmark both work. It is
                 shown at a fixed height, never cropped.
               </Field.FieldDescription>
             </Field.Field>
@@ -527,7 +527,7 @@
                     <AlertDialog.Header>
                       <AlertDialog.Title>Remove the logo?</AlertDialog.Title>
                       <AlertDialog.Description>
-                        The file is deleted and there is no undo — bringing it back means uploading
+                        The file is deleted and there is no undo. Bringing it back means uploading
                         it again. Your signup page and new emails show your restaurant's initial
                         instead, and emails already sent show a blank where the logo was.
                       </AlertDialog.Description>

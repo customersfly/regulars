@@ -78,7 +78,7 @@
 
 <Seo
   title={data.prospect ? `Pitch for ${data.prospect.name}` : 'Pitch'}
-  description="How CustomersFly brings new guests through your door — and back again."
+  description="How CustomersFly brings new guests through your door, and back again."
   noindex
 />
 

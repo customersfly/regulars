@@ -141,7 +141,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       id: 'reminder',
       label: 'The nudge',
       when: 'Four days later',
-      condition: 'Only while the ordering link is still unused — one reminder, never two',
+      condition: 'Only while the ordering link is still unused. One reminder, never two',
       live: false,
       email: pick(reminderEmail(offerData)),
       // Read from the column, not asserted: the reminder's texts start off for
@@ -158,7 +158,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
         : null,
       smsOff: reminderTexts
         ? null
-        : 'This one goes by email alone. Texts for the reminder start switched off for every restaurant — it is an unprompted second message, and each text costs money.'
+        : 'This one goes by email alone. Texts for the reminder start switched off for every restaurant. It is an unprompted second message, and each text costs money.'
     },
     {
       id: 'review',

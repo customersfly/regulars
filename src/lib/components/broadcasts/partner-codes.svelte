@@ -76,7 +76,7 @@
             </Button>
           {:else}
             <span class="text-xs text-muted-foreground">
-              No card made yet — ask CustomersFly.
+              No card made yet. Ask CustomersFly.
             </span>
           {/if}
         </div>

@@ -43,7 +43,7 @@
     A gift, not a newsletter.
   {/snippet}
   {#snippet lede()}
-    The moment a guest joins, the gift is already on its way — by email and by text. Free tiramisu,
+    The moment a guest joins, the gift is already on its way, by email and by text. Free tiramisu,
     an appetizer, whatever you choose.
   {/snippet}
 
@@ -53,7 +53,7 @@
       {@render bullet(
         'A promo code your own checkout honours, and a link that proves they used it'
       )}
-      {@render bullet('No expiry date to miss — the offer waits until they are ready')}
+      {@render bullet('No expiry date to miss: the offer waits until they are ready')}
       {@render bullet('One email reminder on day four if the link goes unused')}
     </ul>
   {/snippet}
@@ -110,7 +110,7 @@
       <div class="mt-3.5 flex items-center gap-2.5 border-t pt-3.5">
         <CircleCheckIcon class="size-4 shrink-0 text-primary-ink" />
         <p class="text-xs text-muted-foreground">
-          The tap on that link is what your dashboard counts — once, the first time.
+          The tap on that link is what your dashboard counts: once, the first time.
         </p>
       </div>
     </div>

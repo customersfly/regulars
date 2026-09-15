@@ -359,11 +359,11 @@ const START_MESSAGES: Record<StartFailure, string> = {
   // once already.
   'rate-limited': `That's ${SENDS_PER_DAY} one-time campaigns today already. You can send more tomorrow.`,
   'too-many-recipients': 'This list is larger than a single one-time campaign can send to.',
-  'no-recipients': 'There is nobody to send to yet — your VIP list is empty.',
+  'no-recipients': 'There is nobody to send to yet: your VIP list is empty.',
   'not-startable': 'This campaign has already been sent or cancelled.',
   paused: 'This restaurant is paused, so no automated mail is going out.',
   'past-schedule': 'Please choose a send time in the future.',
-  demo: 'The demo restaurant never sends one-time campaigns — its signups are real people from the marketing site.'
+  demo: 'The demo restaurant never sends one-time campaigns. Its signups are real people from the marketing site.'
 };
 
 export interface BroadcastRouteContext {

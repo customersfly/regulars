@@ -66,7 +66,7 @@
       </h2>
       <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
         From the code on the table to the review on Google. Every step below is a thing the system
-        does on its own — the only human in it is the guest.
+        does on its own. The only human in it is the guest.
       </p>
       <p
         class="mt-8 rounded-2xl border border-dashed border-primary-ink/30 bg-primary/8 p-5 text-sm leading-relaxed text-pretty"

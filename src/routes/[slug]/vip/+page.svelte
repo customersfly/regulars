@@ -86,7 +86,7 @@
       succeeded.status !== 'new'
         ? 'Your welcome gift'
         : count > 1
-          ? `${count} gifts — pick yours from ${anySent ? 'the message' : 'the page below'}`
+          ? `${count} gifts: pick yours from ${anySent ? 'the message' : 'the page below'}`
           : (welcomeGifts[0] ?? 'Your welcome gift');
     const where = anySent ? `On its way to ${inbox}` : 'Saved and waiting below';
     return { gift, where };
@@ -146,7 +146,7 @@
              left to the email: it reaches the address's owner, and this
              screen reaches whoever filled the form in. -->
         <h1 class="font-display text-3xl leading-tight text-balance sm:text-4xl">
-          Almost there — check your email
+          Almost there. Check your email
         </h1>
         <p class="mt-3 text-base text-muted-foreground">
           We've just sent you a message with a confirmation link. Click it to finish joining.
@@ -158,7 +158,7 @@
         <p class="mt-3 text-base text-muted-foreground">
           {anySent
             ? `We've re-sent your offer by ${channel}.`
-            : "We couldn't re-send your offer just now — please try again in a few minutes."}
+            : "We couldn't re-send your offer just now. Please try again in a few minutes."}
         </p>
       {/if}
 
@@ -172,11 +172,11 @@
         {#if continueToken}
           {#if !anySent}
             <p class="text-sm text-muted-foreground">
-              We couldn't send it just now — no problem, your offer is saved and waiting right here.
+              We couldn't send it just now. No problem, your offer is saved and waiting right here.
             </p>
           {:else if data.restaurant.isDemo}
             <p class="text-sm text-muted-foreground">
-              In real life your guest opens the message on their phone — to keep the demo moving,
+              In real life your guest opens the message on their phone. To keep the demo moving,
               continue right here.
             </p>
           {/if}
@@ -200,7 +200,7 @@
           {/if}
         {:else if succeeded.status === 'resent' && anySent}
           <p class="text-sm text-muted-foreground">
-            We just sent it to {inbox} — open it to view your offer.
+            We just sent it to {inbox}. Open it to view your offer.
           </p>
         {:else if data.restaurant.isDemo}
           <Button href="/demo/dashboard" size="guest" variant="outline" class="px-7">
@@ -248,7 +248,7 @@
         </p>
       {/if}
       <p class="mx-auto mt-3 max-w-sm text-sm text-muted-foreground">
-        — plus the occasional treat, only for VIPs.
+        Plus the occasional treat, only for VIPs.
       </p>
     </header>
 
@@ -391,7 +391,7 @@
                 for="consent"
                 class="font-normal after:absolute after:inset-0 after:cursor-pointer after:rounded-lg after:content-['']"
               >
-                Yes — send me my welcome gift and occasional offers from {data.restaurant.name} by email
+                Yes, send me my welcome gift and occasional offers from {data.restaurant.name} by email
                 and text.
               </Field.FieldLabel>
               <!-- Directly under the sentence it is about, before the five
@@ -417,7 +417,7 @@
             <Field.Field orientation="horizontal">
               <Checkbox id="lead" name="lead" checked={form?.values?.lead ?? false} />
               <Field.FieldLabel for="lead" class="font-normal">
-                I run a restaurant — tell me about CustomersFly.
+                I run a restaurant. Tell me about CustomersFly.
               </Field.FieldLabel>
             </Field.Field>
           {/if}

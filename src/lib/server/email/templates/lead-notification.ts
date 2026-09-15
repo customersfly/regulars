@@ -28,7 +28,7 @@ export function leadNotificationEmail(data: LeadNotificationData): EmailMessage 
     preheader: `${data.name} tried the demo and wants to hear from you`,
     contentHtml: `
 ${heading('New sales lead from the demo')}
-${paragraph('Someone went through the demo and checked <em>"I run a restaurant — tell me about CustomersFly."</em>', { margin: '0 0 16px' })}
+${paragraph('Someone went through the demo and checked <em>"I run a restaurant. Tell me about CustomersFly."</em>', { margin: '0 0 16px' })}
 ${detailRows(rows)}`
   });
   const text = `New sales lead from the demo.
@@ -37,6 +37,6 @@ Name: ${data.name}
 Email: ${data.email}
 ${data.phone ? `Phone: ${data.phone}\n` : ''}Signed up: ${formatOfferDate(data.createdAt, 'UTC')}
 
-They checked "I run a restaurant — tell me about CustomersFly."`;
+They checked "I run a restaurant. Tell me about CustomersFly."`;
   return { subject, html, text };
 }

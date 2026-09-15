@@ -76,7 +76,7 @@
                the header's and the demo band's, and "Live demo" is already the
                last link of the Product column beside this. -->
           <p class="max-w-xs text-sm leading-relaxed text-muted-foreground">
-            {TAGLINE}. The done-for-you retention system for independent restaurants — set up, sent
+            {TAGLINE}. The done-for-you retention system for independent restaurants, set up, sent
             and watched by us.
           </p>
         </div>

@@ -19,7 +19,7 @@
     },
     {
       title: 'Campaigns written, sent & watched',
-      copy: 'Welcome and birthday offers go out on email and text; the review request texts too. Reminder texts stay off until you ask for them — every switch that spends money is yours.'
+      copy: 'Welcome and birthday offers go out on email and text; the review request texts too. Reminder texts stay off until you ask for them. Every switch that spends money is yours.'
     },
     {
       title: 'Ordering links that route to you',
@@ -27,7 +27,7 @@
     },
     {
       title: 'Every send recorded, every failure worked',
-      copy: 'The ledger holds what went out, to whom, on which channel. Nothing retries itself — a failed send lands on our worklist, not on yours.'
+      copy: 'The ledger holds what went out, to whom, on which channel. Nothing retries itself. A failed send lands on our worklist, not on yours.'
     }
   ];
 
@@ -68,12 +68,12 @@
     <!-- Said here rather than left for the handover: it is the one consequence
          of the shared number an owner has to hear before they sign. -->
     <p use:reveal={540} class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
-      Texts go out from one verified toll-free number shared by every restaurant we run — which is
+      Texts go out from one verified toll-free number shared by every restaurant we run, which is
       why each message leads with your name, and why a guest who replies STOP stops hearing from all
       of us, not only from you.
     </p>
     <p use:reveal={600} class="mt-3 text-sm text-muted-foreground">
-      Coming next: win-back campaigns and multi-location support — your list is already collecting
+      Coming next: win-back campaigns and multi-location support. Your list is already collecting
       the data for them.
     </p>
   {/snippet}

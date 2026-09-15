@@ -87,8 +87,8 @@ export function offerCta(
     if (many) {
       return {
         lead: promoCode
-          ? 'Tap the button below and pick one — order online with its code at checkout, or show it to staff in the restaurant.'
-          : 'Tap the button below and pick one — order online, or show it to staff in the restaurant.',
+          ? 'Tap the button below and pick one: order online with its code at checkout, or show it to staff in the restaurant.'
+          : 'Tap the button below and pick one: order online, or show it to staff in the restaurant.',
         button: `Pick my ${thing}`,
         textLabel: `Pick your ${thing} here`,
         codeLabel: 'Codes at checkout or at the counter'
@@ -96,8 +96,8 @@ export function offerCta(
     }
     return {
       lead: promoCode
-        ? 'Tap the button below — order online with the code at checkout, or show it to staff in the restaurant.'
-        : `Tap the button below — order online, or show it to staff in the restaurant. Your ${thing} comes with it.`,
+        ? 'Tap the button below: order online with the code at checkout, or show it to staff in the restaurant.'
+        : `Tap the button below: order online, or show it to staff in the restaurant. Your ${thing} comes with it.`,
       button: `Use my ${thing}`,
       textLabel: `Use your ${thing} here`,
       codeLabel: 'Code at checkout or at the counter'
@@ -116,7 +116,7 @@ export function offerCta(
   if (many) {
     return {
       lead: promoCode
-        ? 'Use the link below to pick one and order — enter its code at checkout.'
+        ? 'Use the link below to pick one and order. Enter its code at checkout.'
         : 'Use the link below to pick one and order.',
       button: `Pick my ${thing}`,
       textLabel: `Pick your ${thing} here`,
@@ -126,7 +126,7 @@ export function offerCta(
   return {
     lead: promoCode
       ? 'Use the link below to order and enter the code at checkout.'
-      : `Use the link below to order — your ${thing} comes with it.`,
+      : `Use the link below to order. Your ${thing} comes with it.`,
     button: 'Order now',
     textLabel: 'Order here',
     codeLabel: 'Use code at checkout'
@@ -162,8 +162,8 @@ export function offerSetTextLines(data: OfferSetEmailData, thing = 'gift'): stri
 export function welcomeOfferEmail(data: OfferSetEmailData): EmailMessage {
   const many = data.offers.length > 1;
   const subject = many
-    ? `Welcome to ${data.restaurantName} — pick your gift inside`
-    : `Welcome to ${data.restaurantName} — your gift is inside`;
+    ? `Welcome to ${data.restaurantName}: pick your gift inside`
+    : `Welcome to ${data.restaurantName}: your gift is inside`;
   const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
   const cta = offerCta(data.redemption, anyCode, 'gift', data.offers.length);
   const html = emailShell({

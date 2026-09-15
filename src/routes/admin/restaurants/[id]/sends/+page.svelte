@@ -91,7 +91,7 @@
     {#snippet description()}
       {number.format(data.sends.total)}
       {data.sends.total === 1 ? 'message' : 'messages'} did not reach their guest. Retrying sends the
-      same message again on the same record — nothing is duplicated.
+      same message again on the same record. Nothing is duplicated.
     {/snippet}
   </SectionHeading>
 {:else}

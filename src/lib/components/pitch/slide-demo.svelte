@@ -41,7 +41,7 @@
       </h2>
       <p class="mt-6 max-w-xl text-lg leading-relaxed text-pretty opacity-85 sm:text-xl">
         Sign up as a guest, use your own tracked ordering link, and watch the click land on the
-        owner's dashboard. Real emails, real texts — about three minutes.
+        owner's dashboard. Real emails, real texts, about three minutes.
       </p>
 
       <div class="mt-10 grid w-full gap-3 sm:grid-cols-3">

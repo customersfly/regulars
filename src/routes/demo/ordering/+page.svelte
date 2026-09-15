@@ -32,7 +32,7 @@
   const consequences = [
     {
       title: 'The click was counted',
-      copy: 'It lands on the owner dashboard as a link click. First tap only — a second one changes nothing.'
+      copy: 'It lands on the owner dashboard as a link click. First tap only. A second one changes nothing.'
     },
     {
       title: 'The reminder is off',
@@ -40,7 +40,7 @@
     },
     {
       title: 'The review ask is scheduled',
-      copy: 'For a real restaurant, a Google review request follows one to three days later — late enough that the meal has happened.'
+      copy: 'For a real restaurant, a Google review request follows one to three days later, late enough that the meal has happened.'
     }
   ];
 </script>
@@ -52,7 +52,7 @@
      checkout — and the narration sits outside it, under its own heading. -->
 
 <Seo
-  title="{data.restaurantName} — order online"
+  title="{data.restaurantName} · order online"
   description="The demo's stand-in ordering site."
 />
 
@@ -118,7 +118,7 @@
         Place order
       </Button>
       <p id="order-sample-note" class="mt-2 text-center text-xs text-muted-foreground">
-        Sample site — nothing is ordered
+        Sample site. Nothing is ordered
       </p>
     </section>
   </article>
