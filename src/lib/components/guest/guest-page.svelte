@@ -27,8 +27,12 @@
   // dev the bundle's styles land after this tag — at equal specificity the ink
   // lost to them and only the monogram's fill, which nothing else declares,
   // changed. One extra type selector outranks all three without `!important`.
+  //
+  // The fill, its text and the focus ring follow the ink too: the buttons, the
+  // ticked checkbox and the live ticket's ring are the parts a guest acts on,
+  // and leaving them amber put two brands on one restaurant's page.
   let inkStyle = $derived(
-    `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--mark-soft:${ink.soft};}</style>`
+    `<style>html:root,html:root.dark{--primary-ink:${ink.ink};--mark-soft:${ink.soft};--primary:${ink.fill};--primary-foreground:${ink.onFill};--ring:${ink.fill};}</style>`
   );
 </script>
 
@@ -94,10 +98,16 @@
 <style>
   .guest-page {
     /* Paper: a warm cream ground, a faint vignette at the foot, and a fine
-       linen weave — all gradients, no image. */
+       linen weave — all gradients, no image. The vignette is mixed from the
+       restaurant's ink rather than a literal amber, so a navy restaurant's
+       paper does not warm to our colour at its foot. */
     background-color: var(--background);
     background-image:
-      radial-gradient(90% 90% at 50% 110%, oklch(0.5632 0.1206 66 / 0.1), transparent 60%),
+      radial-gradient(
+        90% 90% at 50% 110%,
+        color-mix(in oklab, var(--primary-ink) 10%, transparent),
+        transparent 60%
+      ),
       repeating-linear-gradient(45deg, oklch(0.3 0.03 50 / 0.022) 0 1px, transparent 1px 4px),
       repeating-linear-gradient(-45deg, oklch(0.3 0.03 50 / 0.022) 0 1px, transparent 1px 4px);
   }

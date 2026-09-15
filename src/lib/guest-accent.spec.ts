@@ -44,6 +44,10 @@ describe('the guest accents', () => {
       expect(contrast(accent.ink, MUTED)).toBeGreaterThanOrEqual(3);
       // The monogram's letter, at display size.
       expect(contrast(accent.ink, accent.soft)).toBeGreaterThanOrEqual(3);
+      // A button's label on its fill: body-size text, so the full AA bar.
+      expect(contrast(accent.onFill, accent.fill)).toBeGreaterThanOrEqual(4.5);
+      // The fill itself as a control boundary against the cream it sits on.
+      expect(contrast(accent.fill, CREAM)).toBeGreaterThanOrEqual(accent.key === 'amber' ? 1.5 : 3);
     }
   );
 
