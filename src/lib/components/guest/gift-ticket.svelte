@@ -250,7 +250,7 @@
          countdown below is a timer, not a status, and must not be re-announced
          on every tick. -->
     <p role="status" class="sr-only">
-      {anchor ? 'Gift redeemed — show this screen to the member of staff serving you.' : ''}
+      {anchor ? 'Gift redeemed. Show this screen to the member of staff serving you.' : ''}
     </p>
 
     {#if liveVisible}
@@ -271,7 +271,7 @@
           left to redeem
         </p>
         <p class="text-sm text-muted-foreground">
-          Redeemed at {confirmedTime} — show this screen to the member of staff serving you.
+          Redeemed at {confirmedTime}. Show this screen to the member of staff serving you.
         </p>
       </div>
     {:else if redeemed}
@@ -293,7 +293,7 @@
         {:else if gift.canOrderOnline}
           Order online with the code at checkout.
         {:else}
-          Show this to staff on your next visit — they'll apply your gift.
+          Show this to staff on your next visit. They'll apply your gift.
         {/if}
       </p>
 
@@ -359,7 +359,7 @@
                 <AlertDialog.Description>
                   Only do this <span class="font-semibold text-foreground"
                     >in front of a member of staff</span
-                  >. It uses this one-time gift for good and can't be undone — staff will want to
+                  >. It uses this one-time gift for good and can't be undone. Staff will want to
                   see the screen that follows.
                 </AlertDialog.Description>
               </AlertDialog.Header>
@@ -380,7 +380,7 @@
                   <input type="hidden" name="item" value={gift.id} />
                   <Button type="submit" size="guest" class="w-full" disabled={submitting}>
                     {#if submitting}<Spinner />{/if}
-                    Yes — staff are watching
+                    Yes, staff are watching
                   </Button>
                 </form>
               </AlertDialog.Footer>

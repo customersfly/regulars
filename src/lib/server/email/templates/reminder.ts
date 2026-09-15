@@ -29,7 +29,7 @@ import { joinOffers } from '$lib/offer-text';
 export function reminderEmail(data: OfferSetEmailData): EmailMessage {
   const many = data.offers.length > 1;
   const subject = many
-    ? `Your ${data.restaurantName} gift is still waiting — pick one`
+    ? `Your ${data.restaurantName} gift is still waiting: pick one`
     : `Your ${data.restaurantName} gift is still waiting`;
   const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
   const cta = offerCta(data.redemption, anyCode, 'gift', data.offers.length);
@@ -41,7 +41,7 @@ export function reminderEmail(data: OfferSetEmailData): EmailMessage {
     preheader: `Don't forget: ${joinOffers(data.offers.map((o) => o.description))}`,
     contentHtml: `
 ${heading(`Still saving ${many ? 'one' : 'it'} for you, ${firstName(data.name)}`)}
-${paragraph(many ? `Just a friendly reminder — you haven't picked your gift from ${escapeHtml(data.restaurantName)} yet:` : `Just a friendly reminder — your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
+${paragraph(many ? `Just a friendly reminder: you haven't picked your gift from ${escapeHtml(data.restaurantName)} yet:` : `Just a friendly reminder: your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
 ${offerTickets(data.offers)}
 ${paragraph(cta.lead, { muted: true })}
 ${button(data.offerUrl, cta.button)}`

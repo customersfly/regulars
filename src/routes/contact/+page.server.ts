@@ -22,7 +22,7 @@ const MESSAGE_MAX = 4000;
 const NAME_MAX = 120;
 const FIELD_MAX = 160;
 
-const CONTACT_LOST = `That didn't send. Please email ${CONTACT_EMAIL} directly — we'd hate to miss you.`;
+const CONTACT_LOST = `That didn't send. Please email ${CONTACT_EMAIL} directly. We'd hate to miss you.`;
 
 interface ContactValues {
   name: string;

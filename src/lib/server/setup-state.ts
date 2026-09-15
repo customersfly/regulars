@@ -79,7 +79,7 @@ export const SETUP_CHECKS: readonly SetupCheck[] = [
     have: 'Ordering site',
     label: 'No ordering site',
     consequence:
-      'The online door of every offer link has nowhere to send guests — an online-only restaurant answers 404, and one with both doors shows only "Redeem in store". Welcome messages are still going out.'
+      'The online door of every offer link has nowhere to send guests. An online-only restaurant answers 404, and one with both doors shows only "Redeem in store". Welcome messages are still going out.'
   },
   {
     key: 'address',
@@ -93,7 +93,7 @@ export const SETUP_CHECKS: readonly SetupCheck[] = [
     have: 'Review link',
     label: 'No review link',
     consequence:
-      'No review request will ever be sent. The sequence skips the stage silently — no failed row, nothing to retry.'
+      'No review request will ever be sent. The sequence skips the stage silently: no failed row, nothing to retry.'
   },
   {
     key: 'contact-email',

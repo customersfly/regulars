@@ -65,7 +65,7 @@
       <h2 class="text-xl font-semibold tracking-tight">No warranty</h2>
       <p>
         The service is provided as is. We do not guarantee that messages will always arrive on time,
-        or at all — delivery depends on mobile carriers and email providers we do not control.
+        or at all. Delivery depends on mobile carriers and email providers we do not control.
       </p>
     </section>
 

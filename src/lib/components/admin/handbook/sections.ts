@@ -60,10 +60,10 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     icon: ClipboardListIcon,
     topics: [
       { id: 'before-you-start', label: 'Before the first step' },
-      { id: 'create', label: '1 — Create it' },
-      { id: 'invite-owner', label: '2 — Invite the owner' },
-      { id: 'qr-and-card', label: '3 — Print the code' },
-      { id: 'handover', label: '4 — Hand over' },
+      { id: 'create', label: '1 · Create it' },
+      { id: 'invite-owner', label: '2 · Invite the owner' },
+      { id: 'qr-and-card', label: '3 · Print the code' },
+      { id: 'handover', label: '4 · Hand over' },
       { id: 'verify', label: 'Verifying it worked' }
     ]
   },

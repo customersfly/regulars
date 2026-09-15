@@ -25,14 +25,14 @@
     <p>
       An owner signs in and lands on
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">/dashboard/{'{slug}'}</code
-      >
-      — the same URL an admin opens from the restaurant's band, not a copy of it. An account holding several
+      >.
+      That is the same URL an admin opens from the restaurant's band, not a copy of it. An account holding several
       restaurants gets
       <a class="font-medium underline underline-offset-4" href="/dashboard">a chooser</a>
       first, which is what an admin sees too, since an admin is an owner of every restaurant there.
     </p>
     <p>
-      The page is deliberately short — <strong>a few numbers, then a chart for each</strong>. Which
+      The page is deliberately short: <strong>a few numbers, then a chart for each</strong>. Which
       numbers follows the restaurant's redemption mode: a tile and a chart for each door its links
       have, so an online restaurant sees four tiles and one with both doors sees five. Each tile is
       a lifetime total with the change across the selected period beneath it:
@@ -40,16 +40,16 @@
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>Total VIP signups.</li>
       <li>
-        Link clicks — <strong>welcome</strong> offers whose tracked ordering link was used at least once.
+        Link clicks: <strong>welcome</strong> offers whose tracked ordering link was used at least once.
         Online and both.
       </li>
       <li>
-        In-store redemptions — welcome gifts the guest redeemed in front of staff. In store and both.
+        In-store redemptions: welcome gifts the guest redeemed in front of staff. In store and both.
       </li>
       <li>
         The rate, captioned with what it is a rate <em>of</em>: click-through rate for an online
         restaurant ("X of Y welcome offers sent"), redemption rate at a counter, and
-        <strong>offer use rate</strong> — used through either door, each guest counted once — when the
+        <strong>offer use rate</strong> (used through either door, each guest counted once) when the
         restaurant has both.
       </li>
       <li>Google reviews now, with the starting count and the net new.</li>
@@ -61,7 +61,7 @@
       comparing the two is not looking at a bug.
     </Callout>
     <p>
-      One time-range control — 7, 30 or 90 days — scopes the whole block below the tiles: the
+      One time-range control (7, 30 or 90 days) scopes the whole block below the tiles: the
       deltas, the sparklines and the charts. The charts are <strong>link clicks</strong>, by the day
       the first click landed, <strong>in-store redemptions</strong> by the day of the tap, and
       <strong>new Google reviews</strong>, plotted as the
@@ -87,7 +87,7 @@
     <p>
       <strong>Offers whose link was never used stay in the denominator.</strong> Removing them would
       make the rate <em>rise</em> the more guests ignored their offer, which is the opposite of what the
-      number is for — worth having ready, because it is the first thing an owner proposes when the rate
+      number is for. Worth having ready, because it is the first thing an owner proposes when the rate
       disappoints them.
     </p>
     <p>Two figures are absent on purpose, and neither is an oversight to apologise for:</p>
@@ -98,7 +98,7 @@
       </li>
       <li>
         <strong>Review-link clicks.</strong> Measuring them means switching on click tracking at the domain
-        level, which would rewrite the links in every email we send for every restaurant — including the
+        level, which would rewrite the links in every email we send for every restaurant, including the
         unsubscribe link, whose clicks would then read as engagement. The dashboard omits the figure rather
         than showing a permanent zero, which would read as "nobody clicks our links" instead of "we do
         not measure this".
@@ -115,7 +115,7 @@
       Why the review numbers start at zero
     </h4>
     <p>
-      Review totals refresh automatically, once a day, on the scheduled run — read from Google
+      Review totals refresh automatically, once a day, on the scheduled run, read from Google
       through the place ID stored at provisioning. Nobody types them in, and the figures are as of
       the last refresh rather than live.
     </p>
@@ -128,7 +128,7 @@
       Because the readings are snapshots of a running total rather than events, the review chart
       states its own gaps instead of filling them: a day with no reading holds the previous level, a
       period before the first reading of all is <em>unknown</em> rather than zero, and a count that
-      falls — a guest deleted their review — is shown falling. A range whose <em>opening</em> level was
+      falls (a guest deleted their review) is shown falling. A range whose <em>opening</em> level was
       never read is not charted at all; the reader is told there is not enough history yet and pointed
       at a shorter range, which for the same restaurant will often still draw.
     </p>
@@ -143,33 +143,33 @@
       What an owner can change
     </h4>
     <p>
-      Their Settings page edits exactly four values. Everything else on it reports — including how
+      Their Settings page edits exactly four values. Everything else on it reports, including how
       their guests redeem (online, in store or both), which the page states and says to ask us to
       change: it changes what every link already in guests' inboxes does, so it is set by us.
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        The <strong>ordering site link</strong> — where the online door of every offer link sends their
+        The <strong>ordering site link</strong>: where the online door of every offer link sends their
         guests, unless an offer carries a link of its own (each offer can, from Campaigns: an item page,
         or a POS link that applies the discount). An in-store-only restaurant has no such door and the
         field is optional for it.
       </li>
       <li>
-        The <strong>reply-to address</strong> — where a guest who replies to any of those emails lands.
+        The <strong>reply-to address</strong>: where a guest who replies to any of those emails lands.
         The page shows them the From and Reply-To pair and warns when it is empty.
       </li>
       <li>
-        The <strong>logo</strong> — upload, replace or remove. It appears on the signup page and at the
+        The <strong>logo</strong>: upload, replace or remove. It appears on the signup page and at the
         top of every guest email; without one, both show the restaurant's initial.
       </li>
       <li>
-        The <strong>ink</strong> their guest pages are printed in — one of eight measured colours for
+        The <strong>ink</strong> their guest pages are printed in: one of eight measured colours for
         the restaurant's name, monogram and gift lines on the signup page, the gift ticket and the
         email-preference pages. The paper stays cream for everyone, and emails are not recoloured.
       </li>
     </ul>
     <p>
-      They also own the welcome offers, from Campaigns rather than Settings — each offer's wording,
+      They also own the welcome offers, from Campaigns rather than Settings. That covers each offer's wording,
       promo code and link, and the <strong>set</strong>: adding one (up to five), ordering them, and
       retiring one when a season ends. A retired offer stops going out to new guests, keeps its
       figures, and can be sent again; the last one cannot be retired, since a signup page with
@@ -192,17 +192,17 @@
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">
         /dashboard/{'{slug}'}/campaigns
       </code>
-      is where an admin edits a restaurant's campaigns too — reached from
+      is where an admin edits a restaurant's campaigns too, reached from
       <strong>Owner view</strong> in the restaurant's band. There is no admin twin of it; do not go looking
       for one under this console.
     </Callout>
     <p>
       The page holds the always-on automations and the one-time campaigns. Each automation has its
-      own page carrying its results — offers sent, links clicked, in-store redemptions where the
+      own page carrying its results: offers sent, links clicked, in-store redemptions where the
       restaurant has that door, and the rate, plus a <strong>By offer</strong> table once it has
       ever offered more than one, which is where "do guests pick the dessert or the starter" gets
       answered. Offered counts the guests who had each to choose and Picked the guests who took it,
-      so Picked adds up to the guests who used their welcome gift — and a preview of
+      so Picked adds up to the guests who used their welcome gift. The page also carries a preview of
       <strong>every message it sends</strong>, rendered by the same template functions the real send
       calls. Email is shown as a guest's client would render it; text as a message bubble with its
       segment count measured against a real-length link. A stage whose text channel is off says so
@@ -210,13 +210,13 @@
     </p>
     <p>Where the text switches start:</p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
-      <li><strong>Welcome text</strong> — on, for every restaurant.</li>
-      <li><strong>Review request text</strong> — on.</li>
-      <li><strong>Birthday text</strong> — on.</li>
+      <li><strong>Welcome text</strong>: on, for every restaurant.</li>
+      <li><strong>Review request text</strong>: on.</li>
+      <li><strong>Birthday text</strong>: on.</li>
       <li>
-        <strong>Reminder texts</strong> — off. One switch each on the welcome and birthday pages.
+        <strong>Reminder texts</strong>: off. One switch each on the welcome and birthday pages.
       </li>
-      <li><strong>One-time campaigns</strong> — off, chosen per campaign in the composer.</li>
+      <li><strong>One-time campaigns</strong>: off, chosen per campaign in the composer.</li>
     </ul>
     <p>
       Turning a text switch <em>on</em> is confirmed first, because it starts spending money and
@@ -258,8 +258,8 @@
     <p>
       A restaurant with <strong>partner codes</strong> sees the live ones on its Campaigns page:
       each partner's signups, how many of those guests used their gift, the code as a PNG and the
-      window card once one has been made. Nothing there is editable — the key is printed and the
-      card is ours to design — so a new partnership is a request to us. Their results page gains a
+      window card once one has been made. Nothing there is editable (the key is printed and the
+      card is ours to design), so a new partnership is a request to us. Their results page gains a
       <strong>Signups by source</strong> table under the charts, following the range control like everything
       else below the tiles.
     </p>

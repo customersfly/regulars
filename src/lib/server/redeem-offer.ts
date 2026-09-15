@@ -57,4 +57,4 @@ export async function redeemOffer(offerId: string, itemId: string): Promise<Rede
 
 /** The refusals' wording, once, for every surface that shows them. */
 export const REDEEM_REFUSED = 'This gift has already been redeemed.';
-export const CHOICE_REFUSED = "You've already picked a different gift — it's the one shown here.";
+export const CHOICE_REFUSED = "You've already picked a different gift. It's the one shown here.";

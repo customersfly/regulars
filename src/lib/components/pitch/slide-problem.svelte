@@ -7,7 +7,7 @@
     {
       number: '01',
       title: 'No hook',
-      copy: 'People walk past your window and order from an app instead. Nothing ever puts a reason to try you in front of them — and when they do come, they belong to the app, not to you.'
+      copy: 'People walk past your window and order from an app instead. Nothing ever puts a reason to try you in front of them, and when they do come, they belong to the app, not to you.'
     },
     {
       number: '02',
@@ -34,7 +34,7 @@
   {/snippet}
   {#snippet lede()}
     Thousands of people pass your door every week and most never come in. Of those who do, most
-    never come back — not because the food failed them, but because nothing invited them.
+    never come back, not because the food failed them, but because nothing invited them.
   {/snippet}
 
   <ol class="flex flex-col">

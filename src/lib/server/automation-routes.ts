@@ -169,7 +169,7 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
       )
     );
   const n = Number(row?.n ?? 0);
-  return `Guests already on your list are not texted by this — it goes out as people join. ${NUM.format(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
+  return `Guests already on your list are not texted by this. It goes out as people join. ${NUM.format(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
 }
 
 /**
@@ -219,9 +219,9 @@ async function reminderAudience(campaignId: string): Promise<string> {
 
   const waiting = Number(row?.n ?? 0);
   if (waiting === 0) {
-    return 'Nobody is currently inside the reminder window, so nothing goes out immediately — but guests reaching it from now on will be texted as well as emailed.';
+    return 'Nobody is currently inside the reminder window, so nothing goes out immediately. Guests reaching it from now on will be texted as well as emailed.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder window and would be texted on the next hourly run — not just guests from here on. Everyone reaching it afterwards is texted too.`;
+  return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder window and would be texted on the next hourly run, not just guests from here on. Everyone reaching it afterwards is texted too.`;
 }
 
 /**
@@ -242,7 +242,7 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
   // nothing. The owner cannot fix it from this page either — the link is an
   // admin field.
   if (!hasReviewLink) {
-    return 'This restaurant has no Google review link yet, so there is nowhere to send guests and no review text goes out — on this switch or off it — until an admin adds one.';
+    return 'This restaurant has no Google review link yet, so there is nowhere to send guests and no review text goes out, on this switch or off it, until an admin adds one.';
   }
 
   const { reviewFrom, reviewTo } = windows(new Date());
@@ -263,7 +263,7 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
 
   const waiting = Number(row?.n ?? 0);
   if (waiting === 0) {
-    return 'Nobody is currently owed a review text, so nothing goes out immediately — from here on, the text follows a day or two after a guest uses their gift, online or in store.';
+    return 'Nobody is currently owed a review text, so nothing goes out immediately. From here on, the text follows a day or two after a guest uses their gift, online or in store.';
   }
   return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
 }
@@ -442,7 +442,7 @@ async function toggleTexts(
 const TOGGLE_MESSAGES: Record<'missing' | 'text-only', (type: AutomationType) => string> = {
   missing: (type) => `This restaurant has no ${type} offer set up yet.`,
   'text-only': () =>
-    'This campaign is set to send by text only, so this switch cannot turn texts off — that would leave it with no way to reach anyone. Change its channels first.'
+    'This campaign is set to send by text only, so this switch cannot turn texts off. That would leave it with no way to reach anyone. Change its channels first.'
 };
 
 export interface AutomationRouteContext {
@@ -454,7 +454,7 @@ export interface AutomationRouteContext {
 
 /** What a refused edit to the offer set tells the owner. */
 const OFFER_SET_MESSAGES: Record<OfferSetFailure, (type: AutomationType) => string> = {
-  missing: () => 'That offer is no longer here — reload the page.',
+  missing: () => 'That offer is no longer here. Reload the page.',
   cap: (type) =>
     `You can send up to ${MAX_WELCOME_OFFERS} ${type} offers at once. Retire one to make room.`,
   last: (type) =>

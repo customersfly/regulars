@@ -28,7 +28,7 @@
     try {
       await navigator.clipboard.writeText(value);
     } catch {
-      toast.error(`Couldn't copy — select the ${noun} and copy it by hand.`);
+      toast.error(`Couldn't copy. Select the ${noun} and copy it by hand.`);
       return;
     }
     copied = true;

@@ -30,14 +30,14 @@
 </script>
 
 <nav class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm" aria-label="Open {name}">
-  <a href="/admin/restaurants/{id}" aria-label="Manage — {name}" class="{link} font-medium">
+  <a href="/admin/restaurants/{id}" aria-label="Manage: {name}" class="{link} font-medium">
     Manage
   </a>
   <a
     href="/dashboard/{slug}"
     target="_blank"
     rel="noopener"
-    aria-label="Owner view — {name}"
+    aria-label="Owner view: {name}"
     class="{link} text-muted-foreground hover:text-foreground"
   >
     Owner view
@@ -47,7 +47,7 @@
     href="/{slug}/vip"
     target="_blank"
     rel="noopener"
-    aria-label="Guest signup — {name}"
+    aria-label="Guest signup: {name}"
     class="{link} text-muted-foreground hover:text-foreground"
   >
     Guest signup

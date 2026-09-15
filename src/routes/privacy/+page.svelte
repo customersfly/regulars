@@ -38,7 +38,7 @@
       </ul>
       <p>
         We also record which offers we have sent you, whether each message was delivered, and when
-        you first use the ordering link in an offer — the link in your messages goes through our
+        you first use the ordering link in an offer. The link in your messages goes through our
         site on its way to the restaurant's ordering page, and that visit is recorded. It decides
         whether you get a reminder about an unused offer and when the restaurant asks you for a
         review.
@@ -67,7 +67,7 @@
       </p>
       <p>
         Your information is shared only with the restaurant you signed up with, and with the service
-        providers who deliver messages on our behalf — currently Twilio for text messages and Resend
+        providers who deliver messages on our behalf, currently Twilio for text messages and Resend
         for email. They may process your information only to deliver those messages.
       </p>
     </section>
@@ -81,7 +81,7 @@
       <p>
         Reply <span class="font-semibold">STOP</span> to any message to opt out, or
         <span class="font-semibold">HELP</span> for help. Opting out of texts does not remove you from
-        email — use the unsubscribe link in any email for that.
+        email. Use the unsubscribe link in any email for that.
       </p>
     </section>
 

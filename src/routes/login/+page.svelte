@@ -255,7 +255,7 @@
           </h1>
           <p class="mt-5 text-[0.95rem] leading-relaxed text-pretty text-muted-foreground">
             Sign in to see this week's signups and the gifts your guests used. We'll email you a
-            six-digit code — there's no password to remember.
+            six-digit code. There's no password to remember.
           </p>
 
           <form method="post" action="?/sendOtp" use:enhance={onSend} class="mt-8">
@@ -309,7 +309,7 @@
             Not a client yet?
             <a href="/demo" class="font-medium text-foreground underline underline-offset-4"
               >Walk the live demo</a
-            > — three minutes, no account.
+            >. Three minutes, no account.
           </p>
         {/if}
       </div>

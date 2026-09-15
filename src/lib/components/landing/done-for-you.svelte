@@ -49,7 +49,7 @@
       </h2>
       <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
         CustomersFly is done-for-you, not another dashboard to babysit. Nobody signs themselves up
-        here — we provision the account, set the whole thing running, and keep it running. The only
+        here. We provision the account, set the whole thing running, and keep it running. The only
         thing that changes in your day is who walks back through the door.
       </p>
 
@@ -114,7 +114,7 @@
           class="mt-1 rounded-2xl bg-muted/60 p-3.5 text-xs leading-relaxed text-pretty text-muted-foreground"
         >
           Email reports back, so a bounce reads as one and we chase it. A text only ever tells us it
-          was accepted by the carrier — so that is all this says about it, rather than a tick it has
+          was accepted by the carrier, so that is all this says about it, rather than a tick it has
           not earned.
         </p>
       </div>

@@ -23,7 +23,7 @@
         { value: '74%', label: 'want a review from the last three months' },
         // Luca, "Reviews, Reputation, and Revenue", HBS working paper 12-016:
         // the effect exists for independents and not for chains.
-        { value: '+5–9%', label: 'revenue per extra star — independents only' }
+        { value: '+5–9%', label: 'revenue per extra star, independents only' }
       ]
     },
     {
@@ -48,7 +48,7 @@
     <span class="text-muted-foreground">They decide on Google.</span>
   {/snippet}
   {#snippet lede()}
-    Most of your next guests walk past or hear about you — then check your reviews before they open
+    Most of your next guests walk past or hear about you, then check your reviews before they open
     the door.
   {/snippet}
 

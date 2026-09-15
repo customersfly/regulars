@@ -168,7 +168,7 @@
       label: 'On the VIP list',
       value: number.format(data.activity.guests),
       detail: isDemo
-        ? 'demo visitors this week — purged after 7 days'
+        ? 'demo visitors this week, purged after 7 days'
         : data.activity.guests === 1
           ? 'guest has signed up'
           : 'guests have signed up',
@@ -266,7 +266,7 @@
     <CircleAlertIcon />
     <Alert.Title>Invite email not sent</Alert.Title>
     <Alert.Description>
-      {invited.email}'s account exists and they can sign in with an emailed code — but the invite
+      {invited.email}'s account exists and they can sign in with an emailed code, but the invite
       itself could not be delivered. Let them know directly, or invite again to retry.
     </Alert.Description>
   </Alert.Root>
@@ -364,7 +364,7 @@
         {/if}
       </Card.Title>
       <Card.Description>
-        Each of these still works without the missing piece — it just quietly does less.
+        Each of these still works without the missing piece. It just quietly does less.
       </Card.Description>
     </Card.Header>
     <Card.Content>
@@ -545,7 +545,7 @@
           </Card.Title>
           <Card.Description class="max-w-prose">
             {#if paused}
-              The signup page still records guests, their consent and their offers — but no welcome
+              The signup page still records guests, their consent and their offers, but no welcome
               message, no reminder and no review request goes out while this is set.
             {:else}
               Guests get their welcome offer as they sign up, and the follow-up automations run on
@@ -581,7 +581,7 @@
     <Dialog.Header>
       <Dialog.Title>Invite an owner to {data.restaurant.name}</Dialog.Title>
       <Dialog.Description>
-        We'll create their account and email them a link to sign in. There's no password — they get
+        We'll create their account and email them a link to sign in. There's no password. They get
         a code by email each time. An address that already owns somewhere gains this restaurant
         rather than being refused.
       </Dialog.Description>
@@ -609,7 +609,7 @@
             <Alert.Description>
               {invited.email} can now sign in with an emailed code.
               {#if !invited.emailSent}
-                The invite email couldn't be sent — let them know directly.
+                The invite email couldn't be sent. Let them know directly.
               {/if}
             </Alert.Description>
           </Alert.Root>
@@ -628,7 +628,7 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Remove {removing?.email}?</AlertDialog.Title>
       <AlertDialog.Description>
-        They lose access to {data.restaurant.name} straight away — the dashboard, its campaigns and its
+        They lose access to {data.restaurant.name} straight away: the dashboard, its campaigns and its
         settings. Their account stays, along with any other restaurant it holds, and inviting them again
         gives this one back.
       </AlertDialog.Description>
@@ -650,7 +650,7 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Pause {data.restaurant.name}?</AlertDialog.Title>
       <AlertDialog.Description>
-        The signup page stays live and keeps recording guests, their consent and their offers — but
+        The signup page stays live and keeps recording guests, their consent and their offers, but
         nothing is sent while paused: no welcome email, no welcome text, and none of the follow-up
         automation.
       </AlertDialog.Description>

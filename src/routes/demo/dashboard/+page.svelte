@@ -26,9 +26,9 @@
   // Static sample entries; the visitor's own rows are pinned on top
   const sampleActivity = [
     { icon: MousePointerClickIcon, text: 'Marco used his ordering link', when: '2h ago' },
-    { icon: UserPlusIcon, text: 'New VIP signup — Elena', when: '5h ago' },
+    { icon: UserPlusIcon, text: 'New VIP signup: Elena', when: '5h ago' },
     { icon: StarIcon, text: 'Review request sent to Priya', when: 'yesterday' },
-    { icon: UserPlusIcon, text: 'New VIP signup — James', when: 'yesterday' }
+    { icon: UserPlusIcon, text: 'New VIP signup: James', when: 'yesterday' }
   ];
 
   /**
@@ -48,7 +48,7 @@
 </script>
 
 <Seo
-  title="Owner dashboard — demo"
+  title="Owner dashboard · demo"
   description="The read-only results dashboard a restaurant owner sees, seeded with sample data."
 />
 
@@ -129,7 +129,7 @@
             ? 'Your signup and your link click are both counted below, on top of six months of sample data.'
             : data.visitor.redeemedAt
               ? 'Your signup and your in-store redemption are both counted below, on top of six months of sample data.'
-              : 'Your signup is counted below. Use your gift — online or in store — and its tile moves too.'}
+              : 'Your signup is counted below. Use your gift, online or in store, and its tile moves too.'}
       </p>
     </div>
   {:else}
@@ -203,7 +203,7 @@
             >
               <UserPlusIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
               <p class="min-w-0 flex-1 text-sm">
-                New VIP signup — {data.visitor.name}
+                New VIP signup: {data.visitor.name}
                 <Badge class="ms-1 rounded-full">That's you</Badge>
               </p>
               <span class="shrink-0 text-xs text-muted-foreground/70">just now</span>
@@ -232,7 +232,7 @@
     </h2>
     <p class="max-w-lg text-sm leading-relaxed text-pretty text-muted-foreground">
       Signup, welcome offer, reminder, the tap, the review request, and the numbers underneath.
-      CustomersFly sets it up and runs it for your restaurant — you serve the food.
+      CustomersFly sets it up and runs it for your restaurant. You serve the food.
     </p>
     <div class="mt-1 flex flex-wrap items-center justify-center gap-3">
       <Button href="/#how-it-works" variant="cta" size="cta">

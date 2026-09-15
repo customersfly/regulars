@@ -58,8 +58,8 @@
              copy promises what a real dashboard counts, not that these were
              counted. -->
         <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-          Your dashboard is deliberately short. Everything on it is something that happened — a
-          signup, a link somebody tapped, a gift shown to staff, a review that appeared — and each
+          Your dashboard is deliberately short. Everything on it is something that happened: a
+          signup, a link somebody tapped, a gift shown to staff, a review that appeared. Each
           one is a lifetime total with the change across the range you picked underneath it.
         </p>
         <ul class="mt-8 flex flex-col gap-3 text-muted-foreground">
@@ -163,7 +163,7 @@
         class="font-display text-[clamp(1.6rem,3.4vw,2.5rem)] leading-[1.18] font-semibold tracking-tight text-balance"
       >
         There is no revenue figure anywhere in this product. The order is placed on your site, and
-        we never see it — <span class="text-primary">a modelled number is not a measured one</span>,
+        we never see it. <span class="text-primary">A modelled number is not a measured one</span>,
         so the click is where we stop.
       </blockquote>
     </figure>

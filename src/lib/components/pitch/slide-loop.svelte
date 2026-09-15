@@ -20,13 +20,13 @@
       icon: QrCodeIcon,
       when: 'Right away',
       title: 'Scan & join',
-      copy: 'A guest scans the code on the window, the box or the table and joins your VIP club in twenty seconds — name, email, phone, birthday if they want to give it.'
+      copy: 'A guest scans the code on the window, the box or the table and joins your VIP club in twenty seconds: name, email, phone, birthday if they want to give it.'
     },
     {
       icon: MailOpenIcon,
       when: 'The same minute',
       title: 'Welcome offer',
-      copy: 'The gift goes out by email and by text at once: the offer, your promo code, and their own ordering link. There is no offer page to visit — the message is the offer.'
+      copy: 'The gift goes out by email and by text at once: the offer, your promo code, and their own ordering link. There is no offer page to visit. The message is the offer.'
     },
     {
       icon: ScanLineIcon,
@@ -38,7 +38,7 @@
       icon: StarIcon,
       when: '1–3 days after the first tap',
       title: 'Review & repeat',
-      copy: 'The tap on their link is the closest thing to "they ordered", so the Google review request follows it — a day later, once the food has happened. Then birthdays and one-time campaigns keep the loop going.'
+      copy: 'The tap on their link is the closest thing to "they ordered", so the Google review request follows it a day later, once the food has happened. Then birthdays and one-time campaigns keep the loop going.'
     }
   ];
 
@@ -50,7 +50,7 @@
     One loop, four moments.
   {/snippet}
   {#snippet lede()}
-    From the code on the window to the review on Google — a single continuous loop, set up and run
+    From the code on the window to the review on Google: a single continuous loop, set up and run
     for you.
   {/snippet}
 

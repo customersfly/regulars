@@ -84,7 +84,7 @@
         {unalerted === 1 ? 'lead' : 'leads'} arrived without an alert reaching us
       </Alert.Title>
       <Alert.Description>
-        The rows below were still captured — but nobody was told, so nothing has been followed up
+        The rows below were still captured, but nobody was told, so nothing has been followed up
         unless somebody opened this page.
       </Alert.Description>
     </Alert.Root>
@@ -169,7 +169,7 @@
     <InboxIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
     <span>
       No leads yet. A visitor lands here the moment they tick "I run a restaurant" on the demo
-      signup — with their name, address and, if they gave one, their phone number.
+      signup, with their name, address and, if they gave one, their phone number.
     </span>
   </p>
 {/if}

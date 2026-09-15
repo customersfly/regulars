@@ -116,7 +116,7 @@ export const GENERIC_PLACEMENTS: Placement[] = [
     group: 'yours',
     place: 'Delivery bag / box sticker',
     audience: 'Delivery guests who never see your counter',
-    wording: `Next one's on us — ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
+    wording: `Next one's on us: ${DEFAULT_OFFER.headline.toLowerCase()}. ${SCAN}`,
     hook: "Next one's on us"
   },
   {

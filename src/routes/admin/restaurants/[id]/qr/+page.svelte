@@ -179,8 +179,8 @@
     timezone={data.restaurant.timezone}
   >
     {#snippet description()}
-      A half-Letter card (5.5 × 8.5 in) for the table, designed by whatever AI agent you use — the
-      app doesn't generate PDFs itself — and kept here so it can be reprinted without redesigning
+      A half-Letter card (5.5 × 8.5 in) for the table, designed by whatever AI agent you use (the
+      app doesn't generate PDFs itself) and kept here so it can be reprinted without redesigning
       it.
     {/snippet}
   </CardRecipe>
@@ -282,7 +282,7 @@
         </div>
       {:else}
         <p class="text-sm text-muted-foreground">
-          <span class="font-medium text-foreground">Table card / direct</span> —
+          <span class="font-medium text-foreground">Table card / direct</span>:
           {num.format(data.direct.signups)}
           {data.direct.signups === 1 ? 'signup' : 'signups'}, {num.format(data.direct.used)} used their
           gift.

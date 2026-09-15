@@ -30,7 +30,7 @@ ${heading(`Thanks for coming back, ${firstName(data.name)}!`)}
 ${paragraph(`It was great to see you again at ${escapeHtml(data.restaurantName)}. If you enjoyed your visit, would you take 30 seconds to share it?`)}
 ${paragraph('A quick Google review makes a huge difference for a small independent restaurant.', { muted: true, margin: '0' })}
 ${button(data.reviewUrl, 'Leave a quick review')}
-${note('Thank you — it means a lot.')}`
+${note('Thank you. It means a lot.')}`
   });
   const text = `Thanks for coming back, ${firstName(data.name)}!
 
@@ -38,7 +38,7 @@ It was great to see you again at ${data.restaurantName}. If you enjoyed your vis
 
 Leave a review: ${data.reviewUrl}
 
-Thank you — it means a lot.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
+Thank you. It means a lot.${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
   return {
     subject,
     html,
