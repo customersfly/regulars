@@ -99,7 +99,8 @@
     <BrandMark
       name={data.restaurant.name}
       logoKey={data.restaurant.logoKey}
-      class="size-12 shrink-0 text-xl ring-offset-2 ring-offset-card sm:size-14 sm:text-2xl"
+      size="band"
+      class="ring-offset-2 ring-offset-card"
     />
 
     <div class="min-w-0 flex-1 basis-56">

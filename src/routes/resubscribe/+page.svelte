@@ -30,7 +30,12 @@
 <GuestPage accent={data.status === 'not-found' ? null : data.accent}>
   <section class="paper-card px-6 py-10 text-center sm:px-10">
     {#if data.status !== 'not-found'}
-      <BrandMark name={data.restaurantName} logoKey={data.logoKey} class="mx-auto mb-6 size-16" />
+      <BrandMark
+        name={data.restaurantName}
+        logoKey={data.logoKey}
+        size="xl"
+        class="mx-auto mb-6"
+      />
     {/if}
     <h1 class="font-display text-3xl leading-tight text-balance">{heading}</h1>
     <MenuRule class="mx-auto my-6 max-w-40" />

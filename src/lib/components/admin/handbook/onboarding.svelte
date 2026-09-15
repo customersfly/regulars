@@ -210,7 +210,8 @@
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">
                 PNG, JPEG or WebP up to 2 MB. SVG is rejected, being a scriptable document served
-                from our own origin. Shown on the signup page and atop every guest email; without
+                from our own origin. Any proportions: shown at a fixed height and never cropped, on the
+                signup page and atop every guest email; without
                 one both show the restaurant's initial, the same initial in each.
               </Table.Cell>
               <Table.Cell class="align-top whitespace-normal">Owner, from Settings</Table.Cell>

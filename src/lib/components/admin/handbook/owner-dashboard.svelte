@@ -160,7 +160,8 @@
       </li>
       <li>
         The <strong>logo</strong>: upload, replace or remove. It appears on the signup page and at the
-        top of every guest email; without one, both show the restaurant's initial.
+        top of every guest email at a fixed height in its own proportions, so a wide wordmark stays
+        wide and a square mark stays square; without one, both show the restaurant's initial.
       </li>
       <li>
         The <strong>ink</strong> their guest pages are printed in: one of eight measured colours for
