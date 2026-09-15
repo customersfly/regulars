@@ -29,6 +29,8 @@
     label,
     value,
     delta = null,
+    /** `total` for a flow's window count, `change` for a level's net movement. */
+    deltaKind = 'change',
     /** Names the comparison window, e.g. "previous 30 days". */
     previousLabel,
     /** Renders the delta's magnitude — currency for money, plain counts otherwise. */
@@ -58,6 +60,7 @@
     label: string;
     value: string;
     delta?: Delta | null;
+    deltaKind?: 'total' | 'change';
     previousLabel?: string;
     deltaFormat?: (n: number) => string;
     sub?: string;
@@ -73,12 +76,17 @@
     signDisplay: 'exceptZero'
   });
 
-  // A true minus sign rather than a hyphen: at this size a hyphen next to a
-  // digit reads as a dash in the label.
+  // What `delta.value` is depends on the series. A level (reviews) reports net
+  // change, so it is signed. A flow (signups, clicks) reports the window's
+  // *total* — `flowDelta` — and printing that as "+38" beside "−5%" read as
+  // growth and decline at once, when 38 was simply how many happened. A true
+  // minus sign rather than a hyphen: at this size a hyphen reads as a dash.
   let signed = $derived(
-    delta
-      ? `${delta.value > 0 ? '+' : delta.value < 0 ? '−' : ''}${deltaFormat(Math.abs(delta.value))}`
-      : ''
+    !delta
+      ? ''
+      : deltaKind === 'total'
+        ? `${deltaFormat(delta.value)} this period`
+        : `${delta.value > 0 ? '+' : delta.value < 0 ? '−' : ''}${deltaFormat(Math.abs(delta.value))}`
   );
 
   /**
@@ -90,7 +98,12 @@
    * red — a quiet week is not an error, and the one red thing on this dashboard
    * should stay "we could not deliver your messages".
    */
-  let rising = $derived(delta !== null && delta.value > 0);
+  // A flow's total is never negative, so for one of those "rising" is the
+  // comparison with the window before, not the count itself.
+  let rising = $derived(
+    delta !== null &&
+      (deltaKind === 'total' ? delta.ratio !== null && delta.ratio > 0 : delta.value > 0)
+  );
 </script>
 
 <Card.Root class="h-full gap-3">

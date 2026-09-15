@@ -287,8 +287,7 @@
      hourly schedule does not have — but a spinner or a future pulse still
      stops for a reader who asked for stillness. */
   .animate-ping,
-  .animate-pulse,
-  .animate-bounce {
+  .animate-pulse {
     animation: none;
   }
   /* The hero's underline draws itself once and stops, but it starts from a
