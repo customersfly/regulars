@@ -1,27 +1,28 @@
 <script lang="ts">
-  import CheckIcon from '@lucide/svelte/icons/check';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 
+  // Four ruled rows, the same device the problem band uses: one claim each,
+  // one sentence of how. Not a checklist of ticks, which read as a pricing
+  // table's feature column.
   const included = [
     {
       title: 'Your signup page, your code, your table card',
-      copy: 'We build the branded page, generate the QR, design the printed card and hand it over. The address behind the code never changes, so a card printed today still works in three years.'
+      copy: 'Built, printed and handed over. The address behind the code never changes, so a card printed today still works in three years.'
     },
     {
-      title: 'Every campaign written, sent and watched',
-      copy: 'The welcome offer, the four-day nudge, the review request, birthdays, and any one-off you want to send. When a message fails it lands on our worklist, not yours.'
+      title: 'Every message written, sent and watched',
+      copy: 'Welcome, nudge, review request, birthdays, and any one-off you want to send. A failed send lands on our worklist, not yours.'
     },
     {
-      title: 'Links that land on your own ordering site',
-      copy: 'No hardware, no POS integration, no training day, and no cut of the order. Your promo code, honoured by your own till.'
+      title: 'Nothing to install',
+      copy: 'No hardware, no POS integration, no training day. Your promo code, honoured by your own till.'
     },
     {
-      // Reconciled against the handbook's "What an owner can change": three
-      // values on Settings, the welcome offers and the text switches on
-      // Campaigns, and the one-time campaigns they write themselves.
+      // Reconciled against the handbook's "What an owner can change": the
+      // welcome offers and text switches on Campaigns, three values on Settings.
       title: 'The parts that stay yours',
-      copy: 'Your ordering link, reply-to address and logo. Your welcome offers: the wording, codes and links, up to five for guests to pick from. Which messages also go by text, and any one-off campaign you want to write. We keep the rest running.'
+      copy: 'The offers, up to five for guests to pick from. Your ordering link, your logo, and whether a message also goes by text. Everything else is ours to run.'
     }
   ];
 
@@ -48,23 +49,15 @@
         We run it.<br />You run the restaurant.
       </h2>
       <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-        CustomersFly is done-for-you, not another dashboard to babysit. Nobody signs themselves up
-        here. We provision the account, set the whole thing running, and keep it running. The only
-        thing that changes in your day is who walks back through the door.
+        Nobody signs themselves up here. We set the account up, set it running and keep it running.
+        The only thing that changes in your day is who walks back through the door.
       </p>
 
-      <ul class="mt-10 flex flex-col gap-5">
-        {#each included as { title, copy }, i (title)}
-          <li class="flex items-start gap-4">
-            <span
-              class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
-            >
-              <CheckIcon class="size-3.5" />
-            </span>
-            <div>
-              <p class="font-semibold">{title}</p>
-              <p class="mt-1 text-sm leading-relaxed text-pretty text-muted-foreground">{copy}</p>
-            </div>
+      <ul class="mt-10 border-t">
+        {#each included as { title, copy } (title)}
+          <li class="border-b py-5">
+            <p class="font-semibold">{title}</p>
+            <p class="mt-1 text-sm leading-relaxed text-pretty text-muted-foreground">{copy}</p>
           </li>
         {/each}
       </ul>
@@ -113,9 +106,8 @@
         <p
           class="mt-1 rounded-2xl bg-muted/60 p-3.5 text-xs leading-relaxed text-pretty text-muted-foreground"
         >
-          Email reports back, so a bounce reads as one and we chase it. A text only ever tells us it
-          was accepted by the carrier, so that is all this says about it, rather than a tick it has
-          not earned.
+          Email reports back, so a bounce reads as one and we chase it. A text only tells us the
+          carrier accepted it, so that is all it says.
         </p>
       </div>
     </div>
