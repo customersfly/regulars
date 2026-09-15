@@ -379,6 +379,9 @@
               id="consent"
               name="consent"
               aria-invalid={consentError ? true : undefined}
+              aria-describedby={consentError || invalidField === 'consent'
+                ? 'consent-error'
+                : undefined}
               onCheckedChange={(checked) => {
                 if (checked) consentError = false;
               }}
@@ -391,6 +394,16 @@
                 Yes — send me my welcome gift and occasional offers from {data.restaurant.name} by email
                 and text.
               </Field.FieldLabel>
+              <!-- Directly under the sentence it is about, before the five
+                   lines of compliance text: rendered after them, the error
+                   landed 130px below an unmarked box. -->
+              {#if consentError}
+                <Field.FieldError id="consent-error"
+                  >Please tick the box so we can send you your gift.</Field.FieldError
+                >
+              {:else if invalidField === 'consent' && formMessage}
+                <Field.FieldError id="consent-error">{formMessage}</Field.FieldError>
+              {/if}
               <Field.FieldDescription>
                 Sent by {data.restaurant.name} via CustomersFly. Up to about 4 messages a month. Msg &amp;
                 data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe anytime. See our
@@ -398,13 +411,6 @@
                   >Privacy Policy</a
                 >.
               </Field.FieldDescription>
-              {#if consentError}
-                <Field.FieldError
-                  >Please tick the box so we can send you your gift.</Field.FieldError
-                >
-              {:else}
-                {@render fieldError('consent')}
-              {/if}
             </Field.FieldContent>
           </Field.Field>
           {#if data.restaurant.isDemo}

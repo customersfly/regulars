@@ -93,8 +93,12 @@
     </span>
   </div>
 {:else}
+  <!-- The whole card is the link, so its accessible name would otherwise be
+       the title, the copy and the button run together. Named as the action
+       and the step instead, which is what a reader tabbing through wants. -->
   <a
     {href}
+    aria-label="{cta}: {step.title}"
     class={cn(
       'group relative flex gap-4 overflow-hidden rounded-3xl border p-5 transition-colors sm:gap-6 sm:p-7',
       state === 'current'

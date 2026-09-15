@@ -225,8 +225,11 @@
       </Chart.Container>
 
       <details class="group">
+        <!-- Drawn as a small outline button rather than a 12px underlined
+             word: it is the only keyboard- and touch-reachable form of the
+             chart's numbers, so it has to look like something you can press. -->
         <summary
-          class="w-fit cursor-pointer list-none text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          class="inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-lg border bg-background px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none group-open:text-foreground"
         >
           View as table
         </summary>

@@ -177,12 +177,15 @@
     {
       href: `${base}/offers`,
       icon: MousePointerClickIcon,
-      label: 'Ordering links',
+      // "All campaigns", said in the label: the owner's Results counts welcome
+      // offers alone, so an admin holding both tabs meets two click totals for
+      // one restaurant, and the label is what says why they differ.
+      label: 'Ordering links, all campaigns',
       value: `${number.format(data.activity.clicked)}/${number.format(data.activity.issued)}`,
       detail: data.activity.issued
         ? // The rate is the pair above said as one number — rounded, because a
           // decimal here would imply a precision the click count does not have.
-          `${Math.round((data.activity.clicked / data.activity.issued) * 100)}% of offers clicked`
+          `${Math.round((data.activity.clicked / data.activity.issued) * 100)}% of every offer clicked`
         : isDemo
           ? 'no demo offers this week'
           : 'no offers issued yet',

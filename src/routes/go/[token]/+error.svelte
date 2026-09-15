@@ -3,5 +3,5 @@
 </script>
 
 <GuestError
-  notFoundHint="Gift links stop working once they’re replaced or used up. Look for a newer message from the restaurant, or ask a member of staff on your next visit."
+  notFoundHint="Gift links stop working once they’re replaced or used up, and one copied by hand can miss a character. Open the link from the message itself, look for a newer one from the restaurant, or ask a member of staff on your next visit."
 />

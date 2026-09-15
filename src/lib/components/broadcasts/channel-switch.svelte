@@ -61,6 +61,10 @@
 
   let open = $state(false);
   let offForm = $state<HTMLFormElement | null>(null);
+  // Between the tap and the row coming back the switch is held where it was
+  // and cannot be tapped again: a second tap in that gap posted the opposite
+  // action against a row that had already moved.
+  let busy = $state(false);
 
   /**
    * Holds the switch where the server put it.
@@ -96,6 +100,7 @@
   function announce(message: string, closes = false) {
     return () => {
       if (closes) open = false;
+      busy = true;
       return async ({
         result,
         update
@@ -104,6 +109,7 @@
         update: (opts?: { reset?: boolean }) => Promise<void>;
       }) => {
         await update({ reset: false });
+        busy = false;
         if (result.type === 'success') toast.success(message);
       };
     };
@@ -122,7 +128,9 @@
     </span>
     <div class="min-w-0">
       <p class="text-sm font-medium">{label}</p>
-      <p class="text-xs leading-relaxed text-muted-foreground">{hint}</p>
+      <p class="text-xs leading-relaxed text-muted-foreground" aria-live="polite">
+        {busy ? 'Saving…' : hint}
+      </p>
     </div>
   </div>
 
@@ -130,6 +138,7 @@
     <Switch
       bind:checked={() => held.current, (v) => (held.current = v)}
       aria-label={label}
+      disabled={busy}
       onCheckedChange={() => {
         // Read from `on`, not from the callback's argument: the binding above
         // refuses writes, so the only trustworthy answer to "which way is this

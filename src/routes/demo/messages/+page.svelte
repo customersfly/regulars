@@ -14,6 +14,9 @@
 
   let { data }: { data: PageData } = $props();
 
+  /** Which of the later stages' emails a phone reader has opened. */
+  let openedEmail = $state<Record<string, boolean>>({});
+
   // Where this page hands off to. It is the walkthrough's second beat, so the
   // button is the third beat — not the dashboard, which was the old page's
   // only exit and skipped a step.
@@ -134,14 +137,30 @@
                 <MailIcon class="size-4 text-primary-ink" />
                 By email
               </p>
-              <MailFrame from={data.restaurantName} subject={stage.email.subject}>
-                <iframe
-                  title="Email preview: {stage.email.subject}"
-                  srcdoc={stage.email.html}
-                  sandbox=""
-                  class="h-80 w-full bg-white sm:h-130"
-                ></iframe>
-              </MailFrame>
+              <!-- On a phone only the first stage's email is open: three
+                   320px frames made this page 4,500px of white boxes painting
+                   in. The later two are one tap away, and always open from
+                   `sm` up, where the frames sit beside their texts. -->
+              {#if i > 0 && !openedEmail[stage.id]}
+                <Button
+                  variant="outline"
+                  class="self-start sm:hidden"
+                  onclick={() => (openedEmail[stage.id] = true)}
+                >
+                  <MailIcon />
+                  Show the email
+                </Button>
+              {/if}
+              <div class={i > 0 && !openedEmail[stage.id] ? 'max-sm:hidden' : undefined}>
+                <MailFrame from={data.restaurantName} subject={stage.email.subject}>
+                  <iframe
+                    title="Email preview: {stage.email.subject}"
+                    srcdoc={stage.email.html}
+                    sandbox=""
+                    class="h-80 w-full bg-white sm:h-130"
+                  ></iframe>
+                </MailFrame>
+              </div>
             </div>
           </div>
         </div>
