@@ -93,7 +93,8 @@ skim. Do not add the kit back to make a surface feel warmer; see `docs/decisions
 **Type does the labelling, not letter-spacing.** A heading carries its own weight, so there is no
 tracked-caps kicker above one — "The problem" over "They loved dinner." said the same thing twice.
 Tracked caps survive only where they label a printed object (the table card, a docket, the gift
-ticket, a pitch piece) or a real sequence marker (a timeline's "Day four"). The display serif is for
+ticket, a pitch piece), a real sequence marker (a timeline's "Day four") or a data table's column
+heads. A tile's or a card section's label is sentence-case `text-sm`. The display serif is for
 page and section titles; a card's title is sans. `--primary-ink` is set dark enough (L 0.54) to hold
 AA as 11px text, and is mirrored by hand in `guest-page.svelte`, `src/error.html` and the email
 `PALETTE`.
@@ -231,9 +232,10 @@ with two, the welcome text names both and carries no code. It
 was a hard-coded `TIRAMISU` first, which is a string that goes stale the day the demo's offer is
 reworded.
 
-`/demo/dashboard` rebuilds the owner dashboard's header band — mark, "Your VIP club" eyebrow, name,
-live chip, segmented rail — rather than linking to it, because the last beat's whole claim is that
-this is the screen a real owner opens. The two tabs the demo does not carry are rendered as marked
+`/demo/dashboard` rebuilds the owner dashboard's header band — mark, name, a "Demo · sample
+figures" chip (the same words the demo restaurant's real owner band wears), segmented rail — rather
+than linking to it, because the last beat's whole claim is that this is the screen a real owner
+opens. The two tabs the demo does not carry are rendered as marked
 spans, not dead links. Below the band it is the same `results.svelte` every owner gets.
 
 ## The offer page

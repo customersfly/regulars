@@ -84,6 +84,9 @@
   let showClicks = $derived(stats.redemption !== 'in-store');
   let showRedemptions = $derived(stats.redemption !== 'online');
   let tileCount = $derived(3 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
+  // Five tiles fill a six-column row as 2+2+2 over 3+3 (see the grid below).
+  let narrow = $derived(tileCount === 5 ? 'lg:col-span-2' : undefined);
+  let wide = $derived(tileCount === 5 ? 'lg:col-span-3' : undefined);
 
   /**
    * The rate tile, in the terms of the door(s) it counts. The numerator is
@@ -241,10 +244,12 @@
 
 <!-- Five tiles when the restaurant has both doors. Never five across: inside
      this column that is under 200px a tile, which wrapped the labels and left
-     no room for the change line. So two columns from `sm` and three from `lg`
-     (three over two). Four tiles keep the 2×2. -->
-<div class={['mt-4 grid gap-4 sm:grid-cols-2', tileCount === 5 && 'lg:grid-cols-3']}>
-  <div>
+     no room for the change line. So two columns from `sm`, and from `lg` a
+     six-column grid the three flow tiles take two columns of each and the rate
+     and reviews three each — three over two with no hole at the end of the
+     second row. Four tiles keep the 2×2. -->
+<div class={['mt-4 grid gap-4 sm:grid-cols-2', tileCount === 5 && 'lg:grid-cols-6']}>
+  <div class={narrow}>
     <StatTile
       label="VIP signups"
       value={num.format(stats.signups)}
@@ -258,7 +263,7 @@
     />
   </div>
   {#if showClicks}
-    <div>
+    <div class={narrow}>
       <StatTile
         label="Link clicks"
         value={num.format(stats.clicked)}
@@ -273,7 +278,7 @@
     </div>
   {/if}
   {#if showRedemptions}
-    <div>
+    <div class={narrow}>
       <StatTile
         label="In-store redemptions"
         value={num.format(stats.redeemed)}
@@ -287,7 +292,7 @@
       />
     </div>
   {/if}
-  <div>
+  <div class={wide}>
     <StatTile
       label={rate.label}
       value={rate.value === null ? '—' : pct.format(rate.value)}
@@ -298,7 +303,7 @@
       color="var(--chart-4)"
     />
   </div>
-  <div>
+  <div class={wide}>
     <StatTile
       label="Google reviews"
       value={stats.reviews ? num.format(stats.reviews.current) : '—'}
