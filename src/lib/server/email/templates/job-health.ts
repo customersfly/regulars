@@ -36,7 +36,7 @@ export function jobHealthEmail(data: JobHealthData): EmailMessage {
 
   const lead = down
     ? `No successful run since ${escapeHtml(last)}. ${escapeHtml(data.consequence)}`
-    : `It is running again. Nothing was sent between ${escapeHtml(last)} and now — anything that fell due in the gap was skipped rather than queued.`;
+    : `It is running again. Nothing was sent between ${escapeHtml(last)} and now. Anything that fell due in the gap was skipped rather than queued.`;
 
   const rows: [string, string][] = [
     ['Job', escapeHtml(data.label)],

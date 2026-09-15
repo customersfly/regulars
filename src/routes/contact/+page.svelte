@@ -29,7 +29,7 @@
   const next = [
     {
       title: 'It lands in our inbox',
-      copy: 'The message goes straight to the CustomersFly team — no ticket queue, no chatbot in front of it.'
+      copy: 'The message goes straight to the CustomersFly team: no ticket queue, no chatbot in front of it.'
     },
     {
       title: 'A person writes back',
@@ -79,7 +79,7 @@
     } catch {
       // Denied or unfocused. The address is printed right beside the button, so
       // say that rather than failing silently.
-      toast.error('Copy was blocked — select the address and copy it by hand.');
+      toast.error('Copy was blocked. Select the address and copy it by hand.');
       return;
     }
     copied = true;
@@ -139,7 +139,7 @@
       </Button>
     </div>
     <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
-      Same inbox as the form. Belmont, Massachusetts — happy to come to you if you are nearby.
+      Same inbox as the form. Belmont, Massachusetts. Happy to come to you if you are nearby.
     </p>
   </div>
 {/snippet}
@@ -161,7 +161,7 @@
       </h1>
 
       <p class="mt-7 max-w-2xl text-lg leading-relaxed text-pretty sm:text-xl">
-        Nobody signs themselves up for CustomersFly — every account is one we build by hand for one
+        Nobody signs themselves up for CustomersFly. Every account is one we build by hand for one
         restaurant. So the first step is a conversation. Tell us about the place and we'll tell you,
         plainly, whether this is worth your time.
       </p>
@@ -222,7 +222,7 @@
       </div>
 
       <p class="text-sm leading-relaxed text-muted-foreground">
-        Prefer the phone? Leave a number and we'll call — the form is just the quickest way to reach
+        Prefer the phone? Leave a number and we'll call. The form is just the quickest way to reach
         us with the restaurant's name attached.
       </p>
     </div>
@@ -273,7 +273,7 @@
               </h2>
               <p class="mt-3 text-base leading-relaxed text-muted-foreground">
                 Your message is in the CustomersFly inbox and a reply will come from a person, to
-                the address you gave us. We don't send an automatic confirmation — this page is it.
+                the address you gave us. We don't send an automatic confirmation. This page is it.
               </p>
 
               <div class="mt-7 flex flex-wrap items-center gap-3">
@@ -423,7 +423,7 @@
                   class="flex flex-col gap-4 border-t border-dashed pt-6 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <p class="max-w-xs text-sm leading-relaxed text-muted-foreground">
-                    No list, no drip sequence — your address is used to answer you and nothing else.
+                    No list, no drip sequence. Your address is used to answer you and nothing else.
                   </p>
                   <Button
                     type="submit"

@@ -30,7 +30,7 @@ export interface ContactMessageData {
  * send-only, and hitting Reply on this alert is the whole point of it.
  */
 export function contactMessageEmail(data: ContactMessageData): EmailMessage {
-  const who = data.restaurant ? `${data.name} — ${data.restaurant}` : data.name;
+  const who = data.restaurant ? `${data.name} (${data.restaurant})` : data.name;
   const subject = `Contact form: ${who}`;
   const link = (scheme: string, value: string) =>
     `<a href="${scheme}:${escapeHtml(value)}" style="color:${PALETTE.ink};">${escapeHtml(value)}</a>`;

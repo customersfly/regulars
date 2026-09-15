@@ -73,7 +73,7 @@
     <div>
       <h2 class="font-display text-xl font-semibold tracking-tight">One-time campaigns</h2>
       <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Write a message and send it to your VIP list once — with an offer, or just news.
+        Write a message and send it to your VIP list once, with an offer or just news.
       </p>
       <!-- The audience is the number this section is really about, so it is
            given its own line rather than buried at the end of a sentence:
@@ -82,7 +82,7 @@
         <UsersIcon class="size-4 text-primary-ink" />
         {num.format(recipients)} guest{recipients === 1 ? '' : 's'} would receive one today
         {#if paused}
-          <span class="font-normal text-destructive">— but sending is paused</span>
+          <span class="font-normal text-destructive">(but sending is paused)</span>
         {/if}
       </p>
     </div>
@@ -126,7 +126,7 @@
             No one-time campaigns yet
           </Empty.Title>
           <Empty.Description class="max-w-md leading-relaxed">
-            A slow Tuesday, a new menu, a holiday special — write it once and every VIP hears about
+            A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about
             it.
           </Empty.Description>
         </Empty.Header>

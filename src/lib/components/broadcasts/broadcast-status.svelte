@@ -79,7 +79,7 @@
 
 {#if pace && broadcast.status === 'sending'}
   <p class="mt-2 text-xs text-muted-foreground">
-    Sending continues on its own — you can close this page. Roughly
+    Sending continues on its own. You can close this page. Roughly
     {num.format(perMinute)} guests a minute.
     {#if total > done}
       About {Math.max(1, Math.ceil((total - done) / perMinute))} minute{(total - done) / perMinute >

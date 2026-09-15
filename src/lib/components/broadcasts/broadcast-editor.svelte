@@ -97,7 +97,7 @@
   });
   let linkOpens = $derived(
     redemption === 'both'
-      ? `to their gift — order online${onlineHost ? ` at ${onlineHost}` : ''}, or redeem in store in front of your staff`
+      ? `to their gift: order online${onlineHost ? ` at ${onlineHost}` : ''}, or redeem in store in front of your staff`
       : redemption === 'in-store'
         ? 'to their gift, redeemed in store in front of your staff'
         : onlineHost
@@ -243,7 +243,7 @@
         offerOpen = false;
         await invalidateAll();
         values.templateId = result.data.templateId;
-        toast.success('Offer added and attached — save to keep it.');
+        toast.success('Offer added and attached. Save to keep it.');
       } else if (result.type === 'failure') {
         offerError = (result.data?.message as string | undefined) ?? 'Something went wrong.';
       } else if (result.type === 'redirect') {
@@ -291,7 +291,7 @@
         {#if started.scheduled}
           Scheduled. Nothing goes out until then, and you can still stop it.
         {:else}
-          On its way — the first emails go out within a minute. You can close this page.
+          On its way. The first emails go out within a minute. You can close this page.
         {/if}
       </Alert.Description>
     </Alert.Root>
@@ -322,7 +322,7 @@
         <Card.Title class="font-display text-lg font-semibold tracking-tight">Message</Card.Title>
         <Card.Description>
           {#if editable}
-            Written as plain text — blank lines become paragraphs.
+            Written as plain text. Blank lines become paragraphs.
           {:else}
             This campaign has been sent, so its message is now a record of what went out.
           {/if}
@@ -350,7 +350,7 @@
                 <NativeSelect.Option value="sms">Text only</NativeSelect.Option>
               </NativeSelect.Root>
               <Field.FieldDescription>
-                Guests hear from you on the channels they agreed to — everyone gets the email, and
+                Guests hear from you on the channels they agreed to: everyone gets the email, and
                 the text goes to those who ticked the box for it.
               </Field.FieldDescription>
             </Field.Field>
@@ -379,7 +379,7 @@
                 />
                 <Field.FieldDescription>
                   Guests see their first name above this. Don't add a sign-off with an unsubscribe
-                  link — one is added for you.
+                  link. One is added for you.
                 </Field.FieldDescription>
               </Field.Field>
             {:else}
@@ -403,8 +403,7 @@
                 <Field.FieldDescription>
                   <span class:text-destructive={smsOver}>
                     {smsUsed}/{smsRoom} characters
-                  </span>
-                  — your name, the {values.templateId
+                  </span>. Your name, the {values.templateId
                     ? `${linkWord}${selectedTemplate?.promoCode ? ', the code' : ''} `
                     : ''}and "Reply STOP to opt out" are added for you, and take the rest of the one
                   message a text can be.
@@ -434,9 +433,9 @@
                 bind:value={values.templateId}
                 disabled={!editable}
               >
-                <NativeSelect.Option value="">No offer — just a message</NativeSelect.Option>
+                <NativeSelect.Option value="">No offer, just a message</NativeSelect.Option>
                 {#each templates as t (t.id)}
-                  <NativeSelect.Option value={t.id}>{t.name} — {t.description}</NativeSelect.Option>
+                  <NativeSelect.Option value={t.id}>{t.name} · {t.description}</NativeSelect.Option>
                 {/each}
               </NativeSelect.Root>
               <Field.FieldDescription>
@@ -511,7 +510,7 @@
                               class="uppercase"
                             />
                             <Field.FieldDescription>
-                              Optional — the code guests enter at your ordering checkout.
+                              Optional: the code guests enter at your ordering checkout.
                             </Field.FieldDescription>
                           </Field.Field>
                         </div>

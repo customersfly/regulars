@@ -32,7 +32,7 @@
       <CirclePauseIcon />
       <Alert.Title>Automated messages are paused</Alert.Title>
       <Alert.Description>
-        Nothing is going out — no welcome offers, no reminders, no birthday treats. Your signup page
+        Nothing is going out: no welcome offers, no reminders, no birthday treats. Your signup page
         is still live and still collecting VIPs, so signups below keep climbing while clicks will
         not.
       </Alert.Description>
@@ -79,7 +79,7 @@
             <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
               {#if data.card.ready}
                 Your card, made for you and kept here so you can reprint it whenever one gets
-                spilled on. It carries your signup code, your welcome offer and your name — print it
+                spilled on. It carries your signup code, your welcome offer and your name. Print it
                 at half-Letter, or hand the file to a print shop.
               {:else}
                 We design one for each restaurant: a half-Letter card for the table, carrying your
@@ -97,7 +97,7 @@
               {#if data.card.madeAt}
                 Made {day.format(new Date(data.card.madeAt))}.
               {/if}
-              Want it changed — a new offer, a different look? Ask us and we'll make a new one.
+              Want a new offer or a different look on it? Ask us and we'll make a new one.
             </p>
           {:else}
             <!-- No upload slot on purpose: an owner has nothing to upload, and
@@ -139,7 +139,7 @@
             <h2 class="font-display text-xl font-semibold tracking-tight">Your signup code</h2>
             <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
               Guests scan this to join your VIP club. It points at your signup page and never
-              changes, so a code printed today keeps working — put it on the table, the counter, the
+              changes, so a code printed today keeps working. Put it on the table, the counter, the
               window, a post.
             </p>
           </div>

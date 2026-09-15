@@ -112,7 +112,7 @@
     try {
       await navigator.clipboard.writeText(prompt ?? '');
     } catch {
-      toast.error("Couldn't copy — select the prompt and copy it by hand.");
+      toast.error("Couldn't copy. Select the prompt and copy it by hand.");
       return;
     }
     copied = true;
@@ -186,7 +186,7 @@
               <AlertDialog.Header>
                 <AlertDialog.Title>Remove the PDF?</AlertDialog.Title>
                 <AlertDialog.Description>
-                  The file is deleted and there is no undo — getting it back means uploading it
+                  The file is deleted and there is no undo. Getting it back means uploading it
                   again, or designing a new one. The QR code and its downloads are not affected.
                 </AlertDialog.Description>
               </AlertDialog.Header>
@@ -211,7 +211,7 @@
       <Alert.Root variant="destructive">
         <CircleAlertIcon />
         <Alert.Description>
-          This restaurant has no welcome offer, so there is nothing to put on a card — and its
+          This restaurant has no welcome offer, so there is nothing to put on a card, and its
           signup page won't work until that's fixed. Save the offer on the restaurant page, then
           come back here.
         </Alert.Description>
@@ -244,7 +244,7 @@
             1,
             false,
             'Download the QR code',
-            'The agent places this exact file on the card — it must not redraw or recolour it.',
+            'The agent places this exact file on the card. It must not redraw or recolour it.',
             downloadStep
           )}
 
@@ -296,7 +296,7 @@
             3,
             false,
             'Give both to an AI agent',
-            'Claude, ChatGPT, or whatever you use — it returns the finished card.',
+            'Claude, ChatGPT, or whatever you use. It returns the finished card.',
             handOffStep
           )}
 

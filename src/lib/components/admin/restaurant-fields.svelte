@@ -154,7 +154,7 @@
          is how the admin confirms they picked the right branch rather than a
          same-named restaurant across town. -->
     <div class="rounded-md bg-muted px-3 py-2 text-sm">
-      <p>Matched <span class="font-medium">{matched.name}</span> — {matched.address}</p>
+      <p>Matched <span class="font-medium">{matched.name}</span>, {matched.address}</p>
       {#if matched.rating !== null && matched.userRatingCount !== null}
         <p class="text-muted-foreground">
           {matched.rating} stars from {reviewCount.format(matched.userRatingCount)} Google reviews today
@@ -173,7 +173,7 @@
     {#if settings}
       <p class="font-mono text-sm">/{values.slug}/vip</p>
       <Field.FieldDescription>
-        Fixed after creation — the printed QR codes point here.
+        Fixed after creation. The printed QR codes point here.
       </Field.FieldDescription>
     {:else}
       <div class="flex items-center gap-1">
@@ -253,7 +253,7 @@
       {:else}
         The link opens a page with both doors: order online, or redeem in store in front of staff.
       {/if}
-      Owners see this on their Settings page but cannot change it — it changes what every link already
+      Owners see this on their Settings page but cannot change it. It changes what every link already
       in guests' inboxes does.
       {#if settings}
         A mode with an online door needs an ordering site, which the owner sets.
@@ -304,9 +304,9 @@
       />
       <Field.FieldDescription>
         {#if values.redemption === 'in-store'}
-          Optional for an in-store restaurant — nothing links to it until the mode above changes.
+          Optional for an in-store restaurant. Nothing links to it until the mode above changes.
         {:else}
-          Where guests order online — the online door of every offer link sends them here, unless an
+          Where guests order online. The online door of every offer link sends them here, unless an
           offer carries a link of its own. Put the generic ordering page here, not one item's page.
         {/if}
       </Field.FieldDescription>
@@ -325,7 +325,7 @@
         Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
         {#if seedsBirthdayOffer}
           It also opens the <strong class="font-medium">birthday offer</strong>, which starts
-          sending on guests' birthdays right away — the owner rewords that one separately on their
+          sending on guests' birthdays right away. The owner rewords that one separately on their
           Campaigns page, so write something worth honouring on any day, not only at signup.
         {/if}
         Once the restaurant exists, the owner can reword it and add up to four more for guests to choose
@@ -344,7 +344,7 @@
         bind:value={values.welcomePromoCode}
       />
       <Field.FieldDescription>
-        Optional — {values.redemption === 'in-store'
+        Optional: {values.redemption === 'in-store'
           ? 'the code staff key into the till'
           : values.redemption === 'both'
             ? 'the code guests enter at the ordering checkout, or that staff key into the till'

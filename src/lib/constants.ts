@@ -15,7 +15,7 @@ export const CONTACT_EMAIL = 'will@customersfly.com';
 // every commercial message). Matches the address on the Twilio toll-free
 // verification and the EIN, which is deliberate — a reviewer cross-checking the
 // two should find the same one.
-export const COMPANY_ADDRESS = 'CustomersFly — 38 Poplar Street, Belmont, MA 02478';
+export const COMPANY_ADDRESS = 'CustomersFly, 38 Poplar Street, Belmont, MA 02478';
 
 /**
  * Recipients one broadcast reaches per minute — the drain's batch size, which

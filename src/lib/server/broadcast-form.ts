@@ -144,7 +144,7 @@ export function parseBroadcastForm(
     // The number, not just "too long": the owner is trying to fit a sentence
     // into a budget they cannot see the arithmetic of, and "17 too many" is
     // actionable where "too long" is a guessing game.
-    message = `The text message is ${smsUsed - smsBudget} characters too long — it has to fit one message, including your name, the offer link and code, and the STOP notice.`;
+    message = `The text message is ${smsUsed - smsBudget} characters too long. It has to fit one message, including your name, the offer link and code, and the STOP notice.`;
   } else if (schedule.message) {
     message = schedule.message;
   } else if (scheduledFor && scheduledFor <= now) {

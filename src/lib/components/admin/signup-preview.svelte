@@ -116,8 +116,7 @@
         <span class="font-semibold" style="color: #3b2f28">{offer.toLowerCase()}</span>
       {:else}
         <span class="rounded bg-[#e9e0d4] px-6 py-0.5 align-middle text-transparent">offer</span>
-      {/if}
-      — plus the occasional treat, only for VIPs.
+      {/if}, plus the occasional treat, only for VIPs.
     </p>
     <span
       class="rounded-full px-4 py-1.5 text-xs font-semibold"
@@ -171,7 +170,7 @@
             ? 'to enter at checkout.'
             : 'for staff to key into the till.'}
       {:else}
-        Sent as the link alone — no code.
+        Sent as the link alone, with no code.
       {/if}
     </p>
   </div>

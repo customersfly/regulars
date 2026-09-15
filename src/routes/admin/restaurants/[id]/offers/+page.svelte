@@ -57,7 +57,7 @@
 <SectionHeading title="Offers">
   {#snippet description()}
     {number.format(data.totals.clicked)} of {number.format(data.totals.issued)} ordering links have been
-    clicked{rate === null ? '' : ` — ${rate}%`}{inStore
+    clicked{rate === null ? '' : ` (${rate}%)`}{inStore
       ? `, and ${number.format(data.totals.redeemed)} redeemed in store`
       : ''}. First click wins; a second one changes nothing.{inStore
       ? ' A redemption is the guest’s own tap, made in front of staff, once.'

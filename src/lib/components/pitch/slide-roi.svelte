@@ -138,7 +138,7 @@
         <span class="font-sans text-lg font-normal text-muted-foreground">/ month</span>
       </p>
       <p class="mt-5 text-lg leading-relaxed text-pretty text-muted-foreground">
-        {usd.format(yearly)} a year — from
+        {usd.format(yearly)} a year, from
         <span class="font-semibold text-foreground">{signups}</span> VIP signups and
         <span class="font-semibold text-foreground">{returns}</span> extra return visits a month.
       </p>

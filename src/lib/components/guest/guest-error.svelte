@@ -30,7 +30,7 @@
     <p class="text-base leading-relaxed text-pretty text-muted-foreground">
       {notFound
         ? notFoundHint
-        : 'The page didn’t load this time. Try again in a minute — nothing you did caused it.'}
+        : 'The page didn’t load this time. Try again in a minute. Nothing you did caused it.'}
     </p>
   </section>
 </GuestPage>

@@ -250,7 +250,7 @@
       <PauseIcon />
       <Alert.Title>This restaurant is paused</Alert.Title>
       <Alert.Description>
-        Nothing below is being sent — not this automation, not any other. Signups still work and
+        Nothing below is being sent: not this automation, not any other. Signups still work and
         guests are still recorded; the messages resume when the pause is lifted.
       </Alert.Description>
     </Alert.Root>
