@@ -8,15 +8,12 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
+  import { Switch } from '$lib/components/ui/switch';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
-  import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import PauseIcon from '@lucide/svelte/icons/circle-pause';
-  import PercentIcon from '@lucide/svelte/icons/percent';
-  import SendIcon from '@lucide/svelte/icons/send';
-  import StoreIcon from '@lucide/svelte/icons/store';
   import ChannelSwitch from './channel-switch.svelte';
   import OfferResults from './offer-results.svelte';
   import OfferSet from './offer-set.svelte';
@@ -336,6 +333,93 @@
   </div>
 
   <!--
+    What an owner changes comes first — which gifts, and which messages also go
+    by text — then how it is doing, then the previews. It was the other way
+    round, which put the two controls on this page under about 3,000px of
+    tiles, charts and email frames.
+  -->
+  <OfferSet
+    {offers}
+    {retired}
+    canAdd={canAddOffer}
+    {maxOffers}
+    {plural}
+    showLink={showClicks}
+    {showRedemptions}
+    placeholder={copy.placeholder}
+    label={copy.title}
+  />
+
+  <Card.Root>
+    <Card.Header>
+      <Card.Title class="text-base font-semibold">How it's sent</Card.Title>
+      <Card.Description>{smsAudience} Texts cost money to send.</Card.Description>
+    </Card.Header>
+    <Card.Content class="flex flex-col gap-2.5">
+      <!--
+        Read from `channels`, not hardcoded. 'sms' is a value the toggle code
+        handles explicitly, and a row that always said "Email — On" announced a
+        message that campaign never sends. The copy is per-campaign too: "every
+        guest on your list has one" is true of the welcome offer and false of
+        the birthday offer, which reaches only guests who gave a birthday.
+
+        Drawn as a switch like the rows under it, and disabled: email is not
+        the owner's to turn off here, and an "On" pill beside three switches
+        read as a fourth control that did nothing when pressed.
+      -->
+      <div class="flex items-center justify-between gap-4 rounded-xl border px-3.5 py-3">
+        <div class="min-w-0">
+          <p class="text-sm font-medium" id="email-channel-label">Email</p>
+          <p class="text-xs leading-relaxed text-muted-foreground">
+            {#if emails}
+              {copy.emailAudience} Always on for this message.
+            {:else}
+              This campaign is set to send by text only, so no email goes out.
+            {/if}
+          </p>
+        </div>
+        <Switch checked={emails} disabled aria-labelledby="email-channel-label" />
+      </div>
+
+      <ChannelSwitch
+        action="?/toggleText"
+        on={texts}
+        label="{copy.title} by text"
+        hint="Sent alongside the email, to guests who agreed to texts."
+        audience={smsAudience}
+      />
+
+      <!--
+        Each follow-up stage gets its own switch: a welcome text is asked for
+        at the moment a guest hands over their number, a reminder arrives days
+        later unprompted, and a review request follows a redemption the guest
+        just made. Turning one on must not silently start another — which is
+        also why each dialog carries its own audience sentence; the two stages
+        reach different people at different moments.
+      -->
+      {#if copy.hasReminder}
+        <ChannelSwitch
+          action="?/toggleReminderText"
+          on={reminderTexts}
+          label="Reminder texts"
+          hint="A follow-up a few days later if the offer goes unused, by text as well as email."
+          audience={reminderAudience ?? smsAudience}
+        />
+      {/if}
+
+      {#if copy.hasReview}
+        <ChannelSwitch
+          action="?/toggleReviewText"
+          on={reviewTexts}
+          label="Review request texts"
+          hint="Follows a day or two after a guest {usesGift}, by text as well as email."
+          audience={reviewAudience ?? smsAudience}
+        />
+      {/if}
+    </Card.Content>
+  </Card.Root>
+
+  <!--
     The same tiles the results dashboard uses, from the same component: an
     automation's numbers and the restaurant's numbers are read by one person
     across two tabs, and two shapes for "a number and the rate under it" is one
@@ -357,14 +441,12 @@
     ]}
   >
     <StatTile
-      icon={SendIcon}
       label="Offers sent"
       value={num.format(stats.issued)}
       color="var(--chart-2)"
     />
     {#if showClicks}
       <StatTile
-        icon={MousePointerClickIcon}
         label="Link clicks"
         value={num.format(stats.clicked)}
         sub="Counted once per offer, however often a guest comes back to it"
@@ -374,7 +456,6 @@
     {/if}
     {#if showRedemptions}
       <StatTile
-        icon={StoreIcon}
         label="In-store redemptions"
         value={num.format(stats.redeemed)}
         sub="Guests who showed their gift to staff"
@@ -383,7 +464,6 @@
       />
     {/if}
     <StatTile
-      icon={PercentIcon}
       label={showClicks && showRedemptions
         ? 'Use rate'
         : showRedemptions
@@ -462,11 +542,20 @@
             {/if}
           </div>
 
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h4 class="font-display text-base font-semibold tracking-tight">{stage.label}</h4>
+          <!-- Each stage closed until asked: the previews are the reference an
+               owner checks once, not the page they manage the automation from,
+               and open they were three tall email frames in a row. -->
+          <details class="group/stage min-w-0 flex-1">
+            <summary
+              class="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+            >
+              <h4 class="text-base font-semibold">{stage.label}</h4>
               <p class="text-xs text-muted-foreground">{stage.when}</p>
-            </div>
+              <span class="text-xs font-medium text-primary-ink underline-offset-4 group-hover/stage:underline">
+                <span class="group-open/stage:hidden">Preview</span>
+                <span class="hidden group-open/stage:inline">Hide preview</span>
+              </span>
+            </summary>
 
             {#if stage.blocked}
               <!--
@@ -511,102 +600,9 @@
                 {/if}
               </div>
             </div>
-          </div>
+          </details>
         </li>
       {/each}
     </ol>
   </section>
-
-  <OfferSet
-    {offers}
-    {retired}
-    canAdd={canAddOffer}
-    {maxOffers}
-    {plural}
-    showLink={showClicks}
-    {showRedemptions}
-    placeholder={copy.placeholder}
-    label={copy.title}
-  />
-
-  <Card.Root>
-    <Card.Header>
-      <Card.Title class="font-display text-base font-semibold tracking-tight">
-        How it's sent
-      </Card.Title>
-      <Card.Description>{smsAudience} Texts cost money to send.</Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-2.5">
-      <!--
-        Read from `channels`, not hardcoded. 'sms' is a value the toggle code
-        handles explicitly, and a row that always said "Email — On" announced a
-        message that campaign never sends. The copy is per-campaign too: "every
-        guest on your list has one" is true of the welcome offer and false of
-        the birthday offer, which reaches only guests who gave a birthday.
-      -->
-      <div class="flex items-center justify-between gap-4 rounded-xl border px-3.5 py-3">
-        <div class="flex min-w-0 items-start gap-3">
-          <span
-            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-            aria-hidden="true"
-          >
-            <MailIcon class="size-4" />
-          </span>
-          <div class="min-w-0">
-            <p class="text-sm font-medium">Email</p>
-            <p class="text-xs leading-relaxed text-muted-foreground">
-              {#if emails}
-                {copy.emailAudience}
-              {:else}
-                This campaign is set to send by text only, so no email goes out.
-              {/if}
-            </p>
-          </div>
-        </div>
-        <span
-          class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium {emails
-            ? 'bg-primary/20 text-primary-ink'
-            : 'bg-muted text-muted-foreground'}"
-        >
-          {emails ? 'On' : 'Off'}
-        </span>
-      </div>
-
-      <ChannelSwitch
-        action="?/toggleText"
-        on={texts}
-        label="{copy.title} by text"
-        hint="Sent alongside the email, to guests who agreed to texts."
-        audience={smsAudience}
-      />
-
-      <!--
-        Each follow-up stage gets its own switch: a welcome text is asked for
-        at the moment a guest hands over their number, a reminder arrives days
-        later unprompted, and a review request follows a redemption the guest
-        just made. Turning one on must not silently start another — which is
-        also why each dialog carries its own audience sentence; the two stages
-        reach different people at different moments.
-      -->
-      {#if copy.hasReminder}
-        <ChannelSwitch
-          action="?/toggleReminderText"
-          on={reminderTexts}
-          label="Reminder texts"
-          hint="A follow-up a few days later if the offer goes unused, by text as well as email."
-          audience={reminderAudience ?? smsAudience}
-        />
-      {/if}
-
-      {#if copy.hasReview}
-        <ChannelSwitch
-          action="?/toggleReviewText"
-          on={reviewTexts}
-          label="Review request texts"
-          hint="Follows a day or two after a guest {usesGift}, by text as well as email."
-          audience={reviewAudience ?? smsAudience}
-        />
-      {/if}
-    </Card.Content>
-  </Card.Root>
 </div>

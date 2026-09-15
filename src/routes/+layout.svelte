@@ -1,7 +1,7 @@
 <script lang="ts">
   import './layout.css';
   import favicon from '$lib/assets/favicon.svg';
-  import { page } from '$app/state';
+  import { navigating, page } from '$app/state';
   import { ModeWatcher } from 'mode-watcher';
   import { Toaster } from '$lib/components/ui/sonner';
   import Header from '$lib/components/header.svelte';
@@ -30,6 +30,27 @@
   const BARE_ROUTES = new Set(['/pitch', '/demo/ordering', '/login', ...GUEST_ROUTES]);
   const route = $derived(page.route.id ?? '');
   const bare = $derived(GUEST_ROUTES.has(route) || (!page.error && BARE_ROUTES.has(route)));
+
+  // The signed-in surfaces. Someone reading their results or running the
+  // console is not a prospect: the landing nav, its scroll-spy, "Log in", the
+  // demo pitch and the sales footer are all addressed to a visitor, and on
+  // every page under these two roots they were noise between the reader and
+  // the band that says where they are. Both get the slim chrome instead.
+  const app = $derived(route.startsWith('/dashboard') || route.startsWith('/admin'));
+
+  // Navigation progress, held back ~150ms so a fast navigation never flashes
+  // it: a bar that blinks on every click reads as jitter, and most loads here
+  // are quicker than that. It is the only sign a slow load (a cold database,
+  // a long history query) has registered the click at all.
+  let loading = $state(false);
+  $effect(() => {
+    if (!navigating.to) {
+      loading = false;
+      return;
+    }
+    const timer = setTimeout(() => (loading = true), 150);
+    return () => clearTimeout(timer);
+  });
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
@@ -38,9 +59,18 @@
 
 <Toaster richColors />
 
+<!-- Above the z-50 header. Decorative to assistive tech: the status line under
+     it says the same thing in words. -->
+{#if loading}
+  <div class="fixed inset-x-0 top-0 z-60 h-0.5 overflow-hidden" aria-hidden="true">
+    <div class="nav-progress h-full bg-primary"></div>
+  </div>
+{/if}
+<div class="sr-only" role="status">{loading ? 'Loading' : ''}</div>
+
 <div class="flex min-h-svh flex-col">
   {#if !bare}
-    <Header />
+    <Header {app} />
   {/if}
 
   <!-- pt matches the fixed header's height (12px offset + 56px pill); the landing
@@ -50,6 +80,33 @@
   </main>
 
   {#if !bare}
-    <Footer />
+    <Footer {app} />
   {/if}
 </div>
+
+<style>
+  /* An indeterminate sweep: nothing here knows how far along a load is, so the
+     bar claims no progress, only that something is happening. */
+  .nav-progress {
+    width: 33%;
+    animation: nav-sweep 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  @keyframes nav-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+
+  /* Still there, still saying "loading", but standing still. */
+  @media (prefers-reduced-motion: reduce) {
+    .nav-progress {
+      width: 100%;
+      opacity: 0.6;
+      animation: none;
+    }
+  }
+</style>

@@ -1,4 +1,4 @@
-import { count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { csvDate } from './csv';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
@@ -71,9 +71,10 @@ export interface CustomerRow {
  */
 export async function listCustomers(
   restaurantId: string,
-  req: PageRequest
+  req: PageRequest,
+  query = ''
 ): Promise<Paged<CustomerRow>> {
-  const where = eq(customer.restaurantId, restaurantId);
+  const where = and(eq(customer.restaurantId, restaurantId), guestMatches(query));
 
   const [rows, [totals]] = await Promise.all([
     db
@@ -96,6 +97,29 @@ export async function listCustomers(
 }
 
 const EMPTY_STATS = { offersIssued: 0, offersClicked: 0, offersRedeemed: 0 };
+
+/**
+ * A guest search: a case-insensitive substring of the name, the email or the
+ * phone number, which are the three things an admin on a call is told. Blank
+ * matches everyone. `%` and `_` are escaped, so a search for "50%" is a search
+ * for those characters rather than a pattern. Exported for `offer-list.ts`,
+ * which searches the same three columns of the guest an offer went to.
+ */
+export function guestMatches(query: string) {
+  const q = query.trim();
+  if (!q) return undefined;
+  const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  return or(
+    ilike(customer.name, pattern),
+    ilike(customer.email, pattern),
+    ilike(customer.phone, pattern)
+  );
+}
+
+/** Reads `?q=` into a search, capped so a pasted essay is not a query. */
+export function parseQuery(url: URL): string {
+  return (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+}
 
 /** Offer counts for a page of guests, in one grouped query. */
 async function offerStats(customerIds: string[]) {

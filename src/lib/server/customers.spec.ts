@@ -85,6 +85,43 @@ describe('listCustomers', () => {
     expect(past.total).toBe(3);
   });
 
+  it('finds a guest by any part of their name, email or phone, whatever the case', async () => {
+    const rest = await makeRestaurant();
+    const ada = await makeCustomer(rest.id, {
+      name: 'Ada Lovelace',
+      email: 'ada@example.test',
+      phone: '+16175550101'
+    });
+    await makeCustomer(rest.id, {
+      name: 'Grace Hopper',
+      email: 'grace@example.test',
+      phone: '+16175550199'
+    });
+
+    for (const query of ['lovelace', 'ADA@', '0101']) {
+      const found = await listCustomers(rest.id, page(), query);
+      expect(found.total).toBe(1);
+      expect(found.rows.map((r) => r.id)).toEqual([ada.id]);
+    }
+    // Blank is no search at all, not a search for nothing.
+    expect((await listCustomers(rest.id, page(), '   ')).total).toBe(2);
+  });
+
+  it('treats % and _ in a search as the characters, not as a pattern', async () => {
+    const rest = await makeRestaurant();
+    await makeCustomer(rest.id, { name: 'Plain Name' });
+    // Unescaped, "%" would match every row and "_" any single character.
+    expect((await listCustomers(rest.id, page(), '%')).total).toBe(0);
+    expect((await listCustomers(rest.id, page(), 'Plain_Name')).total).toBe(0);
+  });
+
+  it('never finds another restaurant’s guest by searching', async () => {
+    const mine = await makeRestaurant();
+    const theirs = await makeRestaurant();
+    await makeCustomer(theirs.id, { name: 'Only Theirs' });
+    expect((await listCustomers(mine.id, page(), 'Only Theirs')).total).toBe(0);
+  });
+
   it('keeps restaurants apart', async () => {
     const mine = await makeRestaurant();
     const theirs = await makeRestaurant();

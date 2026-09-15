@@ -57,7 +57,9 @@
     <DocketSpike />
   </div>
 
-  <div class="relative max-w-md">
+  <!-- On a phone's code step only the wordmark stays: the caption is 200px the
+       six slots and the Sign in button need once the keyboard is up. -->
+  <div class={['relative max-w-md', step === 'code' && 'max-lg:hidden']}>
     <!-- Hand-drawn rule, the same gesture the landing hero underlines
          "regulars" with. Drawn on once; `--draw-length` is the path's own
          length, and the reduced-motion block in layout.css clears the offset

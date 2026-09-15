@@ -3,7 +3,6 @@
   import { Button } from '$lib/components/ui/button';
   import * as Alert from '$lib/components/ui/alert';
   import * as Card from '$lib/components/ui/card';
-  import * as Empty from '$lib/components/ui/empty';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import MailIcon from '@lucide/svelte/icons/mail';
@@ -164,16 +163,13 @@
     </ul>
   </Card.Root>
 {:else}
-  <Empty.Root class="border">
-    <Empty.Header>
-      <Empty.Media variant="icon">
-        <InboxIcon />
-      </Empty.Media>
-      <Empty.Title>No leads yet</Empty.Title>
-      <Empty.Description>
-        A visitor lands here the moment they tick "I run a restaurant" on the demo signup — with
-        their name, address and, if they gave one, their phone number.
-      </Empty.Description>
-    </Empty.Header>
-  </Empty.Root>
+  <!-- One quiet line, not a hero box: an empty inbox is the ordinary state
+       before launch, and there is nothing on it to press. -->
+  <p class="flex items-start gap-2 py-6 text-sm text-muted-foreground">
+    <InboxIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+    <span>
+      No leads yet. A visitor lands here the moment they tick "I run a restaurant" on the demo
+      signup — with their name, address and, if they gave one, their phone number.
+    </span>
+  </p>
 {/if}

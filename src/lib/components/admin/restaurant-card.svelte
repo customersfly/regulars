@@ -147,9 +147,7 @@
     <SetupGaps state={r.setup} variant="chips" />
   </Card.Content>
 
-  <Card.Footer class="p-0">
-    <div class="w-full">
-      <RestaurantLinks id={r.id} slug={r.slug} name={r.name} />
-    </div>
+  <Card.Footer class="bg-transparent py-3">
+    <RestaurantLinks id={r.id} slug={r.slug} name={r.name} />
   </Card.Footer>
 </Card.Root>

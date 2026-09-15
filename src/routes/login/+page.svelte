@@ -198,8 +198,9 @@
 
             <Button
               type="submit"
-              size="lg"
-              class="mt-6 h-13 w-full rounded-full text-base shadow-lg shadow-primary/25"
+              variant="cta"
+              size="cta"
+              class="mt-6 w-full"
               disabled={submitting}
             >
               {#if submitting}
@@ -291,21 +292,16 @@
 
             <Button
               type="submit"
-              size="lg"
-              class="group mt-5 h-13 w-full justify-between rounded-full pr-2 pl-6 text-base shadow-lg shadow-primary/25"
+              variant="cta"
+              size="cta"
+              class="mt-5 w-full"
               disabled={submitting}
             >
-              <span class="flex items-center gap-2">
-                {#if submitting}
-                  <Spinner />
-                {/if}
-                Email me a sign-in code
-              </span>
-              <span
-                class="flex size-9 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover:translate-x-0.5"
-              >
-                <ArrowRightIcon class="size-4" />
-              </span>
+              {#if submitting}
+                <Spinner />
+              {/if}
+              Email me a sign-in code
+              <ArrowRightIcon />
             </Button>
           </form>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
@@ -75,11 +76,15 @@
 <!-- A segmented track, matching the rails above it: three views of one list,
      drawn as one control. Each is a real link, so a filtered view is
      shareable and the back button works. -->
-<div class="mb-4 inline-flex gap-1 rounded-full border bg-card p-1">
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+<!-- The segment scrolls rather than wraps on a phone: four options in two rows
+     read as two controls. -->
+<div class="max-w-full overflow-x-auto">
+<div class="inline-flex gap-1 rounded-full border bg-card p-1">
   {#each filters as f (f.value)}
     {@const current = data.filter === f.value}
     <a
-      href={f.value === 'all' ? base : `${base}?filter=${f.value}`}
+      href={`${base}?${new URLSearchParams({ ...(f.value === 'all' ? {} : { filter: f.value }), ...(data.query ? { q: data.query } : {}) })}`.replace(/\?$/, '')}
       class={cn(
         'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
         current
@@ -91,6 +96,13 @@
       {f.label}
     </a>
   {/each}
+</div>
+</div>
+<GuestSearch
+  query={data.query}
+  keep={data.filter === 'all' ? {} : { filter: data.filter }}
+  clearHref={data.filter === 'all' ? base : `${base}?filter=${data.filter}`}
+/>
 </div>
 
 {#if data.offers.rows.length}

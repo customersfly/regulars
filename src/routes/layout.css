@@ -218,6 +218,32 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 
+/* The fading edge of a horizontal tab rail, driven by the `rail` action
+   (`$lib/actions/rail.ts`), which sets `data-fade-start` / `data-fade-end` while
+   content is clipped on that side. A tab cut off at a hard edge reads as the
+   end of the rail; one dissolving into the edge reads as more beyond it. Each
+   edge is its own variable so either can fade alone — a rail scrolled to its
+   start fades only its end. The mask fades everything the element paints, so
+   the scroller itself should carry no background or border. */
+@utility rail-fade {
+  --rail-fade-start: #000;
+  --rail-fade-end: #000;
+  mask-image: linear-gradient(
+    to right,
+    var(--rail-fade-start),
+    #000 2.5rem,
+    #000 calc(100% - 2.5rem),
+    var(--rail-fade-end)
+  );
+
+  &[data-fade-start] {
+    --rail-fade-start: transparent;
+  }
+  &[data-fade-end] {
+    --rail-fade-end: transparent;
+  }
+}
+
 /* Scroll-triggered reveal, driven by the `reveal` action adding `.is-revealed`.
    Elements stay visible when JS never runs (SSR/no-JS) because the hidden state
    is only applied under `.js-reveal` scoping set by the action itself. */

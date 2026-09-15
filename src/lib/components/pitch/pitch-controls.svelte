@@ -66,10 +66,10 @@
   {current + 1} / {labels.length}
 </p>
 
-<!-- prev / next -->
-<div
-  class="fixed right-4 bottom-14 z-10 flex flex-col gap-1.5 sm:bottom-4 sm:flex-row print:hidden"
->
+<!-- prev / next. Not on a phone: the bottom bar of dots is already there, a
+     swipe does the same job, and the stacked chevrons sat on top of the slide's
+     last lines. -->
+<div class="fixed right-4 bottom-4 z-10 hidden flex-row gap-1.5 sm:flex print:hidden">
   <Button
     variant="ghost"
     size="icon"
@@ -98,6 +98,11 @@
     transition:fade={{ duration: 300 }}
     class="pointer-events-none fixed bottom-16 left-1/2 z-10 -translate-x-1/2 text-sm text-muted-foreground/80 select-none sm:bottom-5 print:hidden"
   >
-    Use <span class="font-mono">←</span> <span class="font-mono">→</span> or swipe
+    <!-- Said for the device in hand: arrow keys mean nothing on a touch screen,
+         and "swipe" means nothing to a presenter with a keyboard. -->
+    <span class="[@media(pointer:coarse)]:hidden">
+      Use <span class="font-mono">←</span> <span class="font-mono">→</span> to move
+    </span>
+    <span class="hidden [@media(pointer:coarse)]:inline">Swipe to move between slides</span>
   </p>
 {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cn } from '$lib/utils';
   import { DEMO_STEPS } from './steps';
+  import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
   import TicketIcon from '@lucide/svelte/icons/ticket';
@@ -100,17 +101,10 @@
       </ol>
     </div>
 
-    <a
-      href={primary.href}
-      class="group mt-6 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-primary pr-2 pl-6 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-colors hover:bg-primary/90"
-    >
+    <Button href={primary.href} variant="cta" size="cta" class="mt-6 w-full">
       {primary.label}
-      <span
-        class="flex size-8 items-center justify-center rounded-full bg-primary-foreground/15 transition-transform duration-300 group-hover:translate-x-0.5"
-      >
-        <ArrowRightIcon class="size-4" />
-      </span>
-    </a>
+      <ArrowRightIcon />
+    </Button>
   </div>
 
   <!-- The tear. The notches hang off the stub's own top edge rather than a

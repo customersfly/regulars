@@ -6,6 +6,7 @@
   import { HANDBOOK_SECTIONS } from '$lib/components/admin/handbook/sections';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
+  import { rail } from '$lib/actions/rail';
   import { cn } from '$lib/utils';
 
   /**
@@ -117,12 +118,19 @@
      its contents the way the settings form does — the strip is the console
      band's own idiom, so it reads as part of the surface rather than as a
      second navigation language. -->
-<nav aria-label="Handbook sections" class="-mx-4 mb-6 overflow-x-auto px-4 lg:hidden">
+<!-- `rail` keeps the section being read in view as the scroll-spy moves it,
+     which is why the strip's links now carry `aria-current` like the column's. -->
+<nav
+  use:rail
+  aria-label="Handbook sections"
+  class="rail-fade -mx-4 mb-6 overflow-x-auto px-4 lg:hidden"
+>
   <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1">
     {#each HANDBOOK_SECTIONS as section (section.id)}
       {@const current = activeSection === section.id}
       <a
         href="#{section.id}"
+        aria-current={current ? 'true' : undefined}
         class={cn(
           'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
           current

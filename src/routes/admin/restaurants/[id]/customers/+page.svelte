@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
@@ -38,14 +39,49 @@
   }
 
   const number = new Intl.NumberFormat('en-US');
+  let base = $derived(`/admin/restaurants/${data.restaurant.id}/customers`);
 </script>
+
+<!--
+  Which door a guest used, in words. It was "0 · 0 / 1" with the key in a
+  hover title, which a phone never shows and a screen reader reads as three
+  numbers. Clicked and redeemed stay apart, because an admin reading this list
+  is asking which door a guest takes and a sum would hide it.
+-->
+{#snippet used(guest: (typeof data.customers.rows)[number])}
+  {#if guest.offersClicked === 0 && guest.offersRedeemed === 0}
+    <span class="text-muted-foreground">
+      Not used{guest.offersIssued ? '' : ' · no offers yet'}
+    </span>
+  {:else}
+    <span class="flex flex-col">
+      {#if guest.offersClicked}
+        <span><span class="font-medium tabular-nums">{guest.offersClicked}</span> online</span>
+      {/if}
+      {#if guest.offersRedeemed}
+        <span>
+          <span class="font-medium tabular-nums">{guest.offersRedeemed}</span> in store
+        </span>
+      {/if}
+    </span>
+  {/if}
+  <span class="block text-xs text-muted-foreground">
+    of {guest.offersIssued}
+    {guest.offersIssued === 1 ? 'offer' : 'offers'}
+  </span>
+{/snippet}
 
 <Seo title="Customers" description="Guests who joined this restaurant's VIP list." noindex />
 
 <SectionHeading title="Customers">
   {#snippet description()}
-    {number.format(data.customers.total)}
-    {data.customers.total === 1 ? 'guest has' : 'guests have'} joined the VIP list, newest first.
+    {#if data.query}
+      {number.format(data.customers.total)}
+      {data.customers.total === 1 ? 'guest matches' : 'guests match'} “{data.query}”.
+    {:else}
+      {number.format(data.customers.total)}
+      {data.customers.total === 1 ? 'guest has' : 'guests have'} joined the VIP list, newest first.
+    {/if}
   {/snippet}
   {#snippet actions()}
     {#if data.customers.total && !data.restaurant.isDemo}
@@ -62,8 +98,50 @@
   {/snippet}
 </SectionHeading>
 
+<div class="mb-4">
+  <GuestSearch query={data.query} clearHref={base} />
+</div>
+
 {#if data.customers.rows.length}
-  <div class="overflow-hidden rounded-xl border bg-card">
+  <!-- Below `md` a guest is a stacked row, not a table: the cells are nowrap,
+       and a narrow table silently dropped Birthday, Joined and Used off the
+       right edge. -->
+  <ul class="flex flex-col divide-y rounded-xl border bg-card md:hidden">
+    {#each data.customers.rows as guest (guest.id)}
+      <li class="flex flex-col gap-2 px-4 py-3">
+        <div class="flex items-start justify-between gap-3">
+          <span class="min-w-0 font-medium">{guest.name}</span>
+          <span class="shrink-0 text-right text-sm">{@render used(guest)}</span>
+        </div>
+        <div class="flex flex-col gap-1 text-sm">
+          <span class="flex flex-wrap items-center gap-2">
+            <a href="mailto:{guest.email}" class="break-all underline underline-offset-2">
+              {guest.email}
+            </a>
+            {#if guest.emailOptedOutAt}
+              <span class="text-xs text-muted-foreground">email opted out</span>
+            {/if}
+          </span>
+          <span class="flex flex-wrap items-center gap-2 text-muted-foreground">
+            <span class="font-mono text-xs">{guest.phone}</span>
+            {#if guest.smsOptedOutAt}
+              <span class="text-xs">texts stopped</span>
+            {:else if !guest.smsConsentAt}
+              <span class="text-xs">no SMS consent</span>
+            {/if}
+          </span>
+        </div>
+        <p class="text-xs text-muted-foreground">
+          Joined {dateFormat.format(guest.createdAt)} ·
+          {guest.partnerName ?? 'Table card / direct'}{birthday(guest.birthdayMonth, guest.birthdayDay)
+            ? ` · birthday ${birthday(guest.birthdayMonth, guest.birthdayDay)}`
+            : ''}
+        </p>
+      </li>
+    {/each}
+  </ul>
+
+  <div class="hidden overflow-x-auto rounded-xl border bg-card md:block">
     <Table.Root>
       <Table.Header>
         <Table.Row class="bg-muted/40 hover:bg-muted/40">
@@ -79,15 +157,11 @@
           <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
             Joined
           </Table.Head>
-          <!-- Hidden below md: the cells are nowrap, and in a narrow table a
-               fifth column clips the Used figures off the right instead. -->
-          <Table.Head
-            class="hidden text-[11px] tracking-wide text-muted-foreground uppercase md:table-cell"
-          >
+          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
             Joined via
           </Table.Head>
           <Table.Head class="text-right text-[11px] tracking-wide text-muted-foreground uppercase">
-            Used
+            Gifts used
           </Table.Head>
         </Table.Row>
       </Table.Header>
@@ -157,27 +231,15 @@
             </Table.Cell>
             <!-- The partner code they scanned, or the restaurant's own tables
                  (decisions.md §53). -->
-            <Table.Cell class="hidden py-3 whitespace-nowrap md:table-cell">
+            <Table.Cell class="py-3 whitespace-nowrap">
               {#if guest.partnerName}
                 {guest.partnerName}
               {:else}
                 <span class="text-muted-foreground">Table card / direct</span>
               {/if}
             </Table.Cell>
-            <!-- Clicked and redeemed, side by side, rather than one "used"
-                 figure: an admin reading this list is asking which door a
-                 guest takes, and the sum would hide it. -->
-            <Table.Cell class="py-3 text-right">
-              <span class="tabular-nums" title="clicked · redeemed in store, of offers issued">
-                <span class={guest.offersClicked ? 'font-medium' : 'text-muted-foreground'}>
-                  {guest.offersClicked}
-                </span>
-                <span class="text-muted-foreground">·</span>
-                <span class={guest.offersRedeemed ? 'font-medium' : 'text-muted-foreground'}>
-                  {guest.offersRedeemed}
-                </span>
-                <span class="text-muted-foreground">/ {guest.offersIssued}</span>
-              </span>
+            <Table.Cell class="py-3 text-right text-sm whitespace-nowrap">
+              {@render used(guest)}
             </Table.Cell>
           </Table.Row>
         {/each}
@@ -201,24 +263,26 @@
         <UsersIcon />
       </Empty.Media>
       <Empty.Title>
-        {data.customers.total ? 'No guests on this page' : 'No guests yet'}
+        {data.customers.total
+          ? 'No guests on this page'
+          : data.query
+            ? 'No guest matches that'
+            : 'No guests yet'}
       </Empty.Title>
       <Empty.Description>
         {#if data.customers.total}
           That page number is past the end of the list.
+        {:else if data.query}
+          Nobody's name, email or phone contains “{data.query}”.
         {:else}
           Guests appear here as they scan the table card and sign up.
         {/if}
       </Empty.Description>
     </Empty.Header>
-    {#if data.customers.total}
+    {#if data.customers.total || data.query}
       <Empty.Content>
-        <Button
-          href="/admin/restaurants/{data.restaurant.id}/customers"
-          variant="outline"
-          size="sm"
-        >
-          Back to the first page
+        <Button href={base} variant="outline" size="sm">
+          {data.query ? 'Clear the search' : 'Back to the first page'}
         </Button>
       </Empty.Content>
     {/if}
