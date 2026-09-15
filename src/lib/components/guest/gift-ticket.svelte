@@ -297,6 +297,28 @@
         {/if}
       </p>
 
+      {#if choice === 'selected'}
+        <!-- The one warning the choice needs, *above* the doors it is about:
+             the first door tapped writes the pick for good (decisions.md §52),
+             so it has to be read before the tap, not found under it. -->
+        <p class="text-sm text-muted-foreground">
+          Using this gift makes it your pick, and the others go away.
+          <button
+            type="button"
+            class="ms-1 inline-flex min-h-11 items-center font-medium text-primary-ink underline underline-offset-4"
+            onclick={() => onChange?.()}
+          >
+            Change<span class="sr-only"> gift</span>
+          </button>
+        </p>
+      {/if}
+
+      <!-- Two doors are drawn at equal weight. The page cannot know whether
+           the guest is at the table or on the sofa, and a filled "Order online"
+           over an outline "Redeem in store" decided for them — the bright one
+           is the thumb's target, it leaves the site, and it writes the pick. One
+           door alone keeps the fill, since there is nothing to choose between. -->
+      {@const twoDoors = gift.canOrderOnline && canRedeemInStore}
       <div class="flex w-full flex-col items-center gap-3">
         {#if gift.canOrderOnline}
           <!-- A plain form on purpose: the action answers with a redirect to
@@ -304,7 +326,12 @@
                `goto()`, which refuses to leave this origin. -->
           <form method="post" action="?/online" class="w-full">
             <input type="hidden" name="item" value={gift.id} />
-            <Button type="submit" size="guest" class="w-full">
+            <Button
+              type="submit"
+              size="guest"
+              variant={twoDoors ? 'outline' : 'default'}
+              class="w-full"
+            >
               Order online
               <ArrowUpRightIcon />
             </Button>
@@ -318,7 +345,7 @@
                 <Button
                   {...props}
                   size="guest"
-                  variant={gift.canOrderOnline ? 'outline' : 'default'}
+                  variant={twoDoors ? 'outline' : 'default'}
                   class="w-full"
                 >
                   <StoreIcon />
@@ -361,21 +388,6 @@
           </AlertDialog.Root>
         {/if}
       </div>
-
-      {#if choice === 'selected'}
-        <!-- The one warning the choice needs, where the doors are: the first
-             door tapped writes the pick for good (decisions.md §52). -->
-        <p class="text-sm text-muted-foreground">
-          Using this gift makes it your pick, and the others go away.
-          <button
-            type="button"
-            class="ms-1 inline-flex min-h-11 items-center font-medium text-primary-ink underline underline-offset-4"
-            onclick={() => onChange?.()}
-          >
-            Change<span class="sr-only"> gift</span>
-          </button>
-        </p>
-      {/if}
     {/if}
 
     {@render footer?.()}

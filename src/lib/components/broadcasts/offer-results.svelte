@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rail } from '$lib/actions/rail';
   import { Badge } from '$lib/components/ui/badge';
   import * as Table from '$lib/components/ui/table';
   import type { OfferStat } from '$lib/server/campaign-stats';
@@ -45,8 +46,19 @@
 
   <!-- Wrapped, because the cells are `whitespace-nowrap`: in a narrow column
        an unwrapped table quietly clips its right-hand figures instead of
-       scrolling. -->
-  <div class="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
+       scrolling. The ring sits on the outer box and the scroller carries the
+       `rail` fade, so a clipped Use rate column says so at the edge instead of
+       ending mid-figure. -->
+  <div class="rounded-xl ring-1 ring-foreground/10">
+    <!-- A focusable region, so a keyboard can scroll a table wider than the
+         column (a plain div with overflow is unreachable without a mouse). -->
+    <div
+      use:rail
+      class="rail-fade overflow-x-auto rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      role="region"
+      aria-label="Results by offer"
+      tabindex="0"
+    >
     <Table.Root>
       <Table.Header>
         <Table.Row>
@@ -57,7 +69,9 @@
             <Table.Head class="text-right">Clicks</Table.Head>
             <Table.Head class="text-right">In store</Table.Head>
           {/if}
-          <Table.Head class="text-right">Take-up</Table.Head>
+          <!-- "Use rate", the words the Results tile and the automation's own
+               tiles use for the same ratio; "Take-up" was a third name. -->
+          <Table.Head class="text-right">Use rate</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
@@ -106,5 +120,6 @@
         {/each}
       </Table.Body>
     </Table.Root>
+    </div>
   </div>
 </section>

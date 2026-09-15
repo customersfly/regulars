@@ -33,7 +33,7 @@
         <span class="text-muted-foreground">Then they forgot you.</span>
       </h2>
       <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-        Most first-time guests never come back — not because the food failed them, but because
+        Most first-time guests never come back. Not because the food failed them, but because
         nothing invited them back. Their next night out goes to whoever turns up in their feed.
         Three gaps do all of that damage, and each one has an answer.
       </p>

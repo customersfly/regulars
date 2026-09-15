@@ -134,7 +134,12 @@
 </script>
 
 {#if section === 'identity'}
-  {#if placesEnabled}
+  <!-- The lookup leads the create form, where it fills the fields below it,
+       and follows the fields on the settings page, where it is a re-sync of a
+       restaurant that already exists: opening an existing restaurant on
+       "Search Google for the restaurant…" read as being asked to provision it
+       again. -->
+  {#if placesEnabled && !settings}
     <Field.Field>
       <Field.FieldLabel for="place-search">Find on Google</Field.FieldLabel>
       <PlaceSearch onselect={applyPlace} />
@@ -210,6 +215,17 @@
       blank, the footer falls back to CustomersFly's own address.
     </Field.FieldDescription>
   </Field.Field>
+
+  {#if placesEnabled && settings}
+    <Field.Field>
+      <Field.FieldLabel for="place-search">Re-sync from Google</Field.FieldLabel>
+      <PlaceSearch onselect={applyPlace} />
+      <Field.FieldDescription>
+        Refreshes the address, review link and timezone above from the listing. Nothing changes
+        until you save.
+      </Field.FieldDescription>
+    </Field.Field>
+  {/if}
 
   <input type="hidden" name="googlePlaceId" value={values.googlePlaceId} />
 {:else if section === 'offer'}

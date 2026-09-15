@@ -5,6 +5,7 @@
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import * as Card from '$lib/components/ui/card';
+  import MailWarningIcon from '@lucide/svelte/icons/mail-warning';
   import type { SetupState } from '$lib/server/setup-state';
 
   /**
@@ -30,6 +31,8 @@
       pausedAt: Date | null;
       isDemo: boolean;
       setup: SetupState;
+      /** Messages that never reached a guest — the one number on this list that is an alarm. */
+      failedSends: number;
       activity: {
         vips: number;
         clicks: number;
@@ -71,6 +74,19 @@
         </a>
         {#if r.isDemo}
           <Badge variant="secondary" class="rounded-full">Demo</Badge>
+        {/if}
+        <!-- Zero-suppressed, like the rail's count on the restaurant's own
+             pages: "0 failed sends" is a number nobody needs. It is a link
+             straight to the worklist, since that is the only thing to do
+             about it. -->
+        {#if r.failedSends}
+          <a
+            href="/admin/restaurants/{r.id}/sends"
+            class="inline-flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive underline-offset-4 hover:underline"
+          >
+            <MailWarningIcon class="size-3.5" aria-hidden="true" />
+            {r.failedSends} failed {r.failedSends === 1 ? 'send' : 'sends'}
+          </a>
         {/if}
         {#if paused}
           <Badge variant="destructive" class="rounded-full">Paused</Badge>
