@@ -15,10 +15,19 @@ receive offers, and use them online or in store. Owners see signups and offer ac
 | [Cron Worker](workers/cron/README.md)                | Schedules and local invocation                                |
 | [AGENTS.md](AGENTS.md)                               | Contribution rules and architecture guardrails                |
 
-## Stack
+## Tech Stack
 
-SvelteKit / Svelte 5, Tailwind CSS 4, shadcn-svelte, Better Auth, Drizzle / Neon Postgres,
-Resend, Twilio, Google Places API, and Cloudflare Workers / R2. Versions live in `package.json`.
+- **[SvelteKit](https://svelte.dev)** (Svelte 5, runes) - framework and routing
+- **[Tailwind CSS](https://tailwindcss.com)** (Tailwind v4) - styling
+- **[shadcn-svelte](https://www.shadcn-svelte.com)** - UI components
+- **[Better Auth](https://better-auth.com)** - authentication
+- **[Drizzle ORM](https://orm.drizzle.team)** - database queries and migrations
+- **[Neon](https://neon.com)** - serverless Postgres
+- **[Resend](https://resend.com)** - email delivery
+- **[Twilio](https://www.twilio.com)** - SMS delivery
+- **[Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service)** - restaurant lookup for admin provisioning and review links
+- **[Cloudflare Workers](https://www.cloudflare.com/products/workers)** - deployment
+- **[Cloudflare R2](https://www.cloudflare.com/products/r2)** - object storage (restaurant logos and assets)
 
 ## Local development
 
@@ -51,14 +60,38 @@ email is derived from the first `LEAD_NOTIFY_EMAIL` address.
 
 ## Schema changes
 
+The Neon database has two persistent branches:
+
+- **`dev`**: local development. Set your local `.env` `DATABASE_URL` to this branch's connection string.
+- **`production`**: the live database. Its connection string belongs in the `DATABASE_URL` GitHub
+  Actions secret and on the deployed app Worker; you do not need it locally.
+
+`drizzle-kit` reads `DATABASE_URL` from `.env` automatically. Database commands target whichever
+connection it contains, so keep the local value pointed at `dev`.
+
+### Making a schema change
+
 1. Edit `src/lib/server/db/schema.ts`. For auth tables, change the Better Auth configuration and
    run `npm run auth:schema` instead of editing `auth.schema.ts`.
-2. Run `npm run db:generate -- --name describe_the_change`.
-3. Commit the schema, generated SQL and `drizzle/meta/` snapshot together.
-4. Run `npm run db:migrate` against development and verify the change.
+2. Generate a migration:
 
-`drizzle-kit` reads `DATABASE_URL` from `.env`. Use committed migrations for deployments; do not
-use `db:push` against shared environments or edit migrations already applied to retained data.
+   ```sh
+   npm run db:generate -- --name describe_the_change
+   ```
+
+   This writes SQL to `drizzle/` and a snapshot to `drizzle/meta/`. Commit both with the schema change.
+
+3. Apply pending migrations to development:
+
+   ```sh
+   npm run db:migrate
+   ```
+
+4. Verify the change in the app, or browse the database with `npm run db:studio`.
+
+`db:migrate` applies only migrations not yet recorded in the target database's
+`__drizzle_migrations` table. Use committed migrations for deployments; do not use `db:push`
+against shared environments or edit migrations already applied to retained data.
 
 ### Large indexes
 
@@ -86,3 +119,36 @@ preparation exception. Previews have no schedules; keep Twilio credentials unset
 uploads go to a separate bucket, with reads falling back to production objects.
 
 The [provisioning guide](docs/provisioning.md) covers Worker secrets, webhooks and account setup.
+
+## Scheduled jobs
+
+The message sequence (`POST /api/cron/messages`), birthdays (`POST /api/cron/birthdays`) and
+broadcast drain (`POST /api/cron/broadcasts`) run through the separate `customersfly-cron` Worker,
+authenticated with `CRON_SECRET`. See the [cron guide](workers/cron/README.md) for schedules and
+local Worker setup.
+
+To invoke the local message sequence directly:
+
+```sh
+curl -X POST -H "authorization: Bearer $CRON_SECRET" \
+     -H 'content-type: application/json' -d '{}' \
+     http://localhost:5173/api/cron/messages
+```
+
+Each scheduled send claims its ledger row before the provider call. Failed records require an
+admin retry. The every-minute broadcast drain keeps the database active; budget for that usage.
+
+Resend posts delivery events to `/api/resend`, which verifies the Svix signature and updates the
+send record. Set matching `CRON_SECRET` values on both Workers and `RESEND_WEBHOOK_SECRET` on the
+app Worker, as described in [.env.example](.env.example).
+
+## Building
+
+Create a production build:
+
+```sh
+npm run build
+```
+
+Serve it locally with `npm run preview`. The Cloudflare adapter is already configured in
+`vite.config.ts`; deployment runs through GitHub Actions as described above.
