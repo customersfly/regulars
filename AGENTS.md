@@ -3,12 +3,16 @@
 CustomersFly is a managed restaurant guest-retention service. Start with [README.md](README.md)
 for setup and the documentation map. Update the functional spec with behavior changes and the
 in-app handbook (`src/lib/components/admin/handbook/`) when operator steps, owner screens or
-sending behavior change. Keep decisions short and limited to non-obvious reasons; remove them
-when those reasons no longer apply. Update this file and `.env.example` when affected.
+sending behavior change. Read the relevant decision before "fixing" something that looks wrong,
+and add one when you make a call a future reader would otherwise undo. Keep decisions short and
+limited to non-obvious reasons; remove them when those reasons no longer apply. Update this file
+and `.env.example` when affected.
 
 ## Copy and design
 
 - No em dashes in user-facing copy, fixtures, errors, emails, texts, the handbook or pitch deck.
+  Use a full stop, comma, colon or parentheses, or `·` between two labels. Code comments may
+  use them.
 - No revenue claims. Orders happen on the restaurant's site; we do not see them. Reconcile
   marketing and pitch copy with the handbook.
 - No ambient decoration: blurred colour pools, dot grids, pinging dots, marquees, hover lifts or
@@ -71,7 +75,8 @@ and invocation details. A new job must join the heartbeat watch ring (`WATCHES` 
 - **Dialogs:** submit buttons belong to a form inside portalled `AlertDialog.Content`.
   Close a submitting `Action` from the `enhance` callback. Switch markup never branches on state.
 - **Seed:** development only, plain Node with erasable TypeScript. Replacing `bella-vista-kitchen`
-  requires its `seed-fixture` marker with no override; other restaurants require `SEED_FORCE=1`.
+  requires its `seed-fixture` marker with no override; a database holding other restaurants is
+  refused unless `SEED_FORCE=1`.
 
 ## Tests and tooling
 

@@ -11,8 +11,8 @@
 
   // The operator's manual. It has no load and must not gain one: the page most
   // likely to be opened while something is broken must not depend on the
-  // database. Paths that
-  // need a restaurant id are written in `<code>`, never as anchors.
+  // database. Paths that need a restaurant id are written in `<code>`, never
+  // as anchors.
   const SECTION_BODIES = [HowItWorks, Onboarding, OwnerDashboard, RunningIt];
 
   /** When the page was last walked against the product, not merely edited. */

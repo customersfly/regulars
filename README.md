@@ -136,7 +136,8 @@ curl -X POST -H "authorization: Bearer $CRON_SECRET" \
 ```
 
 Each scheduled send claims its ledger row before the provider call. Failed records require an
-admin retry. The every-minute broadcast drain keeps the database active; budget for that usage.
+admin retry. The every-minute broadcast drain keeps the Neon compute awake, which is why the
+project is on a paid plan; see [decisions](docs/decisions.md#platform).
 
 Resend posts delivery events to `/api/resend`, which verifies the Svix signature and updates the
 send record. Set matching `CRON_SECRET` values on both Workers and `RESEND_WEBHOOK_SECRET` on the
