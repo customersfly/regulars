@@ -1,49 +1,41 @@
 # customersfly-cron
 
-The schedules, and nothing else. Dispatched on `controller.cron`:
+A scheduled Worker that POSTs JSON to the app with a bearer `CRON_SECRET`. Production deploys
+it alongside the app; previews have no schedules.
 
-| Schedule     | Endpoint               | What it does                                                         |
-| ------------ | ---------------------- | -------------------------------------------------------------------- |
-| `7 * * * *`  | `/api/cron/messages`   | Reminders, review requests, the demo purge, the review-count refresh |
-| `37 * * * *` | `/api/cron/birthdays`  | Birthday offers for restaurants that have reached their local hour   |
-| `* * * * *`  | `/api/cron/broadcasts` | Drains a batch of any sending broadcast                              |
+| Schedule     | Target variable      | Endpoint / work                                                                    |
+| ------------ | -------------------- | ---------------------------------------------------------------------------------- |
+| `7 * * * *`  | `CRON_TARGET_URL`    | `/api/cron/messages`: reminders, review requests, demo purge, review-count refresh |
+| `37 * * * *` | `CRON_BIRTHDAYS_URL` | `/api/cron/birthdays`: birthday offers from 9am local time                         |
+| `* * * * *`  | `CRON_BROADCAST_URL` | `/api/cron/broadcasts`: drain one-time campaigns                                   |
 
-The cron expressions are matched literally in `src/index.ts`, so change them in `wrangler.jsonc` and
-there together. An unrecognised expression logs and does nothing. It is a separate Worker because the
-SvelteKit adapter cannot add a `scheduled` export; the every-minute schedule is what keeps the Neon
-compute awake (see `docs/decisions.md`, "Platform").
+Expressions are matched literally in `src/index.ts`; change that file and `wrangler.jsonc`
+together. Keep triggers in this Worker's config only. Target URLs are config variables;
+`CRON_SECRET` is a Worker secret and must match the app's.
 
-## Configuration
+## Local test
 
-| Name                 | Kind                                            |
-| -------------------- | ----------------------------------------------- |
-| `CRON_TARGET_URL`    | var, in `wrangler.jsonc`                        |
-| `CRON_BROADCAST_URL` | var, in `wrangler.jsonc`                        |
-| `CRON_BIRTHDAYS_URL` | var, in `wrangler.jsonc`                        |
-| `CRON_SECRET`        | secret, set on the Worker; must match the app's |
+Start the app at `http://localhost:5173`, then create `workers/cron/.dev.vars` (git-ignored):
 
-## Running it locally
-
-```sh
-# workers/cron/.dev.vars  (git-ignored)
+```dotenv
 CRON_TARGET_URL="http://localhost:5173/api/cron/messages"
-CRON_BROADCAST_URL="http://localhost:5173/api/cron/broadcasts"
 CRON_BIRTHDAYS_URL="http://localhost:5173/api/cron/birthdays"
-CRON_SECRET="…the value from your .env…"
+CRON_BROADCAST_URL="http://localhost:5173/api/cron/broadcasts"
+CRON_SECRET="same value as the app"
 ```
+
+From `workers/cron`:
 
 ```sh
 npx wrangler dev --test-scheduled
 ```
 
+In another terminal, trigger a configured expression:
+
 ```sh
 curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=7+*+*+*+*"
 ```
 
-Or call an endpoint directly:
-
-```sh
-curl -X POST -H "authorization: Bearer $CRON_SECRET" -H 'content-type: application/json' -d '{}' http://localhost:5173/api/cron/broadcasts
-```
-
-Deployed by `.github/workflows/deploy-production.yml`. Previews get no cron.
+Configured providers send real messages. Each response logs the app's run summary; a successful
+Worker invocation alone does not mean the job succeeded. Check the app's **Scheduled jobs** card
+and logs. See [decisions](../../docs/decisions.md#platform) for the separation and database cost.

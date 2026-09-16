@@ -29,12 +29,11 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     id: 'how-it-works',
     label: 'How it works',
     title: 'How the product works',
-    blurb:
-      'The loop a guest walks, the two doors a gift can go through and what each proves, what runs on a schedule, and who can do what.',
+    blurb: 'Signup, gifts, messaging, measurement and access.',
     icon: RouteIcon,
     topics: [
       { id: 'the-loop', label: 'The loop' },
-      { id: 'what-we-measure', label: 'What a click proves' },
+      { id: 'what-we-measure', label: 'What we measure' },
       { id: 'the-schedules', label: 'The three schedules' },
       { id: 'channels', label: 'Email and text' },
       { id: 'roles', label: 'Who can do what' }
@@ -44,8 +43,7 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     id: 'onboarding',
     label: 'Onboarding',
     title: 'Onboarding a restaurant',
-    blurb:
-      'Four steps from an empty console to a restaurant taking signups, and the traps that are cheap to hit and expensive to undo.',
+    blurb: 'Create, invite, print and hand over. Verify the setup before the first guest.',
     icon: ClipboardListIcon,
     topics: [
       { id: 'before-you-start', label: 'Before the first step' },
@@ -60,13 +58,12 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     id: 'owner-dashboard',
     label: 'The owner dashboard',
     title: 'What the owner sees',
-    blurb:
-      'The surface a restaurant is handed at the end of an onboarding, what its numbers mean, and which of them are theirs to change.',
+    blurb: 'Results, settings, campaigns and downloads.',
     icon: LayoutDashboardIcon,
     topics: [
       { id: 'what-they-see', label: 'What they land on' },
-      { id: 'the-numbers', label: 'The two formulas' },
-      { id: 'review-baseline', label: 'Why reviews start at zero' },
+      { id: 'the-numbers', label: 'Rates and counts' },
+      { id: 'review-baseline', label: 'Review history' },
       { id: 'owner-editable', label: 'What they can change' },
       { id: 'owner-campaigns', label: 'Their campaigns' },
       { id: 'owner-qr', label: 'Their printable files' }
@@ -76,8 +73,7 @@ export const HANDBOOK_SECTIONS: readonly HandbookSection[] = [
     id: 'running-it',
     label: 'Running it',
     title: 'Running it day to day',
-    blurb:
-      'The check that takes a minute, the worklists nothing drains on its own, and the failures the system cannot report to itself.',
+    blurb: 'Job health, failed sends, consent, campaigns and records.',
     icon: GaugeIcon,
     topics: [
       { id: 'daily-check', label: 'The daily check' },
