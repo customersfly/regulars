@@ -6,12 +6,7 @@
   import SlideShell from './slide-shell.svelte';
   import type { SlideProps } from './slides';
 
-  /**
-   * What we actually run, in the handbook's terms. Two things this list used to
-   * claim and no longer does: an automated monthly summary email (that send is
-   * still done by hand — it is Phase 3 work), and "reminders by email and
-   * text", which overstates a switch that ships off.
-   */
+  // Keep this list aligned with the handbook. Reminder texts default off.
   const included = [
     {
       title: 'Branded signup page & printed pieces',

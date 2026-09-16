@@ -2,10 +2,8 @@ import type { R2Bucket } from '@cloudflare/workers-types';
 
 /**
  * The printable QR PDF: a table card designed outside the app and uploaded
- * here, since no PDF library runs on workerd. The app's part is a prompt plus
- * storage in UPLOADS. Only the download is shared with the owner; every write
- * here is admin-only. See docs/decisions.md, "The table-card PDF is designed
- * outside the app".
+ * here, since no PDF library runs on workerd. The app supplies the prompt and
+ * storage. Only the download is shared with the owner; every write is admin-only.
  */
 
 const MAX_BYTES = 10 * 1024 * 1024;

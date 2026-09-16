@@ -7,8 +7,7 @@ import type { DayPoint } from '$lib/dashboard/series';
 import type { SourceStats } from '$lib/dashboard/stats';
 
 // Partner codes: a key on the one signup URL. A partner is a source
-// (`customer.partner_id`, written once at signup), not a campaign; see
-// docs/decisions.md, "A partner code is a source on the guest". A key is only
+// (`customer.partner_id`, written once at signup), not a campaign. A key is only
 // unique per restaurant, so `restaurantId` goes into every WHERE.
 
 export type Partner = typeof partner.$inferSelect;
