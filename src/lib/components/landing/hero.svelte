@@ -39,28 +39,7 @@
         <h1
           class="font-display text-[clamp(2.85rem,7vw,4.7rem)] leading-[0.98] font-semibold tracking-tight text-balance"
         >
-          Turn first-time guests into
-          <span class="relative inline-block whitespace-nowrap">
-            <em class="text-primary-ink italic">regulars</em>
-            <!-- `--draw-length` and the dash array are the same number: the path's own length. -->
-            <svg
-              class="absolute -bottom-1 left-0 w-full sm:-bottom-2"
-              height="14"
-              viewBox="0 0 220 14"
-              fill="none"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                class="animate-draw text-primary"
-                style="--draw-length: 232; stroke-dasharray: 232"
-                d="M3 9.5C42 3.4 96 2.4 141 5.6C170 7.7 195 10 217 5.4"
-                stroke="currentColor"
-                stroke-width="5"
-                stroke-linecap="round"
-              />
-            </svg>
-          </span>
+          Turn first-time guests into regulars.
         </h1>
       </div>
 
