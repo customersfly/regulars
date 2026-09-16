@@ -122,3 +122,9 @@ history provider owes `HISTORY_DAYS + 1` days.
 **Printed objects keep their palette across themes.** Table cards, signup previews, sign-in art
 and the pitch deck represent paper, not surrounding app chrome. Guest-page inks are a measured
 set for legibility on cream; free colour input would bypass those checks.
+
+**Page sections never pin a palette.** That is for printed objects only. The landing page's results
+band forced the dark tokens in both themes, which dropped a black slab into the light page; a band
+is a rule top and bottom plus one shallow step to `secondary`. Shallow because `--primary-ink` is
+measured against the page and the card, and a band is a third surface under it. Dark has nothing
+below `--background` to step down to, so the band takes no tint there.
