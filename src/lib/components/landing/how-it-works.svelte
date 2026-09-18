@@ -35,19 +35,14 @@
         Scan, offer, return.
       </h2>
       <p class="max-w-[42ch] text-lg leading-relaxed text-pretty text-muted-foreground">
-        Every step runs on its own, from the card on the table to the review request after the
-        meal. The only person in the loop is the guest.
+        Every step runs on its own, from the card on the table to the review request after the meal.
+        The only person in the loop is the guest.
       </p>
     </div>
 
     <ol class="grid gap-4 md:grid-cols-3">
       {#each steps as { n, title, copy, tint } (n)}
-        <li
-          class={[
-            'flex min-h-96 flex-col justify-between gap-8 rounded-[2rem] p-8',
-            tint
-          ]}
-        >
+        <li class={['flex min-h-96 flex-col justify-between gap-8 rounded-[2rem] p-8', tint]}>
           <p class="font-display text-[10rem] leading-[0.75]" aria-hidden="true">{n}</p>
           <div class="flex flex-col gap-2.5">
             <h3 class="font-display text-4xl leading-[0.95]">{title}</h3>

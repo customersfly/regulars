@@ -53,9 +53,7 @@
       Turn first-time guests into regulars.
     </h1>
 
-    <div
-      class="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end lg:gap-12"
-    >
+    <div class="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end lg:gap-12">
       <p class="max-w-[34ch] text-lg leading-relaxed text-pretty opacity-85 sm:text-xl">
         A card on the table collects the guest. An offer by email and text brings them back. One
         tracked link shows you who tapped it.

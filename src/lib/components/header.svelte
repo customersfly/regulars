@@ -144,7 +144,9 @@
                     <a
                       class={[
                         'flex h-9 items-center gap-2 rounded-xl px-2.5 text-[0.9375rem] font-medium transition-colors',
-                        isCurrent ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                        isCurrent
+                          ? 'text-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
                       ]}
                       aria-current={isCurrent ? 'true' : undefined}
                       {href}

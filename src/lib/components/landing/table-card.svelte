@@ -31,10 +31,7 @@
   caption at the foot and nothing more.
 -->
 <div
-  class={[
-    'flex w-[18.75rem] flex-col gap-3.5 rounded-[1.75rem] p-6',
-    className
-  ]}
+  class={['flex w-[18.75rem] flex-col gap-3.5 rounded-[1.75rem] p-6', className]}
   style="background: {STOCK}; color: oklch(0.26 0.02 50); box-shadow: 0 2px 0 oklch(0.8 0.01 80)"
   aria-hidden="true"
 >
@@ -63,10 +60,7 @@
     Scan, give a name and an email, and the offer is in your inbox before the bill. Twenty seconds.
   </p>
 
-  <p
-    class="text-[0.625rem] tracking-[0.16em] uppercase"
-    style="color: oklch(0.5 0.03 50)"
-  >
+  <p class="text-[0.625rem] tracking-[0.16em] uppercase" style="color: oklch(0.5 0.03 50)">
     Powered by CustomersFly
   </p>
 </div>
