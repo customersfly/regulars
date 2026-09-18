@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import { FIELD } from '$lib/components/admin/styles';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
@@ -110,8 +111,8 @@
   {/if}
 
   {#if matched}
-    <div class="rounded-md bg-muted px-3 py-2 text-sm">
-      <p>Matched <span class="font-medium">{matched.name}</span>, {matched.address}</p>
+    <div class="rounded-xl bg-background px-3.5 py-2.5 text-sm">
+      <p>Matched <span class="font-bold">{matched.name}</span>, {matched.address}</p>
       {#if matched.rating !== null && matched.userRatingCount !== null}
         <p class="text-muted-foreground">
           {matched.rating} stars from {reviewCount.format(matched.userRatingCount)} Google reviews today
@@ -122,7 +123,14 @@
 
   <Field.Field>
     <Field.FieldLabel for="name">Restaurant name</Field.FieldLabel>
-    <Input id="name" name="name" bind:value={values.name} oninput={onNameInput} required />
+    <Input
+      id="name"
+      name="name"
+      bind:value={values.name}
+      oninput={onNameInput}
+      required
+      class={FIELD}
+    />
   </Field.Field>
 
   <Field.Field>
@@ -141,6 +149,7 @@
           bind:value={values.slug}
           oninput={() => (slugTouched = true)}
           required
+          class="{FIELD} flex-1"
         />
         <span class="text-sm text-muted-foreground">/vip</span>
       </div>
@@ -153,7 +162,14 @@
 
   <Field.Field>
     <Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
-    <Input id="timezone" name="timezone" list="timezones" bind:value={values.timezone} required />
+    <Input
+      id="timezone"
+      name="timezone"
+      list="timezones"
+      bind:value={values.timezone}
+      required
+      class={FIELD}
+    />
     <datalist id="timezones">
       {#each timezones as tz (tz)}
         <option value={tz}></option>
@@ -166,7 +182,7 @@
 
   <Field.Field>
     <Field.FieldLabel for="address">Postal address</Field.FieldLabel>
-    <Input id="address" name="address" bind:value={values.address} />
+    <Input id="address" name="address" bind:value={values.address} class={FIELD} />
     <Field.FieldDescription>
       Printed in the footer of every email to this restaurant's guests, which the law requires. Left
       blank, the footer falls back to CustomersFly's own address.
@@ -191,7 +207,7 @@
     <NativeSelect.Root
       id="redemption"
       name="redemption"
-      class="w-full sm:w-72"
+      class="{FIELD} w-full sm:w-72"
       bind:value={values.redemption}
     >
       {#each REDEMPTION_MODES as redemptionMode (redemptionMode)}
@@ -219,9 +235,9 @@
   </Field.Field>
 
   {#if settings}
-    <div class="rounded-lg border bg-muted/40 p-3 text-sm">
-      <p class="font-medium">Welcome offers, ordering site, reply-to address and logo</p>
-      <p class="mt-0.5 text-muted-foreground">
+    <div class="rounded-xl bg-background p-4 text-sm">
+      <p class="font-bold">Welcome offers, ordering site, reply-to address and logo</p>
+      <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">
         Set here when the restaurant was created, and the owner's from then on. Edit them where the
         owner does.
       </p>
@@ -230,7 +246,7 @@
           href="{ownerBase}/campaigns/automations/welcome"
           target="_blank"
           rel="noopener"
-          class="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted"
+          class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold hover:bg-accent"
         >
           Welcome offers
           <ArrowUpRightIcon class="size-3" />
@@ -239,7 +255,7 @@
           href="{ownerBase}/settings"
           target="_blank"
           rel="noopener"
-          class="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted"
+          class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold hover:bg-accent"
         >
           Ordering site, reply-to and logo
           <ArrowUpRightIcon class="size-3" />
@@ -255,6 +271,7 @@
         type="url"
         bind:value={values.orderingUrl}
         required={values.redemption !== 'in-store'}
+        class={FIELD}
       />
       <Field.FieldDescription>
         {#if values.redemption === 'in-store'}
@@ -274,6 +291,7 @@
         bind:value={values.offerDescription}
         rows={2}
         required
+        class="{FIELD} py-3"
       />
       <Field.FieldDescription>
         Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
@@ -294,7 +312,7 @@
         name="welcomePromoCode"
         maxlength={16}
         placeholder="BOGOPIZZA"
-        class="w-48 uppercase"
+        class="{FIELD} w-48 uppercase"
         bind:value={values.welcomePromoCode}
       />
       <Field.FieldDescription>
@@ -311,11 +329,11 @@
   <Field.Field>
     <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
     <!-- Wrapped on purpose: `Field` puts `w-full` on every direct child and would stretch the mark. -->
-    <div class="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+    <div class="flex items-center gap-3 rounded-xl bg-background p-4">
       <BrandMark name={values.name} logoKey={currentLogoKey} size="md" class="ring-offset-0" />
       <div class="min-w-0 flex-1">
-        <p class="text-sm font-medium">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
-        <p class="text-xs text-muted-foreground">
+        <p class="text-sm font-bold">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
+        <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
           {currentLogoKey
             ? 'What guests see on the signup page and at the top of every email.'
             : 'Guests see this initial instead, on the signup page and in every email.'}
@@ -327,6 +345,7 @@
       name="logo"
       type="file"
       accept={logoAccept}
+      class="{FIELD} py-3"
       onchange={(event) => onlogo?.(event.currentTarget.files?.[0] ?? null)}
     />
     <Field.FieldDescription>
@@ -337,7 +356,13 @@
   {#if !settings}
     <Field.Field>
       <Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>
-      <Input id="contactEmail" name="contactEmail" type="email" bind:value={values.contactEmail} />
+      <Input
+        id="contactEmail"
+        name="contactEmail"
+        type="email"
+        bind:value={values.contactEmail}
+        class={FIELD}
+      />
       <Field.FieldDescription>
         Where a guest who replies to any of this restaurant's emails lands. Our sending address
         doesn't receive mail, so without this a reply reaches nobody. The owner can change it from
@@ -353,6 +378,7 @@
       name="googleReviewUrl"
       type="url"
       bind:value={values.googleReviewUrl}
+      class={FIELD}
     />
     <Field.FieldDescription>Where the review request sends guests.</Field.FieldDescription>
   </Field.Field>

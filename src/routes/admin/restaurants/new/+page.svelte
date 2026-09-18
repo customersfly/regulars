@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { enhance } from '$app/forms';
+  import { rail } from '$lib/actions/rail';
   import Seo from '$lib/components/seo.svelte';
   import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
   import SignupPreview from '$lib/components/admin/signup-preview.svelte';
@@ -8,17 +9,14 @@
     RESTAURANT_SECTIONS,
     type RestaurantSectionId
   } from '$lib/components/admin/restaurant-form-sections';
+  import Notice from '$lib/components/admin/notice.svelte';
+  import { INK_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as Card from '$lib/components/ui/card';
   import * as Field from '$lib/components/ui/field';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import SparklesIcon from '@lucide/svelte/icons/sparkles';
-  import StoreIcon from '@lucide/svelte/icons/store';
   import { cn } from '$lib/utils';
   import type { ActionData, PageData } from './$types';
 
@@ -155,80 +153,74 @@
 
 <Seo title="New restaurant" description="Provision a restaurant account." noindex />
 
-<div class="mb-6 flex flex-col gap-4">
-  <Button href="/admin" variant="ghost" size="sm" class="-ml-2 self-start text-muted-foreground">
-    <ArrowLeftIcon />
+<div class="mb-6 flex flex-col gap-5">
+  <a
+    href="/admin"
+    class="flex items-center gap-1.5 self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+  >
+    <ArrowLeftIcon class="size-4" aria-hidden="true" />
     All restaurants
-  </Button>
+  </a>
 
-  <div class="flex items-start gap-4">
-    <span
-      class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary-ink"
-    >
-      <StoreIcon class="size-5" />
-    </span>
-    <div class="min-w-0">
-      <h1 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-        Onboard a restaurant
-      </h1>
-      <p class="mt-1 max-w-prose text-sm text-muted-foreground">
-        Three steps, one save. Nothing is created until the last one, and everything except the
-        signup URL can be changed afterwards.
-      </p>
-    </div>
+  <div class="min-w-0">
+    <h1 class="font-display text-4xl sm:text-5xl">Onboard a restaurant</h1>
+    <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+      Three steps, one save. Nothing is created until the last one, and everything except the signup
+      URL can be changed afterwards.
+    </p>
   </div>
 </div>
 
-<nav aria-label="Onboarding steps" class="mb-6 overflow-x-auto">
-  <ol class="flex min-w-max items-center gap-2 sm:min-w-0">
+<!-- Three pills: the current one charcoal, a finished one marked with the lamp. -->
+<nav use:rail aria-label="Onboarding steps" class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 py-1">
+  <ol class="flex min-w-max items-center gap-2">
     {#each steps as s, i (s.id)}
       {@const current = i === step}
       {@const complete = done[i] && i < step}
-      <li class="flex flex-1 items-center gap-2">
+      <li class="flex items-center gap-2">
         <button
           type="button"
           onclick={() => goto(i)}
           aria-current={current ? 'step' : undefined}
           class={cn(
-            'flex flex-1 items-center gap-2.5 rounded-full border px-3 py-2 text-left transition-colors',
-            current
-              ? 'border-transparent bg-foreground text-background shadow-sm'
-              : 'border-border bg-card/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+            'flex items-center gap-2 rounded-full py-2 pr-4 pl-2',
+            current ? 'bg-foreground text-background' : 'bg-card shadow-hard'
           )}
         >
           <span
             class={cn(
-              'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+              'flex size-[26px] shrink-0 items-center justify-center rounded-full font-display text-[13px] tabular-nums',
               current
-                ? 'bg-background/20'
+                ? 'bg-card text-foreground'
                 : complete
-                  ? 'bg-primary/20 text-primary-ink'
-                  : 'bg-muted text-muted-foreground'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background text-foreground'
             )}
           >
             {#if complete}
-              <CheckIcon class="size-3.5" />
+              <CheckIcon class="size-3.5" aria-hidden="true" />
+              <span class="sr-only">Done</span>
             {:else}
               {i + 1}
             {/if}
           </span>
-          <span class="truncate text-sm font-medium">{s.label}</span>
+          <span class="text-sm font-bold whitespace-nowrap">{s.label}</span>
         </button>
         {#if i < steps.length - 1}
-          <span class="h-px w-3 shrink-0 bg-border sm:w-6" aria-hidden="true"></span>
+          <span class="h-0.5 w-6 shrink-0 bg-border" aria-hidden="true"></span>
         {/if}
       </li>
     {/each}
   </ol>
 </nav>
 
-<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-  <Card.Root>
-    <Card.Header>
-      <Card.Title class="font-display text-xl">{steps[step].title}</Card.Title>
-      <Card.Description class="max-w-prose">{steps[step].blurb}</Card.Description>
-    </Card.Header>
-    <Card.Content>
+<div class="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
+  <section class="rounded-xl bg-card p-6 shadow-hard">
+    <h2 class="text-2xl font-bold">{steps[step].title}</h2>
+    <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+      {steps[step].blurb}
+    </p>
+    <div class="mt-5">
       <form
         method="post"
         enctype="multipart/form-data"
@@ -259,47 +251,47 @@
         {/each}
 
         {#if problem}
-          <Alert.Root variant="destructive" class="mt-6" aria-live="polite">
-            <CircleAlertIcon />
-            <Alert.Description>{problem}</Alert.Description>
-          </Alert.Root>
+          <div aria-live="polite">
+            <Notice class="mt-6" tone="alert">{problem}</Notice>
+          </div>
         {/if}
 
         {#if form?.message}
-          <Alert.Root variant="destructive" class="mt-6">
-            <CircleAlertIcon />
-            <Alert.Description>{form.message}</Alert.Description>
-          </Alert.Root>
+          <Notice class="mt-6" tone="alert">{form.message}</Notice>
         {/if}
 
         <!-- Both `type="button"`: the browser refuses silently over a `required` field in a hidden step. -->
-        <div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t pt-6">
+        <div
+          class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-background pt-6"
+        >
           <Button
             type="button"
             variant="ghost"
+            size="cta-sm"
             onclick={() => goto(step - 1)}
             disabled={step === 0}
-            class="text-muted-foreground"
+            class="rounded-[0.875rem] font-bold text-muted-foreground"
           >
             <ArrowLeftIcon />
             Back
           </Button>
 
+          <!-- The lamp waits for the last step: Continue is charcoal, Create is lit. -->
           {#if step < steps.length - 1}
-            <Button type="button" onclick={next}>
+            <Button type="button" variant="ghost" size="cta-sm" class={INK_BUTTON} onclick={next}>
               Continue
               <ArrowRightIcon data-icon="inline-end" />
             </Button>
           {:else}
-            <Button type="button" size="lg" onclick={create} disabled={submitting}>
+            <Button type="button" variant="cta" size="cta" onclick={create} disabled={submitting}>
               {#if submitting}<Spinner />{/if}
               Create restaurant
             </Button>
           {/if}
         </div>
       </form>
-    </Card.Content>
-  </Card.Root>
+    </div>
+  </section>
 
   <aside class="flex flex-col gap-4 lg:sticky lg:top-6">
     <SignupPreview
@@ -312,20 +304,29 @@
       {logoFile}
     />
 
-    <div class="rounded-2xl border border-dashed p-4">
-      <p class="flex items-center gap-2 text-sm font-medium">
-        <SparklesIcon class="size-4 shrink-0 text-primary-ink" />
-        On create
-      </p>
-      <ul
-        class="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs leading-relaxed text-muted-foreground"
-      >
-        <li>
-          The signup page goes live at <span class="font-mono">/{values.slug || '…'}/vip</span>.
+    <div class="rounded-xl border-2 border-dashed border-border p-5">
+      <p class="text-sm font-bold">On create</p>
+      <ul class="mt-2.5 flex flex-col gap-2 text-[13px] leading-relaxed text-muted-foreground">
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            The signup page goes live at <span class="font-mono">/{values.slug || '…'}/vip</span>.
+          </span>
         </li>
-        <li>The welcome offer starts sending to anyone who signs up.</li>
-        <li>The birthday automation opens on the same wording, already on.</li>
-        <li>You land on the restaurant's page to invite its owner and order the table card.</li>
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>The welcome offer starts sending to anyone who signs up.</span>
+        </li>
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>The birthday automation opens on the same wording, already on.</span>
+        </li>
+        <li class="flex gap-2">
+          <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            You land on the restaurant's page to invite its owner and order the table card.
+          </span>
+        </li>
       </ul>
     </div>
   </aside>

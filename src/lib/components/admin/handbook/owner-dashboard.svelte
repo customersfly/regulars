@@ -4,11 +4,7 @@
 
 <div class="flex flex-col gap-8">
   <div class="flex flex-col gap-3">
-    <h4
-      id="what-they-see"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="what-they-see" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Results
     </h4>
     <p>
@@ -42,11 +38,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="the-numbers"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="the-numbers" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Rates and counts
     </h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
@@ -70,11 +62,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="review-baseline"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="review-baseline" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Review history
     </h4>
     <p>
@@ -90,11 +78,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="owner-editable"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="owner-editable" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Settings
     </h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
@@ -117,11 +101,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="owner-campaigns"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="owner-campaigns" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Campaigns
     </h4>
     <p>
@@ -148,11 +128,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="owner-qr"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="owner-qr" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Downloads and partners
     </h4>
     <p>

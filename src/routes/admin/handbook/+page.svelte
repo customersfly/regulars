@@ -4,9 +4,11 @@
   import OwnerDashboard from '$lib/components/admin/handbook/owner-dashboard.svelte';
   import RunningIt from '$lib/components/admin/handbook/running-it.svelte';
   import { HANDBOOK_SECTIONS } from '$lib/components/admin/handbook/sections';
+  import { HANDBOOK_ACTIVE } from '$lib/components/admin/handbook/step.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { rail } from '$lib/actions/rail';
+  import { setContext } from 'svelte';
   import { cn } from '$lib/utils';
 
   // The operator's manual. It has no load and must not gain one: the page most
@@ -19,6 +21,14 @@
   const reviewed = 'September 15, 2026';
 
   let activeId = $state<string>(HANDBOOK_SECTIONS[0].id);
+
+  // Published to the steps, which light the chip of the one being read. A
+  // getter, not the value: the context is read once, on mount.
+  setContext(HANDBOOK_ACTIVE, {
+    get id() {
+      return activeId;
+    }
+  });
 
   /** Every anchor on the page → the section whose rail row it lights. */
   const SECTION_OF = new Map<string, string>(
@@ -79,19 +89,17 @@
 <nav
   use:rail
   aria-label="Handbook sections"
-  class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 lg:hidden"
+  class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 py-1 lg:hidden"
 >
-  <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1">
+  <div class="inline-flex gap-1 rounded-xl bg-card p-1 shadow-hard">
     {#each HANDBOOK_SECTIONS as section (section.id)}
       {@const current = activeSection === section.id}
       <a
         href="#{section.id}"
         aria-current={current ? 'true' : undefined}
         class={cn(
-          'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-          current
-            ? 'bg-foreground text-background shadow-sm'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          'rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
+          current ? 'bg-foreground font-bold text-background' : 'font-medium'
         )}
       >
         {section.label}
@@ -100,40 +108,40 @@
   </div>
 </nav>
 
-<div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8">
+<div class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
   <nav aria-label="Handbook contents" class="hidden lg:block">
-    <ul class="sticky top-6 flex flex-col gap-0.5">
+    <ul class="sticky top-6 flex flex-col gap-2">
       {#each HANDBOOK_SECTIONS as section (section.id)}
         {@const Icon = section.icon}
         {@const current = activeSection === section.id}
-        <li>
+        <li class="flex flex-col gap-1">
+          <!-- The section being read is a card; the rest sit flat on the ground. -->
           <a
             href="#{section.id}"
             aria-current={current ? 'true' : undefined}
             class={cn(
-              'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
-              current
-                ? 'bg-muted font-medium text-foreground'
-                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+              'flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm',
+              current ? 'bg-card font-bold shadow-hard' : 'font-medium'
             )}
           >
-            <Icon class="size-4 shrink-0" />
+            <Icon class="size-4 shrink-0" aria-hidden="true" />
             <span class="truncate">{section.label}</span>
           </a>
 
           <!-- Topics for the section being read only; all of them is twenty sticky rows. -->
           {#if current}
-            <ul class="my-1 ml-4 flex flex-col gap-0.5 border-l pl-3">
+            <ul class="ml-[18px] flex flex-col">
               {#each section.topics as topic (topic.id)}
+                {@const here = activeId === topic.id}
                 <li>
                   <a
                     href="#{topic.id}"
-                    aria-current={activeId === topic.id ? 'true' : undefined}
+                    aria-current={here ? 'true' : undefined}
                     class={cn(
-                      'block rounded-md px-2 py-1 text-xs transition-colors',
-                      activeId === topic.id
-                        ? 'font-medium text-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
+                      'block border-l-2 px-2.5 py-1.5 text-[13px]',
+                      here
+                        ? 'border-primary text-foreground'
+                        : 'border-border text-muted-foreground'
                     )}
                   >
                     {topic.label}
@@ -147,13 +155,15 @@
     </ul>
   </nav>
 
-  <div class="flex min-w-0 flex-col gap-12">
+  <div class="flex max-w-[42rem] min-w-0 flex-col gap-14">
     {#each HANDBOOK_SECTIONS as section, i (section.id)}
       {@const Body = SECTION_BODIES[i]}
-      <section id={section.id} data-handbook-anchor class="scroll-mt-24 text-foreground/90">
-        <h3 class="font-display text-xl font-semibold tracking-tight">{section.title}</h3>
-        <p class="mt-1 max-w-prose text-sm text-muted-foreground">{section.blurb}</p>
-        <div class="mt-6 max-w-prose">
+      <section id={section.id} data-handbook-anchor class="scroll-mt-24">
+        <h2 class="font-display text-4xl">{section.title}</h2>
+        <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+          {section.blurb}
+        </p>
+        <div class="mt-7 text-base leading-relaxed">
           <Body />
         </div>
       </section>

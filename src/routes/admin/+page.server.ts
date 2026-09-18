@@ -29,6 +29,8 @@ export const load: PageServerLoad = async ({ url }) => {
           name: restaurant.name,
           slug: restaurant.slug,
           logoKey: restaurant.logoKey,
+          // Fills the card's monogram tile with the restaurant's own ink.
+          accent: restaurant.accent,
           pausedAt: restaurant.pausedAt,
           isDemo: restaurant.isDemo,
           // Read for the setup state rather than for display.

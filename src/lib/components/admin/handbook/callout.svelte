@@ -1,12 +1,11 @@
 <script lang="ts">
-  import * as Alert from '$lib/components/ui/alert';
   import InfoIcon from '@lucide/svelte/icons/info';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import type { Snippet } from 'svelte';
 
   // A `trap` is cheap to get wrong and expensive to undo; a `note` is merely
-  // worth not scrolling past. Never `variant="destructive"`: permanent red
-  // teaches the eye to skip the thing it marks.
+  // worth not scrolling past. Neither is red: permanent red teaches the eye to
+  // skip the thing it marks. A card on the ground is enough to stop on.
   let {
     tone = 'trap',
     title,
@@ -18,12 +17,14 @@
   } = $props();
 </script>
 
-<Alert.Root class="my-4">
+<div class="my-5 flex gap-3 rounded-xl bg-card px-4.5 py-4 shadow-hard">
   {#if tone === 'trap'}
-    <TriangleAlertIcon />
+    <TriangleAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
   {:else}
-    <InfoIcon />
+    <InfoIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
   {/if}
-  <Alert.Title>{title}</Alert.Title>
-  <Alert.Description>{@render children()}</Alert.Description>
-</Alert.Root>
+  <div class="min-w-0">
+    <p class="text-sm font-bold">{title}</p>
+    <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">{@render children()}</p>
+  </div>
+</div>

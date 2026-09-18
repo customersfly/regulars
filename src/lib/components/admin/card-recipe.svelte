@@ -2,15 +2,13 @@
   import type { Snippet } from 'svelte';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
+  import Notice from '$lib/components/admin/notice.svelte';
+  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
-  import { Separator } from '$lib/components/ui/separator';
   import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
   import CheckIcon from '@lucide/svelte/icons/check';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CopyIcon from '@lucide/svelte/icons/copy';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import FileTextIcon from '@lucide/svelte/icons/file-text';
@@ -105,44 +103,45 @@
 {#snippet step(n: number, last: boolean, stepTitle: string, hint: string, action: Snippet)}
   <li class="relative flex gap-4 {last ? '' : 'pb-6'}">
     {#if !last}
-      <span class="absolute top-9 bottom-1 left-4 -ml-px w-px bg-border" aria-hidden="true"></span>
+      <span class="absolute top-9 bottom-1 left-4 -ml-px w-px bg-background" aria-hidden="true"
+      ></span>
     {/if}
     <span
-      class="relative grid size-8 shrink-0 place-items-center rounded-full border bg-card text-sm font-medium tabular-nums"
+      class="relative grid size-8 shrink-0 place-items-center rounded-full bg-foreground font-display text-sm text-background tabular-nums"
     >
       {n}
     </span>
     <div class="flex min-w-0 flex-1 flex-col gap-2.5 pt-0.5">
       <div>
-        <p class="text-sm font-medium">{stepTitle}</p>
-        <p class="text-sm text-muted-foreground">{hint}</p>
+        <p class="text-sm font-bold">{stepTitle}</p>
+        <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{hint}</p>
       </div>
       {@render action()}
     </div>
   </li>
 {/snippet}
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{title}</Card.Title>
-    <Card.Description>{@render description()}</Card.Description>
-  </Card.Header>
-  <Card.Content class="flex flex-col gap-6">
+<section class="rounded-xl bg-card p-6 shadow-hard">
+  <h2 class="text-xl font-bold">{title}</h2>
+  <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+    {@render description()}
+  </p>
+  <div class="mt-5 flex flex-col gap-6">
     {#if pdf.uploaded}
-      <div class="flex flex-wrap items-center gap-4 rounded-lg border bg-muted/40 p-4">
-        <div class="grid size-12 shrink-0 place-items-center rounded-md border bg-card">
-          <FileTextIcon class="size-6 text-primary-ink" />
+      <div class="flex flex-wrap items-center gap-4 rounded-xl bg-background p-4">
+        <div class="grid size-12 shrink-0 place-items-center rounded-xl bg-card">
+          <FileTextIcon class="size-6" aria-hidden="true" />
         </div>
         <div class="min-w-40 flex-1">
-          <p class="text-sm font-medium">{fileLabel}</p>
-          <p class="text-xs text-muted-foreground">
+          <p class="text-sm font-bold">{fileLabel}</p>
+          <p class="text-[13px] text-muted-foreground">
             PDF, 5.5 × 8.5 in{pdf.uploadedAt
               ? ` · uploaded ${dateFormat.format(pdf.uploadedAt)}`
               : ''}
           </p>
         </div>
         <div class="flex items-center gap-2">
-          <Button href={pdfHref} download>
+          <Button href={pdfHref} download variant="ghost" size="cta-sm" class={INK_BUTTON}>
             <DownloadIcon />
             Download PDF
           </Button>
@@ -151,7 +150,13 @@
           <AlertDialog.Root bind:open={removeOpen}>
             <AlertDialog.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="ghost" disabled={uploading || removing}>
+                <Button
+                  {...props}
+                  variant="ghost"
+                  size="cta-sm"
+                  class="rounded-[0.875rem] font-bold"
+                  disabled={uploading || removing}
+                >
                   {#if removing}<Spinner />{/if}
                   Remove
                 </Button>
@@ -181,22 +186,18 @@
 
     {#if prompt === null}
       <!-- The signup page 500s without a welcome campaign; say why, offer nothing to copy. -->
-      <Alert.Root variant="destructive">
-        <CircleAlertIcon />
-        <Alert.Description>
-          This restaurant has no welcome offer, so there is nothing to put on a card, and its signup
-          page won't work until that's fixed. Save the offer on the restaurant page, then come back
-          here.
-        </Alert.Description>
-      </Alert.Root>
+      <Notice tone="alert">
+        This restaurant has no welcome offer, so there is nothing to put on a card, and its signup
+        page won't work until that's fixed. Save the offer on the restaurant page, then come back
+        here.
+      </Notice>
     {:else}
       {#if pdf.uploaded}
-        <Separator />
         <button
           type="button"
           onclick={() => (stepsOpen = !showSteps)}
           aria-expanded={showSteps}
-          class="flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+          class="flex w-fit items-center gap-1.5 border-t border-background pt-5 text-sm font-bold text-muted-foreground hover:text-foreground"
         >
           <ChevronDownIcon class="size-4 transition-transform {showSteps ? '' : '-rotate-90'}" />
           Design a new card
@@ -207,7 +208,13 @@
         <ol class="flex flex-col">
           {#snippet downloadStep()}
             <div class="flex flex-wrap gap-2">
-              <Button href={svgHref} download variant="outline" size="sm">
+              <Button
+                href={svgHref}
+                download
+                variant="outline"
+                size="cta-sm"
+                class={OUTLINE_BUTTON}
+              >
                 <DownloadIcon />
                 QR code SVG
               </Button>
@@ -222,10 +229,10 @@
           )}
 
           {#snippet promptStep()}
-            <div class="overflow-hidden rounded-lg border">
-              <div class="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
-                <span class="text-xs font-medium text-muted-foreground">Prompt</span>
-                <Button variant="ghost" size="sm" onclick={copyPrompt}>
+            <div class="overflow-hidden rounded-xl bg-background">
+              <div class="flex items-center justify-between gap-2 px-3 py-2">
+                <span class="text-xs font-bold text-muted-foreground">Prompt</span>
+                <Button variant="ghost" size="sm" class="rounded-lg font-bold" onclick={copyPrompt}>
                   {#if copied}
                     <CheckIcon />
                     Copied
@@ -237,14 +244,14 @@
               </div>
               <pre
                 class={[
-                  'overflow-auto p-3 font-mono text-xs whitespace-pre-wrap',
+                  'overflow-auto px-3 font-mono text-xs whitespace-pre-wrap',
                   promptOpen ? 'max-h-96' : 'max-h-16 overflow-hidden'
                 ]}>{prompt}</pre>
               <button
                 type="button"
                 onclick={() => (promptOpen = !promptOpen)}
                 aria-expanded={promptOpen}
-                class="w-full border-t bg-muted/30 px-3 py-1.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+                class="w-full px-3 py-2 text-left text-xs font-bold text-muted-foreground hover:text-foreground"
               >
                 {promptOpen ? 'Show less' : 'Show the whole prompt'}
               </button>
@@ -289,18 +296,30 @@
                 class="sr-only"
                 onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? null)}
               />
-              <Button type="button" variant="outline" size="sm" onclick={() => fileInput?.click()}>
+              <Button
+                type="button"
+                variant="outline"
+                size="cta-sm"
+                class={OUTLINE_BUTTON}
+                onclick={() => fileInput?.click()}
+              >
                 <UploadIcon />
                 Choose PDF
               </Button>
               {#if fileName}
                 <span class="max-w-56 truncate text-sm">{fileName}</span>
-                <Button type="submit" size="sm" disabled={uploading || removing}>
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  size="cta-sm"
+                  class={INK_BUTTON}
+                  disabled={uploading || removing}
+                >
                   {#if uploading}<Spinner />{/if}
                   {pdf.uploaded ? 'Replace card' : 'Upload card'}
                 </Button>
               {:else}
-                <span class="text-xs text-muted-foreground">
+                <span class="text-[13px] text-muted-foreground">
                   PDF, up to 10 MB.{pdf.uploaded ? ' Uploading replaces the stored card.' : ''}
                 </span>
               {/if}
@@ -316,5 +335,5 @@
         </ol>
       {/if}
     {/if}
-  </Card.Content>
-</Card.Root>
+  </div>
+</section>
