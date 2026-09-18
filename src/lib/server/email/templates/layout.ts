@@ -122,44 +122,51 @@ export function button(href: string, label: string, ink: EmailInk = LAMP): strin
 }
 
 /**
- * The offer as a voucher: a block filled in the restaurant's ink, the gift
- * across the top and the promo code under it when there is one. No expiry line:
- * validity lives in the offer text.
+ * The offer as a voucher: an outlined ticket on the card, never a filled block,
+ * so a list of gifts reads as paper tickets rather than a wall of colour. The
+ * restaurant's ink is the small tab that names the gift; the tear line and the
+ * stub under it carry the promo code when there is one. No expiry line:
+ * validity lives in the offer text. `place` numbers a ticket in a set.
  */
 export function offerTicket(
   opts: { description: string; promoCode?: string | null },
-  ink: EmailInk = emailInk()
+  ink: EmailInk = emailInk(),
+  place?: { number: number; total: number }
 ): string {
   const { description, promoCode } = opts;
-  const codeHtml = promoCode
+  const tab = place && place.total > 1 ? `Gift ${place.number} of ${place.total}` : 'Your gift';
+  const stub = promoCode
     ? `
-<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${ink.onFill};opacity:0.85;margin:8px 0 0;">Use code at checkout</div>
-<div style="font-family:${FONT_MONO};font-size:24px;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${ink.onFill};margin:8px 0 0;">${escapeHtml(promoCode)}</div>`
+<tr><td style="border-top:2px dashed ${PALETTE.ink};padding:12px 18px 14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td valign="middle" style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};">Use code at checkout</td>
+<td valign="middle" align="right" style="font-family:${FONT_MONO};font-size:22px;font-weight:700;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${PALETTE.ink};">${escapeHtml(promoCode)}</td>
+</tr></table>
+</td></tr>`
     : '';
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;"><tr>
-<td bgcolor="${ink.fill}" style="border-radius:16px;background:${ink.fill};padding:16px 18px;">
-<div style="font-family:${FONT_SANS};font-size:17px;font-weight:700;line-height:1.3;color:${ink.onFill};">${escapeHtml(description)}</div>${codeHtml}
-</td></tr></table>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border-collapse:separate;border:2px solid ${PALETTE.ink};border-radius:16px;"><tr>
+<td style="padding:16px 18px 18px;">
+<span style="display:inline-block;padding:4px 10px;border-radius:9999px;background:${ink.fill};font-family:${FONT_SANS};font-size:12px;font-weight:700;line-height:1.3;color:${ink.onFill};">${tab}</span>
+<div style="font-family:${FONT_SANS};font-size:19px;font-weight:800;line-height:1.25;letter-spacing:-0.01em;color:${PALETTE.ink};margin:10px 0 0;">${escapeHtml(description)}</div>
+</td></tr>${stub}</table>`;
 }
 
-/** A guest's gifts, one ticket each, as the offer page draws them. */
+/** A guest's gifts, one numbered ticket each, as the offer page draws them. */
 export function offerTickets(
   offers: Array<{ description: string; promoCode?: string | null }>,
   ink: EmailInk = emailInk()
 ): string {
-  return offers.map((offer) => offerTicket(offer, ink)).join('\n');
+  return offers
+    .map((offer, index) => offerTicket(offer, ink, { number: index + 1, total: offers.length }))
+    .join('\n');
 }
 
-/** A bare code in the ticket's frame — the sign-in code, which has no offer. */
-export function codeBlock(
-  code: string,
-  label = 'Your offer code',
-  ink: EmailInk = PLATFORM_INK
-): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;"><tr>
-<td bgcolor="${ink.fill}" style="border-radius:16px;background:${ink.fill};padding:16px 18px;">
-<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${ink.onFill};opacity:0.85;">${escapeHtml(label)}</div>
-<div style="font-family:${FONT_MONO};font-size:24px;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${ink.onFill};margin:8px 0 0;">${escapeHtml(code)}</div>
+/** A bare code in the ticket's outline: the sign-in code, which has no offer. */
+export function codeBlock(code: string, label = 'Your offer code'): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border-collapse:separate;border:2px solid ${PALETTE.ink};border-radius:16px;"><tr>
+<td style="padding:16px 18px;">
+<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};">${escapeHtml(label)}</div>
+<div style="font-family:${FONT_MONO};font-size:26px;font-weight:700;line-height:1.2;letter-spacing:0.12em;word-break:break-all;color:${PALETTE.ink};margin:8px 0 0;">${escapeHtml(code)}</div>
 </td></tr></table>`;
 }
 

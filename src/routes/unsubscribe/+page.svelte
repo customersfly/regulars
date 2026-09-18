@@ -34,7 +34,7 @@
       </p>
     </section>
   {:else}
-    <header class="flex flex-col items-center gap-3 text-center">
+    <header class="flex flex-col items-center gap-5 text-center">
       <BrandMark
         name={data.restaurantName}
         logoKey={data.logoKey}
