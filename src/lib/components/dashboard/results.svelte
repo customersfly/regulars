@@ -214,7 +214,8 @@
   {/if}
   <StatTile
     label={rate.label}
-    value={rate.value === null ? '—' : pct.format(rate.value)}
+    value={rate.value === null ? '' : pct.format(rate.value)}
+    empty={rate.value === null ? 'No rate yet' : undefined}
     sub={rate.value === null
       ? 'No welcome offers sent yet'
       : `${num.format(rate.count)} of ${num.format(stats.issued)} welcome offers ${rate.how}`}
@@ -304,7 +305,11 @@
                 <td class="px-3 py-2.5 text-end tabular-nums">{num.format(row.signups)}</td>
                 <td class="px-3 py-2.5 text-end tabular-nums">{num.format(row.used)}</td>
                 <td class="py-2.5 pl-3 text-end tabular-nums">
-                  {row.rate === null ? '—' : pct.format(row.rate)}
+                  {#if row.rate === null}
+                    <span class="text-muted-foreground">Not yet</span>
+                  {:else}
+                    {pct.format(row.rate)}
+                  {/if}
                 </td>
               </tr>
             {/each}

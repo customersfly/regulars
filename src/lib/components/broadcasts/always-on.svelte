@@ -148,12 +148,14 @@
           {card.a.description}{card.a.offerCount > 1 ? ` + ${card.a.offerCount - 1} more` : ''}
         </p>
 
-        <!-- "—", not "0%", before anything has been sent. -->
+        <!-- Said in words, not "0%", before anything has been sent. -->
         <div class="mt-auto flex flex-col gap-3.5">
           <div class="flex items-end gap-3">
-            <span class="font-display text-4xl">
-              {card.a.rate === null ? '—' : pct.format(card.a.rate)}
-            </span>
+            {#if card.a.rate === null}
+              <span class="text-lg font-bold text-muted-foreground">Nothing sent yet</span>
+            {:else}
+              <span class="font-display text-4xl">{pct.format(card.a.rate)}</span>
+            {/if}
             <span class="text-[13px] text-muted-foreground tabular-nums">
               {num.format(card.a[counted.key])} of {num.format(card.a.issued)}
               {counted.word}

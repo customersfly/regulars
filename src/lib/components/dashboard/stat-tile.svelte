@@ -30,7 +30,9 @@
     /** The tile's slot of the chart ramp. Must clear 3:1 against the card. */
     color = 'var(--chart-1)',
     /** The screen's one lit tile. */
-    lit = false
+    lit = false,
+    /** Said in place of the number when there is none yet: a ratio with nothing to divide. */
+    empty
   }: {
     label: string;
     value: string;
@@ -44,6 +46,7 @@
     meter?: number | null;
     color?: string;
     lit?: boolean;
+    empty?: string;
   } = $props();
 
   const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
@@ -101,7 +104,18 @@
   </Card.Header>
 
   <Card.Content class="flex flex-col gap-1.5">
-    <p class="font-display text-5xl">{value}</p>
+    {#if empty}
+      <p
+        class={[
+          'pt-2 text-lg font-bold',
+          lit ? 'text-primary-foreground' : 'text-muted-foreground'
+        ]}
+      >
+        {empty}
+      </p>
+    {:else}
+      <p class="font-display text-5xl">{value}</p>
+    {/if}
     {#if delta && previousLabel}
       <p
         class={[

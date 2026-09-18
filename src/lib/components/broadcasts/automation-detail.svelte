@@ -362,7 +362,8 @@
         : showRedemptions
           ? 'Redemption rate'
           : 'Click rate'}
-      value={stats.rate === null ? '—' : pct.format(stats.rate)}
+      value={stats.rate === null ? '' : pct.format(stats.rate)}
+      empty={stats.rate === null ? 'No rate yet' : undefined}
       sub={stats.issued === 0
         ? 'Nothing sent yet'
         : `${num.format(rated)} of ${num.format(stats.issued)} offers`}

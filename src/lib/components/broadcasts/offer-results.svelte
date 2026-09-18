@@ -85,9 +85,11 @@
                 <td class="{CELL} text-right tabular-nums">{num.format(offer.redeemed)}</td>
               {/if}
               <td class={CELL}>
-                <span class="font-bold tabular-nums">
-                  {offer.rate === null ? '—' : pct.format(offer.rate)}
-                </span>
+                {#if offer.rate === null}
+                  <span class="text-muted-foreground">Not yet</span>
+                {:else}
+                  <span class="font-bold tabular-nums">{pct.format(offer.rate)}</span>
+                {/if}
                 <span
                   class="block text-[11px] whitespace-nowrap text-muted-foreground tabular-nums"
                 >

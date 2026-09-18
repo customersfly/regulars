@@ -256,18 +256,22 @@
 
               <Card.Content class="grid grid-cols-2 gap-3 border-t border-muted pt-4">
                 <div>
-                  <!-- A dash, not a zero, for the demo: nothing counts its guests. -->
-                  <p class="font-display text-2xl">
-                    {rest.isDemo ? '—' : num.format(rest.vips)}
-                  </p>
+                  <!-- A word, not a zero, for the demo: nothing counts its guests. -->
+                  {#if rest.isDemo}
+                    <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
+                  {:else}
+                    <p class="font-display text-2xl">{num.format(rest.vips)}</p>
+                  {/if}
                   <p class="text-[0.8125rem] text-muted-foreground">
                     {rest.vips === 1 && !rest.isDemo ? 'VIP' : 'VIPs'}
                   </p>
                 </div>
                 <div>
-                  <p class="font-display text-2xl">
-                    {rest.isDemo ? '—' : num.format(rest.clicks)}
-                  </p>
+                  {#if rest.isDemo}
+                    <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
+                  {:else}
+                    <p class="font-display text-2xl">{num.format(rest.clicks)}</p>
+                  {/if}
                   <p class="text-[0.8125rem] text-muted-foreground">
                     {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}, all offers
                   </p>
