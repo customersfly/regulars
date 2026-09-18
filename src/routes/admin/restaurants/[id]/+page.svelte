@@ -402,11 +402,13 @@
     >
       <p class="text-sm font-bold">Unsaved changes</p>
       <div class="flex items-center gap-2">
+        <!-- The outline is the bar's own ink at low alpha, so it reads on the
+             charcoal bar in the light and on its inverse in the dark. -->
         <Button
           type="button"
           variant="ghost"
           size="cta-sm"
-          class="rounded-[0.875rem] border-2 border-secondary-foreground font-bold text-background hover:bg-background/10 hover:text-background"
+          class="rounded-[0.875rem] border-2 border-background/40 font-bold text-background hover:bg-background/10 hover:text-background"
           onclick={discard}
         >
           Discard

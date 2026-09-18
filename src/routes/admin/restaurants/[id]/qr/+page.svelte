@@ -91,7 +91,7 @@
       its own for each partner business that puts one in its window.
     {/snippet}
     {#snippet actions()}
-      <Chip class="shadow-hard">
+      <Chip tone="ground">
         {data.pdf.uploaded ? 'Card ready to print' : 'No card yet'}
       </Chip>
     {/snippet}

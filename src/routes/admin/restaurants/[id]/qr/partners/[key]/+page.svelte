@@ -28,7 +28,7 @@
       : ''}.
   {/snippet}
   {#snippet actions()}
-    <Chip class="shadow-hard">
+    <Chip tone="ground">
       {data.pdf.uploaded ? 'Card ready to print' : 'No card yet'}
     </Chip>
   {/snippet}

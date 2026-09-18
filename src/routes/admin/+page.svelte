@@ -1,5 +1,6 @@
 <script lang="ts">
   import RestaurantCard from '$lib/components/admin/restaurant-card.svelte';
+  import { INK_BUTTON } from '$lib/components/admin/styles';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { Button } from '$lib/components/ui/button';
@@ -154,8 +155,10 @@
         {/if}
       </p>
       {#if !data.restaurants.length}
+        <!-- Charcoal, not the lamp: the heading above already carries the lit
+             "New restaurant", and this is the same door a second time. -->
         <div class="mt-5 flex justify-center">
-          <Button href="/admin/restaurants/new" variant="cta" size="cta">
+          <Button href="/admin/restaurants/new" variant="ghost" size="cta-sm" class={INK_BUTTON}>
             New restaurant
             <ArrowRightIcon />
           </Button>

@@ -55,12 +55,17 @@
         size="lg"
       />
       <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h1 class="min-w-0 truncate font-display text-4xl" title={data.restaurant.name}>
+        <!-- Wraps rather than truncates: on a phone a two-line name beats an
+             ellipsis, and the name is the only thing identifying the page. -->
+        <h1
+          class="min-w-0 font-display text-3xl break-words sm:text-4xl"
+          title={data.restaurant.name}
+        >
           {data.restaurant.name}
         </h1>
         <p class="font-mono text-[13px] text-muted-foreground">/{data.restaurant.slug}</p>
         {#if data.restaurant.isDemo}
-          <Chip class="shadow-hard">Demo</Chip>
+          <Chip tone="ground">Demo</Chip>
         {/if}
         {#if paused}
           <Chip tone="alert">Messages paused</Chip>

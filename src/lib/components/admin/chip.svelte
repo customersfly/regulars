@@ -1,8 +1,10 @@
 <script lang="ts" module>
-  // The console's one status pill. `plain` sits on a card, `ink` is the
-  // charcoal state chip ("Live", "Sending"), `alert` is the red one. None of
-  // them is ever the lamp: a screen's single lit thing is a control or a tile.
-  export type ChipTone = 'plain' | 'ink' | 'alert';
+  // The console's one status pill. A chip is a block in the other surface's
+  // colour, so `plain` (on a card) is the ground and `ground` is a card: in the
+  // dark, where `shadow-hard` draws nothing, that fill is the only edge it has.
+  // `ink` is the charcoal state chip ("Live", "Sending"), `alert` is the red
+  // one. None is ever the lamp: a screen's single lit thing is a control or a tile.
+  export type ChipTone = 'plain' | 'ground' | 'ink' | 'alert';
   export type ChipSize = 'sm' | 'md';
 </script>
 
@@ -26,6 +28,7 @@
 
   const TONES: Record<ChipTone, string> = {
     plain: 'bg-background text-foreground',
+    ground: 'bg-card text-foreground shadow-hard',
     ink: 'bg-foreground text-background',
     alert: 'bg-destructive/15 text-destructive'
   };

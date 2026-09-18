@@ -56,7 +56,7 @@
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <h1 class="font-display text-4xl">Admin console</h1>
       <!-- `max-w-full` so a long address wraps inside its pill instead of widening the line. -->
-      <Chip class="max-w-full shadow-hard">
+      <Chip tone="ground" class="max-w-full">
         <span class="truncate">{data.admin.email}</span>
       </Chip>
     </div>
