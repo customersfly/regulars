@@ -109,7 +109,7 @@
   {/if}
 
   {#if succeeded}
-    <header class="flex flex-col items-center gap-3 text-center">
+    <header class="flex flex-col items-center gap-5 text-center">
       <BrandMark
         name={data.restaurant.name}
         logoKey={data.restaurant.logoKey}
@@ -212,7 +212,7 @@
       </div>
     </section>
   {:else}
-    <header class="flex flex-col items-center gap-3 text-center">
+    <header class="flex flex-col items-center gap-5 text-center">
       <BrandMark
         name={data.restaurant.name}
         logoKey={data.restaurant.logoKey}
@@ -225,11 +225,11 @@
       </h1>
     </header>
 
-    <p class="mt-3.5 px-3 text-center text-[17px] leading-[1.45] text-balance">{intro}</p>
+    <p class="mt-5 px-3 text-center text-[17px] leading-[1.5] text-balance">{intro}</p>
 
     {#if welcomeGifts.length > 1}
       <!-- The gifts as a printed list: an ink numeral against the card title. -->
-      <ul class="paper-card mt-3.5 overflow-hidden">
+      <ul class="paper-card mt-7 overflow-hidden">
         {#each welcomeGifts as description, index (index)}
           <li
             class={[
@@ -247,12 +247,12 @@
         </li>
       </ul>
     {:else}
-      <p class="mt-2 text-center text-[13px] text-muted-foreground">
+      <p class="mt-3 text-center text-[13px] text-muted-foreground">
         Plus the occasional treat, only for VIPs.
       </p>
     {/if}
 
-    <section class="mt-3.5">
+    <section class="mt-7">
       <form
         method="post"
         use:enhance={({ formData, cancel }) => {
