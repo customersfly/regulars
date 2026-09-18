@@ -97,12 +97,18 @@
         text-align: center;
       }
       /* The lamp as a disc behind an ink number: amber on the light ground
-         fails as text, so the number stays charcoal and the disc is decoration. */
+         fails as text, so the number stays charcoal and the disc is decoration.
+         The size lives here rather than on `.status`, because the disc is drawn
+         in `em` and has to measure against the number, not against the body.
+         The box is the disc's own height, so the heading below clears it: white
+         type on the lamp is 1.3:1 and the dark theme would land there. */
       .lamp {
         position: relative;
         display: flex;
         align-items: center;
         justify-content: center;
+        height: 1.6em;
+        font-size: clamp(6rem, 22vw, 11rem);
       }
       .lamp::before {
         content: '';
@@ -114,7 +120,11 @@
       }
       .status {
         position: relative;
-        font-size: clamp(6rem, 22vw, 11rem);
+        /* The number sits on the lamp, so it takes the lamp's ink in both
+           themes: `--foreground` is near-white in the dark and would land at
+           1.3:1 on the amber. */
+        color: var(--primary-foreground);
+        font-size: 1em;
         font-weight: 800;
         line-height: 0.85;
         letter-spacing: -0.04em;

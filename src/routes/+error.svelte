@@ -34,28 +34,42 @@
   <div
     class="relative mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 py-20 text-center"
   >
-    <p
-      class="font-display text-[clamp(5rem,18vw,9rem)] leading-none font-semibold tracking-tight text-primary-ink/90"
+    <!-- The lamp as a disc behind an ink number: amber on the light ground fails
+         as text, so the number stays charcoal and the disc is the decoration.
+         The disc is sized in `em`, off the number, exactly as error.html does
+         it, and the box is the disc's own height so the heading below clears it:
+         white type on the lamp is 1.3:1 and the dark theme would land there. -->
+    <div
+      class="relative flex h-[1.6em] items-center justify-center font-display text-[clamp(6rem,22vw,11rem)]"
     >
-      {page.status}
-    </p>
+      <span class="absolute size-[1.6em] rounded-full bg-primary" aria-hidden="true"></span>
+      <p class="relative leading-[0.85] tracking-[-0.04em] text-primary-foreground">
+        {page.status}
+      </p>
+    </div>
 
-    <h1 class="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+    <h1 class="font-display text-[2rem] leading-[0.95] text-balance sm:text-[2.75rem]">
       {title}
     </h1>
 
-    <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
+    <p class="max-w-md text-[1.0625rem] leading-[1.55] text-pretty text-muted-foreground">
       {description}
     </p>
 
-    <div class="mt-2 flex flex-wrap items-center justify-center gap-3">
-      <Button href="/" variant="cta" size="cta">
+    <div class="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+      <Button
+        href="/"
+        variant="cta-inverse"
+        size="cta"
+        class="h-12 px-6 text-background dark:text-background"
+      >
         <HouseIcon />
         Back to home
       </Button>
       <Button
-        variant="ghost"
-        class="h-12 rounded-full px-5 text-base text-muted-foreground"
+        variant="outline"
+        size="cta"
+        class="h-12 border-2 border-border bg-transparent px-6 font-bold dark:bg-transparent"
         onclick={goBack}
       >
         <ArrowLeftIcon />

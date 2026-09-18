@@ -1,92 +1,55 @@
 <script lang="ts">
-  // The timings are the ones the schedules actually use; reconcile against
-  // the handbook before changing them.
+  // The loop in three blocks. Every timing named here is the one the schedules
+  // actually use; reconcile against the handbook before changing them.
+  //
+  // `tint` is a literal value, not a token: the peach and the lilac are the two
+  // colours the mock gives this row and the palette has no slot for them, so the
+  // blocks carry their own ink and do not repaint in the dark. Block one is the
+  // themed card, which is what keeps the row anchored to the page.
   const steps = [
     {
-      when: 'Minute one',
-      title: 'They scan, they join',
-      copy: 'The card on the table opens your own signup page. Name, email, phone, and one consent box for both channels.'
+      n: '1',
+      title: 'They scan and join',
+      copy: 'The card opens your own signup page. Name, email, phone and one consent box for both channels.',
+      tint: 'bg-card text-card-foreground'
     },
     {
-      when: 'Same minute',
+      n: '2',
       title: 'The offer goes out',
-      copy: 'Email and text, straight away, carrying the offer, its tracked link and the promo code.'
+      copy: 'Email and text in the same minute, with the gift, its tracked link and the code for your till. One reminder on day four if the link is untouched.',
+      tint: 'bg-[oklch(0.88_0.08_45)] text-[oklch(0.24_0.012_60)]'
     },
     {
-      when: 'Day four',
-      title: 'One nudge, only one',
-      copy: 'If the link is still untouched, a single reminder by email. Texts for it stay off until you turn them on.'
-    },
-    {
-      when: 'Whenever they tap',
-      title: 'They order, or show it at the counter',
-      copy: 'Online, the link records the tap and drops them on your own ordering site, code in hand, for your till to honour. In store, it opens a ticket to show staff. We never see the order.'
-    },
-    {
-      when: 'One to three days later',
-      title: 'Then the ask',
-      copy: 'A Google review request, timed off the tap rather than the offer, so it lands after the meal.'
+      n: '3',
+      title: 'They come back',
+      copy: 'Online, the link drops them on your ordering site, code in hand. In store, it opens a ticket to show staff. A review request follows the visit.',
+      tint: 'bg-[oklch(0.87_0.07_300)] text-[oklch(0.24_0.012_60)]'
     }
   ];
-
-  // One grid for every row, the closing line included. Narrow: dot | text. Large: when | dot | text.
-  const row =
-    'grid grid-cols-[0.625rem_minmax(0,1fr)] gap-x-5 lg:grid-cols-[9.5rem_0.625rem_minmax(0,1fr)] lg:gap-x-6';
 </script>
 
-<section id="how-it-works" class="relative scroll-mt-24 border-t bg-card/60 py-24 sm:py-32">
-  <div class="mx-auto grid w-full max-w-6xl gap-14 px-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-20">
-    <div class="lg:sticky lg:top-28 lg:self-start">
-      <h2
-        class="mt-4 font-display text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
-      >
-        One loop,<br />five moments.
+<section id="how-it-works" class="scroll-mt-24 px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
+  <div class="mx-auto flex w-full max-w-7xl flex-col gap-9">
+    <div class="grid items-end gap-6 lg:grid-cols-2 lg:gap-12">
+      <h2 class="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-[0.88] text-balance">
+        Scan, offer, return.
       </h2>
-      <p class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground">
-        From the card on the table to the review on Google, every step runs on its own. The only
-        human in it is the guest.
+      <p class="max-w-[42ch] text-lg leading-relaxed text-pretty text-muted-foreground">
+        Every step runs on its own, from the card on the table to the review request after the meal.
+        The only person in the loop is the guest.
       </p>
     </div>
 
-    <ol class="relative flex flex-col">
-      {#each steps as { when, title, copy }, i (title)}
-        <!-- `--dot-y` centres the dot on the title's first line; narrow rows
-             stack the `when` label above the title, pushing it down 1.5rem. -->
-        <li class="{row} [--dot-y:2.3125rem] lg:[--dot-y:0.8125rem]">
-          <p class="mt-2 hidden text-sm leading-5 font-medium text-primary-ink lg:block">
-            {when}
-          </p>
-
-          <div class="relative" aria-hidden="true">
-            <!-- One connector per step, skipped on the last, running to the next row's dot. -->
-            {#if i < steps.length - 1}
-              <div
-                class="absolute top-(--dot-y) bottom-[calc(var(--dot-y)*-1)] left-1/2 w-px -translate-x-1/2 bg-border"
-              ></div>
-            {/if}
-            <span class="relative z-10 mt-(--dot-y) block size-2.5 rounded-full bg-primary"></span>
-          </div>
-
-          <div class="min-w-0 pb-10">
-            <p class="text-sm leading-5 font-medium text-primary-ink lg:hidden">{when}</p>
-            <h3
-              class="mt-1 font-display text-2xl leading-9 font-semibold tracking-tight sm:text-[1.75rem] lg:mt-0"
-            >
-              {title}
-            </h3>
-            <p class="mt-2.5 leading-relaxed text-pretty text-muted-foreground">{copy}</p>
+    <ol class="grid gap-4 md:grid-cols-3">
+      {#each steps as { n, title, copy, tint } (n)}
+        <li class={['flex min-h-96 flex-col justify-between gap-8 rounded-[2rem] p-8', tint]}>
+          <p class="font-display text-[10rem] leading-[0.75]" aria-hidden="true">{n}</p>
+          <div class="flex flex-col gap-2.5">
+            <h3 class="font-display text-4xl leading-[0.95]">{title}</h3>
+            <p class="leading-relaxed text-pretty">{copy}</p>
           </div>
         </li>
       {/each}
-
-      <li
-        class="{row} mt-2 border-t pt-8 text-sm leading-relaxed text-pretty text-muted-foreground"
-      >
-        <p class="col-start-2 lg:col-start-3">
-          Offers never expire, so there is nothing to explain at the till. Birthdays and any one-off
-          campaign you send run through the same links and land on the same numbers.
-        </p>
-      </li>
     </ol>
   </div>
 </section>

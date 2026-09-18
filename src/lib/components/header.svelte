@@ -19,6 +19,7 @@
   import ChartNoAxesColumnIcon from '@lucide/svelte/icons/chart-no-axes-column';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import XIcon from '@lucide/svelte/icons/x';
   import Logo from '$lib/assets/logo.svelte';
   import { fade } from 'svelte/transition';
 
@@ -33,6 +34,12 @@
     { title: 'The dashboard', href: '/#results', section: 'results' },
     { title: "What's included", href: '/#included', section: 'included' }
   ];
+
+  // Charcoal with the ground's own ink on it. The foundation has the lamp
+  // (`cta`) and charcoal-with-lit-text (`cta-inverse`); this is the quiet third
+  // control the mocks use wherever the lamp is already spent elsewhere on the
+  // screen, so it overrides only the text colour.
+  const INK = 'text-background dark:text-background';
 
   let mobileMenuOpen = $state(false);
   let signOutDialogOpen = $state(false);
@@ -107,28 +114,28 @@
 />
 
 <header class="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-4">
+  <!-- Unscrolled the bar sits on the ground with nothing under it; scrolled it
+       becomes the floating card, which is the one place the hard drop appears
+       on the chrome. No blur: the Lamp surfaces are flat. -->
   <div
     class={[
-      'relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-2xl border px-3 pl-4 transition-all duration-300',
-      // While the mobile menu is open the panel behind provides the surface.
-      !mobileMenuOpen && scrolled
-        ? 'border-border/80 bg-background/80 shadow-lg shadow-foreground/5 backdrop-blur-xl'
-        : 'border-transparent bg-transparent'
+      'relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-2xl px-3 pl-4 transition-colors duration-200',
+      !mobileMenuOpen && scrolled ? 'bg-card shadow-hard' : 'bg-transparent'
     ]}
   >
     <div class="flex items-center gap-7">
       <a
-        class="group flex items-center gap-2 text-lg font-semibold tracking-tight"
+        class="flex items-center gap-2 font-display text-xl"
         href={app && user ? '/dashboard' : '/'}
         aria-label={app && user ? 'CustomersFly dashboard' : 'CustomersFly home'}
       >
-        <Logo class="size-8" />
+        <Logo class="size-7 text-foreground" />
         CustomersFly
       </a>
 
       {#if !app}
         <NavigationMenu.Root class="max-lg:hidden">
-          <NavigationMenu.List class="gap-0.5">
+          <NavigationMenu.List class="gap-1">
             {#each navLinks as { title, href } (href)}
               {@const isCurrent = current === href}
               <NavigationMenu.Item>
@@ -136,7 +143,7 @@
                   {#snippet child()}
                     <a
                       class={[
-                        'group/nav flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors',
+                        'flex h-9 items-center gap-2 rounded-xl px-2.5 text-[0.9375rem] font-medium transition-colors',
                         isCurrent
                           ? 'text-foreground'
                           : 'text-muted-foreground hover:text-foreground'
@@ -144,15 +151,10 @@
                       aria-current={isCurrent ? 'true' : undefined}
                       {href}
                     >
-                      <span
-                        class={[
-                          'size-1.5 rounded-full transition-all duration-300',
-                          isCurrent
-                            ? 'scale-125 bg-primary-ink'
-                            : 'bg-border group-hover/nav:bg-primary-ink/40'
-                        ]}
-                        aria-hidden="true"
-                      ></span>
+                      <!-- The scroll-spy dot marks the current section only. -->
+                      {#if isCurrent}
+                        <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
+                      {/if}
                       {title}
                     </a>
                   {/snippet}
@@ -170,7 +172,7 @@
           <DropdownMenu.Trigger
             class={[
               buttonVariants({ variant: 'ghost', size: 'icon' }),
-              'rounded-xl text-muted-foreground'
+              'size-10 rounded-xl text-muted-foreground'
             ]}
           >
             {#if mode.current === 'light'}
@@ -201,13 +203,17 @@
         {#if user}
           <DropdownMenu.Root>
             <DropdownMenu.Trigger
-              class={[buttonVariants({ variant: 'ghost', size: 'icon' }), 'rounded-full']}
+              class={[buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-10 rounded-full']}
             >
-              <Avatar.Root class="size-7">
+              <Avatar.Root class="size-9">
                 {#if user.image}
                   <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
                 {/if}
-                <Avatar.Fallback class="text-xs font-medium">{initial(user.name)}</Avatar.Fallback>
+                <Avatar.Fallback
+                  class="bg-foreground font-display text-sm text-background dark:text-background"
+                >
+                  {initial(user.name)}
+                </Avatar.Fallback>
               </Avatar.Root>
               <span class="sr-only">Account menu</span>
             </DropdownMenu.Trigger>
@@ -217,8 +223,11 @@
                   {#if user.image}
                     <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
                   {/if}
-                  <Avatar.Fallback class="text-sm font-medium">{initial(user.name)}</Avatar.Fallback
+                  <Avatar.Fallback
+                    class="bg-foreground font-display text-sm text-background dark:text-background"
                   >
+                    {initial(user.name)}
+                  </Avatar.Fallback>
                 </Avatar.Root>
                 <div class="min-w-0">
                   <p class="truncate text-sm font-medium">{user.name}</p>
@@ -253,10 +262,15 @@
             </DropdownMenu.Content>
           </DropdownMenu.Root>
         {:else if !app}
-          <Button variant="ghost" class="text-muted-foreground hover:text-foreground" href="/login"
-            >Log in</Button
+          <Button
+            href="/login"
+            variant="outline"
+            size="cta-sm"
+            class="border-2 border-border bg-transparent font-bold dark:bg-transparent"
           >
-          <Button href="/demo" variant="cta" size="cta-sm">
+            Log in
+          </Button>
+          <Button href="/demo" variant="cta-inverse" size="cta-sm" class={INK}>
             Try the demo
             <ArrowRightIcon />
           </Button>
@@ -266,138 +280,171 @@
       <Button
         variant="ghost"
         size="icon"
-        class="lg:hidden"
+        class="size-10 rounded-xl lg:hidden"
         aria-expanded={mobileMenuOpen}
         aria-controls="mobile-menu"
         onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
       >
-        <div class="flex h-8 flex-row items-center">
-          <div class="relative size-4">
-            <span
-              class={[
-                'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
-                mobileMenuOpen ? 'top-[0.4rem] -rotate-45' : 'top-1'
-              ]}
-            ></span>
-            <span
-              class={[
-                'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
-                mobileMenuOpen ? 'top-[0.4rem] rotate-45' : 'top-2.5'
-              ]}
-            ></span>
-          </div>
-          <span class="sr-only">Toggle Menu</span>
+        <div class="relative size-4">
+          <span
+            class={[
+              'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
+              mobileMenuOpen ? 'top-[0.4rem] -rotate-45' : 'top-1'
+            ]}
+          ></span>
+          <span
+            class={[
+              'absolute inset-s-0 block h-0.5 w-4 bg-foreground transition-all duration-100',
+              mobileMenuOpen ? 'top-[0.4rem] rotate-45' : 'top-2.5'
+            ]}
+          ></span>
         </div>
+        <span class="sr-only">Toggle Menu</span>
       </Button>
     </div>
   </div>
 </header>
 
-<!-- Full-screen mobile menu at z-40 behind the z-50 bar. Top padding clears the bar (12px + 56px). -->
+<!-- The phone menu is the charcoal block, inset from the edges and carrying its
+     own wordmark and close control, so it covers the bar rather than sitting
+     under it. One flat amber disc, bottom right, clear of every line of text. -->
 {#if mobileMenuOpen}
   <div
     id="mobile-menu"
-    class="fixed inset-0 z-40 overflow-y-auto bg-background/90 backdrop-blur-xl lg:hidden"
-    transition:fade={{ duration: 150 }}
+    class="fixed inset-2 z-50 flex flex-col overflow-hidden rounded-3xl bg-foreground text-background sm:inset-3 lg:hidden"
+    transition:fade={{ duration: 120 }}
   >
-    <div class="flex min-h-svh flex-col gap-8 px-6 pt-21 pb-6">
+    <!-- The disc takes the empty band between the section links and the controls
+         at the foot, so nothing on it is a line of text: the panel's own ink is
+         the ground's, which on the lamp would be 1.3:1. -->
+    <div
+      class="pointer-events-none absolute top-1/3 -right-20 size-56 rounded-full bg-primary"
+      aria-hidden="true"
+    ></div>
+
+    <div class="relative flex flex-1 flex-col gap-6 overflow-y-auto p-6">
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-2 font-display text-lg">
+          <!-- The panel is charcoal in the light and the ground's cream in the
+               dark, so the mark takes the lamp on the first and the ink on the second. -->
+          <Logo class="size-6 text-primary dark:text-background" />
+          CustomersFly
+        </span>
+        <button
+          type="button"
+          class="-mr-2 grid size-10 place-items-center rounded-xl"
+          onclick={() => (mobileMenuOpen = false)}
+        >
+          <XIcon class="size-6" />
+          <span class="sr-only">Close menu</span>
+        </button>
+      </div>
+
       {#if !app}
-        <div class="flex flex-col border-t border-border/60">
+        <nav class="flex flex-col gap-3">
           {#each navLinks as { title, href } (href)}
             <a
-              class="flex items-center gap-4 border-b border-border/60 py-4 font-display text-3xl font-medium active:opacity-60"
+              class="font-display text-[2rem] active:opacity-60"
               {href}
               onclick={() => (mobileMenuOpen = false)}
             >
               {title}
-              <ArrowRightIcon class="ml-auto size-5 text-muted-foreground" />
             </a>
           {/each}
-        </div>
+        </nav>
       {/if}
 
-      <div class="mt-auto flex flex-col gap-8">
-        <div class="flex flex-col gap-3">
-          {#if user}
-            <div class="flex items-center gap-3 px-1">
-              <Avatar.Root class="size-11">
-                {#if user.image}
-                  <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
-                {/if}
-                <Avatar.Fallback class="font-medium">{initial(user.name)}</Avatar.Fallback>
-              </Avatar.Root>
-              <div class="min-w-0">
-                <p class="truncate font-medium">{user.name}</p>
-                <p class="truncate text-sm text-muted-foreground">{user.email}</p>
-              </div>
+      <div class="mt-auto flex flex-col gap-6">
+        {#if user}
+          <div class="flex items-center gap-3">
+            <Avatar.Root class="size-11">
+              {#if user.image}
+                <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
+              {/if}
+              <Avatar.Fallback class="bg-card font-display text-foreground">
+                {initial(user.name)}
+              </Avatar.Fallback>
+            </Avatar.Root>
+            <div class="min-w-0">
+              <p class="truncate font-bold">{user.name}</p>
+              <p class="truncate text-sm opacity-70">{user.email}</p>
             </div>
-            <Item.Group class="gap-2">
-              {#if isAdmin}
-                <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
-                  {#snippet child({ props })}
-                    <a href="/admin" onclick={() => (mobileMenuOpen = false)} {...props}>
-                      <Item.Media variant="icon">
-                        <ShieldIcon />
-                      </Item.Media>
-                      <Item.Content>
-                        <Item.Title>Admin</Item.Title>
-                      </Item.Content>
-                      <ChevronRightIcon class="size-4 text-muted-foreground" />
-                    </a>
-                  {/snippet}
-                </Item.Root>
-              {/if}
-              {#if isOwner}
-                <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
-                  {#snippet child({ props })}
-                    <a href="/dashboard" onclick={() => (mobileMenuOpen = false)} {...props}>
-                      <Item.Media variant="icon">
-                        <ChartNoAxesColumnIcon />
-                      </Item.Media>
-                      <Item.Content>
-                        <Item.Title>{dashboardLabel}</Item.Title>
-                      </Item.Content>
-                      <ChevronRightIcon class="size-4 text-muted-foreground" />
-                    </a>
-                  {/snippet}
-                </Item.Root>
-              {/if}
-              <Item.Root variant="outline" class="cursor-pointer text-start hover:bg-muted">
+          </div>
+          <Item.Group class="gap-2">
+            {#if isAdmin}
+              <Item.Root
+                variant="outline"
+                class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
+              >
                 {#snippet child({ props })}
-                  <button
-                    type="button"
-                    onclick={() => {
-                      mobileMenuOpen = false;
-                      signOutDialogOpen = true;
-                    }}
-                    {...props}
-                  >
+                  <a href="/admin" onclick={() => (mobileMenuOpen = false)} {...props}>
                     <Item.Media variant="icon">
-                      <LogOutIcon />
+                      <ShieldIcon />
                     </Item.Media>
                     <Item.Content>
-                      <Item.Title>Sign out</Item.Title>
+                      <Item.Title>Admin</Item.Title>
                     </Item.Content>
-                  </button>
+                    <ChevronRightIcon class="size-4" />
+                  </a>
                 {/snippet}
               </Item.Root>
-            </Item.Group>
-          {:else if !app}
+            {/if}
+            {#if isOwner}
+              <Item.Root
+                variant="outline"
+                class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
+              >
+                {#snippet child({ props })}
+                  <a href="/dashboard" onclick={() => (mobileMenuOpen = false)} {...props}>
+                    <Item.Media variant="icon">
+                      <ChartNoAxesColumnIcon />
+                    </Item.Media>
+                    <Item.Content>
+                      <Item.Title>{dashboardLabel}</Item.Title>
+                    </Item.Content>
+                    <ChevronRightIcon class="size-4" />
+                  </a>
+                {/snippet}
+              </Item.Root>
+            {/if}
+            <Item.Root
+              variant="outline"
+              class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
+            >
+              {#snippet child({ props })}
+                <button
+                  type="button"
+                  onclick={() => {
+                    mobileMenuOpen = false;
+                    signOutDialogOpen = true;
+                  }}
+                  {...props}
+                >
+                  <Item.Media variant="icon">
+                    <LogOutIcon />
+                  </Item.Media>
+                  <Item.Content>
+                    <Item.Title>Sign out</Item.Title>
+                  </Item.Content>
+                </button>
+              {/snippet}
+            </Item.Root>
+          </Item.Group>
+        {:else if !app}
+          <div class="flex flex-wrap gap-2">
             <Button href="/demo" variant="cta" size="cta" onclick={() => (mobileMenuOpen = false)}>
               Try the live demo
-              <ArrowRightIcon />
             </Button>
             <Button
               href="/login"
-              size="lg"
-              variant="outline"
-              class="h-12 rounded-full text-base"
+              size="cta"
+              class="bg-card font-bold text-foreground hover:bg-card/90"
               onclick={() => (mobileMenuOpen = false)}
             >
               Log in
             </Button>
-          {/if}
-        </div>
+          </div>
+        {/if}
 
         <ToggleGroup.Root
           type="single"
@@ -407,23 +454,23 @@
               if (value) userPrefersMode.current = value as 'light' | 'dark' | 'system';
             }
           }
-          class="inline-flex w-full rounded-lg bg-muted p-1 text-muted-foreground"
+          class="inline-flex w-full rounded-xl border-2 border-background/20 p-1"
         >
           <ToggleGroup.Item
             value="light"
-            class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
           >
             <SunIcon class="mr-2" /> Light
           </ToggleGroup.Item>
           <ToggleGroup.Item
             value="dark"
-            class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
           >
             <MoonIcon class="mr-2" /> Dark
           </ToggleGroup.Item>
           <ToggleGroup.Item
             value="system"
-            class="flex-1 gap-1.5 rounded-md! border-0 bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
           >
             <MonitorIcon class="mr-2" /> System
           </ToggleGroup.Item>
