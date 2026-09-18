@@ -39,11 +39,11 @@
 
   <div class="grid gap-5 lg:grid-cols-3">
     {#each sections as { key, title, items }, g (key)}
-      <div use:reveal={240 + g * 100} class="rounded-3xl bg-background p-6 shadow-hard">
+      <div use:reveal={240 + g * 100} class="rounded-3xl bg-background p-5 shadow-hard">
         <p class="font-bold">{title(who.shortName)}</p>
-        <ol class="mt-4 flex flex-col divide-y divide-muted">
+        <ol class="mt-3.5 flex flex-col divide-y divide-muted">
           {#each items as p (p.tier)}
-            <li class="flex gap-4 py-3 first:pt-0 last:pb-0">
+            <li class="flex gap-4 py-2.5 first:pt-0 last:pb-0">
               <span
                 class="w-8 shrink-0 font-display text-[2rem] leading-none text-foreground/15"
                 aria-hidden="true"
@@ -53,9 +53,9 @@
               <div class="min-w-0">
                 <p class="font-bold">{p.place}</p>
                 {#if p.traffic}
-                  <p class="mt-1 text-xs leading-snug">{p.traffic}</p>
+                  <p class="mt-0.5 text-xs leading-snug">{p.traffic}</p>
                 {/if}
-                <p class="mt-1 text-xs leading-snug text-muted-foreground">{p.audience}</p>
+                <p class="mt-0.5 text-xs leading-snug text-muted-foreground">{p.audience}</p>
                 {#if !p.hook}
                   <!-- The restaurant's own placements show their line on the pieces slide. -->
                   <p class="mt-1.5 text-xs leading-snug text-muted-foreground">

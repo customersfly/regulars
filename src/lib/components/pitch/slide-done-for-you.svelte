@@ -44,17 +44,17 @@
     We run it.<br />You run the restaurant.
   {/snippet}
   {#snippet aside()}
-    <ul class="flex flex-col gap-3.5">
+    <ul class="flex flex-col gap-2.5">
       {#each included as { title, copy }, i (title)}
         <li use:reveal={200 + i * 80} class="flex items-start gap-4">
           <span
-            class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-card"
+            class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-card"
           >
             <CheckIcon class="size-3.5" />
           </span>
           <div>
             <p class="font-bold">{title}</p>
-            <p class="mt-1 text-sm leading-snug text-muted-foreground">{copy}</p>
+            <p class="mt-0.5 text-sm leading-snug text-muted-foreground">{copy}</p>
           </div>
         </li>
       {/each}
@@ -64,13 +64,13 @@
          of the shared number an owner has to hear before they sign. -->
     <p
       use:reveal={540}
-      class="mt-6 border-t border-border pt-4 text-sm leading-[1.5] text-muted-foreground"
+      class="mt-4 border-t border-border pt-3 text-sm leading-[1.5] text-muted-foreground"
     >
       Texts go out from one verified toll-free number shared by every restaurant we run, which is
       why each message leads with your name, and why a guest who replies STOP stops hearing from all
       of us, not only from you.
     </p>
-    <p use:reveal={600} class="mt-3 text-sm text-muted-foreground">
+    <p use:reveal={600} class="mt-2 text-sm text-muted-foreground">
       Coming next: win-back campaigns and multi-location support. Your list is already collecting
       the data for them.
     </p>

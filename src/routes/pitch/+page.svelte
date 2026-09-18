@@ -114,6 +114,12 @@
     .deck {
       height: auto;
       overflow: visible;
+      /* The opener and the closer are charcoal with near-white text. A printer
+         that drops backgrounds by default would print those two slides white on
+         white, and every lit tile as an empty box. The property inherits, so
+         one declaration covers the whole deck. */
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     .deck > section {
       min-height: auto;

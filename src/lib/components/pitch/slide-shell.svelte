@@ -20,15 +20,16 @@
   }
 
   let { eyebrow, index, title, lede, aside, layout = 'stack', children }: Props = $props();
-  // The split layout's header column is about half as wide, so it takes the
-  // smaller scale: 64px against the stacked 72px, as the mock sets them.
-  const headingScale = $derived(
-    layout === 'split' ? 'text-[clamp(2.25rem,5vw,4rem)]' : 'text-[clamp(2.4rem,5.6vw,4.5rem)]'
-  );
+  // One title size for the whole deck, 64px at the mock's 1280, whichever way
+  // the slide is laid out: a slide is a fixed frame, and a second scale only
+  // bought a taller header on the slides that could least afford one.
 </script>
 
 {#snippet header()}
-  <h2 use:reveal={80} class={['font-display leading-[0.9] text-balance', headingScale]}>
+  <h2
+    use:reveal={80}
+    class="font-display text-[clamp(2.25rem,5vw,4rem)] leading-[0.9] text-balance"
+  >
     {@render title()}
   </h2>
   {#if lede}
@@ -47,7 +48,7 @@
 <!-- The slide is a fixed frame: the eyebrow sits at the top edge, the body fills
      what is left and centres in it. Same geometry as the 1280x720 mock. -->
 <div
-  class="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-7 px-6 py-12 sm:px-10 sm:py-14 lg:px-4"
+  class="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-6 px-6 py-10 sm:px-10 sm:py-12 lg:px-4"
 >
   <SlideEyebrow {eyebrow} {index} />
 
@@ -59,7 +60,7 @@
   {:else}
     <div class="flex flex-1 flex-col justify-center">
       <div class="max-w-3xl">{@render header()}</div>
-      <div class="relative mt-9">{@render children()}</div>
+      <div class="relative mt-7">{@render children()}</div>
     </div>
   {/if}
 </div>

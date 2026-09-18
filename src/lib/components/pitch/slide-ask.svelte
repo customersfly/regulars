@@ -20,14 +20,14 @@
   ></div>
 
   <div
-    class="relative mx-auto flex min-h-full w-full max-w-6xl flex-col gap-7 px-6 py-12 sm:px-10 sm:py-14 lg:px-4"
+    class="relative mx-auto flex min-h-full w-full max-w-6xl flex-col gap-6 px-6 py-10 sm:px-10 sm:py-12 lg:px-4"
   >
     <SlideEyebrow eyebrow="Next step" {index} tone="charcoal" />
 
     <div class="flex flex-1 flex-col justify-center gap-7">
       <h2
         use:reveal
-        class="max-w-[15ch] font-display text-[clamp(2.4rem,6.8vw,5.5rem)] leading-[0.88] text-balance"
+        class="max-w-[13ch] font-display text-[clamp(2.4rem,6.4vw,5rem)] leading-[0.88] text-balance"
       >
         Let's fill your tables with new faces, and keep them.
       </h2>

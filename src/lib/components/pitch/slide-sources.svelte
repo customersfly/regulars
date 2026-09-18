@@ -52,9 +52,9 @@
 
   <div class="grid gap-4 lg:grid-cols-3">
     {#each groups as { title, stats }, g (title)}
-      <div use:reveal={240 + g * 100} class="rounded-3xl bg-background p-6 shadow-hard">
+      <div use:reveal={240 + g * 100} class="rounded-3xl bg-background p-5 shadow-hard">
         <p class="font-bold">{title}</p>
-        <div class="mt-5 flex flex-col gap-4">
+        <div class="mt-4 flex flex-col gap-3.5">
           {#each stats as { value, label } (label)}
             <BigStat {value} {label} />
           {/each}

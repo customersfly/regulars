@@ -46,16 +46,25 @@
   <div class="flex flex-col gap-8">
     <ol class="grid gap-4 sm:grid-cols-3">
       {#each roles as { icon: Icon, label, copy, surface }, i (label)}
-        <li use:reveal={200 + i * 100} class={['flex flex-col gap-4 rounded-[2rem] p-6', surface]}>
-          <div class="flex items-center justify-between">
+        <li
+          use:reveal={200 + i * 100}
+          class={[
+            'flex flex-col justify-between gap-6 rounded-[2rem] p-6 sm:min-h-[15rem]',
+            surface
+          ]}
+        >
+          <div class="flex items-start justify-between">
             <Icon class="size-6" />
-            <span class="font-display text-[2.5rem] leading-none" aria-hidden="true">
+            <span
+              class="font-display text-[clamp(3rem,5vw,4.5rem)] leading-[0.75]"
+              aria-hidden="true"
+            >
               {i + 1}
             </span>
           </div>
           <div>
-            <p class="text-xl font-bold">{label}</p>
-            <p class="mt-1 leading-[1.5]">{copy}</p>
+            <h3 class="font-display text-[clamp(1.4rem,2vw,1.9rem)] leading-[0.95]">{label}</h3>
+            <p class="mt-1.5 leading-[1.5]">{copy}</p>
           </div>
         </li>
       {/each}

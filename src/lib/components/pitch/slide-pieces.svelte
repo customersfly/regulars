@@ -113,7 +113,7 @@
   <!-- print mocks: decorative, the copy above says what they are -->
   <div
     use:reveal={240}
-    class="grid grid-cols-2 items-start gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-[1.1fr_1fr_1fr] lg:gap-x-10"
+    class="grid grid-cols-2 items-start gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-[1.1fr_1fr_1fr] lg:gap-x-10"
     aria-hidden="true"
   >
     {#each pieces as { shape, placement } (shape)}
@@ -126,21 +126,21 @@
         {#if shape === 'poster'}
           <!-- window poster: portrait, the biggest code, the full fine print -->
           <div
-            class="flex w-full max-w-64 flex-col rounded-[1.25rem] p-5 shadow-xl ring-1 shadow-black/15 ring-black/10"
+            class="flex w-full max-w-64 flex-col rounded-[1.25rem] p-4 shadow-xl ring-1 shadow-black/15 ring-black/10"
             style={paper}
           >
             {@render masthead('lg')}
-            <div class="mt-4 h-px" style="background:{RULE}"></div>
-            <p class="mt-4 text-[0.6rem] font-bold tracking-[0.22em] uppercase" style="color:{INK}">
+            <div class="mt-3 h-px" style="background:{RULE}"></div>
+            <p class="mt-3 text-[0.6rem] font-bold tracking-[0.22em] uppercase" style="color:{INK}">
               {hookOf(placement)}
             </p>
-            <p class="mt-2 font-display text-[1.5rem] leading-[0.95] text-balance">{offer}</p>
-            <div class="mt-4 flex justify-center">{@render scan('size-28')}</div>
-            <p class="mt-4 text-[0.6rem] leading-snug opacity-70">
+            <p class="mt-1.5 font-display text-[1.35rem] leading-[0.95] text-balance">{offer}</p>
+            <div class="mt-3 flex justify-center">{@render scan('size-20')}</div>
+            <p class="mt-2.5 text-[0.6rem] leading-snug opacity-70">
               Point your camera at the code · join the VIP club · one per guest
             </p>
-            <div class="mt-4 h-px" style="background:{RULE}"></div>
-            <p class="mt-2.5 text-[0.55rem] tracking-[0.15em] uppercase opacity-45">
+            <div class="mt-3 h-px" style="background:{RULE}"></div>
+            <p class="mt-2 text-[0.55rem] tracking-[0.15em] uppercase opacity-45">
               Powered by CustomersFly
             </p>
           </div>
@@ -214,7 +214,7 @@
           </div>
         {/if}
         <figcaption
-          class="mt-3 text-center text-[0.6rem] tracking-[0.14em] text-muted-foreground uppercase"
+          class="mt-2.5 text-center text-[0.6rem] tracking-[0.14em] text-muted-foreground uppercase"
         >
           {captionFor(shape, placement.place)}
         </figcaption>

@@ -24,7 +24,7 @@
   ></div>
 
   <div
-    class="relative mx-auto flex min-h-full w-full max-w-6xl flex-col gap-7 px-6 py-12 sm:px-10 sm:py-14 lg:px-4"
+    class="relative mx-auto flex min-h-full w-full max-w-6xl flex-col gap-6 px-6 py-10 sm:px-10 sm:py-12 lg:px-4"
   >
     <SlideEyebrow eyebrow="CustomersFly" {index} tone="charcoal" />
 
@@ -40,7 +40,7 @@
 
       <h1
         use:reveal={120}
-        class="max-w-[16ch] font-display text-[clamp(2.6rem,8.1vw,6.5rem)] leading-[0.88] text-balance"
+        class="max-w-[12ch] font-display text-[clamp(2.4rem,6.9vw,5.5rem)] leading-[0.88] text-balance"
       >
         Get new guests through the door, and back again.
       </h1>

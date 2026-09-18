@@ -60,9 +60,10 @@
   {/each}
 </nav>
 
-<!-- slide counter -->
+<!-- slide counter. On a phone it clears the bottom bar of dots, which is
+     centred on the same line. -->
 <p
-  class="fixed bottom-6 left-6 z-10 text-[0.8125rem] text-muted-foreground tabular-nums select-none sm:left-10 print:hidden"
+  class="fixed bottom-16 left-6 z-10 text-[0.8125rem] text-muted-foreground tabular-nums select-none sm:bottom-6 sm:left-10 print:hidden"
   aria-hidden="true"
 >
   {current + 1} / {labels.length}
