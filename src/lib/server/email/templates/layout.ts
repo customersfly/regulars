@@ -134,7 +134,7 @@ export function offerTicket(
   const codeHtml = promoCode
     ? `
 <div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${ink.onFill};opacity:0.85;margin:8px 0 0;">Use code at checkout</div>
-<div style="font-family:${FONT_MONO};font-size:24px;line-height:1.2;letter-spacing:0.1em;color:${ink.onFill};margin:8px 0 0;">${escapeHtml(promoCode)}</div>`
+<div style="font-family:${FONT_MONO};font-size:24px;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${ink.onFill};margin:8px 0 0;">${escapeHtml(promoCode)}</div>`
     : '';
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;"><tr>
 <td bgcolor="${ink.fill}" style="border-radius:16px;background:${ink.fill};padding:16px 18px;">
@@ -159,7 +159,7 @@ export function codeBlock(
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;"><tr>
 <td bgcolor="${ink.fill}" style="border-radius:16px;background:${ink.fill};padding:16px 18px;">
 <div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${ink.onFill};opacity:0.85;">${escapeHtml(label)}</div>
-<div style="font-family:${FONT_MONO};font-size:24px;line-height:1.2;letter-spacing:0.1em;color:${ink.onFill};margin:8px 0 0;">${escapeHtml(code)}</div>
+<div style="font-family:${FONT_MONO};font-size:24px;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${ink.onFill};margin:8px 0 0;">${escapeHtml(code)}</div>
 </td></tr></table>`;
 }
 
