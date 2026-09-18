@@ -14,12 +14,17 @@ export interface DeckSlide {
   when?: (prospect: Prospect | null) => boolean;
 }
 
-// A warm half-step off the cream; the deck's whole tonal range, since it is
-// one light artefact and never forces the espresso band.
-const WARM = 'bg-accent/50';
+// The deck alternates two grounds so a run of light slides does not read as one
+// long slide: the warm grey the page already sits on, and the near-white card
+// colour. There is no amber tint: amber is the lamp, never a surface.
+const WARM = 'bg-card';
+
+// The opener and the closer, and nothing else: charcoal with a single flat
+// amber disc. Not `dark` — the deck is pinned light and `deck.spec.ts` says so.
+const CHARCOAL = 'bg-foreground text-card';
 
 export const DECK = [
-  { id: 'hello', label: 'CustomersFly' },
+  { id: 'hello', label: 'CustomersFly', class: CHARCOAL },
   { id: 'problem', label: 'The problem' },
   { id: 'sources', label: 'Where guests come from', class: WARM },
   // Only a prospect with competitor figures gets the comparison.
@@ -32,7 +37,7 @@ export const DECK = [
   { id: 'done-for-you', label: 'Done for you', class: WARM },
   { id: 'demo', label: 'Try it live' },
   { id: 'pieces', label: 'The pieces' },
-  { id: 'ask', label: 'Next step' }
+  { id: 'ask', label: 'Next step', class: CHARCOAL }
 ] as const satisfies readonly DeckSlide[];
 
 export type SlideId = (typeof DECK)[number]['id'];

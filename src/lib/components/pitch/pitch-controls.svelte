@@ -14,20 +14,21 @@
   let { current, labels, goTo, hintVisible = false }: Props = $props();
 </script>
 
-<!-- How far through the deck we are, as a hairline across the top. The dots say
+<!-- How far through the deck we are, as the lamp along the top edge. The dots say
      which slide; this says how much is left, which is the question an owner
      sitting through a pitch is actually asking. -->
-<div class="fixed inset-x-0 top-0 z-10 h-0.5 bg-transparent print:hidden" aria-hidden="true">
+<div class="fixed inset-x-0 top-0 z-10 h-1 bg-transparent print:hidden" aria-hidden="true">
   <div
     class="h-full bg-primary transition-[width] duration-500 ease-out"
     style="width: {((current + 1) / labels.length) * 100}%"
   ></div>
 </div>
 
-<!-- progress dots: right rail on desktop, bottom bar on mobile -->
+<!-- progress dots: bare right rail on desktop, a card bar along the bottom on a
+     phone, where there is nothing behind them to read the dots against. -->
 <nav
   aria-label="Slides"
-  class="fixed right-1/2 bottom-4 z-10 flex translate-x-1/2 items-center gap-2 rounded-full border bg-card/80 px-3 py-2 shadow-lg shadow-foreground/5 backdrop-blur-sm select-none sm:top-1/2 sm:right-4 sm:bottom-auto sm:translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:px-2 sm:py-3 print:hidden"
+  class="fixed right-1/2 bottom-4 z-10 flex translate-x-1/2 items-center gap-2 rounded-full bg-card px-3 py-2 shadow-hard select-none sm:top-1/2 sm:right-7 sm:bottom-auto sm:translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:bg-transparent sm:p-0 sm:shadow-none print:hidden"
 >
   {#each labels as label, i (label)}
     <!-- The label is the key, which is why `deck.ts` labels must stay unique;
@@ -37,20 +38,21 @@
       aria-label={label}
       aria-current={i === current ? 'true' : undefined}
       onclick={() => goTo(i)}
-      class="group/dot relative rounded-full transition-all duration-300 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      class="group/dot relative flex size-4 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
+      <!-- The current dot stretches into a lamp bar: 8 by 24, against 6 by 6. -->
       <span
         class={[
           'block rounded-full transition-all duration-300',
           i === current
-            ? 'size-2.5 bg-primary-ink max-sm:w-6 sm:h-6'
-            : 'size-2.5 bg-foreground/20 group-hover/dot:bg-foreground/45'
+            ? 'bg-primary max-sm:h-2 max-sm:w-6 sm:h-6 sm:w-2'
+            : 'size-1.5 bg-border group-hover/dot:bg-muted-foreground'
         ]}
       ></span>
       <!-- The slide's name, on hover or keyboard focus. Desktop only: on the
            bottom bar there is nowhere to put it that is not over a slide. -->
       <span
-        class="pointer-events-none absolute top-1/2 right-full mr-3 hidden -translate-y-1/2 rounded-full border bg-card px-2.5 py-1 text-xs whitespace-nowrap opacity-0 shadow-md transition-opacity duration-200 group-hover/dot:opacity-100 group-focus-visible/dot:opacity-100 sm:block"
+        class="pointer-events-none absolute top-1/2 right-full mr-3 hidden -translate-y-1/2 rounded-xl bg-card px-2.5 py-1 text-xs whitespace-nowrap opacity-0 shadow-hard transition-opacity duration-200 group-hover/dot:opacity-100 group-focus-visible/dot:opacity-100 sm:block"
       >
         {label}
       </span>
@@ -60,7 +62,7 @@
 
 <!-- slide counter -->
 <p
-  class="fixed bottom-5 left-5 z-10 font-mono text-xs text-muted-foreground tabular-nums select-none print:hidden"
+  class="fixed bottom-6 left-6 z-10 text-[0.8125rem] text-muted-foreground tabular-nums select-none sm:left-10 print:hidden"
   aria-hidden="true"
 >
   {current + 1} / {labels.length}
@@ -76,7 +78,7 @@
     aria-label="Previous slide"
     disabled={current === 0}
     onclick={() => goTo(current - 1)}
-    class="rounded-full text-muted-foreground"
+    class="rounded-xl text-muted-foreground"
   >
     <ChevronUpIcon />
   </Button>
@@ -86,7 +88,7 @@
     aria-label="Next slide"
     disabled={current === labels.length - 1}
     onclick={() => goTo(current + 1)}
-    class="rounded-full text-muted-foreground"
+    class="rounded-xl text-muted-foreground"
   >
     <ChevronDownIcon />
   </Button>
@@ -96,12 +98,12 @@
 {#if hintVisible}
   <p
     transition:fade={{ duration: 300 }}
-    class="pointer-events-none fixed bottom-16 left-1/2 z-10 -translate-x-1/2 text-sm text-muted-foreground/80 select-none sm:bottom-5 print:hidden"
+    class="pointer-events-none fixed bottom-16 left-1/2 z-10 -translate-x-1/2 text-center text-sm text-muted-foreground select-none sm:bottom-6 print:hidden"
   >
     <!-- Said for the device in hand: arrow keys mean nothing on a touch screen,
          and "swipe" means nothing to a presenter with a keyboard. -->
     <span class="[@media(pointer:coarse)]:hidden">
-      Use <span class="font-mono">←</span> <span class="font-mono">→</span> to move
+      Use <span class="font-bold">&larr;</span> <span class="font-bold">&rarr;</span> to move
     </span>
     <span class="hidden [@media(pointer:coarse)]:inline">Swipe to move between slides</span>
   </p>

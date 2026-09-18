@@ -74,9 +74,7 @@
             <span class={['flex items-center gap-2', entry.you && 'font-semibold']}>
               {entry.name}
               {#if entry.you}
-                <Badge variant="secondary" class="rounded-full px-2 py-0 text-[0.65rem]">
-                  you
-                </Badge>
+                <Badge variant="secondary" class="rounded-full px-2 py-0 text-[0.65rem]">you</Badge>
               {/if}
             </span>
             <span class="shrink-0 text-muted-foreground tabular-nums">
