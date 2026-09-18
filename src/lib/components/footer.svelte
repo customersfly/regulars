@@ -4,9 +4,9 @@
 
   /**
    * `app` is the footer for /dashboard and /admin (the root layout decides): one
-   * row, the legal links and a way to reach us. The full footer is a pitch —
-   * a demo button, the product's sections, "run a restaurant?" — and on a
-   * signed-in page it is addressed to someone who is not there.
+   * row, the legal links and a way to reach us. The full footer is a pitch (the
+   * product's sections, the live demo, "run a restaurant?") and on a signed-in
+   * page it is addressed to someone who is not there.
    */
   let { app = false }: { app?: boolean } = $props();
 
