@@ -25,7 +25,7 @@
   });
 
   const inputClass =
-    'h-9 w-24 rounded-lg border bg-card px-3 text-sm tabular-nums focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none';
+    'min-h-12 w-24 rounded-xl border-2 border-card bg-card px-3 text-sm tabular-nums focus-visible:border-ring focus-visible:outline-none';
 
   let { index = 0 }: SlideProps = $props();
 </script>
@@ -37,10 +37,11 @@
 
   <div class="grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
     <!-- inputs -->
+    <!-- The sliders run charcoal: the result card is the one lit thing here. -->
     <div use:reveal={160} class="flex flex-col gap-7">
       <div>
         <div class="flex items-center justify-between gap-4">
-          <label class="font-medium" for="roi-guests">First-time guests per month</label>
+          <label class="text-sm font-medium" for="roi-guests">First-time guests per month</label>
           <input
             id="roi-guests"
             type="number"
@@ -57,13 +58,13 @@
           step="10"
           bind:value={guests}
           aria-label="First-time guests per month"
-          class="mt-3 w-full accent-primary-ink"
+          class="mt-3 w-full accent-foreground"
         />
       </div>
 
       <div>
         <div class="flex items-center justify-between gap-4">
-          <label class="font-medium" for="roi-check">Average check</label>
+          <label class="text-sm font-medium" for="roi-check">Average check</label>
           <input
             id="roi-check"
             type="number"
@@ -79,13 +80,13 @@
           max="150"
           bind:value={avgCheck}
           aria-label="Average check in dollars"
-          class="mt-3 w-full accent-primary-ink"
+          class="mt-3 w-full accent-foreground"
         />
       </div>
 
       <div>
         <div class="flex items-center justify-between gap-4">
-          <label class="font-medium" for="roi-signup">Guests who join the VIP club</label>
+          <label class="text-sm font-medium" for="roi-signup">Guests who join the VIP club</label>
           <div class="flex items-center gap-1.5">
             <input
               id="roi-signup"
@@ -104,36 +105,30 @@
           max="50"
           bind:value={signupPct}
           aria-label="Percentage of guests who join the VIP club"
-          class="mt-3 w-full accent-primary-ink"
+          class="mt-3 w-full accent-foreground"
         />
       </div>
     </div>
 
     <!-- live result -->
-    <div
-      use:reveal={240}
-      class="rounded-3xl border bg-card p-7 shadow-xl shadow-foreground/8 sm:p-9"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm text-muted-foreground">Added revenue from returning guests</p>
-        <span
-          class="rounded-full border border-primary-ink/40 px-2.5 py-0.5 text-[0.7rem] font-semibold tracking-wide text-primary-ink uppercase"
-        >
-          Sales model
-        </span>
+    <!-- The one lit thing on this slide: the figure the slide is about. Amber
+         carries charcoal text and nothing else, so every line inside is
+         `text-primary-foreground`, not a grey. -->
+    <div use:reveal={240} class="rounded-[2rem] bg-primary p-7 text-primary-foreground sm:p-9">
+      <div class="flex flex-wrap items-baseline justify-between gap-3">
+        <p class="text-sm">Added revenue from returning guests</p>
+        <span class="text-xs font-bold tracking-[0.18em] uppercase">Sales model</span>
       </div>
-      <p
-        class="mt-3 font-display text-[clamp(3rem,7.5vw,5.5rem)] leading-[0.85] font-semibold tracking-tight text-primary-ink"
-      >
+      <p class="mt-3 font-display text-[clamp(3rem,7.5vw,5.5rem)] leading-[0.85]">
         &approx; {usd.format(monthly)}
-        <span class="font-sans text-lg font-normal text-muted-foreground">/ month</span>
+        <span class="font-sans text-lg font-normal">/ month</span>
       </p>
-      <p class="mt-5 text-lg leading-relaxed text-pretty text-muted-foreground">
+      <p class="mt-5 text-lg leading-[1.5] text-pretty">
         {usd.format(yearly)} a year, from
-        <span class="font-semibold text-foreground">{signups}</span> VIP signups and
-        <span class="font-semibold text-foreground">{returns}</span> extra return visits a month.
+        <span class="font-bold">{signups}</span> VIP signups and
+        <span class="font-bold">{returns}</span> extra return visits a month.
       </p>
-      <p class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
+      <p class="mt-6 border-t border-primary-foreground/25 pt-4 text-sm leading-[1.5]">
         Your numbers, and the stated assumption that 40% of the guests who join tap their link and
         order again. This is a sales model, not a report: the product itself carries no revenue
         figure, because the order is placed on your site and we never see it. What your dashboard

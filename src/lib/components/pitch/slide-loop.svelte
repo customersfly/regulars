@@ -59,28 +59,21 @@
       {#each steps as { icon: Icon, when, title, copy }, i (title)}
         <li
           use:reveal={240 + i * 100}
-          class={[
-            'relative flex flex-col rounded-3xl border bg-card p-6',
-            // A slight stagger on the wide layout, so four equal cards read as
-            // a sequence rather than a menu.
-            i % 2 === 1 && 'lg:mt-10'
-          ]}
+          class="relative flex flex-col rounded-3xl bg-card p-6 shadow-hard"
         >
           <div class="flex items-center justify-between">
             <div
-              class="flex size-12 items-center justify-center rounded-2xl bg-primary/15 text-primary-ink"
+              class="flex size-12 items-center justify-center rounded-2xl bg-foreground text-card"
             >
               <Icon class="size-5" />
             </div>
-            <span class="font-display text-[2.75rem] leading-none font-semibold text-border">
+            <span class="font-display text-[2.75rem] leading-none text-foreground/15">
               {`0${i + 1}`}
             </span>
           </div>
-          <p class="mt-6 text-xs font-semibold tracking-[0.12em] text-primary-ink uppercase">
-            {when}
-          </p>
-          <h3 class="mt-1.5 font-display text-xl font-semibold tracking-tight">{title}</h3>
-          <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{copy}</p>
+          <p class="mt-6 text-sm font-bold">{when}</p>
+          <h3 class="mt-1.5 text-xl font-bold">{title}</h3>
+          <p class="mt-2 text-sm leading-[1.5] text-muted-foreground">{copy}</p>
         </li>
       {/each}
     </ol>

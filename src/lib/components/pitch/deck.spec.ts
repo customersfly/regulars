@@ -47,9 +47,18 @@ describe('the deck', () => {
 
   it('keeps every slide light', () => {
     // `deckFor(NAMED)` rather than `DECK`: the widened `DeckSlide[]` is what the
-    // page renders, and NAMED unlocks the one gated slide.
+    // page renders, and NAMED unlocks the one gated slide. The charcoal slides
+    // are a ground, not a theme: no slide may force the dark palette, because
+    // the whole deck is pinned light by the `.light` wrapper.
     for (const slide of deckFor(NAMED)) {
       expect(slide.class ?? '').not.toContain('dark');
     }
+  });
+
+  it('puts the opener and the closer, and only those, on charcoal', () => {
+    const charcoal = deckFor(NAMED)
+      .filter((s) => (s.class ?? '').includes('bg-foreground'))
+      .map((s) => s.id);
+    expect(charcoal).toEqual(['hello', 'ask']);
   });
 });
