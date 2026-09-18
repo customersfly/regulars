@@ -111,8 +111,8 @@
   {/if}
 
   {#if matched}
-    <div class="rounded-md bg-muted px-3 py-2 text-sm">
-      <p>Matched <span class="font-medium">{matched.name}</span>, {matched.address}</p>
+    <div class="rounded-xl bg-background px-3.5 py-2.5 text-sm">
+      <p>Matched <span class="font-bold">{matched.name}</span>, {matched.address}</p>
       {#if matched.rating !== null && matched.userRatingCount !== null}
         <p class="text-muted-foreground">
           {matched.rating} stars from {reviewCount.format(matched.userRatingCount)} Google reviews today
@@ -235,9 +235,9 @@
   </Field.Field>
 
   {#if settings}
-    <div class="rounded-lg border bg-muted/40 p-3 text-sm">
-      <p class="font-medium">Welcome offers, ordering site, reply-to address and logo</p>
-      <p class="mt-0.5 text-muted-foreground">
+    <div class="rounded-xl bg-background p-4 text-sm">
+      <p class="font-bold">Welcome offers, ordering site, reply-to address and logo</p>
+      <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">
         Set here when the restaurant was created, and the owner's from then on. Edit them where the
         owner does.
       </p>
@@ -246,7 +246,7 @@
           href="{ownerBase}/campaigns/automations/welcome"
           target="_blank"
           rel="noopener"
-          class="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted"
+          class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold hover:bg-accent"
         >
           Welcome offers
           <ArrowUpRightIcon class="size-3" />
@@ -255,7 +255,7 @@
           href="{ownerBase}/settings"
           target="_blank"
           rel="noopener"
-          class="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted"
+          class="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold hover:bg-accent"
         >
           Ordering site, reply-to and logo
           <ArrowUpRightIcon class="size-3" />
@@ -329,11 +329,11 @@
   <Field.Field>
     <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
     <!-- Wrapped on purpose: `Field` puts `w-full` on every direct child and would stretch the mark. -->
-    <div class="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+    <div class="flex items-center gap-3 rounded-xl bg-background p-4">
       <BrandMark name={values.name} logoKey={currentLogoKey} size="md" class="ring-offset-0" />
       <div class="min-w-0 flex-1">
-        <p class="text-sm font-medium">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
-        <p class="text-xs text-muted-foreground">
+        <p class="text-sm font-bold">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
+        <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
           {currentLogoKey
             ? 'What guests see on the signup page and at the top of every email.'
             : 'Guests see this initial instead, on the signup page and in every email.'}
