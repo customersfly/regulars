@@ -4,14 +4,14 @@
   import type { DemoStep } from './steps';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
-  import ClockIcon from '@lucide/svelte/icons/clock';
   import LockIcon from '@lucide/svelte/icons/lock';
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
   /**
-   * One beat of the walkthrough, in one of four states: `done` collapses to a
-   * line with a Revisit link, `current` is the only card with a button, `ready`
-   * is open but not next, and `locked` says what unlocks it.
+   * One beat of the walkthrough as a tile, in one of four states: `current` is
+   * the lit one and the only card with a button, `done` wears a check and a
+   * Revisit link, `ready` is open but not next, and `locked` is dimmed and says
+   * what unlocks it.
    */
   let {
     step,
@@ -20,8 +20,7 @@
     state,
     href,
     cta,
-    unlocks,
-    connected = true
+    unlocks
   }: {
     step: DemoStep;
     /** The step's own icon. Passed in because `steps.ts` imports no component. */
@@ -33,108 +32,98 @@
     cta: string;
     /** What the visitor has to do first. Read only in the `locked` state. */
     unlocks?: string;
-    /** Whether another card follows, so the badge rule stops at the last one. */
-    connected?: boolean;
   } = $props();
+
+  let tile = 'flex flex-col gap-3 rounded-3xl p-5 sm:p-6';
+  let title = 'text-xl font-bold tracking-tight text-balance sm:text-[1.375rem] sm:leading-[1.05]';
 </script>
 
-{#if state === 'done'}
-  <a
-    {href}
-    class="group flex items-center gap-3.5 rounded-2xl border bg-card/60 px-4 py-3 transition-colors hover:border-primary-ink/30 hover:bg-card"
-  >
-    <span
-      class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
-    >
-      <CheckIcon class="size-4" />
-    </span>
-    <div class="min-w-0 flex-1">
-      <p class="truncate text-sm font-semibold">
-        <span class="mr-1.5 font-display text-muted-foreground italic">{n}.</span>{step.title}
-      </p>
+{#if state === 'locked'}
+  <div class={cn(tile, 'bg-card opacity-60 shadow-hard')}>
+    <div class="flex items-start justify-between gap-2">
+      <span class="font-display text-[1.75rem]">{n}</span>
+      <LockIcon class="mt-1 size-5 text-muted-foreground" aria-label="Locked" />
     </div>
-    <span
-      class="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground"
+    <h3 class={cn(title, 'text-muted-foreground')}>{step.title}</h3>
+    <p class="text-[13px] text-muted-foreground">{step.takes}</p>
+    <p class="mt-auto pt-2 text-[13px] leading-relaxed text-pretty text-muted-foreground">
+      {unlocks}
+    </p>
+  </div>
+{:else if state === 'done'}
+  <a {href} class={cn(tile, 'group bg-card shadow-hard')} aria-label="Revisit: {step.title}">
+    <div class="flex items-start justify-between gap-2">
+      <span class="font-display text-[1.75rem]">{n}</span>
+      <span
+        class="mt-0.5 flex size-7 items-center justify-center rounded-full bg-foreground text-background"
+      >
+        <CheckIcon class="size-4" />
+        <span class="sr-only">Done</span>
+      </span>
+    </div>
+    <h3 class={title}>{step.title}</h3>
+    <p class="text-[13px] text-muted-foreground">{step.takes}</p>
+    <p
+      class="mt-auto inline-flex items-center gap-1.5 pt-2 text-sm font-bold text-primary-ink group-hover:underline"
     >
       <RotateCcwIcon class="size-3.5" />
-      <span class="hidden sm:inline">Revisit</span>
-    </span>
-  </a>
-{:else if state === 'locked'}
-  <div
-    class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-dashed bg-card/40 px-4 py-3"
-  >
-    <!-- `basis-56`: on a phone the unlock line drops under the title. -->
-    <p class="min-w-0 flex-1 basis-56 text-sm font-semibold text-muted-foreground">
-      <span class="mr-1.5 font-display italic">{n}.</span>{step.title}
+      Revisit
     </p>
-    <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <LockIcon class="size-3.5" />
-      {unlocks}
-    </span>
-  </div>
+  </a>
 {:else}
   <!-- The whole card is the link; named as the action and the step, not the whole copy. -->
   <a
     {href}
     aria-label="{cta}: {step.title}"
     class={cn(
-      'group relative flex gap-4 overflow-hidden rounded-3xl border p-5 transition-colors sm:gap-6 sm:p-7',
-      state === 'current'
-        ? 'grain border-primary-ink/25 bg-card ring-2 ring-primary/40 hover:ring-primary/60'
-        : 'border-dashed bg-card/40 hover:border-primary-ink/40 hover:bg-card'
+      tile,
+      'group',
+      state === 'current' ? 'bg-primary text-primary-foreground' : 'bg-card shadow-hard'
     )}
   >
-    <div class="relative flex shrink-0 flex-col items-center gap-3">
-      <span
+    <div class="flex items-start justify-between gap-2">
+      <span class="font-display text-[1.75rem]">{n}</span>
+      <Icon
         class={cn(
-          'flex size-11 items-center justify-center rounded-2xl sm:size-12',
-          state === 'current'
-            ? 'bg-primary text-primary-foreground'
-            : 'bg-muted text-muted-foreground'
+          'mt-1 size-5',
+          state === 'current' ? 'text-primary-foreground' : 'text-muted-foreground'
         )}
-      >
-        <Icon class="size-5" />
-      </span>
-      {#if connected}
+        aria-hidden="true"
+      />
+    </div>
+    <h3 class={title}>{step.title}</h3>
+    <p class={cn('text-[13px]', state === 'current' ? '' : 'text-muted-foreground')}>
+      {step.takes}
+    </p>
+    <p
+      class={cn(
+        'text-[13px] leading-relaxed text-pretty',
+        state === 'current' ? '' : 'text-muted-foreground'
+      )}
+    >
+      {step.copy}
+    </p>
+
+    <div class="mt-auto pt-2">
+      {#if state === 'current'}
+        <!-- A span, not a `<Button>`: a button nested in the card's link is invalid markup.
+             The tile under it is the lamp in either mode, so the control is pinned to the
+             pair that does not flip: charcoal, lettered in amber. -->
         <span
           class={cn(
-            'w-px flex-1 rounded-full',
-            state === 'current' ? 'bg-primary/30' : 'bg-border'
+            buttonVariants({ variant: 'cta-inverse', size: 'cta-sm' }),
+            'bg-primary-foreground text-primary hover:bg-primary-foreground/90 dark:text-primary'
           )}
-          aria-hidden="true"
-        ></span>
+        >
+          {cta}
+          <ArrowRightIcon />
+        </span>
+      {:else}
+        <span class="inline-flex items-center gap-1.5 text-sm font-bold text-primary-ink">
+          {cta}
+          <ArrowRightIcon class="size-3.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
       {/if}
-    </div>
-
-    <div class="relative min-w-0 flex-1 pb-1">
-      <h3 class="font-display text-xl font-semibold tracking-tight text-balance sm:text-2xl">
-        <span class="mr-1.5 font-normal text-muted-foreground italic">{n}.</span>{step.title}
-      </h3>
-      <p class="mt-2 text-sm leading-relaxed text-pretty text-muted-foreground">{step.copy}</p>
-
-      <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-        {#if state === 'current'}
-          <!-- A span, not a `<Button>`: a button nested in the card's link is invalid markup. -->
-          <span class={buttonVariants({ variant: 'cta', size: 'cta' })}>
-            {cta}
-            <ArrowRightIcon />
-          </span>
-          <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <ClockIcon class="size-3.5" />
-            {step.takes}
-          </span>
-        {:else}
-          <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-ink">
-            {cta}
-            <ArrowRightIcon class="size-3.5 transition-transform group-hover:translate-x-0.5" />
-          </span>
-          <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <ClockIcon class="size-3.5" />
-            {step.takes}
-          </span>
-        {/if}
-      </div>
     </div>
   </a>
 {/if}
