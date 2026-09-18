@@ -27,7 +27,7 @@ export const PALETTE = {
   amber: '#ffc921',
   /** --primary-ink: amber dark enough to read as text or a border */
   amberInk: '#985700',
-  /** --accent: a warm tint for the ticket and code blocks */
+  /** --accent: a warm tint. The ticket and code blocks are filled in `INK` now. */
   amberTint: '#f5ecd8',
   /** --primary-foreground: text on the lamp */
   onAmber: '#241e1a'
