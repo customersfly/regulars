@@ -40,7 +40,7 @@
 <SlideShell eyebrow="Your block" {index} layout="split">
   {#snippet title()}
     {block.length} restaurants, one block.<br />
-    <span class="text-primary-ink">Reviews pick the winner.</span>
+    <span class="text-muted-foreground">Reviews pick the winner.</span>
   {/snippet}
   {#snippet lede()}
     {#if you && leader && gap > 0}
@@ -52,9 +52,9 @@
     {/if}
   {/snippet}
 
-  <div class="rounded-3xl border bg-card p-6 shadow-xl shadow-foreground/8 sm:p-8">
+  <div class="rounded-3xl bg-card p-6 shadow-hard sm:p-8">
     <div class="flex items-baseline justify-between gap-3">
-      <p class="text-sm font-semibold">Google reviews</p>
+      <p class="font-bold">Google reviews</p>
       <p class="text-xs text-muted-foreground">{prospect?.town} · read Aug 2026</p>
     </div>
 
@@ -71,22 +71,27 @@
       {#each block as entry (entry.name)}
         <li>
           <div class="flex items-baseline justify-between gap-3 text-sm">
-            <span class={['flex items-center gap-2', entry.you && 'font-semibold']}>
+            <span class={['flex items-center gap-2', entry.you && 'font-bold']}>
               {entry.name}
               {#if entry.you}
-                <Badge variant="secondary" class="rounded-full px-2 py-0 text-[0.65rem]">you</Badge>
+                <Badge
+                  class="rounded-full bg-foreground px-2 py-0 text-[0.65rem] font-bold text-card"
+                >
+                  you
+                </Badge>
               {/if}
             </span>
             <span class="shrink-0 text-muted-foreground tabular-nums">
               <span aria-hidden="true">★</span>
               {entry.rating.toFixed(1)}
-              <span class="mx-1 text-muted-foreground/50">·</span>
-              <span class={[entry.you && 'font-semibold text-foreground']}>{entry.reviews}</span>
+              <span class="mx-1 text-muted-foreground">·</span>
+              <span class={[entry.you && 'font-bold text-foreground']}>{entry.reviews}</span>
             </span>
           </div>
+          <!-- The prospect's own bar is the one lit thing on this slide. -->
           <div class="mt-2 h-4 rounded-full bg-muted">
             <div
-              class={['h-full rounded-full', entry.you ? 'bg-primary' : 'bg-primary/35']}
+              class={['h-full rounded-full', entry.you ? 'bg-primary' : 'bg-foreground/20']}
               style="width: {(entry.reviews / max) * 100}%"
             ></div>
           </div>

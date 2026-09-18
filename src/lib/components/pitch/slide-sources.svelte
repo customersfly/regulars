@@ -50,12 +50,10 @@
     the door.
   {/snippet}
 
-  <div class="grid divide-y lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+  <div class="grid gap-4 lg:grid-cols-3">
     {#each groups as { title, stats }, g (title)}
-      <div use:reveal={240 + g * 100} class="py-7 lg:px-8 lg:py-0 lg:first:pl-0 lg:last:pr-0">
-        <p class="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-          {title}
-        </p>
+      <div use:reveal={240 + g * 100} class="rounded-3xl bg-background p-6 shadow-hard">
+        <p class="font-bold">{title}</p>
         <div class="mt-5 flex flex-col gap-4">
           {#each stats as { value, label } (label)}
             <BigStat {value} {label} />
@@ -65,7 +63,7 @@
     {/each}
   </div>
 
-  <p use:reveal={560} class="mt-7 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
+  <p use:reveal={560} class="mt-6 text-xs leading-[1.5] text-muted-foreground">
     Sources: Toast, how guests discover new restaurants (2025) · BrightLocal Local Consumer Review
     Survey (2026) · Harvard Business School, Luca · Bikky first-visit cohort data (Dave's Hot
     Chicken).
