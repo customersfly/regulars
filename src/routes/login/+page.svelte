@@ -74,13 +74,16 @@
     };
   };
 
-  // The six slots sit on the lit card, so each one is a white box with a
-  // charcoal digit. `border` beats the joined group's `border-y border-r`,
-  // and the radius is restated for the first and last cell.
+  // The six slots sit on the lamp, and the lamp is the same amber in both
+  // themes, so the slots are pinned too: `bg-card` would turn them charcoal on
+  // charcoal in the dark. The literals are the light palette's `--card` and
+  // `--foreground`. `border` beats the joined group's `border-y border-r`, and
+  // the radius is restated for the first and last cell.
   const SLOT =
-    'h-14 w-11 rounded-[0.875rem] border-2 border-primary-foreground/25 bg-card font-display ' +
-    'text-2xl text-card-foreground first:rounded-l-[0.875rem] last:rounded-r-[0.875rem] ' +
-    'data-[active=true]:border-primary-foreground sm:h-17 sm:w-14 sm:text-3xl dark:bg-card';
+    'h-14 w-11 rounded-[0.875rem] border-2 border-primary-foreground/25 font-display text-2xl ' +
+    'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-[0.875rem] ' +
+    'last:rounded-r-[0.875rem] data-[active=true]:border-primary-foreground ' +
+    'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
 </script>
 
 <Seo title="Sign in" description="Sign in to your CustomersFly dashboard." noindex />
@@ -89,7 +92,9 @@
   <SignInArt step={onCodeStep ? 'code' : 'email'} />
 
   <div class="flex flex-1 flex-col bg-background px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12">
-    <div class="flex flex-1 items-center">
+    <!-- Top-aligned on a phone, where the panel above already took the top of
+         the screen; centred once the panel is the column beside it. -->
+    <div class="flex flex-1 items-start lg:items-center">
       <div class="w-full max-w-lg">
         {#if onCodeStep}
           <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl">Check your inbox.</h1>
