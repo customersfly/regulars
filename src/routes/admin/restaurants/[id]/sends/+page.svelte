@@ -4,13 +4,11 @@
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { zonedDateFormat } from '$lib/wall-clock';
+  import Notice from '$lib/components/admin/notice.svelte';
+  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as Empty from '$lib/components/ui/empty';
   import * as Table from '$lib/components/ui/table';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import MailCheckIcon from '@lucide/svelte/icons/mail-check';
   import MailIcon from '@lucide/svelte/icons/mail';
   import MessageSquareIcon from '@lucide/svelte/icons/message-square';
@@ -89,33 +87,27 @@
 {/if}
 
 {#if message}
-  <Alert.Root variant="destructive" class="mb-5">
-    <CircleAlertIcon />
-    <Alert.Description>{message}</Alert.Description>
-  </Alert.Root>
+  <Notice class="mb-5" tone="alert">{message}</Notice>
 {:else if retried}
-  <Alert.Root class="mb-5">
-    <CircleCheckIcon />
-    <Alert.Description>Sent.</Alert.Description>
-  </Alert.Root>
+  <Notice class="mb-5">Sent.</Notice>
 {/if}
 
 {#if data.sends.rows.length}
-  <div class="overflow-hidden rounded-xl border bg-card">
+  <div class="overflow-x-auto rounded-xl bg-card shadow-hard">
     <Table.Root>
       <Table.Header>
-        <Table.Row class="bg-muted/40 hover:bg-muted/40">
-          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+        <Table.Row class="border-b-2 border-background hover:bg-transparent">
+          <Table.Head class="h-auto px-4 py-3.5 text-xs font-bold text-muted-foreground">
             Guest
           </Table.Head>
-          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+          <Table.Head class="h-auto px-4 py-3.5 text-xs font-bold text-muted-foreground">
             Message
           </Table.Head>
-          <Table.Head class="text-[11px] tracking-wide text-muted-foreground uppercase">
+          <Table.Head class="h-auto px-4 py-3.5 text-xs font-bold text-muted-foreground">
             Why it failed
           </Table.Head>
           <Table.Head
-            class="w-40 text-right text-[11px] tracking-wide text-muted-foreground uppercase"
+            class="h-auto w-40 px-4 py-3.5 text-right text-xs font-bold text-muted-foreground"
           >
             <span class="sr-only">Retry</span>
           </Table.Head>
@@ -123,14 +115,14 @@
       </Table.Header>
       <Table.Body>
         {#each data.sends.rows as row (row.id)}
-          <Table.Row class="last:border-0">
-            <Table.Cell class="py-3">
+          <Table.Row class="border-background last:border-0 hover:bg-accent">
+            <Table.Cell class="px-4 py-3.5 align-top">
               <div class="flex flex-col">
-                <span class="font-medium">{row.name}</span>
-                <span class="font-mono text-xs text-muted-foreground">{row.recipient}</span>
+                <span class="font-semibold">{row.name}</span>
+                <span class="font-mono text-[13px] text-muted-foreground">{row.recipient}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class="py-3">
+            <Table.Cell class="px-4 py-3.5 align-top">
               <div class="flex flex-col gap-1">
                 <span class="flex items-center gap-1.5">
                   {#if row.channel === 'sms'}
@@ -144,12 +136,12 @@
                   <span class="sr-only">{row.channel === 'sms' ? 'Text' : 'Email'}:</span>
                   {KIND_LABELS[row.kind]}
                 </span>
-                <span class="text-xs text-muted-foreground">{row.campaignName}</span>
+                <span class="text-[13px] text-muted-foreground">{row.campaignName}</span>
               </div>
             </Table.Cell>
-            <Table.Cell class="max-w-sm py-3 pr-6">
+            <Table.Cell class="max-w-sm px-4 py-3.5 align-top">
               <p class="text-sm">{row.error ?? 'Unknown'}</p>
-              <p class="mt-0.5 text-xs text-muted-foreground">
+              <p class="mt-1 text-[13px] text-muted-foreground">
                 {dateFormat.format(row.createdAt)}
                 {#if row.sentAt}
                   <!-- Accepted by the provider, then bounced or marked as spam. -->
@@ -160,15 +152,21 @@
                 {/if}
               </p>
             </Table.Cell>
-            <Table.Cell class="py-3 text-right">
+            <Table.Cell class="px-4 py-3.5 text-right align-top">
               {#if row.blockedReason}
-                <span class="text-xs text-muted-foreground">
+                <span class="text-[13px] text-muted-foreground">
                   {BLOCKED_LABELS[row.blockedReason]}
                 </span>
               {:else}
                 <form method="post" action="?/retry" use:enhance={track(row.id)}>
                   <input type="hidden" name="messageId" value={row.id} />
-                  <Button type="submit" variant="outline" size="sm" disabled={submitting !== ''}>
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    size="cta-sm"
+                    class={OUTLINE_BUTTON}
+                    disabled={submitting !== ''}
+                  >
                     {#if submitting === row.id}<Spinner />{/if}
                     Retry
                   </Button>
@@ -186,27 +184,31 @@
   </div>
 {:else if data.sends.total}
   <!-- Past the end of the list. -->
-  <Empty.Root>
-    <Empty.Header>
-      <Empty.Media variant="icon">
-        <MailCheckIcon />
-      </Empty.Media>
-      <Empty.Title>Nothing on this page</Empty.Title>
-      <Empty.Description>That page number is past the end of the list.</Empty.Description>
-    </Empty.Header>
-    <Empty.Content>
-      <Button href="/admin/restaurants/{data.restaurant.id}/sends" variant="outline" size="sm">
+  <div class="rounded-xl bg-card p-8 text-center shadow-hard">
+    <h3 class="text-xl font-bold">Nothing on this page</h3>
+    <p class="mx-auto mt-2 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+      That page number is past the end of the list.
+    </p>
+    <div class="mt-5 flex justify-center">
+      <Button
+        href="/admin/restaurants/{data.restaurant.id}/sends"
+        variant="outline"
+        size="cta-sm"
+        class={OUTLINE_BUTTON}
+      >
         Back to the first page
       </Button>
-    </Empty.Content>
-  </Empty.Root>
+    </div>
+  </div>
 {:else}
   <!-- The healthy state is empty, and healthy should read as quiet. -->
-  <p class="flex items-start gap-2 py-6 text-sm text-muted-foreground">
-    <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-    <span>
-      Nothing failed. Every welcome, reminder and review request this restaurant has sent reached
-      its guest.
-    </span>
-  </p>
+  <div class="rounded-xl bg-card p-6 shadow-hard">
+    <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
+      <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span>
+        Nothing failed. Every welcome, reminder and review request this restaurant has sent reached
+        its guest.
+      </span>
+    </p>
+  </div>
 {/if}
