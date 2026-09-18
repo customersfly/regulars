@@ -1,8 +1,10 @@
 <script lang="ts">
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
+  import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import { Badge } from '$lib/components/ui/badge';
+  import Chip from '$lib/components/admin/chip.svelte';
+  import { OUTLINE_BUTTON } from '$lib/components/admin/buttons';
+  import { Button } from '$lib/components/ui/button';
   import type { SetupCheck, SetupCheckKey, SetupState } from '$lib/server/setup-state';
 
   /**
@@ -33,84 +35,81 @@
 </script>
 
 {#if state.kind === 'demo'}
-  <span class="text-sm text-muted-foreground">Not applicable</span>
+  <span class="text-[13px] text-muted-foreground">Not applicable</span>
 {:else if variant === 'checklist'}
-  <ul class="flex flex-col divide-y">
+  <ul class="flex flex-col divide-y divide-background">
     {#each checks as check (check.key)}
       {@const missing = outstanding.has(check.key)}
       {@const target = targets[check.key]}
-      <li class="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+      <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
         {#if missing}
-          <CircleAlertIcon class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <CircleAlertIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         {:else}
-          <CircleCheckIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
+          <CheckIcon class="size-5 shrink-0" aria-hidden="true" />
         {/if}
         <div class="min-w-0 flex-1">
-          <p class={missing ? 'text-sm font-medium' : 'text-sm text-muted-foreground'}>
-            {missing ? check.label : check.have}
+          <p class={['text-sm font-semibold', missing && 'text-muted-foreground']}>
+            {missing ? `${check.label}: ${check.consequence}` : check.have}
           </p>
-          {#if missing}
-            <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{check.consequence}</p>
-          {/if}
         </div>
         {#if missing && target}
           <!-- Named per check, or a screen reader hears "Fix" five times. -->
-          <a
+          <Button
             href={target.href}
             target={target.external ? '_blank' : undefined}
             rel={target.external ? 'noopener' : undefined}
             aria-label={target.external
               ? `Fix in Owner view: ${check.label}`
               : `Fix: ${check.label}`}
-            class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            variant="outline"
+            size="cta-sm"
+            class="shrink-0 {OUTLINE_BUTTON}"
           >
             {target.external ? 'Fix in Owner view' : 'Fix'}
             {#if target.external}<ArrowUpRightIcon class="size-3" />{/if}
-          </a>
+          </Button>
         {/if}
       </li>
     {/each}
   </ul>
 {:else if state.kind === 'ready'}
   {#if variant === 'chips'}
-    <p class="flex items-center gap-1.5 text-sm text-muted-foreground">
-      <CircleCheckIcon class="size-4 shrink-0 text-primary-ink" />
+    <Chip size="sm">
+      <CheckIcon class="size-3.5 shrink-0" aria-hidden="true" />
       Nothing outstanding
-    </p>
+    </Chip>
   {:else}
-    <Badge variant="secondary" class="rounded-full">Ready</Badge>
+    <Chip size="sm">Ready</Chip>
   {/if}
 {:else if variant === 'chips'}
   <ul class="flex flex-wrap gap-1.5">
     {#each state.gaps as gap (gap.key)}
       <li>
-        <span
-          class="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-        >
-          <CircleAlertIcon class="size-3 shrink-0" />
+        <Chip size="sm" class="text-muted-foreground">
+          <CircleAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />
           {gap.label}
-        </span>
+        </Chip>
       </li>
     {/each}
   </ul>
 {:else if variant === 'full'}
   <ul class="grid gap-3 sm:grid-cols-2 sm:gap-x-6">
     {#each state.gaps as gap (gap.key)}
-      <li class="h-full rounded-lg border bg-background/40 p-3 text-sm">
-        <span class="flex items-center gap-1.5 font-medium">
-          <CircleAlertIcon class="size-3.5 shrink-0 text-muted-foreground" />
+      <li class="h-full rounded-xl bg-background p-3.5">
+        <span class="flex items-center gap-2 text-sm font-bold">
+          <CircleAlertIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           {gap.label}
         </span>
-        <p class="mt-1 text-xs text-muted-foreground">{gap.consequence}</p>
+        <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">{gap.consequence}</p>
       </li>
     {/each}
   </ul>
 {:else}
-  <ul class="flex flex-col gap-0.5">
+  <ul class="flex flex-col gap-1">
     {#each state.gaps as gap (gap.key)}
-      <li class="text-sm">
-        <span class="flex items-center gap-1.5 text-muted-foreground">
-          <CircleAlertIcon class="size-3.5 shrink-0" />
+      <li>
+        <span class="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          <CircleAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />
           {gap.label}
         </span>
       </li>
