@@ -36,12 +36,16 @@
   >
     <!-- The lamp as a disc behind an ink number: amber on the light ground fails
          as text, so the number stays charcoal and the disc is the decoration.
-         The disc is sized in `em`, off the number, exactly as error.html does it. -->
+         The disc is sized in `em`, off the number, exactly as error.html does
+         it, and the box is the disc's own height so the heading below clears it:
+         white type on the lamp is 1.3:1 and the dark theme would land there. -->
     <div
-      class="relative flex items-center justify-center font-display text-[clamp(6rem,22vw,11rem)]"
+      class="relative flex h-[1.6em] items-center justify-center font-display text-[clamp(6rem,22vw,11rem)]"
     >
       <span class="absolute size-[1.6em] rounded-full bg-primary" aria-hidden="true"></span>
-      <p class="relative leading-[0.85] tracking-[-0.04em]">{page.status}</p>
+      <p class="relative leading-[0.85] tracking-[-0.04em] text-primary-foreground">
+        {page.status}
+      </p>
     </div>
 
     <h1 class="font-display text-[2rem] leading-[0.95] text-balance sm:text-[2.75rem]">
