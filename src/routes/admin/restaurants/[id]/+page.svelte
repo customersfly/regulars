@@ -3,28 +3,19 @@
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
+  import Notice from '$lib/components/admin/notice.svelte';
   import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
+  import Chip from '$lib/components/admin/chip.svelte';
+  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { SETTINGS_SECTIONS } from '$lib/components/admin/restaurant-form-sections';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
-  import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
   import * as Dialog from '$lib/components/ui/dialog';
   import * as Field from '$lib/components/ui/field';
   import { Input } from '$lib/components/ui/input';
-  import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
-  import CirclePlayIcon from '@lucide/svelte/icons/circle-play';
-  import KeyRoundIcon from '@lucide/svelte/icons/key-round';
-  import ListChecksIcon from '@lucide/svelte/icons/list-checks';
   import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
-  import MailWarningIcon from '@lucide/svelte/icons/mail-warning';
-  import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
-  import UsersIcon from '@lucide/svelte/icons/users';
   import type { SetupCheckKey } from '$lib/server/setup-state';
   import { cn } from '$lib/utils';
   import type { ActionData, PageData } from './$types';
@@ -32,7 +23,7 @@
   /**
    * A restaurant's overview: setup, the provisioning facts, owner access and
    * whether it sends. The owner-facing fields are edited on the owner
-   * dashboard, and navigation to the other pages is the rail's job, not
+   * dashboard, and navigation to the other pages is the band's job, not
    * cards on this page.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -115,7 +106,6 @@
   let tiles = $derived([
     {
       href: `${base}/customers`,
-      icon: UsersIcon,
       label: 'On the VIP list',
       value: number.format(data.activity.guests),
       detail: isDemo
@@ -127,7 +117,6 @@
     },
     {
       href: `${base}/offers`,
-      icon: MousePointerClickIcon,
       // "All campaigns": the owner's Results counts welcome offers alone.
       label: 'Ordering links, all campaigns',
       value: `${number.format(data.activity.clicked)}/${number.format(data.activity.issued)}`,
@@ -140,7 +129,6 @@
     },
     {
       href: `${base}/sends`,
-      icon: MailWarningIcon,
       label: 'Failed sends',
       value: number.format(data.failedSends),
       detail: data.failedSends ? 'never reached their guest' : 'everything was delivered',
@@ -187,293 +175,250 @@
 <Seo title={data.restaurant.name} description="Restaurant settings." noindex />
 
 {#if justCreated}
-  <Alert.Root class="mb-6">
-    <CircleCheckIcon />
-    <Alert.Title>Restaurant created</Alert.Title>
-    <Alert.Description>
-      Invite the owner from the Owner access panel below, then open QR &amp; print to get the table
-      card made.
-    </Alert.Description>
-  </Alert.Root>
+  <Notice class="mb-5" title="Restaurant created">
+    Invite the owner from the Owner access panel below, then open QR &amp; print to get the table
+    card made.
+  </Notice>
 {/if}
 
 <!-- A failed invite email is the one outcome the admin still has to act on after dismissing. -->
 {#if invited && !invited.emailSent}
-  <Alert.Root variant="destructive" class="mb-6">
-    <CircleAlertIcon />
-    <Alert.Title>Invite email not sent</Alert.Title>
-    <Alert.Description>
-      {invited.email}'s account exists and they can sign in with an emailed code, but the invite
-      itself could not be delivered. Let them know directly, or invite again to retry.
-    </Alert.Description>
-  </Alert.Root>
+  <Notice class="mb-5" tone="alert" title="Invite email not sent">
+    {invited.email}'s account exists and they can sign in with an emailed code, but the invite
+    itself could not be delivered. Let them know directly, or invite again to retry.
+  </Notice>
 {/if}
 
 {#if form && 'saved' in form}
-  <Alert.Root class="mb-6">
-    <CircleCheckIcon />
-    <Alert.Description>Changes saved.</Alert.Description>
-  </Alert.Root>
+  <Notice class="mb-5">Changes saved.</Notice>
 {/if}
 
 {#if form && 'removed' in form}
-  <Alert.Root class="mb-6">
-    <CircleCheckIcon />
-    <Alert.Description>
-      {#if form.email}{form.email} no longer has access to this restaurant.{:else}That owner was
-        already removed.{/if}
-    </Alert.Description>
-  </Alert.Root>
+  <Notice class="mb-5">
+    {#if form.email}{form.email} no longer has access to this restaurant.{:else}That owner was
+      already removed.{/if}
+  </Notice>
 {/if}
 
 {#if form && 'removeMessage' in form}
   <!-- Not the settings form's `message` slot: there it reads as a failed save. -->
-  <Alert.Root variant="destructive" class="mb-6">
-    <CircleAlertIcon />
-    <Alert.Description>{form.removeMessage}</Alert.Description>
-  </Alert.Root>
+  <Notice class="mb-5" tone="alert">{form.removeMessage}</Notice>
 {/if}
 
-<div
-  class="mb-6 grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border bg-card/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0"
->
+<div class="mb-5 grid gap-4 sm:grid-cols-3">
   {#each tiles as tile (tile.href)}
-    {@const Icon = tile.icon}
     <a
       href={tile.href}
-      class="group/tile flex items-start gap-3 px-4 py-4 transition-colors hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      class="flex flex-col gap-1.5 rounded-xl bg-card p-5 shadow-hard hover:bg-accent"
     >
-      <span
-        class={cn(
-          'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card ring-1 ring-foreground/10 transition-colors',
-          tile.alarm
-            ? 'text-destructive'
-            : 'text-muted-foreground group-hover/tile:text-primary-ink group-focus-visible/tile:text-primary-ink'
-        )}
-      >
-        <Icon class="size-4" />
+      <span class="text-[13px] leading-relaxed text-muted-foreground">{tile.label}</span>
+      <span class={cn('font-display text-4xl', tile.alarm && 'text-destructive')}>
+        {tile.value}
       </span>
-      <span class="min-w-0 flex-1">
-        <span class="block text-sm font-medium text-muted-foreground">{tile.label}</span>
-        <span
-          class={cn(
-            'block font-display text-2xl leading-tight font-semibold tabular-nums',
-            tile.alarm && 'text-destructive'
-          )}
-        >
-          {tile.value}
-        </span>
-        <span class="block text-xs text-muted-foreground">{tile.detail}</span>
-      </span>
-      <ArrowRightIcon
-        class="mt-1 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-visible/tile:opacity-100"
-        aria-hidden="true"
-      />
+      <span class="text-[13px] leading-relaxed text-muted-foreground">{tile.detail}</span>
     </a>
   {/each}
 </div>
 
-{#if data.setup.kind === 'gaps'}
-  <!-- Only when there is something to say; the demo draws no card either. -->
-  <Card.Root class="mb-6">
-    <Card.Header>
-      <Card.Title class="flex flex-wrap items-center gap-2">
-        <ListChecksIcon class="size-4 text-muted-foreground" />
-        Setup
+<div class="mb-5 grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
+  {#if data.setup.kind === 'gaps'}
+    <!-- Only when there is something to say; the demo draws no card either. -->
+    <section class="rounded-xl bg-card p-6 shadow-hard">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-xl font-bold">Setup</h2>
         {#if gapCount}
-          <span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums">
-            {settled} of {data.setupChecks.length} done
-          </span>
+          <Chip class="tabular-nums">{settled} of {data.setupChecks.length} done</Chip>
         {/if}
-      </Card.Title>
-      <Card.Description>
-        Each of these still works without the missing piece. It just quietly does less.
-      </Card.Description>
-    </Card.Header>
-    <Card.Content>
-      <!-- Each segment is its own check, in list order. Decoration: the count
-           and the rows below say the same in text. -->
-      <div class="mb-4 flex gap-1" aria-hidden="true">
-        {#each data.setupChecks as check (check.key)}
-          <span
-            class={cn(
-              'h-1.5 flex-1 rounded-full',
-              outstanding.has(check.key) ? 'bg-muted' : 'bg-primary-ink'
-            )}
-          ></span>
-        {/each}
       </div>
-      <SetupGaps
-        state={data.setup}
-        variant="checklist"
-        checks={data.setupChecks}
-        targets={SETUP_TARGETS}
-      />
-    </Card.Content>
-  </Card.Root>
-{/if}
+      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+        Each of these still works without the missing piece. It just quietly does less.
+      </p>
 
-<!-- No table-of-contents rail beside the sections: the setup checklist jumps to them. -->
-<div>
-  <div class="flex min-w-0 flex-col gap-6">
-    <form method="post" action="?/save" use:enhance={trackSave} class="flex flex-col gap-6">
-      {#each SETTINGS_SECTIONS as section (section.id)}
-        {@const Icon = section.icon}
-        <section id={section.id} data-settings-section class="scroll-mt-24">
-          <Card.Root>
-            <Card.Header>
-              <Card.Title class="flex items-center gap-2">
-                <Icon class="size-4 text-muted-foreground" />
-                {section.title}
-              </Card.Title>
-              <Card.Description class="max-w-prose">{section.blurb}</Card.Description>
-            </Card.Header>
-            <Card.Content>
-              <Field.FieldGroup>
-                <RestaurantFields
-                  bind:values
-                  section={section.id}
-                  mode="settings"
-                  timezones={data.timezones}
-                  placesEnabled={data.placesEnabled}
-                />
-              </Field.FieldGroup>
-            </Card.Content>
-          </Card.Root>
-        </section>
-      {/each}
-
-      {#if form?.message}
-        <Alert.Root variant="destructive">
-          <CircleAlertIcon />
-          <Alert.Description>{form.message}</Alert.Description>
-        </Alert.Root>
-      {/if}
-
-      <!-- The Save follows the scroll, and only while there is something to save. -->
-      {#if dirty}
+      <!-- Decoration: the count above and the rows below say the same in text. -->
+      <div class="mt-4 h-2 overflow-hidden rounded-full bg-background" aria-hidden="true">
         <div
-          class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm"
-        >
-          <p class="flex items-center gap-2 text-sm text-muted-foreground">
-            <span class="size-2 shrink-0 rounded-full bg-primary-ink" aria-hidden="true"></span>
-            Unsaved changes
-          </p>
-          <div class="flex items-center gap-2">
-            <Button type="button" variant="ghost" size="sm" onclick={discard}>Discard</Button>
-            <Button type="submit" disabled={submitting}>
-              {#if submitting}<Spinner />{/if}
-              Save changes
-            </Button>
-          </div>
-        </div>
-      {/if}
-    </form>
+          class="h-full bg-foreground transition-[width] duration-500"
+          style="width: {(settled / data.setupChecks.length) * 100}%"
+        ></div>
+      </div>
 
-    <section id="access" data-settings-section class="scroll-mt-24">
-      <Card.Root>
-        <Card.Header>
-          <Card.Title class="flex items-center gap-2">
-            <KeyRoundIcon class="size-4 text-muted-foreground" />
-            Owner access
-          </Card.Title>
-          <Card.Description>
-            {#if data.owners.length}
-              {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this
-              restaurant's dashboard, its campaigns and these settings.
-            {:else}
-              Nobody at the restaurant can see their results yet.
-            {/if}
-          </Card.Description>
-        </Card.Header>
-        <Card.Content class="flex flex-col gap-3">
-          {#if data.owners.length}
-            <ul class="flex flex-col gap-1.5">
-              {#each data.owners as owner (owner.id)}
-                <li
-                  class="flex items-center gap-2 rounded-lg border bg-background/50 py-1.5 pr-1 pl-2"
-                >
-                  <span
-                    class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary-ink uppercase"
-                    aria-hidden="true"
-                  >
-                    {(owner.name || owner.email).trim().charAt(0)}
-                  </span>
-                  <span class="min-w-0 flex-1 truncate text-sm" title={owner.email}>
-                    {owner.email}
-                  </span>
-                  <!-- Named per owner, or a screen reader hears "Remove" several times. -->
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="shrink-0 text-muted-foreground hover:text-destructive"
-                    aria-label="Remove {owner.email}"
-                    onclick={() => (removing = { id: owner.id, email: owner.email })}
-                  >
-                    Remove
-                  </Button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          <!-- The only place an owner can be invited from. -->
-          <Button
-            variant="outline"
-            size="sm"
-            class="self-start"
-            onclick={() => (inviteOpen = true)}
-          >
-            <MailPlusIcon />
-            Invite owner
-          </Button>
-        </Card.Content>
-      </Card.Root>
+      <div class="mt-4">
+        <SetupGaps
+          state={data.setup}
+          variant="checklist"
+          checks={data.setupChecks}
+          targets={SETUP_TARGETS}
+        />
+      </div>
+    </section>
+  {/if}
+
+  <div class="flex flex-col gap-4">
+    <section
+      id="access"
+      data-settings-section
+      class="scroll-mt-24 rounded-xl bg-card p-6 shadow-hard"
+    >
+      <h2 class="text-xl font-bold">Owner access</h2>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+        {#if data.owners.length}
+          {data.owners.length === 1 ? 'One owner sees' : `${data.owners.length} owners see`} this restaurant's
+          dashboard, its campaigns and these settings.
+        {:else}
+          Nobody at the restaurant can see their results yet.
+        {/if}
+      </p>
+
+      {#if data.owners.length}
+        <ul class="mt-4 flex flex-col divide-y divide-background">
+          {#each data.owners as owner (owner.id)}
+            <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+              <span
+                class="flex size-9 shrink-0 items-center justify-center rounded-full bg-background font-display text-sm uppercase"
+                aria-hidden="true"
+              >
+                {(owner.name || owner.email).trim().charAt(0)}
+              </span>
+              <div class="min-w-0 flex-1">
+                {#if owner.name}
+                  <p class="truncate text-sm font-semibold">{owner.name}</p>
+                {/if}
+                <p class="truncate text-[13px] text-muted-foreground" title={owner.email}>
+                  {owner.email}
+                </p>
+              </div>
+              <!-- Named per owner, or a screen reader hears "Remove" several times. -->
+              <Button
+                variant="outline"
+                size="cta-sm"
+                class="shrink-0 {OUTLINE_BUTTON}"
+                aria-label="Remove {owner.email}"
+                onclick={() => (removing = { id: owner.id, email: owner.email })}
+              >
+                Remove
+              </Button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      <!-- The only place an owner can be invited from. -->
+      <div class="mt-4">
+        <Button
+          variant="ghost"
+          size="cta-sm"
+          class={INK_BUTTON}
+          onclick={() => (inviteOpen = true)}
+        >
+          <MailPlusIcon />
+          Invite owner
+        </Button>
+      </div>
     </section>
 
     <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
-    <section id="sending" data-settings-section class="scroll-mt-24">
-      <Card.Root class={paused ? 'ring-1 ring-destructive/25' : ''}>
-        <Card.Header>
-          <Card.Title class="flex items-center gap-2">
-            {#if paused}
-              <CirclePauseIcon class="size-4 text-destructive" />
-            {:else}
-              <CirclePlayIcon class="size-4 text-primary-ink" />
-            {/if}
-            {paused ? 'Paused' : 'Sending'}
-          </Card.Title>
-          <Card.Description class="max-w-prose">
-            {#if paused}
-              The signup page still records guests, their consent and their offers, but no welcome
-              message, no reminder and no review request goes out while this is set.
-            {:else}
-              Guests get their welcome offer as they sign up, and the follow-up automations run on
-              schedule behind it.
-            {/if}
-            {#if isDemo}
-              The demo is exempt from setup: its ordering link is deliberately our own, and
-              CustomersFly really is the advertiser behind its emails.
-            {/if}
-          </Card.Description>
-        </Card.Header>
-        <Card.Content>
-          {#if paused}
-            <form method="post" action="?/togglePause" use:enhance={track}>
-              <Button type="submit" disabled={submitting}>
-                {#if submitting}<Spinner />{/if}
-                Resume sending
-              </Button>
-            </form>
-          {:else}
-            <Button variant="outline" onclick={() => (pauseDialogOpen = true)}>
-              Pause sending
+    <section
+      id="sending"
+      data-settings-section
+      class="scroll-mt-24 rounded-xl bg-card p-6 shadow-hard"
+    >
+      <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+        {#if paused}
+          The signup page still records guests, their consent and their offers, but no welcome
+          message, no reminder and no review request goes out while this is set.
+        {:else}
+          Guests get their welcome offer as they sign up, and the follow-up automations run on
+          schedule behind it.
+        {/if}
+        {#if isDemo}
+          The demo is exempt from setup: its ordering link is deliberately our own, and CustomersFly
+          really is the advertiser behind its emails.
+        {/if}
+      </p>
+      <div class="mt-4">
+        {#if paused}
+          <form method="post" action="?/togglePause" use:enhance={track}>
+            <Button
+              type="submit"
+              variant="ghost"
+              size="cta-sm"
+              class={INK_BUTTON}
+              disabled={submitting}
+            >
+              {#if submitting}<Spinner />{/if}
+              Resume sending
             </Button>
-          {/if}
-        </Card.Content>
-      </Card.Root>
+          </form>
+        {:else}
+          <Button
+            variant="outline"
+            size="cta-sm"
+            class={OUTLINE_BUTTON}
+            onclick={() => (pauseDialogOpen = true)}
+          >
+            Pause sending
+          </Button>
+        {/if}
+      </div>
     </section>
   </div>
 </div>
+
+<!-- No table-of-contents rail beside the sections: the setup checklist jumps to them. -->
+<form method="post" action="?/save" use:enhance={trackSave} class="flex flex-col gap-4">
+  {#each SETTINGS_SECTIONS as section (section.id)}
+    <section
+      id={section.id}
+      data-settings-section
+      class="scroll-mt-24 rounded-xl bg-card p-6 shadow-hard"
+    >
+      <h2 class="text-xl font-bold">{section.title}</h2>
+      <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
+        {section.blurb}
+      </p>
+      <div class="mt-5">
+        <Field.FieldGroup>
+          <RestaurantFields
+            bind:values
+            section={section.id}
+            mode="settings"
+            timezones={data.timezones}
+            placesEnabled={data.placesEnabled}
+          />
+        </Field.FieldGroup>
+      </div>
+    </section>
+  {/each}
+
+  {#if form?.message}
+    <Notice tone="alert">{form.message}</Notice>
+  {/if}
+
+  <!-- The Save follows the scroll, and only while there is something to save. -->
+  {#if dirty}
+    <div
+      class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-foreground py-3 pr-3 pl-5 text-background"
+    >
+      <p class="text-sm font-bold">Unsaved changes</p>
+      <div class="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="cta-sm"
+          class="rounded-[0.875rem] border-2 border-secondary-foreground font-bold text-background hover:bg-background/10 hover:text-background"
+          onclick={discard}
+        >
+          Discard
+        </Button>
+        <Button type="submit" variant="cta" size="cta-sm" disabled={submitting}>
+          {#if submitting}<Spinner />{/if}
+          Save changes
+        </Button>
+      </div>
+    </div>
+  {/if}
+</form>
 
 <Dialog.Root bind:open={inviteOpen}>
   <Dialog.Content>
@@ -497,22 +442,16 @@
           <Input id="owner-email" name="email" type="email" autocomplete="off" required />
         </Field.Field>
         {#if inviteMessage}
-          <Alert.Root variant="destructive">
-            <CircleAlertIcon />
-            <Alert.Description>{inviteMessage}</Alert.Description>
-          </Alert.Root>
+          <Notice tone="alert">{inviteMessage}</Notice>
         {:else if invited}
-          <Alert.Root>
-            <CircleCheckIcon />
-            <Alert.Description>
-              {invited.email} can now sign in with an emailed code.
-              {#if !invited.emailSent}
-                The invite email couldn't be sent. Let them know directly.
-              {/if}
-            </Alert.Description>
-          </Alert.Root>
+          <Notice>
+            {invited.email} can now sign in with an emailed code.
+            {#if !invited.emailSent}
+              The invite email couldn't be sent. Let them know directly.
+            {/if}
+          </Notice>
         {/if}
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" variant="cta" size="cta-sm" disabled={submitting}>
           {#if submitting}<Spinner />{/if}
           Create account and send invite
         </Button>

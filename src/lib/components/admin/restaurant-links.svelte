@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/buttons';
+  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 

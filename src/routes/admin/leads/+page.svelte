@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { OUTLINE_BUTTON } from '$lib/components/admin/buttons';
+  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import Chip from '$lib/components/admin/chip.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';

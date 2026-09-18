@@ -3,7 +3,7 @@
   import CheckIcon from '@lucide/svelte/icons/check';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import Chip from '$lib/components/admin/chip.svelte';
-  import { OUTLINE_BUTTON } from '$lib/components/admin/buttons';
+  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import type { SetupCheck, SetupCheckKey, SetupState } from '$lib/server/setup-state';
 

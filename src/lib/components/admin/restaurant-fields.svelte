@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import { FIELD } from '$lib/components/admin/styles';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Field from '$lib/components/ui/field';
@@ -122,7 +123,14 @@
 
   <Field.Field>
     <Field.FieldLabel for="name">Restaurant name</Field.FieldLabel>
-    <Input id="name" name="name" bind:value={values.name} oninput={onNameInput} required />
+    <Input
+      id="name"
+      name="name"
+      bind:value={values.name}
+      oninput={onNameInput}
+      required
+      class={FIELD}
+    />
   </Field.Field>
 
   <Field.Field>
@@ -141,6 +149,7 @@
           bind:value={values.slug}
           oninput={() => (slugTouched = true)}
           required
+          class="{FIELD} flex-1"
         />
         <span class="text-sm text-muted-foreground">/vip</span>
       </div>
@@ -153,7 +162,14 @@
 
   <Field.Field>
     <Field.FieldLabel for="timezone">Timezone</Field.FieldLabel>
-    <Input id="timezone" name="timezone" list="timezones" bind:value={values.timezone} required />
+    <Input
+      id="timezone"
+      name="timezone"
+      list="timezones"
+      bind:value={values.timezone}
+      required
+      class={FIELD}
+    />
     <datalist id="timezones">
       {#each timezones as tz (tz)}
         <option value={tz}></option>
@@ -166,7 +182,7 @@
 
   <Field.Field>
     <Field.FieldLabel for="address">Postal address</Field.FieldLabel>
-    <Input id="address" name="address" bind:value={values.address} />
+    <Input id="address" name="address" bind:value={values.address} class={FIELD} />
     <Field.FieldDescription>
       Printed in the footer of every email to this restaurant's guests, which the law requires. Left
       blank, the footer falls back to CustomersFly's own address.
@@ -191,7 +207,7 @@
     <NativeSelect.Root
       id="redemption"
       name="redemption"
-      class="w-full sm:w-72"
+      class="{FIELD} w-full sm:w-72"
       bind:value={values.redemption}
     >
       {#each REDEMPTION_MODES as redemptionMode (redemptionMode)}
@@ -255,6 +271,7 @@
         type="url"
         bind:value={values.orderingUrl}
         required={values.redemption !== 'in-store'}
+        class={FIELD}
       />
       <Field.FieldDescription>
         {#if values.redemption === 'in-store'}
@@ -274,6 +291,7 @@
         bind:value={values.offerDescription}
         rows={2}
         required
+        class="{FIELD} py-3"
       />
       <Field.FieldDescription>
         Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
@@ -294,7 +312,7 @@
         name="welcomePromoCode"
         maxlength={16}
         placeholder="BOGOPIZZA"
-        class="w-48 uppercase"
+        class="{FIELD} w-48 uppercase"
         bind:value={values.welcomePromoCode}
       />
       <Field.FieldDescription>
@@ -327,6 +345,7 @@
       name="logo"
       type="file"
       accept={logoAccept}
+      class="{FIELD} py-3"
       onchange={(event) => onlogo?.(event.currentTarget.files?.[0] ?? null)}
     />
     <Field.FieldDescription>
@@ -337,7 +356,13 @@
   {#if !settings}
     <Field.Field>
       <Field.FieldLabel for="contactEmail">Reply-to address</Field.FieldLabel>
-      <Input id="contactEmail" name="contactEmail" type="email" bind:value={values.contactEmail} />
+      <Input
+        id="contactEmail"
+        name="contactEmail"
+        type="email"
+        bind:value={values.contactEmail}
+        class={FIELD}
+      />
       <Field.FieldDescription>
         Where a guest who replies to any of this restaurant's emails lands. Our sending address
         doesn't receive mail, so without this a reply reaches nobody. The owner can change it from
@@ -353,6 +378,7 @@
       name="googleReviewUrl"
       type="url"
       bind:value={values.googleReviewUrl}
+      class={FIELD}
     />
     <Field.FieldDescription>Where the review request sends guests.</Field.FieldDescription>
   </Field.Field>
