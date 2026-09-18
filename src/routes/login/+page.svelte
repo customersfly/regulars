@@ -11,7 +11,6 @@
   import SignInArt from '$lib/components/login/sign-in-art.svelte';
   import { CONTACT_EMAIL } from '$lib/constants';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import MailIcon from '@lucide/svelte/icons/mail';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
@@ -74,6 +73,17 @@
       await update();
     };
   };
+
+  // The six slots sit on the lamp, and the lamp is the same amber in both
+  // themes, so the slots are pinned too: `bg-card` would turn them charcoal on
+  // charcoal in the dark. The literals are the light palette's `--card` and
+  // `--foreground`. `border` beats the joined group's `border-y border-r`, and
+  // the radius is restated for the first and last cell.
+  const SLOT =
+    'h-14 w-11 rounded-[0.875rem] border-2 border-primary-foreground/25 font-display text-2xl ' +
+    'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-[0.875rem] ' +
+    'last:rounded-r-[0.875rem] data-[active=true]:border-primary-foreground ' +
+    'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
 </script>
 
 <Seo title="Sign in" description="Sign in to your CustomersFly dashboard." noindex />
@@ -81,16 +91,14 @@
 <div class="flex flex-1 flex-col lg:flex-row">
   <SignInArt step={onCodeStep ? 'code' : 'email'} />
 
-  <div class="paper relative flex flex-1 flex-col px-6 pt-4 pb-8 sm:px-10 lg:py-10">
-    <div class="flex flex-1 items-center justify-center py-10 sm:py-14">
-      <div class="w-full max-w-sm">
+  <div class="flex flex-1 flex-col bg-background px-6 pt-10 pb-8 sm:px-10 lg:px-14 lg:py-12">
+    <!-- Top-aligned on a phone, where the panel above already took the top of
+         the screen; centred once the panel is the column beside it. -->
+    <div class="flex flex-1 items-start lg:items-center">
+      <div class="w-full max-w-lg">
         {#if onCodeStep}
-          <h1
-            class="font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
-          >
-            Check your inbox.
-          </h1>
-          <p class="mt-4 text-[0.95rem] leading-relaxed text-pretty text-muted-foreground">
+          <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl">Check your inbox.</h1>
+          <p class="mt-5 max-w-[46ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
             If <span class="font-medium text-foreground">{form?.email}</span> has an account, a
             six-digit code is on its way. It expires in {expiryMinutes} minutes.
           </p>
@@ -105,29 +113,16 @@
             <input type="hidden" name="email" value={form?.email ?? ''} />
             <input type="hidden" name="redirect" value={redirectTo} />
 
-            <!-- The docket: the code on a ticket, the same object the panel
-                 beside it hangs on a spike. -->
-            <div class="docket rounded-3xl border bg-card shadow-xl shadow-foreground/8">
-              <div class="flex items-baseline justify-between gap-3 px-5 pt-4 pb-3">
-                <span class="text-[0.6rem] font-semibold tracking-[0.22em] uppercase">
-                  Sign-in code
-                </span>
-                <span
-                  class={[
-                    'text-[0.65rem] tabular-nums',
-                    expired ? 'font-semibold text-destructive' : 'text-muted-foreground'
-                  ]}
-                >
+            <!-- The one lit thing on this screen: the code itself. -->
+            <div class="rounded-xl bg-primary p-5 text-primary-foreground sm:p-6">
+              <div class="flex items-baseline justify-between gap-3 text-[0.8125rem] font-bold">
+                <span>Sign-in code</span>
+                <span class="tabular-nums">
                   {expired ? 'Expired' : `Expires in ${clock}`}
                 </span>
               </div>
 
-              <div class="tear" aria-hidden="true">
-                <span class="notch -left-2"></span>
-                <span class="notch -right-2"></span>
-              </div>
-
-              <div class="flex justify-center px-4 py-6">
+              <div class="mt-4 flex justify-center sm:justify-start">
                 <InputOTP.Root
                   maxlength={6}
                   name="otp"
@@ -137,137 +132,97 @@
                   aria-label="Six-digit sign-in code"
                   disabled={submitting}
                   onComplete={() => codeForm?.requestSubmit()}
-                  class="gap-3"
+                  class="gap-2"
                 >
                   {#snippet children({ cells })}
-                    <InputOTP.Group>
+                    <InputOTP.Group class="gap-2">
                       {#each cells.slice(0, 3) as cell (cell)}
-                        <InputOTP.Slot
-                          {cell}
-                          class="size-12 border-foreground/20 bg-background font-display text-2xl
-                          font-semibold first:rounded-l-2xl last:rounded-r-2xl sm:size-13"
-                        />
+                        <InputOTP.Slot {cell} class={SLOT} />
                       {/each}
                     </InputOTP.Group>
-                    <InputOTP.Separator class="text-primary-ink/70">
-                      <span class="text-base leading-none">&#10022;</span>
+                    <InputOTP.Separator>
+                      <span class="block h-1 w-3 rounded-full bg-primary-foreground"></span>
                     </InputOTP.Separator>
-                    <InputOTP.Group>
+                    <InputOTP.Group class="gap-2">
                       {#each cells.slice(3, 6) as cell (cell)}
-                        <InputOTP.Slot
-                          {cell}
-                          class="size-12 border-foreground/20 bg-background font-display text-2xl
-                          font-semibold first:rounded-l-2xl last:rounded-r-2xl sm:size-13"
-                        />
+                        <InputOTP.Slot {cell} class={SLOT} />
                       {/each}
                     </InputOTP.Group>
                   {/snippet}
                 </InputOTP.Root>
               </div>
 
-              <div class="tear" aria-hidden="true">
-                <span class="notch -left-2"></span>
-                <span class="notch -right-2"></span>
-              </div>
-
-              <p
-                class="px-5 py-3 text-center text-[0.6rem] tracking-[0.15em] text-muted-foreground uppercase"
-              >
-                Paste it and it fills itself
-              </p>
+              <p class="mt-4 text-[0.8125rem]">Paste it and it fills itself</p>
             </div>
 
             {#if form?.message}
               <p
-                class="mt-5 flex items-start gap-2.5 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                class="mt-5 flex items-start gap-2.5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
               >
                 <CircleAlertIcon class="mt-0.5 size-4 shrink-0" />
                 {form.message}
               </p>
             {/if}
 
-            <Button
-              type="submit"
-              variant="cta"
-              size="cta"
-              class="mt-6 w-full"
-              disabled={submitting}
-            >
-              {#if submitting}
-                <Spinner />
-              {/if}
-              Sign in
-            </Button>
+            <div class="mt-6 flex flex-wrap items-center gap-3">
+              <!-- Charcoal, not the lamp: the card above is already lit. The
+                   text override keeps a second amber off this screen. -->
+              <Button
+                type="submit"
+                variant="cta-inverse"
+                size="cta-sm"
+                class="text-background dark:text-background"
+                disabled={submitting}
+              >
+                {#if submitting}
+                  <Spinner />
+                {/if}
+                Sign in
+              </Button>
+
+              <Button
+                type="submit"
+                form="resend-code"
+                variant="outline"
+                size="cta-sm"
+                class="rounded-[0.875rem] border-2 font-bold"
+                disabled={submitting || resendIn > 0}
+              >
+                <RotateCcwIcon />
+                {resendIn > 0 ? `Send a new code in ${resendIn}s` : 'Send a new code'}
+              </Button>
+            </div>
           </form>
 
-          <form method="post" action="?/sendOtp" use:enhance={onSend} class="mt-4 text-center">
+          <!-- Its own form, laid out by the row above through `form=`: a nested
+               form would not submit, and a second row would read as a second step. -->
+          <form id="resend-code" method="post" action="?/sendOtp" use:enhance={onSend}>
             <input type="hidden" name="email" value={form?.email ?? ''} />
-            <Button
-              type="submit"
-              variant="ghost"
-              size="sm"
-              class="rounded-full"
-              disabled={submitting || resendIn > 0}
-            >
-              <RotateCcwIcon />
-              {resendIn > 0 ? `Send a new code in ${resendIn}s` : 'Send a new code'}
-            </Button>
           </form>
         {:else}
-          <h1
-            class="font-display text-[2.2rem] leading-[0.95] font-semibold tracking-tight sm:text-[2.6rem]"
-          >
-            Your
-            <span class="relative inline-block whitespace-nowrap">
-              <em class="text-primary-ink italic">regulars</em>
-              <!-- The same stroke the landing page draws under this word. -->
-              <svg
-                class="absolute -bottom-2.5 left-0 w-full sm:-bottom-2"
-                height="12"
-                viewBox="0 0 160 12"
-                fill="none"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path
-                  class="animate-draw text-primary"
-                  style="--draw-length: 166; stroke-dasharray: 166"
-                  d="M3 8C31 3 70 2 103 4.6C124 6.2 142 8 157 4.4"
-                  stroke="currentColor"
-                  stroke-width="4.5"
-                  stroke-linecap="round"
-                />
-              </svg>
-            </span>
-            are waiting.
-          </h1>
-          <p class="mt-5 text-[0.95rem] leading-relaxed text-pretty text-muted-foreground">
+          <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl">Your regulars are waiting.</h1>
+          <p class="mt-5 max-w-[44ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
             Sign in to see this week's signups and the gifts your guests used. We'll email you a
             six-digit code. There's no password to remember.
           </p>
 
-          <form method="post" action="?/sendOtp" use:enhance={onSend} class="mt-8">
-            <label for="owner-email" class="text-sm font-medium"> Email </label>
-            <div class="relative mt-2">
-              <MailIcon
-                class="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                id="owner-email"
-                name="email"
-                type="email"
-                autocomplete="email"
-                placeholder="you@yourrestaurant.com"
-                required
-                value={form?.email ?? ''}
-                class="h-13 rounded-2xl border-foreground/12 bg-card pl-11 text-base shadow-sm md:text-base"
-              />
-            </div>
+          <form method="post" action="?/sendOtp" use:enhance={onSend} class="mt-8 max-w-md">
+            <label for="owner-email" class="text-sm font-medium">Email</label>
+            <Input
+              id="owner-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              placeholder="you@yourrestaurant.com"
+              required
+              value={form?.email ?? ''}
+              aria-invalid={form?.message ? 'true' : undefined}
+              class="mt-2 min-h-12 rounded-xl border-2 border-card bg-card px-3.5 text-base
+              aria-invalid:border-destructive md:text-base"
+            />
 
             {#if form?.message}
-              <p
-                class="mt-4 flex items-start gap-2.5 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
-              >
+              <p class="mt-2 flex items-start gap-2 text-sm text-destructive">
                 <CircleAlertIcon class="mt-0.5 size-4 shrink-0" />
                 {form.message}
               </p>
@@ -277,7 +232,7 @@
               type="submit"
               variant="cta"
               size="cta"
-              class="mt-5 w-full"
+              class="mt-5 w-full sm:w-auto"
               disabled={submitting}
             >
               {#if submitting}
@@ -288,9 +243,9 @@
             </Button>
           </form>
 
-          <p class="mt-8 border-t pt-6 text-sm text-muted-foreground">
+          <p class="mt-8 text-sm text-muted-foreground">
             Not a client yet?
-            <a href="/demo" class="font-medium text-foreground underline underline-offset-4"
+            <a href="/demo" class="font-medium text-primary-ink underline underline-offset-4"
               >Walk the live demo</a
             >. Three minutes, no account.
           </p>
@@ -300,7 +255,7 @@
 
     <!-- This route has no footer, so the legal links live here. -->
     <p
-      class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[0.7rem] text-muted-foreground lg:justify-start"
+      class="mt-10 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.8125rem] text-muted-foreground"
     >
       <a href="/terms" class="underline-offset-4 hover:underline">Terms</a>
       <a href="/privacy" class="underline-offset-4 hover:underline">Privacy</a>
@@ -310,33 +265,3 @@
     </p>
   </div>
 </div>
-
-<style>
-  /* Themed, not pinned: only the art panel beside it is fixed. */
-  .paper {
-    background-color: var(--background);
-  }
-
-  /* The notches are filled with the page ground, not the card's: that is what a hole shows. */
-  .tear {
-    position: relative;
-    height: 0;
-    border-top: 1px dashed var(--border);
-  }
-
-  .notch {
-    position: absolute;
-    top: 50%;
-    height: 1rem;
-    width: 1rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    background-color: var(--background);
-    transform: translateY(-50%);
-  }
-
-  /* Clipped so the notches cannot spill past the card's own rounded edge. */
-  .docket {
-    overflow: hidden;
-  }
-</style>
