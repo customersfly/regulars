@@ -80,18 +80,17 @@
   </div>
 {/snippet}
 
-<Card.Root class="h-full gap-3">
-  <Card.Header>
-    <div class="flex items-center gap-2">
-      <span
-        class="h-4 w-[3px] shrink-0 rounded-full"
-        style="background-color: {color}"
-        aria-hidden="true"
-      ></span>
-      <Card.Title class="text-sm font-semibold">{title}</Card.Title>
-    </div>
+<Card.Root class="h-full gap-3 ring-0 shadow-hard">
+  <!-- Title and caption share a baseline on a wide card and stack on a narrow
+       one; the plot below carries the series colour, so nothing here repeats it. -->
+  <Card.Header
+    class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+  >
+    <Card.Title class="text-lg font-bold">{title}</Card.Title>
     {#if description}
-      <Card.Description class="leading-relaxed">{description}</Card.Description>
+      <Card.Description class="leading-relaxed sm:max-w-[52%] sm:text-end">
+        {description}
+      </Card.Description>
     {/if}
   </Card.Header>
   <Card.Content class="flex flex-col gap-3">
@@ -168,7 +167,7 @@
 
       <details class="group">
         <summary
-          class="inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-lg border bg-background px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none group-open:text-foreground"
+          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-[0.625rem] px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           View as table
         </summary>
@@ -176,14 +175,14 @@
           <table class="w-full text-xs tabular-nums">
             <caption class="sr-only">{title}, {seriesLabel} by period</caption>
             <thead class="sticky top-0 bg-card text-muted-foreground">
-              <tr class="border-b">
-                <th scope="col" class="py-1 text-start font-medium">Period</th>
-                <th scope="col" class="py-1 text-end font-medium">{seriesLabel}</th>
+              <tr class="border-b-2 border-muted">
+                <th scope="col" class="py-1 text-start font-bold">Period</th>
+                <th scope="col" class="py-1 text-end font-bold">{seriesLabel}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody class="divide-y divide-muted">
               {#each buckets as bucket (bucket.start)}
-                <tr class="border-b border-border/50 last:border-0">
+                <tr>
                   <th scope="row" class="py-1 text-start font-normal text-muted-foreground">
                     {labels.full(bucket.start)}
                   </th>
