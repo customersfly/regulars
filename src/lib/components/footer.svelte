@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import Logo from '$lib/assets/logo.svelte';
   import { CONTACT_EMAIL, SITE_NAME, TAGLINE } from '$lib/constants';
 
@@ -62,80 +61,54 @@
     </div>
   </footer>
 {:else}
-  <footer class="grain relative overflow-hidden border-t bg-card">
-    <div class="relative mx-auto w-full max-w-6xl px-6 pt-16 sm:pt-20">
-      <!-- Ruled columns rather than a floated nav: hairlines between the cells are
-           what make a footer read as a set index instead of leftover links. -->
-      <div class="grid border-t lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
-        <div class="flex flex-col items-start gap-5 border-b py-8 lg:border-b-0 lg:pr-10">
-          <a class="flex items-center gap-2.5 text-xl font-semibold tracking-tight" href="/">
-            <Logo class="size-8" />
+  <footer class="px-6 pb-8 sm:px-10 lg:px-14">
+    <!-- Plain type on the ground, ruled off above. The Lamp footer is an index,
+         not a surface: no card, no tint, no dots down the link lists. -->
+    <div class="mx-auto w-full max-w-6xl border-t-2 border-border pt-8">
+      <div class="grid gap-8 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
+        <div class="flex flex-col items-start gap-3">
+          <a class="flex items-center gap-2 font-display text-lg" href="/">
+            <Logo class="size-6 text-foreground" />
             {SITE_NAME}
           </a>
-          <!-- No demo button here: by the footer a reader has passed the hero's,
-               the header's and the demo band's, and "Live demo" is already the
-               last link of the Product column beside this. -->
-          <p class="max-w-xs text-sm leading-relaxed text-muted-foreground">
+          <p class="max-w-xs text-[0.8125rem] leading-relaxed text-muted-foreground">
             {TAGLINE}. Set up, sent and watched by us, for independent restaurants.
           </p>
         </div>
 
         {#each columns as { title, links } (title)}
-          <nav class="flex flex-col gap-4 border-b py-8 lg:border-b-0 lg:border-l lg:pl-8">
-            <h3 class="text-[0.7rem] font-semibold tracking-[0.18em] text-foreground uppercase">
-              {title}
-            </h3>
-            <ul class="flex flex-col gap-2.5">
-              {#each links as { title: linkTitle, href } (href)}
-                <li>
-                  <a
-                    class="group inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                    {href}
-                  >
-                    <span
-                      class="size-1 rounded-full bg-border transition-colors group-hover:bg-primary-ink"
-                      aria-hidden="true"
-                    ></span>
-                    {linkTitle}
-                  </a>
-                </li>
-              {/each}
-            </ul>
+          <nav class="flex flex-col gap-2.5">
+            <h3 class="text-sm font-bold">{title}</h3>
+            {#each links as { title: linkTitle, href } (href)}
+              <a
+                class="w-fit text-sm text-muted-foreground transition-colors hover:text-foreground"
+                {href}
+              >
+                {linkTitle}
+              </a>
+            {/each}
           </nav>
         {/each}
 
-        <div class="flex flex-col gap-4 py-8 lg:border-l lg:pl-8">
-          <h3 class="text-[0.7rem] font-semibold tracking-[0.18em] text-foreground uppercase">
-            Talk to us
-          </h3>
-          <!-- The form first, the address under it: one of them reaches us with
-               the restaurant's name attached and one is a blank compose window,
-               and most people would rather be asked what to say. -->
+        <div class="flex flex-col gap-2.5">
+          <h3 class="text-sm font-bold">Talk to us</h3>
           <a
-            class="group inline-flex w-fit items-center gap-1.5 text-sm font-semibold underline decoration-primary-ink/40 underline-offset-4 transition-colors hover:decoration-primary-ink"
-            href="/contact"
-          >
-            Send us a message
-            <ArrowRightIcon
-              class="size-3.5 transition-transform group-hover:translate-x-0.5"
-              aria-hidden="true"
-            />
-          </a>
-          <a
-            class="font-display text-lg font-semibold tracking-tight underline decoration-primary decoration-2 underline-offset-4 transition-colors hover:text-primary-ink"
+            class="w-fit font-display text-xl transition-colors hover:text-primary-ink"
             href="mailto:{CONTACT_EMAIL}"
           >
             {CONTACT_EMAIL}
           </a>
-          <p class="text-sm leading-relaxed text-muted-foreground">
+          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
             Run a restaurant? Write to us and we'll come to you. Every account is one we create.
           </p>
-          <p class="text-sm text-muted-foreground">Belmont, Massachusetts</p>
+          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
+            Belmont, Massachusetts
+          </p>
         </div>
       </div>
 
       <div
-        class="mt-8 flex flex-col items-start justify-between gap-3 border-t pt-6 pb-10 text-sm text-muted-foreground sm:flex-row sm:items-center"
+        class="mt-8 flex flex-col justify-between gap-2 border-t border-border pt-5 text-[0.8125rem] text-muted-foreground sm:flex-row"
       >
         <p>&copy; {year} {SITE_NAME}. All rights reserved.</p>
         <p>Made for independent restaurants.</p>
