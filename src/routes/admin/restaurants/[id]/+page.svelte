@@ -209,7 +209,7 @@
   {#each tiles as tile (tile.href)}
     <a
       href={tile.href}
-      class="flex flex-col gap-1.5 rounded-xl bg-card p-5 shadow-hard hover:bg-accent"
+      class="flex flex-col gap-1.5 rounded-3xl bg-card p-5 shadow-hard hover:bg-accent"
     >
       <span class="text-[13px] leading-relaxed text-muted-foreground">{tile.label}</span>
       <span class={cn('font-display text-4xl', tile.alarm && 'text-destructive')}>
@@ -223,7 +223,7 @@
 <div class="mb-5 grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
   {#if data.setup.kind === 'gaps'}
     <!-- Only when there is something to say; the demo draws no card either. -->
-    <section class="rounded-xl bg-card p-6 shadow-hard">
+    <section class="rounded-3xl bg-card p-6 shadow-hard">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-xl font-bold">Setup</h2>
         {#if gapCount}
@@ -257,7 +257,7 @@
     <section
       id="access"
       data-settings-section
-      class="scroll-mt-24 rounded-xl bg-card p-6 shadow-hard"
+      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
     >
       <h2 class="text-xl font-bold">Owner access</h2>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
@@ -320,7 +320,7 @@
     <section
       id="sending"
       data-settings-section
-      class="scroll-mt-24 rounded-xl bg-card p-6 shadow-hard"
+      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
     >
       <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
@@ -371,7 +371,7 @@
     <section
       id={section.id}
       data-settings-section
-      class="scroll-mt-24 rounded-xl bg-card p-6 shadow-hard"
+      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
     >
       <h2 class="text-xl font-bold">{section.title}</h2>
       <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
@@ -398,7 +398,7 @@
   <!-- The Save follows the scroll, and only while there is something to save. -->
   {#if dirty}
     <div
-      class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-foreground py-3 pr-3 pl-5 text-background"
+      class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-foreground py-3 pr-3 pl-5 text-background"
     >
       <p class="text-sm font-bold">Unsaved changes</p>
       <div class="flex items-center gap-2">

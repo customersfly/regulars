@@ -70,7 +70,7 @@
     class="-mx-4 max-w-full overflow-x-auto rail-fade px-4 py-1"
     aria-label="Filter offers"
   >
-    <div class="inline-flex gap-1 rounded-xl bg-card p-1 shadow-hard">
+    <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
       {#each filters as f (f.value)}
         {@const current = data.filter === f.value}
         <a
@@ -98,7 +98,7 @@
 </div>
 
 {#if data.offers.rows.length}
-  <div class="overflow-x-auto rounded-xl bg-card shadow-hard">
+  <div class="overflow-x-auto rounded-3xl bg-card shadow-hard">
     <Table.Root class="min-w-[44rem]">
       <Table.Header>
         <Table.Row class="border-b-2 border-background hover:bg-transparent">
@@ -179,7 +179,7 @@
     <Pager total={data.offers.total} page={data.offers.page} perPage={data.offers.perPage} />
   </div>
 {:else}
-  <div class="rounded-xl bg-card p-8 text-center shadow-hard">
+  <div class="rounded-3xl bg-card p-8 text-center shadow-hard">
     <h3 class="text-xl font-bold">
       {#if data.offers.total}
         No offers on this page

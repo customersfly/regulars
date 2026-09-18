@@ -48,7 +48,7 @@
   <!-- The code first and the card recipe after it: the same order the
        restaurant's own QR page uses, since the code is what an admin is most
        often asked for and the recipe is the long, occasional job. -->
-  <section class="rounded-xl bg-card p-6 shadow-hard">
+  <section class="rounded-3xl bg-card p-6 shadow-hard">
     <h2 class="text-xl font-bold">The QR code</h2>
     <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
       The restaurant's signup page with this partner's key on the end. It never changes.

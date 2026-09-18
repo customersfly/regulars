@@ -107,7 +107,7 @@
     <Notice tone="alert">{form.pdfMessage}</Notice>
   {/if}
 
-  <section class="rounded-xl bg-card p-6 shadow-hard">
+  <section class="rounded-3xl bg-card p-6 shadow-hard">
     <h2 class="text-xl font-bold">The QR code</h2>
     <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
       It points at the signup page and never changes, so a code printed today keeps working.
@@ -177,7 +177,7 @@
     {/snippet}
   </CardRecipe>
 
-  <section class="rounded-xl bg-card p-6 shadow-hard">
+  <section class="rounded-3xl bg-card p-6 shadow-hard">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 class="text-xl font-bold">Partner codes</h2>

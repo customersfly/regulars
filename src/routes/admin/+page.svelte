@@ -45,7 +45,7 @@
 
 <!-- The health strip leads: this page is the last trigger in the job-health
      ring, the only one that fires when all three schedules have stopped together. -->
-<section class="mb-6 rounded-xl bg-card p-6 shadow-hard">
+<section class="mb-6 rounded-3xl bg-card p-6 shadow-hard">
   <h2 class="text-xl font-bold">Scheduled jobs</h2>
   <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
     The <span class="font-mono">customersfly-cron</span> worker drives all three. Each records itself
@@ -122,7 +122,7 @@
 {#if showFilter}
   <div class="mb-4 max-w-sm">
     <div
-      class="flex min-h-12 items-center gap-2.5 rounded-xl border-2 border-card bg-card px-3.5 focus-within:border-ring"
+      class="flex min-h-12 items-center gap-2.5 rounded-3xl border-2 border-card bg-card px-3.5 focus-within:border-ring"
     >
       <SearchIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <input
@@ -143,7 +143,7 @@
   {#each shown as restaurant (restaurant.id)}
     <RestaurantCard {restaurant} />
   {:else}
-    <div class="rounded-xl bg-card p-8 text-center shadow-hard md:col-span-2">
+    <div class="rounded-3xl bg-card p-8 text-center shadow-hard md:col-span-2">
       <h3 class="text-xl font-bold">
         {data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
       </h3>

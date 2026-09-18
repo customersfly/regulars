@@ -121,7 +121,7 @@
   </li>
 {/snippet}
 
-<section class="rounded-xl bg-card p-6 shadow-hard">
+<section class="rounded-3xl bg-card p-6 shadow-hard">
   <h2 class="text-xl font-bold">{title}</h2>
   <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
     {@render description()}
@@ -129,7 +129,7 @@
   <div class="mt-5 flex flex-col gap-6">
     {#if pdf.uploaded}
       <div class="flex flex-wrap items-center gap-4 rounded-xl bg-background p-4">
-        <div class="grid size-12 shrink-0 place-items-center rounded-xl bg-card">
+        <div class="grid size-12 shrink-0 place-items-center rounded-3xl bg-card">
           <FileTextIcon class="size-6" aria-hidden="true" />
         </div>
         <div class="min-w-40 flex-1">

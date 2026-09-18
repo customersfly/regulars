@@ -85,13 +85,15 @@
   {/snippet}
 </SectionHeading>
 
-<div class="mb-4 rounded-xl bg-card p-4 shadow-hard">
+<div class="mb-4 rounded-3xl bg-card p-4 shadow-hard">
   <GuestSearch query={data.query} clearHref={base} />
 </div>
 
 {#if data.customers.rows.length}
   <!-- Below `md` a stacked row, not a table: the nowrap cells dropped columns off the right edge. -->
-  <ul class="flex flex-col divide-y divide-background rounded-xl bg-card p-5 shadow-hard md:hidden">
+  <ul
+    class="flex flex-col divide-y divide-background rounded-3xl bg-card p-5 shadow-hard md:hidden"
+  >
     {#each data.customers.rows as guest (guest.id)}
       <li class="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0">
         <div class="flex items-start justify-between gap-3">
@@ -131,7 +133,7 @@
 
   <!-- `overflow-x-auto`, not `hidden`: between `md` and a wide desk the last
        column has to stay reachable rather than be clipped by the card. -->
-  <div class="hidden overflow-x-auto rounded-xl bg-card shadow-hard md:block">
+  <div class="hidden overflow-x-auto rounded-3xl bg-card shadow-hard md:block">
     <Table.Root>
       <Table.Header>
         <Table.Row class="border-b-2 border-background hover:bg-transparent">
@@ -236,7 +238,7 @@
 {:else}
   <!-- An out-of-range ?page= is an empty page, not an empty restaurant, and
        saying otherwise reads as data loss. -->
-  <div class="rounded-xl bg-card p-8 text-center shadow-hard">
+  <div class="rounded-3xl bg-card p-8 text-center shadow-hard">
     <h3 class="text-xl font-bold">
       {data.customers.total
         ? 'No guests on this page'

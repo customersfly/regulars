@@ -91,7 +91,7 @@
   aria-label="Handbook sections"
   class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 py-1 lg:hidden"
 >
-  <div class="inline-flex gap-1 rounded-xl bg-card p-1 shadow-hard">
+  <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
     {#each HANDBOOK_SECTIONS as section (section.id)}
       {@const current = activeSection === section.id}
       <a

@@ -79,7 +79,7 @@
   <p class="text-sm font-bold text-muted-foreground">What the guest gets</p>
 
   <div
-    class="flex flex-col items-center gap-2.5 rounded-xl p-6 text-center"
+    class="flex flex-col items-center gap-2.5 rounded-3xl p-6 text-center"
     style="background-color: {PAPER}; color: {PAPER_INK}"
   >
     {#if logo}
@@ -125,7 +125,7 @@
     </p>
   </div>
 
-  <div class="flex flex-col gap-2 rounded-xl bg-card p-4 shadow-hard">
+  <div class="flex flex-col gap-2 rounded-3xl bg-card p-4 shadow-hard">
     <p class="text-xs font-bold">Their welcome offer</p>
     <!-- One row per door the link has. -->
     {#if online}

@@ -17,7 +17,7 @@
   } = $props();
 </script>
 
-<div class="my-5 flex gap-3 rounded-xl bg-card px-4.5 py-4 shadow-hard">
+<div class="my-5 flex gap-3 rounded-3xl bg-card px-4.5 py-4 shadow-hard">
   {#if tone === 'trap'}
     <TriangleAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
   {:else}

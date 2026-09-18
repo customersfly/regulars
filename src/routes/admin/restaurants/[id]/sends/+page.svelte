@@ -93,7 +93,7 @@
 {/if}
 
 {#if data.sends.rows.length}
-  <div class="overflow-x-auto rounded-xl bg-card shadow-hard">
+  <div class="overflow-x-auto rounded-3xl bg-card shadow-hard">
     <Table.Root>
       <Table.Header>
         <Table.Row class="border-b-2 border-background hover:bg-transparent">
@@ -184,7 +184,7 @@
   </div>
 {:else if data.sends.total}
   <!-- Past the end of the list. -->
-  <div class="rounded-xl bg-card p-8 text-center shadow-hard">
+  <div class="rounded-3xl bg-card p-8 text-center shadow-hard">
     <h3 class="text-xl font-bold">Nothing on this page</h3>
     <p class="mx-auto mt-2 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
       That page number is past the end of the list.
@@ -202,7 +202,7 @@
   </div>
 {:else}
   <!-- The healthy state is empty, and healthy should read as quiet. -->
-  <div class="rounded-xl bg-card p-6 shadow-hard">
+  <div class="rounded-3xl bg-card p-6 shadow-hard">
     <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
       <MailCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>

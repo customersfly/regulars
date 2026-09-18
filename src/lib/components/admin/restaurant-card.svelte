@@ -38,7 +38,7 @@
   let live = $derived(!paused && !r.isDemo && r.setup.kind === 'ready');
 </script>
 
-<article class="flex flex-col gap-3.5 rounded-xl bg-card p-5 shadow-hard">
+<article class="flex flex-col gap-3.5 rounded-3xl bg-card p-5 shadow-hard">
   <div class="flex flex-wrap items-start gap-x-3.5 gap-y-3">
     <MarkTile name={r.name} logoKey={r.logoKey} accent={r.accent} size="md" />
 

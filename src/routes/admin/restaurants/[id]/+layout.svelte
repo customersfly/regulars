@@ -154,7 +154,7 @@
     class="-mx-4 overflow-x-auto rail-fade px-4 pb-1"
     aria-label="{data.restaurant.name} sections"
   >
-    <div class="inline-flex gap-1 rounded-xl bg-card p-1 shadow-hard">
+    <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
       {#each sections as section (section.href)}
         {@const current = isCurrent(section.href)}
         <a

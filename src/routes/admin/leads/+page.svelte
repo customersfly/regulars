@@ -54,13 +54,13 @@
 {#if data.leads.length}
   <!-- The all-time count is what this page is about, so it takes the lamp. -->
   <div class="mb-5 grid grid-cols-2 gap-4 sm:max-w-md">
-    <div class="rounded-xl bg-primary p-5 text-primary-foreground">
+    <div class="rounded-3xl bg-primary p-5 text-primary-foreground">
       <p class="font-display text-4xl">{data.leads.length}</p>
       <p class="mt-1.5 text-[13px]">
         {data.leads.length === 1 ? 'lead' : 'leads'}, all time
       </p>
     </div>
-    <div class="rounded-xl bg-card p-5 shadow-hard">
+    <div class="rounded-3xl bg-card p-5 shadow-hard">
       <p class="font-display text-4xl">{thisWeek}</p>
       <p class="mt-1.5 text-[13px] text-muted-foreground">in the last 7 days</p>
     </div>
@@ -80,7 +80,7 @@
     </div>
   {/if}
 
-  <div class="rounded-xl bg-card p-5 shadow-hard sm:p-6">
+  <div class="rounded-3xl bg-card p-5 shadow-hard sm:p-6">
     <ul class="divide-y divide-background">
       {#each data.leads as lead (lead.id)}
         <li class="flex flex-wrap items-center gap-x-4 gap-y-3 py-3.5 first:pt-0 last:pb-0">
@@ -130,7 +130,7 @@
     </ul>
   </div>
 {:else}
-  <div class="rounded-xl bg-card p-8 shadow-hard">
+  <div class="rounded-3xl bg-card p-8 shadow-hard">
     <p class="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted-foreground">
       <InboxIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>

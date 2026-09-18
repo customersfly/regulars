@@ -215,7 +215,7 @@
 </nav>
 
 <div class="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
-  <section class="rounded-xl bg-card p-6 shadow-hard">
+  <section class="rounded-3xl bg-card p-6 shadow-hard">
     <h2 class="text-2xl font-bold">{steps[step].title}</h2>
     <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
       {steps[step].blurb}
@@ -304,7 +304,7 @@
       {logoFile}
     />
 
-    <div class="rounded-xl border-2 border-dashed border-border p-5">
+    <div class="rounded-3xl border-2 border-dashed border-border p-5">
       <p class="text-sm font-bold">On create</p>
       <ul class="mt-2.5 flex flex-col gap-2 text-[13px] leading-relaxed text-muted-foreground">
         <li class="flex gap-2">
