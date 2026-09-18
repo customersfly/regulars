@@ -3,9 +3,9 @@
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import MenuRule from '$lib/components/guest/menu-rule.svelte';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import CheckIcon from '@lucide/svelte/icons/check';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -46,75 +46,80 @@
     <DemoStepper step={3} done={data.ownOffer ? 2 : 0} tone="paper" />
   {/snippet}
 
-  <p class="mb-6 text-center text-sm text-pretty text-muted-foreground">
+  <!-- The strip the stand-in wears instead of a real restaurant's own header. -->
+  <p
+    class="-mx-4 -mt-10 mb-6 bg-muted px-4 py-3.5 text-xs leading-relaxed text-pretty text-muted-foreground"
+  >
     This is where your own online-ordering site opens. {data.restaurantName} is fictional, so this page
     stands in for it.
   </p>
 
-  <article class="paper-card overflow-hidden">
-    <header class="px-6 pt-9 pb-6 text-center sm:px-10">
-      <BrandMark name={data.restaurantName} logoKey={null} size="xl" class="mx-auto mb-5" />
-      <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
-        {data.restaurantName}
-      </p>
-      <h1 class="font-display text-2xl leading-tight text-balance sm:text-3xl">Order online</h1>
-      <MenuRule class="mx-auto mt-5 max-w-32" />
-    </header>
+  <div class="flex items-center gap-2.5">
+    <BrandMark name={data.restaurantName} logoKey={null} size="xs" tone="filled" />
+    <p class="font-display text-base text-primary-ink">{data.restaurantName}</p>
+  </div>
 
-    <section class="border-t border-dashed px-6 py-6 sm:px-10" aria-labelledby="order-heading">
-      <div class="flex items-baseline justify-between gap-3">
-        <h2 id="order-heading" class="font-semibold">Your order</h2>
-        <p class="text-xs text-muted-foreground">Sample menu</p>
-      </div>
+  <h1 class="mt-3.5 font-display text-[2.375rem] leading-[0.9] text-balance">Order online</h1>
 
-      <ul class="mt-3 divide-y text-sm">
-        {#each sampleMenu as { item, price } (item)}
-          <li class="flex items-baseline justify-between gap-4 py-2.5">
-            <span>{item}</span>
-            <span class="tabular-nums">{price}</span>
-          </li>
-        {/each}
-        <li class="flex items-baseline justify-between gap-4 py-2.5">
-          <span class="min-w-0">
-            <span class="block font-medium text-primary-ink">{data.offerDescription}</span>
-            <span class="block text-xs text-muted-foreground">
-              {data.ownOffer ? 'Your gift' : 'The gift they arrive with'}
-            </span>
-          </span>
-          <span class="shrink-0 text-primary-ink">applied</span>
+  <article class="paper-card mt-3.5 p-5" aria-labelledby="order-heading">
+    <div class="flex items-baseline justify-between gap-3 text-[13px] text-muted-foreground">
+      <h2 id="order-heading">Your order</h2>
+      <p>Sample menu</p>
+    </div>
+
+    <ul class="mt-3">
+      {#each sampleMenu as { item, price } (item)}
+        <li class="flex items-baseline justify-between gap-4 py-1.5">
+          <span>{item}</span>
+          <span class="tabular-nums">{price}</span>
         </li>
-      </ul>
+      {/each}
+      <li
+        class="mt-2.5 flex items-baseline justify-between gap-4 border-t border-border pt-2.5 font-bold text-primary-ink"
+      >
+        <span class="min-w-0">
+          {data.offerDescription}
+          <span class="block text-xs font-normal text-muted-foreground">
+            {data.ownOffer ? 'Your gift' : 'The gift they arrive with'}
+          </span>
+        </span>
+        <span class="shrink-0">applied</span>
+      </li>
+    </ul>
 
-      {#if data.promoCode}
-        <!-- The code in the guest's own message, never a literal: see the load. -->
-        <p class="mt-3 text-sm text-muted-foreground">
-          Code
-          <span
-            class="mx-1 rounded-md bg-muted px-2 py-0.5 font-mono font-semibold tracking-wider text-foreground"
-            >{data.promoCode}</span
-          >
-          applied
-        </p>
-      {/if}
-
-      <Button size="guest" class="mt-6 w-full" disabled aria-describedby="order-sample-note">
-        Place order
-      </Button>
-      <p id="order-sample-note" class="mt-2 text-center text-xs text-muted-foreground">
-        Sample site. Nothing is ordered
+    {#if data.promoCode}
+      <!-- The code in the guest's own message, never a literal: see the load. -->
+      <p
+        class="mt-3.5 inline-flex rounded-lg border-2 border-dashed border-primary-ink px-2.5 py-1 font-mono text-xs tracking-[0.1em] text-primary-ink"
+      >
+        {data.promoCode}
       </p>
-    </section>
+    {/if}
+
+    <Button
+      size="guest"
+      variant="secondary"
+      class="mt-4 w-full"
+      disabled
+      aria-describedby="order-sample-note"
+    >
+      Place order
+    </Button>
+    <p id="order-sample-note" class="mt-2 text-center text-xs text-muted-foreground">
+      Sample site. Nothing is ordered
+    </p>
   </article>
 
-  <section class="mt-10" aria-labelledby="tap-heading">
-    <h2 id="tap-heading" class="font-display text-lg font-semibold tracking-tight">
-      What the tap just did
-    </h2>
-    <ul class="mt-3 flex flex-col gap-3 text-sm leading-relaxed text-pretty">
+  <section class="mt-8" aria-labelledby="tap-heading">
+    <h2 id="tap-heading" class="font-bold">What the tap just did</h2>
+    <ul class="mt-3 flex flex-col gap-2.5 text-sm leading-relaxed text-pretty">
       {#each consequences as { title, copy } (title)}
-        <li>
-          <span class="font-semibold">{title}.</span>
-          <span class="text-muted-foreground">{copy}</span>
+        <li class="flex gap-2">
+          <CheckIcon class="mt-1 size-4 shrink-0 text-primary-ink" aria-hidden="true" />
+          <span>
+            <span class="font-bold">{title}.</span>
+            <span class="text-muted-foreground">{copy}</span>
+          </span>
         </li>
       {/each}
     </ul>
@@ -129,7 +134,14 @@
   </section>
 
   <div class="mt-8 flex flex-col items-center gap-3">
-    <Button href="/demo/dashboard" variant="cta" size="cta" class="w-full">
+    <!-- Charcoal, not the lamp: on the guest paper the restaurant's ink is the
+         only accent, and it is too dark to letter a charcoal button with. -->
+    <Button
+      href="/demo/dashboard"
+      variant="cta-inverse"
+      size="guest"
+      class="w-full text-background dark:text-background"
+    >
       See it land on the dashboard
       <ArrowRightIcon />
     </Button>
