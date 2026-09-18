@@ -335,14 +335,14 @@
   </div>
 
   <div class={['grid gap-4', tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3']}>
-    <StatTile label="Offers sent" value={num.format(stats.issued)} color="var(--chart-2)" />
+    <StatTile label="Offers sent" value={num.format(stats.issued)} color="var(--chart-4)" />
     {#if showClicks}
       <StatTile
         label="Link clicks"
         value={num.format(stats.clicked)}
         sub="Counted once per offer, however often a guest comes back to it"
         spark={clickSpark}
-        color="var(--chart-1)"
+        color="var(--chart-2)"
       />
     {/if}
     {#if showRedemptions}
@@ -354,8 +354,8 @@
         color="var(--chart-5)"
       />
     {/if}
-    <!-- chart-3 rather than chart-4: this tile's meter is a wide bar, and chart-4
-         is bright enough to compete with the switches, which own the lamp here. -->
+    <!-- chart-3 here, and no tile on this page takes chart-1: in the dark ramp
+         chart-1 is the lamp itself, and the lamp belongs to the switches. -->
     <StatTile
       label={showClicks && showRedemptions
         ? 'Use rate'
@@ -383,7 +383,7 @@
         form="bar"
         {buckets}
         grain={range.grain}
-        color="var(--chart-1)"
+        color="var(--chart-2)"
         seriesLabel="Clicks"
         format={(v) => num.format(v)}
         empty={stats.clicked === 0}

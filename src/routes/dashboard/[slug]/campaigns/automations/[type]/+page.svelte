@@ -8,7 +8,7 @@
 
 <Seo title={data.copy.title} description="An always-on campaign." noindex />
 
-<div class="mx-auto w-full max-w-5xl px-4 pt-8 pb-14 sm:pb-20">
+<div class="mx-auto w-full max-w-5xl px-4 pt-7 pb-14 sm:pb-20">
   <AutomationDetail
     backHref="/dashboard/{data.restaurant.slug}/campaigns"
     backLabel="Campaigns"
