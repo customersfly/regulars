@@ -1,10 +1,11 @@
 // Shared building blocks for guest and platform mail. Inline styles and tables
 // only: clients strip stylesheets, Outlook's Word engine ignores border-radius
 // and max-width on divs, images are blocked by default (so the name is always
-// printed under the logo), and webfonts are stripped (Georgia carries the
-// serif). See docs/decisions.md, "Guest emails carry the logo".
+// printed under the logo), and webfonts are stripped (Rubik is named first and
+// the system sans carries it). See docs/decisions.md, "Guest emails carry the logo".
 
 import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '$lib/constants';
+import { DEFAULT_GUEST_ACCENT, parseGuestAccent, type GuestAccentKey } from '$lib/guest-accent';
 import { monogramLetter } from '$lib/monogram';
 
 /**
@@ -32,6 +33,48 @@ export const PALETTE = {
   onAmber: '#241e1a'
 } as const;
 
+/** A filled surface and the text that sits on it: the ink an email is printed in. */
+export interface EmailInk {
+  /** The masthead disc, the rule under the name, the gift ticket, the button. */
+  fill: string;
+  /** Text on `fill`. */
+  onFill: string;
+}
+
+/**
+ * Hex transcriptions of the inks in `$lib/guest-accent`, which are oklch and so
+ * unreadable to mail clients. Converted from each `fill`/`onFill` (OKLab to
+ * linear sRGB to gamma), not picked by eye, so a guest's mail matches the guest
+ * pages exactly. Move these when an ink moves. The house amber is the one light
+ * fill and keeps dark text; the other seven are dark fills under the same cream.
+ */
+const CREAM = '#fefaf1';
+
+export const INK: Record<GuestAccentKey, EmailInk> = {
+  amber: { fill: '#f3b033', onFill: '#20170f' },
+  terracotta: { fill: '#a5492b', onFill: CREAM },
+  burgundy: { fill: '#923240', onFill: CREAM },
+  olive: { fill: '#5d6b2b', onFill: CREAM },
+  forest: { fill: '#346b49', onFill: CREAM },
+  teal: { fill: '#1f7074', onFill: CREAM },
+  navy: { fill: '#375587', onFill: CREAM },
+  plum: { fill: '#70447a', onFill: CREAM }
+};
+
+/**
+ * CustomersFly's own mail knows no restaurant, so it prints in charcoal: the
+ * masthead rule and the code block. Its one button is the lamp instead.
+ */
+export const PLATFORM_INK: EmailInk = { fill: PALETTE.ink, onFill: CREAM };
+
+/** The lamp, for the single button on CustomersFly's own mail. */
+export const LAMP: EmailInk = { fill: PALETTE.amber, onFill: PALETTE.onAmber };
+
+/** The ink to print a guest email in: the restaurant's stored accent, else the house amber. */
+export function emailInk(accent?: string | null): EmailInk {
+  return INK[parseGuestAccent(accent) ?? DEFAULT_GUEST_ACCENT];
+}
+
 // Rubik is the app's face; mail clients that block webfonts get the system sans.
 export const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 export const FONT_DISPLAY = FONT_SANS;
@@ -46,9 +89,9 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-/** A section heading in the display serif. `text` is plain text. */
+/** The one heading, in the display face. `text` is plain text. */
 export function heading(text: string): string {
-  return `<h1 style="font-family:${FONT_DISPLAY};font-size:26px;line-height:1.1;font-weight:800;letter-spacing:-0.02em;margin:0 0 12px;color:${PALETTE.ink};">${escapeHtml(text)}</h1>`;
+  return `<h1 style="font-family:${FONT_DISPLAY};font-size:28px;line-height:1.05;font-weight:800;letter-spacing:-0.02em;margin:0 0 14px;color:${PALETTE.ink};">${escapeHtml(text)}</h1>`;
 }
 
 /** A body paragraph. `inner` is markup the caller has already escaped. */
@@ -66,44 +109,56 @@ export function note(text: string, margin = '0'): string {
   return paragraph(escapeHtml(text), { muted: true, small: true, margin });
 }
 
-/** The one call to action: the lamp, a full-width amber block like the app's buttons. */
-export function button(href: string, label: string): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;"><tr>
-<td align="center" bgcolor="${PALETTE.amber}" style="border-radius:14px;background:${PALETTE.amber};">
-<a href="${escapeHtml(href)}" style="display:block;padding:16px 24px;font-family:${FONT_SANS};font-size:16px;font-weight:700;line-height:1.3;color:${PALETTE.onAmber};text-decoration:none;border-radius:14px;text-align:center;">${escapeHtml(label)}</a>
+/**
+ * The one call to action: a full-width block like the app's buttons, filled in
+ * the restaurant's ink. CustomersFly's own mail passes no ink and gets the lamp.
+ */
+export function button(href: string, label: string, ink: EmailInk = LAMP): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
+<td align="center" bgcolor="${ink.fill}" style="border-radius:14px;background:${ink.fill};">
+<a href="${escapeHtml(href)}" style="display:block;padding:16px 24px;font-family:${FONT_SANS};font-size:16px;font-weight:700;line-height:1.3;color:${ink.onFill};text-decoration:none;border-radius:14px;text-align:center;">${escapeHtml(label)}</a>
 </td></tr></table>`;
 }
 
 /**
- * The offer as a voucher: the description in one dashed block, the promo code
- * beneath it when there is one. No expiry line: validity lives in the offer text.
+ * The offer as a voucher: a block filled in the restaurant's ink, the gift
+ * across the top and the promo code under it when there is one. No expiry line:
+ * validity lives in the offer text.
  */
-export function offerTicket(opts: { description: string; promoCode?: string | null }): string {
+export function offerTicket(
+  opts: { description: string; promoCode?: string | null },
+  ink: EmailInk = emailInk()
+): string {
   const { description, promoCode } = opts;
   const codeHtml = promoCode
     ? `
-<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};margin:14px 0 6px;">Use code at checkout</div>
-<div style="font-family:${FONT_MONO};font-size:26px;font-weight:700;letter-spacing:0.15em;color:${PALETTE.ink};">${escapeHtml(promoCode)}</div>`
+<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${ink.onFill};opacity:0.85;margin:8px 0 0;">Use code at checkout</div>
+<div style="font-family:${FONT_MONO};font-size:24px;line-height:1.2;letter-spacing:0.1em;color:${ink.onFill};margin:8px 0 0;">${escapeHtml(promoCode)}</div>`
     : '';
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
-<td align="center" bgcolor="${PALETTE.amberTint}" style="border:1px dashed ${PALETTE.amberInk};border-radius:12px;background:${PALETTE.amberTint};padding:22px 20px;">
-<div style="font-family:${FONT_SANS};font-size:17px;font-weight:600;line-height:1.45;color:${PALETTE.ink};">${escapeHtml(description)}</div>${codeHtml}
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;"><tr>
+<td bgcolor="${ink.fill}" style="border-radius:16px;background:${ink.fill};padding:16px 18px;">
+<div style="font-family:${FONT_SANS};font-size:17px;font-weight:700;line-height:1.3;color:${ink.onFill};">${escapeHtml(description)}</div>${codeHtml}
 </td></tr></table>`;
 }
 
 /** A guest's gifts, one ticket each, as the offer page draws them. */
 export function offerTickets(
-  offers: Array<{ description: string; promoCode?: string | null }>
+  offers: Array<{ description: string; promoCode?: string | null }>,
+  ink: EmailInk = emailInk()
 ): string {
-  return offers.map((offer) => offerTicket(offer)).join('\n');
+  return offers.map((offer) => offerTicket(offer, ink)).join('\n');
 }
 
 /** A bare code in the ticket's frame — the sign-in code, which has no offer. */
-export function codeBlock(code: string, label = 'Your offer code'): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
-<td align="center" bgcolor="${PALETTE.amberTint}" style="border:1px dashed ${PALETTE.amberInk};border-radius:12px;background:${PALETTE.amberTint};padding:18px 20px;">
-<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};margin:0 0 6px;">${escapeHtml(label)}</div>
-<div style="font-family:${FONT_MONO};font-size:26px;font-weight:700;letter-spacing:0.15em;color:${PALETTE.ink};">${escapeHtml(code)}</div>
+export function codeBlock(
+  code: string,
+  label = 'Your offer code',
+  ink: EmailInk = PLATFORM_INK
+): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;"><tr>
+<td bgcolor="${ink.fill}" style="border-radius:16px;background:${ink.fill};padding:16px 18px;">
+<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${ink.onFill};opacity:0.85;">${escapeHtml(label)}</div>
+<div style="font-family:${FONT_MONO};font-size:24px;line-height:1.2;letter-spacing:0.1em;color:${ink.onFill};margin:8px 0 0;">${escapeHtml(code)}</div>
 </td></tr></table>`;
 }
 
@@ -118,7 +173,7 @@ export function quoteBlock(text: string, label?: string): string {
   // CRLF first, or a Windows-typed message gains a stray carriage return per break.
   const body = escapeHtml(text).replaceAll('\r\n', '\n').replaceAll('\n', '<br />');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
-<td bgcolor="${PALETTE.canvas}" style="border:1px solid ${PALETTE.hairline};border-radius:12px;background:${PALETTE.canvas};padding:18px 20px;">
+<td bgcolor="${PALETTE.canvas}" style="border:1px solid ${PALETTE.hairline};border-radius:16px;background:${PALETTE.canvas};padding:18px 20px;">
 ${caption}<div style="font-family:${FONT_SANS};font-size:15px;line-height:1.65;color:${PALETTE.ink};">${body}</div>
 </td></tr></table>`;
 }
@@ -139,24 +194,29 @@ ${cells}
 </table>`;
 }
 
-/** The no-logo masthead badge, in pure HTML so it survives image blocking. */
-export function monogram(name: string): string {
-  return `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 14px;"><tr>
-<td width="56" height="56" align="center" valign="middle" bgcolor="${PALETTE.amberTint}" style="width:56px;height:56px;border-radius:9999px;background:${PALETTE.amberTint};font-family:${FONT_DISPLAY};font-size:26px;line-height:56px;font-weight:700;color:${PALETTE.amberInk};">${escapeHtml(monogramLetter(name))}</td>
+/** The no-logo masthead badge: a disc of the restaurant's ink, in pure HTML so it survives image blocking. */
+export function monogram(name: string, ink: EmailInk = emailInk()): string {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 12px;"><tr>
+<td width="56" height="56" align="center" valign="middle" bgcolor="${ink.fill}" style="width:56px;height:56px;border-radius:9999px;background:${ink.fill};font-family:${FONT_DISPLAY};font-size:26px;line-height:56px;font-weight:800;color:${ink.onFill};">${escapeHtml(monogramLetter(name))}</td>
 </tr></table>`;
 }
 
-function masthead(brandName: string, logoUrl: string | undefined, platform: boolean): string {
+function masthead(
+  brandName: string,
+  logoUrl: string | undefined,
+  platform: boolean,
+  ink: EmailInk
+): string {
   // `width:auto; height:auto` with both maxima is the one combination that fits
   // a replaced element into 240x64 without distorting it (no `object-fit` in
   // mail). The `height` attribute is Outlook's fallback, which ignores `max-*`.
   const mark = logoUrl
-    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(brandName)}" height="64" style="display:block;margin:0 auto 14px;width:auto;height:auto;max-width:240px;max-height:64px;border:0;outline:none;text-decoration:none;" />`
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(brandName)}" height="64" style="display:block;margin:0 auto 12px;width:auto;height:auto;max-width:240px;max-height:64px;border:0;outline:none;text-decoration:none;" />`
     : platform
       ? ''
-      : monogram(brandName);
-  return `${mark}<div style="font-family:${FONT_DISPLAY};font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-0.01em;color:${PALETTE.ink};">${escapeHtml(brandName)}</div>
-<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:14px auto 0;"><tr><td width="48" height="3" bgcolor="${PALETTE.amber}" style="width:48px;height:3px;background:${PALETTE.amber};font-size:0;line-height:0;">&nbsp;</td></tr></table>`;
+      : monogram(brandName, ink);
+  return `${mark}<div style="font-family:${FONT_DISPLAY};font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-0.02em;color:${PALETTE.ink};">${escapeHtml(brandName)}</div>
+<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:12px auto 0;"><tr><td width="48" height="4" bgcolor="${ink.fill}" style="width:48px;height:4px;border-radius:2px;background:${ink.fill};font-size:0;line-height:0;">&nbsp;</td></tr></table>`;
 }
 
 export function emailShell(opts: {
@@ -170,6 +230,12 @@ export function emailShell(opts: {
   logoUrl?: string;
   /** CustomersFly's own mail: wordmark only, no "on behalf of" or "Powered by". */
   platform?: boolean;
+  /**
+   * The restaurant's ink, from `emailInk(restaurant.accent)`, for the masthead
+   * disc and rule. Omitted, platform mail prints in charcoal and a guest email
+   * falls back to the house amber.
+   */
+  ink?: EmailInk;
 }): string {
   const {
     brandName,
@@ -178,7 +244,8 @@ export function emailShell(opts: {
     unsubscribeUrl,
     postalAddress,
     logoUrl,
-    platform = false
+    platform = false,
+    ink = platform ? PLATFORM_INK : emailInk()
   } = opts;
   const footerLines = [
     ...(platform ? [] : [`Sent by ${SITE_NAME} on behalf of ${escapeHtml(brandName)}`]),
@@ -208,9 +275,9 @@ export function emailShell(opts: {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PALETTE.canvas}" style="background:${PALETTE.canvas};">
 <tr><td align="center" style="padding:32px 12px;">
 <!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PALETTE.card}" style="max-width:520px;background:${PALETTE.card};border:1px solid ${PALETTE.hairline};border-radius:16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PALETTE.card}" style="max-width:520px;background:${PALETTE.card};border:1px solid ${PALETTE.hairline};border-bottom:2px solid ${PALETTE.hairline};border-radius:24px;">
 <tr><td align="center" style="padding:32px 32px 0;">
-${masthead(brandName, logoUrl, platform)}
+${masthead(brandName, logoUrl, platform, ink)}
 </td></tr>
 <tr><td style="padding:24px 32px 32px;font-family:${FONT_SANS};font-size:15px;line-height:1.6;color:${PALETTE.ink};">
 ${contentHtml}
