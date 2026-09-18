@@ -14,12 +14,15 @@
     <p>
       An owner with one restaurant lands on its results; accounts with several get a
       <a class="font-medium underline underline-offset-4" href="/dashboard">chooser</a>. Admins open
-      the same dashboard through Owner view.
+      the same dashboard through Owner view. A band above every screen carries the restaurant's
+      mark, its name, a status chip, Switch restaurant and the Results, Campaigns and Settings tabs.
     </p>
     <p>
-      Tiles show lifetime VIP signups, welcome-offer clicks or in-store redemptions, the use rate,
-      and Google reviews when readings exist. Redemption mode determines which actions appear. Each
-      tile shows its change over the selected period.
+      Tiles show lifetime VIP signups, welcome-offer clicks or in-store redemptions and the use
+      rate. Redemption mode determines which actions appear, so a restaurant sees three or four
+      tiles. Each tile shows its change over the selected period. VIP signups is the highlighted
+      tile: it is the number the page is about. Google review figures sit on the New Google reviews
+      chart below, which states the total, the starting count and the reading date.
     </p>
     <Callout tone="note" title="Results follows the welcome offer">
       Birthday and one-time offers have their own campaign results. The dashboard chooser and admin
@@ -29,6 +32,12 @@
       The 7 / 30 / 90 day control scopes changes and charts. Shorter ranges group by day; 90 days
       groups by week. Every chart has a View as table option. Partner restaurants also have a
       Signups by source table for that range.
+    </p>
+    <p>
+      A Recent activity list beside the signups chart shows the last six real events: new signups
+      and where they scanned, offer links tapped, gifts shown in store, and Google review counts
+      that moved. It is not scoped by the range control, and it is empty on the demo restaurant,
+      whose figures are generated rather than counted.
     </p>
   </div>
 

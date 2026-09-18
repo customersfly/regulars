@@ -148,6 +148,10 @@ The 7 / 30 / 90 day control scopes tile changes and charts. Ninety-day charts gr
 shorter ranges group by day. Charts have table alternatives. Partner restaurants also show
 signups by source for the selected range.
 
+A recent-activity list shows the last six real events (signups with their source, offer links
+tapped, gifts shown in store, and review counts that moved). It ignores the range control and is
+empty for the demo restaurant, whose figures are generated rather than counted.
+
 Google reviews are snapshots from scheduled Places lookups for unpaused restaurants with a place
 ID and configured key, due when no reading is newer than 20 hours. The first successful reading
 is the baseline. Missing readings carry the previous level; a range with no opening baseline is
