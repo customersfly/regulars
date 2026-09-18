@@ -24,6 +24,10 @@
         // `cta` is the lamp: the one lit control on a screen, charcoal text on
         // amber. `cta-inverse` is charcoal with lit text, for a light ground.
         cta: 'rounded-[0.875rem] bg-primary font-bold text-primary-foreground hover:bg-primary/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
+        // `cta-charcoal` is the same block with the ground's own ink as text, for
+        // a screen whose lamp is already spent elsewhere.
+        'cta-charcoal':
+          'rounded-[0.875rem] bg-foreground font-bold text-background hover:bg-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
         'cta-inverse':
           'rounded-[0.875rem] bg-foreground font-bold text-primary hover:bg-foreground/90 dark:text-primary [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5'
       },

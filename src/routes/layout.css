@@ -32,6 +32,10 @@
   --accent: oklch(0.92 0.02 85);
   --accent-foreground: oklch(0.32 0.012 60);
   --destructive: oklch(0.5 0.17 25);
+  /* The second and third surfaces of a three-block row (the card is the first).
+     Charcoal on either clears 10:1. */
+  --peach: oklch(0.88 0.08 45);
+  --lilac: oklch(0.87 0.07 300);
   --border: oklch(0.86 0.01 80);
   --input: oklch(0.86 0.01 80);
   --ring: oklch(0.86 0.17 88);
@@ -43,7 +47,8 @@
   --chart-3: oklch(0.42 0.11 60); /* 8.49:1 */
   --chart-4: oklch(0.62 0.15 72); /* 3.63:1 */
   --chart-5: oklch(0.34 0.07 55); /* 11.67:1 */
-  --radius: 1rem;
+  /* 10px base: rounded-xl is 14px (controls), rounded-3xl 22px (tiles), rounded-4xl 26px (blocks). */
+  --radius: 0.625rem;
   --sidebar: oklch(0.99 0.005 80);
   --sidebar-foreground: oklch(0.24 0.012 60);
   --sidebar-primary: oklch(0.86 0.17 88);
@@ -72,6 +77,8 @@
   --accent: oklch(0.32 0.014 62);
   --accent-foreground: oklch(0.96 0.01 85);
   --destructive: oklch(0.78 0.14 25);
+  --peach: oklch(0.34 0.05 45);
+  --lilac: oklch(0.33 0.05 300);
   --border: oklch(0.33 0.012 60);
   --input: oklch(0.36 0.012 60);
   --ring: oklch(0.86 0.17 88);
@@ -113,6 +120,8 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-peach: var(--peach);
+  --color-lilac: var(--lilac);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);

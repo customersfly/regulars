@@ -26,7 +26,9 @@ and `.env.example` when affected.
   figures; body and card titles are Rubik 400 to 700. No serif anywhere. Tracked caps are only for
   printed objects and table heads, never a kicker above a heading.
 - Surfaces: tiles are `bg-card` with `shadow-hard` on the light ground and no shadow in dark.
-  No other shadows except a dialog's. Radius comes from `--radius`; buttons are `rounded-xl`.
+  No other shadows except a dialog's. Radius comes from `--radius` (10px base): controls and fields
+  are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. Charcoal blocks use
+  `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
 - CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
   `cta` / `cta-sm`; guest doors use `guest` in the restaurant's ink.
 - Scrolling tab rails use the `rail` action and `rail-fade`. `CONTACT_EMAIL` in `$lib/constants.ts`
