@@ -55,14 +55,15 @@
 <header class="mx-auto w-full max-w-5xl px-4 pt-7">
   <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
     <BrandMark name={data.restaurantName} logoKey={null} size="band" tone="filled" />
-    <h1 class="min-w-0 flex-1 truncate font-display text-3xl sm:text-4xl">
+    <!-- `basis-48`: on a phone the name keeps its line and the chip drops below it. -->
+    <h1 class="min-w-0 flex-1 basis-48 truncate font-display text-3xl sm:text-4xl">
       {data.restaurantName}
     </h1>
     <!-- The same words the demo restaurant's real owner band wears. Charcoal,
          not the lamp: the results block below lights the one tile this screen
          is about, and a caveat is not that tile. -->
     <span
-      class="rounded-full bg-foreground px-3 py-1 text-xs font-bold text-background max-sm:basis-full max-sm:self-start"
+      class="rounded-full bg-foreground px-3 py-1 text-xs font-bold whitespace-nowrap text-background"
     >
       Demo &middot; sample figures
     </span>
