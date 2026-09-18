@@ -275,7 +275,8 @@ export async function runBirthdays(
                   unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
                   contactEmail: work.restaurant.contactEmail ?? undefined,
                   postalAddress: work.restaurant.address ?? undefined,
-                  logoUrl: logoUrl(origin, work.restaurant)
+                  logoUrl: logoUrl(origin, work.restaurant),
+                  accent: work.restaurant.accent
                 }),
           sms: !texts
             ? undefined

@@ -374,6 +374,7 @@ function reviewContext(row: Row, origin: string): ReviewRequestContext {
     postalAddress: row.restaurant.address,
     slug: row.restaurant.slug,
     logoKey: row.restaurant.logoKey,
+    accent: row.restaurant.accent,
     origin
   };
 }
@@ -715,7 +716,8 @@ export async function runSequence(
                 unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
                 contactEmail: r.restaurant.contactEmail ?? undefined,
                 postalAddress: r.restaurant.address ?? undefined,
-                logoUrl: logoUrl(origin, r.restaurant)
+                logoUrl: logoUrl(origin, r.restaurant),
+                accent: r.restaurant.accent
               }),
             reminders,
             now

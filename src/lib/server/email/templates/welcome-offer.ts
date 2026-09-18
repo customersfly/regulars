@@ -4,6 +4,7 @@ import { joinOffers, type OfferLike } from '$lib/offer-text';
 import { parseRedemption, redeemsInStore, redeemsOnline } from '$lib/redemption';
 import {
   button,
+  emailInk,
   emailShell,
   escapeHtml,
   heading,
@@ -30,6 +31,8 @@ export interface OfferEmailData {
   postalAddress?: string;
   /** Absolute URL of the restaurant's logo, if it has one. */
   logoUrl?: string;
+  /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
+  accent?: string | null;
 }
 
 /**
@@ -131,18 +134,20 @@ export function welcomeOfferEmail(data: OfferSetEmailData): EmailMessage {
     : `Welcome to ${data.restaurantName}: your gift is inside`;
   const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
   const cta = offerCta(data.redemption, anyCode, 'gift', data.offers.length);
+  const ink = emailInk(data.accent);
   const html = emailShell({
     brandName: data.restaurantName,
     logoUrl: data.logoUrl,
+    ink,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
     preheader: joinOffers(data.offers.map((o) => o.description)),
     contentHtml: `
 ${heading(`You're officially a VIP, ${firstName(data.name)}!`)}
 ${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list. As a welcome gift, ${many ? 'pick one of these' : "here's something"} for your next order:`)}
-${offerTickets(data.offers)}
+${offerTickets(data.offers, ink)}
 ${paragraph(cta.lead, { muted: true })}
-${button(data.offerUrl, cta.button)}
+${button(data.offerUrl, cta.button, ink)}
 ${note('See you soon!')}`
   });
   const text = `You're officially a VIP, ${firstName(data.name)}!

@@ -60,7 +60,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,
-    logoUrl: logoUrl(url.origin, rest)
+    logoUrl: logoUrl(url.origin, rest),
+    accent: rest.accent
   };
 
   // The texts build a real-length /go URL: the /demo fallback is ~30 characters
@@ -142,7 +143,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
           unsubscribeUrl,
           contactEmail: rest.contactEmail ?? undefined,
           postalAddress: rest.address ?? undefined,
-          logoUrl: logoUrl(url.origin, rest)
+          logoUrl: logoUrl(url.origin, rest),
+          accent: rest.accent
         })
       ),
       sms: reviewTexts

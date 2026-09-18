@@ -41,6 +41,9 @@ export interface EmailInk {
   onFill: string;
 }
 
+/** `$lib/guest-accent`'s cream, the text on all seven dark inks. */
+const CREAM = '#fefaf1';
+
 /**
  * Hex transcriptions of the inks in `$lib/guest-accent`, which are oklch and so
  * unreadable to mail clients. Converted from each `fill`/`onFill` (OKLab to
@@ -48,8 +51,6 @@ export interface EmailInk {
  * pages exactly. Move these when an ink moves. The house amber is the one light
  * fill and keeps dark text; the other seven are dark fills under the same cream.
  */
-const CREAM = '#fefaf1';
-
 export const INK: Record<GuestAccentKey, EmailInk> = {
   amber: { fill: '#f3b033', onFill: '#20170f' },
   terracotta: { fill: '#a5492b', onFill: CREAM },
