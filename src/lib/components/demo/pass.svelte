@@ -1,15 +1,12 @@
 <script lang="ts">
-  import { cn } from '$lib/utils';
   import { DEMO_STEPS } from './steps';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import CheckIcon from '@lucide/svelte/icons/check';
-  import TicketIcon from '@lucide/svelte/icons/ticket';
 
   /**
-   * The hub's status artefact: a guest pass, torn along its stub. The notch
-   * circles are painted in the page background and hung half outside the
-   * panel; `overflow-hidden` clips them, which is what cuts the hole.
+   * The hub's status artefact: a guest pass, printed as a charcoal block with
+   * one flat amber disc in the corner. The header keeps its right padding so
+   * no line ever runs over the disc.
    */
   let {
     name,
@@ -28,75 +25,38 @@
   let total = DEMO_STEPS.length;
 </script>
 
-<div class="relative overflow-hidden rounded-[2rem] border bg-card shadow-md shadow-foreground/5">
-  <div class="relative px-6 pt-6 pb-7 sm:px-8">
-    <div class="flex items-start justify-between gap-4">
-      <div class="min-w-0">
-        <!-- Tracked caps: the label printed on the pass, not a kicker over a heading. -->
-        <p
-          class="flex items-center gap-1.5 text-[0.65rem] font-semibold tracking-[0.24em] text-primary-ink uppercase"
-        >
-          <TicketIcon class="size-3.5" />
-          Guest pass
-        </p>
-        <p class="mt-2 font-display text-2xl leading-tight font-semibold tracking-tight">
-          Trattoria Sole
-        </p>
-      </div>
-      <p class="shrink-0 text-xs text-muted-foreground">~3 min</p>
-    </div>
+<div
+  class="relative flex flex-col gap-5 overflow-hidden rounded-[2rem] bg-foreground p-6 text-background sm:p-8"
+>
+  <div
+    class="absolute -top-12 -right-12 size-36 rounded-full bg-primary sm:-top-16 sm:-right-16 sm:size-52"
+    aria-hidden="true"
+  ></div>
 
-    <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <p class="text-sm text-muted-foreground">
+  <div class="relative flex flex-col gap-3 pr-20 sm:pr-32">
+    <p class="text-sm font-bold">Guest pass</p>
+    <p class="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[0.9]">Trattoria Sole</p>
+    <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-background/75">
+      <span>~3 min</span>
+      <span>
         {#if name}
-          Admits <span class="font-medium text-foreground">{name}</span>: guest, then owner
+          Admits <span class="font-medium text-background">{name}</span>: guest, then owner
         {:else}
           Admits one: guest, then owner
         {/if}
-      </p>
-      <p class="text-xs text-muted-foreground">{done} of {total} done</p>
+      </span>
+      <span>{done} of {total} done</span>
     </div>
-
-    <ol class="mt-5 flex flex-wrap gap-1.5" aria-label="Walkthrough steps">
-      {#each DEMO_STEPS as { label }, i (label)}
-        {@const complete = i < done}
-        <li
-          class={cn(
-            'flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem]',
-            complete
-              ? 'bg-primary/15 font-medium text-primary-ink'
-              : 'bg-muted text-muted-foreground'
-          )}
-        >
-          {#if complete}
-            <CheckIcon class="size-3" />
-            <span class="sr-only">Done:</span>
-          {/if}
-          {label}
-        </li>
-      {/each}
-    </ol>
-
-    <!-- Desktop only: below `lg` the current step card carries this same button a screen down. -->
-    <Button href={primary.href} variant="cta" size="cta" class="mt-6 w-full max-lg:hidden">
-      {primary.label}
-      <ArrowRightIcon />
-    </Button>
   </div>
 
-  <!-- The tear. The notches hang off the stub's top edge, so they stay on the rule however the copy wraps. -->
-  <div class="relative border-t border-dashed px-6 py-4 sm:px-8">
-    <div
-      class="absolute top-0 -left-3 size-6 -translate-y-1/2 rounded-full bg-background"
-      aria-hidden="true"
-    ></div>
-    <div
-      class="absolute top-0 -right-3 size-6 -translate-y-1/2 rounded-full bg-background"
-      aria-hidden="true"
-    ></div>
-    <p class="text-[0.7rem] leading-relaxed text-muted-foreground">
-      The email and the text are really sent. Everything you enter is deleted after {retentionDays}
-      days.
-    </p>
-  </div>
+  <!-- Desktop only: below `lg` the current step card carries this same button a screen down. -->
+  <Button href={primary.href} variant="cta" size="cta" class="relative self-start max-lg:hidden">
+    {primary.label}
+    <ArrowRightIcon />
+  </Button>
+
+  <p class="relative text-[13px] leading-relaxed text-background/75">
+    The email and the text are really sent. Everything you enter is deleted after {retentionDays}
+    days.
+  </p>
 </div>
