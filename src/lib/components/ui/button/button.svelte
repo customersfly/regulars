@@ -28,8 +28,10 @@
         // a screen whose lamp is already spent elsewhere.
         'cta-charcoal':
           'rounded-[0.875rem] bg-foreground font-bold text-background hover:bg-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
+        // Charcoal in both modes: `primary-foreground` never flips, so the pair
+        // stays 10.69:1 in the dark, where `foreground` would be near-white.
         'cta-inverse':
-          'rounded-[0.875rem] bg-foreground font-bold text-primary hover:bg-foreground/90 dark:text-primary [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5'
+          'rounded-[0.875rem] bg-primary-foreground font-bold text-primary hover:bg-primary-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5'
       },
       size: {
         // Sized for the call-to-action variants, and for any control a guest

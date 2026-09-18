@@ -136,12 +136,7 @@
   <div class="mt-8 flex flex-col items-center gap-3">
     <!-- Charcoal, not the lamp: on the guest paper the restaurant's ink is the
          only accent, and it is too dark to letter a charcoal button with. -->
-    <Button
-      href="/demo/dashboard"
-      variant="cta-inverse"
-      size="guest"
-      class="w-full text-background dark:text-background"
-    >
+    <Button href="/demo/dashboard" variant="cta-charcoal" size="guest" class="w-full">
       See it land on the dashboard
       <ArrowRightIcon />
     </Button>

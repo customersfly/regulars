@@ -106,15 +106,8 @@
 
     <div class="mt-auto pt-2">
       {#if state === 'current'}
-        <!-- A span, not a `<Button>`: a button nested in the card's link is invalid markup.
-             The tile under it is the lamp in either mode, so the control is pinned to the
-             pair that does not flip: charcoal, lettered in amber. -->
-        <span
-          class={cn(
-            buttonVariants({ variant: 'cta-inverse', size: 'cta-sm' }),
-            'bg-primary-foreground text-primary hover:bg-primary-foreground/90 dark:text-primary'
-          )}
-        >
+        <!-- A span, not a `<Button>`: a button nested in the card's link is invalid markup. -->
+        <span class={buttonVariants({ variant: 'cta-inverse', size: 'cta-sm' })}>
           {cta}
           <ArrowRightIcon />
         </span>

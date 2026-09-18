@@ -206,15 +206,7 @@
       CustomersFly sets it up and runs it for your restaurant. You serve the food.
     </p>
     <div class="mt-1 flex flex-wrap items-center justify-center gap-3">
-      <!-- Lettered in the ground colour, not the lamp: in the dark this
-           control's fill is the near-white foreground, which amber cannot be
-           read on. -->
-      <Button
-        href="/#how-it-works"
-        variant="cta-inverse"
-        size="cta"
-        class="text-background dark:text-background"
-      >
+      <Button href="/#how-it-works" variant="cta-charcoal" size="cta">
         See how it works for yours
         <ArrowRightIcon />
       </Button>
