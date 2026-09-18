@@ -238,7 +238,7 @@ describe('the restaurant ink', () => {
     return (lighter + 0.05) / (darker + 0.05);
   };
 
-  it('fills the masthead disc, the rule, the ticket and the button with the stored accent', () => {
+  it('fills the masthead disc, the rule, the ticket tab and the button with the stored accent', () => {
     const html = inked('terracotta');
     expect(html.split(`background:${INK.terracotta.fill}`).length - 1).toBe(4);
     expect(html).toContain(`color:${INK.terracotta.onFill}`);
