@@ -57,12 +57,7 @@
     </p>
 
     <div class="mt-2 flex flex-wrap items-center justify-center gap-2.5">
-      <Button
-        href="/"
-        variant="cta-inverse"
-        size="cta"
-        class="h-12 px-6 text-background dark:text-background"
-      >
+      <Button href="/" variant="cta-charcoal" size="cta" class="h-12 px-6">
         <HouseIcon />
         Back to home
       </Button>

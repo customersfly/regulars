@@ -2,10 +2,8 @@
   // The loop in three blocks. Every timing named here is the one the schedules
   // actually use; reconcile against the handbook before changing them.
   //
-  // `tint` is a literal value, not a token: the peach and the lilac are the two
-  // colours the mock gives this row and the palette has no slot for them, so the
-  // blocks carry their own ink and do not repaint in the dark. Block one is the
-  // themed card, which is what keeps the row anchored to the page.
+  // `tint` names the row's three surfaces: the card, then the peach and lilac
+  // tokens, which have dark counterparts measured for the foreground.
   const steps = [
     {
       n: '1',
@@ -17,13 +15,13 @@
       n: '2',
       title: 'The offer goes out',
       copy: 'Email and text in the same minute, with the gift, its tracked link and the code for your till. One reminder on day four if the link is untouched.',
-      tint: 'bg-[oklch(0.88_0.08_45)] text-[oklch(0.24_0.012_60)]'
+      tint: 'bg-peach text-foreground'
     },
     {
       n: '3',
       title: 'They come back',
       copy: 'Online, the link drops them on your ordering site, code in hand. In store, it opens a ticket to show staff. A review request follows the visit.',
-      tint: 'bg-[oklch(0.87_0.07_300)] text-[oklch(0.24_0.012_60)]'
+      tint: 'bg-lilac text-foreground'
     }
   ];
 </script>

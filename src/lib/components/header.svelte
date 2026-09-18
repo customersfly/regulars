@@ -35,12 +35,6 @@
     { title: "What's included", href: '/#included', section: 'included' }
   ];
 
-  // Charcoal with the ground's own ink on it. The foundation has the lamp
-  // (`cta`) and charcoal-with-lit-text (`cta-inverse`); this is the quiet third
-  // control the mocks use wherever the lamp is already spent elsewhere on the
-  // screen, so it overrides only the text colour.
-  const INK = 'text-background dark:text-background';
-
   let mobileMenuOpen = $state(false);
   let signOutDialogOpen = $state(false);
   let scrollY = $state(0);
@@ -270,7 +264,7 @@
           >
             Log in
           </Button>
-          <Button href="/demo" variant="cta-inverse" size="cta-sm" class={INK}>
+          <Button href="/demo" variant="cta-charcoal" size="cta-sm">
             Try the demo
             <ArrowRightIcon />
           </Button>

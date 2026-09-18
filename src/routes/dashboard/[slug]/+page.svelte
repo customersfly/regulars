@@ -81,9 +81,8 @@
             <Button
               href="/dashboard/{data.slug}/qr/pdf"
               download
-              variant="cta-inverse"
+              variant="cta-charcoal"
               size="cta-sm"
-              class="text-background dark:text-background"
             >
               <DownloadIcon />
               Download card PDF

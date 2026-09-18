@@ -96,7 +96,6 @@
   const FIELD =
     'min-h-12 rounded-xl border-2 border-border bg-background px-3.5 text-base md:text-sm';
   // Every Save on this page is charcoal: nothing here is the screen's lit thing.
-  const SAVE = 'text-background dark:text-background';
 </script>
 
 <Seo title="Settings" description="Your restaurant's ordering site and branding." noindex />
@@ -205,13 +204,7 @@
             </Field.FieldDescription>
           </Field.Field>
           <div>
-            <Button
-              type="submit"
-              variant="cta-inverse"
-              size="cta-sm"
-              class={SAVE}
-              disabled={savingOrdering}
-            >
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingOrdering}>
               {#if savingOrdering}<Spinner />{/if}
               Save ordering site
             </Button>
@@ -304,13 +297,7 @@
               </Field.FieldDescription>
             </Field.Field>
             <div>
-              <Button
-                type="submit"
-                variant="cta-inverse"
-                size="cta-sm"
-                class={SAVE}
-                disabled={savingContact}
-              >
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingContact}>
                 {#if savingContact}<Spinner />{/if}
                 Save reply address
               </Button>
@@ -409,7 +396,7 @@
           </fieldset>
 
           <div>
-            <Button type="submit" variant="cta-inverse" size="cta-sm" class={SAVE}>Save ink</Button>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm">Save ink</Button>
           </div>
         </form>
       </Card.Content>
@@ -470,9 +457,8 @@
             <div class="flex flex-wrap items-center gap-2">
               <Button
                 type="submit"
-                variant="cta-inverse"
+                variant="cta-charcoal"
                 size="cta-sm"
-                class={SAVE}
                 disabled={uploading || removing}
               >
                 {#if uploading}<Spinner />{/if}

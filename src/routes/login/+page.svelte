@@ -167,13 +167,7 @@
             <div class="mt-6 flex flex-wrap items-center gap-3">
               <!-- Charcoal, not the lamp: the card above is already lit. The
                    text override keeps a second amber off this screen. -->
-              <Button
-                type="submit"
-                variant="cta-inverse"
-                size="cta-sm"
-                class="text-background dark:text-background"
-                disabled={submitting}
-              >
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={submitting}>
                 {#if submitting}
                   <Spinner />
                 {/if}
