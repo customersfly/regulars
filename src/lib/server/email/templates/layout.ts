@@ -13,27 +13,28 @@ import { monogramLetter } from '$lib/monogram';
  */
 export const PALETTE = {
   /** --background */
-  canvas: '#fcf8f3',
+  canvas: '#f0ece5',
   /** --card */
-  card: '#fffdf9',
+  card: '#fefbf8',
   /** --foreground */
-  ink: '#271d19',
+  ink: '#241e1a',
   /** --muted-foreground */
-  muted: '#726158',
-  /** --border */
-  hairline: '#e5ded3',
-  /** --primary; the same amber as the logo */
-  amber: '#f3b033',
+  muted: '#635c55',
+  /** --border, and the 2px hard drop under the card */
+  hairline: '#dcd6cc',
+  /** --primary: the lamp, the same amber as the mark on charcoal */
+  amber: '#ffc921',
   /** --primary-ink: amber dark enough to read as text or a border */
-  amberInk: '#9d5e00',
-  /** --primary at 15% over the card: badge and ticket fill */
-  amberTint: '#fdf1db',
-  /** --primary-foreground: text on an amber button */
-  onAmber: '#20170f'
+  amberInk: '#985700',
+  /** --accent: a warm tint for the ticket and code blocks */
+  amberTint: '#f5ecd8',
+  /** --primary-foreground: text on the lamp */
+  onAmber: '#241e1a'
 } as const;
 
-export const FONT_SANS = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-export const FONT_DISPLAY = "Georgia,'Times New Roman',Times,serif";
+// Rubik is the app's face; mail clients that block webfonts get the system sans.
+export const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+export const FONT_DISPLAY = FONT_SANS;
 export const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
 
 export function escapeHtml(value: string): string {
@@ -47,7 +48,7 @@ export function escapeHtml(value: string): string {
 
 /** A section heading in the display serif. `text` is plain text. */
 export function heading(text: string): string {
-  return `<h1 style="font-family:${FONT_DISPLAY};font-size:24px;line-height:1.25;font-weight:700;margin:0 0 12px;color:${PALETTE.ink};">${escapeHtml(text)}</h1>`;
+  return `<h1 style="font-family:${FONT_DISPLAY};font-size:26px;line-height:1.1;font-weight:800;letter-spacing:-0.02em;margin:0 0 12px;color:${PALETTE.ink};">${escapeHtml(text)}</h1>`;
 }
 
 /** A body paragraph. `inner` is markup the caller has already escaped. */
@@ -65,11 +66,11 @@ export function note(text: string, margin = '0'): string {
   return paragraph(escapeHtml(text), { muted: true, small: true, margin });
 }
 
-/** The one call to action: a full-width amber pill, like the app's buttons. */
+/** The one call to action: the lamp, a full-width amber block like the app's buttons. */
 export function button(href: string, label: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;"><tr>
-<td align="center" bgcolor="${PALETTE.amber}" style="border-radius:9999px;background:${PALETTE.amber};">
-<a href="${escapeHtml(href)}" style="display:block;padding:14px 24px;font-family:${FONT_SANS};font-size:15px;font-weight:600;line-height:1.3;color:${PALETTE.onAmber};text-decoration:none;border-radius:9999px;text-align:center;">${escapeHtml(label)}</a>
+<td align="center" bgcolor="${PALETTE.amber}" style="border-radius:14px;background:${PALETTE.amber};">
+<a href="${escapeHtml(href)}" style="display:block;padding:16px 24px;font-family:${FONT_SANS};font-size:16px;font-weight:700;line-height:1.3;color:${PALETTE.onAmber};text-decoration:none;border-radius:14px;text-align:center;">${escapeHtml(label)}</a>
 </td></tr></table>`;
 }
 

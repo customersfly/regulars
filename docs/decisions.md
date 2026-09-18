@@ -114,10 +114,20 @@ time. Real signup responses do not expose the token: it is the credential to spe
 would multiply reminders and dashboard counts. `offer_item` holds choices; the conditional update
 writes the chosen item and engagement together. A spent offer never frees a second welcome slot.
 
-**The chart palette is a measured amber ramp per mode.** A shared ramp did not meet contrast
-requirements on both backgrounds. Recompute contrast before changing `--chart-*`; one hue cannot
-identify unrelated categorical series. Review charts need an opening baseline, which is why every
-history provider owes `HISTORY_DAYS + 1` days.
+**The chart palette is a measured ramp per mode.** Light leads with charcoal and continues in amber
+at ink weight; dark leads with the lamp. A shared ramp did not meet contrast on both cards, and the
+lamp itself is 1.3:1 on a light card, so it never draws a series there. Recompute contrast before
+changing `--chart-*`; one hue cannot identify unrelated categorical series. Review charts need an
+opening baseline, which is why every history provider owes `HISTORY_DAYS + 1` days.
+
+**One lamp per screen.** Amber is light, not paper or ink: it fills the single control or tile a
+screen is about, and everything else is charcoal, warm grey and near-white. Two lit things on one
+screen make neither read; text on the lamp is always the charcoal foreground (10.69:1), and grey
+captions never sit on it. On guest pages the restaurant's ink is the lamp and ours does not appear.
+
+**The mark changes colour with its ground.** The plane is one drawing in `currentColor`: the lamp
+on charcoal, the foreground on light grounds, the caption grey on guest pages and in email footers.
+The old amber-on-cream mark competed with every lit control near it.
 
 **Printed objects keep their palette across themes.** Table cards, signup previews, sign-in art
 and the pitch deck represent paper, not surrounding app chrome. Guest-page inks are a measured

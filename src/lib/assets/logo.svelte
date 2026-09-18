@@ -6,9 +6,15 @@
   let { class: className }: Props = $props();
 </script>
 
+<!--
+  The paper plane, drawn once and coloured by its ground: it takes `currentColor`,
+  so a parent sets `text-primary` on charcoal (the lamp) or `text-foreground` on a
+  light ground (the ink). It is never the old amber on cream. See docs/decisions.md,
+  "The mark changes colour with its ground".
+-->
 <svg class={className} viewBox="99 13.4 713 713" role="img" xmlns="http://www.w3.org/2000/svg">
   <title>CustomersFly logo</title>
-  <g transform="translate(0,648) scale(0.1,-0.1)" fill="#F3B033">
+  <g transform="translate(0,648) scale(0.1,-0.1)" fill="currentColor">
     <path
       d="M 7693 5085 c -35 -8 -67 -17 -73 -20 -6 -4 -61 -19 -123 -35 -61 -16 -152 -42 -202 -59
          -104 -34 -287 -84 -395 -107 -41 -9 -107 -29 -146 -45 -40 -15 -112 -35 -160 -44
@@ -40,7 +46,7 @@
          z"
     />
   </g>
-  <g stroke="#F3B033" stroke-linecap="round">
+  <g stroke="currentColor" stroke-linecap="round">
     <line x1="357.1" y1="286.3" x2="127.6" y2="414.6" stroke-width="24.9" />
     <line x1="580.1" y1="435.1" x2="368.8" y2="589.5" stroke-width="23.9" />
     <line x1="294.5" y1="457.2" x2="133.3" y2="546.0" stroke-width="26.3" />
