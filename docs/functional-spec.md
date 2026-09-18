@@ -50,8 +50,9 @@ The admin sets redemption mode, including on later settings saves:
 
 Hosted-page doors are POSTs. Expanding a gift to see its code does not select it. Online submits
 redirect to the ordering site; in-store submits ask the guest to confirm they are in front of
-staff, then show a ten-minute countdown followed by a dated redemption badge. Repeat redemption
-and switching to another gift are refused. In `both` mode a guest can use both doors on their pick.
+staff, then show a ten-minute countdown followed by a dated redemption badge. Once the countdown
+has run out, a restaurant with a Google review URL also offers a review link through
+`/review/{token}`. Repeat redemption and switching to another gift are refused. In `both` mode a guest can use both doors on their pick.
 There is no staff login or verification that staff witnessed the tap.
 
 For direct online redirects, HEAD and prefetch requests do not stamp; plain scanner GETs can.
