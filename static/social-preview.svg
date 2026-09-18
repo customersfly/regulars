@@ -1,10 +1,9 @@
 <svg width="1200" height="630" viewBox="0 0 1200 630" role="img" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
   <title>CustomersFly - Turn first-time guests into regulars</title>
   <desc>Social share image: the CustomersFly paper-plane logo and the headline "Turn first-time guests into regulars" on the warm grey ground, with the lamp as one flat disc.</desc>
-  <!-- social-preview.png is this file rasterized with @resvg/resvg-js, fed the Google TTF
-       for Rubik 500 and 800 with system fonts off — otherwise the PNG silently falls back to
-       Segoe, as an earlier one did. The PNG beside this file is still the Fraunces/Inter
-       version and has to be rasterized again from this source. -->
+  <!-- social-preview.png is this file rasterized with @resvg/resvg-js, fed the Google TTFs
+       for Rubik 500 and 800 (@expo-google-fonts/rubik) with system fonts off. Rasterize it
+       again whenever this file changes. -->
 
   <defs>
     <!-- paper-plane logo mark; ink spans x 115..796, y 138..601 in this space -->

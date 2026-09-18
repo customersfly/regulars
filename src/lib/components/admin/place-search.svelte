@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { FIELD } from '$lib/components/admin/styles';
   import { Input } from '$lib/components/ui/input';
   import { Spinner } from '$lib/components/ui/spinner';
   import SearchIcon from '@lucide/svelte/icons/search';
@@ -137,7 +136,7 @@
       aria-expanded={suggestions.length > 0}
       aria-controls="place-suggestions"
       placeholder="Search Google for the restaurant…"
-      class="{FIELD} pl-10"
+      class="pl-10"
     />
     {#if loading}
       <Spinner class="absolute top-1/2 right-3 size-4 -translate-y-1/2" />

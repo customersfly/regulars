@@ -90,11 +90,6 @@
     };
   }
 
-  // Every field on this page sits inside a card, so it is drawn as a well in
-  // the ground colour rather than the card-on-card box the ground uses: a
-  // field the same colour as the surface under it is not a field.
-  const FIELD =
-    'min-h-12 rounded-xl border-2 border-border bg-background px-3.5 text-base md:text-sm';
   // Every Save on this page is charcoal: nothing here is the screen's lit thing.
 </script>
 
@@ -197,7 +192,6 @@
               type="url"
               bind:value={orderingUrl}
               required
-              class={FIELD}
             />
             <Field.FieldDescription>
               A full address, like https://order.yourrestaurant.com.
@@ -289,7 +283,6 @@
                 type="email"
                 bind:value={contactEmail}
                 placeholder="hello@yourrestaurant.com"
-                class={FIELD}
               />
               <Field.FieldDescription>
                 An inbox someone actually reads. A guest replying to an offer is a guest with a

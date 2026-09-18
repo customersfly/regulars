@@ -6,7 +6,7 @@
   import Chip from '$lib/components/admin/chip.svelte';
   import Notice from '$lib/components/admin/notice.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import { FIELD, INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
+  import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import CopyButton from '$lib/components/copy-button.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -217,7 +217,6 @@
                     bind:value={name}
                     placeholder="Main Street Barber"
                     required
-                    class={FIELD}
                   />
                   <Field.FieldDescription>
                     What you and the owner see. Guests never do.
@@ -232,7 +231,6 @@
                     oninput={() => (keyTouched = true)}
                     placeholder="main-street-barber"
                     required
-                    class={FIELD}
                   />
                   <Field.FieldDescription>
                     The code opens <code>/{data.restaurant.slug}/vip?via={key || '…'}</code>.

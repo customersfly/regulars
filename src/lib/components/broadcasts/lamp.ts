@@ -3,9 +3,6 @@
  * re-typed in nine components, so a card in the offer library and a card in
  * the campaign editor cannot drift apart.
  *
- * Fields sit inside cards everywhere in this section, so they are filled with
- * the ground rather than the card: the mock's "card on card" field has no edge
- * at all. Only the 2px border changes on an error, so nothing moves.
  */
 
 /** A surface on the ground. */
@@ -34,14 +31,10 @@ export const OUTLINE_BTN = 'border-2 bg-transparent font-bold';
 export const CODE_CHIP =
   'inline-flex rounded-lg border-2 border-dashed border-border px-2 py-1 font-mono text-xs tracking-[0.1em] text-foreground uppercase';
 
-/** Fields, on a card. */
-export const INPUT =
-  'h-12 rounded-xl border-2 border-background bg-background px-3.5 text-[15px] md:text-[15px]';
-export const TEXTAREA =
-  'min-h-24 rounded-xl border-2 border-background bg-background px-3.5 py-3 text-[15px] md:text-[15px]';
-/** `NativeSelect` puts `class` on its wrapper, so the select itself is reached through it. */
-export const SELECT =
-  'w-full [&>select]:h-12 [&>select]:rounded-xl [&>select]:border-2 [&>select]:border-background [&>select]:bg-background [&>select]:pr-10 [&>select]:pl-3.5 [&>select]:text-[15px]';
+/** Fields are the Lamp field the primitives draw; these only size them. */
+export const INPUT = 'h-12';
+export const TEXTAREA = 'min-h-24';
+export const SELECT = 'w-full';
 export const LABEL = 'text-sm font-medium';
 
 /** A row inside a card: a hairline above it, none above the first. */

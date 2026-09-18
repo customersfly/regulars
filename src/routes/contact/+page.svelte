@@ -22,8 +22,6 @@
   // The Lamp field, a step down from the card it sits in rather than up from the
   // ground. `input.svelte` is the app's 32px field and is shared with every
   // other surface, so the marketing measurements are applied here instead.
-  const FIELD =
-    'min-h-12 rounded-xl border-2 border-background bg-background px-4 text-base md:text-[0.9375rem]';
 
   // What happens after Send. Nothing here is automated: no autoresponder, no sequence.
   const next = [
@@ -193,7 +191,6 @@
                   <Input
                     id="contact-name"
                     name="name"
-                    class={FIELD}
                     autocomplete="name"
                     required
                     aria-invalid={errorFor('name') ? 'true' : undefined}
@@ -210,7 +207,6 @@
                     id="contact-email"
                     name="email"
                     type="email"
-                    class={FIELD}
                     autocomplete="email"
                     required
                     aria-invalid={errorFor('email') ? 'true' : undefined}
@@ -233,7 +229,6 @@
                   <Input
                     id="contact-restaurant"
                     name="restaurant"
-                    class={FIELD}
                     autocomplete="organization"
                     value={failure?.restaurant ?? ''}
                   />
@@ -246,7 +241,6 @@
                     id="contact-phone"
                     name="phone"
                     type="tel"
-                    class={FIELD}
                     autocomplete="tel"
                     value={failure?.phone ?? ''}
                   />
@@ -262,7 +256,7 @@
                   id="contact-message"
                   name="message"
                   rows={6}
-                  class="{FIELD} min-h-44 py-3"
+                  class="min-h-44"
                   required
                   maxlength={MESSAGE_MAX}
                   placeholder="The kind of place you run, how guests order today, and what you're hoping to fix."
