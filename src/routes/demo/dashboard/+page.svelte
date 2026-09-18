@@ -4,9 +4,7 @@
   import { rail } from '$lib/actions/rail';
   import Results from '$lib/components/dashboard/results.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import * as Card from '$lib/components/ui/card';
   import { cn } from '$lib/utils';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import StarIcon from '@lucide/svelte/icons/star';
@@ -18,7 +16,6 @@
   import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
   import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
   import LockIcon from '@lucide/svelte/icons/lock';
-  import PartyPopperIcon from '@lucide/svelte/icons/party-popper';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -38,6 +35,9 @@
     { label: 'Campaigns', icon: MegaphoneIcon, here: false },
     { label: 'Settings', icon: SlidersHorizontalIcon, here: false }
   ];
+
+  let ownRow = 'flex items-center gap-3.5 border-t border-border py-3 first:border-t-0';
+  let tile = 'flex size-10 shrink-0 items-center justify-center rounded-xl';
 </script>
 
 <Seo
@@ -50,64 +50,50 @@
   done={data.visitor?.clickedAt || data.visitor?.redeemedAt ? 3 : data.visitor ? 1 : 0}
 />
 
-<!-- The owner dashboard's header band, rebuilt from `dashboard/[slug]/+layout.svelte`
+<!-- The owner dashboard's band, rebuilt from `dashboard/[slug]/+layout.svelte`
      rather than linked to. No "Live" chip: these numbers are generated. -->
-<header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <div class="relative mx-auto w-full max-w-5xl px-4 pt-7">
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <BrandMark
-        name={data.restaurantName}
-        logoKey={null}
-        size="band"
-        class="ring-offset-2"
-      />
-      <div class="min-w-0 flex-1">
-        <h1 class="truncate font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-          {data.restaurantName}
-        </h1>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
-        <!-- The same words the demo restaurant's real owner band wears. -->
-        <Badge variant="secondary" class="rounded-full px-3 py-1.5"
-          >Demo &middot; sample figures</Badge
-        >
-      </div>
-    </div>
-
-    <nav
-      use:rail
-      class="rail-fade -mx-4 mt-6 overflow-x-auto px-4 pb-4"
-      aria-label="Dashboard sections"
+<header class="mx-auto w-full max-w-5xl px-4 pt-7">
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <BrandMark name={data.restaurantName} logoKey={null} size="band" tone="filled" />
+    <h1 class="min-w-0 flex-1 truncate font-display text-3xl sm:text-4xl">
+      {data.restaurantName}
+    </h1>
+    <!-- The same words the demo restaurant's real owner band wears. Charcoal,
+         not the lamp: the results block below lights the one tile this screen
+         is about, and a caveat is not that tile. -->
+    <span
+      class="rounded-full bg-foreground px-3 py-1 text-xs font-bold text-background max-sm:basis-full max-sm:self-start"
     >
-      <div class="inline-flex gap-1 rounded-full border bg-background/70 p-1 backdrop-blur-sm">
-        {#each tabs as { label, icon: Icon, here } (label)}
-          <span
-            class={cn(
-              'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap sm:px-4',
-              here ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground/70'
-            )}
-            aria-current={here ? 'page' : undefined}
-          >
-            <Icon class="size-4" />
-            {label}
-            {#if !here}
-              <LockIcon class="size-3" aria-label="not in the demo" />
-            {/if}
-          </span>
-        {/each}
-      </div>
-    </nav>
+      Demo &middot; sample figures
+    </span>
   </div>
+
+  <nav use:rail class="-mx-4 mt-6 overflow-x-auto rail-fade px-4" aria-label="Dashboard sections">
+    <div class="inline-flex gap-1 rounded-xl bg-card p-1 shadow-hard">
+      {#each tabs as { label, icon: Icon, here } (label)}
+        <span
+          class={cn(
+            'flex items-center gap-2 rounded-[0.625rem] px-3.5 py-2 text-sm whitespace-nowrap',
+            here ? 'bg-foreground font-bold text-background' : 'font-medium text-muted-foreground'
+          )}
+          aria-current={here ? 'page' : undefined}
+        >
+          <Icon class="size-4" />
+          {label}
+          {#if !here}
+            <LockIcon class="size-3" aria-label="not in the demo" />
+          {/if}
+        </span>
+      {/each}
+    </div>
+  </nav>
 </header>
 
 <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
   {#if data.visitor}
-    <div
-      class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-primary-ink/25 bg-primary/8 px-5 py-4"
-    >
-      <PartyPopperIcon class="size-5 shrink-0 text-primary-ink" />
-      <p class="min-w-0 flex-1 text-sm leading-relaxed text-pretty">
-        <span class="font-semibold">You are in these numbers.</span>
+    <div class="mb-6 rounded-3xl bg-card p-5 shadow-hard">
+      <p class="text-sm leading-relaxed text-pretty">
+        <span class="font-bold">You are in these numbers.</span>
         {data.visitor.clickedAt && data.visitor.redeemedAt
           ? 'Your signup, your link click and your in-store redemption are all counted below, on top of six months of sample data.'
           : data.visitor.clickedAt
@@ -130,84 +116,88 @@
   <!-- The same component the owner dashboard renders, from the same shape. -->
   <Results stats={data.stats} />
 
-  <div class="mt-6">
-    <Card.Root class="gap-2">
-      <Card.Header>
-        <Card.Title class="text-base">Recent activity</Card.Title>
-        <Card.Description class="max-w-prose">
-          The last few things guests did, newest first. Your own rows are real; the rest are
-          sample entries.
-        </Card.Description>
-      </Card.Header>
-      <Card.Content>
-        <ul class="flex flex-col">
-          {#if data.visitor}
-            {#if data.visitor.redeemedAt}
-              <li
-                class="flex items-start gap-3 rounded-xl bg-primary/8 px-3 py-2.5 ring-1 ring-primary-ink/15"
-              >
-                <StoreIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
-                <div class="min-w-0 flex-1 text-sm">
-                  {data.visitor.name} redeemed their gift in store
-                  <Badge class="ms-1 rounded-full">That's you</Badge>
-                  <a
-                    href="/demo/messages"
-                    class="mt-1 flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:underline"
-                  >
-                    <ClockIcon class="size-3" />
-                    Review request would follow in a day or two
-                  </a>
-                </div>
-                <span class="shrink-0 text-xs text-muted-foreground/70">just now</span>
-              </li>
-            {/if}
-            {#if data.visitor.clickedAt}
-              <li
-                class="flex items-start gap-3 rounded-xl bg-primary/8 px-3 py-2.5 ring-1 ring-primary-ink/15"
-              >
-                <MousePointerClickIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
-                <div class="min-w-0 flex-1 text-sm">
-                  {data.visitor.name} used their ordering link
-                  <Badge class="ms-1 rounded-full">That's you</Badge>
-                  <a
-                    href="/demo/messages"
-                    class="mt-1 flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:underline"
-                  >
-                    <ClockIcon class="size-3" />
-                    Review request would follow in a day or two
-                  </a>
-                </div>
-                <span class="shrink-0 text-xs text-muted-foreground/70">just now</span>
-              </li>
-            {/if}
-            <li
-              class="mt-1 flex items-start gap-3 rounded-xl bg-primary/8 px-3 py-2.5 ring-1 ring-primary-ink/15"
-            >
-              <UserPlusIcon class="mt-0.5 size-4 shrink-0 text-primary-ink" />
-              <p class="min-w-0 flex-1 text-sm">
-                New VIP signup: {data.visitor.name}
-                <Badge class="ms-1 rounded-full">That's you</Badge>
+  <section class="mt-6 rounded-3xl bg-card px-6 pt-5 pb-2 shadow-hard">
+    <h2 class="text-xl font-bold tracking-tight">Recent activity</h2>
+    <p class="mt-1 mb-2 max-w-prose text-[13px] text-muted-foreground">
+      The last few things guests did, newest first. Your own rows are real; the rest are sample
+      entries.
+    </p>
+    <ul class="flex flex-col">
+      {#if data.visitor}
+        {#if data.visitor.redeemedAt}
+          <li class={ownRow}>
+            <span class={cn(tile, 'bg-foreground text-background')}>
+              <StoreIcon class="size-5" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="text-[15px] font-medium">
+                {data.visitor.name} redeemed their gift in store
+                <span class="ms-1 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">
+                  That's you
+                </span>
               </p>
-              <span class="shrink-0 text-xs text-muted-foreground/70">just now</span>
-            </li>
-          {/if}
-          {#each sampleActivity as item (item.text)}
-            {@const Icon = item.icon}
-            <li class="flex items-start gap-3 px-3 py-2.5">
-              <Icon class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <p class="min-w-0 flex-1 text-sm text-muted-foreground">{item.text}</p>
-              <span class="shrink-0 text-xs text-muted-foreground/70">{item.when}</span>
-            </li>
-          {/each}
-        </ul>
-      </Card.Content>
-    </Card.Root>
-  </div>
+              <a
+                href="/demo/messages"
+                class="mt-0.5 flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-2 hover:underline"
+              >
+                <ClockIcon class="size-3" />
+                Review request would follow in a day or two
+              </a>
+            </div>
+            <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">just now</span>
+          </li>
+        {/if}
+        {#if data.visitor.clickedAt}
+          <li class={ownRow}>
+            <span class={cn(tile, 'bg-foreground text-background')}>
+              <MousePointerClickIcon class="size-5" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="text-[15px] font-medium">
+                {data.visitor.name} used their ordering link
+                <span class="ms-1 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">
+                  That's you
+                </span>
+              </p>
+              <a
+                href="/demo/messages"
+                class="mt-0.5 flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-2 hover:underline"
+              >
+                <ClockIcon class="size-3" />
+                Review request would follow in a day or two
+              </a>
+            </div>
+            <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">just now</span>
+          </li>
+        {/if}
+        <li class={ownRow}>
+          <span class={cn(tile, 'bg-foreground text-background')}>
+            <UserPlusIcon class="size-5" />
+          </span>
+          <p class="min-w-0 flex-1 text-[15px] font-medium">
+            New VIP signup: {data.visitor.name}
+            <span class="ms-1 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">
+              That's you
+            </span>
+          </p>
+          <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">just now</span>
+        </li>
+      {/if}
+      {#each sampleActivity as item (item.text)}
+        {@const Icon = item.icon}
+        <li class={ownRow}>
+          <span class={cn(tile, 'bg-background text-foreground')}>
+            <Icon class="size-5" />
+          </span>
+          <p class="min-w-0 flex-1 text-[15px]">{item.text}</p>
+          <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{item.when}</span>
+        </li>
+      {/each}
+    </ul>
+  </section>
 
-  <div class="mt-12 flex flex-col items-center gap-4 border-t pt-12 text-center">
-    <h2
-      class="font-display text-[clamp(1.8rem,4vw,2.6rem)] leading-tight font-semibold tracking-tight text-balance"
-    >
+  <div class="mt-12 flex flex-col items-center gap-4 border-t-2 border-border pt-12 text-center">
+    <h2 class="font-display text-[clamp(1.8rem,4vw,2.6rem)] text-balance">
       Card on the table, number on the screen.
     </h2>
     <p class="max-w-lg text-sm leading-relaxed text-pretty text-muted-foreground">
@@ -215,11 +205,19 @@
       CustomersFly sets it up and runs it for your restaurant. You serve the food.
     </p>
     <div class="mt-1 flex flex-wrap items-center justify-center gap-3">
-      <Button href="/#how-it-works" variant="cta" size="cta">
+      <!-- Lettered in the ground colour, not the lamp: in the dark this
+           control's fill is the near-white foreground, which amber cannot be
+           read on. -->
+      <Button
+        href="/#how-it-works"
+        variant="cta-inverse"
+        size="cta"
+        class="text-background dark:text-background"
+      >
         See how it works for yours
         <ArrowRightIcon />
       </Button>
-      <Button href="/{data.demoSlug}/vip" variant="outline" size="cta" class="rounded-full">
+      <Button href="/{data.demoSlug}/vip" variant="outline" size="cta">
         Replay as another guest
       </Button>
     </div>
