@@ -13,6 +13,9 @@
   import * as NativeSelect from '$lib/components/ui/native-select';
   import * as Alert from '$lib/components/ui/alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+  import CheckIcon from '@lucide/svelte/icons/check';
+  import MailIcon from '@lucide/svelte/icons/mail';
+  import SendIcon from '@lucide/svelte/icons/send';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import type { ActionData, PageData } from './$types';
 
@@ -120,19 +123,21 @@
       <p class="font-display text-[2.375rem] text-balance">{data.restaurant.name}</p>
     </header>
 
-    <section class="mt-7 flex flex-col items-center gap-4 text-center">
-      <!-- The gift is what this screen is about, so it is the one filled block. -->
-      {#if stub}
-        <div
-          class="flex w-full flex-col gap-2 rounded-[1.75rem] bg-primary px-5 py-6 text-primary-foreground"
+    <section class="mt-8 flex flex-col items-center gap-7 text-center">
+      <div class="flex flex-col items-center gap-4 px-2">
+        <!-- A stamp over the headline: what just happened, before the words say it. -->
+        <span
+          class="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-[13px] font-bold"
         >
-          <p class="text-[13px] font-bold">Your gift</p>
-          <p class="font-display text-3xl text-balance">{stub.gift}</p>
-          <p class="text-[13px] opacity-90">{stub.where}</p>
-        </div>
-      {/if}
+          {#if succeeded.status === 'confirm'}
+            <MailIcon class="size-4 text-primary-ink" aria-hidden="true" />
+            One more step
+          {:else}
+            <CheckIcon class="size-4 text-primary-ink" aria-hidden="true" />
+            {succeeded.status === 'new' ? "You're on the list" : 'Already on the list'}
+          {/if}
+        </span>
 
-      <div class="flex flex-col gap-2.5 px-2 pt-2">
         {#if succeeded.status === 'new'}
           <h1 class="font-display text-4xl text-balance">
             You're officially a {data.restaurant.name} VIP!
@@ -162,7 +167,31 @@
         {/if}
       </div>
 
-      <div class="mt-2 flex w-full flex-col items-center gap-3">
+      <!-- The gift as the voucher the email carries: a charcoal outline, the
+           restaurant's ink as the tab, a tear line, and where it went on the
+           stub. An outline, not a fill, so the screen's one lit thing is the tab. -->
+      {#if stub}
+        <div
+          class="w-full overflow-hidden rounded-3xl border-2 border-foreground bg-card text-left"
+        >
+          <div class="flex flex-col items-start gap-3 px-5 pt-5 pb-6">
+            <span
+              class="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground"
+            >
+              Your gift
+            </span>
+            <p class="font-display text-[1.75rem] text-balance">{stub.gift}</p>
+          </div>
+          <p
+            class="flex items-center gap-2.5 border-t-2 border-dashed border-foreground px-5 py-3.5 text-sm text-muted-foreground"
+          >
+            <SendIcon class="size-4 shrink-0 text-primary-ink" aria-hidden="true" />
+            {stub.where}
+          </p>
+        </div>
+      {/if}
+
+      <div class="flex w-full flex-col items-center gap-3">
         {#if continueToken}
           {#if !anySent}
             <p class="text-sm text-muted-foreground">
