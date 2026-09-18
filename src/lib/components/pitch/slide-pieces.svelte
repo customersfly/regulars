@@ -11,6 +11,19 @@
   const who = $derived(prospect ?? GENERIC);
   const offer = $derived(who.offer.headline);
 
+  /**
+   * These five are card stock, so they carry literal values like every other
+   * printed object (`table-card.svelte`, `signup-preview.svelte`): cream stock,
+   * the restaurant's ink, charcoal text and a hairline rule. A piece of card on
+   * a table does not repaint itself when the deck changes ground.
+   */
+  const STOCK = 'oklch(0.985 0.012 85)';
+  const INK = 'oklch(0.52 0.13 68)';
+  const INK_SOFT = 'oklch(0.9 0.06 80)';
+  const TEXT = 'oklch(0.26 0.02 50)';
+  const RULE = 'oklch(0.87 0.02 76)';
+  const paper = `background:${STOCK};color:${TEXT}`;
+
   // One piece per placement the restaurant controls, in the placements slide's
   // order. Five shapes; a sixth placement has nowhere to go.
   const SHAPES = ['poster', 'card', 'sticker', 'tray', 'tent'] as const;
@@ -28,6 +41,7 @@
       .map((p, i) => ({ shape: SHAPES[i], placement: p as Placement }))
   );
   const hookOf = (p: Placement) => p.hook ?? 'First time here?';
+  const initial = $derived(who.shortName.trim().charAt(0).toUpperCase());
 
   // Shape, then location, unless the location already names the shape
   // ("Box sticker · Delivery bag / box sticker").
@@ -37,58 +51,51 @@
     return norm(place).includes(norm(label)) ? label : `${label} · ${place}`;
   };
 
-  // The codes are real: same renderer and colours as `$lib/server/qr.ts`, which
-  // a client component cannot import. Safe to {@html}: the URL is built from a
-  // slug the profile file fixes, never user input.
+  // The codes are real: same renderer as `$lib/server/qr.ts`, which a client
+  // component cannot import. Safe to {@html}: the URL is built from a slug the
+  // profile file fixes, never user input.
   const qr = $derived(
     renderSVG(`${SITE_URL}/${who.restaurantSlug}/vip`, {
       border: 0,
-      blackColor: '#0c0a09',
+      blackColor: '#1c1917',
       whiteColor: '#ffffff'
     })
   );
 </script>
 
-<!-- A pizza, drawn once: crust, sauce, cheese, pepperoni, the cut lines. -->
-{#snippet pizza(cls: string)}
-  <svg viewBox="0 0 100 100" class={cls} aria-hidden="true">
-    <circle cx="50" cy="50" r="48" fill="#d9a25f" />
-    <circle cx="50" cy="50" r="41" fill="#c8322b" />
-    <circle cx="50" cy="50" r="38" fill="#f2c94c" />
-    <g fill="#b0271f">
-      <circle cx="35" cy="34" r="6" />
-      <circle cx="62" cy="30" r="6" />
-      <circle cx="70" cy="56" r="6" />
-      <circle cx="48" cy="62" r="6" />
-      <circle cx="30" cy="60" r="6" />
-      <circle cx="56" cy="46" r="5" />
-    </g>
-    <g fill="#2f6b3a">
-      <ellipse cx="44" cy="26" rx="4" ry="2.2" transform="rotate(-30 44 26)" />
-      <ellipse cx="68" cy="44" rx="4" ry="2.2" transform="rotate(20 68 44)" />
-      <ellipse cx="38" cy="48" rx="4" ry="2.2" transform="rotate(60 38 48)" />
-      <ellipse cx="60" cy="70" rx="4" ry="2.2" transform="rotate(-10 60 70)" />
-    </g>
-    <g stroke="#d9a25f" stroke-width="1.6" stroke-linecap="round">
-      <line x1="50" y1="9" x2="50" y2="91" />
-      <line x1="9" y1="50" x2="91" y2="50" />
-      <line x1="21" y1="21" x2="79" y2="79" />
-      <line x1="79" y1="21" x2="21" y2="79" />
-    </g>
-  </svg>
+<!-- The masthead every piece opens with: the ink disc and the restaurant's name. -->
+{#snippet masthead(size: 'lg' | 'sm')}
+  <div class={['flex items-center', size === 'lg' ? 'gap-2.5' : 'gap-2']}>
+    <span
+      class={[
+        'flex shrink-0 items-center justify-center rounded-full font-display',
+        size === 'lg' ? 'size-8 text-sm' : 'size-5 text-[0.6rem]'
+      ]}
+      style="background:{INK_SOFT};color:{INK}"
+    >
+      {initial}
+    </span>
+    <p class={['font-bold', size === 'lg' ? 'text-[0.95rem]' : 'text-[0.7rem]']}>{who.name}</p>
+  </div>
 {/snippet}
 
 <!-- The QR block every piece shares: a white square, corner marks, "scan me". -->
 {#snippet scan(size: string, caption = 'Scan me')}
   <div class="flex flex-col items-center">
-    <div class="relative rounded-sm bg-white p-[6%]">
+    <div class="relative rounded-md bg-white p-[6%]">
       <div class="{size} [&_svg]:size-full">{@html qr}</div>
-      <span class="absolute top-0 left-0 size-2 border-t-2 border-l-2 border-[#c8322b]"></span>
-      <span class="absolute top-0 right-0 size-2 border-t-2 border-r-2 border-[#c8322b]"></span>
-      <span class="absolute bottom-0 left-0 size-2 border-b-2 border-l-2 border-[#c8322b]"></span>
-      <span class="absolute right-0 bottom-0 size-2 border-r-2 border-b-2 border-[#c8322b]"></span>
+      <span class="absolute top-0 left-0 size-2 border-t-2 border-l-2" style="border-color:{INK}"
+      ></span>
+      <span class="absolute top-0 right-0 size-2 border-t-2 border-r-2" style="border-color:{INK}"
+      ></span>
+      <span class="absolute bottom-0 left-0 size-2 border-b-2 border-l-2" style="border-color:{INK}"
+      ></span>
+      <span
+        class="absolute right-0 bottom-0 size-2 border-r-2 border-b-2"
+        style="border-color:{INK}"
+      ></span>
     </div>
-    <p class="mt-1 text-[0.55rem] font-bold tracking-[0.22em] text-[#c8322b] uppercase">
+    <p class="mt-1.5 text-[0.55rem] font-bold tracking-[0.22em] uppercase" style="color:{INK}">
       {caption}
     </p>
   </div>
@@ -106,7 +113,7 @@
   <!-- print mocks: decorative, the copy above says what they are -->
   <div
     use:reveal={240}
-    class="grid grid-cols-2 items-start gap-x-6 gap-y-6 text-[#1f1a17] sm:grid-cols-3 lg:grid-cols-[1.1fr_1fr_1fr] lg:gap-x-10"
+    class="grid grid-cols-2 items-start gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-[1.1fr_1fr_1fr] lg:gap-x-10"
     aria-hidden="true"
   >
     {#each pieces as { shape, placement } (shape)}
@@ -117,68 +124,52 @@
         ]}
       >
         {#if shape === 'poster'}
-          <!-- window poster: portrait, gingham band, the biggest code -->
+          <!-- window poster: portrait, the biggest code, the full fine print -->
           <div
-            class="flex w-full max-w-64 flex-col overflow-hidden rounded-[3px] bg-[#f7efdf] shadow-2xl ring-1 shadow-black/25 ring-black/10"
+            class="flex w-full max-w-64 flex-col rounded-[1.25rem] p-5 shadow-xl ring-1 shadow-black/15 ring-black/10"
+            style={paper}
           >
-            <div
-              class="h-3 w-full bg-[repeating-linear-gradient(90deg,#c8322b_0_10px,#f7efdf_10px_20px)]"
-            ></div>
-            <div class="flex flex-col items-center px-5 pt-4 pb-5 text-center">
-              <p class="text-[0.6rem] font-bold tracking-[0.28em] text-[#2f6b3a] uppercase">
-                {who.name}
-              </p>
-              {@render pizza('mt-3 size-20 drop-shadow-md')}
-              <p
-                class="mt-3 font-display text-sm font-semibold tracking-wide text-[#c8322b] italic"
-              >
-                {hookOf(placement)}
-              </p>
-              <p
-                class="mt-1 font-display text-[1.65rem] leading-[0.95] font-bold tracking-tight text-balance uppercase"
-              >
-                {offer}
-              </p>
-              <div class="mt-4">{@render scan('size-24')}</div>
-              <p class="mt-3 text-[0.6rem] leading-snug text-[#1f1a17]/70">
-                Point your camera at the code · join the VIP club · one per guest
-              </p>
-            </div>
-            <div
-              class="h-3 w-full bg-[repeating-linear-gradient(90deg,#c8322b_0_10px,#f7efdf_10px_20px)]"
-            ></div>
-          </div>
-        {:else if shape === 'card'}
-          <!-- counter card: a stand-up card beside the register -->
-          <div
-            class="w-full max-w-44 rounded-[3px] border-[3px] border-[#2f6b3a] bg-[#f7efdf] p-3 text-center shadow-xl shadow-black/20"
-          >
-            <p class="text-[0.5rem] font-bold tracking-[0.26em] text-[#2f6b3a] uppercase">
-              {who.shortName}
-            </p>
-            <p class="mt-1.5 font-display text-xs font-semibold text-[#c8322b] italic">
+            {@render masthead('lg')}
+            <div class="mt-4 h-px" style="background:{RULE}"></div>
+            <p class="mt-4 text-[0.6rem] font-bold tracking-[0.22em] uppercase" style="color:{INK}">
               {hookOf(placement)}
             </p>
-            <p
-              class="mt-0.5 font-display text-base leading-[0.95] font-bold text-balance uppercase"
-            >
-              {offer}
+            <p class="mt-2 font-display text-[1.5rem] leading-[0.95] text-balance">{offer}</p>
+            <div class="mt-4 flex justify-center">{@render scan('size-28')}</div>
+            <p class="mt-4 text-[0.6rem] leading-snug opacity-70">
+              Point your camera at the code · join the VIP club · one per guest
             </p>
-            <div class="mt-2.5">{@render scan('size-14')}</div>
-            <p class="mt-1.5 text-[0.5rem] text-[#1f1a17]/70">One per guest · never expires</p>
+            <div class="mt-4 h-px" style="background:{RULE}"></div>
+            <p class="mt-2.5 text-[0.55rem] tracking-[0.15em] uppercase opacity-45">
+              Powered by CustomersFly
+            </p>
+          </div>
+        {:else if shape === 'card'}
+          <!-- counter card: a stand-up card beside the register, edged in the ink -->
+          <div
+            class="w-full max-w-44 rounded-[1rem] border-2 p-3.5 text-center shadow-lg shadow-black/15"
+            style="{paper};border-color:{INK}"
+          >
+            <p class="text-[0.5rem] font-bold tracking-[0.24em] uppercase" style="color:{INK}">
+              {who.shortName}
+            </p>
+            <p class="mt-1.5 text-[0.6rem] font-bold">{hookOf(placement)}</p>
+            <p class="mt-1 font-display text-[0.95rem] leading-[0.95] text-balance">{offer}</p>
+            <div class="mt-2.5 flex justify-center">{@render scan('size-14')}</div>
+            <p class="mt-2 text-[0.5rem] opacity-70">One per guest · never expires</p>
           </div>
         {:else if shape === 'sticker'}
           <!-- box sticker: a round label on the lid, the least copy -->
           <div
-            class="relative flex aspect-square w-full max-w-40 [transform:rotate(-6deg)] flex-col items-center justify-center rounded-full bg-[#c8322b] p-4 text-center text-[#f7efdf] shadow-xl shadow-black/25"
+            class="relative flex aspect-square w-full max-w-40 [transform:rotate(-6deg)] flex-col items-center justify-center rounded-full p-4 text-center shadow-lg shadow-black/20"
+            style="background:{INK};color:{STOCK}"
           >
             <div
-              class="absolute inset-1.5 rounded-full border-2 border-dashed border-[#f7efdf]/70"
+              class="absolute inset-1.5 rounded-full border-2 border-dashed"
+              style="border-color:{STOCK};opacity:0.6"
             ></div>
             <p class="text-[0.5rem] font-bold tracking-[0.24em] uppercase">{who.shortName}</p>
-            <p
-              class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase"
-            >
+            <p class="mt-1 font-display text-[0.95rem] leading-[0.95] text-balance">
               Buy one, get one free
             </p>
             <div class="mt-1.5 rounded-sm bg-white p-1">
@@ -189,26 +180,14 @@
         {:else if shape === 'tray'}
           <!-- tray card: landscape, lands in front of a table of coworkers -->
           <div
-            class="flex w-full max-w-56 items-center gap-3 rounded-[3px] bg-[#f7efdf] p-3 shadow-xl ring-1 shadow-black/20 ring-black/10"
+            class="flex w-full max-w-56 items-center gap-3 rounded-[1rem] p-3.5 shadow-lg ring-1 shadow-black/15 ring-black/10"
+            style={paper}
           >
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
-                {@render pizza('size-5')}
-                <p class="text-[0.5rem] font-bold tracking-[0.22em] text-[#2f6b3a] uppercase">
-                  {who.shortName}
-                </p>
-              </div>
-              <p class="mt-1.5 font-display text-xs font-semibold text-[#c8322b] italic">
-                {hookOf(placement)}
-              </p>
-              <p
-                class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase"
-              >
-                {offer}
-              </p>
-              <p class="mt-1.5 text-[0.5rem] text-[#1f1a17]/70">
-                On your first visit · scan to claim
-              </p>
+              {@render masthead('sm')}
+              <p class="mt-2 text-[0.6rem] font-bold" style="color:{INK}">{hookOf(placement)}</p>
+              <p class="mt-1 font-display text-[0.95rem] leading-[0.95] text-balance">{offer}</p>
+              <p class="mt-2 text-[0.5rem] opacity-70">On your first visit · scan to claim</p>
             </div>
             <div class="shrink-0">{@render scan('size-12')}</div>
           </div>
@@ -216,26 +195,20 @@
           <!-- table tent: two faces, folded at the top -->
           <div class="w-full max-w-48 [perspective:600px]">
             <div
-              class="origin-bottom [transform:rotateX(38deg)] rounded-t-[3px] bg-[#2f6b3a] px-3 py-1.5 text-center text-[#f7efdf]"
+              class="origin-bottom [transform:rotateX(38deg)] rounded-t-[0.5rem] px-3 py-1.5 text-center"
+              style="background:{INK};color:{STOCK}"
             >
               <p class="text-[0.5rem] font-bold tracking-[0.24em] uppercase">{who.shortName}</p>
             </div>
             <div
-              class="flex items-center gap-3 rounded-b-[3px] bg-[#f7efdf] p-3 shadow-xl ring-1 shadow-black/25 ring-black/10"
+              class="flex items-center gap-3 rounded-b-[1rem] p-3.5 shadow-lg ring-1 shadow-black/20 ring-black/10"
+              style={paper}
             >
               <div class="shrink-0">{@render scan('size-12')}</div>
               <div class="min-w-0">
-                <p class="font-display text-xs font-semibold text-[#c8322b] italic">
-                  {hookOf(placement)}
-                </p>
-                <p
-                  class="mt-0.5 font-display text-[0.95rem] leading-[0.95] font-bold text-balance uppercase"
-                >
-                  {offer}
-                </p>
-                <p class="mt-1.5 font-mono text-[0.5rem] tracking-wider text-[#1f1a17]/60">
-                  Scan to join · gift by text &amp; email
-                </p>
+                <p class="text-[0.6rem] font-bold" style="color:{INK}">{hookOf(placement)}</p>
+                <p class="mt-1 font-display text-[0.95rem] leading-[0.95] text-balance">{offer}</p>
+                <p class="mt-2 text-[0.5rem] opacity-70">Scan to join · gift by text &amp; email</p>
               </div>
             </div>
           </div>
