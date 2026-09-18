@@ -12,7 +12,7 @@
   noindex
 />
 
-<div class="px-4 pt-8 pb-14 sm:pb-20">
+<div class="pt-7 pb-14 sm:pb-20">
   <BroadcastEditor
     broadcast={data.broadcast}
     templates={data.templates}

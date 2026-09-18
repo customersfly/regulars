@@ -1,15 +1,14 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
-  import * as Empty from '$lib/components/ui/empty';
+  import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import BanIcon from '@lucide/svelte/icons/ban';
   import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import CheckIcon from '@lucide/svelte/icons/check';
   import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
-  import PlusIcon from '@lucide/svelte/icons/plus';
   import SendIcon from '@lucide/svelte/icons/send';
-  import UsersIcon from '@lucide/svelte/icons/users';
   import BroadcastStatus from './broadcast-status.svelte';
   import CampaignRow from './campaign-row.svelte';
+  import { CARD, OUTLINE_BTN, SECTION_TEXT, SECTION_TITLE } from './lamp';
   import { zonedDateFormat } from '$lib/wall-clock';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
@@ -46,7 +45,7 @@
     draft: PencilLineIcon,
     scheduled: CalendarClockIcon,
     sending: SendIcon,
-    sent: CircleCheckIcon,
+    sent: CheckIcon,
     cancelled: BanIcon
   };
 
@@ -61,71 +60,67 @@
 </script>
 
 <section class="flex flex-col gap-4">
-  <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+  <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
-      <h2 class="font-display text-xl font-semibold tracking-tight">One-time campaigns</h2>
-      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+      <h2 class={SECTION_TITLE}>One-time campaigns</h2>
+      <p class="mt-2 {SECTION_TEXT}">
         Write a message and send it to your VIP list once, with an offer or just news.
-      </p>
-      <p class="mt-2 flex items-center gap-1.5 text-sm font-medium">
-        <UsersIcon class="size-4 text-primary-ink" />
-        {num.format(recipients)} guest{recipients === 1 ? '' : 's'} would receive one today
+        <span class="tabular-nums">{num.format(recipients)}</span>
+        guest{recipients === 1 ? '' : 's'} would receive one today.
         {#if paused}
-          <span class="font-normal text-destructive">(but sending is paused)</span>
+          <span class="text-destructive">Sending is paused.</span>
         {/if}
       </p>
     </div>
-    <Button href="{basePath}/new" class="rounded-full">
-      <PlusIcon />
+    <!-- The one lit control on this page. -->
+    <Button href="{basePath}/new" variant="cta" size="cta">
       New one-time campaign
+      <ArrowRightIcon />
     </Button>
   </div>
 
-  <div class="flex flex-col gap-2">
-    {#each broadcasts as b (b.id)}
-      {@const sendTime = when(b)}
-      <CampaignRow
-        href="{basePath}/{b.id}"
-        icon={ICONS[b.status] ?? SendIcon}
-        accent={b.status === 'sending'}
-        title={b.name}
-        description={b.subject || b.smsBody || undefined}
+  {#if broadcasts.length}
+    <div class="flex flex-col {CARD}">
+      {#each broadcasts as b (b.id)}
+        {@const sendTime = when(b)}
+        <CampaignRow
+          href="{basePath}/{b.id}"
+          icon={ICONS[b.status] ?? SendIcon}
+          filled={b.status === 'sent' || b.status === 'sending'}
+          title={b.name}
+          description={b.subject || b.smsBody || undefined}
+        >
+          {#snippet badge()}
+            <BroadcastStatus broadcast={b} showCounts />
+          {/snippet}
+          {#snippet right()}
+            {#if sendTime}
+              <p
+                class="hidden shrink-0 text-right text-[13px] whitespace-nowrap text-muted-foreground tabular-nums sm:block"
+              >
+                {sendTime.label}
+                {day.format(sendTime.at)}
+              </p>
+            {/if}
+          {/snippet}
+        </CampaignRow>
+      {/each}
+    </div>
+  {:else}
+    <div class="flex flex-col items-center gap-3 px-6 py-12 text-center {CARD}">
+      <span
+        class="flex size-14 items-center justify-center rounded-xl bg-foreground text-background"
+        aria-hidden="true"
       >
-        {#snippet badge()}
-          <BroadcastStatus broadcast={b} showCounts />
-        {/snippet}
-        {#snippet right()}
-          {#if sendTime}
-            <p
-              class="hidden shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block"
-            >
-              {sendTime.label}
-              {day.format(sendTime.at)}
-            </p>
-          {/if}
-        {/snippet}
-      </CampaignRow>
-    {:else}
-      <Empty.Root class="rounded-2xl bg-card px-6 py-12 ring-1 ring-foreground/10">
-        <Empty.Header>
-          <Empty.Media variant="icon" class="size-14 rounded-2xl bg-primary/15 text-primary-ink">
-            <SendIcon class="size-6" />
-          </Empty.Media>
-          <Empty.Title class="font-display text-lg font-semibold tracking-tight">
-            No one-time campaigns yet
-          </Empty.Title>
-          <Empty.Description class="max-w-md leading-relaxed">
-            A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about
-            it.
-          </Empty.Description>
-        </Empty.Header>
-        <Empty.Content>
-          <Button href="{basePath}/new" variant="outline" class="rounded-full">
-            <PlusIcon />
-            Write your first
-          </Button>
-        </Empty.Content>
-      </Empty.Root>
-    {/each}
-  </div>
+        <SendIcon class="size-6" />
+      </span>
+      <p class="text-lg font-bold">No one-time campaigns yet</p>
+      <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
+        A slow Tuesday, a new menu, a holiday special. Write it once and every VIP hears about it.
+      </p>
+      <Button href="{basePath}/new" variant="outline" size="cta-sm" class="mt-1 {OUTLINE_BTN}">
+        Write your first
+      </Button>
+    </div>
+  {/if}
 </section>

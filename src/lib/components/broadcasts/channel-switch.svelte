@@ -3,7 +3,17 @@
   import { toast } from 'svelte-sonner';
   import { Switch } from '$lib/components/ui/switch';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import MessageSquareIcon from '@lucide/svelte/icons/message-square';
+  import {
+    DIALOG,
+    DIALOG_FOOT,
+    DIALOG_HEAD,
+    DIALOG_TEXT,
+    DIALOG_TITLE,
+    HINT,
+    OUTLINE_BTN,
+    ROW,
+    SWITCH
+  } from './lamp';
 
   // One "also by text" switch, confirmed only when turning on (texts cost money).
   // The switch never changes identity: rendering a plain switch when on and a
@@ -63,20 +73,12 @@
   }
 </script>
 
-<div class="flex items-center justify-between gap-4 rounded-xl border px-3.5 py-3">
-  <div class="flex min-w-0 items-start gap-3">
-    <span
-      class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-      aria-hidden="true"
-    >
-      <MessageSquareIcon class="size-4" />
-    </span>
-    <div class="min-w-0">
-      <p class="text-sm font-medium">{label}</p>
-      <p class="text-xs leading-relaxed text-muted-foreground" aria-live="polite">
-        {busy ? 'Saving…' : hint}
-      </p>
-    </div>
+<div class="flex items-center gap-4 {ROW}">
+  <div class="min-w-0 flex-1">
+    <p class="text-[15px] font-bold">{label}</p>
+    <p class="mt-0.5 {HINT}" aria-live="polite">
+      {busy ? 'Saving…' : hint}
+    </p>
   </div>
 
   <form bind:this={offForm} method="post" {action} use:enhance={announce(`${label} switched off.`)}>
@@ -84,6 +86,7 @@
       bind:checked={() => held.current, (v) => (held.current = v)}
       aria-label={label}
       disabled={busy}
+      class={SWITCH}
       onCheckedChange={() => {
         // Read from `on`, not the callback's argument: the binding refuses writes.
         if (on) offForm?.requestSubmit();
@@ -94,23 +97,26 @@
 </div>
 
 <AlertDialog.Root bind:open>
-  <AlertDialog.Content>
-    <AlertDialog.Header>
-      <AlertDialog.Title>Turn on {label.toLowerCase()}?</AlertDialog.Title>
-      <AlertDialog.Description>
+  <AlertDialog.Content class={DIALOG}>
+    <AlertDialog.Header class={DIALOG_HEAD}>
+      <AlertDialog.Title class={DIALOG_TITLE}>Turn on {label.toLowerCase()}?</AlertDialog.Title>
+      <AlertDialog.Description class={DIALOG_TEXT}>
         {audience}
       </AlertDialog.Description>
-      <AlertDialog.Description>
+      <AlertDialog.Description class={DIALOG_TEXT}>
         Texts cost money to send, one message at a time, and reach only the guests who ticked the
         box for them. A guest who replies STOP stops hearing from every restaurant on our number, so
         this is not a switch to flip and forget.
       </AlertDialog.Description>
     </AlertDialog.Header>
-    <AlertDialog.Footer>
-      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+    <AlertDialog.Footer class={DIALOG_FOOT}>
+      <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Cancel</AlertDialog.Cancel>
       <!-- Its own form: `AlertDialog.Content` is portalled, so a button in here is in no wrapping form. -->
       <form method="post" {action} use:enhance={announce(`${label} switched on.`, true)}>
-        <AlertDialog.Action type="submit">Turn texts on</AlertDialog.Action>
+        <!-- The lamp: turning texts on is the one lit action in this dialog. -->
+        <AlertDialog.Action type="submit" variant="cta" size="cta-sm">
+          Turn texts on
+        </AlertDialog.Action>
       </form>
     </AlertDialog.Footer>
   </AlertDialog.Content>

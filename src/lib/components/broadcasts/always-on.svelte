@@ -1,10 +1,9 @@
 <script lang="ts">
+  import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
-  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-  import MailIcon from '@lucide/svelte/icons/mail';
-  import MessageSquareIcon from '@lucide/svelte/icons/message-square';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
   import { sendsEmail, sendsSms } from '$lib/sms';
+  import { CHIP, SECTION_TEXT, SECTION_TITLE } from './lamp';
 
   interface Automation {
     /** The first offer in the set. */
@@ -54,7 +53,7 @@
   const num = new Intl.NumberFormat('en-US');
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
-  // A card states, a page edits. Each carries its own slot of the chart ramp.
+  // A card states, a page edits.
   let cards = $derived(
     [
       welcome
@@ -63,7 +62,6 @@
             title: 'Welcome offer',
             when: 'Sent the moment a guest joins',
             icon: SparklesIcon,
-            color: 'var(--chart-2)',
             a: welcome
           }
         : null,
@@ -73,7 +71,6 @@
             title: 'Birthday offer',
             when: 'Sent on the morning of their birthday',
             icon: CakeIcon,
-            color: 'var(--chart-3)',
             a: birthday
           }
         : null
@@ -94,8 +91,8 @@
 
 <section class="flex flex-col gap-4">
   <div>
-    <h2 class="font-display text-xl font-semibold tracking-tight">Always on</h2>
-    <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+    <h2 class={SECTION_TITLE}>Always on</h2>
+    <p class="mt-2 {SECTION_TEXT}">
       Runs by itself, with nobody pressing send. Guests receive these when they do something, not
       when you do.
     </p>
@@ -107,82 +104,71 @@
       {@const Icon = card.icon}
       <!-- The link is stretched over the card rather than wrapping it, so its accessible name is the title alone. -->
       <div
-        class="group relative flex flex-col gap-4 rounded-2xl bg-card p-5 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/25 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring"
+        class="group relative flex flex-col gap-3.5 rounded-3xl bg-card p-5 ring-0 shadow-hard has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
       >
         <div class="flex items-start gap-3">
           <span
-            class="flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors"
-            style="background-color: color-mix(in oklab, {card.color} 15%, transparent)"
+            class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background text-foreground"
             aria-hidden="true"
           >
-            <Icon class="size-5" style="color: {card.color}" />
+            <Icon class="size-5.5" />
           </span>
 
           <div class="min-w-0 flex-1">
-            <a
-              href="{basePath}/automations/{card.type}"
-              class="font-display text-lg font-semibold tracking-tight outline-none after:absolute after:inset-0"
-            >
-              {card.title}
-            </a>
-            <p class="mt-0.5 text-xs text-muted-foreground">{card.when}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <a
+                href="{basePath}/automations/{card.type}"
+                class="text-[22px] font-bold tracking-tight outline-none after:absolute after:inset-0"
+              >
+                {card.title}
+              </a>
+              <span
+                class="{CHIP} shrink-0 whitespace-nowrap {status.tone === 'live'
+                  ? 'bg-foreground text-background'
+                  : status.tone === 'paused'
+                    ? 'bg-destructive/10 text-destructive'
+                    : 'bg-background text-muted-foreground'}"
+              >
+                {#if status.tone === 'live'}
+                  <span class="size-[7px] rounded-full bg-primary"></span>
+                {/if}
+                {status.label}
+              </span>
+            </div>
+            <p class="mt-1 text-[13px] leading-snug text-muted-foreground">{card.when}</p>
           </div>
 
-          <span
-            class="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium {status.tone ===
-            'live'
-              ? 'bg-primary/20 text-primary-ink'
-              : status.tone === 'paused'
-                ? 'bg-destructive/10 text-destructive'
-                : 'bg-muted text-muted-foreground'}"
-          >
-            {#if status.tone === 'live'}
-              <span class="size-1.5 rounded-full bg-primary-ink"></span>
-            {/if}
-            {status.label}
-          </span>
+          <ArrowRightIcon
+            class="mt-3 size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
         </div>
 
-        <p class="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+        <p class="line-clamp-2 text-sm leading-snug">
           {card.a.description}{card.a.offerCount > 1 ? ` + ${card.a.offerCount - 1} more` : ''}
         </p>
 
         <!-- "—", not "0%", before anything has been sent. -->
-        <div class="mt-auto flex flex-col gap-2">
-          <div class="flex items-baseline justify-between gap-3">
-            <span class="font-display text-2xl font-semibold tracking-tight tabular-nums">
+        <div class="mt-auto flex flex-col gap-3.5">
+          <div class="flex items-end gap-3">
+            <span class="font-display text-4xl">
               {card.a.rate === null ? '—' : pct.format(card.a.rate)}
             </span>
-            <span class="text-xs text-muted-foreground tabular-nums">
+            <span class="text-[13px] text-muted-foreground tabular-nums">
               {num.format(card.a[counted.key])} of {num.format(card.a.issued)}
               {counted.word}
             </span>
           </div>
 
           <!-- `aria-hidden`: the figure is stated in full on the line above. -->
-          <div class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          <div class="h-2 overflow-hidden rounded-full bg-background" aria-hidden="true">
             <div
-              class="h-full rounded-full transition-[width] duration-500"
-              style="width: {(card.a.rate ?? 0) * 100}%; background-color: {card.color}"
+              class="h-full rounded-full bg-foreground transition-[width] duration-500"
+              style="width: {(card.a.rate ?? 0) * 100}%"
             ></div>
           </div>
-        </div>
 
-        <div
-          class="flex items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground"
-        >
-          <span class="flex items-center gap-1.5">
-            {#if sendsSms(card.a.channels)}
-              <MessageSquareIcon class="size-3.5" />
-            {:else}
-              <MailIcon class="size-3.5" />
-            {/if}
-            {channelLabel(card.a.channels)}
-          </span>
-          <span class="flex items-center gap-0.5 font-medium text-foreground">
-            Open
-            <ChevronRightIcon class="size-3.5 transition-transform group-hover:translate-x-0.5" />
-          </span>
+          <p class="text-[13px] text-muted-foreground">{channelLabel(card.a.channels)}</p>
         </div>
       </div>
     {/each}

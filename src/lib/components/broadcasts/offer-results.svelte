@@ -1,7 +1,6 @@
 <script lang="ts">
   import { rail } from '$lib/actions/rail';
-  import { Badge } from '$lib/components/ui/badge';
-  import * as Table from '$lib/components/ui/table';
+  import { CARD_TITLE, HINT } from './lamp';
   import type { OfferStat } from '$lib/server/campaign-stats';
 
   // Which offer in a set guests pick. "Offered" counts the guests who had each
@@ -19,43 +18,47 @@
 
   const num = new Intl.NumberFormat('en-US');
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
+
+  // A head and a cell, written once: the columns must line up on both rows.
+  const HEAD = 'px-4 py-3.5 text-left text-xs font-bold text-muted-foreground';
+  const CELL = 'px-4 py-3.5 align-top';
 </script>
 
 <section class="flex flex-col gap-4">
   <div>
-    <h3 class="font-display text-xl font-semibold tracking-tight">By offer</h3>
-    <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+    <h3 class={CARD_TITLE}>By offer</h3>
+    <p class="mt-1 max-w-[62ch] {HINT}">
       Every guest gets to choose from all of your offers and takes one. Offered is how many guests
       had each to choose; Picked is how many took it, so the Picked column adds up to the guests who
       used their welcome gift.
     </p>
   </div>
 
-  <!-- The cells are `whitespace-nowrap`, so the table scrolls inside the ring with the `rail` fade. -->
-  <div class="rounded-xl ring-1 ring-foreground/10">
+  <!-- The cells are `whitespace-nowrap`, so the table scrolls inside the card with the `rail` fade. -->
+  <div class="overflow-hidden rounded-3xl bg-card shadow-hard">
     <!-- A labelled region with tabindex="0" so a keyboard can scroll it: the ARIA scrollable-region pattern. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       use:rail
-      class="overflow-x-auto rounded-xl rail-fade focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      class="overflow-x-auto rail-fade focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       role="region"
       aria-label="Results by offer"
       tabindex="0"
     >
-      <Table.Root>
-        <Table.Header>
-          <Table.Row>
-            <Table.Head>Offer</Table.Head>
-            <Table.Head class="text-right">Offered</Table.Head>
-            <Table.Head class="text-right">Picked</Table.Head>
+      <table class="w-full border-collapse text-sm">
+        <thead>
+          <tr class="border-b-2 border-muted">
+            <th scope="col" class={HEAD}>Offer</th>
+            <th scope="col" class="{HEAD} text-right">Offered</th>
+            <th scope="col" class="{HEAD} text-right">Picked</th>
             {#if showClicks && showRedemptions}
-              <Table.Head class="text-right">Clicks</Table.Head>
-              <Table.Head class="text-right">In store</Table.Head>
+              <th scope="col" class="{HEAD} text-right">Clicks</th>
+              <th scope="col" class="{HEAD} text-right">In store</th>
             {/if}
-            <Table.Head class="text-right">Use rate</Table.Head>
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
+            <th scope="col" class={HEAD}>Use rate</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-muted">
           {#each offers as offer (offer.templateId)}
             {@const counted =
               showClicks && showRedemptions
@@ -63,42 +66,48 @@
                 : showRedemptions
                   ? offer.redeemed
                   : offer.clicked}
-            <Table.Row class={offer.retiredAt !== null ? 'text-muted-foreground' : ''}>
-              <Table.Cell class="max-w-64 truncate whitespace-normal">
+            <tr class={offer.retiredAt !== null ? 'text-muted-foreground' : ''}>
+              <td class="{CELL} max-w-64">
                 {offer.description}
                 {#if offer.retiredAt !== null}
-                  <Badge variant="outline" class="ms-2 align-middle text-[10px]">Retired</Badge>
+                  <span
+                    class="ms-2 inline-flex rounded-full border border-border px-2 py-0.5 align-middle text-[11px] font-bold"
+                  >
+                    Retired
+                  </span>
                 {/if}
-              </Table.Cell>
-              <Table.Cell class="text-right tabular-nums">{num.format(offer.issued)}</Table.Cell>
-              <Table.Cell class="text-right tabular-nums">{num.format(offer.used)}</Table.Cell>
+              </td>
+              <td class="{CELL} text-right tabular-nums">{num.format(offer.issued)}</td>
+              <td class="{CELL} text-right tabular-nums">{num.format(offer.used)}</td>
               {#if showClicks && showRedemptions}
                 <!-- With one door, a second column would repeat Picked. -->
-                <Table.Cell class="text-right tabular-nums">{num.format(offer.clicked)}</Table.Cell>
-                <Table.Cell class="text-right tabular-nums">{num.format(offer.redeemed)}</Table.Cell
-                >
+                <td class="{CELL} text-right tabular-nums">{num.format(offer.clicked)}</td>
+                <td class="{CELL} text-right tabular-nums">{num.format(offer.redeemed)}</td>
               {/if}
-              <Table.Cell class="text-right">
-                <span class="tabular-nums">
+              <td class={CELL}>
+                <span class="font-bold tabular-nums">
                   {offer.rate === null ? '—' : pct.format(offer.rate)}
                 </span>
-                <span class="block text-[11px] text-muted-foreground tabular-nums">
+                <span
+                  class="block text-[11px] whitespace-nowrap text-muted-foreground tabular-nums"
+                >
                   {num.format(counted)} of {num.format(offer.issued)}
                 </span>
+                <!-- `aria-hidden`: the fraction is stated in full on the two lines above. -->
                 <div
-                  class="ms-auto mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-muted"
+                  class="mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-muted"
                   aria-hidden="true"
                 >
                   <div
-                    class="h-full rounded-full transition-[width] duration-500"
-                    style="width: {(offer.rate ?? 0) * 100}%; background-color: var(--chart-2)"
+                    class="h-full rounded-full bg-foreground transition-[width] duration-500"
+                    style="width: {(offer.rate ?? 0) * 100}%"
                   ></div>
                 </div>
-              </Table.Cell>
-            </Table.Row>
+              </td>
+            </tr>
           {/each}
-        </Table.Body>
-      </Table.Root>
+        </tbody>
+      </table>
     </div>
   </div>
 </section>
