@@ -1,11 +1,10 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
   import Hero from '$lib/components/landing/hero.svelte';
-  import Problem from '$lib/components/landing/problem.svelte';
   import HowItWorks from '$lib/components/landing/how-it-works.svelte';
   import Results from '$lib/components/landing/results.svelte';
   import DoneForYou from '$lib/components/landing/done-for-you.svelte';
-  import DemoCta from '$lib/components/landing/demo-cta.svelte';
+  import ContactCta from '$lib/components/landing/contact-cta.svelte';
 </script>
 
 <Seo
@@ -13,8 +12,7 @@
 />
 
 <Hero />
-<Problem />
 <HowItWorks />
 <Results />
 <DoneForYou />
-<DemoCta />
+<ContactCta />

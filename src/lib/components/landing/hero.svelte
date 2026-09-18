@@ -1,138 +1,72 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-  import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import TableCard from '$lib/components/landing/table-card.svelte';
 
   // Assembled the way `welcomeOfferSms` assembles it, at real length: the
-  // footer says it fits one text, which is only true at this length.
+  // caption says it fits one text, which is only true at this length.
   const welcomeSms =
     'Trattoria Sole VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm Reply STOP to opt out';
-
-  // Hand-picked rather than random so the shape matches on server and client.
-  const clicks = [2, 1, 3, 2, 4, 3, 5, 4, 3, 6, 5, 4, 7, 6, 8, 5, 7, 9, 6, 8];
-  const peak = Math.max(...clicks);
 </script>
 
-{#snippet hop()}
-  <svg
-    class="hidden h-14 w-14 shrink-0 text-border xl:block"
-    viewBox="0 0 56 56"
-    fill="none"
-    aria-hidden="true"
+<!--
+  The charcoal block with one flat amber disc. On a wide screen the welcome text
+  sits on the disc, which is why its captions turn to the lamp's own ink there;
+  narrow, the disc stays a corner and the group drops into the flow, where the
+  block's ink reads them. Nothing is blurred, tinted or lifted.
+-->
+<section class="px-4 pb-10 sm:px-6 lg:px-10">
+  <div
+    class="relative mx-auto flex w-full max-w-7xl flex-col justify-end gap-8 overflow-hidden rounded-[2rem] bg-foreground px-6 py-10 text-background sm:px-10 sm:py-14 lg:min-h-[40rem] lg:px-16 lg:py-18"
   >
-    <path
-      d="M2 42C13 42 19 14 54 14"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-dasharray="3 8"
-      stroke-linecap="round"
-    />
-  </svg>
-{/snippet}
-
-<section class="grain relative -mt-17 overflow-hidden pt-17">
-  <div class="relative mx-auto w-full max-w-6xl px-6 pt-14 sm:pt-20 lg:pt-24">
-    <div class="grid items-end gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-14">
-      <div class="flex flex-col items-start gap-6">
-        <h1
-          class="font-display text-[clamp(2.85rem,7vw,4.7rem)] leading-[0.98] font-semibold tracking-tight text-balance"
-        >
-          Turn first-time guests into regulars.
-        </h1>
-      </div>
-
-      <div class="flex flex-col items-start gap-6 lg:pb-2">
-        <p class="max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
-          A card on the table collects the guest. An offer by email and text brings them back, and
-          one tracked link shows who tapped it.
-        </p>
-
-        <div class="flex flex-wrap items-center gap-3">
-          <Button href="/demo" variant="cta" size="cta">
-            Try the live demo
-            <ArrowRightIcon />
-          </Button>
-          <a
-            class="group inline-flex h-13 items-center gap-2 rounded-full px-5 text-base font-medium text-muted-foreground transition-colors hover:text-foreground"
-            href="#how-it-works"
-          >
-            See the loop
-            <ArrowDownIcon class="size-4 transition-transform group-hover:translate-y-0.5" />
-          </a>
-        </div>
-
-        <p class="text-sm text-muted-foreground/80">
-          Three minutes. You play the guest, then the owner.
-        </p>
-      </div>
-    </div>
-  </div>
-
-  <div class="relative mx-auto w-full max-w-6xl px-6 pt-14 pb-16 sm:pt-16 lg:pb-24">
-    <!-- Side by side only from `xl`: at `lg` the fixed widths overflow the
-         column and the card's rotated corner hangs over the gutter. -->
+    <!-- Narrow, the disc is a corner the text starts below; wide, it is the
+         surface the welcome text sits on. Either way no line runs across its edge. -->
     <div
-      class="relative flex flex-col items-center gap-8 xl:flex-row xl:items-center xl:justify-between xl:gap-2"
+      class="pointer-events-none absolute -top-20 -right-20 size-48 rounded-full bg-primary lg:-top-40 lg:-right-32 lg:size-[38rem]"
+      aria-hidden="true"
+    ></div>
+
+    <div
+      class="relative mt-24 flex w-full max-w-80 flex-col gap-1.5 sm:mt-0 lg:absolute lg:top-24 lg:right-18 lg:text-primary-foreground"
     >
-      <div class="shrink-0">
-        <TableCard class="rotate-[-4deg]" />
+      <p class="pl-3.5 text-[0.8125rem] font-bold">Trattoria Sole &middot; text message</p>
+      <div class="flex items-end gap-1.5">
+        <svg
+          class="mb-0 size-3.5 shrink-0 text-card"
+          viewBox="0 0 14 14"
+          aria-hidden="true"
+          fill="currentColor"
+        >
+          <path d="M14 0v14C8 14 3 12 0 8c6 0 11-3 14-8z" />
+        </svg>
+        <p
+          class="rounded-[1.25rem] rounded-bl-md bg-card px-4 py-3.5 text-[0.9375rem] leading-relaxed text-card-foreground shadow-hard"
+        >
+          {welcomeSms}
+        </p>
       </div>
+      <p class="pl-5 text-[0.8125rem]">Sent at signup. Fits in one text.</p>
+    </div>
 
-      <!-- One hop at a time: a single path behind the row would have to miss
-           three boxes whose widths it cannot know. -->
-      {@render hop()}
+    <h1
+      class="relative max-w-3xl font-display text-[clamp(2.75rem,8.5vw,6.5rem)] leading-[0.88] text-balance"
+    >
+      Turn first-time guests into regulars.
+    </h1>
 
-      <div class="w-full max-w-sm shrink-0" aria-hidden="true">
-        <div class="rounded-3xl border bg-card p-4 shadow-xl shadow-foreground/8">
-          <div class="flex items-center justify-between gap-3 pb-3">
-            <p class="text-xs font-semibold">Welcome text</p>
-            <p class="text-[0.65rem] text-muted-foreground">sent at signup</p>
-          </div>
-          <div
-            class="rounded-2xl rounded-bl-md bg-primary/15 px-3.5 py-3 text-[0.78rem] leading-relaxed"
-          >
-            {welcomeSms}
-          </div>
-          <div class="mt-3 flex items-center justify-between border-t pt-3">
-            <p class="text-[0.65rem] text-muted-foreground">
-              {welcomeSms.length} characters
-            </p>
-            <p
-              class="rounded-full bg-primary/15 px-2 py-0.5 text-[0.65rem] font-semibold text-primary-ink"
-            >
-              Fits in one text
-            </p>
-          </div>
-        </div>
-      </div>
+    <div
+      class="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end lg:gap-12"
+    >
+      <p class="max-w-[34ch] text-lg leading-relaxed text-pretty opacity-85 sm:text-xl">
+        A card on the table collects the guest. An offer by email and text brings them back. One
+        tracked link shows you who tapped it.
+      </p>
 
-      {@render hop()}
-
-      <div class="w-full max-w-64 shrink-0" aria-hidden="true">
-        <div class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
-          <div class="flex items-center gap-2 text-primary-ink">
-            <CircleCheckIcon class="size-4" />
-            <p class="text-xs font-semibold text-foreground">Link clicks</p>
-          </div>
-          <p class="mt-2 font-display text-4xl font-semibold tracking-tight">61</p>
-          <p class="mt-1 text-[0.65rem] text-muted-foreground">
-            each guest counted once &middot; sample figures
-          </p>
-          <div class="mt-4 flex h-10 items-end gap-[3px]">
-            {#each clicks as value, i (i)}
-              <div
-                class={[
-                  'flex-1 rounded-t-[2px]',
-                  i >= clicks.length - 4 ? 'bg-primary' : 'bg-primary/35'
-                ]}
-                style="height: {(value / peak) * 100}%"
-              ></div>
-            {/each}
-          </div>
-          <p class="mt-2 text-[0.6rem] tracking-wide text-muted-foreground">Last 30 days</p>
-        </div>
+      <div class="flex shrink-0 flex-wrap items-center gap-4">
+        <Button href="/contact" variant="cta" size="cta">
+          Talk to us
+          <ArrowRightIcon />
+        </Button>
+        <a class="px-2 font-display text-[1.0625rem]" href="#how-it-works">See the loop</a>
       </div>
     </div>
   </div>
