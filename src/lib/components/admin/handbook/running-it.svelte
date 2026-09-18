@@ -4,11 +4,7 @@
 
 <div class="flex flex-col gap-8">
   <div class="flex flex-col gap-3">
-    <h4
-      id="daily-check"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="daily-check" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Daily check
     </h4>
     <p>
@@ -32,11 +28,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="failed-sends"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="failed-sends" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Failed sends
     </h4>
     <p>
@@ -53,11 +45,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="sms-reality"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="sms-reality" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       SMS delivery and budgets
     </h4>
     <Callout title="Check Twilio for delivery failures">
@@ -78,13 +66,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="opt-outs"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
-      Opt-outs
-    </h4>
+    <h4 id="opt-outs" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">Opt-outs</h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
         <strong>Email:</strong> the message's unsubscribe link removes that restaurant's email consent.
@@ -104,11 +86,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="pausing"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="pausing" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Pausing a restaurant
     </h4>
     <p>
@@ -120,11 +98,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="broadcasts"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="broadcasts" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       One-time campaigns
     </h4>
     <p>
@@ -152,11 +126,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="records-exports"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="records-exports" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Records and exports
     </h4>
     <p>
@@ -168,7 +138,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4 id="leads" data-handbook-anchor class="scroll-mt-24 text-base font-semibold tracking-tight">
+    <h4 id="leads" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Demo leads and contact messages
     </h4>
     <p>
@@ -184,11 +154,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="where-the-rest-lives"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="where-the-rest-lives" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Developer references
     </h4>
     <p>
