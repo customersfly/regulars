@@ -1,8 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
+  import Logo from '$lib/assets/logo.svelte';
   import GuestPage from './guest-page.svelte';
-  import MenuRule from './menu-rule.svelte';
 
   /**
    * A guest route that failed, drawn on the guest's paper.
@@ -24,9 +24,12 @@
 <Seo title={notFound ? 'Link not available' : 'Something went wrong'} description="" noindex />
 
 <GuestPage>
-  <section class="paper-card px-6 py-10 text-center sm:px-10">
-    <h1 class="font-display text-3xl leading-tight text-balance">{heading}</h1>
-    <MenuRule class="mx-auto my-6 max-w-40" />
+  <!-- No restaurant to print in its ink, so the mark sits in a plain grey disc. -->
+  <section class="flex flex-col items-center gap-4 pt-16 text-center">
+    <div class="flex size-30 items-center justify-center rounded-full bg-muted">
+      <Logo class="size-14 text-muted-foreground" />
+    </div>
+    <h1 class="font-display text-[2.25rem] text-balance">{heading}</h1>
     <p class="text-base leading-relaxed text-pretty text-muted-foreground">
       {notFound
         ? notFoundHint

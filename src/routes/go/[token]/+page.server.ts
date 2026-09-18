@@ -49,6 +49,7 @@ async function lookup(token: string) {
       // The fallback for a gift with no link of its own.
       restaurantOrderingUrl: restaurant.orderingUrl,
       redemption: restaurant.redemption,
+      googleReviewUrl: restaurant.googleReviewUrl,
       isDemo: restaurant.isDemo
     })
     .from(offer)
@@ -101,6 +102,9 @@ export const load: PageServerLoad = async ({ params, request }) => {
     timezone: row.timezone,
     isDemo: row.isDemo,
     canRedeemInStore: redeemsInStore(mode),
+    /** Whether there is somewhere to send a spent gift's guest. The URL itself
+        stays out of the payload; /review/{token} resolves it. */
+    hasReview: Boolean(row.googleReviewUrl),
     /** How many gifts this offer carries, whatever is shown. */
     optionCount: row.items.length,
     /** The pick alone once there is one; every gift while there is a choice. */

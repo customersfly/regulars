@@ -1,12 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { page } from '$app/state';
   import { REDEEM_WINDOW_MS, isLive, type LiveAnchor } from '$lib/redeem-window';
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import GiftTicket from '$lib/components/guest/gift-ticket.svelte';
-  import MenuRule from '$lib/components/guest/menu-rule.svelte';
   import * as Alert from '$lib/components/ui/alert';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -93,6 +93,10 @@
   let heading = $derived(
     anyLive ? 'Show this to staff' : redeemed ? 'Your gift, enjoyed' : picked ? 'Your pick' : title
   );
+
+  // The tracked review link resolves the restaurant's URL from this token, so
+  // the token stays in the address bar and out of the load's payload.
+  let reviewHref = $derived(`/review/${page.params.token}`);
 </script>
 
 <Seo
@@ -114,93 +118,73 @@
     </p>
   {/if}
 
+  <!-- Focus returns here when a selection is undone. -->
+  <header id="gift-choice" tabindex="-1" class="flex flex-col items-center gap-2.5 outline-none">
+    <BrandMark
+      name={data.restaurantName}
+      logoKey={data.logoKey}
+      size="xl"
+      tone="filled"
+      framed={false}
+    />
+    <p class="font-display text-lg -tracking-[0.02em]">{data.restaurantName}</p>
+  </header>
+
   {#if pickRefused && failMessage}
-    <Alert.Root variant="destructive" class="mb-6">
+    <Alert.Root variant="destructive" class="mt-6">
       <CircleAlertIcon />
       <Alert.Description>{failMessage}</Alert.Description>
     </Alert.Root>
   {/if}
 
   {#if choosing}
-    <!-- Focus returns here when a selection is undone. -->
-    <header id="gift-choice" tabindex="-1" class="mb-7 text-center outline-none">
-      <BrandMark name={data.restaurantName} logoKey={data.logoKey} size="xl" class="mx-auto mb-5" />
-      <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
-        {data.restaurantName}
-      </p>
-      <h1 class="font-display text-2xl leading-tight text-balance sm:text-3xl">{heading}</h1>
-      <MenuRule class="mx-auto my-5 max-w-32" />
-      <p class="text-sm text-muted-foreground">
-        {gifts.length} gifts to choose from. Pick one, then use it {doors}.
-      </p>
-    </header>
+    <h1 class="mt-5 px-2 text-center font-display text-[2.5rem] text-balance">{heading}</h1>
+    <p class="mt-2 mb-4 text-center text-sm text-muted-foreground">
+      {gifts.length} gifts to choose from. Pick one, then use it {doors}.
+    </p>
   {/if}
 
-  <div class="flex flex-col gap-6">
+  <div class="mt-5 flex flex-col gap-3">
     {#each gifts as gift, index (gift.id)}
-      {#if selected && selected.id !== gift.id}
-        <!-- Another gift is chosen, so this one folds to a row. -->
-        <div
-          class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-foreground/10 bg-card px-5 py-3 text-left"
-        >
-          <span class="font-display text-sm text-muted-foreground" aria-hidden="true"
-            >No. {index + 1}</span
-          >
-          <p
-            class="min-w-0 flex-1 basis-48 font-display text-lg leading-snug text-primary-ink italic"
-          >
-            {gift.description}
-          </p>
-          {#if !locked}
-            <button
-              type="button"
-              class="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-primary-ink underline underline-offset-4"
-              onclick={() => choose(gift.id)}
-            >
-              Choose this instead<span class="sr-only">: {gift.description}</span>
-            </button>
-          {/if}
-        </div>
-      {:else}
-        <GiftTicket
-          gift={{ ...gift, redeemedAt: choosing ? null : data.redeemedAt }}
-          canRedeemInStore={data.canRedeemInStore}
-          timezone={data.timezone}
-          anchor={live?.id === gift.id ? live.anchor : null}
-          {now}
-          failMessage={failedGift === gift.id ? failMessage : null}
-          letterhead={choosing ? null : data.restaurantName}
-          number={choosing ? index + 1 : null}
-          setSize={choosing ? gifts.length : null}
-          choice={choosing ? (selected ? 'selected' : 'open') : null}
-          onChoose={() => choose(gift.id)}
-          onChange={() => choose(null)}
-          heading={choosing ? null : heading}
-          onRedeemed={(id, ageMs) => (live = { id, anchor: { clientMs: Date.now(), ageMs } })}
-        >
-          {#snippet masthead()}
-            {#if !choosing}
-              <BrandMark
-                name={data.restaurantName}
-                logoKey={data.logoKey}
-                size="xl"
-                class="mx-auto mb-5"
-              />
-            {/if}
-          {/snippet}
-
-          {#snippet footer()}
-            <!-- The demo hands the reader on to the owner's side only once the gift is spent. -->
-            {#if data.isDemo && redeemed && !choosing}
-              <MenuRule class="w-full" glyph="◆" />
-              <Button href="/demo/dashboard" size="guest" variant="outline" class="px-7">
-                See the owner dashboard
-                <ArrowRightIcon />
-              </Button>
-            {/if}
-          {/snippet}
-        </GiftTicket>
-      {/if}
+      <GiftTicket
+        gift={{ ...gift, redeemedAt: choosing ? null : data.redeemedAt }}
+        canRedeemInStore={data.canRedeemInStore}
+        timezone={data.timezone}
+        anchor={live?.id === gift.id ? live.anchor : null}
+        {now}
+        {locked}
+        failMessage={failedGift === gift.id ? failMessage : null}
+        number={choosing ? index + 1 : null}
+        setSize={choosing ? gifts.length : null}
+        choice={choosing ? (selected?.id === gift.id ? 'selected' : 'open') : null}
+        onChoose={() => choose(gift.id)}
+        onChange={() => choose(null)}
+        heading={choosing ? null : heading}
+        onRedeemed={(id, ageMs) => (live = { id, anchor: { clientMs: Date.now(), ageMs } })}
+      />
     {/each}
   </div>
+
+  <!-- Once the gift is spent, the one thing left to ask for. -->
+  {#if data.hasReview && redeemed && !anyLive && !choosing}
+    <a
+      href={reviewHref}
+      class="mt-3 flex min-h-13 items-center justify-center rounded-[0.875rem] border-2 border-primary px-6 text-base font-bold text-primary-ink"
+    >
+      Leave a Google review
+    </a>
+  {/if}
+
+  <!-- The demo hands the reader on to the owner's side only once the gift is spent. -->
+  {#if data.isDemo && redeemed && !choosing}
+    <Button
+      href="/demo/dashboard"
+      size="guest"
+      variant="outline"
+      class="mt-3 w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
+    >
+      See the owner dashboard
+      <ArrowRightIcon />
+    </Button>
+  {/if}
 </GuestPage>

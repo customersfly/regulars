@@ -4,7 +4,6 @@
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
-  import MenuRule from '$lib/components/guest/menu-rule.svelte';
   import { midSentence } from '$lib/offer-text';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -66,6 +65,14 @@
     data.restaurant.offerDescriptions.map((d) => d.trim()).filter(Boolean)
   );
 
+  // The one line under the restaurant's name. Several gifts are a count and
+  // the card below names them; a lone gift is named here instead.
+  let intro = $derived(
+    welcomeGifts.length > 1
+      ? `Join the VIP club for free and pick one of ${welcomeGifts.length} welcome gifts.`
+      : `Join the VIP club for free and get ${midSentence(welcomeGifts[0] ?? 'a welcome gift').replace(/\.+$/, '')}.`
+  );
+
   // The ticket stub on the success panel: the gift, and where it went. Only
   // where something is on its way or waiting. A re-send names no gift: a
   // guest who has picked is re-sent their pick, which this page cannot see.
@@ -102,58 +109,60 @@
   {/if}
 
   {#if succeeded}
-    <section class="paper-card px-6 py-10 text-center sm:px-10">
+    <header class="flex flex-col items-center gap-3 text-center">
+      <BrandMark
+        name={data.restaurant.name}
+        logoKey={data.restaurant.logoKey}
+        size="xl"
+        tone="filled"
+        framed={false}
+      />
+      <p class="font-display text-[2.375rem] text-balance">{data.restaurant.name}</p>
+    </header>
+
+    <section class="mt-7 flex flex-col items-center gap-4 text-center">
+      <!-- The gift is what this screen is about, so it is the one filled block. -->
       {#if stub}
         <div
-          class="mx-auto mb-6 max-w-xs rounded-xl border-2 border-dashed border-primary-ink/30 px-5 py-4"
+          class="flex w-full flex-col gap-2 rounded-[1.75rem] bg-primary px-5 py-6 text-primary-foreground"
         >
-          <p class="font-display text-lg leading-snug text-balance text-primary-ink italic">
-            {stub.gift}
-          </p>
-          <p class="mt-2 text-sm text-muted-foreground">{stub.where}</p>
+          <p class="text-[13px] font-bold">Your gift</p>
+          <p class="font-display text-3xl text-balance">{stub.gift}</p>
+          <p class="text-[13px] opacity-90">{stub.where}</p>
         </div>
       {/if}
-      <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
-        {data.restaurant.name}
-      </p>
-      {#if succeeded.status === 'new'}
-        <h1 class="font-display text-3xl leading-tight text-balance sm:text-4xl">
-          You're officially a {data.restaurant.name} VIP!
-        </h1>
-        <p class="mt-3 text-base text-muted-foreground">
-          {anySent
-            ? `Check ${inbox} for your complimentary gift.`
-            : continueToken
-              ? 'Your welcome gift is ready below.'
-              : "We couldn't send your gift just now. Please try again in a few minutes."}
-        </p>
-      {:else if succeeded.status === 'confirm'}
-        <!-- An unsubscribed address: nothing changes until the emailed link is
-             clicked. The reason is left to the email, which reaches the
-             address's owner rather than whoever filled the form in. -->
-        <h1 class="font-display text-3xl leading-tight text-balance sm:text-4xl">
-          Almost there. Check your email
-        </h1>
-        <p class="mt-3 text-base text-muted-foreground">
-          We've just sent you a message with a confirmation link. Click it to finish joining.
-        </p>
-      {:else}
-        <h1 class="font-display text-3xl leading-tight text-balance sm:text-4xl">
-          You're already a VIP
-        </h1>
-        <p class="mt-3 text-base text-muted-foreground">
-          {anySent
-            ? `We've re-sent your offer by ${channel}.`
-            : "We couldn't re-send your offer just now. Please try again in a few minutes."}
-        </p>
-      {/if}
 
-      <!-- The rule only when something follows it. -->
-      {#if continueToken || (succeeded.status === 'resent' && anySent) || data.restaurant.isDemo}
-        <MenuRule class="mx-auto my-7 max-w-48" />
-      {/if}
+      <div class="flex flex-col gap-2.5 px-2 pt-2">
+        {#if succeeded.status === 'new'}
+          <h1 class="font-display text-4xl text-balance">
+            You're officially a {data.restaurant.name} VIP!
+          </h1>
+          <p class="text-base leading-normal text-muted-foreground">
+            {anySent
+              ? `Check ${inbox} for your complimentary gift.`
+              : continueToken
+                ? 'Your welcome gift is ready below.'
+                : "We couldn't send your gift just now. Please try again in a few minutes."}
+          </p>
+        {:else if succeeded.status === 'confirm'}
+          <!-- An unsubscribed address: nothing changes until the emailed link is
+               clicked. The reason is left to the email, which reaches the
+               address's owner rather than whoever filled the form in. -->
+          <h1 class="font-display text-4xl text-balance">Almost there. Check your email</h1>
+          <p class="text-base leading-normal text-muted-foreground">
+            We've just sent you a message with a confirmation link. Click it to finish joining.
+          </p>
+        {:else}
+          <h1 class="font-display text-4xl text-balance">You're already a VIP</h1>
+          <p class="text-base leading-normal text-muted-foreground">
+            {anySent
+              ? `We've re-sent your offer by ${channel}.`
+              : "We couldn't re-send your offer just now. Please try again in a few minutes."}
+          </p>
+        {/if}
+      </div>
 
-      <div class="flex flex-col items-center gap-3">
+      <div class="mt-2 flex w-full flex-col items-center gap-3">
         {#if continueToken}
           {#if !anySent}
             <p class="text-sm text-muted-foreground">
@@ -165,8 +174,14 @@
               continue right here.
             </p>
           {/if}
-          <!-- The same tracked link the message carries. -->
-          <Button href="/go/{continueToken}" size="guest" class="px-7">
+          <!-- The same tracked link the message carries. An outline door: the
+               gift block above it is the screen's one filled thing. -->
+          <Button
+            href="/go/{continueToken}"
+            size="guest"
+            variant="outline"
+            class="w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
+          >
             Open your gift
             <ArrowRightIcon />
           </Button>
@@ -184,7 +199,12 @@
             We just sent it to {inbox}. Open it to view your offer.
           </p>
         {:else if data.restaurant.isDemo}
-          <Button href="/demo/dashboard" size="guest" variant="outline" class="px-7">
+          <Button
+            href="/demo/dashboard"
+            size="guest"
+            variant="outline"
+            class="w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
+          >
             See the owner dashboard
             <ArrowRightIcon />
           </Button>
@@ -192,46 +212,47 @@
       </div>
     </section>
   {:else}
-    <header class="mb-8 text-center">
+    <header class="flex flex-col items-center gap-3 text-center">
       <BrandMark
         name={data.restaurant.name}
         logoKey={data.restaurant.logoKey}
-        class="mx-auto mb-6"
+        size="xl"
+        tone="filled"
+        framed={false}
       />
-      <h1 class="font-display text-4xl leading-[1.05] text-balance sm:text-5xl">
+      <h1 class="font-display text-[2.375rem] text-balance">
         {data.restaurant.name}
       </h1>
-      <MenuRule class="mx-auto my-6 max-w-40" />
-      {#if welcomeGifts.length > 1}
-        <p class="mx-auto max-w-sm text-lg leading-snug text-foreground/85">
-          Join the VIP club and pick one of {welcomeGifts.length} welcome gifts
-        </p>
-        <ul class="mx-auto mt-4 flex max-w-sm flex-col gap-2">
-          {#each welcomeGifts as description, index (index)}
-            <li
-              class={[
-                'font-display text-xl leading-snug text-balance text-primary-ink italic',
-                index > 0 && 'border-t border-foreground/15 pt-2'
-              ]}
-            >
-              {description}
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="mx-auto max-w-sm text-lg leading-snug text-foreground/85">
-          Join the VIP club and get
-          <span class="font-display text-[1.35em] leading-none text-primary-ink italic"
-            >{midSentence(welcomeGifts[0] ?? '')}</span
-          >
-        </p>
-      {/if}
-      <p class="mx-auto mt-3 max-w-sm text-sm text-muted-foreground">
-        Plus the occasional treat, only for VIPs.
-      </p>
     </header>
 
-    <section class="paper-card p-6 sm:p-8">
+    <p class="mt-3.5 px-3 text-center text-[17px] leading-[1.45] text-balance">{intro}</p>
+
+    {#if welcomeGifts.length > 1}
+      <!-- The gifts as a printed list: an ink numeral against the card title. -->
+      <ul class="paper-card mt-3.5 overflow-hidden">
+        {#each welcomeGifts as description, index (index)}
+          <li
+            class={[
+              'grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-2.5 px-4 py-3',
+              index > 0 && 'border-t border-border'
+            ]}
+          >
+            <span class="font-display text-xl text-primary-ink" aria-hidden="true">{index + 1}</span
+            >
+            <span class="text-[17px] leading-snug font-bold -tracking-[0.01em]">{description}</span>
+          </li>
+        {/each}
+        <li class="border-t border-border px-4 pt-2.5 pb-3 text-[13px] text-muted-foreground">
+          Plus the occasional treat, only for VIPs.
+        </li>
+      </ul>
+    {:else}
+      <p class="mt-2 text-center text-[13px] text-muted-foreground">
+        Plus the occasional treat, only for VIPs.
+      </p>
+    {/if}
+
+    <section class="mt-3.5">
       <form
         method="post"
         use:enhance={({ formData, cancel }) => {
@@ -266,7 +287,7 @@
             <Field.FieldLabel for="name">Full name</Field.FieldLabel>
             <Input
               id="name"
-              class="h-11 px-3 md:text-base"
+              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
               name="name"
               autocomplete="name"
               required
@@ -280,7 +301,7 @@
             <Field.FieldLabel for="email">Email</Field.FieldLabel>
             <Input
               id="email"
-              class="h-11 px-3 md:text-base"
+              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
               name="email"
               type="email"
               autocomplete="email"
@@ -295,7 +316,7 @@
             <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
             <Input
               id="phone"
-              class="h-11 px-3 md:text-base"
+              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
               name="phone"
               type="tel"
               autocomplete="tel"
@@ -320,7 +341,7 @@
               <NativeSelect.Root
                 id="birthdayMonth"
                 name="birthdayMonth"
-                class="w-full [&>select]:h-11 [&>select]:pl-3 [&>select]:text-base"
+                class="w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base"
                 value={form?.values?.birthdayMonth ?? ''}
               >
                 <NativeSelect.Option value="">Month</NativeSelect.Option>
@@ -331,7 +352,7 @@
               <NativeSelect.Root
                 name="birthdayDay"
                 aria-label="Birthday day"
-                class="w-full [&>select]:h-11 [&>select]:pl-3 [&>select]:text-base"
+                class="w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base"
                 value={form?.values?.birthdayDay ?? ''}
               >
                 <NativeSelect.Option value="">Day</NativeSelect.Option>
@@ -347,12 +368,13 @@
                over it. The privacy link sits above that layer. -->
           <Field.Field
             orientation="horizontal"
-            class="relative -mx-3 min-h-11 w-auto rounded-lg p-3"
+            class="relative min-h-12 w-auto gap-3 rounded-[0.875rem] bg-secondary p-3.5"
             data-invalid={consentError || invalidField === 'consent' ? true : undefined}
           >
             <Checkbox
               id="consent"
               name="consent"
+              class="size-6 rounded-[6px] border-2"
               aria-invalid={consentError ? true : undefined}
               aria-describedby={consentError || invalidField === 'consent'
                 ? 'consent-error'
@@ -364,7 +386,7 @@
             <Field.FieldContent>
               <Field.FieldLabel
                 for="consent"
-                class="font-normal after:absolute after:inset-0 after:cursor-pointer after:rounded-lg after:content-['']"
+                class="font-normal after:absolute after:inset-0 after:cursor-pointer after:rounded-[0.875rem] after:content-['']"
               >
                 Yes, send me my welcome gift and occasional offers from {data.restaurant.name} by email
                 and text.
@@ -377,7 +399,7 @@
               {:else if invalidField === 'consent' && formMessage}
                 <Field.FieldError id="consent-error">{formMessage}</Field.FieldError>
               {/if}
-              <Field.FieldDescription>
+              <Field.FieldDescription class="text-[11.5px] leading-[1.45]">
                 Sent by {data.restaurant.name} via CustomersFly. Up to about 4 messages a month. Msg &amp;
                 data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe anytime. See our
                 <a

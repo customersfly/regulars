@@ -29,12 +29,15 @@
   // would let it beat the logo's height and square it again. `framed={false}`
   // draws the bare file for the email preview, which cannot draw the stub.
   // `src` draws a logo picked but not yet uploaded, and wins over `logoKey`.
+  // `tone` picks the monogram's disc: `soft` is the tinted disc the app uses,
+  // `filled` the solid one the guest pages print, in the restaurant's ink.
   let {
     name,
     logoKey,
     src = null,
     size = '2xl',
     framed = true,
+    tone = 'soft',
     class: className
   }: {
     name: string;
@@ -42,6 +45,7 @@
     src?: string | null;
     size?: BrandMarkSize;
     framed?: boolean;
+    tone?: 'soft' | 'filled';
     class?: string;
   } = $props();
 </script>
@@ -67,8 +71,11 @@
   <div
     class={cn(
       SIZES[size].mark,
-      // `--mark-soft` is the restaurant's ink on the guest paper; elsewhere the amber tint.
-      'flex shrink-0 items-center justify-center rounded-full bg-[var(--mark-soft,color-mix(in_oklab,var(--primary)_15%,transparent))] font-display font-bold text-primary-ink ring-1 ring-foreground/15 ring-offset-4 ring-offset-background',
+      'flex shrink-0 items-center justify-center rounded-full font-display font-bold',
+      tone === 'filled'
+        ? 'bg-primary text-primary-foreground'
+        : // `--mark-soft` is the restaurant's ink on the guest paper; elsewhere the amber tint.
+          'bg-[var(--mark-soft,color-mix(in_oklab,var(--primary)_15%,transparent))] text-primary-ink ring-1 ring-foreground/15 ring-offset-4 ring-offset-background',
       className
     )}
     aria-hidden="true"
