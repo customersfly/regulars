@@ -314,15 +314,20 @@
     class="fixed inset-2 z-50 flex flex-col overflow-hidden rounded-3xl bg-foreground text-background sm:inset-3 lg:hidden"
     transition:fade={{ duration: 120 }}
   >
+    <!-- The disc takes the empty band between the section links and the controls
+         at the foot, so nothing on it is a line of text: the panel's own ink is
+         the ground's, which on the lamp would be 1.3:1. -->
     <div
-      class="pointer-events-none absolute -right-20 -bottom-20 size-64 rounded-full bg-primary"
+      class="pointer-events-none absolute top-1/3 -right-20 size-56 rounded-full bg-primary"
       aria-hidden="true"
     ></div>
 
     <div class="relative flex flex-1 flex-col gap-6 overflow-y-auto p-6">
       <div class="flex items-center justify-between">
         <span class="flex items-center gap-2 font-display text-lg">
-          <Logo class="size-6 text-primary" />
+          <!-- The panel is charcoal in the light and the ground's cream in the
+               dark, so the mark takes the lamp on the first and the ink on the second. -->
+          <Logo class="size-6 text-primary dark:text-background" />
           CustomersFly
         </span>
         <button

@@ -93,15 +93,17 @@
       <!-- The address on the charcoal block, with the one flat disc in the
            corner the text is padded clear of. -->
       <div
-        class="relative flex flex-col gap-2 overflow-hidden rounded-3xl bg-foreground px-6 py-5.5 text-background"
+        class="relative flex flex-col gap-2 overflow-hidden rounded-3xl bg-foreground px-6 pt-13 pb-6 text-background sm:py-5.5"
       >
+        <!-- Narrow, the address needs the whole measure, so the block opens
+             below the disc rather than beside it. -->
         <div
-          class="pointer-events-none absolute -top-12 -right-12 size-40 rounded-full bg-primary"
+          class="pointer-events-none absolute -top-12 -right-12 size-28 rounded-full bg-primary sm:size-40"
           aria-hidden="true"
         ></div>
         <p class="relative text-[0.8125rem] font-bold">Or write to us directly</p>
         <a
-          class="relative w-fit font-display text-[1.75rem] break-all sm:pr-24"
+          class="relative w-fit font-display text-2xl break-words sm:pr-24 sm:text-[1.75rem]"
           href="mailto:{CONTACT_EMAIL}"
         >
           {CONTACT_EMAIL}
