@@ -236,6 +236,7 @@ async function drainRun(
               contactEmail: ctx.r.contactEmail ?? undefined,
               postalAddress: ctx.r.address ?? undefined,
               logoUrl: logoUrl(origin, ctx.r),
+              accent: ctx.r.accent,
               offer:
                 issued && ctx.t
                   ? {

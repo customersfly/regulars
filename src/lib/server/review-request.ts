@@ -22,6 +22,8 @@ export interface ReviewRequestContext {
   /** `restaurant.slug` and `.logoKey`: the email's `<img>` is `/{slug}/logo`, when there is one. */
   slug: string;
   logoKey: string | null;
+  /** `restaurant.accent`: the ink the email is printed in. Null is the house amber. */
+  accent: string | null;
   origin: string;
 }
 
@@ -33,7 +35,8 @@ export function reviewRequestEmailFor(ctx: ReviewRequestContext): EmailMessage {
     unsubscribeUrl: `${ctx.origin}/unsubscribe?token=${ctx.unsubscribeToken}`,
     contactEmail: ctx.contactEmail ?? undefined,
     postalAddress: ctx.postalAddress ?? undefined,
-    logoUrl: logoUrl(ctx.origin, ctx)
+    logoUrl: logoUrl(ctx.origin, ctx),
+    accent: ctx.accent
   });
 }
 

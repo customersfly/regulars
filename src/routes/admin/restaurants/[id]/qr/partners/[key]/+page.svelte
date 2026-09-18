@@ -1,15 +1,12 @@
 <script lang="ts">
   import Seo from '$lib/components/seo.svelte';
   import CardRecipe from '$lib/components/admin/card-recipe.svelte';
+  import Chip from '$lib/components/admin/chip.svelte';
   import CopyButton from '$lib/components/copy-button.svelte';
+  import Notice from '$lib/components/admin/notice.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
-  import { Badge } from '$lib/components/ui/badge';
+  import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
-  import { Separator } from '$lib/components/ui/separator';
-  import * as Alert from '$lib/components/ui/alert';
-  import * as Card from '$lib/components/ui/card';
-  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import type { ActionData, PageData } from './$types';
 
@@ -31,71 +28,74 @@
       : ''}.
   {/snippet}
   {#snippet actions()}
-    <Badge variant={data.pdf.uploaded ? 'secondary' : 'outline'} class="rounded-full">
+    <Chip tone="ground">
       {data.pdf.uploaded ? 'Card ready to print' : 'No card yet'}
-    </Badge>
+    </Chip>
   {/snippet}
 </SectionHeading>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4">
   {#if form && 'pdfSaved' in form}
-    <Alert.Root>
-      <CircleCheckIcon />
-      <Alert.Description>PDF uploaded.</Alert.Description>
-    </Alert.Root>
+    <Notice>PDF uploaded.</Notice>
   {/if}
   {#if form && 'pdfRemoved' in form}
-    <Alert.Root>
-      <CircleCheckIcon />
-      <Alert.Description>PDF removed.</Alert.Description>
-    </Alert.Root>
+    <Notice>PDF removed.</Notice>
   {/if}
   {#if form && 'pdfMessage' in form}
-    <Alert.Root variant="destructive">
-      <CircleAlertIcon />
-      <Alert.Description>{form.pdfMessage}</Alert.Description>
-    </Alert.Root>
+    <Notice tone="alert">{form.pdfMessage}</Notice>
   {/if}
 
-  <!-- The code first and the card recipe after it — the same order the
+  <!-- The code first and the card recipe after it: the same order the
        restaurant's own QR page uses, since the code is what an admin is most
        often asked for and the recipe is the long, occasional job. -->
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>The QR code</Card.Title>
-      <Card.Description>
-        The restaurant's signup page with this partner's key on the end. It never changes.
-      </Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-wrap items-start gap-6">
-      <div class="w-44 shrink-0 rounded-lg border bg-white p-3 [&_svg]:size-full">
+  <section class="rounded-3xl bg-card p-6 shadow-hard">
+    <h2 class="text-xl font-bold">The QR code</h2>
+    <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+      The restaurant's signup page with this partner's key on the end. It never changes.
+    </p>
+    <div class="mt-5 flex flex-wrap items-start gap-6">
+      <!-- A printed code is black on white whatever the console's theme. -->
+      <div class="w-44 shrink-0 rounded-xl bg-white p-3 ring-1 ring-border [&_svg]:size-full">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {@html data.qrSvg}
       </div>
-      <div class="flex min-w-56 flex-1 flex-col gap-4">
+      <div class="flex min-w-56 flex-1 flex-col gap-5">
         <div>
-          <p class="text-sm font-medium text-muted-foreground">Opens</p>
-          <div class="mt-1.5 flex items-start gap-1.5">
-            <code class="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs break-all">
+          <p class="text-sm font-semibold text-muted-foreground">Opens</p>
+          <div class="mt-2 flex items-start gap-2">
+            <code
+              class="min-w-0 flex-1 rounded-xl bg-background px-3 py-2.5 font-mono text-[13px] break-all"
+            >
               {data.signupUrl}
             </code>
             <CopyButton value={data.signupUrl} noun="link" />
           </div>
         </div>
-        <Separator />
-        <div class="flex flex-wrap gap-2">
-          <Button href="{base}/download" download variant="outline" size="sm">
+        <div class="flex flex-wrap gap-2 border-t border-background pt-4">
+          <Button
+            href="{base}/download"
+            download
+            variant="outline"
+            size="cta-sm"
+            class={OUTLINE_BUTTON}
+          >
             <DownloadIcon />
             SVG
           </Button>
-          <Button href="{base}/download?format=png" download variant="outline" size="sm">
+          <Button
+            href="{base}/download?format=png"
+            download
+            variant="outline"
+            size="cta-sm"
+            class={OUTLINE_BUTTON}
+          >
             <DownloadIcon />
             PNG
           </Button>
         </div>
       </div>
-    </Card.Content>
-  </Card.Root>
+    </div>
+  </section>
 
   <CardRecipe
     title="Printable window card"

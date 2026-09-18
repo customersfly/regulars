@@ -1,131 +1,102 @@
 <script lang="ts">
   import Logo from '$lib/assets/logo.svelte';
-  import DocketSpike from '$lib/components/login/docket-spike.svelte';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 
-  // Which of the two sign-in steps the reader is on. Only the caption below the
-  // dockets changes with it — the spike itself stays put, because paper that
-  // re-shuffles itself under someone typing a code is paper that pulls the eye
-  // away from the field they are typing into.
+  // Which of the two sign-in steps the reader is on. Only the caption changes
+  // with it: the panel itself stays put, because a picture that re-shuffles
+  // under someone typing a code pulls the eye off the field they are in.
   let { step }: { step: 'email' | 'code' } = $props();
 </script>
 
 <!--
-  The owner's side of the loop, drawn as the thing a restaurant already has on
-  the counter: three dockets on a spike. It is the left half of the page from
-  `lg` up and a short band across the top below that — the spike is what goes,
-  because a stack of paper squeezed above a form on a phone is a stack nobody
-  can read. The wordmark and the line stay at every width, since they are what
-  make this a CustomersFly page rather than a form.
+  The owner's side of the door: a charcoal panel with one flat amber disc in
+  the top corner, the mark in the lamp colour and the caption in white over
+  grey. It is the left half of the page from `lg` up and a short band across
+  the top below that.
 
-  Pinned to an espresso night in both themes, deliberately. This is a designed
-  artefact rather than a page — the same call `table-card.svelte` and
-  `signup-preview.svelte` make, and the reason `.light` exists for the pitch
-  deck: a picture that repaints itself because the reader flipped the site to
-  dark is no longer the picture. The form beside it stays fully themed, so a
-  dark-mode owner still gets a dark form; only the panel is fixed.
+  Pinned in both themes, deliberately, like `table-card.svelte` and
+  `signup-preview.svelte`: a designed object is not repainted because the
+  reader flipped the site to dark. Every colour here is a literal `oklch()`.
+  The form beside it stays fully themed, so a dark-mode owner still gets a
+  dark form; only the panel is fixed.
+
+  The disc sits clear of the mark above it and the caption below it, so no
+  text ever runs over the lamp.
 -->
 <aside
-  class="panel grain relative flex flex-col justify-between overflow-hidden px-6 py-8 sm:px-10 lg:w-[46%] lg:shrink-0 lg:p-10 xl:w-[50%] xl:p-14"
+  class="panel relative flex flex-col justify-between gap-8 overflow-hidden px-6 py-8 sm:px-10 lg:w-[45%] lg:shrink-0 lg:p-12 xl:p-14"
 >
-  <!-- Vignette: the panel is a photograph, and its edges fall off. That falloff
-       is what keeps the espresso from reading as flat ink. -->
-  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-    <div
-      class="absolute inset-0"
-      style="background: radial-gradient(ellipse 78% 68% at 50% 45%, transparent 40%,
-      oklch(0.11 0.012 48 / 0.75))"
-    ></div>
-  </div>
+  <!-- One flat disc. No gradient, no blur: it is a lamp, not a glow. -->
+  <div class="disc" aria-hidden="true"></div>
 
   <!-- The header is gone on this route, so the wordmark is the way back out. -->
   <a
     href="/"
-    class="group relative inline-flex w-fit items-center gap-3 rounded-full py-1 transition-opacity hover:opacity-80"
+    class="group relative inline-flex w-fit items-center gap-2.5 py-1 transition-opacity hover:opacity-80"
   >
-    <Logo class="size-8" />
-    <span class="font-display text-lg font-semibold tracking-tight">CustomersFly</span>
+    <Logo class="size-7 text-primary sm:size-8" />
+    <span class="font-display text-lg sm:text-xl">CustomersFly</span>
     <span
-      class="ml-1 inline-flex items-center gap-1 text-[0.7rem] opacity-0 transition-opacity group-hover:opacity-70"
+      class="ml-1 inline-flex items-center gap-1 text-xs opacity-0 transition-opacity group-hover:opacity-70"
     >
       <ArrowLeftIcon class="size-3" />
       Home
     </span>
   </a>
 
-  <div class="relative hidden flex-1 items-center justify-center py-10 lg:flex">
-    <DocketSpike />
-  </div>
-
-  <!-- On a phone's code step only the wordmark stays: the caption is 200px the
-       six slots and the Sign in button need once the keyboard is up. -->
-  <div class={['relative max-w-md', step === 'code' && 'max-lg:hidden']}>
-    <!-- Hand-drawn rule, the same gesture the landing hero underlines
-         "regulars" with. Drawn on once; `--draw-length` is the path's own
-         length, and the reduced-motion block in layout.css clears the offset
-         so it is simply present rather than never appearing. -->
-    <svg
-      class="mt-7 mb-4 w-20 lg:mt-0 lg:mb-6 lg:w-28"
-      height="10"
-      viewBox="0 0 120 10"
-      fill="none"
-      aria-hidden="true"
-      style="color: oklch(0.8 0.152 78)"
-    >
-      <path
-        class="animate-draw"
-        style="--draw-length: 124; stroke-dasharray: 124"
-        d="M3 6.5C26 2.6 62 1.9 87 4.2C99 5.2 108 6.4 117 4"
-        stroke="currentColor"
-        stroke-width="4"
-        stroke-linecap="round"
-      />
-    </svg>
-
+  <!-- On a phone's code step only the wordmark stays: the caption is the 200px
+       the six slots and the Sign in button need once the keyboard is up. -->
+  <div class={['relative max-w-[34ch]', step === 'code' && 'max-lg:hidden']}>
     {#if step === 'code'}
-      <p
-        class="font-display text-[1.4rem] leading-[1.15] font-semibold text-balance lg:text-[1.75rem]"
-      >
+      <p class="font-display text-2xl text-balance lg:text-[2.125rem]">
         A code on a ticket, the same kind of paper your guests are handed.
       </p>
-      <p
-        class="mt-3 hidden text-[0.95rem] leading-relaxed lg:block"
-        style="color: oklch(0.7197 0.0217 60)"
-      >
-        No password to lose, and none for anyone else to steal. The code expires on its own (the
-        clock beside it is the real one) and then it is paper in the bin.
+      <p class="caption mt-3 hidden text-[0.9375rem] leading-relaxed lg:block">
+        No password to lose, and none for anyone else to steal. The code expires in ten minutes and
+        works once.
       </p>
     {:else}
-      <p
-        class="font-display text-[1.4rem] leading-[1.15] font-semibold text-balance lg:text-[1.75rem]"
-      >
+      <p class="font-display text-2xl text-balance lg:text-[2.125rem]">
         Every regular starts as a stranger who scanned a card.
       </p>
-      <p
-        class="mt-3 hidden text-[0.95rem] leading-relaxed lg:block"
-        style="color: oklch(0.7197 0.0217 60)"
-      >
+      <p class="caption mt-3 hidden text-[0.9375rem] leading-relaxed lg:block">
         Scan, send, tap. That is the whole machine, and it has been running while you were in the
-        kitchen. Sign in to see what landed on the spike.
+        kitchen. Sign in to see what landed.
       </p>
     {/if}
   </div>
 </aside>
 
 <style>
-  /* The pinned espresso, and the one hairline that separates the artefact from
-     the form beside it. Amber rather than a token, because the panel is fixed
-     and its edge has to read against a cream page and a dark one alike. */
+  /* The pinned charcoal, matched to `--foreground` and `--card` in the light
+     palette but written out, because this panel is not themed. */
   .panel {
-    background: oklch(0.155 0.014 48);
-    color: oklch(0.9505 0.0122 78);
-    border-bottom: 1px solid oklch(0.8 0.152 78 / 0.16);
+    background: oklch(0.24 0.012 60);
+    color: oklch(0.99 0.005 80);
+  }
+
+  .caption {
+    color: oklch(0.85 0.01 80);
+  }
+
+  /* Tucked into the top corner so it is a slice of a circle, never a ball
+     floating in the middle of the text. */
+  .disc {
+    position: absolute;
+    top: -7rem;
+    right: -8rem;
+    width: 17rem;
+    height: 17rem;
+    border-radius: 50%;
+    background: oklch(0.86 0.17 88);
   }
 
   @media (width >= 64rem) {
-    .panel {
-      border-bottom: 0;
-      border-right: 1px solid oklch(0.8 0.152 78 / 0.16);
+    .disc {
+      top: -12.5rem;
+      right: -11.25rem;
+      width: 28.75rem;
+      height: 28.75rem;
     }
   }
 </style>

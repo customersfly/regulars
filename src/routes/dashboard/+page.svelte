@@ -2,7 +2,6 @@
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import Seo from '$lib/components/seo.svelte';
-  import { Badge } from '$lib/components/ui/badge';
   import * as Card from '$lib/components/ui/card';
   import * as Empty from '$lib/components/ui/empty';
   import * as InputGroup from '$lib/components/ui/input-group';
@@ -12,7 +11,6 @@
   import SearchIcon from '@lucide/svelte/icons/search';
   import SearchXIcon from '@lucide/svelte/icons/search-x';
   import ShieldIcon from '@lucide/svelte/icons/shield';
-  import StoreIcon from '@lucide/svelte/icons/store';
   import { cn } from '$lib/utils';
   import type { PageData } from './$types';
 
@@ -65,219 +63,220 @@
 
 <Seo {title} noindex />
 
-<header class="relative overflow-hidden border-b border-border/70 bg-card/40">
-  <div class={cn('relative mx-auto w-full max-w-5xl px-4 pt-7', !controls && 'pb-7')}>
-    <div class="flex flex-wrap items-start gap-x-4 gap-y-3">
-      <span
-        class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary-ink ring-1 ring-foreground/15 ring-offset-2 ring-offset-background sm:size-14"
-        aria-hidden="true"
-      >
-        <StoreIcon class="size-6 sm:size-7" />
-      </span>
-
-      <div class="min-w-0 flex-1">
-        <h1 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-          {data.admin ? 'Every restaurant' : 'Your restaurants'}
-        </h1>
-        <p class="mt-1 text-sm text-muted-foreground">
-          {#if data.admin}
-            Each card opens the dashboard that restaurant's owner sees. You can switch between them
-            at any time from the top of the dashboard.
-          {:else}
-            Pick the one you want to look at. You can switch between them at any time from the top
-            of your dashboard.
-          {/if}
-        </p>
-      </div>
-
+<div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
+  <div class="flex flex-col gap-2">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <h1 class="font-display text-4xl sm:text-5xl lg:text-[3.5rem]">
+        {data.admin ? 'Every restaurant' : 'Your restaurants'}
+      </h1>
       {#if data.admin}
+        <!-- Stated, because this list is longer than any one owner's and every
+             card below opens someone else's dashboard. -->
         <span
-          class="flex basis-full items-center gap-2 self-start rounded-full border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground sm:basis-auto"
+          class="flex items-center gap-2 rounded-full bg-foreground px-3 py-1.5 text-[0.8125rem] font-bold text-background"
         >
           <ShieldIcon class="size-3.5 shrink-0" aria-hidden="true" />
           Admin view
         </span>
       {/if}
     </div>
-
-    {#if controls}
-      <div class="mt-6 flex flex-wrap items-center gap-2 pb-4">
-        <InputGroup.Root class="h-9 w-full bg-background/70 sm:max-w-xs">
-          <InputGroup.Addon>
-            <SearchIcon />
-          </InputGroup.Addon>
-          <InputGroup.Input
-            bind:value={query}
-            type="search"
-            placeholder="Filter by name or slug…"
-            aria-label="Filter restaurants"
-          />
-        </InputGroup.Root>
-
-        <ToggleGroup.Root
-          type="single"
-          size="sm"
-          variant="outline"
-          value={sort}
-          onValueChange={(value) => {
-            // bits-ui clears a single-select group when the active item is
-            // clicked again; there is no unsorted state to show.
-            if (value) sort = value as 'name' | 'busiest';
-          }}
-          class="rounded-full bg-background/70 p-1 shadow-sm *:rounded-full *:border-0 *:data-[state=on]:bg-primary *:data-[state=on]:text-primary-foreground"
-          aria-label="Sort restaurants"
-        >
-          <ToggleGroup.Item value="name">A–Z</ToggleGroup.Item>
-          <ToggleGroup.Item value="busiest">Busiest week</ToggleGroup.Item>
-        </ToggleGroup.Root>
-
-        <p class="sr-only" role="status">
-          {shown.length} of {data.restaurants.length} restaurants shown
-        </p>
-      </div>
-    {/if}
-  </div>
-</header>
-
-<div class="mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
-  <Card.Root class="mb-6">
-    <Card.Content class="flex flex-wrap items-center gap-x-2">
-      <h2 class="text-sm font-medium text-muted-foreground">
-        Across {data.admin ? 'all' : 'your'}
-        {data.restaurants.length} restaurants
-      </h2>
-      {#if total.paused}
-        <span class="text-sm font-medium text-destructive">
-          &middot; {num.format(total.paused)} paused
-        </span>
+    <p class="max-w-[62ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+      {#if data.admin}
+        Each card opens the dashboard that restaurant's owner sees. You can switch between them at
+        any time from the top of the dashboard.
+      {:else}
+        Pick the one you want to look at. You can switch between them at any time from the top of
+        your dashboard.
       {/if}
-    </Card.Content>
-    <div
-      class="grid grid-cols-1 divide-y divide-border border-t sm:grid-cols-3 sm:divide-x sm:divide-y-0"
-    >
-      <div class="px-4 py-3">
-        <p class="font-display text-2xl font-semibold tabular-nums">{num.format(total.vips)}</p>
-        <p class="text-xs text-muted-foreground">VIPs, all time</p>
+    </p>
+  </div>
+
+  {#if controls}
+    <div class="flex flex-wrap items-center gap-2">
+      <InputGroup.Root class="min-h-12 w-full rounded-xl border-2 border-card bg-card sm:max-w-xs">
+        <InputGroup.Addon>
+          <SearchIcon />
+        </InputGroup.Addon>
+        <InputGroup.Input
+          bind:value={query}
+          type="search"
+          placeholder="Filter by name or slug…"
+          aria-label="Filter restaurants"
+        />
+      </InputGroup.Root>
+
+      <ToggleGroup.Root
+        type="single"
+        variant="outline"
+        value={sort}
+        onValueChange={(value) => {
+          // bits-ui clears a single-select group when the active item is
+          // clicked again; there is no unsorted state to show.
+          if (value) sort = value as 'name' | 'busiest';
+        }}
+        class="gap-1 rounded-xl bg-card p-1 shadow-hard *:h-10 *:rounded-[0.75rem] *:border-0 *:bg-transparent *:px-4 *:font-bold *:data-[state=on]:bg-foreground *:data-[state=on]:text-background"
+        aria-label="Sort restaurants"
+      >
+        <ToggleGroup.Item value="name">A–Z</ToggleGroup.Item>
+        <ToggleGroup.Item value="busiest">Busiest week</ToggleGroup.Item>
+      </ToggleGroup.Root>
+
+      <p class="sr-only" role="status">
+        {shown.length} of {data.restaurants.length} restaurants shown
+      </p>
+    </div>
+  {/if}
+
+  <!--
+    The totals, one row across a single card. The 7-day cell is the lit one:
+    it is the number an owner opens this page to see, and the only cell whose
+    figure is still moving.
+  -->
+  <Card.Root class="gap-0 overflow-hidden py-0 ring-0 shadow-hard">
+    <div class="grid sm:grid-cols-[1.2fr_1fr_1fr_1fr]">
+      <div class="flex items-center px-6 py-5">
+        <h2 class="text-lg font-bold">
+          Across {data.admin ? 'all' : 'your'}
+          {data.restaurants.length} restaurants
+          {#if total.paused}
+            <span class="font-medium text-destructive">
+              &middot; {num.format(total.paused)} paused
+            </span>
+          {/if}
+        </h2>
       </div>
-      <div class="px-4 py-3">
-        <p class="font-display text-2xl font-semibold tabular-nums">{num.format(total.clicks)}</p>
+
+      <div class="border-t border-muted px-6 py-5 sm:border-t-0 sm:border-l">
+        <p class="font-display text-4xl">{num.format(total.vips)}</p>
+        <p class="mt-1.5 text-[0.8125rem] text-muted-foreground">VIPs, all time</p>
+      </div>
+
+      <div class="border-t border-muted px-6 py-5 sm:border-t-0 sm:border-l">
+        <p class="font-display text-4xl">{num.format(total.clicks)}</p>
         <!-- Every offer, not only the welcome, so this reads higher than the Results tile. -->
-        <p class="text-xs text-muted-foreground">link clicks, all offers</p>
+        <p class="mt-1.5 text-[0.8125rem] text-muted-foreground">link clicks, all offers</p>
       </div>
-      <div class="px-4 py-3">
-        <p class="font-display text-2xl font-semibold tabular-nums">{num.format(weekTotal)}</p>
-        <p class="text-xs text-muted-foreground">signups in the last 7 days</p>
-        <div class="mt-1.5 -mb-0.5 max-w-32">
-          <Sparkline values={weekSeries} form="bar" />
+
+      <div class="flex flex-col gap-1.5 bg-primary px-6 py-5 text-primary-foreground">
+        <p class="font-display text-4xl">{num.format(weekTotal)}</p>
+        <div class="flex items-end justify-between gap-3">
+          <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
+          <p class="text-[0.8125rem]">signups in the last 7 days</p>
+          <div class="w-20 shrink-0">
+            <Sparkline values={weekSeries} form="bar" color="var(--primary-foreground)" />
+          </div>
         </div>
       </div>
     </div>
   </Card.Root>
 
   {#if shown.length}
-    <ul class="grid gap-4 sm:grid-cols-2">
+    <ul class="grid gap-4 lg:grid-cols-2">
       {#each shown as rest (rest.id)}
         {@const thisWeek = week(rest)}
         <li>
           <a
             href="/dashboard/{rest.slug}"
-            class="group block h-full rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+            class="group block h-full rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             <Card.Root
               class={cn(
-                'h-full gap-3 transition duration-200 group-hover:ring-primary/40',
-                rest.paused && 'ring-destructive/30'
+                'h-full gap-4 ring-0 shadow-hard transition-colors group-hover:bg-accent',
+                rest.paused && 'ring-1 ring-destructive/30'
               )}
             >
-              <Card.Content class="flex items-start gap-3">
-                <BrandMark
-                  name={rest.name}
-                  logoKey={rest.logoKey}
-                  size="sm"
-                  class="ring-offset-2 ring-offset-card"
-                />
+              <Card.Content class="flex items-center gap-3">
+                <BrandMark name={rest.name} logoKey={rest.logoKey} size="sm" />
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <h3 class="truncate font-display text-lg leading-tight font-semibold">
-                      {rest.name}
-                    </h3>
+                    <h3 class="truncate text-xl font-bold">{rest.name}</h3>
                     {#if rest.isDemo}
-                      <Badge variant="secondary" class="rounded-full">Demo</Badge>
+                      <span
+                        class="rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground"
+                      >
+                        Demo
+                      </span>
                     {/if}
                     {#if rest.paused}
-                      <Badge variant="destructive" class="gap-1 rounded-full">
+                      <span
+                        class="flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-bold text-destructive"
+                      >
                         <CirclePauseIcon class="size-3" />
                         Paused
-                      </Badge>
+                      </span>
                     {/if}
                   </div>
-                  <p class="truncate font-mono text-xs text-muted-foreground">/{rest.slug}</p>
+                  <p class="truncate font-mono text-[0.8125rem] text-muted-foreground">
+                    /{rest.slug}
+                  </p>
                 </div>
                 <ArrowRightIcon
-                  class="mt-1 size-4 shrink-0 text-muted-foreground opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100"
+                  class="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
                   aria-hidden="true"
                 />
               </Card.Content>
 
-              <Card.Content class="min-h-13">
+              <Card.Content>
                 {#if rest.isDemo}
                   <!-- The demo's dashboard is generated, never counted from rows,
                        so "No signups yet" would be a falsehood here. -->
-                  <div
-                    class="flex h-full flex-col justify-center rounded-lg border border-dashed px-3 py-2"
-                  >
-                    <p class="text-sm font-medium">Sample data</p>
-                    <p class="text-xs text-muted-foreground">
+                  <div class="rounded-[0.875rem] border-2 border-dashed border-border px-3.5 py-3">
+                    <p class="font-medium">Sample data</p>
+                    <p class="text-[0.8125rem] text-muted-foreground">
                       The demo's figures are generated, not counted from guests.
                     </p>
                   </div>
                 {:else if rest.vips === 0}
-                  <div
-                    class="flex h-full flex-col justify-center rounded-lg border border-dashed px-3 py-2"
-                  >
-                    <p class="text-sm font-medium">No signups yet</p>
-                    <p class="text-xs text-muted-foreground">
+                  <div class="rounded-[0.875rem] border-2 border-dashed border-border px-3.5 py-3">
+                    <p class="font-medium">No signups yet</p>
+                    <p class="text-[0.8125rem] text-muted-foreground">
                       Guests join from <span class="font-mono">/{rest.slug}/vip</span>
                     </p>
                   </div>
                 {:else}
-                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <div class="w-20 shrink-0 sm:w-24">
-                      <Sparkline values={rest.signupDays} form="bar" />
-                    </div>
-                    <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
-                    <p class="min-w-36 flex-1 text-xs text-muted-foreground">
-                      {num.format(thisWeek)}
-                      {thisWeek === 1 ? 'signup' : 'signups'} in the last 7 days
-                    </p>
-                    {#if rest.lastSignup}
-                      <p class="shrink-0 text-xs text-muted-foreground">
-                        last signup {rest.lastSignup}
+                  <div class="flex items-end justify-between gap-3">
+                    <div class="min-w-0">
+                      <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
+                      <p class="font-medium">
+                        {num.format(thisWeek)}
+                        {thisWeek === 1 ? 'signup' : 'signups'} in the last 7 days
                       </p>
-                    {/if}
+                      {#if rest.lastSignup}
+                        <p class="text-[0.8125rem] text-muted-foreground">
+                          last signup {rest.lastSignup}
+                        </p>
+                      {/if}
+                    </div>
+                    <div class="w-24 shrink-0">
+                      <Sparkline values={rest.signupDays} form="bar" color="var(--chart-2)" />
+                    </div>
                   </div>
                 {/if}
               </Card.Content>
 
-              <Card.Footer class="grid grid-cols-2 divide-x p-0">
-                <div class="px-4 py-3">
-                  <!-- An em dash, not a zero, for the demo: nothing counts its guests. -->
-                  <p class="font-display text-xl font-semibold tabular-nums">
-                    {rest.isDemo ? '—' : num.format(rest.vips)}
-                  </p>
-                  <p class="text-xs text-muted-foreground">
+              <Card.Content class="grid grid-cols-2 gap-3 border-t border-muted pt-4">
+                <div>
+                  <!-- A word, not a zero, for the demo: nothing counts its guests. -->
+                  {#if rest.isDemo}
+                    <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
+                  {:else}
+                    <p class="font-display text-2xl">{num.format(rest.vips)}</p>
+                  {/if}
+                  <p class="text-[0.8125rem] text-muted-foreground">
                     {rest.vips === 1 && !rest.isDemo ? 'VIP' : 'VIPs'}
                   </p>
                 </div>
-                <div class="px-4 py-3">
-                  <p class="font-display text-xl font-semibold tabular-nums">
-                    {rest.isDemo ? '—' : num.format(rest.clicks)}
-                  </p>
-                  <p class="text-xs text-muted-foreground">
+                <div>
+                  {#if rest.isDemo}
+                    <p class="pt-1 text-base font-bold text-muted-foreground">Sample</p>
+                  {:else}
+                    <p class="font-display text-2xl">{num.format(rest.clicks)}</p>
+                  {/if}
+                  <p class="text-[0.8125rem] text-muted-foreground">
                     {rest.clicks === 1 && !rest.isDemo ? 'link click' : 'link clicks'}, all offers
                   </p>
                 </div>
-              </Card.Footer>
+              </Card.Content>
             </Card.Root>
           </a>
         </li>

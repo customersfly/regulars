@@ -15,12 +15,22 @@ and `.env.example` when affected.
   use them.
 - No revenue claims. Orders happen on the restaurant's site; we do not see them. Reconcile
   marketing and pitch copy with the handbook.
-- No ambient decoration: blurred colour pools, dot grids, pinging dots, marquees, hover lifts or
-  scroll reveals. Only the pitch deck uses `reveal`. Printed objects (`table-card`,
+- No ambient decoration: blurred colour pools, dot grids, grain, pinging dots, marquees, hover lifts
+  or scroll reveals. Only the pitch deck uses `reveal`. Printed objects (`table-card`,
   `signup-preview`, `sign-in-art`, deck) keep literal `oklch()` palettes across themes.
-- Section titles use the display serif; card titles use sans. Tracked caps are only for printed
-  objects, sequence markers and table heads, never a kicker above a heading.
-- CTAs use `Button` variants `cta` / `cta-inverse`, sizes `cta` / `cta-sm`; guest doors use `guest`.
+- The lamp rule: `--primary` (amber) fills one control or tile per screen and is never a surface
+  that text or other controls sit on. Amber as text is `--primary-ink` only, which is measured
+  against the ground and the card. A charcoal block may carry one flat amber disc as decoration,
+  never under text. The mark takes `currentColor`: the lamp on charcoal, the ink on light grounds.
+- One family, two ends: `font-display` is Rubik 800 with tight tracking for section titles and
+  figures; body and card titles are Rubik 400 to 700. No serif anywhere. Tracked caps are only for
+  printed objects and table heads, never a kicker above a heading.
+- Surfaces: tiles are `bg-card` with `shadow-hard` on the light ground and no shadow in dark.
+  No other shadows except a dialog's. Radius comes from `--radius` (10px base): controls and fields
+  are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. Charcoal blocks use
+  `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
+- CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
+  `cta` / `cta-sm`; guest doors use `guest` in the restaurant's ink.
 - Scrolling tab rails use the `rail` action and `rail-fade`. `CONTACT_EMAIL` in `$lib/constants.ts`
   is the sole address literal.
 

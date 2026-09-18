@@ -701,6 +701,7 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,
     logoUrl: logoUrl(origin, rest),
+    accent: rest.accent,
     offer: template
       ? {
           description: template.description,

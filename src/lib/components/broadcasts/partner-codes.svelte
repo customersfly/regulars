@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
-  import DownloadIcon from '@lucide/svelte/icons/download';
-  import SignpostIcon from '@lucide/svelte/icons/signpost';
+  import QrCodeIcon from '@lucide/svelte/icons/qr-code';
+  import { OUTLINE_BTN, SECTION_TEXT, SECTION_TITLE } from './lamp';
 
   // The owner's read-only view of live partner codes: the key is printed and the cards are
   // made by us, so there is nothing here to change. Retired codes are the admin's.
@@ -21,38 +21,36 @@
 
 <section class="flex flex-col gap-4">
   <div>
-    <h2 class="font-display text-2xl font-semibold tracking-tight">Partner codes</h2>
-    <p class="mt-1 max-w-prose text-sm text-muted-foreground">
-      Codes in the windows of local businesses. Guests who scan one join your list with the same
-      welcome offers, and are counted here against the partner that brought them.
+    <h2 class={SECTION_TITLE}>Partner codes</h2>
+    <p class="mt-2 {SECTION_TEXT}">
+      Codes in the windows of local businesses. Each one is credited with the guests who scan it.
     </p>
   </div>
 
-  <ul class="grid gap-3 sm:grid-cols-2">
+  <ul class="flex flex-col rounded-3xl bg-card p-6 shadow-hard">
     {#each partners as partner (partner.key)}
-      <li class="flex flex-col gap-3 rounded-2xl border bg-card p-4">
-        <div class="flex items-center gap-2">
-          <SignpostIcon class="size-4 text-muted-foreground" />
-          <h3 class="font-display text-lg font-semibold tracking-tight">{partner.name}</h3>
+      <li
+        class="flex flex-wrap items-center gap-x-3.5 gap-y-3 border-t border-muted py-3.5 first:border-t-0"
+      >
+        <QrCodeIcon class="size-5.5 shrink-0 text-foreground" aria-hidden="true" />
+        <div class="min-w-40 flex-1">
+          <p class="text-[15px] font-bold">{partner.name}</p>
+          <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground tabular-nums">
+            {num.format(partner.signups)}
+            {partner.signups === 1 ? 'signup' : 'signups'} · {num.format(partner.used)} used their gift
+            {#if partner.signups > 0}
+              ({pct.format(partner.used / partner.signups)})
+            {/if}
+          </p>
         </div>
-        <p class="text-sm tabular-nums">
-          <span class="font-medium">{num.format(partner.signups)}</span>
-          {partner.signups === 1 ? 'signup' : 'signups'} ·
-          <span class="font-medium">{num.format(partner.used)}</span> used their gift
-          {#if partner.signups > 0}
-            <span class="text-muted-foreground">({pct.format(partner.used / partner.signups)})</span
-            >
-          {/if}
-        </p>
         <div class="flex flex-wrap items-center gap-2">
           <Button
             href="/dashboard/{slug}/qr/partners/{partner.key}"
             download
             variant="outline"
-            size="sm"
-            class="rounded-full"
+            size="cta-sm"
+            class={OUTLINE_BTN}
           >
-            <DownloadIcon />
             QR code
           </Button>
           {#if partner.pdfReady}
@@ -60,14 +58,15 @@
               href="/dashboard/{slug}/qr/partners/{partner.key}/pdf"
               download
               variant="outline"
-              size="sm"
-              class="rounded-full"
+              size="cta-sm"
+              class={OUTLINE_BTN}
             >
-              <DownloadIcon />
               Window card
             </Button>
           {:else}
-            <span class="text-xs text-muted-foreground"> No card made yet. Ask CustomersFly. </span>
+            <span class="text-[13px] text-muted-foreground">
+              No card made yet. Ask CustomersFly.
+            </span>
           {/if}
         </div>
       </li>

@@ -19,6 +19,8 @@ export const load: LayoutServerLoad = async (event) => {
       name: restaurant.name,
       slug: restaurant.slug,
       logoKey: restaurant.logoKey,
+      // Fills the band's monogram tile with the restaurant's own ink.
+      accent: restaurant.accent,
       pausedAt: restaurant.pausedAt,
       isDemo: restaurant.isDemo
     })

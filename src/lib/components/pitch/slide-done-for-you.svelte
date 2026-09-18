@@ -44,17 +44,17 @@
     We run it.<br />You run the restaurant.
   {/snippet}
   {#snippet aside()}
-    <ul class="flex flex-col gap-3.5">
+    <ul class="flex flex-col gap-2.5">
       {#each included as { title, copy }, i (title)}
         <li use:reveal={200 + i * 80} class="flex items-start gap-4">
           <span
-            class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-ink"
+            class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-card"
           >
             <CheckIcon class="size-3.5" />
           </span>
           <div>
-            <p class="font-semibold">{title}</p>
-            <p class="mt-1 text-sm leading-snug text-muted-foreground">{copy}</p>
+            <p class="font-bold">{title}</p>
+            <p class="mt-0.5 text-sm leading-snug text-muted-foreground">{copy}</p>
           </div>
         </li>
       {/each}
@@ -62,12 +62,15 @@
 
     <!-- Said here rather than left for the handover: it is the one consequence
          of the shared number an owner has to hear before they sign. -->
-    <p use:reveal={540} class="mt-6 border-t pt-4 text-sm leading-relaxed text-muted-foreground">
+    <p
+      use:reveal={540}
+      class="mt-4 border-t border-border pt-3 text-sm leading-[1.5] text-muted-foreground"
+    >
       Texts go out from one verified toll-free number shared by every restaurant we run, which is
       why each message leads with your name, and why a guest who replies STOP stops hearing from all
       of us, not only from you.
     </p>
-    <p use:reveal={600} class="mt-3 text-sm text-muted-foreground">
+    <p use:reveal={600} class="mt-2 text-sm text-muted-foreground">
       Coming next: win-back campaigns and multi-location support. Your list is already collecting
       the data for them.
     </p>
@@ -75,16 +78,16 @@
 
   <!-- the message ledger, which is where "what went out" actually lives -->
   <div use:reveal={280} class="mx-auto w-full max-w-md" aria-hidden="true">
-    <div class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
-      <div class="border-b pb-4">
-        <p class="text-sm font-semibold">Messages</p>
+    <div class="rounded-3xl bg-background p-5 shadow-hard">
+      <div class="border-b border-border pb-4">
+        <p class="font-bold">Messages</p>
         <p class="text-xs text-muted-foreground">Every send, both channels, newest first</p>
       </div>
-      <ol class="flex flex-col divide-y">
+      <ol class="flex flex-col divide-y divide-muted">
         {#each ledger as row, i (i)}
           <li class="flex items-center gap-3 py-2.5">
             <span
-              class="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+              class="flex size-8 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground"
             >
               {#if row.channel === 'sms'}
                 <MessageSquareIcon class="size-3.5" />
@@ -93,15 +96,15 @@
               {/if}
             </span>
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium">{row.who}</p>
+              <p class="truncate text-sm font-bold">{row.who}</p>
               <p class="text-xs text-muted-foreground">{row.kind}</p>
             </div>
             <span
               class={[
-                'rounded-full px-2 py-0.5 text-[0.65rem] font-medium',
+                'rounded-full px-2 py-0.5 text-[0.65rem] font-bold',
                 row.status === 'failed'
                   ? 'bg-destructive/12 text-destructive'
-                  : 'bg-primary/15 text-primary-ink'
+                  : 'bg-card text-muted-foreground'
               ]}
             >
               {row.status}
@@ -109,7 +112,7 @@
           </li>
         {/each}
       </ol>
-      <p class="border-t pt-3.5 text-xs leading-snug text-muted-foreground">
+      <p class="border-t border-border pt-3.5 text-xs leading-snug text-muted-foreground">
         The failed one is on our worklist. Nothing here retries itself.
       </p>
     </div>

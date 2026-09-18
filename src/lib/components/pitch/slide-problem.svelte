@@ -7,18 +7,22 @@
     {
       number: '01',
       title: 'No hook',
-      copy: 'People walk past your window and order from an app instead. Nothing ever puts a reason to try you in front of them, and when they do come, they belong to the app, not to you.'
+      copy: 'People walk past your window and order from an app instead. Nothing ever puts a reason to try you in front of them, and when they do come, they belong to the app, not to you.',
+      // Card, peach, lilac: the three surfaces a light slide is allowed.
+      surface: 'bg-card shadow-hard'
     },
     {
       number: '02',
       title: 'No reason',
-      copy: 'People rarely come back on memory alone. A good offer at the right moment is what turns "we should go back there" into an order.'
+      copy: 'People rarely come back on memory alone. A good offer at the right moment is what turns "we should go back there" into an order.',
+      surface: 'bg-[var(--peach)]'
     },
     {
       number: '03',
       // No revenue claim: the product deliberately has no such number.
       title: 'No proof',
-      copy: 'Marketing money disappears into likes and impressions. You never find out which of it brought a single person back through the door.'
+      copy: 'Marketing money disappears into likes and impressions. You never find out which of it brought a single person back through the door.',
+      surface: 'bg-[var(--lilac)]'
     }
   ];
 
@@ -35,24 +39,19 @@
     never come back, not because the food failed them, but because nothing invited them.
   {/snippet}
 
-  <ol class="flex flex-col">
-    {#each gaps as { number, title, copy }, i (number)}
+  <ol class="grid gap-4 sm:grid-cols-3">
+    {#each gaps as { number, title, copy, surface }, i (number)}
       <li
         use:reveal={240 + i * 100}
-        class="grid items-baseline gap-x-8 gap-y-2.5 border-t py-4 sm:grid-cols-[auto_1fr] lg:grid-cols-[auto_minmax(0,14rem)_1fr] lg:gap-x-12"
+        class={['flex flex-col justify-between gap-6 rounded-[2rem] p-7 sm:min-h-[19rem]', surface]}
       >
-        <p
-          class="font-display text-[clamp(2.5rem,5.5vw,4.5rem)] leading-[0.8] font-semibold text-primary-ink/20 tabular-nums"
-          aria-hidden="true"
-        >
+        <p class="font-display text-[clamp(4rem,7vw,6.5rem)] leading-[0.75]" aria-hidden="true">
           {number}
         </p>
-        <h3 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h3>
-        <p
-          class="max-w-xl leading-relaxed text-pretty text-muted-foreground sm:col-span-2 lg:col-span-1"
-        >
-          {copy}
-        </p>
+        <div>
+          <h3 class="font-display text-[clamp(1.6rem,2.4vw,2.25rem)] leading-[0.95]">{title}</h3>
+          <p class="mt-2.5 leading-[1.5] text-pretty">{copy}</p>
+        </div>
       </li>
     {/each}
   </ol>

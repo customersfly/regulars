@@ -5,7 +5,6 @@
   import { DEMO_STEPS } from '$lib/components/demo/steps';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
-  import MailOpenIcon from '@lucide/svelte/icons/mail-open';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
@@ -47,8 +46,6 @@
     label: ctas[done]
   });
 
-  const ACTS = ['guest', 'owner'] as const;
-
   // In `DEMO_STEPS` order; that module imports no component.
   const STEP_ICONS = [QrCodeIcon, SmartphoneIcon, MousePointerClickIcon, ChartColumnIcon];
 
@@ -73,128 +70,89 @@
   description="Play guest and owner: the full CustomersFly loop for a fictional restaurant, in about three minutes."
 />
 
-<section class="grain relative overflow-hidden border-b">
-  <div
-    class="relative mx-auto grid w-full max-w-6xl gap-10 px-6 py-14 sm:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16"
-  >
-    <div class="flex flex-col items-start gap-6">
-      <h1
-        class="font-display text-[clamp(2.6rem,6.5vw,4.2rem)] leading-[1] font-semibold tracking-tight text-balance"
-      >
-        Be the guest.<br />Then be the
-        <span class="relative inline-block whitespace-nowrap">
-          <em class="text-primary-ink italic">owner</em>
-          <!-- `--draw-length` and the dash array are the same number: the path's own length. -->
-          <svg
-            class="absolute -bottom-1 left-0 w-full sm:-bottom-2"
-            height="13"
-            viewBox="0 0 180 13"
-            fill="none"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              class="animate-draw text-primary"
-              style="--draw-length: 190; stroke-dasharray: 190"
-              d="M3 8.6C36 3.2 82 2.2 118 4.9C142 6.7 160 9 177 4.6"
-              stroke="currentColor"
-              stroke-width="5"
-              stroke-linecap="round"
-            />
-          </svg>
-        </span>
-      </h1>
+<section
+  class="mx-auto grid w-full max-w-6xl gap-10 px-6 py-12 sm:py-16 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-14"
+>
+  <div class="flex flex-col gap-6">
+    <h1 class="font-display text-[clamp(2.75rem,7vw,5.5rem)] leading-[0.9] text-balance">
+      Be the guest. Then be the owner.
+    </h1>
 
-      <div class="flex max-w-lg flex-col gap-3">
-        <p class="text-lg leading-relaxed text-pretty text-muted-foreground">
-          {#if data.name}
-            Welcome back, {data.name}. Pick up where you left off. The loop runs from the code on
-            the table to the number on the owner's dashboard.
-          {:else}
-            Walk one guest through the whole loop, from the code on the table to the number on the
-            owner's dashboard. No account, no call, and nothing to install.
-          {/if}
-        </p>
-        <p class="text-sm text-muted-foreground">
-          The restaurant is fictional; the system running it is the real one.
-        </p>
-      </div>
-    </div>
-
-    <div class="lg:pl-4">
-      <Pass name={data.name} {done} {primary} retentionDays={data.retentionDays} />
-    </div>
+    <p class="max-w-[44ch] text-lg leading-relaxed text-pretty text-muted-foreground">
+      {#if data.name}
+        Welcome back, {data.name}. Pick up where you left off. The loop runs from the code on the
+        table to the number on the owner's dashboard.
+      {:else}
+        Walk one guest through the whole loop, from the code on the table to the number on the
+        owner's dashboard. No account, no call, and nothing to install.
+      {/if}
+    </p>
+    <p class="text-sm text-muted-foreground">
+      The restaurant is fictional; the system running it is the real one.
+    </p>
   </div>
+
+  <Pass name={data.name} {done} {primary} retentionDays={data.retentionDays} />
 </section>
 
-<section class="mx-auto w-full max-w-3xl px-4 py-14 sm:py-20">
-  {#each ACTS as act (act)}
-    {@const from = act === 'guest' ? 0 : 3}
-    <div class={act === 'owner' ? 'mt-12' : ''}>
-      <div class="mb-5 flex items-center gap-4">
-        <p class="text-sm font-medium text-primary-ink">
-          {act === 'guest' ? 'Act one: you are the guest' : 'Act two: you are the owner'}
-        </p>
-        <span class="h-px flex-1 bg-border" aria-hidden="true"></span>
-      </div>
+<section class="mx-auto w-full max-w-6xl px-6 pb-12 sm:pb-16">
+  <div class="mb-5 flex flex-wrap items-baseline gap-x-5 gap-y-1">
+    <h2 class="font-display text-3xl">Act one: you are the guest</h2>
+    <p class="text-sm text-muted-foreground">then act two: you are the owner</p>
+  </div>
 
-      <ol class="flex flex-col gap-3">
-        {#each DEMO_STEPS.filter((s) => s.act === act) as step, i (step.label)}
-          {@const n = from + i + 1}
-          <li>
-            <StepCard
-              {step}
-              {n}
-              icon={STEP_ICONS[n - 1]}
-              state={states[n - 1]}
-              href={hrefs[n - 1]}
-              cta={ctas[n - 1]}
-              unlocks={unlocks[n - 1]}
-              connected={n < DEMO_STEPS.length}
-            />
-          </li>
-        {/each}
-      </ol>
-    </div>
-  {/each}
+  <!-- `items-start`: only the card being acted on carries its copy, so an
+       equal-height row would leave the settled ones hollow. -->
+  <ol class="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    {#each DEMO_STEPS as step, i (step.label)}
+      {@const n = i + 1}
+      <li>
+        <StepCard
+          {step}
+          {n}
+          icon={STEP_ICONS[i]}
+          state={states[i]}
+          href={hrefs[i]}
+          cta={ctas[i]}
+          unlocks={unlocks[i]}
+        />
+      </li>
+    {/each}
+  </ol>
 
   {#if data.progress === 'none'}
-    <p class="mt-8 text-center text-sm text-muted-foreground">
+    <p class="mt-5 text-sm text-muted-foreground">
       Not ready to hand over an address?
       <a
         href="/demo/messages"
-        class="inline-flex items-center gap-1.5 font-medium text-foreground underline-offset-4 hover:underline"
+        class="font-medium text-primary-ink underline underline-offset-4 hover:no-underline"
       >
-        <MailOpenIcon class="size-4" />
         Read the messages first
       </a>
     </p>
   {/if}
 </section>
 
-<section class="border-t bg-card/60 py-14 sm:py-20">
-  <div class="mx-auto w-full max-w-3xl px-4">
-    <h2 class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-      What's real here, and what isn't
-    </h2>
-    <dl class="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-      {#each truths as { title, copy } (title)}
-        <dt class="font-semibold">{title}</dt>
-        <dd class="-mt-3 text-sm leading-relaxed text-pretty text-muted-foreground sm:mt-0">
-          {copy}
-        </dd>
-      {/each}
-    </dl>
+<section class="mx-auto w-full max-w-6xl px-6 pb-14 sm:pb-20">
+  <h2 class="mb-6 font-display text-3xl text-balance">What's real here, and what isn't</h2>
 
-    <div class="mt-12 flex flex-wrap items-center gap-x-5 gap-y-3 border-t pt-8">
-      <p class="text-sm text-muted-foreground">Run a restaurant yourself?</p>
-      <a
-        href="/#how-it-works"
-        class="group inline-flex items-center gap-2 text-sm font-semibold text-foreground"
-      >
-        See how the loop works for yours
-        <ArrowRightIcon class="size-4 transition-transform group-hover:translate-x-0.5" />
-      </a>
-    </div>
+  <dl class="grid gap-x-6 gap-y-8 sm:grid-cols-3">
+    {#each truths as { title, copy } (title)}
+      <div class="flex flex-col gap-2 border-t-2 border-border pt-4">
+        <dt class="text-xl font-bold tracking-tight">{title}</dt>
+        <dd class="text-[13px] leading-relaxed text-pretty text-muted-foreground">{copy}</dd>
+      </div>
+    {/each}
+  </dl>
+
+  <div class="mt-12 flex flex-wrap items-center gap-x-5 gap-y-3 border-t-2 border-border pt-8">
+    <p class="text-sm text-muted-foreground">Run a restaurant yourself?</p>
+    <a
+      href="/#how-it-works"
+      class="group inline-flex items-center gap-2 text-sm font-bold text-foreground"
+    >
+      See how the loop works for yours
+      <ArrowRightIcon class="size-4 transition-transform group-hover:translate-x-0.5" />
+    </a>
   </div>
 </section>

@@ -2,6 +2,7 @@ import type { EmailMessage } from '../resend';
 import { firstName } from '$lib/guest-name';
 import {
   button,
+  emailInk,
   emailShell,
   escapeHtml,
   heading,
@@ -35,6 +36,8 @@ export interface BroadcastEmailData {
   logoUrl?: string;
   /** Absent for an announcement, which carries no offer. */
   offer?: BroadcastOffer;
+  /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
+  accent?: string | null;
 }
 
 /** Blank-line-separated plain text to escaped paragraphs. */
@@ -57,17 +60,19 @@ function paragraphs(body: string): string {
  */
 export function broadcastEmail(data: BroadcastEmailData): EmailMessage {
   const cta = data.offer ? offerCta(data.offer.redemption, data.offer.promoCode, 'offer') : null;
+  const ink = emailInk(data.accent);
   const offerHtml =
     data.offer && cta
       ? `
-${offerTicket({ description: data.offer.description, promoCode: data.offer.promoCode })}
+${offerTicket({ description: data.offer.description, promoCode: data.offer.promoCode }, ink)}
 ${paragraph(cta.lead, { muted: true })}
-${button(data.offer.url, cta.button)}`
+${button(data.offer.url, cta.button, ink)}`
       : '';
 
   const html = emailShell({
     brandName: data.restaurantName,
     logoUrl: data.logoUrl,
+    ink,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
     preheader: data.subject,

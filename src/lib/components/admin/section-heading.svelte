@@ -7,11 +7,13 @@
     $props();
 </script>
 
-<div class="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+<div class="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
   <div class="min-w-0">
-    <h2 class="font-display text-2xl font-semibold tracking-tight">{title}</h2>
+    <h2 class="font-display text-3xl">{title}</h2>
     {#if description}
-      <p class="mt-1 max-w-prose text-sm text-muted-foreground">{@render description()}</p>
+      <p class="mt-2 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
+        {@render description()}
+      </p>
     {/if}
   </div>
   {#if actions}
