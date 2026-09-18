@@ -22,7 +22,7 @@
 <!-- Sections, spaced like sections rather than stacked like cards: an owner
      reads down this page looking for one of them, and a uniform six-unit gap
      made them one undifferentiated column of boxes. -->
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-8 pb-14 sm:pb-20">
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-9 px-4 pt-7 pb-14 sm:pb-20">
   {#if message}
     <Alert.Root variant="destructive">
       <CircleAlertIcon />

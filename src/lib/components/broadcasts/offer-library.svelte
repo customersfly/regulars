@@ -7,12 +7,27 @@
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import * as Dialog from '$lib/components/ui/dialog';
-  import * as Empty from '$lib/components/ui/empty';
   import * as Field from '$lib/components/ui/field';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-  import PlusIcon from '@lucide/svelte/icons/plus';
   import TicketIcon from '@lucide/svelte/icons/ticket';
-  import TrashIcon from '@lucide/svelte/icons/trash-2';
+  import XIcon from '@lucide/svelte/icons/x';
+  import {
+    CARD,
+    CHARCOAL_BTN,
+    CODE_CHIP,
+    DIALOG,
+    DIALOG_FOOT,
+    DIALOG_HEAD,
+    DIALOG_TEXT,
+    DIALOG_TITLE,
+    HINT,
+    INPUT,
+    LABEL,
+    OUTLINE_BTN,
+    SECTION_TEXT,
+    SECTION_TITLE,
+    TEXTAREA
+  } from './lamp';
   import type { ActionResult } from '@sveltejs/kit';
 
   interface Template {
@@ -85,13 +100,12 @@
 </script>
 
 <section class="flex flex-col gap-4">
-  <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+  <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
-      <h2 class="font-display text-xl font-semibold tracking-tight">Offer library</h2>
-      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Offers a one-time campaign can attach. Your welcome and birthday offers aren't here. Each is
-        edited on its own page, under Always on, since they belong to an automation rather than to
-        any one send.
+      <h2 class={SECTION_TITLE}>Offer library</h2>
+      <p class="mt-2 {SECTION_TEXT}">
+        Offers a one-time campaign can attach. Your welcome and birthday offers aren't here; they
+        live with their campaigns.
       </p>
     </div>
 
@@ -103,16 +117,13 @@
     >
       <Dialog.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant="outline" class="rounded-full">
-            <PlusIcon />
-            Add offer
-          </Button>
+          <Button {...props} variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>Add offer</Button>
         {/snippet}
       </Dialog.Trigger>
-      <Dialog.Content>
-        <Dialog.Header>
-          <Dialog.Title>New offer</Dialog.Title>
-          <Dialog.Description>
+      <Dialog.Content class={DIALOG}>
+        <Dialog.Header class={DIALOG_HEAD}>
+          <Dialog.Title class={DIALOG_TITLE}>New offer</Dialog.Title>
+          <Dialog.Description class={DIALOG_TEXT}>
             Any one-time campaign can attach it, as many times as you like.
           </Dialog.Description>
         </Dialog.Header>
@@ -126,56 +137,80 @@
             {/if}
             <div class="grid gap-4 sm:grid-cols-2">
               <Field.Field>
-                <Field.FieldLabel for="templateName">Name</Field.FieldLabel>
-                <Input id="templateName" name="templateName" placeholder="Slow Tuesday" required />
-                <Field.FieldDescription>Your label, never shown to guests.</Field.FieldDescription>
+                <Field.FieldLabel for="templateName" class={LABEL}>Name</Field.FieldLabel>
+                <Input
+                  id="templateName"
+                  name="templateName"
+                  placeholder="Slow Tuesday"
+                  required
+                  class={INPUT}
+                />
+                <Field.FieldDescription class={HINT}>
+                  Your label, never shown to guests.
+                </Field.FieldDescription>
               </Field.Field>
               <Field.Field>
-                <Field.FieldLabel for="templatePromoCode">Promo code</Field.FieldLabel>
+                <Field.FieldLabel for="templatePromoCode" class={LABEL}>
+                  Promo code
+                </Field.FieldLabel>
                 <Input
                   id="templatePromoCode"
                   name="templatePromoCode"
                   maxlength={16}
                   placeholder="BOGOPIZZA"
-                  class="uppercase"
+                  class="{INPUT} font-mono tracking-[0.1em] uppercase"
                 />
-                <Field.FieldDescription>
+                <Field.FieldDescription class={HINT}>
                   Optional: the code guests enter at your ordering checkout.
                 </Field.FieldDescription>
               </Field.Field>
             </div>
             <Field.Field>
-              <Field.FieldLabel for="templateDescription">Offer</Field.FieldLabel>
+              <Field.FieldLabel for="templateDescription" class={LABEL}>Offer</Field.FieldLabel>
               <Textarea
                 id="templateDescription"
                 name="templateDescription"
                 rows={2}
                 placeholder="A free starter on your next visit"
                 required
+                class={TEXTAREA}
               />
-              <Field.FieldDescription>Shown to guests exactly as written.</Field.FieldDescription>
+              <Field.FieldDescription class={HINT}>
+                Shown to guests exactly as written.
+              </Field.FieldDescription>
             </Field.Field>
             <Field.Field>
-              <Field.FieldLabel for="templateOrderingUrl">Link</Field.FieldLabel>
+              <Field.FieldLabel for="templateOrderingUrl" class={LABEL}>Link</Field.FieldLabel>
               <Input
                 id="templateOrderingUrl"
                 name="templateOrderingUrl"
                 type="url"
                 placeholder="https://order.yourrestaurant.com/starters"
+                class={INPUT}
               />
-              <Field.FieldDescription>
+              <Field.FieldDescription class={HINT}>
                 Optional: where this offer's online link lands, such as the item's own page or a
                 link that applies the discount. Leave it empty to use your ordering site.
               </Field.FieldDescription>
             </Field.Field>
           </Field.FieldGroup>
-          <Dialog.Footer class="mt-6">
+          <Dialog.Footer class="{DIALOG_FOOT} mt-6">
             <Dialog.Close>
               {#snippet child({ props })}
-                <Button {...props} type="button" variant="outline">Cancel</Button>
+                <Button
+                  {...props}
+                  type="button"
+                  variant="outline"
+                  size="cta-sm"
+                  class={OUTLINE_BTN}
+                >
+                  Cancel
+                </Button>
               {/snippet}
             </Dialog.Close>
-            <Button type="submit">Add offer</Button>
+            <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>
+              Add offer
+            </Button>
           </Dialog.Footer>
         </form>
       </Dialog.Content>
@@ -183,38 +218,21 @@
   </div>
 
   {#if templates.length}
-    <div class="grid gap-3 sm:grid-cols-2">
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each templates as t (t.id)}
-        <div
-          class="relative flex gap-4 overflow-hidden rounded-xl bg-card p-4 ring-1 ring-foreground/10"
-        >
-          <div
-            class="-my-4 -ml-4 flex w-11 shrink-0 items-center justify-center border-r border-dashed border-border bg-primary/10 text-primary-ink"
-            aria-hidden="true"
-          >
-            <TicketIcon class="size-4" />
-          </div>
-
-          <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold">{t.name}</p>
-            <p class="mt-0.5 text-sm leading-relaxed text-muted-foreground">{t.description}</p>
-            <p class="mt-2">
-              {#if t.promoCode}
-                <span
-                  class="rounded-md border border-dashed px-2 py-0.5 font-mono text-xs tracking-wider text-foreground uppercase"
-                >
-                  {t.promoCode}
-                </span>
-              {:else}
-                <span class="text-xs text-muted-foreground">No checkout code, link only</span>
-              {/if}
-              {#if t.orderingUrl}
-                <span class="ms-2 text-xs text-muted-foreground">
-                  Opens <span class="font-mono text-foreground">{host(t.orderingUrl)}</span>
-                </span>
-              {/if}
+        <div class="relative flex flex-col gap-2 rounded-2xl bg-card p-5 shadow-hard">
+          <p class="pr-8 text-[15px] font-bold">{t.name}</p>
+          <p class="text-sm leading-snug text-muted-foreground">{t.description}</p>
+          {#if t.promoCode}
+            <span class="{CODE_CHIP} self-start">{t.promoCode}</span>
+          {:else}
+            <span class="text-[13px] text-muted-foreground">No checkout code, link only</span>
+          {/if}
+          {#if t.orderingUrl}
+            <p class="text-[13px] leading-snug text-muted-foreground">
+              Opens {host(t.orderingUrl)}
             </p>
-          </div>
+          {/if}
 
           <!-- The submit lives inside the dialog's own form: `AlertDialog.Content` is
                portalled to the end of the document, so a button in there is in no form that wraps it. -->
@@ -227,31 +245,38 @@
                 <Button
                   {...props}
                   variant="ghost"
-                  size="sm"
-                  class="-mt-1 -mr-1 shrink-0 self-start text-muted-foreground hover:text-destructive"
+                  size="icon"
+                  class="absolute top-3 right-3 text-muted-foreground hover:text-destructive"
                   aria-label="Delete {t.name}"
                 >
-                  <TrashIcon />
+                  <XIcon />
                 </Button>
               {/snippet}
             </AlertDialog.Trigger>
-            <AlertDialog.Content>
-              <AlertDialog.Header>
-                <AlertDialog.Title>Delete “{t.name}”?</AlertDialog.Title>
-                <AlertDialog.Description>
+            <AlertDialog.Content class={DIALOG}>
+              <AlertDialog.Header class={DIALOG_HEAD}>
+                <AlertDialog.Title class={DIALOG_TITLE}>Delete “{t.name}”?</AlertDialog.Title>
+                <AlertDialog.Description class={DIALOG_TEXT}>
                   It stops being available to attach to a one-time campaign. Offers already sent to
                   guests are unaffected and still work.
                 </AlertDialog.Description>
               </AlertDialog.Header>
-              <AlertDialog.Footer>
-                <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
+              <AlertDialog.Footer class={DIALOG_FOOT}>
+                <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Keep it</AlertDialog.Cancel>
                 <form
                   method="post"
                   action="?/removeTemplate"
                   use:enhance={track(`“${t.name}” deleted.`, true)}
                 >
                   <input type="hidden" name="templateId" value={t.id} />
-                  <AlertDialog.Action type="submit">Delete it</AlertDialog.Action>
+                  <AlertDialog.Action
+                    type="submit"
+                    variant="destructive"
+                    size="cta-sm"
+                    class="font-bold"
+                  >
+                    Delete it
+                  </AlertDialog.Action>
                 </form>
               </AlertDialog.Footer>
             </AlertDialog.Content>
@@ -260,17 +285,18 @@
       {/each}
     </div>
   {:else}
-    <Empty.Root class="rounded-2xl bg-card px-6 py-10 ring-1 ring-foreground/10">
-      <Empty.Header>
-        <Empty.Media variant="icon" class="size-12 rounded-2xl bg-primary/15 text-primary-ink">
-          <TicketIcon class="size-5" />
-        </Empty.Media>
-        <Empty.Title class="text-sm">No offers yet</Empty.Title>
-        <Empty.Description>
-          Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on
-          the house.
-        </Empty.Description>
-      </Empty.Header>
-    </Empty.Root>
+    <div class="flex flex-col items-center gap-3 px-6 py-10 text-center {CARD}">
+      <span
+        class="flex size-12 items-center justify-center rounded-xl bg-foreground text-background"
+        aria-hidden="true"
+      >
+        <TicketIcon class="size-5" />
+      </span>
+      <p class="text-[15px] font-bold">No offers yet</p>
+      <p class="max-w-md text-[15px] leading-relaxed text-muted-foreground">
+        Add one to attach it to a one-time campaign: a free dessert, a second pizza, a drink on the
+        house.
+      </p>
+    </div>
   {/if}
 </section>
