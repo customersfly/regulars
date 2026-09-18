@@ -126,7 +126,7 @@
 <div class="relative">
   <div class="relative">
     <SearchIcon
-      class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+      class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
     />
     <Input
       bind:value={query}
@@ -136,7 +136,7 @@
       aria-expanded={suggestions.length > 0}
       aria-controls="place-suggestions"
       placeholder="Search Google for the restaurant…"
-      class="pl-9"
+      class="pl-10"
     />
     {#if loading}
       <Spinner class="absolute top-1/2 right-3 size-4 -translate-y-1/2" />
@@ -147,7 +147,7 @@
     <ul
       id="place-suggestions"
       role="listbox"
-      class="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border bg-popover shadow-lg"
+      class="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border bg-popover shadow-lg"
     >
       {#each suggestions as suggestion, i (suggestion.placeId)}
         <li role="option" aria-selected={i === highlighted}>
@@ -159,7 +159,7 @@
             onmouseenter={() => (highlighted = i)}
             onclick={() => choose(suggestion)}
           >
-            <span class="block text-sm font-medium">{suggestion.mainText}</span>
+            <span class="block text-sm font-semibold">{suggestion.mainText}</span>
             <span class="block text-xs text-muted-foreground">{suggestion.secondaryText}</span>
           </button>
         </li>

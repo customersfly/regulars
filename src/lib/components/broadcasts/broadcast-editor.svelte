@@ -9,18 +9,32 @@
   import { Textarea } from '$lib/components/ui/textarea';
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
   import * as Dialog from '$lib/components/ui/dialog';
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+  import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import MailIcon from '@lucide/svelte/icons/mail';
-  import SendIcon from '@lucide/svelte/icons/send';
   import BroadcastStatus from './broadcast-status.svelte';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
+  import {
+    CARD,
+    CARD_TITLE,
+    CHARCOAL_BTN,
+    DIALOG,
+    DIALOG_FOOT,
+    DIALOG_HEAD,
+    DIALOG_TEXT,
+    DIALOG_TITLE,
+    HINT,
+    INPUT,
+    LABEL,
+    OUTLINE_BTN,
+    SELECT,
+    TEXTAREA
+  } from './lamp';
   import { dateTimeLocalInZone } from '$lib/wall-clock';
   import {
     brandLead,
@@ -221,21 +235,20 @@
   }
 </script>
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4">
-  <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-    <div class="flex flex-col gap-2">
-      <a
-        href={basePath}
-        class="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeftIcon class="size-4" />
-        All campaigns
-      </a>
-      <!-- `h2`: both layouts that render this composer already carry the page's `h1`. -->
-      <h2 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-        {broadcast.name || 'New one-time campaign'}
-      </h2>
-    </div>
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4">
+  <a
+    href={basePath}
+    class="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+  >
+    <ArrowLeftIcon class="size-4" />
+    All campaigns
+  </a>
+
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <!-- `h2`: both layouts that render this composer already carry the page's `h1`. -->
+    <h2 class="font-display text-3xl sm:text-4xl">
+      {broadcast.name || 'New one-time campaign'}
+    </h2>
     <BroadcastStatus {broadcast} showCounts pace />
   </div>
 
@@ -269,423 +282,491 @@
     </Alert.Root>
   {/if}
 
-  <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
-    <Card.Root>
-      <Card.Header>
-        <Card.Title class="font-display text-lg font-semibold tracking-tight">Message</Card.Title>
-        <Card.Description>
+  <div class="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start">
+    <section class="flex flex-col gap-4 {CARD}">
+      <div>
+        <h3 class={CARD_TITLE}>Message</h3>
+        <p class="mt-1 {HINT}">
           {#if editable}
             Written as plain text. Blank lines become paragraphs.
           {:else}
             This campaign has been sent, so its message is now a record of what went out.
           {/if}
-        </Card.Description>
-      </Card.Header>
-      <Card.Content>
-        <form method="post" action="?/save" use:enhance={track}>
-          <Field.FieldGroup>
+        </p>
+      </div>
+
+      <form method="post" action="?/save" use:enhance={track}>
+        <Field.FieldGroup>
+          <Field.Field>
+            <Field.FieldLabel for="name" class={LABEL}>Name</Field.FieldLabel>
+            <Input
+              id="name"
+              name="name"
+              bind:value={values.name}
+              disabled={!editable}
+              required
+              class={INPUT}
+            />
+            <Field.FieldDescription class={HINT}
+              >Yours, for finding it later.</Field.FieldDescription
+            >
+          </Field.Field>
+
+          <Field.Field>
+            <Field.FieldLabel for="channels" class={LABEL}>Send by</Field.FieldLabel>
+            <NativeSelect.Root
+              id="channels"
+              name="channels"
+              bind:value={values.channels}
+              disabled={!editable}
+              class={SELECT}
+            >
+              <NativeSelect.Option value="email">Email</NativeSelect.Option>
+              <NativeSelect.Option value="both">Email and text</NativeSelect.Option>
+              <NativeSelect.Option value="sms">Text only</NativeSelect.Option>
+            </NativeSelect.Root>
+            <Field.FieldDescription class={HINT}>
+              Guests hear from you on the channels they agreed to: everyone gets the email, and the
+              text goes to those who ticked the box for it.
+            </Field.FieldDescription>
+          </Field.Field>
+
+          {#if sendsEmail}
             <Field.Field>
-              <Field.FieldLabel for="name">Name</Field.FieldLabel>
-              <Input id="name" name="name" bind:value={values.name} disabled={!editable} required />
-              <Field.FieldDescription>Yours, for finding it later.</Field.FieldDescription>
+              <Field.FieldLabel for="subject" class={LABEL}>Subject</Field.FieldLabel>
+              <Input
+                id="subject"
+                name="subject"
+                bind:value={values.subject}
+                disabled={!editable}
+                required
+                class={INPUT}
+              />
             </Field.Field>
 
             <Field.Field>
-              <Field.FieldLabel for="channels">Send by</Field.FieldLabel>
-              <NativeSelect.Root
-                id="channels"
-                name="channels"
-                bind:value={values.channels}
+              <Field.FieldLabel for="body" class={LABEL}>Message</Field.FieldLabel>
+              <Textarea
+                id="body"
+                name="body"
+                rows={10}
+                bind:value={values.body}
                 disabled={!editable}
-              >
-                <NativeSelect.Option value="email">Email</NativeSelect.Option>
-                <NativeSelect.Option value="both">Email and text</NativeSelect.Option>
-                <NativeSelect.Option value="sms">Text only</NativeSelect.Option>
-              </NativeSelect.Root>
-              <Field.FieldDescription>
-                Guests hear from you on the channels they agreed to: everyone gets the email, and
-                the text goes to those who ticked the box for it.
+                required
+                class={TEXTAREA}
+              />
+              <Field.FieldDescription class={HINT}>
+                Guests see their first name above this. Don't add a sign-off with an unsubscribe
+                link. One is added for you.
               </Field.FieldDescription>
             </Field.Field>
+          {:else}
+            <!-- Carried, so switching back to email does not lose copy already written. -->
+            <input type="hidden" name="subject" value={values.subject} />
+            <input type="hidden" name="body" value={values.body} />
+          {/if}
 
-            {#if sendsEmail}
-              <Field.Field>
-                <Field.FieldLabel for="subject">Subject</Field.FieldLabel>
-                <Input
-                  id="subject"
-                  name="subject"
-                  bind:value={values.subject}
-                  disabled={!editable}
-                  required
-                />
-              </Field.Field>
-
-              <Field.Field>
-                <Field.FieldLabel for="body">Message</Field.FieldLabel>
-                <Textarea
-                  id="body"
-                  name="body"
-                  rows={10}
-                  bind:value={values.body}
-                  disabled={!editable}
-                  required
-                />
-                <Field.FieldDescription>
-                  Guests see their first name above this. Don't add a sign-off with an unsubscribe
-                  link. One is added for you.
-                </Field.FieldDescription>
-              </Field.Field>
-            {:else}
-              <!-- Carried, so switching back to email does not lose copy already written. -->
-              <input type="hidden" name="subject" value={values.subject} />
-              <input type="hidden" name="body" value={values.body} />
-            {/if}
-
-            {#if sendsText}
-              <Field.Field>
-                <Field.FieldLabel for="smsBody">Text message</Field.FieldLabel>
-                <Textarea
-                  id="smsBody"
-                  name="smsBody"
-                  rows={3}
-                  bind:value={values.smsBody}
-                  disabled={!editable}
-                  required
-                />
-                <Field.FieldDescription>
-                  <span class:text-destructive={smsOver}>
-                    {smsUsed}/{smsRoom} characters
-                  </span>. Your name, the {values.templateId
-                    ? `${linkWord}${selectedTemplate?.promoCode ? ', the code' : ''} `
-                    : ''}and "Reply STOP to opt out" are added for you, and take the rest of the one
-                  message a text can be.
-                </Field.FieldDescription>
-                {#if values.smsBody}
-                  <!-- No segment count: the assembled string carries a placeholder
-                       link, so a count taken from it would be of a message nobody receives. -->
-                  <div class="pt-1">
-                    <SmsPreview {restaurantName} body={smsPreview} />
-                  </div>
+          {#if sendsText}
+            <Field.Field>
+              <Field.FieldLabel for="smsBody" class={LABEL}>Text message</Field.FieldLabel>
+              <Textarea
+                id="smsBody"
+                name="smsBody"
+                rows={3}
+                bind:value={values.smsBody}
+                disabled={!editable}
+                required
+                class="{TEXTAREA} {smsOver ? 'border-destructive' : ''}"
+              />
+              <Field.FieldDescription class={HINT}>
+                {#if smsOver}
+                  <span class="flex items-center gap-1.5 font-medium text-destructive">
+                    <CircleAlertIcon class="size-3.5 shrink-0" />
+                    {smsUsed}/{smsRoom} characters. Trim it to fit one message.
+                  </span>
+                {:else}
+                  <span class="tabular-nums">{smsUsed}/{smsRoom} characters.</span>
                 {/if}
-              </Field.Field>
-            {:else}
-              <input type="hidden" name="smsBody" value={values.smsBody} />
-            {/if}
-
-            <Field.Field>
-              <Field.FieldLabel for="templateId">Offer</Field.FieldLabel>
-              <NativeSelect.Root
-                id="templateId"
-                name="templateId"
-                bind:value={values.templateId}
-                disabled={!editable}
-              >
-                <NativeSelect.Option value="">No offer, just a message</NativeSelect.Option>
-                {#each templates as t (t.id)}
-                  <NativeSelect.Option value={t.id}>{t.name} · {t.description}</NativeSelect.Option>
-                {/each}
-              </NativeSelect.Root>
-              <Field.FieldDescription>
-                With an offer, every guest gets their own tracked link {linkOpens}{selectedTemplate?.promoCode
-                  ? ` and the code ${selectedTemplate.promoCode}`
-                  : ''}. Without one, this is an announcement.
+                Your name, the {values.templateId
+                  ? `${linkWord}${selectedTemplate?.promoCode ? ', the code' : ''} `
+                  : ''}and "Reply STOP to opt out" are added for you, and take the rest of the one
+                message a text can be.
               </Field.FieldDescription>
-
-              <!-- Wrapped: a vertical `Field` puts `w-full` on every direct child. -->
-              {#if editable}
-                <div>
-                  <Dialog.Root
-                    bind:open={offerOpen}
-                    onOpenChange={(open) => {
-                      if (open) offerError = null;
-                    }}
-                  >
-                    <Dialog.Trigger>
-                      {#snippet child({ props })}
-                        <!-- type="button": a bare <button> inside the save form submits it. -->
-                        <Button {...props} type="button" variant="outline" size="sm" class="w-fit">
-                          New offer
-                        </Button>
-                      {/snippet}
-                    </Dialog.Trigger>
-                    <!-- `Dialog.Content` is portalled, so the form inside it is not nested in the save form. -->
-                    <Dialog.Content>
-                      <Dialog.Header>
-                        <Dialog.Title>New offer</Dialog.Title>
-                        <Dialog.Description>
-                          Goes into your offer library too, so any one-time campaign can attach it.
-                        </Dialog.Description>
-                      </Dialog.Header>
-                      <form method="post" action="?/addTemplate" use:enhance={trackNewOffer}>
-                        <Field.FieldGroup>
-                          {#if offerError}
-                            <Alert.Root variant="destructive">
-                              <CircleAlertIcon />
-                              <Alert.Description>{offerError}</Alert.Description>
-                            </Alert.Root>
-                          {/if}
-                          <div class="grid gap-4 sm:grid-cols-2">
-                            <Field.Field>
-                              <Field.FieldLabel for="newTemplateName">Name</Field.FieldLabel>
-                              <Input
-                                id="newTemplateName"
-                                name="templateName"
-                                placeholder="Slow Tuesday"
-                                required
-                              />
-                              <Field.FieldDescription>
-                                Your label, never shown to guests.
-                              </Field.FieldDescription>
-                            </Field.Field>
-                            <Field.Field>
-                              <Field.FieldLabel for="newTemplatePromoCode"
-                                >Promo code</Field.FieldLabel
-                              >
-                              <Input
-                                id="newTemplatePromoCode"
-                                name="templatePromoCode"
-                                maxlength={16}
-                                placeholder="BOGOPIZZA"
-                                class="uppercase"
-                              />
-                              <Field.FieldDescription>
-                                Optional: the code guests enter at your ordering checkout.
-                              </Field.FieldDescription>
-                            </Field.Field>
-                          </div>
-                          <Field.Field>
-                            <Field.FieldLabel for="newTemplateDescription">Offer</Field.FieldLabel>
-                            <Textarea
-                              id="newTemplateDescription"
-                              name="templateDescription"
-                              rows={2}
-                              placeholder="A free starter on your next visit"
-                              required
-                            />
-                            <Field.FieldDescription>
-                              Shown to guests exactly as written.
-                            </Field.FieldDescription>
-                          </Field.Field>
-                        </Field.FieldGroup>
-                        <Dialog.Footer class="mt-6">
-                          <Dialog.Close>
-                            {#snippet child({ props })}
-                              <Button {...props} type="button" variant="outline">Cancel</Button>
-                            {/snippet}
-                          </Dialog.Close>
-                          <Button type="submit" disabled={offerSubmitting}>
-                            {#if offerSubmitting}<Spinner />{/if}
-                            Add offer
-                          </Button>
-                        </Dialog.Footer>
-                      </form>
-                    </Dialog.Content>
-                  </Dialog.Root>
+              {#if values.smsBody}
+                <!-- No segment count: the assembled string carries a placeholder
+                     link, so a count taken from it would be of a message nobody receives. -->
+                <div class="pt-1">
+                  <SmsPreview {restaurantName} body={smsPreview} />
                 </div>
               {/if}
             </Field.Field>
+          {:else}
+            <input type="hidden" name="smsBody" value={values.smsBody} />
+          {/if}
 
-            {#if editable}
-              <Button type="submit" variant="outline" disabled={submitting} class="w-fit">
+          <Field.Field>
+            <Field.FieldLabel for="templateId" class={LABEL}>Offer</Field.FieldLabel>
+            <NativeSelect.Root
+              id="templateId"
+              name="templateId"
+              bind:value={values.templateId}
+              disabled={!editable}
+              class={SELECT}
+            >
+              <NativeSelect.Option value="">No offer, just a message</NativeSelect.Option>
+              {#each templates as t (t.id)}
+                <NativeSelect.Option value={t.id}>{t.name} · {t.description}</NativeSelect.Option>
+              {/each}
+            </NativeSelect.Root>
+            <Field.FieldDescription class={HINT}>
+              With an offer, every guest gets their own tracked link {linkOpens}{selectedTemplate?.promoCode
+                ? ` and the code ${selectedTemplate.promoCode}`
+                : ''}. Without one, this is an announcement.
+            </Field.FieldDescription>
+          </Field.Field>
+
+          {#if editable}
+            <!-- Wrapped: a vertical `Field` puts `w-full` on every direct child. -->
+            <div class="flex flex-wrap gap-2.5">
+              <Button
+                type="submit"
+                variant="ghost"
+                size="cta-sm"
+                disabled={submitting}
+                class={CHARCOAL_BTN}
+              >
                 {#if submitting}<Spinner />{/if}
                 Save draft
               </Button>
-            {/if}
-          </Field.FieldGroup>
-        </form>
-      </Card.Content>
-    </Card.Root>
 
-    <div class="flex flex-col gap-6 lg:sticky lg:top-6">
-      <Card.Root>
-        <Card.Header>
-          <Card.Title class="font-display text-base font-semibold tracking-tight">Send</Card.Title>
-        </Card.Header>
-        <Card.Content class="flex flex-col gap-4">
-          {#if broadcast.status === 'sent'}
-            <div class="flex items-baseline gap-2">
-              <span class="font-display text-3xl font-semibold tracking-tight tabular-nums">
+              <Dialog.Root
+                bind:open={offerOpen}
+                onOpenChange={(open) => {
+                  if (open) offerError = null;
+                }}
+              >
+                <Dialog.Trigger>
+                  {#snippet child({ props })}
+                    <!-- type="button": a bare <button> inside the save form submits it. -->
+                    <Button
+                      {...props}
+                      type="button"
+                      variant="outline"
+                      size="cta-sm"
+                      class={OUTLINE_BTN}
+                    >
+                      New offer
+                    </Button>
+                  {/snippet}
+                </Dialog.Trigger>
+                <!-- `Dialog.Content` is portalled, so the form inside it is not nested in the save form. -->
+                <Dialog.Content class={DIALOG}>
+                  <Dialog.Header class={DIALOG_HEAD}>
+                    <Dialog.Title class={DIALOG_TITLE}>New offer</Dialog.Title>
+                    <Dialog.Description class={DIALOG_TEXT}>
+                      Goes into your offer library too, so any one-time campaign can attach it.
+                    </Dialog.Description>
+                  </Dialog.Header>
+                  <form method="post" action="?/addTemplate" use:enhance={trackNewOffer}>
+                    <Field.FieldGroup>
+                      {#if offerError}
+                        <Alert.Root variant="destructive">
+                          <CircleAlertIcon />
+                          <Alert.Description>{offerError}</Alert.Description>
+                        </Alert.Root>
+                      {/if}
+                      <div class="grid gap-4 sm:grid-cols-2">
+                        <Field.Field>
+                          <Field.FieldLabel for="newTemplateName" class={LABEL}>
+                            Name
+                          </Field.FieldLabel>
+                          <Input
+                            id="newTemplateName"
+                            name="templateName"
+                            placeholder="Slow Tuesday"
+                            required
+                            class={INPUT}
+                          />
+                          <Field.FieldDescription class={HINT}>
+                            Your label, never shown to guests.
+                          </Field.FieldDescription>
+                        </Field.Field>
+                        <Field.Field>
+                          <Field.FieldLabel for="newTemplatePromoCode" class={LABEL}>
+                            Promo code
+                          </Field.FieldLabel>
+                          <Input
+                            id="newTemplatePromoCode"
+                            name="templatePromoCode"
+                            maxlength={16}
+                            placeholder="BOGOPIZZA"
+                            class="{INPUT} font-mono tracking-[0.1em] uppercase"
+                          />
+                          <Field.FieldDescription class={HINT}>
+                            Optional: the code guests enter at your ordering checkout.
+                          </Field.FieldDescription>
+                        </Field.Field>
+                      </div>
+                      <Field.Field>
+                        <Field.FieldLabel for="newTemplateDescription" class={LABEL}>
+                          Offer
+                        </Field.FieldLabel>
+                        <Textarea
+                          id="newTemplateDescription"
+                          name="templateDescription"
+                          rows={2}
+                          placeholder="A free starter on your next visit"
+                          required
+                          class={TEXTAREA}
+                        />
+                        <Field.FieldDescription class={HINT}>
+                          Shown to guests exactly as written.
+                        </Field.FieldDescription>
+                      </Field.Field>
+                    </Field.FieldGroup>
+                    <Dialog.Footer class="{DIALOG_FOOT} mt-6">
+                      <Dialog.Close>
+                        {#snippet child({ props })}
+                          <Button
+                            {...props}
+                            type="button"
+                            variant="outline"
+                            size="cta-sm"
+                            class={OUTLINE_BTN}
+                          >
+                            Cancel
+                          </Button>
+                        {/snippet}
+                      </Dialog.Close>
+                      <Button
+                        type="submit"
+                        variant="ghost"
+                        size="cta-sm"
+                        disabled={offerSubmitting}
+                        class={CHARCOAL_BTN}
+                      >
+                        {#if offerSubmitting}<Spinner />{/if}
+                        Add offer
+                      </Button>
+                    </Dialog.Footer>
+                  </form>
+                </Dialog.Content>
+              </Dialog.Root>
+            </div>
+          {/if}
+        </Field.FieldGroup>
+      </form>
+    </section>
+
+    <div class="flex flex-col gap-4 lg:sticky lg:top-6">
+      <section class="flex flex-col gap-4 {CARD}">
+        <div>
+          <h3 class={CARD_TITLE}>Send</h3>
+          <p class="mt-1 {HINT}">
+            {#if broadcast.status === 'sent'}
+              <span class="font-bold text-foreground tabular-nums">
                 {num.format(broadcast.progress.sent)}
-              </span>
-              <span class="text-sm text-muted-foreground">
-                guest{broadcast.progress.sent === 1 ? '' : 's'} reached
-              </span>
-            </div>
-          {:else}
-            <div class="flex items-baseline gap-2">
-              <span class="font-display text-3xl font-semibold tracking-tight tabular-nums">
-                {num.format(recipients)}
-              </span>
-              <span class="text-sm text-muted-foreground">
-                guest{recipients === 1 ? '' : 's'} on your list right now
-              </span>
-            </div>
-          {/if}
-          {#if editable}
-            <Field.Field>
-              <Field.FieldLabel for="scheduledFor">Send at</Field.FieldLabel>
-              <Input
-                id="scheduledFor"
-                name="scheduledFor"
-                type="datetime-local"
-                min={nowLocal}
-                bind:value={values.scheduledFor}
-                form="start-form"
-              />
-              <Field.FieldDescription>
-                Leave blank to send now. Times are in the restaurant's timezone ({timezone}).
-              </Field.FieldDescription>
-            </Field.Field>
+                guest{broadcast.progress.sent === 1 ? '' : 's'}
+              </span> reached
+            {:else}
+              <span class="font-bold text-foreground tabular-nums">
+                {num.format(recipients)} guest{recipients === 1 ? '' : 's'}
+              </span> on your list right now
+            {/if}
+          </p>
+        </div>
 
-            <AlertDialog.Root bind:open={sendOpen}>
-              <AlertDialog.Trigger>
-                {#snippet child({ props })}
-                  <Button {...props} class="w-full" disabled={recipients === 0}>
-                    <SendIcon />
-                    {scheduledLabel}
-                  </Button>
-                {/snippet}
-              </AlertDialog.Trigger>
-              <AlertDialog.Content>
-                <AlertDialog.Header>
-                  <AlertDialog.Title>
-                    Send to {num.format(recipients)} guest{recipients === 1 ? '' : 's'}?
-                  </AlertDialog.Title>
-                  <AlertDialog.Description>
-                    This cannot be undone once it starts. You can stop it partway, but anyone
-                    already reached stays reached.
-                    {#if sendsText}
-                      Texts cost money to send, and a guest who replies STOP stops hearing from
-                      every restaurant on our number.
-                    {/if}
-                    {#if sendsEmail}
-                      Send yourself a test first if you haven't.
-                    {/if}
-                  </AlertDialog.Description>
-                </AlertDialog.Header>
-                <AlertDialog.Footer>
-                  <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-                  <form id="start-form" method="post" action="?/start" use:enhance={track}>
-                    <input type="hidden" name="scheduledFor" value={values.scheduledFor} />
-                    <AlertDialog.Action type="submit" disabled={submitting}>
-                      {#if submitting}<Spinner />{/if}
-                      {values.scheduledFor ? 'Schedule it' : 'Send it'}
-                    </AlertDialog.Action>
-                  </form>
-                </AlertDialog.Footer>
-              </AlertDialog.Content>
-            </AlertDialog.Root>
-          {/if}
+        {#if editable}
+          <Field.Field>
+            <Field.FieldLabel for="scheduledFor" class={LABEL}>Send at</Field.FieldLabel>
+            <Input
+              id="scheduledFor"
+              name="scheduledFor"
+              type="datetime-local"
+              min={nowLocal}
+              bind:value={values.scheduledFor}
+              form="start-form"
+              class={INPUT}
+            />
+            <Field.FieldDescription class={HINT}>
+              Leave blank to send now. Times are in the restaurant's timezone ({timezone}).
+            </Field.FieldDescription>
+          </Field.Field>
 
-          {#if live}
-            <AlertDialog.Root bind:open={stopOpen}>
-              <AlertDialog.Trigger>
-                {#snippet child({ props })}
-                  <Button {...props} variant="outline" class="w-full">Stop sending</Button>
-                {/snippet}
-              </AlertDialog.Trigger>
-              <AlertDialog.Content>
-                <AlertDialog.Header>
-                  <AlertDialog.Title>Stop this campaign?</AlertDialog.Title>
-                  <AlertDialog.Description>
-                    Nobody else will be reached. The
-                    {num.format(broadcast.progress.sent)} already sent cannot be recalled.
-                  </AlertDialog.Description>
-                </AlertDialog.Header>
-                <AlertDialog.Footer>
-                  <AlertDialog.Cancel>Keep sending</AlertDialog.Cancel>
-                  <form method="post" action="?/cancel" use:enhance={track}>
-                    <AlertDialog.Action type="submit">Stop it</AlertDialog.Action>
-                  </form>
-                </AlertDialog.Footer>
-              </AlertDialog.Content>
-            </AlertDialog.Root>
-          {/if}
+          <AlertDialog.Root bind:open={sendOpen}>
+            <AlertDialog.Trigger>
+              {#snippet child({ props })}
+                <!-- The one lit control on this page. -->
+                <Button
+                  {...props}
+                  variant="cta"
+                  size="cta"
+                  class="w-full"
+                  disabled={recipients === 0}
+                >
+                  {scheduledLabel}
+                  <ArrowRightIcon />
+                </Button>
+              {/snippet}
+            </AlertDialog.Trigger>
+            <AlertDialog.Content class={DIALOG}>
+              <AlertDialog.Header class={DIALOG_HEAD}>
+                <AlertDialog.Title class={DIALOG_TITLE}>
+                  Send to {num.format(recipients)} guest{recipients === 1 ? '' : 's'}?
+                </AlertDialog.Title>
+                <AlertDialog.Description class={DIALOG_TEXT}>
+                  This cannot be undone once it starts. You can stop it partway, but anyone already
+                  reached stays reached.
+                  {#if sendsText}
+                    Texts cost money to send, and a guest who replies STOP stops hearing from every
+                    restaurant on our number.
+                  {/if}
+                  {#if sendsEmail}
+                    Send yourself a test first if you haven't.
+                  {/if}
+                </AlertDialog.Description>
+              </AlertDialog.Header>
+              <AlertDialog.Footer class={DIALOG_FOOT}>
+                <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Cancel</AlertDialog.Cancel>
+                <form id="start-form" method="post" action="?/start" use:enhance={track}>
+                  <input type="hidden" name="scheduledFor" value={values.scheduledFor} />
+                  <AlertDialog.Action
+                    type="submit"
+                    variant="cta"
+                    size="cta-sm"
+                    disabled={submitting}
+                  >
+                    {#if submitting}<Spinner />{/if}
+                    {values.scheduledFor ? 'Schedule it' : 'Send it'}
+                  </AlertDialog.Action>
+                </form>
+              </AlertDialog.Footer>
+            </AlertDialog.Content>
+          </AlertDialog.Root>
+        {/if}
 
-          {#if broadcast.status === 'sent'}
-            <p class="text-sm text-muted-foreground">
-              To send again, make a new one-time campaign, so each send keeps its own numbers.
-            </p>
-          {/if}
-        </Card.Content>
-      </Card.Root>
+        {#if live}
+          <AlertDialog.Root bind:open={stopOpen}>
+            <AlertDialog.Trigger>
+              {#snippet child({ props })}
+                <Button {...props} variant="outline" size="cta-sm" class="w-full {OUTLINE_BTN}">
+                  Stop sending
+                </Button>
+              {/snippet}
+            </AlertDialog.Trigger>
+            <AlertDialog.Content class={DIALOG}>
+              <AlertDialog.Header class={DIALOG_HEAD}>
+                <AlertDialog.Title class={DIALOG_TITLE}>Stop this campaign?</AlertDialog.Title>
+                <AlertDialog.Description class={DIALOG_TEXT}>
+                  Nobody else will be reached. The
+                  {num.format(broadcast.progress.sent)} already sent cannot be recalled.
+                </AlertDialog.Description>
+              </AlertDialog.Header>
+              <AlertDialog.Footer class={DIALOG_FOOT}>
+                <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>
+                  Keep sending
+                </AlertDialog.Cancel>
+                <form method="post" action="?/cancel" use:enhance={track}>
+                  <AlertDialog.Action
+                    type="submit"
+                    variant="destructive"
+                    size="cta-sm"
+                    class="font-bold"
+                  >
+                    Stop it
+                  </AlertDialog.Action>
+                </form>
+              </AlertDialog.Footer>
+            </AlertDialog.Content>
+          </AlertDialog.Root>
+        {/if}
+
+        {#if broadcast.status === 'sent'}
+          <p class="{HINT} text-[15px]">
+            To send again, make a new one-time campaign, so each send keeps its own numbers.
+          </p>
+        {/if}
+      </section>
 
       <!-- The test send is the email alone; no SMS test, since it spends money per click. -->
       {#if sendsEmail && editable}
-        <Card.Root>
-          <Card.Header>
-            <Card.Title class="font-display text-base font-semibold tracking-tight"
-              >Send a test</Card.Title
-            >
-            <Card.Description>
+        <section class="flex flex-col gap-4 {CARD}">
+          <div>
+            <h3 class={CARD_TITLE}>Send a test</h3>
+            <p class="mt-1 {HINT}">
               {#if sendsText}
                 Emails the email half to one address, with a sample link. The text is shown in the
                 preview under its field. Not recorded.
               {:else}
                 Goes to one address, with a sample link. Not recorded.
               {/if}
-            </Card.Description>
-          </Card.Header>
-          <Card.Content>
-            <form method="post" action="?/test" use:enhance={track}>
-              <Field.FieldGroup>
-                <Field.Field>
-                  <Field.FieldLabel for="to">Address</Field.FieldLabel>
-                  <Input id="to" name="to" type="email" placeholder="you@example.com" required />
-                </Field.Field>
+            </p>
+          </div>
+          <form method="post" action="?/test" use:enhance={track}>
+            <Field.FieldGroup>
+              <Field.Field>
+                <Field.FieldLabel for="to" class={LABEL}>Address</Field.FieldLabel>
+                <Input
+                  id="to"
+                  name="to"
+                  type="email"
+                  placeholder="you@example.com"
+                  required
+                  class={INPUT}
+                />
+              </Field.Field>
+              <div>
                 <Button
                   type="submit"
                   variant="outline"
-                  size="sm"
+                  size="cta-sm"
                   disabled={submitting}
-                  class="w-fit"
+                  class={OUTLINE_BTN}
                 >
                   {#if submitting}<Spinner />{/if}
                   Send test
                 </Button>
-              </Field.FieldGroup>
-            </form>
-          </Card.Content>
-        </Card.Root>
+              </div>
+            </Field.FieldGroup>
+          </form>
+        </section>
       {/if}
 
       {#if broadcast.status === 'draft'}
         <form method="post" action="?/remove" use:enhance={track}>
-          <Button type="submit" variant="ghost" size="sm">Delete this draft</Button>
+          <Button
+            type="submit"
+            variant="ghost"
+            class="self-start px-0 font-medium text-destructive hover:bg-transparent hover:text-destructive"
+          >
+            Delete this draft
+          </Button>
         </form>
       {/if}
     </div>
   </div>
 
   {#if sendsEmail}
-    <Card.Root>
-      <Card.Header>
-        <Card.Title class="font-display text-base font-semibold tracking-tight">
-          Email preview
-        </Card.Title>
-        <Card.Description>
-          Exactly what a guest receives, from the same code that sends it.
-        </Card.Description>
-      </Card.Header>
-      <Card.Content class="flex flex-col gap-3">
-        <div
-          class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border border-b-0 bg-muted/50 px-4 py-3"
-        >
-          <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <MailIcon class="size-3.5" />
-            {restaurantName}
-          </span>
-          <span class="min-w-0 flex-1 truncate text-sm font-medium">
-            {broadcast.subject || 'No subject yet'}
-          </span>
-        </div>
+    <section class="flex flex-col gap-4 {CARD}">
+      <div>
+        <h3 class={CARD_TITLE}>Email preview</h3>
+        <p class="mt-1 {HINT}">Exactly what a guest receives, from the same code that sends it.</p>
+      </div>
+      <div
+        class="flex flex-col gap-2 rounded-2xl bg-background p-4 text-[13px] text-muted-foreground"
+      >
+        <p><span class="font-bold text-foreground">From</span> {restaurantName}</p>
+        <p>
+          <span class="font-bold text-foreground">Subject</span>
+          {broadcast.subject || 'No subject yet'}
+        </p>
         <!-- srcdoc + sandbox="", so the composed body cannot run anything or reach the page. -->
         <EmailPreview
           subject={broadcast.subject}
           html={previewHtml}
-          class="-mt-3 h-130 rounded-t-none"
+          class="mt-1 h-130 rounded-xl"
         />
-      </Card.Content>
-    </Card.Root>
+      </div>
+    </section>
   {/if}
 </div>

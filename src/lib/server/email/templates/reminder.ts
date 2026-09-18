@@ -1,6 +1,7 @@
 import type { EmailMessage } from '../resend';
 import {
   button,
+  emailInk,
   emailShell,
   escapeHtml,
   heading,
@@ -23,18 +24,20 @@ export function reminderEmail(data: OfferSetEmailData): EmailMessage {
     : `Your ${data.restaurantName} gift is still waiting`;
   const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
   const cta = offerCta(data.redemption, anyCode, 'gift', data.offers.length);
+  const ink = emailInk(data.accent);
   const html = emailShell({
     brandName: data.restaurantName,
     logoUrl: data.logoUrl,
+    ink,
     unsubscribeUrl: data.unsubscribeUrl,
     postalAddress: data.postalAddress,
     preheader: `Don't forget: ${joinOffers(data.offers.map((o) => o.description))}`,
     contentHtml: `
 ${heading(`Still saving ${many ? 'one' : 'it'} for you, ${firstName(data.name)}`)}
 ${paragraph(many ? `Just a friendly reminder: you haven't picked your gift from ${escapeHtml(data.restaurantName)} yet:` : `Just a friendly reminder: your gift from ${escapeHtml(data.restaurantName)} hasn't been used yet:`)}
-${offerTickets(data.offers)}
+${offerTickets(data.offers, ink)}
 ${paragraph(cta.lead, { muted: true })}
-${button(data.offerUrl, cta.button)}`
+${button(data.offerUrl, cta.button, ink)}`
   });
   const text = `Still saving ${many ? 'one' : 'it'} for you, ${firstName(data.name)}.
 

@@ -22,14 +22,16 @@
   );
 </script>
 
+<!-- Charcoal, not amber. A deck carries a dozen of these and amber is the lamp:
+     the one lit thing on a slide is a surface, never a run of figures. -->
 <div class={className}>
-  <p class={['font-display leading-[0.85] font-semibold tracking-tight text-primary-ink', scale]}>
+  <p class={['font-display leading-[0.85]', scale]}>
     {value}
   </p>
   <p class="mt-2.5 text-sm leading-snug text-pretty text-muted-foreground">
     {label}
   </p>
   {#if note}
-    <p class="mt-1.5 text-xs leading-snug text-muted-foreground/70">{note}</p>
+    <p class="mt-1.5 text-xs leading-snug text-muted-foreground">{note}</p>
   {/if}
 </div>

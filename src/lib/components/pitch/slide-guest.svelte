@@ -24,7 +24,7 @@
 <!-- Declared outside <SlideShell>: a snippet inside a component's tag becomes one of its props. -->
 {#snippet bullet(text: string)}
   <li class="flex items-start gap-3">
-    <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary-ink"></span>
+    <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-foreground"></span>
     <span>{text}</span>
   </li>
 {/snippet}
@@ -51,49 +51,41 @@
 
   <!-- the two messages, at the size a guest reads them -->
   <div class="flex flex-col gap-4" aria-hidden="true">
-    <div use:reveal={200} class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
+    <div use:reveal={200} class="rounded-3xl bg-background p-5 shadow-hard">
       <div class="flex items-center justify-between gap-3 pb-3">
-        <p class="text-xs font-semibold">Welcome text</p>
-        <p class="text-[0.7rem] text-muted-foreground">sent at signup</p>
+        <p class="text-sm font-bold">Welcome text</p>
+        <p class="text-xs text-muted-foreground">sent at signup</p>
       </div>
-      <div
-        class="rounded-2xl rounded-bl-md bg-primary/15 px-4 py-3 text-sm leading-relaxed text-pretty"
-      >
+      <div class="rounded-2xl rounded-bl-md bg-card px-4 py-3 text-sm leading-[1.5] text-pretty">
         {welcomeSms}
       </div>
-      <div class="mt-3 flex items-center justify-between border-t pt-3">
-        <p class="text-[0.7rem] text-muted-foreground">
+      <div class="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3">
+        <p class="text-xs text-muted-foreground">
           {septets(welcomeSms)} of 160 characters
         </p>
-        <p
-          class="rounded-full bg-primary/15 px-2.5 py-0.5 text-[0.7rem] font-semibold text-primary-ink"
-        >
+        <p class="rounded-full bg-foreground px-2.5 py-0.5 text-xs font-bold text-card">
           {segments(welcomeSms)} segment
         </p>
       </div>
     </div>
 
-    <div use:reveal={280} class="rounded-3xl border bg-card p-5 shadow-xl shadow-foreground/8">
+    <div use:reveal={280} class="rounded-3xl bg-background p-5 shadow-hard">
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
-        <MailIcon class="size-3.5 text-primary-ink" />
+        <MailIcon class="size-3.5" />
         Welcome to the family, Sofia
       </div>
-      <p class="mt-2.5 font-display text-lg font-semibold tracking-tight">
-        Your gift: free tiramisu on your next order
-      </p>
-      <div
-        class="mt-3.5 flex items-center gap-3.5 rounded-2xl border border-dashed border-primary-ink/35 bg-primary/10 p-3"
-      >
+      <p class="mt-2.5 text-lg font-bold">Your gift: free tiramisu on your next order</p>
+      <div class="mt-3.5 flex items-center gap-3.5 rounded-2xl bg-card p-3">
         <FakeQr class="size-16 shrink-0 text-foreground" />
         <div>
-          <p class="text-sm font-semibold">Order &amp; claim your gift &rarr;</p>
+          <p class="text-sm font-bold">Order &amp; claim your gift &rarr;</p>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Use code <span class="font-mono font-semibold tracking-wider">TIRAMISU</span> at checkout
+            Use code <span class="font-bold">TIRAMISU</span> at checkout
           </p>
         </div>
       </div>
-      <div class="mt-3.5 flex items-center gap-2.5 border-t pt-3.5">
-        <CircleCheckIcon class="size-4 shrink-0 text-primary-ink" />
+      <div class="mt-3.5 flex items-center gap-2.5 border-t border-border pt-3.5">
+        <CircleCheckIcon class="size-4 shrink-0" />
         <p class="text-xs text-muted-foreground">
           The tap on that link is what your dashboard counts: once, the first time.
         </p>

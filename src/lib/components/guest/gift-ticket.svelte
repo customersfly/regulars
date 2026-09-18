@@ -3,7 +3,6 @@
   import { invalidateAll } from '$app/navigation';
   import { countdown, isLive, remainingMs, type LiveAnchor } from '$lib/redeem-window';
   import { zonedDateFormat } from '$lib/wall-clock';
-  import MenuRule from './menu-rule.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Alert from '$lib/components/ui/alert';
@@ -14,10 +13,12 @@
   import StoreIcon from '@lucide/svelte/icons/store';
   import type { Snippet } from 'svelte';
 
-  // One gift on a guest's offer, drawn as a ticket: the gift above a tear line,
-  // its doors on the stub below. Choosing (`choice`) is page state and writes
-  // nothing; the pick is the first door tapped. Every door is a POST: a GET
-  // that stamped a click would count a scanner as a guest.
+  // One gift on a guest's offer. The gift in hand is a block filled with the
+  // restaurant's ink; a gift still on offer is a white card with an outlined
+  // Choose door; a spent one is a white card with a dated chip. Choosing
+  // (`choice`) is page state and writes nothing; the pick is the first door
+  // tapped. Every door is a POST: a GET that stamped a click would count a
+  // scanner as a guest.
   interface Gift {
     id: string;
     description: string;
@@ -34,14 +35,13 @@
     anchor = null,
     now,
     failMessage = null,
-    letterhead = null,
     number = null,
     setSize = null,
     choice = null,
+    locked = false,
     onChoose,
     onChange,
     heading = null,
-    masthead,
     footer,
     onRedeemed
   }: {
@@ -56,18 +56,18 @@
     now: number;
     /** A refusal that named *this* gift, and no other. */
     failMessage?: string | null;
-    /** The restaurant's name above a lone ticket's heading. */
-    letterhead?: string | null;
-    /** The printed ticket number in a set, and the set's size for readers. */
+    /** The printed gift number in a set, and the set's size for readers. */
     number?: number | null;
     setSize?: number | null;
     /** Null when there is nothing to choose; otherwise where this ticket stands. */
     choice?: 'open' | 'selected' | null;
+    /** A redemption is in flight, so no other gift may be taken up. */
+    locked?: boolean;
     onChoose?: () => void;
     /** Puts the selection back, so every gift offers its Choose button again. */
     onChange?: () => void;
+    /** The line above the gift on a ticket that stands alone. */
     heading?: string | null;
-    masthead?: Snippet;
     footer?: Snippet;
     /** The redemption landed; the page owns the anchors so the shared ticker sees them. */
     onRedeemed: (giftId: string, ageMs: number) => void;
@@ -81,6 +81,11 @@
   let redeemed = $derived(anchor !== null || gift.redeemedAt !== null);
   let liveVisible = $derived(isLive(anchor, now));
   let remaining = $derived(anchor ? countdown(remainingMs(anchor, now)) : '0:00');
+
+  /** Spent and past its window: the quiet white card with the dated chip. */
+  let settled = $derived(redeemed && !liveVisible);
+  /** The gift in hand, filled with the restaurant's ink. */
+  let filled = $derived(!settled && choice !== 'open');
 
   // Three codes on three unchosen tickets read as three gifts to use.
   let showCode = $derived(Boolean(gift.promoCode) && choice !== 'open');
@@ -106,6 +111,22 @@
         ? day.format(new Date(anchor.clientMs - anchor.ageMs))
         : null
   );
+
+  /** How this gift is used, in one line. */
+  let usage = $derived(
+    gift.canOrderOnline && canRedeemInStore
+      ? 'Order online with the code at checkout, or show this to staff on your next visit.'
+      : gift.canOrderOnline
+        ? 'Order online with the code at checkout.'
+        : "Show this to staff on your next visit. They'll apply your gift."
+  );
+
+  // The first door a guest has is the filled one, in the paper's cream; a
+  // second door beside it is the outline. Both still write the pick.
+  let twoDoors = $derived(gift.canOrderOnline && canRedeemInStore);
+  const FILLED_DOOR = 'w-full bg-primary-foreground text-primary hover:bg-primary-foreground/90';
+  const OUTLINE_DOOR =
+    'w-full border-2 border-primary-foreground bg-transparent text-primary-foreground hover:bg-primary-foreground/10';
 
   function track() {
     submitting = true;
@@ -134,146 +155,99 @@
   }
 </script>
 
-<!-- `overflow-hidden` clips the notch circles into cut-outs. The id and tabindex
-     let the page move focus here when the Choose button is replaced. -->
+<!-- The id and tabindex let the page move focus here when a gift is chosen. -->
 <article
   id="gift-{gift.id}"
   tabindex="-1"
   class={[
-    'paper-card overflow-hidden text-center outline-none',
-    liveVisible && 'ring-2 ring-primary'
+    'flex flex-col gap-3 rounded-[1.5rem] p-5 outline-none',
+    filled ? 'bg-primary text-primary-foreground' : 'paper-card'
   ]}
 >
-  <header class="relative px-6 pt-9 pb-7 sm:px-10">
-    {#if number !== null}
-      <p class="absolute top-3 right-5 font-display text-sm text-muted-foreground">
-        <span aria-hidden="true">No. {number}</span>
-        <span class="sr-only">Gift {number}{setSize ? ` of ${setSize}` : ''}</span>
+  <!-- Always mounted: a live region created together with its content is
+       skipped by some screen readers. The countdown is a timer, not a status. -->
+  <p role="status" class="sr-only">
+    {anchor ? 'Gift redeemed. Show this screen to the member of staff serving you.' : ''}
+  </p>
+
+  {#if liveVisible}
+    <!-- The screen for staff: a visibly counting number, which a screenshot cannot fake. -->
+    <div class="flex flex-col items-center gap-4 text-center">
+      {#if heading}<p class="text-[13px] font-bold">{heading}</p>{/if}
+      <p class="font-display text-[2.5rem] text-balance">{gift.description}</p>
+      <!-- role="timer" is implicitly aria-live="off". -->
+      <p role="timer" class="pt-3 pb-1 font-display text-[8.5rem] leading-[0.8]">
+        {remaining}<span class="sr-only"> left to redeem</span>
       </p>
-    {/if}
-
-    {@render masthead?.()}
-
-    {#if letterhead}
-      <p class="mb-3 text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
-        {letterhead}
+      <p class="text-base leading-[1.45]">
+        Gift redeemed. Show this screen to the member of staff serving you.
       </p>
-    {/if}
-
-    {#if heading}
-      <h1 class="font-display text-2xl leading-tight text-balance sm:text-3xl">{heading}</h1>
-      <MenuRule class="mx-auto my-5 max-w-32" />
-    {/if}
-
-    <!-- Spent, the gift steps back to the muted ink: half-opacity amber was ~2:1. -->
-    <div class="relative">
-      <p
-        class={[
-          'font-display text-3xl leading-[1.1] text-balance italic sm:text-4xl',
-          redeemed && !liveVisible ? 'text-muted-foreground' : 'text-primary-ink'
-        ]}
-      >
+      <p class="text-[13px] opacity-85">
+        Redeemed at {confirmedTime} · ten minutes on screen
+      </p>
+    </div>
+  {:else if settled}
+    <div class="flex flex-col items-center gap-4 text-center">
+      {#if heading}<p class="text-[13px] font-bold text-muted-foreground">{heading}</p>{/if}
+      <p class="font-display text-[2.5rem] text-balance text-muted-foreground">
         {gift.description}
       </p>
-      {#if redeemed && !liveVisible}
-        <span
-          class="stamp pointer-events-none absolute top-1/2 left-1/2 font-display text-3xl font-bold tracking-[0.22em] text-primary-ink uppercase"
-          aria-hidden="true"
-        >
-          Redeemed
-        </span>
+      <p
+        class="inline-flex items-center gap-2 rounded-xl bg-muted px-4 py-2.5 text-sm font-bold text-foreground/70"
+      >
+        <CircleCheckIcon class="size-4" />
+        Redeemed{redeemedOn ? ` · ${redeemedOn}` : ''}
+      </p>
+      <p class="text-[15px] leading-normal text-muted-foreground">We hope it was delicious.</p>
+    </div>
+  {:else}
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex min-w-0 flex-col gap-1">
+        {#if heading}
+          <p class="text-[13px] font-bold {filled ? '' : 'text-muted-foreground'}">{heading}</p>
+        {/if}
+        <p class="font-display text-[1.625rem] text-balance {filled ? '' : 'text-primary-ink'}">
+          {gift.description}
+        </p>
+        <p class="text-[13px] {filled ? 'opacity-85' : 'text-muted-foreground'}">{usage}</p>
+      </div>
+      {#if number !== null}
+        <p class="font-display text-[1.625rem] {filled ? '' : 'text-primary-ink'}">
+          <span aria-hidden="true">{number}</span>
+          <span class="sr-only">Gift {number}{setSize ? ` of ${setSize}` : ''}</span>
+        </p>
       {/if}
     </div>
-    {#if showCode}
-      <p class="mt-4 text-sm text-muted-foreground">
-        {liveVisible ? 'Code for the till' : 'Code'}
-        <span
-          class={[
-            'ms-1.5 rounded-md bg-muted px-2 py-1 font-mono text-base font-semibold tracking-wider',
-            redeemed && !liveVisible
-              ? 'text-muted-foreground line-through decoration-2'
-              : 'text-foreground'
-          ]}>{gift.promoCode}</span
+
+    {#if choice === 'open'}
+      {#if !locked}
+        <Button
+          size="guest"
+          variant="outline"
+          class="self-start border-2 border-primary bg-transparent px-5 text-primary-ink hover:bg-primary/10"
+          onclick={() => onChoose?.()}
         >
-      </p>
-    {/if}
-  </header>
-
-  <div class="tear" role="presentation"></div>
-
-  <div class="relative flex flex-col items-center gap-5 px-6 pt-7 pb-8 sm:px-10">
-    <!-- Always mounted: a live region created together with its content is
-         skipped by some screen readers. The countdown is a timer, not a status. -->
-    <p role="status" class="sr-only">
-      {anchor ? 'Gift redeemed. Show this screen to the member of staff serving you.' : ''}
-    </p>
-
-    {#if liveVisible}
-      <!-- The screen for staff: a visibly counting number, which a screenshot cannot fake. -->
-      <div class="flex w-full flex-col items-center gap-3 rounded-2xl bg-primary/10 px-6 py-6">
-        <CircleCheckIcon class="size-10 text-primary-ink" />
-        <!-- role="timer" is implicitly aria-live="off". -->
-        <p
-          role="timer"
-          class="font-display text-7xl leading-none font-semibold tracking-tight tabular-nums sm:text-8xl"
-        >
-          {remaining}
-        </p>
-        <p class="text-[11px] font-semibold tracking-[0.3em] text-primary-ink uppercase">
-          left to redeem
-        </p>
-        <p class="text-sm text-muted-foreground">
-          Redeemed at {confirmedTime}. Show this screen to the member of staff serving you.
-        </p>
-      </div>
-    {:else if redeemed}
-      <p class="text-sm text-muted-foreground">
-        Used{redeemedOn ? ` on ${redeemedOn}` : ''}. We hope it was delicious.
-      </p>
-    {:else if choice === 'open'}
-      <Button size="guest" variant="outline" class="w-full" onclick={() => onChoose?.()}>
-        Choose this gift
-      </Button>
+          Choose<span class="sr-only">: {gift.description}</span>
+        </Button>
+      {/if}
     {:else}
-      <p class="text-sm text-muted-foreground">
-        {#if gift.canOrderOnline && canRedeemInStore}
-          Order online with the code at checkout, or show this to staff on your next visit.
-        {:else if gift.canOrderOnline}
-          Order online with the code at checkout.
-        {:else}
-          Show this to staff on your next visit. They'll apply your gift.
-        {/if}
-      </p>
-
-      {#if choice === 'selected'}
-        <!-- Above the doors: the first door tapped writes the pick for good. -->
-        <p class="text-sm text-muted-foreground">
-          Using this gift makes it your pick, and the others go away.
-          <button
-            type="button"
-            class="ms-1 inline-flex min-h-11 items-center font-medium text-primary-ink underline underline-offset-4"
-            onclick={() => onChange?.()}
-          >
-            Change<span class="sr-only"> gift</span>
-          </button>
+      {#if showCode}
+        <p
+          class="flex items-center justify-between gap-3 rounded-xl bg-primary-foreground px-3.5 py-2.5 text-primary"
+        >
+          <span class="text-xs">{liveVisible ? 'Code for the till' : 'Code'}</span>
+          <span class="font-display text-base tracking-[0.08em]">{gift.promoCode}</span>
         </p>
       {/if}
 
-      <!-- Two doors are drawn at equal weight: a filled one would decide for the guest. -->
-      {@const twoDoors = gift.canOrderOnline && canRedeemInStore}
-      <div class="flex w-full flex-col items-center gap-3">
+      <div class="flex flex-col gap-2">
         {#if gift.canOrderOnline}
           <!-- No `use:enhance`: the redirect leaves the origin and goto() refuses. -->
-          <form method="post" action="?/online" class="w-full">
+          <form method="post" action="?/online">
             <input type="hidden" name="item" value={gift.id} />
-            <Button
-              type="submit"
-              size="guest"
-              variant={twoDoors ? 'outline' : 'default'}
-              class="w-full"
-            >
-              Order online
+            <Button type="submit" size="guest" class={FILLED_DOOR}>
               <ArrowUpRightIcon />
+              Order online
             </Button>
           </form>
         {/if}
@@ -282,21 +256,21 @@
           <AlertDialog.Root bind:open={confirmOpen}>
             <AlertDialog.Trigger>
               {#snippet child({ props })}
-                <Button
-                  {...props}
-                  size="guest"
-                  variant={twoDoors ? 'outline' : 'default'}
-                  class="w-full"
-                >
+                <Button {...props} size="guest" class={twoDoors ? OUTLINE_DOOR : FILLED_DOOR}>
                   <StoreIcon />
                   Redeem in store
                 </Button>
               {/snippet}
             </AlertDialog.Trigger>
-            <AlertDialog.Content>
+            <!-- A sheet on the bottom edge: the guest is holding the phone one-handed. -->
+            <AlertDialog.Content
+              class="top-auto bottom-2.5 max-w-md translate-y-0 gap-3.5 rounded-[1.75rem] p-5 pt-6 ring-0 data-[size=default]:max-w-md data-[size=default]:sm:max-w-md"
+            >
               <AlertDialog.Header>
-                <AlertDialog.Title>Redeem this gift in store?</AlertDialog.Title>
-                <AlertDialog.Description>
+                <AlertDialog.Title class="font-display text-3xl">
+                  Redeem this gift in store?
+                </AlertDialog.Title>
+                <AlertDialog.Description class="text-[15px] leading-[1.45]">
                   Only do this <span class="font-semibold text-foreground"
                     >in front of a member of staff</span
                   >. It uses this one-time gift for good and can't be undone. Staff will want to see
@@ -311,10 +285,17 @@
                 </Alert.Root>
               {/if}
 
-              <AlertDialog.Footer>
-                <AlertDialog.Cancel size="guest">Not yet</AlertDialog.Cancel>
+              <AlertDialog.Footer
+                class="mx-0 mb-0 gap-2 rounded-none border-t-0 bg-transparent p-0 sm:flex-col-reverse sm:justify-stretch"
+              >
+                <AlertDialog.Cancel
+                  size="guest"
+                  class="w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
+                >
+                  Not yet
+                </AlertDialog.Cancel>
                 <!-- Inside `Content`, which is portalled: a button here is in no form that wraps the dialog. -->
-                <form method="post" action="?/redeem" use:enhance={track} class="w-full sm:w-auto">
+                <form method="post" action="?/redeem" use:enhance={track} class="w-full">
                   <input type="hidden" name="item" value={gift.id} />
                   <Button type="submit" size="guest" class="w-full" disabled={submitting}>
                     {#if submitting}<Spinner />{/if}
@@ -326,44 +307,22 @@
           </AlertDialog.Root>
         {/if}
       </div>
+
+      {#if choice === 'selected'}
+        <!-- Below the doors: the first door tapped writes the pick for good. -->
+        <p class="text-center text-[13px] opacity-85">
+          Using this gift makes it your pick, and the others go away.
+          <button
+            type="button"
+            class="ms-1 inline-flex min-h-8 items-center font-medium underline underline-offset-4"
+            onclick={() => onChange?.()}
+          >
+            Change<span class="sr-only"> gift</span>
+          </button>
+        </p>
+      {/if}
     {/if}
+  {/if}
 
-    {@render footer?.()}
-  </div>
+  {@render footer?.()}
 </article>
-
-<style>
-  /* The perforation: notches painted in the backdrop colour and clipped by the card's overflow. */
-  .tear {
-    position: relative;
-    height: 0;
-    border-top: 2px dashed oklch(0.2422 0.0181 44 / 0.18);
-  }
-  .tear::before,
-  .tear::after {
-    content: '';
-    position: absolute;
-    top: -15px;
-    width: 28px;
-    height: 28px;
-    border-radius: 9999px;
-    background: var(--background);
-    border: 1px solid oklch(0.2422 0.0181 44 / 0.1);
-  }
-  .tear::before {
-    left: -15px;
-  }
-  .tear::after {
-    right: -15px;
-  }
-
-  .stamp {
-    transform: translate(-50%, -50%) rotate(-10deg);
-    padding: 0.2em 0.5em 0.2em 0.8em;
-    border: 3px double currentColor;
-    border-radius: 0.5rem;
-    white-space: nowrap;
-    opacity: 0.85;
-    mix-blend-mode: multiply;
-  }
-</style>

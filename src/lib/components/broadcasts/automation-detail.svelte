@@ -2,12 +2,8 @@
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Textarea } from '$lib/components/ui/textarea';
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import * as Card from '$lib/components/ui/card';
-  import * as Field from '$lib/components/ui/field';
   import { Switch } from '$lib/components/ui/switch';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -17,6 +13,19 @@
   import ChannelSwitch from './channel-switch.svelte';
   import OfferResults from './offer-results.svelte';
   import OfferSet from './offer-set.svelte';
+  import {
+    CARD,
+    CARD_TITLE,
+    CHARCOAL_BTN,
+    CHIP,
+    DIALOG_FOOT,
+    DIALOG_HEAD,
+    HINT,
+    OUTLINE_BTN,
+    ROW,
+    SECTION_TEXT,
+    SWITCH_FIXED
+  } from './lamp';
   import EmailPreview from '$lib/components/messages/email-preview.svelte';
   import SmsPreview from '$lib/components/messages/sms-preview.svelte';
   import StatTile from '$lib/components/dashboard/stat-tile.svelte';
@@ -141,10 +150,10 @@
   }
 </script>
 
-<div class="flex flex-col gap-8">
+<div class="flex flex-col gap-5">
   <a
     href={backHref}
-    class="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+    class="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
   >
     <ArrowLeftIcon class="size-4" />
     {backLabel}
@@ -169,156 +178,171 @@
     </Alert.Root>
   {/if}
 
-  <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+  <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
     <div>
-      <!-- `h2`: the dashboard layout's header band is the page's `h1`. -->
-      <h2 class="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h2>
-      <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <!-- `h2`: the dashboard layout's header band is the page's `h1`. -->
+        <h2 class="font-display text-3xl sm:text-4xl">{copy.title}</h2>
+        <span
+          class="{CHIP} {paused
+            ? 'bg-destructive/10 text-destructive'
+            : active
+              ? 'bg-foreground text-background'
+              : 'bg-background text-muted-foreground'}"
+        >
+          {#if active && !paused}
+            <span class="size-[7px] rounded-full bg-primary"></span>
+          {/if}
+          {paused ? 'Paused' : active ? 'Active' : 'Off'}
+        </span>
+      </div>
+      <p class="mt-2 {SECTION_TEXT}">
         {copy.subtitle}
         {#if !active && copy.canSwitchOff}
           <span class="text-foreground">Nothing is sent until you turn it on.</span>
         {/if}
       </p>
     </div>
-    <div class="flex items-center gap-2">
-      <span
-        class="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium {paused
-          ? 'bg-destructive/10 text-destructive'
-          : active
-            ? 'bg-primary/20 text-primary-ink'
-            : 'bg-muted text-muted-foreground'}"
-      >
-        {#if active && !paused}
-          <span class="size-1.5 rounded-full bg-primary-ink"></span>
-        {/if}
-        {paused ? 'Paused' : active ? 'Active' : 'Off'}
-      </span>
-      {#if copy.canSwitchOff}
-        {#if active}
-          <!-- Only switching off is confirmed: it silently stops guests receiving something. -->
-          <AlertDialog.Root bind:open={offOpen}>
-            <AlertDialog.Trigger>
-              {#snippet child({ props })}
-                <Button {...props} variant="outline" size="sm" class="rounded-full">Turn off</Button
+
+    {#if copy.canSwitchOff}
+      {#if active}
+        <!-- Only switching off is confirmed: it silently stops guests receiving something. -->
+        <AlertDialog.Root bind:open={offOpen}>
+          <AlertDialog.Trigger>
+            {#snippet child({ props })}
+              <Button {...props} variant="outline" size="cta-sm" class={OUTLINE_BTN}>
+                Turn off
+              </Button>
+            {/snippet}
+          </AlertDialog.Trigger>
+          <AlertDialog.Content class="gap-3.5 rounded-3xl p-6 sm:max-w-lg">
+            <AlertDialog.Header class={DIALOG_HEAD}>
+              <AlertDialog.Title class="font-display text-2xl">
+                Turn off the {copy.title.toLowerCase()}?
+              </AlertDialog.Title>
+              <AlertDialog.Description class="text-[15px] leading-relaxed">
+                Guests who qualify from now on get nothing, and nobody is told. Offers already sent
+                keep working. You can turn it back on whenever you like.
+              </AlertDialog.Description>
+            </AlertDialog.Header>
+            <AlertDialog.Footer class={DIALOG_FOOT}>
+              <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Keep it on</AlertDialog.Cancel>
+              <form
+                method="post"
+                action="?/toggle"
+                use:enhance={announce(`${copy.title} turned off.`, true)}
+              >
+                <AlertDialog.Action
+                  type="submit"
+                  variant="ghost"
+                  size="cta-sm"
+                  class={CHARCOAL_BTN}
                 >
-              {/snippet}
-            </AlertDialog.Trigger>
-            <AlertDialog.Content>
-              <AlertDialog.Header>
-                <AlertDialog.Title>Turn off the {copy.title.toLowerCase()}?</AlertDialog.Title>
-                <AlertDialog.Description>
-                  Guests who qualify from now on get nothing, and nobody is told. Offers already
-                  sent keep working. You can turn it back on whenever you like.
-                </AlertDialog.Description>
-              </AlertDialog.Header>
-              <AlertDialog.Footer>
-                <AlertDialog.Cancel>Keep it on</AlertDialog.Cancel>
-                <form
-                  method="post"
-                  action="?/toggle"
-                  use:enhance={announce(`${copy.title} turned off.`, true)}
-                >
-                  <AlertDialog.Action type="submit">Turn it off</AlertDialog.Action>
-                </form>
-              </AlertDialog.Footer>
-            </AlertDialog.Content>
-          </AlertDialog.Root>
-        {:else}
-          <form method="post" action="?/toggle" use:enhance={announce(`${copy.title} is on.`)}>
-            <Button type="submit" size="sm" class="rounded-full">Turn on</Button>
-          </form>
-        {/if}
+                  Turn it off
+                </AlertDialog.Action>
+              </form>
+            </AlertDialog.Footer>
+          </AlertDialog.Content>
+        </AlertDialog.Root>
+      {:else}
+        <form method="post" action="?/toggle" use:enhance={announce(`${copy.title} is on.`)}>
+          <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>Turn on</Button>
+        </form>
       {/if}
-    </div>
+    {/if}
   </div>
 
   <!-- What an owner changes comes first, then how it is doing, then the previews. -->
-  <OfferSet
-    {offers}
-    {retired}
-    canAdd={canAddOffer}
-    {maxOffers}
-    {plural}
-    showLink={showClicks}
-    {showRedemptions}
-    placeholder={copy.placeholder}
-    label={copy.title}
-  />
+  <div class="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start">
+    <OfferSet
+      {offers}
+      {retired}
+      canAdd={canAddOffer}
+      {maxOffers}
+      {plural}
+      showLink={showClicks}
+      {showRedemptions}
+      placeholder={copy.placeholder}
+      label={copy.title}
+    />
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title class="text-base font-semibold">How it's sent</Card.Title>
-      <Card.Description>{smsAudience} Texts cost money to send.</Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-2.5">
-      <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
-      <div class="flex items-center justify-between gap-4 rounded-xl border px-3.5 py-3">
-        <div class="min-w-0">
-          <p class="text-sm font-medium" id="email-channel-label">Email</p>
-          <p class="text-xs leading-relaxed text-muted-foreground">
-            {#if emails}
-              {copy.emailAudience} Always on for this message.
-            {:else}
-              This campaign is set to send by text only, so no email goes out.
-            {/if}
-          </p>
-        </div>
-        <Switch checked={emails} disabled aria-labelledby="email-channel-label" />
+    <section class="flex flex-col gap-4 {CARD}">
+      <div>
+        <h3 class={CARD_TITLE}>How it's sent</h3>
+        <p class="mt-1 {HINT}">{smsAudience} Texts cost money to send.</p>
       </div>
 
-      <ChannelSwitch
-        action="?/toggleText"
-        on={texts}
-        label="{copy.title} by text"
-        hint="Sent alongside the email, to guests who agreed to texts."
-        audience={smsAudience}
-      />
+      <div class="flex flex-col">
+        <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
+        <div class="flex items-center gap-4 {ROW}">
+          <div class="min-w-0 flex-1">
+            <p class="text-[15px] font-bold" id="email-channel-label">Email</p>
+            <p class="mt-0.5 {HINT}">
+              {#if emails}
+                {copy.emailAudience} Always on for this message.
+              {:else}
+                This campaign is set to send by text only, so no email goes out.
+              {/if}
+            </p>
+          </div>
+          <!-- On and not switchable, so it is not the lamp. -->
+          <Switch
+            checked={emails}
+            disabled
+            aria-labelledby="email-channel-label"
+            class={SWITCH_FIXED}
+          />
+        </div>
 
-      <!-- Each follow-up stage has its own switch and its own audience sentence. -->
-      {#if copy.hasReminder}
         <ChannelSwitch
-          action="?/toggleReminderText"
-          on={reminderTexts}
-          label="Reminder texts"
-          hint="A follow-up a few days later if the offer goes unused, by text as well as email."
-          audience={reminderAudience ?? smsAudience}
+          action="?/toggleText"
+          on={texts}
+          label="{copy.title} by text"
+          hint="Sent alongside the email, to guests who agreed to texts."
+          audience={smsAudience}
         />
-      {/if}
 
-      {#if copy.hasReview}
-        <ChannelSwitch
-          action="?/toggleReviewText"
-          on={reviewTexts}
-          label="Review request texts"
-          hint="Follows a day or two after a guest {usesGift}, by text as well as email."
-          audience={reviewAudience ?? smsAudience}
-        />
-      {/if}
-    </Card.Content>
-  </Card.Root>
+        <!-- Each follow-up stage has its own switch and its own audience sentence. -->
+        {#if copy.hasReminder}
+          <ChannelSwitch
+            action="?/toggleReminderText"
+            on={reminderTexts}
+            label="Reminder texts"
+            hint="A follow-up a few days later if the offer goes unused, by text as well as email."
+            audience={reminderAudience ?? smsAudience}
+          />
+        {/if}
+
+        {#if copy.hasReview}
+          <ChannelSwitch
+            action="?/toggleReviewText"
+            on={reviewTexts}
+            label="Review request texts"
+            hint="Follows a day or two after a guest {usesGift}, by text as well as email."
+            audience={reviewAudience ?? smsAudience}
+          />
+        {/if}
+      </div>
+    </section>
+  </div>
 
   <div>
-    <h3 class="font-display text-xl font-semibold tracking-tight">How it's doing</h3>
-    <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+    <h3 class={CARD_TITLE}>How it's doing</h3>
+    <p class="mt-1 max-w-[62ch] {HINT}">
       The numbers are all-time, for this campaign only. The shape under each and the chart below
       them are the last 30 days.
     </p>
   </div>
 
-  <div
-    class={[
-      '-mt-1 grid gap-4',
-      tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
-    ]}
-  >
-    <StatTile label="Offers sent" value={num.format(stats.issued)} color="var(--chart-2)" />
+  <div class={['grid gap-4', tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3']}>
+    <StatTile label="Offers sent" value={num.format(stats.issued)} color="var(--chart-4)" />
     {#if showClicks}
       <StatTile
         label="Link clicks"
         value={num.format(stats.clicked)}
         sub="Counted once per offer, however often a guest comes back to it"
         spark={clickSpark}
-        color="var(--chart-1)"
+        color="var(--chart-2)"
       />
     {/if}
     {#if showRedemptions}
@@ -330,18 +354,21 @@
         color="var(--chart-5)"
       />
     {/if}
+    <!-- chart-3 here, and no tile on this page takes chart-1: in the dark ramp
+         chart-1 is the lamp itself, and the lamp belongs to the switches. -->
     <StatTile
       label={showClicks && showRedemptions
         ? 'Use rate'
         : showRedemptions
           ? 'Redemption rate'
           : 'Click rate'}
-      value={stats.rate === null ? '—' : pct.format(stats.rate)}
+      value={stats.rate === null ? '' : pct.format(stats.rate)}
+      empty={stats.rate === null ? 'No rate yet' : undefined}
       sub={stats.issued === 0
         ? 'Nothing sent yet'
         : `${num.format(rated)} of ${num.format(stats.issued)} offers`}
       meter={stats.rate}
-      color="var(--chart-4)"
+      color="var(--chart-3)"
     />
   </div>
 
@@ -357,7 +384,7 @@
         form="bar"
         {buckets}
         grain={range.grain}
-        color="var(--chart-1)"
+        color="var(--chart-2)"
         seriesLabel="Clicks"
         format={(v) => num.format(v)}
         empty={stats.clicked === 0}
@@ -382,10 +409,10 @@
     {/if}
   </div>
 
-  <section class="flex flex-col gap-5">
+  <section class="flex flex-col gap-4 {CARD}">
     <div>
-      <h3 class="font-display text-xl font-semibold tracking-tight">What the guest gets</h3>
-      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+      <h3 class={CARD_TITLE}>What the guest gets</h3>
+      <p class="mt-1 max-w-[62ch] {HINT}">
         Rendered by the same templates that send the real thing. The name, code and link are
         stand-ins; everything else is exactly what goes out.
       </p>
@@ -393,28 +420,23 @@
 
     <ol class="flex flex-col">
       {#each preview?.stages ?? [] as stage, i (stage.label)}
-        {@const last = i === (preview?.stages.length ?? 0) - 1}
-        <li class="relative flex gap-4 pb-8 last:pb-0 sm:gap-6">
+        <li class="flex gap-3.5 {ROW}">
           <!-- `aria-hidden`: the ordinal is already carried by the <ol>. -->
-          <div class="flex shrink-0 flex-col items-center" aria-hidden="true">
-            <span
-              class="flex size-9 items-center justify-center rounded-full bg-primary/15 font-display text-sm font-semibold text-primary-ink ring-4 ring-background"
-            >
-              {i + 1}
-            </span>
-            {#if !last}
-              <span class="mt-1 w-px flex-1 border-l border-dashed border-border"></span>
-            {/if}
-          </div>
+          <span
+            class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-background font-display text-base"
+            aria-hidden="true"
+          >
+            {i + 1}
+          </span>
 
           <details class="group/stage min-w-0 flex-1">
             <summary
-              class="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+              class="flex cursor-pointer list-none flex-col gap-1 rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
             >
-              <h4 class="text-base font-semibold">{stage.label}</h4>
-              <p class="text-xs text-muted-foreground">{stage.when}</p>
+              <span class="text-[15px] font-bold">{stage.label}</span>
+              <span class={HINT}>{stage.when}</span>
               <span
-                class="text-xs font-medium text-primary-ink underline-offset-4 group-hover/stage:underline"
+                class="text-[13px] font-medium text-primary-ink underline-offset-4 group-hover/stage:underline"
               >
                 <span class="group-open/stage:hidden">Preview</span>
                 <span class="hidden group-open/stage:inline">Hide preview</span>
@@ -423,25 +445,27 @@
 
             {#if stage.blocked}
               <!-- Rendered but never sent; say so rather than hide the stage. -->
-              <p
-                class="mt-3 rounded-lg border border-dashed px-3 py-2 text-xs leading-relaxed text-muted-foreground"
-              >
+              <p class="mt-3 rounded-xl border-2 border-dashed border-border px-3.5 py-2.5 {HINT}">
                 {stage.blocked}
               </p>
             {/if}
 
             <div class="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
               <div class="flex min-w-0 flex-col gap-2">
-                <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <p class="flex items-center gap-1.5 {HINT}">
                   <MailIcon class="size-3.5 shrink-0" />
                   <span class="truncate">{stage.email.subject}</span>
                 </p>
-                <EmailPreview subject={stage.email.subject} html={stage.email.html} class="h-110" />
+                <EmailPreview
+                  subject={stage.email.subject}
+                  html={stage.email.html}
+                  class="h-110 rounded-xl"
+                />
               </div>
               <div class="flex flex-col gap-2">
-                <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <p class="flex items-center gap-1.5 {HINT}">
                   <MessageSquareIcon class="size-3.5 shrink-0" />
-                  Text message
+                  By text
                 </p>
                 {#if stage.sms}
                   <SmsPreview
@@ -450,9 +474,7 @@
                     segments={stage.sms.segments}
                   />
                 {:else}
-                  <p
-                    class="rounded-lg border border-dashed p-4 text-xs leading-relaxed text-muted-foreground"
-                  >
+                  <p class="rounded-xl border-2 border-dashed border-border p-4 {HINT}">
                     Texts are off for this message, so only the email goes out. Switch them on below
                     to see what the text would say.
                   </p>

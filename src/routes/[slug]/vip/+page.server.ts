@@ -386,7 +386,8 @@ export const actions: Actions = {
             resubscribeUrl: `${event.url.origin}/resubscribe?token=${existing.unsubscribeToken}`,
             contactEmail: rest.contactEmail ?? undefined,
             postalAddress: rest.address ?? undefined,
-            logoUrl: logoUrl(event.url.origin, rest)
+            logoUrl: logoUrl(event.url.origin, rest),
+            accent: rest.accent
           })
         );
         // Not written to the `message` ledger (campaign mail only), so this log
@@ -555,7 +556,8 @@ export const actions: Actions = {
               unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
               contactEmail: rest.contactEmail ?? undefined,
               postalAddress: rest.address ?? undefined,
-              logoUrl: logoUrl(event.url.origin, rest)
+              logoUrl: logoUrl(event.url.origin, rest),
+              accent: rest.accent
             })
           )
         : Promise.resolve<Awaited<ReturnType<typeof sendEmail>>>({ ok: false }),

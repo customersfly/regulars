@@ -89,7 +89,8 @@ export async function previewAutomation(
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
     postalAddress: rest.address ?? undefined,
-    logoUrl: logoUrl(origin, rest)
+    logoUrl: logoUrl(origin, rest),
+    accent: rest.accent
   };
 
   const withSms = (message: { body: string }) => ({
@@ -193,7 +194,8 @@ export async function previewAutomation(
                   unsubscribeUrl,
                   contactEmail: rest.contactEmail ?? undefined,
                   postalAddress: rest.address ?? undefined,
-                  logoUrl: logoUrl(origin, rest)
+                  logoUrl: logoUrl(origin, rest),
+                  accent: rest.accent
                 })
               ),
               sms: reviewTexts

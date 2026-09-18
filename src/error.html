@@ -27,39 +27,36 @@
       } catch (e) {}
     </script>
     <style>
-      /* The app's display face, self-hosted from static/fonts because this page
-         cannot reach the bundle's @fontsource import. Georgia stands in until
+      /* The app's face, self-hosted from static/fonts because this page cannot
+         reach the bundle's @fontsource import. The system sans stands in until
          it loads, and for good if it cannot. */
       @font-face {
-        font-family: 'Fraunces Variable';
+        font-family: 'Rubik Variable';
         font-style: normal;
         font-display: swap;
-        font-weight: 100 900;
-        src: url('/fonts/fraunces-latin-wght.woff2') format('woff2-variations');
+        font-weight: 300 900;
+        src: url('/fonts/rubik-latin-wght.woff2') format('woff2-variations');
       }
       :root {
-        --background: oklch(0.9818 0.0089 78);
-        --foreground: oklch(0.2422 0.0181 44);
-        --primary: oklch(0.8 0.152 78);
-        --primary-foreground: oklch(0.2137 0.0212 62);
-        --primary-ink: oklch(0.54 0.1206 66);
-        --accent: oklch(0.9401 0.0331 85);
-        --muted-foreground: oklch(0.5057 0.0263 47);
-        --border: oklch(0.9024 0.0164 76);
+        --background: oklch(0.945 0.01 80);
+        --foreground: oklch(0.24 0.012 60);
+        --card: oklch(0.99 0.005 80);
+        --primary: oklch(0.86 0.17 88);
+        --primary-foreground: oklch(0.24 0.012 60);
+        --muted-foreground: oklch(0.48 0.015 70);
+        --border: oklch(0.86 0.01 80);
         --font-sans:
-          ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-          sans-serif;
-        --font-display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+          'Rubik Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+          'Helvetica Neue', Arial, sans-serif;
       }
       .dark {
-        --background: oklch(0.1684 0.0122 48);
-        --foreground: oklch(0.9505 0.0122 78);
-        --primary: oklch(0.8203 0.1397 82);
-        --primary-foreground: oklch(0.2137 0.0212 62);
-        --primary-ink: oklch(0.8203 0.1397 82);
-        --accent: oklch(0.2965 0.0221 51);
-        --muted-foreground: oklch(0.7197 0.0217 60);
-        --border: oklch(1 0 0 / 10%);
+        --background: oklch(0.19 0.01 60);
+        --foreground: oklch(0.96 0.01 85);
+        --card: oklch(0.25 0.012 60);
+        --primary: oklch(0.86 0.17 88);
+        --primary-foreground: oklch(0.24 0.012 60);
+        --muted-foreground: oklch(0.7 0.015 80);
+        --border: oklch(0.33 0.012 60);
       }
       *,
       *::before,
@@ -99,30 +96,56 @@
         padding: 5rem 1.5rem;
         text-align: center;
       }
+      /* The lamp as a disc behind an ink number: amber on the light ground
+         fails as text, so the number stays charcoal and the disc is decoration.
+         The size lives here rather than on `.status`, because the disc is drawn
+         in `em` and has to measure against the number, not against the body.
+         The box is the disc's own height, so the heading below clears it: white
+         type on the lamp is 1.3:1 and the dark theme would land there. */
+      .lamp {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 1.6em;
+        font-size: clamp(6rem, 22vw, 11rem);
+      }
+      .lamp::before {
+        content: '';
+        position: absolute;
+        width: 1.6em;
+        height: 1.6em;
+        border-radius: 50%;
+        background: var(--primary);
+      }
       .status {
-        font-family: var(--font-display);
-        font-size: clamp(5rem, 18vw, 9rem);
-        font-weight: 600;
-        line-height: 1;
-        letter-spacing: -0.025em;
-        color: color-mix(in oklch, var(--primary-ink) 90%, transparent);
+        position: relative;
+        /* The number sits on the lamp, so it takes the lamp's ink in both
+           themes: `--foreground` is near-white in the dark and would land at
+           1.3:1 on the amber. */
+        color: var(--primary-foreground);
+        font-size: 1em;
+        font-weight: 800;
+        line-height: 0.85;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
       }
       h1 {
-        font-family: var(--font-display);
-        font-size: 1.875rem;
-        font-weight: 600;
-        letter-spacing: -0.025em;
+        font-size: 2rem;
+        font-weight: 800;
+        line-height: 0.95;
+        letter-spacing: -0.03em;
         text-wrap: balance;
       }
       @media (min-width: 640px) {
         h1 {
-          font-size: 2.25rem;
+          font-size: 2.75rem;
         }
       }
       .message {
         max-width: 28rem;
-        font-size: 1.125rem;
-        line-height: 1.625;
+        font-size: 1.0625rem;
+        line-height: 1.55;
         color: var(--muted-foreground);
         text-wrap: pretty;
       }
@@ -131,7 +154,7 @@
         flex-wrap: wrap;
         align-items: center;
         justify-content: center;
-        gap: 0.75rem;
+        gap: 0.625rem;
         margin-top: 0.5rem;
       }
       .button {
@@ -140,17 +163,15 @@
         gap: 0.5rem;
         height: 3rem;
         padding: 0 1.5rem;
-        border: 0;
-        border-radius: 9999px;
+        border: 2px solid transparent;
+        border-radius: 0.875rem;
         font: inherit;
         font-size: 1rem;
-        font-weight: 500;
+        font-weight: 700;
         line-height: 1;
         text-decoration: none;
         cursor: pointer;
-        transition:
-          background-color 0.15s,
-          box-shadow 0.15s;
+        transition: background-color 0.15s;
       }
       .button svg {
         width: 1rem;
@@ -158,25 +179,22 @@
         flex-shrink: 0;
       }
       .button-primary {
-        background: var(--primary);
-        color: var(--primary-foreground);
-        box-shadow: 0 10px 15px -3px color-mix(in oklch, var(--primary) 25%, transparent);
+        background: var(--foreground);
+        color: var(--background);
       }
       .button-primary:hover {
-        background: color-mix(in oklch, var(--primary) 80%, transparent);
-        box-shadow: 0 20px 25px -5px color-mix(in oklch, var(--primary) 30%, transparent);
+        background: color-mix(in oklch, var(--foreground) 88%, var(--background));
       }
       .button-ghost {
-        padding: 0 1.25rem;
         background: transparent;
-        color: var(--muted-foreground);
-      }
-      .button-ghost:hover {
-        background: var(--accent);
+        border-color: var(--border);
         color: var(--foreground);
       }
+      .button-ghost:hover {
+        background: var(--card);
+      }
       .button:focus-visible {
-        outline: 3px solid color-mix(in oklch, var(--primary) 50%, transparent);
+        outline: 3px solid color-mix(in oklch, var(--primary) 60%, transparent);
         outline-offset: 2px;
       }
     </style>
@@ -184,7 +202,7 @@
   <body>
     <main>
       <div class="content">
-        <p class="status">%sveltekit.status%</p>
+        <div class="lamp"><p class="status">%sveltekit.status%</p></div>
         <h1>Something went wrong</h1>
         <p class="message">%sveltekit.error.message%</p>
 
@@ -207,7 +225,11 @@
             </svg>
             Back to home
           </a>
-          <button class="button button-ghost" type="button" onclick="history.length > 1 ? history.back() : location.assign('/')">
+          <button
+            class="button button-ghost"
+            type="button"
+            onclick="history.length > 1 ? history.back() : location.assign('/')"
+          >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"

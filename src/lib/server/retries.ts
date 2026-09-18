@@ -341,6 +341,7 @@ export async function retryMessage(
       googleReviewUrl: restaurant.googleReviewUrl,
       address: restaurant.address,
       logoKey: restaurant.logoKey,
+      accent: restaurant.accent,
       redemption: restaurant.redemption,
       pausedAt: restaurant.pausedAt,
       isDemo: restaurant.isDemo
@@ -563,6 +564,8 @@ interface BuildRow {
   googleReviewUrl: string | null;
   address: string | null;
   logoKey: string | null;
+  /** `restaurant.accent`: the ink the email is printed in. Null is the house amber. */
+  accent: string | null;
   redemption: string;
 }
 
@@ -578,6 +581,7 @@ function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
     postalAddress: row.address,
     slug: row.slug,
     logoKey: row.logoKey,
+    accent: row.accent,
     origin
   };
 }
@@ -591,6 +595,7 @@ function build(row: BuildRow, origin: string) {
   const contactEmail = row.contactEmail ?? undefined;
   const postalAddress = row.address ?? undefined;
   const logo = logoUrl(origin, row);
+  const accent = row.accent;
 
   if (row.kind === 'reminder') {
     return reminderEmail({
@@ -602,7 +607,8 @@ function build(row: BuildRow, origin: string) {
       unsubscribeUrl,
       contactEmail,
       postalAddress,
-      logoUrl: logo
+      logoUrl: logo,
+      accent
     });
   }
 
@@ -623,7 +629,8 @@ function build(row: BuildRow, origin: string) {
       unsubscribeUrl,
       contactEmail,
       postalAddress,
-      logoUrl: logo
+      logoUrl: logo,
+      accent
     });
   }
 
@@ -637,6 +644,7 @@ function build(row: BuildRow, origin: string) {
       contactEmail,
       postalAddress,
       logoUrl: logo,
+      accent,
       offer: row.offerId
         ? {
             description: row.offerItems[0].description,
@@ -657,7 +665,8 @@ function build(row: BuildRow, origin: string) {
     unsubscribeUrl,
     contactEmail,
     postalAddress,
-    logoUrl: logo
+    logoUrl: logo,
+    accent
   });
 }
 

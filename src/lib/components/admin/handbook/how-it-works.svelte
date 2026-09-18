@@ -4,11 +4,7 @@
 
 <div class="flex flex-col gap-8">
   <div class="flex flex-col gap-3">
-    <h4
-      id="the-loop"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="the-loop" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       The guest experience
     </h4>
     <p>
@@ -49,11 +45,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="what-we-measure"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="what-we-measure" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       What the results mean
     </h4>
     <p>
@@ -71,11 +63,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="the-schedules"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="the-schedules" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       The three schedules
     </h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
@@ -106,11 +94,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="channels"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="channels" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Email and text
     </h4>
     <p>
@@ -127,7 +111,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4 id="roles" data-handbook-anchor class="scroll-mt-24 text-base font-semibold tracking-tight">
+    <h4 id="roles" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Who can do what
     </h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">

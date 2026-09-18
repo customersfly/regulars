@@ -4,22 +4,21 @@
 
 <div class="flex flex-col gap-8">
   <div class="flex flex-col gap-3">
-    <h4
-      id="what-they-see"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="what-they-see" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Results
     </h4>
     <p>
       An owner with one restaurant lands on its results; accounts with several get a
       <a class="font-medium underline underline-offset-4" href="/dashboard">chooser</a>. Admins open
-      the same dashboard through Owner view.
+      the same dashboard through Owner view. A band above every screen carries the restaurant's
+      mark, its name, a status chip, Switch restaurant and the Results, Campaigns and Settings tabs.
     </p>
     <p>
-      Tiles show lifetime VIP signups, welcome-offer clicks or in-store redemptions, the use rate,
-      and Google reviews when readings exist. Redemption mode determines which actions appear. Each
-      tile shows its change over the selected period.
+      Tiles show lifetime VIP signups, welcome-offer clicks or in-store redemptions and the use
+      rate. Redemption mode determines which actions appear, so a restaurant sees three or four
+      tiles. Each tile shows its change over the selected period. VIP signups is the highlighted
+      tile: it is the number the page is about. Google review figures sit on the New Google reviews
+      chart below, which states the total, the starting count and the reading date.
     </p>
     <Callout tone="note" title="Results follows the welcome offer">
       Birthday and one-time offers have their own campaign results. The dashboard chooser and admin
@@ -30,14 +29,16 @@
       groups by week. Every chart has a View as table option. Partner restaurants also have a
       Signups by source table for that range.
     </p>
+    <p>
+      A Recent activity list beside the signups chart shows the last six real events: new signups
+      and where they scanned, offer links tapped, gifts shown in store, and Google review counts
+      that moved. It is not scoped by the range control, and it is empty on the demo restaurant,
+      whose figures are generated rather than counted.
+    </p>
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="the-numbers"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="the-numbers" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Rates and counts
     </h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
@@ -61,11 +62,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="review-baseline"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="review-baseline" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Review history
     </h4>
     <p>
@@ -81,11 +78,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="owner-editable"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="owner-editable" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Settings
     </h4>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
@@ -108,11 +101,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="owner-campaigns"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="owner-campaigns" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Campaigns
     </h4>
     <p>
@@ -139,11 +128,7 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="owner-qr"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="owner-qr" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Downloads and partners
     </h4>
     <p>

@@ -6,7 +6,7 @@ import { broadcastEmail } from './templates/broadcast';
 import { confirmResubscribeEmail } from './templates/confirm-resubscribe';
 import { jobHealthEmail } from './templates/job-health';
 import { monogramLetter } from '$lib/monogram';
-import { escapeHtml, monogram } from './templates/layout';
+import { INK, PALETTE, escapeHtml, monogram } from './templates/layout';
 import { contactMessageEmail } from './templates/contact-message';
 import { leadNotificationEmail } from './templates/lead-notification';
 import { reminderEmail } from './templates/reminder';
@@ -212,6 +212,68 @@ describe('the restaurant logo', () => {
     expect(monogramLetter('99 Ranch')).toBe('9');
     expect(monogramLetter('')).toBe('•');
     expect(monogramLetter('!!!')).toBe('•');
+  });
+});
+
+describe('the restaurant ink', () => {
+  const inked = (accent?: string | null) =>
+    welcomeOfferEmail({
+      restaurantName: 'Testaurant',
+      name: 'Sam',
+      offers: [{ description: 'A free side', promoCode: 'FREESIDE' }],
+      offerUrl: 'https://test.local/go/tok',
+      unsubscribeUrl: UNSUBSCRIBE,
+      accent
+    }).html;
+
+  /** WCAG contrast between two of the table's hexes, so drift shows up as lost legibility. */
+  const contrast = (a: string, b: string) => {
+    const luminance = (hex: string) => {
+      const channels = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    };
+    const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (lighter + 0.05) / (darker + 0.05);
+  };
+
+  it('fills the masthead disc, the rule, the ticket and the button with the stored accent', () => {
+    const html = inked('terracotta');
+    expect(html.split(`background:${INK.terracotta.fill}`).length - 1).toBe(4);
+    expect(html).toContain(`color:${INK.terracotta.onFill}`);
+    // The house amber is nowhere near a restaurant that chose its own ink.
+    expect(html).not.toContain(INK.amber.fill);
+  });
+
+  it('falls back to the house amber when the restaurant has not chosen one', () => {
+    // A key this list does not know is the same as no key: never a free colour.
+    for (const accent of [undefined, null, 'chartreuse']) {
+      expect(inked(accent)).toContain(`background:${INK.amber.fill}`);
+    }
+  });
+
+  it('gives CustomersFly its own mail charcoal, and the lamp for its one button', () => {
+    const { html } = jobHealthEmail({
+      kind: 'down',
+      label: 'the hourly message sequence',
+      lastSuccessAt: EXPIRES,
+      ageSeconds: 3600,
+      consequence: 'Reminders are not going out.'
+    });
+    expect(html).toContain(`background:${PALETTE.ink}`);
+    expect(html).toContain(`background:${PALETTE.amber}`);
+    expect(html).toContain(`color:${PALETTE.onAmber}`);
+    // No restaurant's ink reaches platform mail.
+    expect(html).not.toContain(INK.terracotta.fill);
+  });
+
+  it('keeps every ink readable against the text printed on it', () => {
+    for (const [key, { fill, onFill }] of Object.entries(INK)) {
+      expect(fill, key).toMatch(/^#[0-9a-f]{6}$/);
+      expect(onFill, key).toMatch(/^#[0-9a-f]{6}$/);
+      expect(contrast(fill, onFill), key).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

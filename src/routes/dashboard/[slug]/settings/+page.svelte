@@ -89,138 +89,147 @@
       await update({ reset: result.type === 'success' });
     };
   }
+
+  // Every Save on this page is charcoal: nothing here is the screen's lit thing.
 </script>
 
 <Seo title="Settings" description="Your restaurant's ordering site and branding." noindex />
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-8 pb-14 sm:pb-20">
-  <!-- The section ids are what the admin console's setup checklist links to. -->
-  <section id="ordering-site" class="flex scroll-mt-24 flex-col gap-4">
-    <div>
-      <h2 class="font-display text-xl font-semibold tracking-tight">
+<div class="mx-auto flex w-full max-w-6xl flex-col px-4 pt-7 pb-14 sm:px-6 sm:pb-20">
+  <!-- Each section is its heading and intro on the left, its card on the right,
+       divided by one hairline. The section ids are what the admin console's
+       setup checklist links to. -->
+  <section
+    id="ordering-site"
+    class="grid scroll-mt-24 gap-6 border-t border-border py-8 lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:gap-8"
+  >
+    <div class="flex flex-col gap-2">
+      <h2 class="font-display text-2xl sm:text-[1.75rem]">
         {inStoreOnly ? 'Offer links' : 'Ordering site'}
       </h2>
-      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+      <p class="max-w-[34ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
         {#if data.redemption === 'online'}
-          Where guests order online. Every offer link in every message (welcome gifts, reminders,
-          birthday treats, one-time campaigns) sends them here, unless the offer carries a link of
-          its own (set on the offer, from Campaigns).
+          Where the link in every offer sends a guest who taps it: welcome gifts, reminders,
+          birthday treats and one-time campaigns, unless the offer carries a link of its own.
         {:else if inStoreOnly}
-          Every offer link in every message opens a page where the guest taps
-          <span class="font-medium text-foreground">Redeem in store</span> in front of your staff. No
-          ordering site is needed.
+          Every offer link opens a page where the guest taps Redeem in store in front of your staff.
+          No ordering site is needed.
         {:else}
-          Every offer link in every message opens a page with two doors: order online, or redeem in
-          store in front of your staff. The online door sends guests here.
+          Every offer link opens a page with two doors: order online, or redeem in store in front of
+          your staff. The online door sends guests here.
         {/if}
       </p>
-      <!-- Stated, not offered: the mode changes what every link already in inboxes does. -->
-      <p class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span class="rounded-md bg-muted px-2 py-1">
-          Guests redeem: <span class="font-medium text-foreground">{redemptionLabel}</span>
-        </span>
-        <span
-          >Set by CustomersFly. <a
-            href="/contact"
-            class="underline underline-offset-2 hover:text-foreground">Ask us</a
-          > to change it.</span
+    </div>
+
+    <!-- `hidden`, not `{#if}`: the section keeps its id for the console's
+         checklist link even when the restaurant has no ordering site. -->
+    <Card.Root class={['gap-0 ring-0 shadow-hard', inStoreOnly && 'hidden']}>
+      <Card.Content class="flex flex-col gap-4">
+        {#if orderingMessage}
+          <Alert.Root variant="destructive" class="rounded-xl">
+            <CircleAlertIcon />
+            <Alert.Description>{orderingMessage}</Alert.Description>
+          </Alert.Root>
+        {:else if orderingSaved}
+          <Alert.Root class="rounded-xl">
+            <CircleCheckIcon />
+            <Alert.Description>Ordering site updated.</Alert.Description>
+          </Alert.Root>
+        {/if}
+
+        <!-- Stated, not offered: the mode changes what every link already in inboxes does. -->
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span class="rounded-full bg-muted px-3 py-1.5 text-[0.8125rem] font-bold">
+            Guests redeem: {redemptionLabel}
+          </span>
+          <p class="text-[0.8125rem] text-muted-foreground">
+            Set by CustomersFly.
+            <a href="/contact" class="font-medium text-primary-ink underline underline-offset-2">
+              Ask us
+            </a>
+            to change it.
+          </p>
+        </div>
+
+        {#if orderingHost}
+          <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span class="rounded-[0.5rem] bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
+            <ArrowUpRightIcon class="size-3.5" />
+            <span class="rounded-[0.5rem] bg-muted px-2 py-1 font-mono text-primary-ink">
+              {orderingHost}
+            </span>
+            <a
+              href={data.orderingUrl}
+              target="_blank"
+              rel="noreferrer"
+              class="flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline"
+            >
+              Open
+              <ExternalLinkIcon class="size-3" />
+            </a>
+          </div>
+        {/if}
+
+        <form
+          method="post"
+          action="?/saveOrderingUrl"
+          use:enhance={() => {
+            savingOrdering = true;
+            return async ({ result, update }: EnhanceResult) => {
+              savingOrdering = false;
+              await update({ reset: false });
+              // `update` has re-run the load, so `data` holds what was stored, not what was typed.
+              if (result.type === 'success') orderingUrl = data.orderingUrl;
+            };
+          }}
+          class="flex flex-col gap-4"
         >
-      </p>
-    </div>
-
-    <!-- The same two-column grid as the sections below, so the cards line up. -->
-    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]" class:hidden={inStoreOnly}>
-      <Card.Root>
-        <Card.Content class="flex flex-col gap-6">
-          {#if orderingMessage}
-            <Alert.Root variant="destructive">
-              <CircleAlertIcon />
-              <Alert.Description>{orderingMessage}</Alert.Description>
-            </Alert.Root>
-          {:else if orderingSaved}
-            <Alert.Root>
-              <CircleCheckIcon />
-              <Alert.Description>Ordering site updated.</Alert.Description>
-            </Alert.Root>
-          {/if}
-
-          {#if orderingHost}
-            <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span class="rounded-md bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
-              <ArrowUpRightIcon class="size-3.5" />
-              <span class="rounded-md bg-primary/15 px-2 py-1 font-mono text-primary-ink">
-                {orderingHost}
-              </span>
-              <a
-                href={data.orderingUrl}
-                target="_blank"
-                rel="noreferrer"
-                class="flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline"
-              >
-                Open
-                <ExternalLinkIcon class="size-3" />
-              </a>
-            </div>
-          {/if}
-
-          <form
-            method="post"
-            action="?/saveOrderingUrl"
-            use:enhance={() => {
-              savingOrdering = true;
-              return async ({ result, update }: EnhanceResult) => {
-                savingOrdering = false;
-                await update({ reset: false });
-                // `update` has re-run the load, so `data` holds what was stored, not what was typed.
-                if (result.type === 'success') orderingUrl = data.orderingUrl;
-              };
-            }}
-            class="flex flex-col gap-4"
-          >
-            <Field.Field>
-              <Field.FieldLabel for="orderingUrl">Ordering site link</Field.FieldLabel>
-              <Input
-                id="orderingUrl"
-                name="orderingUrl"
-                type="url"
-                bind:value={orderingUrl}
-                required
-              />
-              <Field.FieldDescription>
-                A full address, like https://order.yourrestaurant.com.
-              </Field.FieldDescription>
-            </Field.Field>
-            <div class="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={savingOrdering} class="rounded-full">
-                {#if savingOrdering}<Spinner />{/if}
-                Save ordering site
-              </Button>
-            </div>
-          </form>
-        </Card.Content>
-      </Card.Root>
-    </div>
+          <Field.Field>
+            <Field.FieldLabel for="orderingUrl">Ordering site link</Field.FieldLabel>
+            <Input
+              id="orderingUrl"
+              name="orderingUrl"
+              type="url"
+              bind:value={orderingUrl}
+              required
+            />
+            <Field.FieldDescription>
+              A full address, like https://order.yourrestaurant.com.
+            </Field.FieldDescription>
+          </Field.Field>
+          <div>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingOrdering}>
+              {#if savingOrdering}<Spinner />{/if}
+              Save ordering site
+            </Button>
+          </div>
+        </form>
+      </Card.Content>
+    </Card.Root>
   </section>
 
-  <section id="guest-replies" class="flex scroll-mt-24 flex-col gap-4">
-    <div>
-      <h2 class="font-display text-xl font-semibold tracking-tight">Guest replies</h2>
-      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Every email your guests get is sent under your restaurant's name, from our sending address.
-        That address does not receive mail. This is where a guest's reply is delivered instead.
+  <section
+    id="guest-replies"
+    class="grid scroll-mt-24 gap-6 border-t border-border py-8 lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:gap-8"
+  >
+    <div class="flex flex-col gap-2">
+      <h2 class="font-display text-2xl sm:text-[1.75rem]">Guest replies</h2>
+      <p class="max-w-[34ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+        What happens when a guest hits reply on one of your emails. Every email goes out under your
+        restaurant's name, from a sending address that receives nothing.
       </p>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <Card.Root>
-        <Card.Content class="flex flex-col gap-6">
+    <div class="flex flex-col gap-4">
+      <Card.Root class="gap-0 ring-0 shadow-hard">
+        <Card.Content class="flex flex-col gap-4">
           {#if contactMessage}
-            <Alert.Root variant="destructive">
+            <Alert.Root variant="destructive" class="rounded-xl">
               <CircleAlertIcon />
               <Alert.Description>{contactMessage}</Alert.Description>
             </Alert.Root>
           {:else if contactSaved}
-            <Alert.Root>
+            <Alert.Root class="rounded-xl">
               <CircleCheckIcon />
               <Alert.Description>
                 {#if contactSaved.cleared}
@@ -232,28 +241,24 @@
             </Alert.Root>
           {/if}
 
-          <div class="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 text-xs">
-            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span class="w-14 shrink-0 text-muted-foreground">From</span>
+          <div class="flex flex-col gap-2 rounded-[0.875rem] bg-muted px-4 py-3.5 text-sm">
+            <p class="flex flex-wrap items-baseline gap-x-2">
+              <span class="text-muted-foreground">From:</span>
               <span class="font-mono break-all">
                 {data.restaurantName} &lt;{data.sendingAddress}&gt;
               </span>
-            </div>
-            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span class="w-14 shrink-0 text-muted-foreground">Reply to</span>
+            </p>
+            <p class="flex flex-wrap items-baseline gap-x-2">
+              <span class="text-muted-foreground">Reply to:</span>
               {#if repliesLand}
-                <span
-                  class="rounded-md bg-primary/15 px-2 py-1 font-mono break-all text-primary-ink"
-                >
-                  {data.contactEmail}
-                </span>
+                <span class="font-mono break-all">{data.contactEmail}</span>
               {:else}
                 <span class="flex items-center gap-1.5 font-medium text-destructive">
                   <TriangleAlertIcon class="size-3.5 shrink-0" />
                   Nobody: replies are lost
                 </span>
               {/if}
-            </div>
+            </p>
           </div>
 
           <form
@@ -284,8 +289,8 @@
                 question. Leave it empty and replies go nowhere.
               </Field.FieldDescription>
             </Field.Field>
-            <div class="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={savingContact} class="rounded-full">
+            <div>
+              <Button type="submit" variant="cta-charcoal" size="cta-sm" disabled={savingContact}>
                 {#if savingContact}<Spinner />{/if}
                 Save reply address
               </Button>
@@ -297,31 +302,29 @@
       <!-- Not an `Alert` inside the card: this is the standing state, not a save's outcome. -->
       {#if !repliesLand}
         <aside
-          class="flex flex-col gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 p-4"
+          class="flex flex-col gap-2 rounded-xl bg-destructive/10 p-4 ring-1 ring-destructive/25"
         >
-          <p class="flex items-center gap-2 text-sm font-medium text-destructive">
+          <p class="flex items-center gap-2 font-medium text-destructive">
             <CornerUpLeftIcon class="size-4 shrink-0" />
             Nothing catches a reply
           </p>
-          <p class="text-xs leading-relaxed text-muted-foreground">
+          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
             A guest who hits reply on their welcome offer (to ask about a table, an allergy, or the
             offer itself) is writing to an address nobody reads. Their message is not bounced back
             to them either, so they are left waiting on an answer that will never come.
           </p>
         </aside>
       {:else}
-        <aside class="flex flex-col gap-2 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
-          <p class="flex items-center gap-2 text-sm font-medium">
+        <aside class="flex flex-col gap-2 rounded-xl bg-card p-4 shadow-hard">
+          <p class="flex items-center gap-2 font-medium">
             <CornerUpLeftIcon class="size-4 shrink-0 text-primary-ink" />
             Which emails carry it
           </p>
-          <p class="text-xs leading-relaxed text-muted-foreground">
+          <p class="text-[0.8125rem] leading-relaxed text-muted-foreground">
             All of them: welcome offers, reminders, birthday treats, review requests and your
-            one-time campaigns. A guest hitting reply on any of them writes to you.
-          </p>
-          <p class="text-xs leading-relaxed text-muted-foreground">
-            Texts are a separate channel: they go out from a number we share across restaurants, so
-            this address is your answer for email only.
+            one-time campaigns. A guest hitting reply on any of them writes to you. Texts are a
+            separate channel, sent from a number we share across restaurants, so this address is
+            your answer for email only.
           </p>
         </aside>
       {/if}
@@ -330,36 +333,40 @@
 
   <!-- Radio swatches, not a colour picker: each ink is measured to hold AA on
        the guest cream (`$lib/guest-accent`), and a free colour could not promise that. -->
-  <section id="guest-ink" class="flex scroll-mt-24 flex-col gap-4">
-    <div>
-      <h2 class="font-display text-xl font-semibold tracking-tight">Your ink</h2>
-      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        The colour your signup page and your guests' gift tickets are printed in: your name, your
-        initial and the gifts themselves. The paper stays cream; emails are not recoloured.
+  <section
+    id="guest-ink"
+    class="grid scroll-mt-24 gap-6 border-t border-border py-8 lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:gap-8"
+  >
+    <div class="flex flex-col gap-2">
+      <h2 class="font-display text-2xl sm:text-[1.75rem]">Your ink</h2>
+      <p class="max-w-[34ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+        The colour your guest pages are printed in: your name, your initial and the gifts. One of
+        eight, each measured to read well on the cream. The paper stays cream; emails are not
+        recoloured.
       </p>
     </div>
 
-    <Card.Root>
+    <Card.Root class="gap-0 ring-0 shadow-hard">
       <Card.Content>
-        <form method="post" action="?/saveAccent" use:enhance class="flex flex-col gap-5">
+        <form method="post" action="?/saveAccent" use:enhance class="flex flex-col gap-4">
           {#if form && 'accentMessage' in form}
-            <Alert.Root variant="destructive">
+            <Alert.Root variant="destructive" class="rounded-xl">
               <CircleAlertIcon />
               <Alert.Description>{form.accentMessage}</Alert.Description>
             </Alert.Root>
           {:else if form && 'accentSaved' in form}
-            <Alert.Root>
+            <Alert.Root class="rounded-xl">
               <CircleCheckIcon />
               <Alert.Description>Saved. Your guest pages use it from now on.</Alert.Description>
             </Alert.Root>
           {/if}
 
-          <fieldset class="flex flex-col gap-3">
+          <fieldset>
             <legend class="sr-only">Guest page ink</legend>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {#each data.accents as accent (accent.key)}
                 <label
-                  class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors has-checked:border-foreground/40 has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                  class="flex cursor-pointer flex-col items-center gap-2 rounded-[1rem] border-2 border-transparent px-2 py-3 text-center has-checked:border-foreground has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
                 >
                   <input
                     type="radio"
@@ -369,43 +376,48 @@
                     class="sr-only"
                   />
                   <span
-                    class="flex size-7 shrink-0 items-center justify-center rounded-full font-display text-sm font-bold"
-                    style="background-color: {accent.soft}; color: {accent.ink}"
+                    class="flex size-13 shrink-0 items-center justify-center rounded-full font-display text-xl"
+                    style="background-color: {accent.fill}; color: {accent.onFill}"
                     aria-hidden="true"
                   >
                     {data.restaurantName.charAt(0).toUpperCase()}
                   </span>
-                  {accent.label}
+                  <span class="text-[0.8125rem] font-medium">{accent.label}</span>
                 </label>
               {/each}
             </div>
           </fieldset>
 
-          <Button type="submit" variant="outline" class="w-fit rounded-full">Save ink</Button>
+          <div>
+            <Button type="submit" variant="cta-charcoal" size="cta-sm">Save ink</Button>
+          </div>
         </form>
       </Card.Content>
     </Card.Root>
   </section>
 
-  <section id="logo-section" class="flex scroll-mt-24 flex-col gap-4">
-    <div>
-      <h2 class="font-display text-xl font-semibold tracking-tight">Your mark</h2>
-      <p class="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
-        The logo at the top of your signup page and of every email your guests receive. Without one,
-        guests see your restaurant's initial instead, and it is the same initial in both places.
+  <section
+    id="logo-section"
+    class="grid scroll-mt-24 gap-6 border-t border-border py-8 lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:gap-8"
+  >
+    <div class="flex flex-col gap-2">
+      <h2 class="font-display text-2xl sm:text-[1.75rem]">Your mark</h2>
+      <p class="max-w-[34ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+        Your logo, on the signup page and in every guest email. Without one, guests see your
+        restaurant's initial instead, and it is the same initial in both places.
       </p>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
-      <Card.Root>
-        <Card.Content class="flex flex-col gap-6">
+    <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem] xl:items-start">
+      <Card.Root class="gap-0 ring-0 shadow-hard">
+        <Card.Content class="flex flex-col gap-4">
           {#if message}
-            <Alert.Root variant="destructive">
+            <Alert.Root variant="destructive" class="rounded-xl">
               <CircleAlertIcon />
               <Alert.Description>{message}</Alert.Description>
             </Alert.Root>
           {:else if saved}
-            <Alert.Root>
+            <Alert.Root class="rounded-xl">
               <CircleCheckIcon />
               <Alert.Description>{saved}</Alert.Description>
             </Alert.Root>
@@ -422,14 +434,26 @@
               <Field.FieldLabel for="logo">
                 {data.logoKey ? 'Replace the logo' : 'Upload a logo'}
               </Field.FieldLabel>
-              <Input id="logo" name="logo" type="file" accept={data.logoAccept} required />
+              <Input
+                id="logo"
+                name="logo"
+                type="file"
+                accept={data.logoAccept}
+                required
+                class="min-h-12 rounded-xl border-2 border-border bg-background px-3.5 py-3"
+              />
               <Field.FieldDescription>
                 PNG, JPEG or WebP, up to 2 MB. A square mark or a wide wordmark both work. It is
                 shown at a fixed height, never cropped.
               </Field.FieldDescription>
             </Field.Field>
-            <div class="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={uploading || removing} class="rounded-full">
+            <div class="flex flex-wrap items-center gap-2">
+              <Button
+                type="submit"
+                variant="cta-charcoal"
+                size="cta-sm"
+                disabled={uploading || removing}
+              >
                 {#if uploading}<Spinner />{/if}
                 {data.logoKey ? 'Replace logo' : 'Upload logo'}
               </Button>
@@ -442,8 +466,9 @@
                     {#snippet child({ props })}
                       <Button
                         {...props}
-                        variant="ghost"
-                        class="rounded-full text-muted-foreground hover:text-destructive"
+                        variant="outline"
+                        size="cta-sm"
+                        class="rounded-[0.875rem] border-2 font-bold"
                         disabled={uploading || removing}
                       >
                         {#if removing}<Spinner />{/if}
@@ -478,29 +503,25 @@
 
       <!-- Both panels render the same `BrandMark` the signup page renders, so
            this cannot show a logo the guest will not get. -->
-      <aside class="flex flex-col gap-3 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
-        <p class="text-sm font-medium text-muted-foreground">Where it appears</p>
+      <Card.Root class="gap-3 ring-0 shadow-hard">
+        <Card.Header>
+          <Card.Title class="text-base font-bold">Where it appears</Card.Title>
+        </Card.Header>
+        <Card.Content class="flex flex-col gap-3">
+          <div
+            class="flex flex-col items-center gap-2 rounded-[1rem] bg-background p-4.5 text-center"
+          >
+            <BrandMark name={data.restaurantName} logoKey={data.logoKey} size="md" />
+            <p class="mt-1 font-bold">{data.restaurantName}</p>
+            <p class="text-[0.8125rem] text-muted-foreground">Your signup page</p>
+          </div>
 
-        <div class="flex flex-col items-center gap-2 rounded-xl bg-background p-5 text-center">
-          <BrandMark
-            name={data.restaurantName}
-            logoKey={data.logoKey}
-            size="lg"
-            class="ring-offset-2"
-          />
-          <p class="mt-1 font-display text-sm font-semibold tracking-tight">
-            {data.restaurantName}
-          </p>
-          <p class="text-[0.7rem] text-muted-foreground">Your signup page</p>
-        </div>
-
-        <!-- The email shell's colours, hand-copied from `PALETTE` in
-             `email/templates/layout.ts`; pinned, because an inbox is not in dark mode. -->
-        <div
-          class="flex flex-col gap-2 rounded-xl p-5 text-center"
-          style="background-color: #fcf8f3"
-        >
-          <div class="flex items-center justify-center">
+          <!-- The email shell's colours, hand-copied from `PALETTE` in
+               `email/templates/layout.ts`; pinned, because an inbox is not in dark mode. -->
+          <div
+            class="flex flex-col items-center gap-2 rounded-[1rem] p-4.5 text-center"
+            style="background-color: #fcf8f3"
+          >
             <BrandMark
               name={data.restaurantName}
               logoKey={data.logoKey}
@@ -508,27 +529,27 @@
               framed={false}
               class="ring-offset-0"
             />
+            <div class="flex flex-col items-center gap-1.5" aria-hidden="true">
+              <span class="h-1.5 w-24 rounded-full bg-[#e5ded3]"></span>
+              <span class="h-1.5 w-32 rounded-full bg-[#e5ded3]"></span>
+              <span class="h-1.5 w-20 rounded-full bg-[#e5ded3]"></span>
+            </div>
+            <p class="text-[0.8125rem] text-[#726158]">Every guest email</p>
           </div>
-          <div class="flex flex-col items-center gap-1.5" aria-hidden="true">
-            <span class="h-1.5 w-24 rounded-full bg-[#e5ded3]"></span>
-            <span class="h-1.5 w-32 rounded-full bg-[#e5ded3]"></span>
-            <span class="h-1.5 w-20 rounded-full bg-[#e5ded3]"></span>
-          </div>
-          <p class="text-[0.7rem] text-[#726158]">Every guest email</p>
-        </div>
 
-        <Button
-          href="/{data.slug}/vip"
-          target="_blank"
-          rel="noreferrer"
-          variant="outline"
-          size="sm"
-          class="rounded-full"
-        >
-          See the real signup page
-          <ExternalLinkIcon />
-        </Button>
-      </aside>
+          <Button
+            href="/{data.slug}/vip"
+            target="_blank"
+            rel="noreferrer"
+            variant="outline"
+            size="cta-sm"
+            class="rounded-[0.875rem] border-2 font-bold"
+          >
+            See the real signup page
+            <ExternalLinkIcon />
+          </Button>
+        </Card.Content>
+      </Card.Root>
     </div>
   </section>
 </div>

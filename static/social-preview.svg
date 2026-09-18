@@ -1,14 +1,14 @@
 <svg width="1200" height="630" viewBox="0 0 1200 630" role="img" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
   <title>CustomersFly - Turn first-time guests into regulars</title>
-  <desc>Social share image: the CustomersFly paper-plane logo and the headline "Turn first-time guests into regulars" on a warm cream background.</desc>
+  <desc>Social share image: the CustomersFly paper-plane logo and the headline "Turn first-time guests into regulars" on the warm grey ground, with the lamp as one flat disc.</desc>
   <!-- social-preview.png is this file rasterized with @resvg/resvg-js, fed the Google TTFs
-       for Fraunces 600 (+italic) and Inter 500 (from @expo-google-fonts/*) with system fonts
-       off — otherwise the PNG silently falls back to Georgia/Segoe, as the previous one did. -->
+       for Rubik 500 and 800 (@expo-google-fonts/rubik) with system fonts off. Rasterize it
+       again whenever this file changes. -->
 
   <defs>
     <!-- paper-plane logo mark; ink spans x 115..796, y 138..601 in this space -->
     <g id="mark">
-      <g transform="translate(0,648) scale(0.1,-0.1)" fill="#F3B033">
+      <g transform="translate(0,648) scale(0.1,-0.1)" fill="#241e1a">
         <path
           d="M 7693 5085 c -35 -8 -67 -17 -73 -20 -6 -4 -61 -19 -123 -35 -61 -16 -152 -42 -202 -59
              -104 -34 -287 -84 -395 -107 -41 -9 -107 -29 -146 -45 -40 -15 -112 -35 -160 -44
@@ -40,33 +40,30 @@
              z"
         />
       </g>
-      <g stroke="#F3B033" stroke-linecap="round">
+      <g stroke="#241e1a" stroke-linecap="round">
         <line x1="357.1" y1="286.3" x2="127.6" y2="414.6" stroke-width="24.9" />
         <line x1="580.1" y1="435.1" x2="368.8" y2="589.5" stroke-width="23.9" />
         <line x1="294.5" y1="457.2" x2="133.3" y2="546.0" stroke-width="26.3" />
       </g>
     </g>
 
-    <radialGradient id="blob" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#f3b033" stop-opacity="0.2" />
-      <stop offset="100%" stop-color="#f3b033" stop-opacity="0" />
-    </radialGradient>
   </defs>
 
-  <rect width="1200" height="630" fill="#fcf8f3" />
-  <circle cx="990" cy="185" r="300" fill="url(#blob)" />
+  <rect width="1200" height="630" fill="#f0ece6" />
+  <!-- one flat amber disc, with the plane sitting on it -->
+  <circle cx="1040" cy="150" r="270" fill="#ffc921" />
 
   <!-- wordmark -->
   <use xlink:href="#mark" transform="translate(66.07, 25.67) scale(0.10363)" />
-  <text x="168" y="77" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="36" fill="#271d19">CustomersFly</text>
+  <text x="168" y="77" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="800" font-size="36" fill="#241e1a">CustomersFly</text>
 
   <!-- the plane -->
   <use xlink:href="#mark" transform="translate(779.25, 23.06) scale(0.44074)" />
 
   <!-- headline -->
-  <text x="78" y="400" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="100" letter-spacing="-2" fill="#271d19">Turn first-time guests</text>
-  <text x="78" y="515" font-family="'Fraunces Variable', Fraunces, Georgia, serif" font-weight="600" font-size="100" letter-spacing="-2" fill="#271d19">into <tspan font-style="italic" fill="#a4650f">regulars</tspan>.</text>
+  <text x="78" y="400" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="800" font-size="100" letter-spacing="-3" fill="#241e1a">Turn first-time guests</text>
+  <text x="78" y="515" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="800" font-size="100" letter-spacing="-3" fill="#241e1a">into regulars.</text>
 
   <!-- domain -->
-  <text x="80" y="580" font-family="'Inter Variable', Inter, 'Segoe UI', sans-serif" font-weight="500" font-size="26" fill="#726158">customersfly.com</text>
+  <text x="80" y="580" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="500" font-size="26" fill="#635c55">customersfly.com</text>
 </svg>

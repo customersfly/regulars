@@ -17,6 +17,7 @@ const ctx = {
   postalAddress: '1 High Street, Testville',
   slug: 'testaurant',
   logoKey: null,
+  accent: null,
   origin: 'https://customersfly.com'
 };
 

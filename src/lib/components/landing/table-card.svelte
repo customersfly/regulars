@@ -3,58 +3,64 @@
 
   interface Props {
     class?: string;
+    /** The restaurant's ink. A literal value: this object is printed, not themed. */
+    ink?: string;
+    name?: string;
+    offer?: string;
   }
 
-  let { class: className }: Props = $props();
+  let {
+    class: className,
+    ink = 'oklch(0.52 0.13 38)',
+    name = 'Trattoria Sole',
+    offer = 'A dessert on us, next visit.'
+  }: Props = $props();
+
+  const STOCK = 'oklch(0.985 0.012 85)';
 </script>
 
 <!--
-  The printed table card, which is the guest's first contact with the whole
-  system and the one part of it CustomersFly hands over as an object.
+  The printed table card: the guest's first contact with the system and the one
+  part of it CustomersFly hands over as an object.
 
-  Pinned to the guest cream in both themes, for the same reason
-  `signup-preview.svelte` is: this is a piece of card stock on a table, and a
-  piece of card stock does not repaint itself when the reader flips the site to
-  dark. Every colour here is therefore a literal value rather than a token —
-  intentionally the only place on the marketing site that opts out of theming.
+  Pinned to the cream stock in both themes, for the same reason
+  `signup-preview.svelte` is: a piece of card stock does not repaint itself when
+  the reader flips the site to dark. Every colour here is a literal value rather
+  than a token. On the guest's side the restaurant's ink is the lamp, so the lit
+  block at the top is theirs and our amber appears nowhere on it. Our mark is the
+  caption at the foot and nothing more.
 -->
 <div
-  class={[
-    'relative flex w-64 flex-col rounded-[1.25rem] p-6 shadow-2xl ring-1 shadow-black/20 ring-black/10',
-    className
-  ]}
-  style="background: oklch(0.985 0.012 85); color: oklch(0.26 0.02 50)"
+  class={['flex w-[18.75rem] flex-col gap-3.5 rounded-[1.75rem] p-6', className]}
+  style="background: {STOCK}; color: oklch(0.26 0.02 50); box-shadow: 0 2px 0 oklch(0.8 0.01 80)"
   aria-hidden="true"
 >
-  <div class="flex items-center gap-2.5">
-    <div
-      class="flex size-8 items-center justify-center rounded-full font-display text-sm font-bold"
-      style="background: oklch(0.9 0.06 80); color: oklch(0.5 0.13 62)"
-    >
-      T
+  <div
+    class="flex flex-col gap-2.5 rounded-[1.25rem] px-5 py-5.5"
+    style="background: {ink}; color: {STOCK}"
+  >
+    <div class="flex items-center gap-2.5">
+      <span
+        class="grid size-8 place-items-center rounded-full font-display text-[1.0625rem]"
+        style="background: {STOCK}; color: {ink}"
+      >
+        {name.charAt(0)}
+      </span>
+      <p class="font-display text-[1.0625rem]">{name}</p>
     </div>
-    <p class="font-display text-[0.95rem] leading-tight font-semibold">Trattoria Sole</p>
+    <p class="font-display text-[1.75rem] leading-[0.95] text-balance">{offer}</p>
   </div>
 
-  <div class="mt-4 h-px" style="background: oklch(0.87 0.02 76)"></div>
-
-  <p class="mt-4 text-[0.6rem] font-semibold tracking-[0.22em] uppercase opacity-60">
-    Join the VIP club
-  </p>
-
-  <div class="mt-3 flex justify-center rounded-xl bg-white p-3 shadow-inner">
-    <FakeQr class="size-24" />
+  <!-- `fake-qr` paints in `currentColor`, so the ink is set on the wrapper. -->
+  <div class="flex justify-center py-1.5" style="color: oklch(0.2 0.02 50)">
+    <FakeQr class="size-40" />
   </div>
 
-  <p class="mt-4 font-display text-[1.05rem] leading-snug font-semibold text-balance">
-    Scan for a complimentary dessert on your next order.
-  </p>
-  <p class="mt-1.5 text-[0.65rem] leading-relaxed opacity-60">
-    Name, email, phone. Twenty seconds. Your offer arrives before the check does.
+  <p class="text-[0.78125rem] leading-[1.45]" style="color: oklch(0.45 0.03 50)">
+    Scan, give a name and an email, and the offer is in your inbox before the bill. Twenty seconds.
   </p>
 
-  <div class="mt-4 h-px" style="background: oklch(0.87 0.02 76)"></div>
-  <p class="mt-2.5 text-[0.55rem] tracking-[0.15em] uppercase opacity-45">
+  <p class="text-[0.625rem] tracking-[0.16em] uppercase" style="color: oklch(0.5 0.03 50)">
     Powered by CustomersFly
   </p>
 </div>

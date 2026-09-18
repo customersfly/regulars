@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { reveal } from '$lib/actions/reveal';
+  import SlideEyebrow from './slide-eyebrow.svelte';
 
-  // The frame every non-bespoke slide is built in. The opener, the closer and
-  // the demo block are full-bleed and deliberately do not use it.
+  // The frame every non-bespoke slide is built in. The opener and the closer
+  // are full-bleed charcoal and deliberately do not use it, but they draw the
+  // same eyebrow row through `slide-eyebrow`.
   interface Props {
     eyebrow: string;
     /** 1-based position in the deck, drawn as the eyebrow's numeral. */
@@ -18,39 +20,22 @@
   }
 
   let { eyebrow, index, title, lede, aside, layout = 'stack', children }: Props = $props();
-  const numeral = $derived(String(index).padStart(2, '0'));
-  // The split layout's header column is about half as wide, so it takes the smaller scale.
-  const headingScale = $derived(
-    layout === 'split' ? 'text-[clamp(2.2rem,4.6vw,3.6rem)]' : 'text-[clamp(2.4rem,6vw,4.6rem)]'
-  );
+  // One title size for the whole deck, 64px at the mock's 1280, whichever way
+  // the slide is laid out: a slide is a fixed frame, and a second scale only
+  // bought a taller header on the slides that could least afford one.
 </script>
 
 {#snippet header()}
-  <div use:reveal class="flex items-center gap-3.5">
-    <span
-      class="font-display text-[1.75rem] leading-none font-semibold text-primary-ink/40 tabular-nums"
-      aria-hidden="true"
-    >
-      {numeral}
-    </span>
-    <span class="h-px w-8 shrink-0 bg-primary-ink/25" aria-hidden="true"></span>
-    <p class="text-xs font-semibold tracking-[0.24em] text-primary-ink uppercase sm:text-sm">
-      {eyebrow}
-    </p>
-  </div>
   <h2
     use:reveal={80}
-    class={[
-      'mt-5 font-display leading-[1.02] font-semibold tracking-tight text-balance',
-      headingScale
-    ]}
+    class="font-display text-[clamp(2.25rem,5vw,4rem)] leading-[0.9] text-balance"
   >
     {@render title()}
   </h2>
   {#if lede}
     <p
       use:reveal={160}
-      class="mt-6 text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl"
+      class="mt-5 max-w-[42ch] text-lg leading-[1.5] text-pretty text-muted-foreground"
     >
       {@render lede()}
     </p>
@@ -60,16 +45,22 @@
   {/if}
 {/snippet}
 
-{#if layout === 'split'}
-  <div
-    class="mx-auto grid w-full max-w-6xl items-center gap-10 px-6 py-14 lg:grid-cols-[0.92fr_1.08fr] lg:gap-16"
-  >
-    <div class="max-w-xl">{@render header()}</div>
-    <div class="relative">{@render children()}</div>
-  </div>
-{:else}
-  <div class="mx-auto w-full max-w-6xl px-6 py-14">
-    <div class="max-w-3xl">{@render header()}</div>
-    <div class="relative mt-10">{@render children()}</div>
-  </div>
-{/if}
+<!-- The slide is a fixed frame: the eyebrow sits at the top edge, the body fills
+     what is left and centres in it. Same geometry as the 1280x720 mock. -->
+<div
+  class="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-6 px-6 py-10 sm:px-10 sm:py-12 lg:px-4"
+>
+  <SlideEyebrow {eyebrow} {index} />
+
+  {#if layout === 'split'}
+    <div class="grid flex-1 items-center gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-12 xl:gap-[3rem]">
+      <div class="max-w-xl">{@render header()}</div>
+      <div class="relative">{@render children()}</div>
+    </div>
+  {:else}
+    <div class="flex flex-1 flex-col justify-center">
+      <div class="max-w-3xl">{@render header()}</div>
+      <div class="relative mt-7">{@render children()}</div>
+    </div>
+  {/if}
+</div>

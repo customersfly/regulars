@@ -5,11 +5,7 @@
 
 <div class="flex flex-col gap-8">
   <div class="flex flex-col gap-3">
-    <h4
-      id="before-you-start"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="before-you-start" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Before you start
     </h4>
     <p>
@@ -113,11 +109,7 @@
   </ol>
 
   <div class="flex flex-col gap-3">
-    <h4
-      id="verify"
-      data-handbook-anchor
-      class="scroll-mt-24 text-base font-semibold tracking-tight"
-    >
+    <h4 id="verify" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
       Verify the setup
     </h4>
     <p>
