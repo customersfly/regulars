@@ -96,8 +96,9 @@ alert on its outage. Health thresholds must account for the watcher's sampling c
 ## Access
 
 **Sign-in is an emailed code, not a magic link.** Mail scanners fetch links and would consume a
-token before the owner clicked. The unknown-address path stays silent, and rate limits are ours,
-since form actions call `auth.api.*` directly and bypass Better Auth's limiter.
+token before the owner clicked. The unknown-address path stays silent. Rate limits are ours: form
+actions call `auth.api.*` directly, which bypasses Better Auth's limiter, and the plugin's own HTTP
+endpoints are closed with `disabledPaths` because they would bypass ours.
 
 **Administrators are a `user.role` row, never configuration.** An `ADMIN_EMAILS` variable minted
 privilege from the public login action and silently undid demotion.
