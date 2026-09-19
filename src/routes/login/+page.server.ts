@@ -47,8 +47,8 @@ export const actions: Actions = {
       });
     }
 
-    // Better Auth's own rate limiter only runs through its HTTP handler, and we
-    // call auth.api directly, so these are the only limits on this endpoint.
+    // The only way to request a code: the plugin's HTTP endpoints are switched off
+    // (`OTP_HTTP_PATHS` in auth.ts), so nothing reaches the mailer without these limits.
     const withinIp = await consumeRateLimit(`otp:ip:${event.getClientAddress()}`, 10, 3600);
     const withinEmail = await consumeRateLimit(`otp:email:${email}`, 5, 3600);
     const withinGlobal = await consumeRateLimit('otp:global', 500, 86_400);

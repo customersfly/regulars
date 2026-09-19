@@ -44,10 +44,29 @@ function takeOtpEmailFailure(): string | undefined {
   return error;
 }
 
+/**
+ * Every HTTP endpoint the email-OTP plugin registers. The app reaches these
+ * operations through `auth.api.*` in form actions, behind its own rate limits;
+ * over HTTP they would skip those limits. `disabledPaths` applies to the HTTP
+ * router only. Re-check this list when upgrading better-auth.
+ */
+export const OTP_HTTP_PATHS = [
+  '/email-otp/send-verification-otp',
+  '/email-otp/check-verification-otp',
+  '/email-otp/verify-email',
+  '/email-otp/request-email-change',
+  '/email-otp/change-email',
+  '/email-otp/request-password-reset',
+  '/email-otp/reset-password',
+  '/forget-password/email-otp',
+  '/sign-in/email-otp'
+];
+
 export const auth = betterAuth({
   baseURL: env.ORIGIN,
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: 'pg' }),
+  disabledPaths: OTP_HTTP_PATHS,
   // No passwords at all. No `additionalFields` for the restaurant either: which
   // restaurants an account reaches lives in `restaurant_member`.
   plugins: [
