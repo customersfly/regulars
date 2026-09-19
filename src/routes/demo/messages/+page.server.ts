@@ -1,10 +1,7 @@
-import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { customer, offer } from '$lib/server/db/schema';
 import { generateOfferToken } from '$lib/server/codes';
-import { giftsToShow, offerItemsJson, parseItems } from '$lib/server/offer-items';
+import { giftsToShow } from '$lib/server/offer-items';
 import { smsOfferText } from '$lib/offer-text';
-import { DEMO_OFFER_COOKIE, DEMO_SLUG, ensureDemoRestaurant } from '$lib/server/demo';
+import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from '$lib/server/demo';
 import { reminderEmail } from '$lib/server/email/templates/reminder';
 import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
@@ -27,25 +24,15 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   const rest = await ensureDemoRestaurant();
 
   // The visitor's own offer when there is one, sample data otherwise.
-  const token = cookies.get(DEMO_OFFER_COOKIE);
-  let visitor;
-  if (token) {
-    const [row] = await db
-      .select({ offer, items: offerItemsJson(), customer })
-      .from(offer)
-      .innerJoin(customer, eq(offer.customerId, customer.id))
-      .where(eq(offer.token, token))
-      .limit(1);
-    visitor = row && { ...row, items: parseItems(row.items) };
-  }
+  const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
 
   const welcome = await findWelcomeCampaign(rest.id);
 
-  const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.customer.unsubscribeToken ?? 'sample'}`;
+  const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.unsubscribeToken ?? 'sample'}`;
   // The gifts still open to the visitor, or the welcome's whole set: every
   // preview is built from the list, as the real sends are.
   const offers = visitor
-    ? giftsToShow(visitor.items, visitor.offer.chosenItemId)
+    ? giftsToShow(visitor.items, visitor.chosenItemId)
     : (welcome?.offers ?? []).map((o) => ({
         description: o.description,
         promoCode: o.promoCode
@@ -53,9 +40,9 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 
   const offerData = {
     restaurantName: rest.name,
-    name: visitor?.customer.name ?? 'Sofia',
+    name: visitor?.name ?? 'Sofia',
     offers,
-    offerUrl: visitor ? `${url.origin}/go/${visitor.offer.token}` : `${url.origin}/demo`,
+    offerUrl: visitor ? `${url.origin}/go/${visitor.token}` : `${url.origin}/demo`,
     redemption: rest.redemption,
     unsubscribeUrl,
     contactEmail: rest.contactEmail ?? undefined,
@@ -68,7 +55,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   // shorter than a tracked link, which would leave room the real send has to
   // clamp and report a segment count no real message has.
   const smsOfferUrl = visitor
-    ? `${url.origin}/go/${visitor.offer.token}`
+    ? `${url.origin}/go/${visitor.token}`
     : `${url.origin}/go/${generateOfferToken()}`;
   // A real-length placeholder: no review request is ever issued in the demo,
   // and the preview must not render it as a link.
@@ -161,9 +148,9 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     sample: !visitor,
     restaurantName: rest.name,
     // Either door counts as used.
-    clicked: Boolean(visitor?.offer.clickedAt || visitor?.offer.redeemedAt),
+    clicked: Boolean(visitor?.clickedAt || visitor?.redeemedAt),
     hasOffer: Boolean(visitor),
-    offerToken: visitor?.offer.token ?? null,
+    offerToken: visitor?.token ?? null,
     demoSlug: DEMO_SLUG,
     stages
   };
