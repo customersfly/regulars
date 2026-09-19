@@ -3,7 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../tests/support/seed';
 import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
-import { DEMO_BASELINE, DEMO_OFFER_DAYS, DEMO_SLUG, demoHistory, purgeDemoData } from './demo';
+import {
+  DEMO_BASELINE,
+  DEMO_OFFER_DAYS,
+  DEMO_SLUG,
+  demoHistory,
+  demoVisitor,
+  purgeDemoData
+} from './demo';
 import { HISTORY_DAYS, addDays, flowDelta, levelDelta, rangeFor } from '$lib/dashboard/series';
 
 /** A demo restaurant with a welcome campaign, as the walkthrough leaves it. */
@@ -87,6 +94,47 @@ describe('purgeDemoData', () => {
   it('swallows its own failures, because it runs alongside things that matter more', async () => {
     // A purge that threw would take the guest's page down with it.
     await expect(purgeDemoData()).resolves.toBeUndefined();
+  });
+});
+
+describe('demoVisitor', () => {
+  beforeEach(resetDb);
+
+  it("resolves the demo guest's own offer", async () => {
+    const { rest, campaign } = await demoRestaurant();
+    const cust = await makeCustomer(rest.id, { name: 'Sofia Rossi' });
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: campaign.id
+    });
+
+    const visitor = await demoVisitor(rest.id, off.token);
+
+    expect(visitor).toMatchObject({ token: off.token, name: 'Sofia Rossi' });
+    expect(visitor?.items.length).toBeGreaterThan(0);
+  });
+
+  it("refuses a real restaurant's token, whatever the cookie says", async () => {
+    // The cookie is the visitor's to edit. A forwarded /go link must not turn
+    // into the guest's name and unsubscribe credential on a public demo page.
+    const { rest: demo } = await demoRestaurant();
+    const real = await makeRestaurant();
+    const { campaign } = await makeWelcome(real.id);
+    const guest = await makeCustomer(real.id);
+    const off = await makeOffer({
+      restaurantId: real.id,
+      customerId: guest.id,
+      campaignId: campaign.id
+    });
+
+    expect(await demoVisitor(demo.id, off.token)).toBeNull();
+  });
+
+  it('has no visitor without a cookie, or with an unknown token', async () => {
+    const { rest } = await demoRestaurant();
+    expect(await demoVisitor(rest.id, undefined)).toBeNull();
+    expect(await demoVisitor(rest.id, 'not-a-token')).toBeNull();
   });
 });
 
