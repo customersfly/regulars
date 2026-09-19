@@ -11,9 +11,8 @@ A small scheduled Worker calls Kit endpoints so jobs use the app's environment a
 Keep `triggers` only in the cron config: root triggers would also attach to previews.
 
 **The Neon project is on a paid plan.** The minute cadence keeps the compute awake (about 180
-CU-hours a month; Free allows 100). When the Free allowance ran out, every database-backed page
-returned 500 for a day and nothing alerted, because the health checks need the database. Relax the
-drain cadence before changing plans; broadcast throughput and the health thresholds assume a minute.
+CU-hours a month; Free allows 100). TODO: add a health monitor. Relax the drain cadence before
+changing plans; broadcast throughput and the health thresholds assume a minute.
 
 **Migrations run in one transaction.** Index creation cannot use `CONCURRENTLY` there. `IF NOT
 EXISTS` permits a matching index to be built manually first; a resettable `lock_timeout` bounds
