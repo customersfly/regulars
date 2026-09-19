@@ -32,14 +32,21 @@ import {
   reviewRequestSmsFor,
   type ReviewRequestContext
 } from './review-request';
-import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
+import {
+  cacheSmsOptOut,
+  canEmail,
+  canRequestReview,
+  canSms,
+  isPaused,
+  offerBlocksSend
+} from './sending';
 import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
 import { toE164 } from './sms/phone';
 import { birthdaySms } from './sms/templates/birthday';
 import { broadcastSms } from './sms/templates/broadcast';
 import { reminderSms } from './sms/templates/reminder';
 import { welcomeOfferSms } from './sms/templates/welcome-offer';
-import { isSmsConfigured, sendSms } from './sms/twilio';
+import { isSmsConfigured, sendSms, SMS_ERROR_OPTED_OUT } from './sms/twilio';
 
 /**
  * The failed-send worklist, and retrying one.
@@ -413,6 +420,22 @@ export async function retryMessage(
     return { ok: false, reason: 'rate-limited' };
   }
 
+  if (!sent.ok && row.channel === 'sms' && sent.code === SMS_ERROR_OPTED_OUT) {
+    // The guest replied STOP since the original send. Billed, so no refund. Cached
+    // and settled `skipped`, as fan-out and the sequence do: a row left `failed`
+    // would invite another billed call to a number Twilio has blocked.
+    await cacheSmsOptOut(row.customerId);
+    await db
+      .update(message)
+      .set({
+        status: 'skipped',
+        error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`,
+        recipient: to
+      })
+      .where(eq(message.id, row.id));
+    return { ok: false, reason: 'opted-out' };
+  }
+
   if (!sent.ok) {
     await db
       .update(message)
@@ -447,6 +470,8 @@ interface Delivered {
   providerId: string | null;
   error: string | null;
   rateLimited: boolean;
+  /** Twilio's application error code, when it gave one. Email has none. */
+  code: number | null;
 }
 
 function fromEmail(r: Awaited<ReturnType<typeof sendEmail>>): Delivered {
@@ -454,7 +479,8 @@ function fromEmail(r: Awaited<ReturnType<typeof sendEmail>>): Delivered {
     ok: r.ok,
     providerId: r.id ?? null,
     error: r.error ?? null,
-    rateLimited: Boolean(r.rateLimited)
+    rateLimited: Boolean(r.rateLimited),
+    code: null
   };
 }
 
@@ -464,7 +490,8 @@ function fromSms(r: Awaited<ReturnType<typeof sendSms>>): Delivered {
     providerId: r.ok ? r.sid : null,
     error: r.ok ? null : r.error,
     // Twilio's request-level throttle (HTTP 429 / error 20429).
-    rateLimited: Boolean(!r.ok && r.rateLimited)
+    rateLimited: Boolean(!r.ok && r.rateLimited),
+    code: r.ok ? null : (r.code ?? null)
   };
 }
 

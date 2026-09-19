@@ -16,7 +16,7 @@ import {
   makeWelcomedGuest,
   FIRST_PAGE
 } from '../../tests/support/seed';
-import { campaign, message, rateLimit } from './db/schema';
+import { campaign, customer, message, rateLimit } from './db/schema';
 import { listFailedSends, retryMessage, type RetryFailure } from './retries';
 
 const ORIGIN = 'https://test.local';
@@ -567,6 +567,56 @@ describe('retryMessage', () => {
       sql`select key, count from rate_limit where key in (${'sms:rest:' + rest.id}, 'sms:global')`
     );
     for (const r of spend.rows) expect(Number(r.count)).toBe(0);
+  });
+
+  it('records a STOP it learns of, and takes the row off the worklist', async () => {
+    // 21610 is an opt-out, not a delivery failure: a row left `failed` invites
+    // another billed call to a number Twilio has already blocked.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    const off = await makeOffer({
+      restaurantId: rest.id,
+      customerId: cust.id,
+      campaignId: welcome.id
+    });
+    const row = await makeMessage(
+      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
+      { status: 'failed', channel: 'sms', recipient: cust.phone }
+    );
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({
+      ok: false,
+      error: 'Attempt to send to unsubscribed recipient',
+      code: 21610
+    });
+
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
+      ok: false,
+      reason: 'opted-out'
+    });
+
+    const after = await rowById(row.id);
+    expect(after.status).toBe('skipped');
+    expect(after.error).toContain('21610');
+
+    const db = await testDb();
+    const [guest] = await db.select().from(customer).where(eq(customer.id, cust.id));
+    expect(guest.smsOptedOutAt).not.toBeNull();
+
+    // Billed, so the spend is not handed back.
+    const spend = await db.execute<{ count: number }>(
+      sql`select count from rate_limit where key = ${'sms:rest:' + rest.id}`
+    );
+    expect(Number(spend.rows[0]?.count)).toBe(1);
+
+    // And a second click cannot reach Twilio again.
+    sendSms.mockClear();
+    expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
+      ok: false,
+      reason: 'not-failed'
+    });
+    expect(sendSms).not.toHaveBeenCalled();
   });
 
   it('re-renders a failed broadcast text as that broadcast, not as a welcome offer', async () => {
