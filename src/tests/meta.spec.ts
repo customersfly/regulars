@@ -406,3 +406,20 @@ describe('the fallback error page', () => {
     expect(html).toMatch(/<a\b[^>]*\bhref="\/"/);
   });
 });
+
+describe('the cron schedules', () => {
+  it('are spelled the same in the cron Worker and its wrangler config', () => {
+    // The Worker matches `controller.cron` against these literals. Edit one file
+    // without the other and every schedule falls to the `default:` branch, which
+    // only logs: all scheduled sending stops with no error anywhere.
+    const config = parseJsonc(readFileSync('workers/cron/wrangler.jsonc', 'utf8')) as {
+      triggers: { crons: string[] };
+    };
+    const source = readFileSync('workers/cron/src/index.ts', 'utf8');
+    // `\r?` because a Windows checkout may carry CRLF line endings.
+    const inCode = [...source.matchAll(/^const [A-Z_]+ = '([^']+)';\r?$/gm)].map((m) => m[1]);
+
+    expect(inCode.length).toBeGreaterThan(0);
+    expect([...inCode].sort()).toEqual([...config.triggers.crons].sort());
+  });
+});
