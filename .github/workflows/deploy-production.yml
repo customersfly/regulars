@@ -17,6 +17,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The same reasoning as the Test step below: a commit pushed straight to
+      # main never saw the PR's typecheck, and this is the cheaper of the two.
+      - name: Type-check
+        run: npm run check
+      - name: Type-check the cron Worker
+        run: npm run check:cron
       # Gates the build, the migration and both worker deploys. The preview
       # workflow has already run this on the PR, but a trivial fix pushed
       # straight to main never sees that — and a migration is not something to

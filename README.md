@@ -46,10 +46,11 @@ development. Local sends use real providers when configured; blank Twilio settin
 
 | Command                             | Purpose                                                  |
 | ----------------------------------- | -------------------------------------------------------- |
-| `npm run check`                     | Svelte and TypeScript checks                             |
+| `npm run check`                     | Svelte and TypeScript checks (app)                       |
+| `npm run check:cron`                | TypeScript check for the cron Worker                     |
 | `npm test`                          | All tests once; no network, secrets or external database |
 | `npm run test:unit`                 | Watch tests                                              |
-| `npm run lint`                      | Check formatting                                         |
+| `npm run lint`                      | Check formatting (enforced on PRs)                       |
 | `npm run build` / `npm run preview` | Build / serve the production build locally               |
 | `npm run db:studio`                 | Browse the configured database                           |
 | `npm run db:seed`                   | Rebuild the development fixture, `bella-vista-kitchen`   |
@@ -109,10 +110,12 @@ For a table too large to index during deployment:
 GitHub Actions deploys both Workers using the Cloudflare adapter already configured in
 `vite.config.ts`:
 
-- **PR:** type-check, test, verify schema/migration consistency, build, create a Neon branch
-  `preview/pr-<number>`, migrate it, and deploy the app's `preview` environment. Closing the PR
-  deletes its Neon branch. The preview Worker and upload bucket are shared across PRs.
-- **Main:** test, build, migrate production, then deploy `customersfly` and `customersfly-cron`.
+- **PR:** lint, type-check both Workers, test, verify schema/migration consistency, build, create
+  a Neon branch `preview/pr-<number>`, migrate it, and deploy the app's `preview` environment.
+  Closing the PR deletes its Neon branch. The preview Worker and upload bucket are shared across
+  PRs.
+- **Main:** type-check both Workers, test, build, migrate production, then deploy `customersfly`
+  and `customersfly-cron`.
 
 Production migrations normally run through CI. The large-index procedure above is the manual
 preparation exception. Previews have no schedules; keep Twilio credentials unset there. Preview
