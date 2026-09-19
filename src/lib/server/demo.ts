@@ -1,6 +1,7 @@
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db } from './db';
-import { customer, rateLimit, restaurant } from './db/schema';
+import { customer, offer, rateLimit, restaurant } from './db/schema';
+import { offerItemsJson, parseItems } from './offer-items';
 import { ensureSeedTemplate, ensureBirthdayCampaign, ensureWelcomeCampaign } from './offers';
 import { addDays, HISTORY_DAYS, parseDay, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory } from '$lib/dashboard/stats';
@@ -80,6 +81,31 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
       throw e;
     });
   return ensured;
+}
+
+/**
+ * The visitor's own demo offer, from the `cf_demo_offer` cookie. Scoped to the
+ * demo restaurant: the cookie is the visitor's to edit, and a real guest's
+ * token must resolve to nothing here. Columns are explicit because
+ * `unsubscribeToken` is a credential (see customers.ts).
+ */
+export async function demoVisitor(restaurantId: string, token: string | undefined) {
+  if (!token) return null;
+  const [row] = await db
+    .select({
+      token: offer.token,
+      clickedAt: offer.clickedAt,
+      redeemedAt: offer.redeemedAt,
+      chosenItemId: offer.chosenItemId,
+      items: offerItemsJson(),
+      name: customer.name,
+      unsubscribeToken: customer.unsubscribeToken
+    })
+    .from(offer)
+    .innerJoin(customer, eq(offer.customerId, customer.id))
+    .where(and(eq(offer.token, token), eq(offer.restaurantId, restaurantId)))
+    .limit(1);
+  return row ? { ...row, items: parseItems(row.items) } : null;
 }
 
 /**

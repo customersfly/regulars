@@ -1,9 +1,7 @@
-import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { customer, offer } from '$lib/server/db/schema';
 import {
   DEMO_OFFER_COOKIE,
   DEMO_SLUG,
+  demoVisitor,
   ensureDemoRestaurant,
   purgeDemoData
 } from '$lib/server/demo';
@@ -19,23 +17,10 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const stats = await demoDashboardStats(rest);
 
   // Visitor's own activity, for the "That's you" rows
-  const token = cookies.get(DEMO_OFFER_COOKIE);
-  let visitor = null;
-  if (token) {
-    const [row] = await db
-      .select({ offer, customer })
-      .from(offer)
-      .innerJoin(customer, eq(offer.customerId, customer.id))
-      .where(eq(offer.token, token))
-      .limit(1);
-    if (row) {
-      visitor = {
-        name: row.customer.name,
-        clickedAt: row.offer.clickedAt,
-        redeemedAt: row.offer.redeemedAt
-      };
-    }
-  }
+  const own = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
+  const visitor = own
+    ? { name: own.name, clickedAt: own.clickedAt, redeemedAt: own.redeemedAt }
+    : null;
 
   return {
     restaurantName: rest.name,

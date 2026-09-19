@@ -1,8 +1,5 @@
-import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { offer } from '$lib/server/db/schema';
-import { DEMO_OFFER_COOKIE, DEMO_SLUG, ensureDemoRestaurant } from '$lib/server/demo';
-import { chosenOf, offerItemsJson, parseItems } from '$lib/server/offer-items';
+import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from '$lib/server/demo';
+import { chosenOf } from '$lib/server/offer-items';
 import { findWelcomeCampaign } from '$lib/server/offers';
 import type { PageServerLoad } from './$types';
 
@@ -13,20 +10,11 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ cookies }) => {
   const rest = await ensureDemoRestaurant();
 
-  const token = cookies.get(DEMO_OFFER_COOKIE);
-  let own;
-  if (token) {
-    // The gift the visitor picked on the way here; the first gift while a choice is still open.
-    const [row] = await db
-      .select({ chosenItemId: offer.chosenItemId, items: offerItemsJson() })
-      .from(offer)
-      .where(eq(offer.token, token))
-      .limit(1);
-    if (row) {
-      const items = parseItems(row.items);
-      own = chosenOf(items, row.chosenItemId) ?? items[0];
-    }
-  }
+  // The gift the visitor picked on the way here; the first gift while a choice is still open.
+  const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
+  const own = visitor
+    ? (chosenOf(visitor.items, visitor.chosenItemId) ?? visitor.items[0])
+    : undefined;
   const welcome = own ? undefined : await findWelcomeCampaign(rest.id);
 
   return {

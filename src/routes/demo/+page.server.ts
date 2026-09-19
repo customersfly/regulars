@@ -1,41 +1,31 @@
-import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { customer, offer } from '$lib/server/db/schema';
 import {
   DEMO_OFFER_COOKIE,
   DEMO_OFFER_DAYS,
   DEMO_SLUG,
+  demoVisitor,
   ensureDemoRestaurant
 } from '$lib/server/demo';
 import { firstName } from '$lib/guest-name';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
-  await ensureDemoRestaurant();
+  const rest = await ensureDemoRestaurant();
 
   // Personalize the hub from the visitor's demo-offer cookie. The third beat
   // settles on either engagement signal — the online door's click or the
   // in-store redemption — since the demo restaurant has both doors and the
   // walkthrough asks for whichever the visitor prefers.
-  const token = cookies.get(DEMO_OFFER_COOKIE);
   let progress: 'none' | 'offer' | 'used' = 'none';
   let offerToken: string | null = null;
   let name: string | null = null;
-  if (token) {
-    const [row] = await db
-      .select({ offer, customer })
-      .from(offer)
-      .innerJoin(customer, eq(offer.customerId, customer.id))
-      .where(eq(offer.token, token))
-      .limit(1);
-    if (row) {
-      offerToken = row.offer.token;
-      progress = row.offer.clickedAt || row.offer.redeemedAt ? 'used' : 'offer';
-      // The cookie outlives the tab, so a visitor can come back to a hub that
-      // knows them. Greeted by the first word of the name they typed, which is
-      // the rule every guest-facing surface follows ($lib/guest-name).
-      name = firstName(row.customer.name);
-    }
+  const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
+  if (visitor) {
+    offerToken = visitor.token;
+    progress = visitor.clickedAt || visitor.redeemedAt ? 'used' : 'offer';
+    // The cookie outlives the tab, so a visitor can come back to a hub that
+    // knows them. Greeted by the first word of the name they typed, which is
+    // the rule every guest-facing surface follows ($lib/guest-name).
+    name = firstName(visitor.name);
   }
 
   return {
