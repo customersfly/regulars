@@ -57,6 +57,13 @@
 
   const initial = (name: string) => name.charAt(0).toUpperCase();
 
+  // The phone menu sits on the charcoal block in both themes, so its controls
+  // take the block's pair: `card` and `muted` follow the page, not the block.
+  const menuRow =
+    'cursor-pointer rounded-xl border-2 border-block-foreground/25 text-start [a]:hover:bg-block-foreground/10';
+  const menuToggle =
+    'flex-1 gap-1.5 rounded-lg! border-0 bg-transparent hover:bg-block-foreground/10 hover:text-block-foreground data-[state=on]:bg-block-foreground data-[state=on]:text-block';
+
   // Lock page scroll while the full-screen mobile menu is open.
   $effect(() => {
     if (!mobileMenuOpen) return;
@@ -301,19 +308,20 @@
 
 <!-- The phone menu is the charcoal block, inset from the edges and carrying its
      own wordmark and close control, so it covers the bar rather than sitting
-     under it. One flat amber disc, bottom right, clear of every line of text. -->
+     under it. One flat amber disc, bottom right, clear of every line of text.
+     In the dark the block is one step above the ground, and the rule keeps its
+     edge where it lies over the hero, which is the same surface. -->
 {#if mobileMenuOpen}
   <div
     id="mobile-menu"
-    class="fixed inset-2 z-50 flex flex-col overflow-hidden rounded-3xl bg-foreground text-background sm:inset-3 lg:hidden"
+    class="fixed inset-2 z-50 flex flex-col overflow-hidden rounded-3xl bg-block text-block-foreground sm:inset-3 lg:hidden dark:border-2 dark:border-border"
     transition:fade={{ duration: 120 }}
   >
     <div class="relative flex flex-1 flex-col gap-6 overflow-y-auto p-6">
       <div class="flex items-center justify-between">
         <span class="flex items-center gap-2 font-display text-lg">
-          <!-- The panel is charcoal in the light and the ground's cream in the
-               dark, so the mark takes the lamp on the first and the ink on the second. -->
-          <Logo class="size-6 text-primary dark:text-background" />
+          <!-- The panel is charcoal in both themes, so the mark takes the lamp. -->
+          <Logo class="size-6 text-primary" />
           CustomersFly
         </span>
         <button
@@ -343,8 +351,8 @@
       {/if}
 
       <!-- The disc decorates the empty band between the links and the controls,
-           so nothing on it is a line of text: the panel's own ink is the
-           ground's, which on the lamp would be 1.3:1. The band is a flex child
+           so nothing on it is a line of text: the panel's own ink is
+           near-white, which on the lamp would be 1.3:1. The band is a flex child
            rather than a fraction of the panel, and the disc is as wide as the
            band is tall, so a short phone shrinks it (and finally carries it off
            the edge) instead of sliding it under a link. -->
@@ -361,7 +369,7 @@
               {#if user.image}
                 <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
               {/if}
-              <Avatar.Fallback class="bg-card font-display text-foreground">
+              <Avatar.Fallback class="bg-block-foreground font-display text-block">
                 {initial(user.name)}
               </Avatar.Fallback>
             </Avatar.Root>
@@ -372,10 +380,7 @@
           </div>
           <Item.Group class="gap-2">
             {#if isAdmin}
-              <Item.Root
-                variant="outline"
-                class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
-              >
+              <Item.Root variant="outline" class={menuRow}>
                 {#snippet child({ props })}
                   <a href="/admin" onclick={() => (mobileMenuOpen = false)} {...props}>
                     <Item.Media variant="icon">
@@ -390,10 +395,7 @@
               </Item.Root>
             {/if}
             {#if isOwner}
-              <Item.Root
-                variant="outline"
-                class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
-              >
+              <Item.Root variant="outline" class={menuRow}>
                 {#snippet child({ props })}
                   <a href="/dashboard" onclick={() => (mobileMenuOpen = false)} {...props}>
                     <Item.Media variant="icon">
@@ -407,10 +409,7 @@
                 {/snippet}
               </Item.Root>
             {/if}
-            <Item.Root
-              variant="outline"
-              class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
-            >
+            <Item.Root variant="outline" class={menuRow}>
               {#snippet child({ props })}
                 <button
                   type="button"
@@ -438,7 +437,7 @@
             <Button
               href="/login"
               size="cta"
-              class="bg-card font-bold text-foreground hover:bg-card/90"
+              class="bg-block-foreground font-bold text-block hover:bg-block-foreground/90"
               onclick={() => (mobileMenuOpen = false)}
             >
               Log in
@@ -454,24 +453,15 @@
               if (value) userPrefersMode.current = value as 'light' | 'dark' | 'system';
             }
           }
-          class="inline-flex w-full rounded-xl border-2 border-background/20 p-1"
+          class="inline-flex w-full rounded-xl border-2 border-block-foreground/20 p-1"
         >
-          <ToggleGroup.Item
-            value="light"
-            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
-          >
+          <ToggleGroup.Item value="light" class={menuToggle}>
             <SunIcon class="mr-2" /> Light
           </ToggleGroup.Item>
-          <ToggleGroup.Item
-            value="dark"
-            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
-          >
+          <ToggleGroup.Item value="dark" class={menuToggle}>
             <MoonIcon class="mr-2" /> Dark
           </ToggleGroup.Item>
-          <ToggleGroup.Item
-            value="system"
-            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
-          >
+          <ToggleGroup.Item value="system" class={menuToggle}>
             <MonitorIcon class="mr-2" /> System
           </ToggleGroup.Item>
         </ToggleGroup.Root>

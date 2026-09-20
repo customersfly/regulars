@@ -36,6 +36,11 @@
      Charcoal on either clears 10:1. */
   --peach: oklch(0.88 0.08 45);
   --lilac: oklch(0.87 0.07 300);
+  /* The charcoal block (hero, phone menu, closing CTA) and the ink on it. Its
+     own pair rather than `foreground` / `background`, which trade places in the
+     dark and would turn the block into a cream slab on a dark page. */
+  --block: oklch(0.24 0.012 60);
+  --block-foreground: oklch(0.945 0.01 80);
   --border: oklch(0.86 0.01 80);
   --input: oklch(0.86 0.01 80);
   --ring: oklch(0.86 0.17 88);
@@ -79,6 +84,10 @@
   --destructive: oklch(0.78 0.14 25);
   --peach: oklch(0.34 0.05 45);
   --lilac: oklch(0.33 0.05 300);
+  /* One step above the card, so the block is still the heaviest thing on the
+     page without being the brightest. The ink on it is 13.45:1. */
+  --block: oklch(0.27 0.014 62);
+  --block-foreground: oklch(0.96 0.01 85);
   --border: oklch(0.33 0.012 60);
   --input: oklch(0.36 0.012 60);
   --ring: oklch(0.86 0.17 88);
@@ -122,6 +131,8 @@
   --color-destructive: var(--destructive);
   --color-peach: var(--peach);
   --color-lilac: var(--lilac);
+  --color-block: var(--block);
+  --color-block-foreground: var(--block-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);

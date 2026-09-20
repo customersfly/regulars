@@ -13,7 +13,7 @@
 -->
 <section class="px-4 pb-10 sm:px-6 lg:px-10">
   <div
-    class="relative mx-auto flex w-full max-w-7xl flex-col justify-end gap-8 overflow-hidden rounded-[2rem] bg-foreground px-6 py-10 text-background sm:px-10 sm:py-14 lg:min-h-[40rem] lg:px-16 lg:py-18"
+    class="relative mx-auto flex w-full max-w-7xl flex-col justify-end gap-8 overflow-hidden rounded-[2rem] bg-block px-6 py-10 text-block-foreground sm:px-10 sm:py-14 lg:min-h-[40rem] lg:px-16 lg:py-18"
   >
     <!-- Narrow, the disc is a corner the headline starts below; wide, it is the
          surface the welcome text sits on. Either way no line runs across its edge. -->
