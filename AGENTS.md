@@ -29,6 +29,8 @@ and `.env.example` when affected.
   No other shadows except a dialog's. Radius comes from `--radius` (10px base): controls and fields
   are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. Charcoal blocks use
   `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
+  The landing blocks and the phone menu are `bg-block text-block-foreground`, charcoal in both
+  themes; controls on them use the same pair, not `card` or `foreground`.
 - CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
   `cta` / `cta-sm`; guest doors use `guest` in the restaurant's ink.
 - Scrolling tab rails use the `rail` action and `rail-fade`. `CONTACT_EMAIL` in `$lib/constants.ts`

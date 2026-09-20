@@ -133,6 +133,12 @@ The old amber-on-cream mark competed with every lit control near it.
 and the pitch deck represent paper, not surrounding app chrome. Guest-page inks are a measured
 set for legibility on cream; free colour input would bypass those checks.
 
+**The charcoal block is charcoal in both themes.** The hero, the phone menu and the closing CTA
+use `--block` / `--block-foreground`, not `bg-foreground text-background`. `foreground` flips, so in
+the dark the block became a cream slab on a dark page with the lamp at 1.3:1 on it, the opposite of
+the light page. This is not pinning a palette: the pair has a value per mode, and the dark block
+sits one step above the card. Controls on the block take the same pair, never `card`.
+
 **Page sections never pin a palette.** That is for printed objects only. The landing page's results
 band forced the dark tokens in both themes, which dropped a black slab into the light page; a band
 is a rule top and bottom plus one shallow step to `secondary`. Shallow because `--primary-ink` is
