@@ -308,14 +308,6 @@
     class="fixed inset-2 z-50 flex flex-col overflow-hidden rounded-3xl bg-foreground text-background sm:inset-3 lg:hidden"
     transition:fade={{ duration: 120 }}
   >
-    <!-- The disc takes the empty band between the section links and the controls
-         at the foot, so nothing on it is a line of text: the panel's own ink is
-         the ground's, which on the lamp would be 1.3:1. -->
-    <div
-      class="pointer-events-none absolute top-1/3 -right-20 size-56 rounded-full bg-primary"
-      aria-hidden="true"
-    ></div>
-
     <div class="relative flex flex-1 flex-col gap-6 overflow-y-auto p-6">
       <div class="flex items-center justify-between">
         <span class="flex items-center gap-2 font-display text-lg">
@@ -335,10 +327,12 @@
       </div>
 
       {#if !app}
-        <nav class="flex flex-col gap-3">
+        <!-- Each link is its own 56px row, so the gaps read evenly and every
+             target is a comfortable thumb rather than one line of text. -->
+        <nav class="flex flex-col gap-2 py-2">
           {#each navLinks as { title, href } (href)}
             <a
-              class="font-display text-[2rem] active:opacity-60"
+              class="flex min-h-14 items-center font-display text-[2rem] leading-none active:opacity-60"
               {href}
               onclick={() => (mobileMenuOpen = false)}
             >
@@ -348,7 +342,19 @@
         </nav>
       {/if}
 
-      <div class="mt-auto flex flex-col gap-6">
+      <!-- The disc decorates the empty band between the links and the controls,
+           so nothing on it is a line of text: the panel's own ink is the
+           ground's, which on the lamp would be 1.3:1. The band is a flex child
+           rather than a fraction of the panel, and the disc is as wide as the
+           band is tall, so a short phone shrinks it (and finally carries it off
+           the edge) instead of sliding it under a link. -->
+      <div class="relative min-h-0 flex-1" aria-hidden="true">
+        <div
+          class="pointer-events-none absolute top-1/2 -right-20 aspect-square h-full max-h-56 -translate-y-1/2 rounded-full bg-primary"
+        ></div>
+      </div>
+
+      <div class="flex flex-col gap-6">
         {#if user}
           <div class="flex items-center gap-3">
             <Avatar.Root class="size-11">
