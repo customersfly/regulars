@@ -122,10 +122,9 @@ export const actions: Actions = {
 
     try {
       // The same heal for the referral programme, for a restaurant whose
-      // creation lost it. Active, not a draft: on is the programme's default,
-      // and the migration gave every older restaurant the same. Guarded on the
-      // row, not `findCampaign`: a programme with its reward retired is the
-      // owner's doing and is left alone.
+      // creation lost it. Switched off, as creation and the migration leave it.
+      // Guarded on the row, not `findCampaign`: a programme with its reward
+      // retired is the owner's doing and is left alone.
       if (!(await findCampaignRow(row.id, 'referral'))) {
         await ensureReferralCampaign(row.id, { description: REFERRAL_DEFAULTS.description });
       }

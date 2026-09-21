@@ -8,10 +8,11 @@
 -- migration and the deploy keeps inserting guests without naming the column.
 -- The rewrite holds ACCESS EXCLUSIVE on `customer` for its length.
 --
--- The two INSERTs at the end switch the programme on for every restaurant that
--- exists today ("$5 off $15", five rewards a guest). The offer's id is the one
--- `seedTemplateId` in offers.ts derives, so `ensureCampaign` adopts it. The demo
--- restaurant gets none.
+-- The two INSERTs at the end give every restaurant that exists today the
+-- programme, ready but switched off ('draft'): "$5 off $15", five rewards a
+-- guest. A restaurant has to honour the reward, so switching it on is a
+-- decision made with each one. The offer's id is the one `seedTemplateId` in
+-- offers.ts derives, so `ensureCampaign` adopts it. The demo restaurant gets none.
 SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 ALTER TABLE "campaign" ADD COLUMN "reward_cap" integer;--> statement-breakpoint
 ALTER TABLE "customer" ADD COLUMN "referral_code" text DEFAULT left(replace(gen_random_uuid()::text, '-', ''), 12) NOT NULL;--> statement-breakpoint
@@ -22,7 +23,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS "customer_referral_code_uq" ON "customer" USIN
 CREATE INDEX IF NOT EXISTS "customer_referred_by_idx" ON "customer" USING btree ("referred_by_customer_id") WHERE referred_by_customer_id is not null;--> statement-breakpoint
 ALTER TABLE "campaign" ADD CONSTRAINT "campaign_reward_cap_valid" CHECK ("campaign"."reward_cap" is null or "campaign"."reward_cap" between 1 and 50);--> statement-breakpoint
 INSERT INTO "campaign" ("id", "restaurant_id", "type", "name", "channels", "status", "reward_cap")
-SELECT gen_random_uuid()::text, r."id", 'referral', 'Refer a friend', 'both', 'active', 5
+SELECT gen_random_uuid()::text, r."id", 'referral', 'Refer a friend', 'both', 'draft', 5
 FROM "restaurant" r
 WHERE NOT r."is_demo"
 ON CONFLICT DO NOTHING;--> statement-breakpoint

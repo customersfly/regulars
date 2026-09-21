@@ -117,8 +117,9 @@
       switched off.
     </p>
     <p>
-      Refer a friend is the third automation, on for every restaurant unless its owner switches it
-      off. Guests who joined at the restaurant itself (not through a partner code) are sent a
+      Refer a friend is the third automation. It starts switched off for every restaurant, because
+      the restaurant has to honour the reward: turn it on from this page once they have agreed to
+      it. Guests who joined at the restaurant itself (not through a partner code) are sent a
       personal link about an hour after using their welcome gift (the next morning, after a late
       dinner). The Google review request still follows a day after the visit, as before. A friend
       who joins through the link gets the ordinary welcome offer. When that friend uses it, the
@@ -129,8 +130,8 @@
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
-        <strong>Welcome, birthday, referral and welcome review-request texts:</strong> start on. One switch
-        covers the referral invite and its rewards.
+        <strong>Welcome, birthday, referral and welcome review-request texts:</strong> start on (the referral
+        programme itself starts off). One switch covers the referral invite and its rewards.
       </li>
       <li><strong>Reminder texts:</strong> start off, separately on welcome and birthday.</li>
       <li><strong>One-time campaign texts:</strong> chosen per campaign, initially off.</li>

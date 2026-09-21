@@ -148,7 +148,9 @@ Results include a per-gift breakdown when more than one gift has been offered.
 Welcome is always active. Birthday is switchable and is created active with the welcome wording,
 without its code. If a missing birthday campaign is repaired during admin settings save, it is
 created as a draft. Birthday sending currently uses only the first active gift. The referral
-programme is switchable and is created active for every restaurant, including by that repair.
+programme is switchable and is created switched off for every restaurant, with its default reward
+ready, including by that repair: the restaurant has to honour the reward, so it is turned on with
+each one.
 One text switch covers its invite and its rewards.
 
 Each follow-up stage has its own text switch. Enabling it confirms the audience: welcome reaches

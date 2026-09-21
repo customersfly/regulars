@@ -86,14 +86,14 @@ describe('the reward limit', () => {
 describe('ensureReferralCampaign', () => {
   beforeEach(resetDb);
 
-  it('creates the programme active, once, with the reward it was given', async () => {
+  it('creates the programme switched off, once, with the reward it was given', async () => {
     const rest = await makeRestaurant();
 
     await ensureReferralCampaign(rest.id, { description: '$5 off $15' });
     await ensureReferralCampaign(rest.id, { description: '$5 off $15' });
 
     const found = await findReferralCampaign(rest.id);
-    expect(found).toMatchObject({ status: 'active', channels: 'both', description: '$5 off $15' });
+    expect(found).toMatchObject({ status: 'draft', channels: 'both', description: '$5 off $15' });
     expect(found?.offers).toHaveLength(1);
     const db = await testDb();
     expect(await db.select().from(campaign).where(eq(campaign.restaurantId, rest.id))).toHaveLength(

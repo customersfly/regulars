@@ -93,8 +93,8 @@ export const actions: Actions = {
     }
 
     try {
-      // Not fatal either, and born active like the rest: the programme is on
-      // for every restaurant until its owner says otherwise.
+      // Not fatal either. Created switched off, with the default reward ready:
+      // turning it on is agreed with the restaurant, which has to honour it.
       await ensureReferralCampaign(created.id, { description: REFERRAL_DEFAULTS.description });
     } catch (e) {
       console.error(

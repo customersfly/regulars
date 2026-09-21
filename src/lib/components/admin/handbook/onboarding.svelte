@@ -63,8 +63,9 @@
         The birthday campaign starts on email and text with the welcome gift's wording, but without
         its promo code. Check that offer with the restaurant. Owners edit it through Campaigns. If
         an absent birthday campaign is later repaired by an admin settings save, it starts off.
-        Creation also switches on Refer a friend with a "$5 off $15" reward. Agree that reward with
-        the restaurant, or change or switch it off on its Campaigns page, before guests are invited.
+        Creation also sets up Refer a friend with a "$5 off $15" reward, switched off. Agree the
+        reward with the restaurant, change it if they want something else, then turn it on from its
+        Campaigns page through Owner view.
       </Callout>
     </Step>
 

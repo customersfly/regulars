@@ -324,7 +324,8 @@ async function seed(): Promise<void> {
         status: 'active'
       },
       {
-        // As migration 0037 leaves a real restaurant: on, both channels, five rewards a guest.
+        // Migration 0037 leaves a real restaurant's programme switched off; the fixture's is
+        // on, as its owner would have it, so development has invites and rewards to show.
         restaurantId: rest.id,
         type: 'referral',
         name: 'Refer a friend',

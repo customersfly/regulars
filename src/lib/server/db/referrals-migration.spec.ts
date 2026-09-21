@@ -6,8 +6,8 @@ import { makeReferral, makeRestaurant } from '../../../tests/support/seed';
 import { ensureReferralCampaign, findReferralCampaign } from '../offers';
 import { campaign, offerTemplate } from './schema';
 
-// Migration 0037 switches the referral programme on for every restaurant that
-// exists when it runs. The test database is migrated empty, so those two
+// Migration 0037 gives every restaurant that exists when it runs the referral
+// programme, ready but switched off. The test database is migrated empty, so those two
 // statements never meet a row there; this runs them against some.
 
 const SEED = readFileSync('drizzle/0037_referrals.sql', 'utf8')
@@ -29,7 +29,7 @@ describe('the referral migration’s seed', () => {
     expect(SEED[1]).toContain('"offer_template"');
   });
 
-  it('gives every real restaurant an active programme paying $5 off $15, and the demo none', async () => {
+  it('gives every real restaurant a programme paying $5 off $15, switched off, and the demo none', async () => {
     const one = await makeRestaurant();
     const two = await makeRestaurant();
     const demo = await makeRestaurant({ isDemo: true });
@@ -38,7 +38,7 @@ describe('the referral migration’s seed', () => {
 
     for (const rest of [one, two]) {
       expect(await findReferralCampaign(rest.id)).toMatchObject({
-        status: 'active',
+        status: 'draft',
         channels: 'both',
         rewardCap: 5,
         description: '$5 off $15',
@@ -50,7 +50,7 @@ describe('the referral migration’s seed', () => {
 
   it('can run twice, and leaves a programme that already exists alone', async () => {
     const rest = await makeRestaurant();
-    await makeReferral(rest.id, { status: 'draft', rewardCap: 9 }, [
+    await makeReferral(rest.id, { status: 'active', rewardCap: 9 }, [
       { description: 'A free dessert' }
     ]);
 
@@ -58,7 +58,7 @@ describe('the referral migration’s seed', () => {
     await runSeed();
 
     expect(await findReferralCampaign(rest.id)).toMatchObject({
-      status: 'draft',
+      status: 'active',
       rewardCap: 9,
       description: 'A free dessert'
     });

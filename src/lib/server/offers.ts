@@ -162,10 +162,12 @@ const AUTOMATION_DEFAULTS: Record<
   AutomationType,
   { name: string; status: string; channels: string }
 > = {
-  // Every automation starts active on both channels.
+  // Welcome and birthday start active on both channels.
   welcome: { name: 'Welcome offer', status: 'active', channels: 'both' },
   birthday: { name: 'Birthday offer', status: 'active', channels: 'both' },
-  referral: { name: 'Refer a friend', status: 'active', channels: 'both' }
+  // Ready but off: the restaurant has to honour the reward, so it is switched on
+  // with each one, never for them.
+  referral: { name: 'Refer a friend', status: 'draft', channels: 'both' }
 };
 
 /**
@@ -343,8 +345,8 @@ export function ensureBirthdayCampaign(
 
 /**
  * The referral programme: the reward a guest earns when a friend they invited
- * uses their welcome gift. Born active, like the migration's rows. The cap is
- * left null, which reads as the default.
+ * uses their welcome gift. Born switched off, like the migration's rows. The
+ * cap is left null, which reads as the default.
  */
 export function ensureReferralCampaign(
   restaurantId: string,
