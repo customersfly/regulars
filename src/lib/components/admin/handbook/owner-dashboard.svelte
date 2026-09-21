@@ -26,14 +26,15 @@
     </Callout>
     <p>
       The 7 / 30 / 90 day control scopes changes and charts. Shorter ranges group by day; 90 days
-      groups by week. Every chart has a View as table option. Partner restaurants also have a
-      Signups by source table for that range.
+      groups by week. Every chart has a View as table option. Restaurants with partner codes, or
+      with guests who joined through a friend's link, also have a Signups by source table for that
+      range, with Referrals as its own row.
     </p>
     <p>
       A Recent activity list beside the signups chart shows the last six real events: new signups
-      and where they scanned, offer links tapped, gifts shown in store, and Google review counts
-      that moved. It is not scoped by the range control, and it is empty on the demo restaurant,
-      whose figures are generated rather than counted.
+      and where they scanned or who referred them, offer links tapped, gifts shown in store, and
+      Google review counts that moved. It is not scoped by the range control, and it is empty on the
+      demo restaurant, whose figures are generated rather than counted.
     </p>
   </div>
 
@@ -115,15 +116,29 @@
       a choice; birthdays have a single editable gift. Welcome is always on; birthdays can be
       switched off.
     </p>
+    <p>
+      Refer a friend is the third automation, on for every restaurant unless its owner switches it
+      off. Guests who joined at the restaurant itself (not through a partner code) are sent a
+      personal link a day or two after using their welcome gift, and are asked for a Google review
+      about a week later instead of straight away. A friend who joins through the link gets the
+      ordinary welcome offer. When that friend uses it, the guest who invited them is sent the
+      reward: "$5 off $15" unless the owner has changed it, once per friend, up to the reward limit
+      on the page (five by default). The restaurant has to honour the reward, so check the wording
+      with them. The page also counts guests invited, friends joined and friends who used their
+      gift.
+    </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
-      <li><strong>Welcome, birthday and welcome review-request texts:</strong> start on.</li>
+      <li>
+        <strong>Welcome, birthday, referral and welcome review-request texts:</strong> start on. One switch
+        covers the referral invite and its rewards.
+      </li>
       <li><strong>Reminder texts:</strong> start off, separately on welcome and birthday.</li>
       <li><strong>One-time campaign texts:</strong> chosen per campaign, initially off.</li>
     </ul>
     <p>
       Enabling a text switch asks for confirmation and names its audience. Welcome texts reach
-      future new signups; reminder and review switches can reach guests already within their windows
-      on the next hourly pass. A paused restaurant's campaigns do not send.
+      future new signups; reminder, review and referral switches can reach guests already within
+      their windows on the next hourly pass. A paused restaurant's campaigns do not send.
     </p>
   </div>
 

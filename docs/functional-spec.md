@@ -28,6 +28,13 @@ restaurants deliver the offer URL only in messages. Only a new demo signup also 
 Partner codes use `?via={key}` on the same signup page. Attribution is recorded only on a new
 customer. Unknown keys join as direct; retired keys still credit their partner. Keys cannot change.
 
+Every guest has a personal referral link, `/r/{code}`, which redirects (302) to the same signup
+page with `?ref={code}`. The page greets the friend with the referrer's first name. Attribution
+is recorded only on a new customer, so an existing guest, or the referrer themselves, is never
+credited. A code from another restaurant or an unknown one joins as direct. A referral beats a
+partner code on the same link, and a referred guest counts as having joined at the restaurant.
+The demo has no referrals.
+
 ## Offers and redemption
 
 An offer has one unguessable `/go/{token}` link. Welcome offers carry up to five ordered gifts;
@@ -52,7 +59,8 @@ Hosted-page doors are POSTs. Expanding a gift to see its code does not select it
 redirect to the ordering site; in-store submits ask the guest to confirm they are in front of
 staff, then show a ten-minute countdown followed by a dated redemption badge. Once the countdown
 has run out, a restaurant with a Google review URL also offers a review link through
-`/review/{token}`. Repeat redemption and switching to another gift are refused. In `both` mode a guest can use both doors on their pick.
+`/review/{token}`, and a guest the referral programme applies to (below) is offered a "Refer a
+friend" button that opens the phone's share sheet, or copies their link where there is none. Repeat redemption and switching to another gift are refused. In `both` mode a guest can use both doors on their pick.
 There is no staff login or verification that staff witnessed the tap.
 
 For direct online redirects, HEAD and prefetch requests do not stamp; plain scanner GETs can.
@@ -65,16 +73,19 @@ Resend sends email; Twilio sends SMS. Pausing a restaurant suppresses welcome, f
 and broadcast sends while signup still records customers and offers. No welcome catch-up job runs
 when the restaurant resumes.
 
-| Stage             | Audience and timing                                                                | Default channels |
-| ----------------- | ---------------------------------------------------------------------------------- | ---------------- |
-| Welcome           | At signup; email can be re-sent, SMS only for a new customer                       | Email + SMS      |
-| Reminder          | Unused welcome or birthday offer, 4-7 days after issue                             | Email            |
-| Review request    | Welcome offer, 1-3 days after first click or redemption; needs a Google review URL | Email + SMS      |
-| Birthday          | Matching birthday, from 9am local time; at most once per guest per year            | Email + SMS      |
-| One-time campaign | Audience at run start, sent now or at a scheduled local time                       | Email            |
+| Stage             | Audience and timing                                                                                      | Default channels |
+| ----------------- | -------------------------------------------------------------------------------------------------------- | ---------------- |
+| Welcome           | At signup; email can be re-sent, SMS only for a new customer                                             | Email + SMS      |
+| Reminder          | Unused welcome or birthday offer, 4-7 days after issue                                                   | Email            |
+| Referral invite   | Welcome offer of a guest who joined at the restaurant, 1-3 days after first use                          | Email + SMS      |
+| Review request    | Welcome offer, 1-3 days after first use, or 7-10 for a guest invited to refer; needs a Google review URL | Email + SMS      |
+| Referral reward   | Within the hour after a referred friend uses their welcome gift                                          | Email + SMS      |
+| Birthday          | Matching birthday, from 9am local time; at most once per guest per year                                  | Email + SMS      |
+| One-time campaign | Audience at run start, sent now or at a scheduled local time                                             | Email            |
 
 The [cron Worker](../workers/cron/README.md) runs the sequence and birthdays hourly and broadcasts
-every minute. Demo restaurants receive no scheduled follow-ups or birthdays. Sequence sends past
+every minute. Referral invites and rewards ride the hourly sequence, ahead of review requests and
+reminders. Demo restaurants receive no scheduled follow-ups or birthdays. Sequence sends past
 their windows are skipped; missed birthdays are not carried into the next day.
 
 Email uses the restaurant's name, logo (or monogram), reply-to address and postal address
@@ -87,6 +98,21 @@ across all restaurants. A new consent submission can clear the local SMS cache, 
 Texts lead with the restaurant name, fit one GSM-7 segment and include a STOP notice. Multiple-gift
 texts state the number of choices and omit promo codes. Review texts redirect through `/review/{token}`;
 review-link clicks are not measured.
+
+**Refer a friend.** While a restaurant's referral programme is on, a guest who joined at the
+restaurant (no partner code; a friend's link counts) is sent a referral invite in the slot the
+review request otherwise has, and their review request moves to 7-10 days after first use.
+Guests who joined through a partner code, and every guest while the programme is off, keep the
+1-3 day review request and get no invite. An invite that has gone, or failed, still defers that
+guest's review if the programme is then switched off; a guest already asked for a review is not
+invited. The invite needs no Google review URL.
+
+When a referred friend uses their welcome gift, the referrer is issued the programme's reward as
+an ordinary offer and told by email and text, naming the friend by first name. "Uses" follows
+the redemption mode: a click for online, an in-store redemption for in store, either for both.
+One reward per friend, up to the programme's limit per referrer (default 5). A visit up to 30
+days old still pays once the programme or the restaurant is switched back on. Unused rewards get
+the ordinary reminder; rewards are followed by no review request or invite.
 
 ### Delivery, limits and retries
 
@@ -114,15 +140,19 @@ SMS limits are shared across sending paths, per restaurant and globally:
 Owners and admins use `/dashboard/{slug}/campaigns`. Automation pages show results, message
 previews, gifts and channel switches. Welcome gifts can be edited, added up to five, reordered,
 retired and restored; the last active gift cannot be retired. Birthdays have a single editable gift.
+The referral programme has a single editable reward ("$5 off $15" by default), a reward limit per
+guest (1-50) and a funnel of guests invited, friends joined and friends who used their gift.
 Results include a per-gift breakdown when more than one gift has been offered.
 
 Welcome is always active. Birthday is switchable and is created active with the welcome wording,
 without its code. If a missing birthday campaign is repaired during admin settings save, it is
-created as a draft. Birthday sending currently uses only the first active gift.
+created as a draft. Birthday sending currently uses only the first active gift. The referral
+programme is switchable and is created active for every restaurant, including by that repair.
+One text switch covers its invite and its rewards.
 
 Each follow-up stage has its own text switch. Enabling it confirms the audience: welcome reaches
-future new signups; reminder and review switches can reach guests already inside their windows on
-the next pass; birthdays reach guests with a birthday on file. SMS-only campaigns cannot disable
+future new signups; reminder, review and referral switches can reach guests already inside their
+windows on the next pass; birthdays reach guests with a birthday on file. SMS-only campaigns cannot disable
 SMS through this switch.
 
 One-time campaigns are **offer drops** (one tracked offer per recipient) or **announcements**
@@ -146,10 +176,11 @@ admin restaurant cards count clicks across all offers. Available tiles follow th
 - Net new Google reviews = latest total minus first recorded total, without campaign attribution.
 
 The 7 / 30 / 90 day control scopes tile changes and charts. Ninety-day charts group by week;
-shorter ranges group by day. Charts have table alternatives. Partner restaurants also show
-signups by source for the selected range.
+shorter ranges group by day. Charts have table alternatives. Restaurants with a partner code, or
+with referred signups in the window, also show signups by source for the selected range, with
+referrals as their own source.
 
-A recent-activity list shows the last six real events (signups with their source, offer links
+A recent-activity list shows the last six real events (signups with their source or referrer, offer links
 tapped, gifts shown in store, and review counts that moved). It ignores the range control and is
 empty for the demo restaurant, whose figures are generated rather than counted.
 
