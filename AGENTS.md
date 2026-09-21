@@ -99,7 +99,7 @@ and invocation details. A new job must join the heartbeat watch ring (`WATCHES` 
 - Opt into DB tests with `beforeEach(resetDb)`. Use `resetProviders()`, not `vi.clearAllMocks()`,
   and `setEnv`, not `vi.stubEnv`. PGlite races must be written as explicit interleavings.
 - `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors and links.
-- Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writing Svelte / SvelteKit code and the **shadcn-svelte** skill for UI
+- IMPORTANT: Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writing Svelte / SvelteKit code and the **shadcn-svelte** skill for UI
   components and design. Do not guess fast-moving APIs.
 
 ## Git
