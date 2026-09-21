@@ -40,6 +40,7 @@ import {
 } from '$lib/server/sending';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { findPartner, VIA_PARAM } from '$lib/server/partners';
+import { findReferrer, REF_PARAM } from '$lib/server/referrals';
 import { EMAIL_RE, uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -230,16 +231,22 @@ async function requireWelcome(restaurantId: string, slug: string) {
 export const load: PageServerLoad = async ({ params, url }) => {
   const found = await findRestaurant(params.slug);
   if (!found) error(404, 'Restaurant not found');
-  // An unknown or mistyped partner key signs the guest up as direct, never an
-  // error. The demo has no partners.
+  // An unknown or mistyped partner key or referral code signs the guest up as
+  // direct, never an error. The demo has no partners and no referrals.
   const via = url.searchParams.get(VIA_PARAM) ?? '';
-  const [welcome, partner] = await Promise.all([
+  const ref = url.searchParams.get(REF_PARAM) ?? '';
+  const [welcome, partner, referrer] = await Promise.all([
     requireWelcome(found.id, found.slug),
-    via && !found.isDemo ? findPartner(found.id, via) : Promise.resolve(undefined)
+    via && !found.isDemo ? findPartner(found.id, via) : Promise.resolve(undefined),
+    ref && !found.isDemo ? findReferrer(found.id, ref) : Promise.resolve(undefined)
   ]);
   return {
     /** A key, never an id; the action resolves it again rather than trusting the hidden field. */
     via: partner?.key ?? null,
+    /** A friend's code, on the same terms as `via`. It wins when a link carries both. */
+    ref: referrer?.referralCode ?? null,
+    /** The friend's first name, for the page's greeting. Never more of them than that. */
+    invitedBy: referrer?.firstName || null,
     restaurant: {
       name: found.name,
       slug: found.slug,
@@ -268,8 +275,9 @@ export const actions: Actions = {
     // `channels` decides whether a text goes out.
     const consent = formData.get('consent') === 'on';
     const lead = formData.get('lead') === 'on';
-    // Re-resolved below, on the one path that credits it.
+    // Re-resolved below, on the one path that credits them.
     const via = formData.get(VIA_PARAM)?.toString() ?? '';
+    const ref = formData.get(REF_PARAM)?.toString() ?? '';
 
     const values = { name, email, phone, birthdayMonth: monthRaw, birthdayDay: dayRaw, lead };
 
@@ -440,8 +448,13 @@ export const actions: Actions = {
         .returning();
     } else {
       // Credited on the insert only: a guest already on the list who scans a
-      // partner's code is not that partner's guest.
-      const partner = via && !rest.isDemo ? await findPartner(rest.id, via) : undefined;
+      // partner's code, or opens a friend's link, is nobody's new guest. That is
+      // also what rules out referring yourself: your own details match you.
+      const referrer = ref && !rest.isDemo ? await findReferrer(rest.id, ref) : undefined;
+      // A friend's link beats a partner's code: it is the more specific cause, and
+      // it leaves the friend a direct guest, who is invited to refer in turn.
+      const partner =
+        !referrer && via && !rest.isDemo ? await findPartner(rest.id, via) : undefined;
       try {
         [cust] = await db
           .insert(customer)
@@ -455,7 +468,8 @@ export const actions: Actions = {
             emailConsentAt: new Date(),
             smsConsentAt: new Date(),
             unsubscribeToken: generateOfferToken(),
-            partnerId: partner?.id ?? null
+            partnerId: partner?.id ?? null,
+            referredByCustomerId: referrer?.id ?? null
           })
           .returning();
       } catch (e) {
