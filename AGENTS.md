@@ -31,6 +31,9 @@ and `.env.example` when affected.
   `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
 - CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
   `cta` / `cta-sm`; guest doors use `guest` in the restaurant's ink.
+- Example texts are shadcn-svelte `Message` around `Bubble`, never hand-rolled markup. A text a
+  guest received is `Bubble` variant `card`, the project's addition: `default` and `tinted` fill
+  the bubble with the lamp, which the lamp rule keeps off anything text sits on.
 - Scrolling tab rails use the `rail` action and `rail-fade`. `CONTACT_EMAIL` in `$lib/constants.ts`
   is the sole address literal.
 
