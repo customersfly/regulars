@@ -28,6 +28,15 @@ import { smsOfferText } from '$lib/offer-text';
 import { paged, type PageRequest, type Paged } from './paging';
 import { consumeRateLimit } from './rate-limit';
 import {
+  referralInviteEmailFor,
+  referralInviteSmsFor,
+  referralRewardEmailFor,
+  referralRewardSmsFor,
+  type ReferralInviteContext,
+  type ReferralRewardContext
+} from './referral-messages';
+import { REFERRAL_DEFAULTS } from './referrals';
+import {
   reviewRequestEmailFor,
   reviewRequestSmsFor,
   type ReviewRequestContext
@@ -82,7 +91,24 @@ const EMAIL_RETRIES_PER_DAY = 100;
 const SMS_RETRIES_PER_DAY = 50;
 
 export type Channel = 'email' | 'sms';
-export type MessageKind = 'initial' | 'reminder' | 'review-request';
+export type MessageKind = 'initial' | 'reminder' | 'review-request' | 'referral-invite';
+
+/**
+ * The reward an invite promises: the first active offer of the campaign the row
+ * is ledgered under, which for an invite is the referral campaign. Null on
+ * every other row's campaign only by coincidence; nothing else reads it.
+ */
+const rewardTextSql = sql<string | null>`(
+  select t."description" from "offer_template" t
+  where t."campaign_id" = "message"."campaign_id" and t."retired_at" is null
+  order by t."position", t."created_at" limit 1
+)`;
+
+/** The friend a reward's run is keyed on (`{referrer}:{friend}`). Null once they have left the list. */
+const friendNameSql = sql<string | null>`(
+  select f."name" from "customer" f
+  where f."id" = split_part("campaign_run"."run_key", ':', 2)
+)`;
 
 export interface FailedSendRow {
   id: string;
@@ -167,7 +193,8 @@ export async function listFailedSends(
         offerClickedAt: offer.clickedAt,
         offerRedeemedAt: offer.redeemedAt,
         pausedAt: restaurant.pausedAt,
-        googleReviewUrl: restaurant.googleReviewUrl
+        googleReviewUrl: restaurant.googleReviewUrl,
+        rewardText: rewardTextSql
       })
       .from(message)
       .innerJoin(customer, eq(message.customerId, customer.id))
@@ -241,6 +268,8 @@ type Joined = {
   offerRedeemedAt: Date | null;
   pausedAt: Date | null;
   googleReviewUrl: string | null;
+  /** What an invite would promise now. Only an invite's retry reads it. */
+  rewardText: string | null;
   /** See `supersededSql`. */
   superseded: boolean;
   /** Of those two cases, whether it is the delivered one. Copy only. */
@@ -253,7 +282,7 @@ type Joined = {
  * always null, so reading it there would make `'offer-missing'` unreachable.
  */
 function needsOffer(row: Joined): boolean {
-  if (row.kind === 'reminder' || row.kind === 'review-request') return true;
+  if (row.kind !== 'initial') return true;
   if (row.campaignType === 'broadcast') return row.campaignTemplateId !== null;
   return true;
 }
@@ -297,6 +326,9 @@ function blockingReason(row: Joined): RetryFailure | null {
       return 'no-review-url';
     }
   }
+  // An invite with nothing to promise. The programme being off is `cancelled`,
+  // above: the invite is ledgered under the referral campaign.
+  if (row.kind === 'referral-invite' && !row.rewardText) return 'offer-missing';
   return null;
 }
 
@@ -326,9 +358,13 @@ export async function retryMessage(
       email: customer.email,
       phone: customer.phone,
       unsubscribeToken: customer.unsubscribeToken,
+      referralCode: customer.referralCode,
       emailOptedOutAt: customer.emailOptedOutAt,
       smsConsentAt: customer.smsConsentAt,
       smsOptedOutAt: customer.smsOptedOutAt,
+      rewardText: rewardTextSql,
+      rewardCap: campaign.rewardCap,
+      friendName: friendNameSql,
       campaignType: campaign.type,
       campaignSubject: campaign.subject,
       campaignBody: campaign.body,
@@ -577,6 +613,10 @@ interface BuildRow {
   offerId: string | null;
   name: string;
   unsubscribeToken: string;
+  referralCode: string;
+  rewardText: string | null;
+  rewardCap: number | null;
+  friendName: string | null;
   campaignType: string;
   campaignSubject: string | null;
   campaignBody: string | null;
@@ -613,6 +653,43 @@ function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
   };
 }
 
+/** What every guest-facing context shares. */
+function guestContext(row: BuildRow, origin: string) {
+  return {
+    restaurantName: row.restaurantName,
+    name: row.name,
+    unsubscribeToken: row.unsubscribeToken,
+    contactEmail: row.contactEmail,
+    postalAddress: row.address,
+    slug: row.slug,
+    logoKey: row.logoKey,
+    accent: row.accent,
+    origin
+  };
+}
+
+/** The reward as it reads today: an invite promises, it never snapshotted. Non-null by `blockingReason`. */
+function inviteContext(row: BuildRow, origin: string): ReferralInviteContext {
+  return {
+    ...guestContext(row, origin),
+    referralCode: row.referralCode,
+    reward: row.rewardText!,
+    cap: row.rewardCap ?? REFERRAL_DEFAULTS.cap
+  };
+}
+
+/** The reward as it was issued, from the offer's own snapshot. */
+function rewardContext(row: BuildRow, origin: string): ReferralRewardContext {
+  return {
+    ...guestContext(row, origin),
+    friendName: row.friendName ?? '',
+    offerDescription: row.offerItems[0].description,
+    promoCode: row.offerItems[0].promoCode,
+    offerToken: row.offerToken!,
+    redemption: row.redemption
+  };
+}
+
 /**
  * Re-renders the email this row was supposed to carry. A broadcast's copy is
  * read off the campaign, frozen once it starts sending.
@@ -643,8 +720,16 @@ function build(row: BuildRow, origin: string) {
     return reviewRequestEmailFor(reviewContext(row, origin));
   }
 
+  if (row.kind === 'referral-invite') {
+    return referralInviteEmailFor(inviteContext(row, origin));
+  }
+
   // Dispatched on the campaign's type, never on `runId`: a birthday carries a
   // run too, and `campaign.subject`/`body` are null for an automation.
+  if (row.campaignType === 'referral') {
+    return referralRewardEmailFor(rewardContext(row, origin));
+  }
+
   if (row.campaignType === 'birthday') {
     return birthdayEmail({
       restaurantName: row.restaurantName,
@@ -709,6 +794,14 @@ function buildSms(row: BuildRow, origin: string) {
 
   if (row.kind === 'review-request') {
     return reviewRequestSmsFor(reviewContext(row, origin));
+  }
+
+  if (row.kind === 'referral-invite') {
+    return referralInviteSmsFor(inviteContext(row, origin));
+  }
+
+  if (row.campaignType === 'referral') {
+    return referralRewardSmsFor(rewardContext(row, origin));
   }
 
   if (row.campaignType === 'birthday') {

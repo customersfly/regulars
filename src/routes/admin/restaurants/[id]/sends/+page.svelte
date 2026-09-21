@@ -35,7 +35,8 @@
   const KIND_LABELS: Record<FailedSendRow['kind'], string> = {
     initial: 'Welcome / one-time campaign',
     reminder: 'Reminder',
-    'review-request': 'Review request'
+    'review-request': 'Review request',
+    'referral-invite': 'Referral invite'
   };
 
   // Why the button is greyed out, short enough for a tooltip.

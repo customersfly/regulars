@@ -1,7 +1,9 @@
-import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { sendsEmail, sendsSms } from '$lib/sms';
 import { db } from './db';
-import { customer, offer } from './db/schema';
+import { campaign, customer, message, offer, restaurant } from './db/schema';
+import type { ScheduledKind } from './offers';
 
 /**
  * Who may receive an automated message. Each rule exists in a row form and a
@@ -95,7 +97,8 @@ export type OfferBlock = 'offer-clicked' | 'offer-redeemed' | 'offer-not-clicked
 
 /**
  * Whether the offer still deserves this stage. A reminder (and a welcome resend)
- * needs neither engagement signal; a review request needs one. The two blocks
+ * needs neither engagement signal; a review request or a referral invite needs
+ * one. The two blocks
  * are distinct so the admin retry page can say which thing the guest did. The
  * SQL fragments below are the same rule for the selects.
  */
@@ -103,7 +106,7 @@ export function offerBlocksSend(
   kind: string,
   offer: { clickedAt: Date | null; redeemedAt: Date | null }
 ): OfferBlock | null {
-  if (kind === 'review-request') {
+  if (kind === 'review-request' || kind === 'referral-invite') {
     return offer.clickedAt === null && offer.redeemedAt === null ? 'offer-not-clicked' : null;
   }
   if (offer.clickedAt !== null) return 'offer-clicked';
@@ -127,4 +130,73 @@ export function engaged() {
  */
 export function engagedAt() {
   return sql<Date | null>`least(${offer.clickedAt}, ${offer.redeemedAt})`;
+}
+
+/**
+ * The restaurant's referral campaign, joined beside the campaign that issued the
+ * offer. A LEFT JOIN: most selects must still see a restaurant that has none.
+ * `campaign_referral_uq` allows one row, so the join cannot fan a page out.
+ */
+export const referralCampaign = alias(campaign, 'referral_campaign');
+
+export function referralJoin() {
+  return and(
+    eq(referralCampaign.restaurantId, restaurant.id),
+    eq(referralCampaign.type, 'referral')
+  );
+}
+
+/** Row form of `inReferralProgramme`. */
+export function inReferralProgrammeRow(
+  programme: { status: string } | null | undefined,
+  cust: { partnerId: string | null }
+): boolean {
+  return programme?.status === 'active' && cust.partnerId === null;
+}
+
+/**
+ * The programme is on and this guest joined at the restaurant itself (a friend's
+ * link counts; a partner's code does not). `coalesce` because a LEFT JOIN miss
+ * must read false, not NULL: this is negated by the review request's selection.
+ * Needs `referralCampaign` joined through `referralJoin`.
+ */
+export function inReferralProgramme() {
+  return and(
+    sql<boolean>`coalesce(${referralCampaign.status} = 'active', false)`,
+    isNull(customer.partnerId)
+  );
+}
+
+/** This offer holds a row for the stage on some channel, in any state. */
+export function hasStageRow(kind: ScheduledKind) {
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(message)
+      .where(and(eq(message.offerId, offer.id), eq(message.kind, kind)))
+  );
+}
+
+/** Row form of `qualifiedAt`. */
+export function qualifiedAtRow(
+  redemption: string,
+  o: { clickedAt: Date | null; redeemedAt: Date | null }
+): Date | null {
+  if (redemption === 'online') return o.clickedAt;
+  if (redemption === 'in-store') return o.redeemedAt;
+  if (o.clickedAt && o.redeemedAt) return o.clickedAt < o.redeemedAt ? o.clickedAt : o.redeemedAt;
+  return o.clickedAt ?? o.redeemedAt;
+}
+
+/**
+ * When a friend's welcome gift counts as used, which is what earns their
+ * referrer a reward. It follows the restaurant's doors: an online-only
+ * restaurant never records a redemption, and an in-store one treats a click as
+ * nothing. See docs/decisions.md, "A referral reward follows the restaurant's doors".
+ */
+export function qualifiedAt() {
+  return sql<Date | null>`case ${restaurant.redemption}
+    when 'online' then ${offer.clickedAt}
+    when 'in-store' then ${offer.redeemedAt}
+    else least(${offer.clickedAt}, ${offer.redeemedAt}) end`;
 }
