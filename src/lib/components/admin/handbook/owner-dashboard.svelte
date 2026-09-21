@@ -119,13 +119,13 @@
     <p>
       Refer a friend is the third automation, on for every restaurant unless its owner switches it
       off. Guests who joined at the restaurant itself (not through a partner code) are sent a
-      personal link a day or two after using their welcome gift, and are asked for a Google review
-      about a week later instead of straight away. A friend who joins through the link gets the
-      ordinary welcome offer. When that friend uses it, the guest who invited them is sent the
-      reward: "$5 off $15" unless the owner has changed it, once per friend, up to the reward limit
-      on the page (five by default). The restaurant has to honour the reward, so check the wording
-      with them. The page also counts guests invited, friends joined and friends who used their
-      gift.
+      personal link about an hour after using their welcome gift (the next morning, after a late
+      dinner). The Google review request still follows a day after the visit, as before. A friend
+      who joins through the link gets the ordinary welcome offer. When that friend uses it, the
+      guest who invited them is sent the reward: "$5 off $15" unless the owner has changed it, once
+      per friend, up to the reward limit on the page (five by default). The restaurant has to honour
+      the reward, so check the wording with them. The page also counts guests invited, friends
+      joined and friends who used their gift.
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>

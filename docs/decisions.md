@@ -72,13 +72,15 @@ inserting guests in between. Attribution is written on insert only, like a partn
 also what makes referring yourself impossible. A referral beats a partner code so the friend stays
 a direct guest and the programme chains.
 
-**The review request waits for the referral invite.** The invite took the review's 1-3 day slot
-for guests who joined at the restaurant, and their review moves to days 7-10. "Deferred" reads
-the ledger as well as the owner's switch (`reviewDeferred`): a guest with an invite row, sent or
-failed, keeps the late window after a switch-off, and a guest with a review row is never invited
-after a switch-on, so a toggle mid-window cannot send both at once or drop the review. Accepted
-gap: an invite that aged out unsent, followed by a switch-off between days 3 and 7, leaves that
-guest with no review request.
+**The referral invite ends where the review request begins.** A guest who joined at the
+restaurant is invited from an hour after first use, while the visit is fresh, and the invite's
+window closes at a day, exactly where the review request's opens. One pass therefore never owes a
+guest both, with no rule tying the two stages together: the review request is the same query for
+every guest. The invite is held outside 9am-9pm restaurant time (`INVITE_HOURS`): it trails a meal
+by an hour, and a late dinner would otherwise be a marketing text near midnight. The hours gate the
+send, not the window, so a held guest is waiting, not aged out. A day is deeper than the twelve-hour
+night, so a held invite always has a morning pass; an outage longer than that costs the invite,
+and the guest still gets the review request.
 
 **A referral reward follows the restaurant's doors.** An online-only restaurant never records a
 redemption, so "the friend used their gift" is a click there, a redemption in store, and either

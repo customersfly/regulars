@@ -73,15 +73,15 @@ Resend sends email; Twilio sends SMS. Pausing a restaurant suppresses welcome, f
 and broadcast sends while signup still records customers and offers. No welcome catch-up job runs
 when the restaurant resumes.
 
-| Stage             | Audience and timing                                                                                      | Default channels |
-| ----------------- | -------------------------------------------------------------------------------------------------------- | ---------------- |
-| Welcome           | At signup; email can be re-sent, SMS only for a new customer                                             | Email + SMS      |
-| Reminder          | Unused welcome or birthday offer, 4-7 days after issue                                                   | Email            |
-| Referral invite   | Welcome offer of a guest who joined at the restaurant, 1-3 days after first use                          | Email + SMS      |
-| Review request    | Welcome offer, 1-3 days after first use, or 7-10 for a guest invited to refer; needs a Google review URL | Email + SMS      |
-| Referral reward   | Within the hour after a referred friend uses their welcome gift                                          | Email + SMS      |
-| Birthday          | Matching birthday, from 9am local time; at most once per guest per year                                  | Email + SMS      |
-| One-time campaign | Audience at run start, sent now or at a scheduled local time                                             | Email            |
+| Stage             | Audience and timing                                                                                | Default channels |
+| ----------------- | -------------------------------------------------------------------------------------------------- | ---------------- |
+| Welcome           | At signup; email can be re-sent, SMS only for a new customer                                       | Email + SMS      |
+| Reminder          | Unused welcome or birthday offer, 4-7 days after issue                                             | Email            |
+| Referral invite   | Welcome offer of a guest who joined at the restaurant, from an hour after first use, 9am-9pm local | Email + SMS      |
+| Review request    | Welcome offer, 1-3 days after first click or redemption; needs a Google review URL                 | Email + SMS      |
+| Referral reward   | Within the hour after a referred friend uses their welcome gift                                    | Email + SMS      |
+| Birthday          | Matching birthday, from 9am local time; at most once per guest per year                            | Email + SMS      |
+| One-time campaign | Audience at run start, sent now or at a scheduled local time                                       | Email            |
 
 The [cron Worker](../workers/cron/README.md) runs the sequence and birthdays hourly and broadcasts
 every minute. Referral invites and rewards ride the hourly sequence, ahead of review requests and
@@ -100,12 +100,13 @@ texts state the number of choices and omit promo codes. Review texts redirect th
 review-link clicks are not measured.
 
 **Refer a friend.** While a restaurant's referral programme is on, a guest who joined at the
-restaurant (no partner code; a friend's link counts) is sent a referral invite in the slot the
-review request otherwise has, and their review request moves to 7-10 days after first use.
-Guests who joined through a partner code, and every guest while the programme is off, keep the
-1-3 day review request and get no invite. An invite that has gone, or failed, still defers that
-guest's review if the programme is then switched off; a guest already asked for a review is not
-invited. The invite needs no Google review URL.
+restaurant (no partner code; a friend's link counts) is sent a referral invite from an hour after
+first using their welcome gift, which on the hourly job is one to two hours. Invites go out only
+between 9am and 9pm in the restaurant's timezone; one held overnight goes on the first pass of the
+morning. The invite's window closes a day after first use, where the review request's opens, so
+no pass sends a guest both. The review request itself is unchanged, for invited guests and
+everyone else. Guests who joined through a partner code, and every guest while the programme is
+off, get no invite. The invite needs no Google review URL.
 
 When a referred friend uses their welcome gift, the referrer is issued the programme's reward as
 an ordinary offer and told by email and text, naming the friend by first name. "Uses" follows

@@ -47,7 +47,8 @@ and invocation details. A new job must join the heartbeat watch ring (`WATCHES` 
   Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
   `sequence.ts` uses `unengaged()` / `engagedAt()` and `STAGE_CAMPAIGN_TYPES` for follow-ups;
-  `inviteDueWhere` / `reviewDueWhere` decide who gets the referral invite or the review request.
+  `inviteDueWhere` / `reviewDueWhere` decide who gets the referral invite or the review request;
+  their windows must not overlap, and the invite alone is held to `INVITE_HOURS`.
   Referral rewards are runs of one through the same engine (`referral-rewards.ts`).
   Scheduled sends claim before provider calls; welcome sends record afterwards. Failed rows
   require admin action in `retries.ts`.

@@ -92,7 +92,7 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
   referral: {
     title: 'Refer a friend',
     subtitle:
-      'Guests who joined at your restaurant are invited to share a personal link a day or two after using their welcome gift. When a friend they invite uses theirs, the guest gets this reward.',
+      'Guests who joined at your restaurant are invited to share a personal link about an hour after using their welcome gift. When a friend they invite uses theirs, the guest gets this reward.',
     placeholder: REFERRAL_DEFAULTS.description,
     canSwitchOff: true,
     hasReminder: stageFollows('reminder', 'referral'),
@@ -219,17 +219,11 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
     return 'This restaurant has no Google review link yet, so there is nowhere to send guests and no review text goes out, on this switch or off it, until an admin adds one.';
   }
 
-  // The job's own selection, both of its windows: the early one, and a week on
-  // for a guest the referral programme invites first.
+  // The job's own selection.
   const [row] = await db
-    .select({
-      n: count(),
-      invitesFirst: sql<boolean>`coalesce(bool_or(${referralCampaign.status} = 'active'), false)`
-    })
+    .select({ n: count() })
     .from(offer)
     .innerJoin(customer, eq(customer.id, offer.customerId))
-    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-    .leftJoin(referralCampaign, referralJoin())
     .where(
       and(
         eq(offer.campaignId, campaignId),
@@ -240,12 +234,10 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
     );
 
   const waiting = Number(row?.n ?? 0);
-  const after =
-    'From here on, the text follows a day or two after a guest uses their gift, online or in store, or about a week after for a guest who is invited to refer a friend first.';
   if (waiting === 0) {
-    return `Nobody is currently owed a review text, so nothing goes out immediately. ${after}`;
+    return 'Nobody is currently owed a review text, so nothing goes out immediately. From here on, the text follows a day or two after a guest uses their gift, online or in store.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their gift in the review window without a review text and would be texted on the next hourly run. ${after}`;
+  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
 }
 
 const NUM = new Intl.NumberFormat('en-US');

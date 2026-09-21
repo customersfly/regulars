@@ -1,6 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from './db';
-import { campaign, restaurant } from './db/schema';
+import { restaurant } from './db/schema';
 import { generateOfferToken } from './codes';
 import { birthdayEmail } from './email/templates/birthday';
 import { referralInviteEmail } from './email/templates/referral-invite';
@@ -55,16 +55,6 @@ const SAMPLE_NAME = 'Sofia';
 /** The stand-in friend the reward names, and a code the length of a real one. */
 const SAMPLE_FRIEND = 'Marco';
 const SAMPLE_CODE = 'a1b2c3d4e5f6';
-
-/** Whether this restaurant's referral programme is switched on, which moves the welcome's review request. */
-async function referralActive(restaurantId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ status: campaign.status })
-    .from(campaign)
-    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'referral')))
-    .limit(1);
-  return row?.status === 'active';
-}
 
 /**
  * Renders every message an automation sends, as a guest would receive it.
@@ -181,7 +171,7 @@ export async function previewAutomation(
       stages: [
         {
           label: 'Referral invite',
-          when: `A day or two after a guest who joined at your restaurant uses ${gift}`,
+          when: `About an hour after a guest who joined at your restaurant uses ${gift}, in the daytime`,
           blocked: null,
           email: pick(
             referralInviteEmail({ ...shared, referralUrl: link, reward: found.description, cap })
@@ -231,9 +221,6 @@ export async function previewAutomation(
   const texts = sendsSms(found.channels);
   const reviewTexts = sendsSms(found.reviewChannels);
   const offerEmail = { ...shared, offers, offerUrl: emailOfferUrl };
-  // With the programme on, a guest who joined at the restaurant is invited to
-  // refer in this slot and asked for a review a week on.
-  const invitesFirst = await referralActive(restaurantId);
 
   return {
     name: SAMPLE_NAME,
@@ -259,9 +246,7 @@ export async function previewAutomation(
         ? [
             {
               label: 'Review request',
-              when: invitesFirst
-                ? `About a week after they use ${gift}, once the referral invite has gone. A day or two after for guests who joined through a partner code`
-                : `A day or two after they use ${gift}`,
+              when: `A day or two after they use ${gift}`,
               // `canRequestReview` refuses without a review link: this stage renders but never sends.
               blocked: rest.googleReviewUrl
                 ? null

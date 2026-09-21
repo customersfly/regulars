@@ -82,7 +82,7 @@
         ? {
             type: 'referral',
             title: 'Refer a friend',
-            when: 'Invite sent after a guest uses their welcome gift',
+            when: 'Invite sent an hour after a guest uses their welcome gift',
             icon: UserPlusIcon,
             a: referral
           }

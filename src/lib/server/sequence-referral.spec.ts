@@ -4,7 +4,6 @@ import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeCustomer,
-  makeMessage,
   makeOffer,
   makePartner,
   makeReferral,
@@ -15,9 +14,16 @@ import { campaign, message } from './db/schema';
 import { countAgedOut, runSequence } from './sequence';
 
 const ORIGIN = 'https://test.local';
-const NOW = new Date('2026-07-22T12:00:00Z');
+// Noon in New York, the seeded restaurants' zone: invites only go out in the daytime there.
+const NOW = new Date('2026-07-22T16:00:00Z');
+const HOURS = 3_600_000;
 const DAYS = 86_400_000;
 const ago = (days: number) => new Date(NOW.getTime() - days * DAYS);
+
+/** Two hours ago: inside the invite's window, a day short of the review request's. */
+const THIS_MORNING = 2 / 24;
+/** Inside the review request's window, a day past the invite's. */
+const TWO_DAYS = 2;
 
 /** A restaurant with its welcome campaign and, unless told otherwise, the programme switched on. */
 async function restaurantWithProgramme(
@@ -65,14 +71,17 @@ describe('the referral invite stage', () => {
     vi.restoreAllMocks();
   });
 
-  it('invites a guest who joined at the restaurant, in the slot the review request had', async () => {
+  it('invites a guest an hour after they used their gift', async () => {
     const scope = await restaurantWithProgramme();
-    const { cust, off } = await redeemedGuest(scope, 2);
+    const { cust, off } = await redeemedGuest(scope, 0.5 / 24);
 
-    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
+    const early = await runSequence(ORIGIN, NOW);
+    expect(early.referralInvites.due).toBe(0);
 
-    expect(referralInvites).toMatchObject({ due: 1, sent: 1, failed: 0 });
-    expect(reviewRequests.due).toBe(0);
+    // The next hourly pass: an hour and a half after the visit.
+    const onTime = await runSequence(ORIGIN, new Date(NOW.getTime() + HOURS));
+    expect(onTime.referralInvites).toMatchObject({ due: 1, sent: 1, failed: 0 });
+    expect(onTime.reviewRequests.due).toBe(0);
     expect(await sentTo()).toEqual([cust.email]);
     // Ledgered about the welcome offer, under the programme: its figures and its off switch.
     expect(await rowsFor(off.id)).toEqual([
@@ -80,9 +89,75 @@ describe('the referral invite stage', () => {
     ]);
   });
 
+  it('asks the same guest for a review a day after the visit, as it always has', async () => {
+    const scope = await restaurantWithProgramme();
+    const { off } = await redeemedGuest(scope, THIS_MORNING);
+    await runSequence(ORIGIN, NOW);
+
+    // Later the same day: the invite has gone and the review is not due yet.
+    const sameDay = await runSequence(ORIGIN, new Date(NOW.getTime() + 3 * HOURS));
+    expect(sameDay.referralInvites.due).toBe(0);
+    expect(sameDay.reviewRequests.due).toBe(0);
+
+    const nextDay = await runSequence(ORIGIN, new Date(NOW.getTime() + 1 * DAYS));
+    expect(nextDay.referralInvites.due).toBe(0);
+    expect(nextDay.reviewRequests).toMatchObject({ due: 1, sent: 1 });
+    expect((await rowsFor(off.id)).map((r) => r.kind).sort()).toEqual([
+      'referral-invite',
+      'review-request'
+    ]);
+  });
+
+  it('never owes a guest the invite and the review in one pass', async () => {
+    // The invite's window closes where the review's opens. A guest the job never
+    // reached in their first day gets the review, not both.
+    const scope = await restaurantWithProgramme();
+    await redeemedGuest(scope, 1 + 1 / 24);
+
+    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(referralInvites.due).toBe(0);
+    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
+  });
+
+  it('holds an invite overnight rather than texting after a late dinner', async () => {
+    const scope = await restaurantWithProgramme({ programme: { channels: 'both' } });
+    // Used their gift at 8pm in New York, eight hours after NOW.
+    await redeemedGuest(scope, -8 / 24, { smsConsentAt: new Date() });
+    // 9:30pm the same evening: an hour and a half after the visit.
+    const lateEvening = new Date('2026-07-23T01:30:00Z');
+
+    const night = await runSequence(ORIGIN, lateEvening);
+    expect(night.referralInvites.due).toBe(0);
+
+    // 8:07am: still held. 9:07am: the first pass of the morning sends it.
+    const tooEarly = await runSequence(ORIGIN, new Date('2026-07-23T12:07:00Z'));
+    expect(tooEarly.referralInvites.due).toBe(0);
+    const morning = await runSequence(ORIGIN, new Date('2026-07-23T13:07:00Z'));
+    expect(morning.referralInvites).toMatchObject({ sent: 1, sentSms: 1 });
+  });
+
+  it('judges daytime by the restaurant’s own clock', async () => {
+    // Noon in New York is 1am the next day in Tokyo.
+    const scope = await restaurantWithProgramme({ rest: { timezone: 'Asia/Tokyo' } });
+    await redeemedGuest(scope, THIS_MORNING);
+
+    expect((await runSequence(ORIGIN, NOW)).referralInvites.due).toBe(0);
+  });
+
+  it('still invites a guest the run is hours behind on', async () => {
+    const scope = await restaurantWithProgramme();
+    await redeemedGuest(scope, 20 / 24);
+
+    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(referralInvites).toMatchObject({ due: 1, sent: 1 });
+    expect(reviewRequests.due).toBe(0);
+  });
+
   it('carries the personal link and the reward in the mail', async () => {
     const scope = await restaurantWithProgramme();
-    const { cust } = await redeemedGuest(scope, 2);
+    const { cust } = await redeemedGuest(scope, THIS_MORNING);
 
     await runSequence(ORIGIN, NOW);
 
@@ -92,39 +167,11 @@ describe('the referral invite stage', () => {
     expect(mail.text).toContain('$5 off $15');
   });
 
-  it('asks the invited guest for a review a week on, not beside the invite', async () => {
-    const scope = await restaurantWithProgramme();
-    const { off } = await redeemedGuest(scope, 8);
-    await makeMessage(
-      {
-        restaurantId: scope.rest.id,
-        customerId: off.customerId,
-        campaignId: scope.referral!.id,
-        offerId: off.id
-      },
-      { kind: 'referral-invite' }
-    );
-
-    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
-
-    expect(referralInvites.due).toBe(0);
-    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
-  });
-
-  it('does not ask for the review in between', async () => {
-    const scope = await restaurantWithProgramme();
-    await redeemedGuest(scope, 5);
-
-    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
-
-    expect(referralInvites.due).toBe(0);
-    expect(reviewRequests.due).toBe(0);
-  });
-
-  it('leaves a guest who joined through a partner code on the old schedule', async () => {
+  it('never invites a guest who joined through a partner code', async () => {
     const scope = await restaurantWithProgramme();
     const partner = await makePartner(scope.rest.id);
-    await redeemedGuest(scope, 2, { partnerId: partner.id });
+    await redeemedGuest(scope, THIS_MORNING, { partnerId: partner.id });
+    await redeemedGuest(scope, TWO_DAYS, { partnerId: partner.id });
 
     const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
 
@@ -132,29 +179,25 @@ describe('the referral invite stage', () => {
     expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
   });
 
-  it('leaves every guest on the old schedule while the programme is off', async () => {
-    const scope = await restaurantWithProgramme({ programme: { status: 'draft' } });
-    await redeemedGuest(scope, 2);
+  it('invites nobody while the programme is off, or at a restaurant with none', async () => {
+    const off = await restaurantWithProgramme({ programme: { status: 'draft' } });
+    await redeemedGuest(off, THIS_MORNING);
+    await redeemedGuest(off, TWO_DAYS);
+    const none = await restaurantWithProgramme({ programme: false });
+    await redeemedGuest(none, THIS_MORNING);
+    await redeemedGuest(none, TWO_DAYS);
 
     const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
 
     expect(referralInvites.due).toBe(0);
-    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
-  });
-
-  it('leaves every guest on the old schedule at a restaurant with no programme', async () => {
-    const scope = await restaurantWithProgramme({ programme: false });
-    await redeemedGuest(scope, 2);
-
-    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
-
-    expect(referralInvites.due).toBe(0);
-    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
+    // The review request does not depend on the programme either way.
+    expect(reviewRequests).toMatchObject({ due: 2, sent: 2 });
   });
 
   it('still invites at a restaurant with no review link', async () => {
     const scope = await restaurantWithProgramme({ rest: { googleReviewUrl: null } });
-    await redeemedGuest(scope, 2);
+    await redeemedGuest(scope, THIS_MORNING);
+    await redeemedGuest(scope, TWO_DAYS);
 
     const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
 
@@ -165,7 +208,7 @@ describe('the referral invite stage', () => {
   it('invites a referred friend too, so the programme chains', async () => {
     const scope = await restaurantWithProgramme();
     const referrer = await makeCustomer(scope.rest.id);
-    const { cust: friend } = await redeemedGuest(scope, 2, {
+    const { cust: friend } = await redeemedGuest(scope, THIS_MORNING, {
       referredByCustomerId: referrer.id
     });
 
@@ -179,7 +222,7 @@ describe('the referral invite stage', () => {
     const scope = await restaurantWithProgramme({ programme: false });
     // A programme whose only offer is retired.
     await makeReferral(scope.rest.id, {}, [{ retiredAt: new Date() }]);
-    await redeemedGuest(scope, 2);
+    await redeemedGuest(scope, THIS_MORNING);
 
     const { referralInvites } = await runSequence(ORIGIN, NOW);
 
@@ -188,9 +231,9 @@ describe('the referral invite stage', () => {
 
   it('skips demo and paused restaurants', async () => {
     const demo = await restaurantWithProgramme({ rest: { isDemo: true } });
-    await redeemedGuest(demo, 2);
+    await redeemedGuest(demo, THIS_MORNING);
     const paused = await restaurantWithProgramme({ rest: { pausedAt: new Date() } });
-    await redeemedGuest(paused, 2);
+    await redeemedGuest(paused, THIS_MORNING);
 
     const { referralInvites } = await runSequence(ORIGIN, NOW);
 
@@ -199,7 +242,7 @@ describe('the referral invite stage', () => {
 
   it('texts the invite when the programme sends on both channels', async () => {
     const scope = await restaurantWithProgramme({ programme: { channels: 'both' } });
-    const { cust } = await redeemedGuest(scope, 2, { smsConsentAt: new Date() });
+    const { cust } = await redeemedGuest(scope, THIS_MORNING, { smsConsentAt: new Date() });
 
     const { referralInvites } = await runSequence(ORIGIN, NOW);
 
@@ -212,94 +255,39 @@ describe('the referral invite stage', () => {
 
   it('does not text the invite while the programme is email only', async () => {
     const scope = await restaurantWithProgramme({ programme: { channels: 'email' } });
-    await redeemedGuest(scope, 2, { smsConsentAt: new Date() });
+    await redeemedGuest(scope, THIS_MORNING, { smsConsentAt: new Date() });
 
     const { referralInvites } = await runSequence(ORIGIN, NOW);
 
     expect(referralInvites).toMatchObject({ sent: 1, sentSms: 0 });
   });
 
-  it('sends the invite once', async () => {
+  it('sends the invite once, and leaves a failed one to the admin', async () => {
     const scope = await restaurantWithProgramme();
-    await redeemedGuest(scope, 2);
-
-    await runSequence(ORIGIN, NOW);
-    const again = await runSequence(ORIGIN, NOW);
-
-    expect(again.referralInvites.due).toBe(0);
-    expect(await sentTo()).toHaveLength(1);
-  });
-});
-
-describe('switching the programme mid-window', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await resetProviders();
-  });
-
-  async function setStatus(campaignId: string, status: string) {
-    const db = await testDb();
-    await db.update(campaign).set({ status }).where(eq(campaign.id, campaignId));
-  }
-
-  it('keeps the review a week out for a guest already invited, once switched off', async () => {
-    const scope = await restaurantWithProgramme();
-    const { off } = await redeemedGuest(scope, 2);
-    await runSequence(ORIGIN, NOW);
-    await setStatus(scope.referral!.id, 'draft');
-
-    // Still day two: the invite went, so the review must not follow it within the hour.
-    const sameDay = await runSequence(ORIGIN, NOW);
-    expect(sameDay.reviewRequests.due).toBe(0);
-
-    const weekOn = await runSequence(ORIGIN, new Date(NOW.getTime() + 6 * DAYS));
-    expect(weekOn.reviewRequests).toMatchObject({ due: 1, sent: 1 });
-    expect((await rowsFor(off.id)).map((r) => r.kind).sort()).toEqual([
-      'referral-invite',
-      'review-request'
-    ]);
-  });
-
-  it('does not invite a guest the review request already reached, once switched on', async () => {
-    const scope = await restaurantWithProgramme({ programme: { status: 'draft' } });
-    await redeemedGuest(scope, 2);
-    await runSequence(ORIGIN, NOW);
-    await setStatus(scope.referral!.id, 'active');
-
-    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
-
-    expect(referralInvites.due).toBe(0);
-    expect(reviewRequests.due).toBe(0);
-    expect(await sentTo()).toHaveLength(1);
-  });
-
-  it('falls back to the early review when switched off before the invite went', async () => {
-    const scope = await restaurantWithProgramme();
-    await redeemedGuest(scope, 2);
-    await setStatus(scope.referral!.id, 'draft');
-
-    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
-
-    expect(referralInvites.due).toBe(0);
-    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
-  });
-
-  it('counts a failed invite as an invite, so the review still waits', async () => {
-    const scope = await restaurantWithProgramme();
-    const { off } = await redeemedGuest(scope, 2);
+    const { off } = await redeemedGuest(scope, THIS_MORNING);
     const { sendEmail } = await emailSpy();
     sendEmail.mockResolvedValueOnce({ ok: false, error: 'bounced' });
 
-    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
+    const first = await runSequence(ORIGIN, NOW);
+    const again = await runSequence(ORIGIN, NOW);
 
-    expect(referralInvites).toMatchObject({ sent: 0, failed: 1 });
-    expect(reviewRequests.due).toBe(0);
+    expect(first.referralInvites).toMatchObject({ sent: 0, failed: 1 });
+    expect(again.referralInvites.due).toBe(0);
     const db = await testDb();
     const [row] = await db
       .select({ status: message.status })
       .from(message)
       .where(and(eq(message.offerId, off.id), eq(message.kind, 'referral-invite')));
     expect(row.status).toBe('failed');
+  });
+
+  it('stops inviting the moment the owner switches the programme off', async () => {
+    const scope = await restaurantWithProgramme();
+    await redeemedGuest(scope, THIS_MORNING);
+    const db = await testDb();
+    await db.update(campaign).set({ status: 'draft' }).where(eq(campaign.id, scope.referral!.id));
+
+    expect((await runSequence(ORIGIN, NOW)).referralInvites.due).toBe(0);
   });
 });
 
@@ -311,33 +299,34 @@ describe('referral age-out and order', () => {
 
   it('counts an invite that left its window unsent', async () => {
     const scope = await restaurantWithProgramme();
-    await redeemedGuest(scope, 3 + 1 / 24);
+    await redeemedGuest(scope, 1 + 1 / 24);
 
     expect(await countAgedOut('referral-invite', NOW)).toBe(1);
-    // That guest is not an aged-out review: theirs is a week away.
+    // That guest is not an aged-out review: theirs has only just opened.
     expect(await countAgedOut('review-request', NOW)).toBe(0);
   });
 
-  it('counts a deferred review that left the late window unsent', async () => {
+  it('does not count an invite held overnight as lost', async () => {
     const scope = await restaurantWithProgramme();
-    await redeemedGuest(scope, 10 + 1 / 24);
+    await redeemedGuest(scope, 14 / 24);
 
-    expect(await countAgedOut('review-request', NOW)).toBe(1);
+    expect(await countAgedOut('referral-invite', NOW)).toBe(0);
   });
 
-  it('still counts an early review at a restaurant with no programme', async () => {
-    const scope = await restaurantWithProgramme({ programme: false });
-    await redeemedGuest(scope, 3 + 1 / 24);
+  it('counts a lost review request the same with or without a programme', async () => {
+    const withOne = await restaurantWithProgramme();
+    await redeemedGuest(withOne, 3 + 1 / 24);
+    const without = await restaurantWithProgramme({ programme: false });
+    await redeemedGuest(without, 3 + 1 / 24);
 
-    expect(await countAgedOut('review-request', NOW)).toBe(1);
+    expect(await countAgedOut('review-request', NOW)).toBe(2);
     expect(await countAgedOut('referral-invite', NOW)).toBe(0);
   });
 
   it('spends the run on invites before review requests', async () => {
     const scope = await restaurantWithProgramme();
-    await redeemedGuest(scope, 2);
-    const partner = await makePartner(scope.rest.id);
-    await redeemedGuest(scope, 2, { partnerId: partner.id });
+    await redeemedGuest(scope, THIS_MORNING);
+    await redeemedGuest(scope, TWO_DAYS);
 
     // Room for exactly one email in the whole run.
     const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW, { budgetUnits: 1 });

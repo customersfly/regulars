@@ -8,7 +8,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  not,
   notExists,
   notInArray,
   or,
@@ -42,7 +41,6 @@ import {
   emailEligible,
   engaged,
   engagedAt,
-  hasStageRow,
   inReferralProgramme,
   inReferralProgrammeRow,
   offerBlocksSend,
@@ -60,10 +58,9 @@ import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from '
 
 /**
  * The later stages of the message sequence, run hourly: the reminder (offer
- * issued, gift still unused), the referral invite (a day or more after the
+ * issued, gift still unused), the referral invite (an hour or more after the
  * guest's first engagement, for guests who joined at the restaurant) and the
- * review request (in that same slot, or a week on for a guest who was invited
- * to refer). Referral rewards ride the same run (`referral-rewards.ts`). The
+ * review request (a day or more after it). Referral rewards ride the same run (`referral-rewards.ts`). The
  * welcome send lives in the signup action.
  * Each stage drains its window across passes (`drainStage`) rather than
  * sending one fixed batch.
@@ -79,6 +76,15 @@ export const SEQUENCE_PAGE = 15;
 export const GAP_MS = 500;
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+
+/**
+ * The restaurant's local hours a referral invite may go out in, [from, to). It
+ * follows a meal by an hour, so without this a late dinner is a text at
+ * midnight. Held, not dropped: the window is a day deep and the night twelve
+ * hours, so the guest is picked up by the first pass of the next morning.
+ */
+export const INVITE_HOURS = { from: 9, to: 21 } as const;
 
 /**
  * Wall-clock stop for every stage together. The sum with the review refresh
@@ -241,14 +247,20 @@ export function windows(now: Date) {
     reminderTo: new Date(now.getTime() - 4 * DAY_MS),
     reviewFrom: new Date(now.getTime() - 3 * DAY_MS),
     reviewTo: new Date(now.getTime() - 1 * DAY_MS),
-    // The invite has the review request's slot; a guest who is invited is asked
-    // for a review a week on instead. See docs/decisions.md, "The review request
-    // waits for the referral invite".
-    referralFrom: new Date(now.getTime() - 3 * DAY_MS),
-    referralTo: new Date(now.getTime() - 1 * DAY_MS),
-    lateReviewFrom: new Date(now.getTime() - 10 * DAY_MS),
-    lateReviewTo: new Date(now.getTime() - 7 * DAY_MS)
+    // The invite goes while the visit is fresh: from an hour after it, which on
+    // an hourly job is one to two. It closes where the review request opens, so
+    // one pass never owes a guest both. See docs/decisions.md, "The referral
+    // invite ends where the review request begins".
+    referralFrom: new Date(now.getTime() - 1 * DAY_MS),
+    referralTo: new Date(now.getTime() - 1 * HOUR_MS)
   };
+}
+
+/** Whether it is daytime at the restaurant (`INVITE_HOURS`), as SQL. Needs `restaurant` joined. */
+function inviteHours(now: Date) {
+  // An ISO string, not the Date: a raw `sql` parameter has no column to encode it.
+  const hour = sql`extract(hour from (${now.toISOString()}::timestamptz at time zone ${restaurant.timezone}))`;
+  return sql<boolean>`(${hour} >= ${INVITE_HOURS.from} and ${hour} < ${INVITE_HOURS.to})`;
 }
 
 /**
@@ -315,16 +327,6 @@ function rewardDescription() {
 }
 
 /**
- * Whose review request waits a week: a guest the programme invites, or one it
- * already has. Reading the ledger as well as the switch is what keeps a toggle
- * mid-window from sending both at once, or from dropping the review after an
- * invite went. Needs `customer` and `referralCampaign` joined.
- */
-function reviewDeferred() {
-  return or(inReferralProgramme(), hasStageRow('referral-invite'))!;
-}
-
-/**
  * Who is inside the referral invite's window, before "still owed" and the
  * restaurant's own state. Exported because the campaigns page answers "who does
  * this switch text?" with the predicate this job selects on. Needs `customer`,
@@ -338,31 +340,21 @@ export function inviteDueWhere(now: Date) {
     gt(engagedAt(), referralFrom),
     lte(engagedAt(), referralTo),
     inReferralProgramme(),
-    // A guest already asked for a review was outside the programme when their
-    // slot came; the invite does not follow the review.
-    not(hasStageRow('review-request')),
     isNotNull(rewardDescription())
   );
 }
 
-/** The review request's counterpart to `inviteDueWhere`, on the same terms. */
+/** The review request's counterpart to `inviteDueWhere`. The same for every guest, invited or not. */
 export function reviewDueWhere(now: Date) {
-  const { reviewFrom, reviewTo, lateReviewFrom, lateReviewTo } = windows(now);
-  return and(
-    engaged(),
-    // Both windows at once, so `offer_engaged_idx` still bounds the scan.
-    gt(engagedAt(), lateReviewFrom),
-    lte(engagedAt(), reviewTo),
-    or(
-      and(gt(engagedAt(), reviewFrom), not(reviewDeferred())),
-      and(lte(engagedAt(), lateReviewTo), reviewDeferred())
-    )
-  );
+  const { reviewFrom, reviewTo } = windows(now);
+  return and(engaged(), gt(engagedAt(), reviewFrom), lte(engagedAt(), reviewTo));
 }
 
 /**
- * Engagements from one to three days ago, by guests who joined at the
- * restaurant, whose referral invite never got written. The row carries the
+ * Engagements from an hour to a day ago, by guests who joined at the
+ * restaurant, whose referral invite never got written, at restaurants where it
+ * is daytime. The hours are here and not in `inviteDueWhere`: they say when
+ * this pass may send, not who is inside the window. The row carries the
  * referral campaign beside the welcome one: the invite is claimed under it, so
  * its figures and its off switch are the programme's.
  */
@@ -389,6 +381,7 @@ async function dueReferralInvites(now: Date, sms: SmsPassState) {
       and(
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES['referral-invite']]),
         inviteDueWhere(now),
+        inviteHours(now),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         stillOwed('referral-invite', sms)
@@ -401,7 +394,7 @@ async function dueReferralInvites(now: Date, sms: SmsPassState) {
 
 /**
  * Engagements from one to three days ago whose review request never got
- * written, or from seven to ten for a guest who was invited to refer first. Anchored on the earlier of the click and the redemption
+ * written, or from three to five for a guest who was invited to refer first. Anchored on the earlier of the click and the redemption
  * (`engagedAt`), so a guest who did both is asked once. A `failed` row is a
  * claim and blocks this query by design: that guest belongs to the admin
  * retry worklist.
@@ -420,8 +413,6 @@ async function dueReviewRequests(now: Date, sms: SmsPassState) {
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
     .innerJoin(campaign, eq(campaign.id, offer.campaignId))
-    // LEFT: most restaurants' review requests must not depend on a programme existing.
-    .leftJoin(referralCampaign, referralJoin())
     .where(
       and(
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES['review-request']]),
@@ -456,7 +447,7 @@ export async function countAgedOut(
   now = new Date(),
   bandMs = AGE_OUT_BAND_MS
 ): Promise<number> {
-  const { reminderFrom, reviewFrom, referralFrom, lateReviewFrom } = windows(now);
+  const { reminderFrom, reviewFrom, referralFrom } = windows(now);
   const reminders = kind === 'reminder';
   /** The band just below one of a window's lower bounds, on the engagement clock. */
   const engagedBelow = (bound: Date) =>
@@ -468,15 +459,10 @@ export async function countAgedOut(
       gt(offer.issuedAt, new Date(reminderFrom.getTime() - bandMs)),
       lte(offer.issuedAt, reminderFrom)
     ),
-    // Each guest leaves through the window they were in: the early one, or a week on.
-    'review-request': or(
-      and(engagedBelow(reviewFrom), not(reviewDeferred())),
-      and(engagedBelow(lateReviewFrom), reviewDeferred())
-    ),
+    'review-request': engagedBelow(reviewFrom),
     'referral-invite': and(
       engagedBelow(referralFrom),
       inReferralProgramme(),
-      not(hasStageRow('review-request')),
       isNotNull(rewardDescription())
     )
   }[kind];
@@ -491,6 +477,7 @@ export async function countAgedOut(
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
     .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+    // LEFT: only the invite reads it, and the other stages must not depend on a programme existing.
     .leftJoin(referralCampaign, referralJoin())
     .where(
       and(

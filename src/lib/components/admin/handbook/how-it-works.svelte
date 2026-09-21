@@ -69,10 +69,10 @@
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
       <li>
         <strong>Message sequence, hourly:</strong> reminders for unused offers aged 4-7 days; referral
-        invites 1-3 days after a guest who joined at the restaurant first uses their welcome offer; review
-        requests in that same slot for everyone else, or 7-10 days after first use for a guest who was
-        invited to refer, when a Google review link exists; and referral rewards, within the hour of a
-        referred friend using their welcome gift.
+        invites from an hour after a guest who joined at the restaurant first uses their welcome offer,
+        between 9am and 9pm restaurant time and within a day; review requests 1-3 days after first use,
+        when a Google review link exists; and referral rewards, within the hour of a referred friend using
+        their welcome gift.
       </li>
       <li>
         <strong>Birthdays, hourly:</strong> offers from 9am in the restaurant's timezone, at most once

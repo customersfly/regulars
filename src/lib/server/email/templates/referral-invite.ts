@@ -39,7 +39,7 @@ function shareLink(data: ReferralInviteData): string {
   return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-/** The referral invite: sent a day or two after a guest who joined at the restaurant uses their welcome gift. */
+/** The referral invite: sent about an hour after a guest who joined at the restaurant uses their welcome gift. */
 export function referralInviteEmail(data: ReferralInviteData): EmailMessage {
   const subject = `Share ${data.restaurantName} with a friend`;
   const ink = emailInk(data.accent);

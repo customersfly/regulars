@@ -1,9 +1,8 @@
-import { and, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { sendsEmail, sendsSms } from '$lib/sms';
 import { db } from './db';
-import { campaign, customer, message, offer, restaurant } from './db/schema';
-import type { ScheduledKind } from './offers';
+import { campaign, customer, offer, restaurant } from './db/schema';
 
 /**
  * Who may receive an automated message. Each rule exists in a row form and a
@@ -156,24 +155,13 @@ export function inReferralProgrammeRow(
 
 /**
  * The programme is on and this guest joined at the restaurant itself (a friend's
- * link counts; a partner's code does not). `coalesce` because a LEFT JOIN miss
- * must read false, not NULL: this is negated by the review request's selection.
- * Needs `referralCampaign` joined through `referralJoin`.
+ * link counts; a partner's code does not). `coalesce` so a LEFT JOIN miss reads
+ * false, not NULL. Needs `referralCampaign` joined through `referralJoin`.
  */
 export function inReferralProgramme() {
   return and(
     sql<boolean>`coalesce(${referralCampaign.status} = 'active', false)`,
     isNull(customer.partnerId)
-  );
-}
-
-/** This offer holds a row for the stage on some channel, in any state. */
-export function hasStageRow(kind: ScheduledKind) {
-  return exists(
-    db
-      .select({ one: sql`1` })
-      .from(message)
-      .where(and(eq(message.offerId, offer.id), eq(message.kind, kind)))
   );
 }
 
