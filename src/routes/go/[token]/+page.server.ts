@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { offer, restaurant } from '$lib/server/db/schema';
+import { customer, offer, offerTemplate, restaurant } from '$lib/server/db/schema';
 import {
   chosenOf,
   giftsToShow,
@@ -10,6 +10,9 @@ import {
   stampClick
 } from '$lib/server/offer-items';
 import { consumeRateLimit } from '$lib/server/rate-limit';
+import { rewardsEarned } from '$lib/server/referral-rewards';
+import { REFERRAL_DEFAULTS, referralPath } from '$lib/server/referrals';
+import { inReferralProgrammeRow, referralCampaign, referralJoin } from '$lib/server/sending';
 import { CHOICE_REFUSED, REDEEM_REFUSED, redeemOffer } from '$lib/server/redeem-offer';
 import { parseRedemption, redeemsInStore, redeemsOnline } from '$lib/redemption';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -50,10 +53,22 @@ async function lookup(token: string) {
       restaurantOrderingUrl: restaurant.orderingUrl,
       redemption: restaurant.redemption,
       googleReviewUrl: restaurant.googleReviewUrl,
-      isDemo: restaurant.isDemo
+      isDemo: restaurant.isDemo,
+      // The refer-a-friend button's facts, folded in here: one statement is one
+      // round trip over neon-http.
+      partnerId: customer.partnerId,
+      referralCode: customer.referralCode,
+      referralStatus: referralCampaign.status,
+      rewardCap: referralCampaign.rewardCap,
+      reward: sql<string | null>`(select t."description" from ${offerTemplate} t
+        where t."campaign_id" = ${referralCampaign.id} and t."retired_at" is null
+        order by t."position", t."created_at" limit 1)`,
+      rewardsEarned: rewardsEarned(referralCampaign.id, customer.id)
     })
     .from(offer)
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .leftJoin(referralCampaign, referralJoin())
     .where(eq(offer.token, token))
     .limit(1);
   if (!row) return undefined;
@@ -68,6 +83,21 @@ const destinationOf = (
   item: { orderingUrl: string | null },
   row: { restaurantOrderingUrl: string | null }
 ) => item.orderingUrl ?? row.restaurantOrderingUrl;
+
+/**
+ * What the refer-a-friend button needs, or null when this guest should not see
+ * one: the programme is off, they joined through a partner's code, there is no
+ * reward to promise, or they have already earned every reward they can. The
+ * code is public by design; it is not the offer token and opens nothing.
+ */
+function referFor(row: NonNullable<Awaited<ReturnType<typeof lookup>>>) {
+  if (row.isDemo || !row.reward) return null;
+  if (!inReferralProgrammeRow(row.referralStatus ? { status: row.referralStatus } : null, row)) {
+    return null;
+  }
+  if (Number(row.rewardsEarned) >= (row.rewardCap ?? REFERRAL_DEFAULTS.cap)) return null;
+  return { path: referralPath(row.referralCode), reward: row.reward };
+}
 
 /** How old the redemption is at response time — an age, never an instant. */
 const ageOf = (redeemedAt: Date) => Date.now() - redeemedAt.getTime();
@@ -105,6 +135,8 @@ export const load: PageServerLoad = async ({ params, request }) => {
     /** Whether there is somewhere to send a spent gift's guest. The URL itself
         stays out of the payload; /review/{token} resolves it. */
     hasReview: Boolean(row.googleReviewUrl),
+    /** The guest's own referral link and what it earns, shown once the gift is spent. */
+    refer: referFor(row),
     /** How many gifts this offer carries, whatever is shown. */
     optionCount: row.items.length,
     /** The pick alone once there is one; every gift while there is a choice. */
