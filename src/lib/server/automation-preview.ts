@@ -1,8 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from './db';
-import { restaurant } from './db/schema';
+import { campaign, restaurant } from './db/schema';
 import { generateOfferToken } from './codes';
 import { birthdayEmail } from './email/templates/birthday';
+import { referralInviteEmail } from './email/templates/referral-invite';
+import { referralRewardEmail } from './email/templates/referral-reward';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
@@ -10,10 +12,13 @@ import { logoUrl } from './logos';
 import { smsOfferText } from '$lib/offer-text';
 import { parseRedemption, redeemsInStore } from '$lib/redemption';
 import type { AutomationCampaign, AutomationType } from './offers';
+import { REFERRAL_DEFAULTS, referralUrl } from './referrals';
 import { sendsSms } from './sending';
 // The stage list is derived from the sender's policy, never listed by hand.
 import { stageFollows } from './sequence';
 import { birthdaySms } from './sms/templates/birthday';
+import { referralInviteSms } from './sms/templates/referral-invite';
+import { referralRewardSms } from './sms/templates/referral-reward';
 import { reminderSms } from './sms/templates/reminder';
 import { reviewRequestSms } from './sms/templates/review-request';
 import { welcomeOfferSms } from './sms/templates/welcome-offer';
@@ -46,6 +51,20 @@ export interface AutomationPreview {
 
 /** The stand-in guest. Named, because two of these messages greet by name. */
 const SAMPLE_NAME = 'Sofia';
+
+/** The stand-in friend the reward names, and a code the length of a real one. */
+const SAMPLE_FRIEND = 'Marco';
+const SAMPLE_CODE = 'a1b2c3d4e5f6';
+
+/** Whether this restaurant's referral programme is switched on, which moves the welcome's review request. */
+async function referralActive(restaurantId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ status: campaign.status })
+    .from(campaign)
+    .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, 'referral')))
+    .limit(1);
+  return row?.status === 'active';
+}
 
 /**
  * Renders every message an automation sends, as a guest would receive it.
@@ -152,9 +171,69 @@ export async function previewAutomation(
     };
   }
 
+  if (type === 'referral') {
+    const texts = sendsSms(found.channels);
+    const cap = found.rewardCap ?? REFERRAL_DEFAULTS.cap;
+    const link = referralUrl(origin, SAMPLE_CODE);
+    return {
+      name: SAMPLE_NAME,
+      restaurantName: rest.name,
+      stages: [
+        {
+          label: 'Referral invite',
+          when: `A day or two after a guest who joined at your restaurant uses ${gift}`,
+          blocked: null,
+          email: pick(
+            referralInviteEmail({ ...shared, referralUrl: link, reward: found.description, cap })
+          ),
+          sms: texts
+            ? withSms(
+                referralInviteSms({
+                  restaurantName: rest.name,
+                  reward: found.description,
+                  referralUrl: link
+                })
+              )
+            : null
+        },
+        {
+          label: 'Referral reward',
+          when: `Within the hour after a friend they invited uses ${gift}`,
+          blocked: null,
+          email: pick(
+            referralRewardEmail({
+              ...shared,
+              friendName: SAMPLE_FRIEND,
+              offerDescription: found.description,
+              promoCode,
+              offerUrl: emailOfferUrl
+            })
+          ),
+          sms: texts
+            ? withSms(
+                referralRewardSms({
+                  restaurantName: rest.name,
+                  friendName: SAMPLE_FRIEND,
+                  offerDescription: found.description,
+                  promoCode,
+                  offerUrl: smsOfferUrl
+                })
+              )
+            : null
+        },
+        ...(stageFollows('reminder', type)
+          ? [reminderStage({ ...shared, offers, offerUrl: emailOfferUrl })]
+          : [])
+      ]
+    };
+  }
+
   const texts = sendsSms(found.channels);
   const reviewTexts = sendsSms(found.reviewChannels);
   const offerEmail = { ...shared, offers, offerUrl: emailOfferUrl };
+  // With the programme on, a guest who joined at the restaurant is invited to
+  // refer in this slot and asked for a review a week on.
+  const invitesFirst = await referralActive(restaurantId);
 
   return {
     name: SAMPLE_NAME,
@@ -180,7 +259,9 @@ export async function previewAutomation(
         ? [
             {
               label: 'Review request',
-              when: `A day or two after they use ${gift}`,
+              when: invitesFirst
+                ? `About a week after they use ${gift}, once the referral invite has gone. A day or two after for guests who joined through a partner code`
+                : `A day or two after they use ${gift}`,
               // `canRequestReview` refuses without a review link: this stage renders but never sends.
               blocked: rest.googleReviewUrl
                 ? null

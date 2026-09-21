@@ -4,6 +4,8 @@
   import { Button } from '$lib/components/ui/button';
   import * as Alert from '$lib/components/ui/alert';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
+  import * as Field from '$lib/components/ui/field';
+  import { Input } from '$lib/components/ui/input';
   import { Switch } from '$lib/components/ui/switch';
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -21,6 +23,8 @@
     DIALOG_FOOT,
     DIALOG_HEAD,
     HINT,
+    INPUT,
+    LABEL,
     OUTLINE_BTN,
     ROW,
     SECTION_TEXT,
@@ -36,6 +40,7 @@
   import type { AutomationPreview } from '$lib/server/automation-preview';
   import type { AutomationStats, OfferStat } from '$lib/server/campaign-stats';
   import type { AutomationTemplate } from '$lib/server/offers';
+  import type { ReferralStats } from '$lib/server/referrals';
 
   // One automation's own page. Every preview is rendered by the same template
   // function the real send calls.
@@ -71,6 +76,8 @@
     reviewAudience: string | null;
     /** Today in the restaurant's zone, as the chart's days are keyed. */
     today: string;
+    /** The referral programme's own limit and funnel; absent on every other automation. */
+    referral?: { cap: number; capMax: number; stats: ReferralStats } | null;
     form: Record<string, unknown> | null;
   }
 
@@ -96,6 +103,7 @@
     reminderAudience,
     reviewAudience,
     today,
+    referral = null,
     form
   }: Props = $props();
 
@@ -112,6 +120,7 @@
 
   let active = $derived(status === 'active');
   let message = $derived(form && 'message' in form ? (form.message as string) : null);
+  let capMessage = $derived(form && 'capMessage' in form ? (form.capMessage as string) : null);
   let offOpen = $state(false);
 
   const range = rangeFor('30d');
@@ -266,64 +275,108 @@
       label={copy.title}
     />
 
-    <section class="flex flex-col gap-4 {CARD}">
-      <div>
-        <h3 class={CARD_TITLE}>How it's sent</h3>
-        <p class="mt-1 {HINT}">{smsAudience} Texts cost money to send.</p>
-      </div>
-
-      <div class="flex flex-col">
-        <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
-        <div class="flex items-center gap-4 {ROW}">
-          <div class="min-w-0 flex-1">
-            <p class="text-[15px] font-bold" id="email-channel-label">Email</p>
-            <p class="mt-0.5 {HINT}">
-              {#if emails}
-                {copy.emailAudience} Always on for this message.
-              {:else}
-                This campaign is set to send by text only, so no email goes out.
-              {/if}
-            </p>
-          </div>
-          <!-- On and not switchable, so it is not the lamp. -->
-          <Switch
-            checked={emails}
-            disabled
-            aria-labelledby="email-channel-label"
-            class={SWITCH_FIXED}
-          />
+    <div class="flex flex-col gap-4">
+      <section class="flex flex-col gap-4 {CARD}">
+        <div>
+          <h3 class={CARD_TITLE}>How it's sent</h3>
+          <p class="mt-1 {HINT}">{smsAudience} Texts cost money to send.</p>
         </div>
 
-        <ChannelSwitch
-          action="?/toggleText"
-          on={texts}
-          label="{copy.title} by text"
-          hint="Sent alongside the email, to guests who agreed to texts."
-          audience={smsAudience}
-        />
+        <div class="flex flex-col">
+          <!-- Read from `channels`: a campaign on 'sms' sends no email. -->
+          <div class="flex items-center gap-4 {ROW}">
+            <div class="min-w-0 flex-1">
+              <p class="text-[15px] font-bold" id="email-channel-label">Email</p>
+              <p class="mt-0.5 {HINT}">
+                {#if emails}
+                  {copy.emailAudience} Always on for this message.
+                {:else}
+                  This campaign is set to send by text only, so no email goes out.
+                {/if}
+              </p>
+            </div>
+            <!-- On and not switchable, so it is not the lamp. -->
+            <Switch
+              checked={emails}
+              disabled
+              aria-labelledby="email-channel-label"
+              class={SWITCH_FIXED}
+            />
+          </div>
 
-        <!-- Each follow-up stage has its own switch and its own audience sentence. -->
-        {#if copy.hasReminder}
           <ChannelSwitch
-            action="?/toggleReminderText"
-            on={reminderTexts}
-            label="Reminder texts"
-            hint="A follow-up a few days later if the offer goes unused, by text as well as email."
-            audience={reminderAudience ?? smsAudience}
+            action="?/toggleText"
+            on={texts}
+            label="{copy.title} by text"
+            hint={referral
+              ? 'The invite and each reward, alongside the email, to guests who agreed to texts.'
+              : 'Sent alongside the email, to guests who agreed to texts.'}
+            audience={smsAudience}
           />
-        {/if}
 
-        {#if copy.hasReview}
-          <ChannelSwitch
-            action="?/toggleReviewText"
-            on={reviewTexts}
-            label="Review request texts"
-            hint="Follows a day or two after a guest {usesGift}, by text as well as email."
-            audience={reviewAudience ?? smsAudience}
-          />
-        {/if}
-      </div>
-    </section>
+          <!-- Each follow-up stage has its own switch and its own audience sentence. -->
+          {#if copy.hasReminder}
+            <ChannelSwitch
+              action="?/toggleReminderText"
+              on={reminderTexts}
+              label="Reminder texts"
+              hint="A follow-up a few days later if the offer goes unused, by text as well as email."
+              audience={reminderAudience ?? smsAudience}
+            />
+          {/if}
+
+          {#if copy.hasReview}
+            <ChannelSwitch
+              action="?/toggleReviewText"
+              on={reviewTexts}
+              label="Review request texts"
+              hint="Follows a day or two after a guest {usesGift}, by text as well as email."
+              audience={reviewAudience ?? smsAudience}
+            />
+          {/if}
+        </div>
+      </section>
+
+      {#if referral}
+        <section class="flex flex-col gap-4 {CARD}">
+          <div>
+            <h3 class={CARD_TITLE}>Reward limit</h3>
+            <p class="mt-1 {HINT}">
+              One reward for each friend who joins and uses their welcome gift, up to this many for
+              any one guest.
+            </p>
+          </div>
+          <form
+            method="post"
+            action="?/saveCap"
+            class="flex flex-wrap items-end gap-3"
+            use:enhance={announce('Reward limit saved.')}
+          >
+            <Field.Field class="w-32" data-invalid={capMessage ? true : undefined}>
+              <Field.FieldLabel for="reward-cap" class={LABEL}>Rewards per guest</Field.FieldLabel>
+              <Input
+                id="reward-cap"
+                name="cap"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max={referral.capMax}
+                step="1"
+                required
+                value={referral.cap}
+                aria-invalid={capMessage ? true : undefined}
+                aria-describedby={capMessage ? 'reward-cap-error' : undefined}
+                class={INPUT}
+              />
+            </Field.Field>
+            <Button type="submit" variant="ghost" size="cta-sm" class={CHARCOAL_BTN}>Save</Button>
+          </form>
+          {#if capMessage}
+            <p id="reward-cap-error" class="text-[13px] text-destructive">{capMessage}</p>
+          {/if}
+        </section>
+      {/if}
+    </div>
   </div>
 
   <div>
@@ -334,8 +387,36 @@
     </p>
   </div>
 
+  {#if referral}
+    <!-- The funnel above the reward's own figures. No sparks: these are all-time counts. -->
+    <div class="grid gap-4 sm:grid-cols-3">
+      <StatTile
+        label="Guests invited"
+        value={num.format(referral.stats.invited)}
+        sub="Sent their personal link"
+        color="var(--chart-4)"
+      />
+      <StatTile
+        label="Friends joined"
+        value={num.format(referral.stats.joined)}
+        sub="New guests who came through a link"
+        color="var(--chart-2)"
+      />
+      <StatTile
+        label="Friends who used their gift"
+        value={num.format(referral.stats.qualified)}
+        sub="Each one earns the guest who invited them a reward, up to the limit"
+        color="var(--chart-5)"
+      />
+    </div>
+  {/if}
+
   <div class={['grid gap-4', tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3']}>
-    <StatTile label="Offers sent" value={num.format(stats.issued)} color="var(--chart-4)" />
+    <StatTile
+      label={referral ? 'Rewards sent' : 'Offers sent'}
+      value={num.format(stats.issued)}
+      color="var(--chart-4)"
+    />
     {#if showClicks}
       <StatTile
         label="Link clicks"

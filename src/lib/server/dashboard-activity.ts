@@ -1,4 +1,5 @@
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { db } from './db';
 import { customer, offer, offerItem, partner, reviewCountEntry } from './db/schema';
 import { formatAge } from './time';
@@ -14,16 +15,19 @@ import { ACTIVITY_LIMIT, type ActivityItem } from '$lib/dashboard/activity';
  * restaurant simply gets no card (`ownerActivity` is not called for it).
  */
 export async function ownerActivity(rest: { id: string }): Promise<ActivityItem[]> {
+  const referrer = alias(customer, 'referrer');
   const [signups, clicks, redemptions, readings] = await Promise.all([
     db
       .select({
         id: customer.id,
         name: customer.name,
         at: customer.createdAt,
-        partnerName: partner.name
+        partnerName: partner.name,
+        referrerName: referrer.name
       })
       .from(customer)
       .leftJoin(partner, eq(partner.id, customer.partnerId))
+      .leftJoin(referrer, eq(referrer.id, customer.referredByCustomerId))
       .where(eq(customer.restaurantId, rest.id))
       .orderBy(desc(customer.createdAt))
       .limit(ACTIVITY_LIMIT),
@@ -84,9 +88,12 @@ export async function ownerActivity(rest: { id: string }): Promise<ActivityItem[
         id: `signup-${row.id}`,
         kind: 'signup',
         title: 'New VIP signup',
-        // The partner's name when the guest scanned a partner's code, and the
-        // table card otherwise: those are the only two ways in.
-        detail: `${row.name}, from ${row.partnerName ?? 'the table card'}`,
+        // The friend whose link they opened, else the partner whose code they
+        // scanned, else the table card: those are the only three ways in. The
+        // owner already sees both names on their own list.
+        detail: row.referrerName
+          ? `${row.name}, referred by ${row.referrerName}`
+          : `${row.name}, from ${row.partnerName ?? 'the table card'}`,
         age: age(row.at)
       }
     });

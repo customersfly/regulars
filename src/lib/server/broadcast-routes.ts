@@ -134,6 +134,7 @@ export async function listPageData(rest: {
     recipients,
     welcome: automation('welcome'),
     birthday: automation('birthday'),
+    referral: automation('referral'),
     // Raw: $lib/wall-clock is where an unusable zone falls back to UTC.
     timezone: rest.timezone,
     // A paused restaurant sends nothing, so an "Active" badge alone would mislead.

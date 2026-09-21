@@ -2,6 +2,7 @@ import { and, asc, eq, gte, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
 import { FETCH_DAYS, localDay } from './dashboard-history';
+import { REFERRAL_SOURCE, REFERRAL_SOURCE_ID } from './referrals';
 import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { SourceStats } from '$lib/dashboard/stats';
@@ -114,11 +115,21 @@ const welcomeOfferJoin = (welcomeCampaignId: string | undefined) =>
     ? and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))
     : sql`false`;
 
+/**
+ * Where a guest came from, as one key: the referrals sentinel for a friend's
+ * link, else the partner's id, else null for direct. A referred guest never
+ * carries a partner (the signup action sees to it), so the order is moot.
+ */
+const sourceKey = sql<
+  string | null
+>`case when ${customer.referredByCustomerId} is not null then ${REFERRAL_SOURCE_ID} else ${customer.partnerId} end`;
+
 const usedSql = sql<number>`count(${offer.id}) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)::int`;
 
 /**
  * Lifetime signups and use per source for one restaurant, keyed by partner id,
- * with `null` for direct signups. A partner nobody has scanned has no row.
+ * with `null` for direct signups and `REFERRAL_SOURCE_ID` for referred ones. A
+ * source nobody has come through has no row.
  */
 export async function sourceCounts(
   restaurantId: string,
@@ -126,14 +137,15 @@ export async function sourceCounts(
 ): Promise<Map<string | null, SourceCounts>> {
   const rows = await db
     .select({
-      partnerId: customer.partnerId,
+      partnerId: sourceKey,
       signups: sql<number>`count(*)::int`,
       used: usedSql
     })
     .from(customer)
     .leftJoin(offer, welcomeOfferJoin(welcomeCampaignId))
     .where(eq(customer.restaurantId, restaurantId))
-    .groupBy(customer.partnerId);
+    // By position, for the reason given in `signupSources`.
+    .groupBy(sql`1`);
   return new Map(
     rows.map((r) => [r.partnerId, { signups: Number(r.signups), used: Number(r.used) }])
   );
@@ -145,7 +157,8 @@ export const countsFor = (counts: Map<string | null, SourceCounts>, id: string |
 
 /**
  * The dashboard's "Signups by source", per local signup day over the history
- * window. Empty unless the restaurant has a partner. "Used" is keyed by the day
+ * window. Empty unless the restaurant has a partner or a referred signup in
+ * the window: one source is not a breakdown. "Used" is keyed by the day
  * the guest joined, not the day they used it. A retired partner appears only
  * while it has signups inside the window.
  */
@@ -155,12 +168,11 @@ export async function signupSources(scope: {
   welcomeCampaignId?: string;
 }): Promise<SourceStats[]> {
   const partners = await listPartners(scope.restaurantId);
-  if (partners.length === 0) return [];
 
   const rows = await db
     .select({
       day: localDay(customer.createdAt, scope.timezone),
-      partnerId: customer.partnerId,
+      partnerId: sourceKey,
       signups: sql<number>`count(*)::int`,
       used: usedSql
     })
@@ -185,9 +197,15 @@ export async function signupSources(scope: {
     series.set(row.partnerId, entry);
   }
 
+  const referred = series.get(REFERRAL_SOURCE_ID);
+  if (partners.length === 0 && !referred) return [];
+
   const direct = series.get(null) ?? { signups: [], used: [] };
   return [
     { id: null, name: DIRECT_SOURCE, retired: false, ...direct },
+    ...(referred
+      ? [{ id: REFERRAL_SOURCE_ID, name: REFERRAL_SOURCE, retired: false, ...referred }]
+      : []),
     ...partners
       .filter((p) => p.retiredAt === null || series.has(p.id))
       .map((p) => ({

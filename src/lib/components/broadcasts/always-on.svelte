@@ -2,6 +2,7 @@
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
+  import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import { sendsEmail, sendsSms } from '$lib/sms';
   import { CHIP, SECTION_TEXT, SECTION_TITLE } from './lamp';
 
@@ -24,11 +25,12 @@
     rate: number | null;
   }
 
-  // Both optional: a restaurant provisioned before an automation existed has
+  // All optional: a restaurant provisioned before an automation existed has
   // no row for it until the admin form's self-heal runs.
   let {
     welcome,
     birthday,
+    referral = undefined,
     basePath,
     paused = false,
     /** The restaurant's redemption mode, as the column's string; decides the caption under the rate. */
@@ -36,6 +38,7 @@
   }: {
     welcome: Automation | undefined;
     birthday: Automation | undefined;
+    referral?: Automation | undefined;
     basePath: string;
     paused?: boolean;
     redemption?: string;
@@ -72,6 +75,16 @@
             when: 'Sent on the morning of their birthday',
             icon: CakeIcon,
             a: birthday
+          }
+        : null,
+      // The figures are the reward's: how many were earned, and how many of those used.
+      referral
+        ? {
+            type: 'referral',
+            title: 'Refer a friend',
+            when: 'Invite sent after a guest uses their welcome gift',
+            icon: UserPlusIcon,
+            a: referral
           }
         : null
     ].filter((r) => r !== null)
