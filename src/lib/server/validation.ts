@@ -64,6 +64,7 @@ export const RESERVED_SLUGS = [
   'offer',
   'redeem',
   'review',
+  'r',
   'resubscribe',
   'login',
   'account',

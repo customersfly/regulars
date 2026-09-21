@@ -322,12 +322,23 @@ async function seed(): Promise<void> {
         channels: 'both',
         reminderChannels: 'email',
         status: 'active'
+      },
+      {
+        // As migration 0037 leaves a real restaurant: on, both channels, five rewards a guest.
+        restaurantId: rest.id,
+        type: 'referral',
+        name: 'Refer a friend',
+        channels: 'both',
+        reminderChannels: 'email',
+        status: 'active',
+        rewardCap: 5
       }
     ])
     .returning({ id: campaign.id, type: campaign.type });
 
   const welcome = automationRows.find((c) => c.type === 'welcome')!;
   const birthday = automationRows.find((c) => c.type === 'birthday')!;
+  const referral = automationRows.find((c) => c.type === 'referral')!;
 
   // Three gifts, so the offer page's choice and the per-offer figures have
   // something to show. The birthday sends one.
@@ -375,6 +386,14 @@ async function seed(): Promise<void> {
       description: 'A free dessert to celebrate your birthday'
     })
     .returning({ id: offerTemplate.id });
+
+  await db.insert(offerTemplate).values({
+    restaurantId: rest.id,
+    campaignId: referral.id,
+    position: 0,
+    name: 'Refer a friend',
+    description: '$5 off $15'
+  });
 
   // The library: offers a one-time campaign attaches, owned by no campaign.
   const libraryRows = await db
