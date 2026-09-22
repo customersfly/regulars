@@ -14,7 +14,7 @@ import { load } from './+page.server';
 
 // Who is offered the refer-a-friend button on their offer page, and what the payload may carry.
 
-type Refer = { path: string; reward: string } | null;
+type Refer = { code: string; reward: string } | null;
 
 const runLoad = (token: string) =>
   load({
@@ -56,7 +56,7 @@ describe('the refer-a-friend button on the offer page', () => {
 
     const { refer } = await runLoad(off.token);
 
-    expect(refer).toEqual({ path: `/r/${cust.referralCode}`, reward: '$5 off $15' });
+    expect(refer).toEqual({ code: cust.referralCode, reward: '$5 off $15' });
   });
 
   it('keeps the offer token and the guest’s identity out of the payload', async () => {
@@ -84,9 +84,10 @@ describe('the refer-a-friend button on the offer page', () => {
     }
   });
 
-  it('offers nothing on the demo', async () => {
-    const { off } = await guestWith({ rest: { isDemo: true } });
-    expect((await runLoad(off.token)).refer).toBeNull();
+  it('offers nothing on the demo, or at a paused restaurant', async () => {
+    const demo = (await guestWith({ rest: { isDemo: true } })).off;
+    const paused = (await guestWith({ rest: { pausedAt: new Date() } })).off;
+    for (const off of [demo, paused]) expect((await runLoad(off.token)).refer).toBeNull();
   });
 
   it('stops offering once the guest has earned every reward they can', async () => {

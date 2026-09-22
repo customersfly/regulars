@@ -114,6 +114,7 @@ describe('the shared framework-free modules', () => {
       'src/lib/monogram.ts',
       'src/lib/guest-name.ts',
       'src/lib/redemption.ts',
+      'src/lib/referral-link.ts',
       'src/lib/redeem-window.ts',
       'src/lib/offer-text.ts',
       'src/lib/slugify.ts',

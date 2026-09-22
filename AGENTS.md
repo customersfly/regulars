@@ -43,7 +43,8 @@ and invocation details. A new job must join the heartbeat watch ring (`WATCHES` 
 ## Architecture
 
 - **Shared modules:** `dashboard/`, `wall-clock.ts`, `sms.ts`, `monogram.ts`, `guest-name.ts`,
-  `redemption.ts`, `redeem-window.ts` and `offer-text.ts` must not import `$lib/server`.
+  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `referral-link.ts` must not import
+  `$lib/server`.
   Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
   `sequence.ts` uses `unengaged()` / `engagedAt()` and `STAGE_CAMPAIGN_TYPES` for follow-ups;

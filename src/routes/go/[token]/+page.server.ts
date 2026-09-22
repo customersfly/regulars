@@ -11,7 +11,7 @@ import {
 } from '$lib/server/offer-items';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { rewardsEarned } from '$lib/server/referral-rewards';
-import { REFERRAL_DEFAULTS, referralPath } from '$lib/server/referrals';
+import { REFERRAL_DEFAULTS } from '$lib/server/referrals';
 import { inReferralProgrammeRow, referralCampaign, referralJoin } from '$lib/server/sending';
 import { CHOICE_REFUSED, REDEEM_REFUSED, redeemOffer } from '$lib/server/redeem-offer';
 import { parseRedemption, redeemsInStore, redeemsOnline } from '$lib/redemption';
@@ -54,6 +54,7 @@ async function lookup(token: string) {
       redemption: restaurant.redemption,
       googleReviewUrl: restaurant.googleReviewUrl,
       isDemo: restaurant.isDemo,
+      pausedAt: restaurant.pausedAt,
       // The refer-a-friend button's facts, folded in here: one statement is one
       // round trip over neon-http.
       partnerId: customer.partnerId,
@@ -86,17 +87,18 @@ const destinationOf = (
 
 /**
  * What the refer-a-friend button needs, or null when this guest should not see
- * one: the programme is off, they joined through a partner's code, there is no
- * reward to promise, or they have already earned every reward they can. The
- * code is public by design; it is not the offer token and opens nothing.
+ * one: the restaurant is paused or the demo, the programme is off, they joined
+ * through a partner's code, there is no reward to promise, or they have already
+ * earned every reward they can. The code is public by design; it is not the
+ * offer token and opens nothing.
  */
 function referFor(row: NonNullable<Awaited<ReturnType<typeof lookup>>>) {
-  if (row.isDemo || !row.reward) return null;
+  if (row.isDemo || row.pausedAt !== null || !row.reward) return null;
   if (!inReferralProgrammeRow(row.referralStatus ? { status: row.referralStatus } : null, row)) {
     return null;
   }
   if (Number(row.rewardsEarned) >= (row.rewardCap ?? REFERRAL_DEFAULTS.cap)) return null;
-  return { path: referralPath(row.referralCode), reward: row.reward };
+  return { code: row.referralCode, reward: row.reward };
 }
 
 /** How old the redemption is at response time — an age, never an instant. */

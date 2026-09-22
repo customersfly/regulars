@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { referralUrl } from '$lib/referral-link';
   import CheckIcon from '@lucide/svelte/icons/check';
   import ShareIcon from '@lucide/svelte/icons/share-2';
 
@@ -9,20 +10,24 @@
    * routes carry no toaster, so the outcome is said on the button and under it.
    */
   let {
-    path,
+    code,
     reward,
     restaurantName
   }: {
-    /** `/r/{code}`; the origin is this page's own. */
-    path: string;
+    /** The guest's code; the link is built on this page's own origin. */
+    code: string;
     /** What a friend's visit earns, as the owner wrote it. */
     reward: string;
     restaurantName: string;
   } = $props();
 
-  let url = $derived(`${page.url.origin}${path}`);
+  let url = $derived(referralUrl(page.url.origin, code));
   let copied = $state(false);
   let failed = $state(false);
+
+  // The "Link copied" reset, cleared if the page goes before it fires.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(timer));
 
   async function share() {
     failed = false;
@@ -53,7 +58,8 @@
       return;
     }
     copied = true;
-    setTimeout(() => (copied = false), 2000);
+    clearTimeout(timer);
+    timer = setTimeout(() => (copied = false), 2000);
   }
 </script>
 

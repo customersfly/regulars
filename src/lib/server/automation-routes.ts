@@ -110,7 +110,13 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
 async function ownMessageAudience(restaurantId: string, type: AutomationType): Promise<string> {
   if (type === 'referral') {
     // The opposite of the welcome switch, like the reminder's: guests already
-    // inside the invite window are owed a text on the next hourly pass.
+    // inside the invite window are owed a text on the next hourly pass. While
+    // the programme is off nothing is owed at all, and the sentence says so
+    // rather than counting nobody. The job's own restaurant gates apply.
+    const programme = await findCampaignRow(restaurantId, 'referral');
+    if (programme?.status !== 'active') {
+      return 'The programme is switched off, so no text goes out until you turn it on. When it is on, the invite, and each reward a guest earns, goes by text as well as email.';
+    }
     const [row] = await db
       .select({ n: count() })
       .from(offer)
@@ -123,6 +129,8 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
           eq(offer.restaurantId, restaurantId),
           eq(campaign.type, 'welcome'),
           inviteDueWhere(new Date()),
+          eq(restaurant.isDemo, false),
+          isNull(restaurant.pausedAt),
           smsEligible(),
           owedSmsFor('referral-invite')
         )

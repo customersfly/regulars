@@ -218,7 +218,7 @@ export async function ensureSeedTemplate(
  */
 export async function findCampaignRow(restaurantId: string, type: AutomationType) {
   const [row] = await db
-    .select({ id: campaign.id, channels: campaign.channels })
+    .select({ id: campaign.id, channels: campaign.channels, status: campaign.status })
     .from(campaign)
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
     .limit(1);

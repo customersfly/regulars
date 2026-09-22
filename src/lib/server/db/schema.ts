@@ -121,8 +121,8 @@ export const customer = pgTable(
     index('customer_referred_by_idx')
       .on(table.referredByCustomerId)
       .where(sql`referred_by_customer_id is not null`),
-    // One guest per number per restaurant. The signup flow's 23505 handler matches on the
-    // `customer_restaurant_` prefix of both unique indexes; keep it when renaming.
+    // One guest per number per restaurant. The signup flow's 23505 handler treats any
+    // unique violation on this table as a double submit, this index and the email's included.
     uniqueIndex('customer_restaurant_phone_uq').on(table.restaurantId, table.phone),
     index('customer_restaurant_created_idx').on(table.restaurantId, table.createdAt),
     index('customer_createdAt_idx').on(table.createdAt),

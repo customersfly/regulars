@@ -474,8 +474,9 @@ export const actions: Actions = {
           })
           .returning();
       } catch (e) {
-        // Double submit race on either customer unique index; both carry the
-        // `customer_restaurant_` prefix.
+        // Double submit race on the email or phone index. A referral-code
+        // collision (48 random bits) lands here too, and reads as the same
+        // thing: the guest resubmits and draws a fresh code.
         if (uniqueViolationConstraint(e) !== null) {
           return fail(409, {
             values,

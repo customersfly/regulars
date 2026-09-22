@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
 import { FETCH_DAYS, localDay } from './dashboard-history';
@@ -155,6 +155,16 @@ const ZERO: SourceCounts = { signups: 0, used: 0 };
 export const countsFor = (counts: Map<string | null, SourceCounts>, id: string | null) =>
   counts.get(id) ?? ZERO;
 
+/** Whether any guest of this restaurant joined through a friend's link. */
+async function hasReferredGuest(restaurantId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: customer.id })
+    .from(customer)
+    .where(and(eq(customer.restaurantId, restaurantId), isNotNull(customer.referredByCustomerId)))
+    .limit(1);
+  return row !== undefined;
+}
+
 /**
  * The dashboard's "Signups by source", per local signup day over the history
  * window. Empty unless the restaurant has a partner or a referred signup in
@@ -168,6 +178,9 @@ export async function signupSources(scope: {
   welcomeCampaignId?: string;
 }): Promise<SourceStats[]> {
   const partners = await listPartners(scope.restaurantId);
+  // Most restaurants have neither, and the day query below is the dearest
+  // read on the dashboard: `customer_referred_by_idx` answers this for nothing.
+  if (partners.length === 0 && !(await hasReferredGuest(scope.restaurantId))) return [];
 
   const rows = await db
     .select({

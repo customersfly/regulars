@@ -170,7 +170,7 @@
        neither is the lamp. -->
   {#if data.refer && redeemed && !anyLive && !choosing}
     <ReferFriend
-      path={data.refer.path}
+      code={data.refer.code}
       reward={data.refer.reward}
       restaurantName={data.restaurantName}
     />
