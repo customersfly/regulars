@@ -36,9 +36,10 @@ and `.env.example` when affected.
 
 ## Deployments
 
-Production CI deploys the app (`wrangler.jsonc`) and `customersfly-cron` (`workers/cron/`). Keep
-`triggers` only in the cron config so previews have no schedules. The cron README owns schedule
-and invocation details. A new job must join the heartbeat watch ring (`WATCHES` in `job-health.ts`).
+Production CI deploys the app (`wrangler.jsonc`) and `customersfly-cron` (`workers/cron/`); each
+pull request gets a Worker Preview `pr-<number>` whose bindings live in the `previews` block. Keep
+`triggers` only in the cron config: the app's entry cannot serve them, and Previews never run
+schedules. The cron README owns schedule and invocation details. A new job must join the heartbeat watch ring (`WATCHES` in `job-health.ts`).
 
 ## Architecture
 
