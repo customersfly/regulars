@@ -1,7 +1,7 @@
 {
   "name": "customersfly-cron",
   "main": "src/index.ts",
-  "compatibility_date": "2026-06-16",
+  "compatibility_date": "2026-09-08",
   "observability": { "logs": { "enabled": true } },
 
   // Matched literally in src/index.ts, so change them there too. The hourly jobs sit off the
