@@ -7,6 +7,12 @@ on:
 concurrency:
   group: preview-pr-${{ github.event.number }}
 
+# `deployments: write` lets wrangler-action record the Preview as a GitHub
+# Deployment, which is what puts its URL on the pull request.
+permissions:
+  contents: read
+  deployments: write
+
 jobs:
   preview:
     runs-on: ubuntu-latest
@@ -59,13 +65,34 @@ jobs:
         run: npm run db:migrate
         env:
           DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+      # One Worker Preview per PR, named after its number. The first run creates
+      # it with the Previews Base secrets (the values shared by every preview);
+      # later runs update its code and keep its secrets.
       - name: Deploy preview
+        id: preview
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          environment: preview
-          secrets: |
-            DATABASE_URL
+          # Previews need 4.136+; the wrangler `npm ci` brings in is older.
+          wranglerVersion: '4.136.3'
+          command: preview --name pr-${{ github.event.number }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+      # The two values only this PR's Preview can know: its Neon branch and its
+      # own URL (Better Auth's base URL). Setting them redeploys the Preview.
+      # wrangler-action's `secrets` input targets the Worker, not a Preview, so
+      # they go through a file on the runner instead.
+      - name: Write per-PR secrets
+        run: |
+          jq -n --arg d "$DATABASE_URL" --arg o "https://${PREVIEW_URL#https://}" \
+            '{ DATABASE_URL: $d, ORIGIN: $o }' > "$RUNNER_TEMP/preview-secrets.json"
         env:
           DATABASE_URL: ${{ steps.neon.outputs.db_url_pooled }}
+          PREVIEW_URL: ${{ steps.preview.outputs.preview-url }}
+      - name: Set per-PR secrets
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.136.3'
+          command: preview secret bulk ${{ runner.temp }}/preview-secrets.json --name pr-${{ github.event.number }}

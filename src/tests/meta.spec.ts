@@ -156,18 +156,18 @@ describe('the preview uploads fallback', () => {
     );
   });
 
-  it('is bound only on preview, and never in front of the preview bucket', () => {
+  it('is bound only on previews, and never in front of the preview bucket', () => {
     // The mistake this catches is a swapped entry that makes a preview write
-    // into production's bucket: the binding named UPLOADS must stay the preview's own.
+    // into production's bucket: the binding named UPLOADS must stay the previews' own.
     const config = parseJsonc(readFileSync('wrangler.jsonc', 'utf8')) as {
       r2_buckets?: Bucket[];
-      env: { preview: { r2_buckets?: Bucket[] } };
+      previews: { r2_buckets?: Bucket[] };
     };
     const byBinding = (buckets: Bucket[] = []) =>
       Object.fromEntries(buckets.map((b) => [b.binding, b.bucket_name]));
 
     expect(byBinding(config.r2_buckets)).toEqual({ UPLOADS: 'customersfly-uploads' });
-    expect(byBinding(config.env.preview.r2_buckets)).toEqual({
+    expect(byBinding(config.previews.r2_buckets)).toEqual({
       UPLOADS: 'customersfly-uploads-preview',
       UPLOADS_FALLBACK: 'customersfly-uploads'
     });
