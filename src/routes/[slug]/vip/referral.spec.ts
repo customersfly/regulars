@@ -118,7 +118,7 @@ describe('a friend’s link on the signup page', () => {
     expect((await guest()).referredByCustomerId).toBeNull();
   });
 
-  it('cannot be used on yourself: your own details are an existing guest', async () => {
+  it('credits nobody when the referrer signs up again with their own details', async () => {
     const rest = await restaurantWith();
     const rita = await makeCustomer(rest.id, { email: 'friend@example.test' });
 

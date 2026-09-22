@@ -68,8 +68,7 @@ a 302 lets an edited Google review URL take effect in old messages. Email links 
 `/review`. The code is its own column with a database default, never the offer or unsubscribe
 token: it is meant to be passed around, and those two are credentials. The default lives in the
 database, not in `$defaultFn`, because migrations run before the deploy and the old code must keep
-inserting guests in between. Attribution is written on insert only, like a partner code, which is
-also what makes referring yourself impossible. A referral beats a partner code so the friend stays
+inserting guests in between. Attribution is written on insert only, like a partner code. That stops a guest already on the list being credited to anyone; a guest who joins again under a second email and phone is a new guest, and the per-guest reward limit is what bounds that. A referral beats a partner code so the friend stays
 a direct guest and the programme chains.
 
 **The referral invite ends where the review request begins.** A guest who joined at the
@@ -108,9 +107,7 @@ opt-outs and unusable numbers settle as skipped so they cannot remain due foreve
 per run, so each reward is its own `campaign_run`, keyed `{referrer}:{friend}`. That makes "one
 per friend" `campaign_run_key_uq`'s, lets the fan-out engine issue, claim, send, settle and retry
 it unchanged, and leaves the load-bearing offer index alone. The run is born `done` because
-`campaign_run_live_uq` allows one running run per campaign. The limit is counted on runs inside
-the claiming statement; two overlapping ticks could overshoot it by one, which a slot table would
-fix and is not worth one. Rewards issue from the hourly job, not the redeem action: no provider
+`campaign_run_live_uq` allows one running run per campaign. The limit is counted on runs inside the claiming statement; two overlapping ticks could overshoot it by one, which a slot table would fix and is not worth one. A run whose pass issued nothing (the referrer unsubscribed between the select and the send) is deleted again, or it would cost them a slot for nothing. Rewards issue from the hourly job, not the redeem action: no provider
 calls on the POST staff are watching, and the online stamp happens inside a redirect. The 30-day
 lookback, wide unlike every other window, is because the reward is a promise already made.
 

@@ -242,6 +242,22 @@ export async function claimRewardRun(args: {
 }
 
 /**
+ * Gives back a run that paid out nothing: no offer, no message. The cap counts
+ * runs, so a run left behind by a referrer who became unreachable between the
+ * select and the send would cost them a slot for nothing. The two NOT EXISTS
+ * guards are what make this safe to call after any pass.
+ */
+export async function releaseRewardRun(runId: string): Promise<boolean> {
+  const gone = await db.execute<{ id: string }>(sql`
+    delete from ${campaignRun} r where r."id" = ${runId}
+      and not exists (select 1 from ${offer} o where o."run_id" = r."id")
+      and not exists (select 1 from ${message} m where m."run_id" = r."id")
+    returning "id"
+  `);
+  return gone.rows.length > 0;
+}
+
+/**
  * Issues and delivers every reward that is owed, inside the sequence's budget.
  * Never throws for one reward. `limit` is the stage's share of the run.
  */
@@ -312,20 +328,27 @@ export async function runReferralRewards(
           origin
         });
 
-        // Handed out once: the engine asks again to decide whether to close the
-        // run, and this one was born closed.
-        let handed = false;
+        // The engine's contract: the referrer is due while some open channel
+        // has no row for this run. The engine asks again after the pass to
+        // decide whether the run is drained; the run was born closed, so that
+        // answer changes nothing, but it is the true one.
+        const due = async () => {
+          const rows = await db
+            .select({ channel: message.channel })
+            .from(message)
+            .where(and(eq(message.runId, run.id), eq(message.customerId, row.referrer.id)));
+          const reached = new Set(rows.map((r) => r.channel));
+          const owed =
+            (sendsEmail(row.channels) && !reached.has('email')) || (texts && !reached.has('sms'));
+          return owed ? [row.referrer] : [];
+        };
         const result = await fanOutRun(
           {
             runId: run.id,
             campaignId: row.campaignId,
             restaurantId: row.restaurant.id,
             label: 'referral-reward',
-            due: async () => {
-              if (handed) return [];
-              handed = true;
-              return [row.referrer];
-            },
+            due,
             offer: {
               templateId: row.templateId,
               description: row.description,
@@ -341,6 +364,12 @@ export async function runReferralRewards(
           },
           { limit: 1, deadline: limit.until, gapMs: GAP_MS }
         );
+
+        // Nothing reached the referrer and nothing was issued: they became
+        // unreachable between the select and the send. Give the slot back.
+        if (run.created && result.attempted === 0 && (await releaseRewardRun(run.id))) {
+          summary.issued--;
+        }
 
         summary.sent += result.sent;
         summary.failed += result.failed;

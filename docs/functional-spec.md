@@ -28,10 +28,8 @@ restaurants deliver the offer URL only in messages. Only a new demo signup also 
 Partner codes use `?via={key}` on the same signup page. Attribution is recorded only on a new
 customer. Unknown keys join as direct; retired keys still credit their partner. Keys cannot change.
 
-Every guest has a personal referral link, `/r/{code}`, which redirects (302) to the same signup
-page with `?ref={code}`. The page greets the friend with the referrer's first name. Attribution
-is recorded only on a new customer, so an existing guest, or the referrer themselves, is never
-credited. A code from another restaurant or an unknown one joins as direct. A referral beats a
+Every guest has a personal referral link, `/r/{code}`, which redirects (302) to the same signup page with `?ref={code}`; the link is rate-limited per address. The page greets the friend with the referrer's first name. Attribution
+is recorded only on a new customer, so an existing guest is never credited. A guest who joins again under new details is a new guest; the reward limit bounds that. A code from another restaurant or an unknown one joins as direct. A referral beats a
 partner code on the same link, and a referred guest counts as having joined at the restaurant.
 The demo has no referrals.
 
@@ -111,7 +109,7 @@ off, get no invite. The invite needs no Google review URL.
 When a referred friend uses their welcome gift, the referrer is issued the programme's reward as
 an ordinary offer and told by email and text, naming the friend by first name. "Uses" follows
 the redemption mode: a click for online, an in-store redemption for in store, either for both.
-One reward per friend, up to the programme's limit per referrer (default 5). A visit up to 30
+One reward per friend, up to the programme's limit per referrer (default 5); a reward that could not be issued to an unreachable referrer spends no slot. A visit up to 30
 days old still pays once the programme or the restaurant is switched back on. Unused rewards get
 the ordinary reminder; rewards are followed by no review request or invite.
 

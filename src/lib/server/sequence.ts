@@ -394,7 +394,7 @@ async function dueReferralInvites(now: Date, sms: SmsPassState) {
 
 /**
  * Engagements from one to three days ago whose review request never got
- * written, or from three to five for a guest who was invited to refer first. Anchored on the earlier of the click and the redemption
+ * written. Anchored on the earlier of the click and the redemption
  * (`engagedAt`), so a guest who did both is asked once. A `failed` row is a
  * claim and blocks this query by design: that guest belongs to the admin
  * retry worklist.
@@ -999,45 +999,54 @@ export async function runSequence(
     return runLegs(referralInvites, budget, inviteLimit, legs);
   };
 
-  // Rewards before anything: a promise already made, and few of them. Never
-  // throws for one reward; a fault in the selection must not cost the run its mail.
+  /**
+   * A stage's selection can throw for a reason its rows never reach (an
+   * unusable timezone in `inviteHours` is one). Kept to that stage: the ones
+   * behind it still get their pass, and the fault is counted where it happened.
+   */
+  const guarded = async (name: string, errors: { errors: number }, run: () => Promise<void>) => {
+    try {
+      await run();
+    } catch (e) {
+      errors.errors++;
+      console.error(`sequence: ${name} stage failed: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+
+  // Rewards before anything: a promise already made, and few of them.
   let rewards = emptyRewards();
-  try {
+  await guarded('referral-reward', rewards, async () => {
     rewards = await runReferralRewards(origin, now, budget, sms, rewardLimit);
-  } catch (e) {
-    rewards.errors++;
-    console.error(`sequence: referral rewards failed: ${e instanceof Error ? e.message : e}`);
-  }
+  });
 
   // Invites next, in the slot the review request used to have to itself.
-  await drainStage(
-    budget,
-    referralInvites,
-    sms,
-    () => dueReferralInvites(now, sms),
-    inviteRow,
-    inviteLimit
+  await guarded('referral-invite', referralInvites, () =>
+    drainStage(
+      budget,
+      referralInvites,
+      sms,
+      () => dueReferralInvites(now, sms),
+      inviteRow,
+      inviteLimit
+    )
   );
 
   // Review requests before reminders: the reminder stage arrives in cohorts (a birthday
   // morning lands a day's offers at once) and going first would spend the run
   // before a review request went out. A quarter of the run is held back for
   // it, in both currencies (`REMINDER_RESERVE`).
-  await drainStage(
-    budget,
-    reviewRequests,
-    sms,
-    () => dueReviewRequests(now, sms),
-    reviewRow,
-    reviewLimit
+  await guarded('review-request', reviewRequests, () =>
+    drainStage(
+      budget,
+      reviewRequests,
+      sms,
+      () => dueReviewRequests(now, sms),
+      reviewRow,
+      reviewLimit
+    )
   );
-  await drainStage(
-    budget,
-    reminders,
-    sms,
-    () => dueReminders(now, sms),
-    reminderRow,
-    reminderLimit
+  await guarded('reminder', reminders, () =>
+    drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow, reminderLimit)
   );
 
   // After every stage, so it sees the window as the run left it. Non-throwing:

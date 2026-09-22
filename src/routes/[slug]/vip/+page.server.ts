@@ -448,8 +448,9 @@ export const actions: Actions = {
         .returning();
     } else {
       // Credited on the insert only: a guest already on the list who scans a
-      // partner's code, or opens a friend's link, is nobody's new guest. That is
-      // also what rules out referring yourself: your own details match you.
+      // partner's code, or opens a friend's link, is nobody's new guest. A guest
+      // who joins again under new details is a new guest; the reward limit is
+      // what bounds that, not this.
       const referrer = ref && !rest.isDemo ? await findReferrer(rest.id, ref) : undefined;
       // A friend's link beats a partner's code: it is the more specific cause, and
       // it leaves the friend a direct guest, who is invited to refer in turn.

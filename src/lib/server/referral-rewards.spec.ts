@@ -10,7 +10,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { campaign, campaignRun, customer, message, offer, offerItem } from './db/schema';
-import { claimRewardRun, rewardRunKey } from './referral-rewards';
+import { claimRewardRun, dueRewards, releaseRewardRun, rewardRunKey } from './referral-rewards';
 import { runSequence } from './sequence';
 
 const ORIGIN = 'https://test.local';
@@ -249,6 +249,38 @@ describe('referral rewards', () => {
     const scope = await programme();
     await friendOf(scope, { redeemedAt: ago(31) });
     expect((await runSequence(ORIGIN, NOW)).rewards.due).toBe(0);
+  });
+
+  it('gives a slot back when the referrer became unreachable after being selected', async () => {
+    const scope = await programme({ referral: { rewardCap: 1 } });
+    await friendOf(scope);
+    // The gap, as an interleaving: selected while reachable, then the opt-out
+    // lands before the run is claimed and the engine finds nobody to send to.
+    const db = await testDb();
+    const rows = await dueRewards(NOW, { exhausted: new Set(), throttled: false });
+    expect(rows).toHaveLength(1);
+    await db
+      .update(customer)
+      .set({ emailOptedOutAt: new Date() })
+      .where(eq(customer.id, scope.referrer.id));
+    const run = await claimRewardRun({
+      campaignId: scope.referral.id,
+      referrerId: scope.referrer.id,
+      friendId: rows[0].friendId
+    });
+    expect(run).toMatchObject({ created: true });
+    expect(await releaseRewardRun(run!.id)).toBe(true);
+    expect(await db.select().from(campaignRun)).toHaveLength(0);
+
+    // A run that paid out is never given back.
+    await db
+      .update(customer)
+      .set({ emailOptedOutAt: null })
+      .where(eq(customer.id, scope.referrer.id));
+    await runSequence(ORIGIN, NOW);
+    const [paid] = await db.select().from(campaignRun);
+    expect(await releaseRewardRun(paid.id)).toBe(false);
+    expect(await rewardOffers(scope)).toHaveLength(1);
   });
 
   it('spends no slot on a referrer it cannot reach', async () => {

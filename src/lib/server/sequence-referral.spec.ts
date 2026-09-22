@@ -323,6 +323,19 @@ describe('referral age-out and order', () => {
     expect(await countAgedOut('referral-invite', NOW)).toBe(0);
   });
 
+  it('keeps a fault in the invite stage from costing the review requests their pass', async () => {
+    // A timezone Postgres rejects throws inside `inviteHours`, mid-query.
+    const broken = await restaurantWithProgramme({ rest: { timezone: 'Not/AZone' } });
+    await redeemedGuest(broken, THIS_MORNING);
+    const fine = await restaurantWithProgramme({ programme: false });
+    await redeemedGuest(fine, TWO_DAYS);
+
+    const { referralInvites, reviewRequests } = await runSequence(ORIGIN, NOW);
+
+    expect(referralInvites.errors).toBe(1);
+    expect(reviewRequests).toMatchObject({ due: 1, sent: 1 });
+  });
+
   it('spends the run on invites before review requests', async () => {
     const scope = await restaurantWithProgramme();
     await redeemedGuest(scope, THIS_MORNING);

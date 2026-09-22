@@ -8,9 +8,12 @@ import { GET } from './+server';
 // leaves the crediting to the signup action.
 
 /** Calls the handler and returns the thrown redirect or error response. */
-async function visit(code: string) {
+async function visit(code: string, ip = '203.0.113.9') {
   try {
-    await GET({ params: { code } } as unknown as Parameters<typeof GET>[0]);
+    await GET({
+      params: { code },
+      getClientAddress: () => ip
+    } as unknown as Parameters<typeof GET>[0]);
     throw new Error('handler returned without redirecting');
   } catch (thrown) {
     return thrown as { status: number; location?: string };
@@ -49,6 +52,17 @@ describe('the referral link', () => {
     const cust = await makeCustomer(demo.id);
 
     expect((await visit(cust.referralCode)).status).toBe(404);
+  });
+
+  it('refuses an address that hammers it, and nobody else', async () => {
+    const rest = await makeRestaurant();
+    const cust = await makeCustomer(rest.id);
+
+    let last;
+    for (let i = 0; i < 61; i++) last = await visit(cust.referralCode, '198.51.100.1');
+
+    expect(last!.status).toBe(429);
+    expect((await visit(cust.referralCode, '198.51.100.2')).status).toBe(302);
   });
 
   it('never writes', async () => {
