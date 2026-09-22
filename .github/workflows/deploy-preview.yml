@@ -74,25 +74,20 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # Previews need 4.136+; the wrangler `npm ci` brings in is older.
-          wranglerVersion: '4.136.3'
+          # The action uses the wrangler that `npm ci` installed (pinned in package.json).
           command: preview --name pr-${{ github.event.number }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
       # The two values only this PR's Preview can know: its Neon branch and its
       # own URL (Better Auth's base URL). Setting them redeploys the Preview.
-      # wrangler-action's `secrets` input targets the Worker, not a Preview, so
-      # they go through a file on the runner instead.
-      - name: Write per-PR secrets
+      # wrangler-action's `secrets` input targets the Worker, not a Preview.
+      - name: Set per-PR secrets
         run: |
           jq -n --arg d "$DATABASE_URL" --arg o "https://${PREVIEW_URL#https://}" \
-            '{ DATABASE_URL: $d, ORIGIN: $o }' > "$RUNNER_TEMP/preview-secrets.json"
+            '{ DATABASE_URL: $d, ORIGIN: $o }' \
+            | npx wrangler preview secret bulk --name "pr-$PR_NUMBER"
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_URL: ${{ steps.neon.outputs.db_url_pooled }}
           PREVIEW_URL: ${{ steps.preview.outputs.preview-url }}
-      - name: Set per-PR secrets
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.136.3'
-          command: preview secret bulk ${{ runner.temp }}/preview-secrets.json --name pr-${{ github.event.number }}
+          PR_NUMBER: ${{ github.event.number }}
