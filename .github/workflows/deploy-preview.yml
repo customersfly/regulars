@@ -70,7 +70,7 @@ jobs:
       # later runs update its code and keep its secrets.
       - name: Deploy preview
         id: preview
-        uses: cloudflare/wrangler-action@v4.1.1
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -80,8 +80,8 @@ jobs:
       # The two values only this PR's Preview can know: its Neon branch and its
       # own URL (Better Auth's base URL). Setting them redeploys the Preview.
       # wrangler-action's `secrets` input targets the Worker, not a Preview.
-      # The URL is derived rather than read from the action's `preview-url`
-      # output, which can never be empty; an empty one once left ORIGIN as "https://".
+      # The URL is derived, not read from the action's `preview-url` output:
+      # that output stayed empty on the first run and left ORIGIN as "https://".
       - name: Set per-PR secrets
         run: |
           jq -n --arg d "$DATABASE_URL" --arg o "$ORIGIN" '{ DATABASE_URL: $d, ORIGIN: $o }' \
