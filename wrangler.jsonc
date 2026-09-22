@@ -1,8 +1,5 @@
 {
   "name": "customersfly",
-  // Will's account. Local wrangler commands otherwise stop to ask which of the
-  // login's accounts to use; CI passes the same id explicitly.
-  "account_id": "7b846046c2cb8846827f19936e18fd26",
   "main": ".svelte-kit/cloudflare/_worker.js",
   "compatibility_date": "2026-08-04",
   "assets": {
