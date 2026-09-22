@@ -4,7 +4,7 @@ import { previewAutomation } from './automation-preview';
 import { automationStats, offerStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
-import { campaign, customer, message, offer } from './db/schema';
+import { campaign, customer, message, offer, restaurant } from './db/schema';
 import {
   AUTOMATION_TYPES,
   MAX_WELCOME_OFFERS,
@@ -12,18 +12,27 @@ import {
   automationTemplates,
   findCampaign,
   findCampaignRow,
+  findWelcomeCampaign,
   moveAutomationTemplate,
   restoreAutomationTemplate,
   retireAutomationTemplate,
   saveAutomationTemplate,
   type AutomationType,
-  type OfferSetFailure
+  type OfferSetFailure,
+  type ScheduledKind
 } from './offers';
-import { engaged, engagedAt, sendsSms, smsEligible, unengaged } from './sending';
+import {
+  REFERRAL_DEFAULTS,
+  REWARD_CAP_MAX,
+  referralStats,
+  rewardCapProblem,
+  setRewardCap
+} from './referrals';
+import { referralCampaign, referralJoin, sendsSms, smsEligible, unengaged } from './sending';
 import { parseOfferLink, parsePromoCode } from './validation';
-// The windows and the stage policy come from the job that selects on them; the
-// page must not compute its own.
-import { stageFollows, windows } from './sequence';
+// The windows, the stage policy and who is inside each window come from the job
+// that selects on them; the page must not compute its own.
+import { inviteDueWhere, reviewDueWhere, stageFollows, windows } from './sequence';
 
 /**
  * The load function and actions behind one automation's own page,
@@ -79,6 +88,17 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
     hasReminder: stageFollows('reminder', 'birthday'),
     hasReview: stageFollows('review-request', 'birthday'),
     emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
+  },
+  referral: {
+    title: 'Refer a friend',
+    subtitle:
+      'Guests who joined at your restaurant are invited to share a personal link about an hour after using their welcome gift. When a friend they invite uses theirs, the guest gets this reward.',
+    placeholder: REFERRAL_DEFAULTS.description,
+    canSwitchOff: true,
+    hasReminder: stageFollows('reminder', 'referral'),
+    hasReview: stageFollows('review-request', 'referral'),
+    emailAudience:
+      'The invite is emailed to guests who joined at your restaurant, and the reward to guests whose friend came in.'
   }
 };
 
@@ -88,6 +108,42 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
  * nobody already on the list.
  */
 async function ownMessageAudience(restaurantId: string, type: AutomationType): Promise<string> {
+  if (type === 'referral') {
+    // The opposite of the welcome switch, like the reminder's: guests already
+    // inside the invite window are owed a text on the next hourly pass. While
+    // the programme is off nothing is owed at all, and the sentence says so
+    // rather than counting nobody. The job's own restaurant gates apply.
+    const programme = await findCampaignRow(restaurantId, 'referral');
+    if (programme?.status !== 'active') {
+      return 'The programme is switched off, so no text goes out until you turn it on. When it is on, the invite, and each reward a guest earns, goes by text as well as email.';
+    }
+    const [row] = await db
+      .select({ n: count() })
+      .from(offer)
+      .innerJoin(customer, eq(customer.id, offer.customerId))
+      .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+      .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+      .innerJoin(referralCampaign, referralJoin())
+      .where(
+        and(
+          eq(offer.restaurantId, restaurantId),
+          eq(campaign.type, 'welcome'),
+          inviteDueWhere(new Date()),
+          eq(restaurant.isDemo, false),
+          isNull(restaurant.pausedAt),
+          smsEligible(),
+          owedSmsFor('referral-invite')
+        )
+      );
+    const waiting = Number(row?.n ?? 0);
+    const after =
+      'From here on the invite, and each reward a guest earns, goes by text as well as email.';
+    if (waiting === 0) {
+      return `Nobody is currently inside the invite window, so nothing goes out immediately. ${after}`;
+    }
+    return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
+  }
+
   if (type === 'birthday') {
     // The pool over a year: a guest is texted on their birthday, once.
     const [row] = await db
@@ -122,7 +178,7 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
 }
 
 /** The job's own predicate, narrowed to one stage: no SMS row for it yet. */
-function owedSmsFor(kind: 'reminder' | 'review-request') {
+function owedSmsFor(kind: ScheduledKind) {
   return notExists(
     db
       .select({ one: sql`1` })
@@ -171,7 +227,7 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
     return 'This restaurant has no Google review link yet, so there is nowhere to send guests and no review text goes out, on this switch or off it, until an admin adds one.';
   }
 
-  const { reviewFrom, reviewTo } = windows(new Date());
+  // The job's own selection.
   const [row] = await db
     .select({ n: count() })
     .from(offer)
@@ -179,9 +235,7 @@ async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promi
     .where(
       and(
         eq(offer.campaignId, campaignId),
-        engaged(),
-        gt(engagedAt(), reviewFrom),
-        lte(engagedAt(), reviewTo),
+        reviewDueWhere(new Date()),
         smsEligible(),
         owedSmsFor('review-request')
       )
@@ -219,20 +273,31 @@ export async function automationPageData(
     timezone: rest.timezone,
     redemption: rest.redemption
   };
-  const [preview, stats, offers, retired, ownAudience, reminderAudienceText, reviewAudienceText] =
-    await Promise.all([
-      previewAutomation(rest.id, type, found, origin),
-      automationStats(scope),
-      offerStats(scope),
-      automationTemplates(found.campaignId, { includeRetired: true }),
-      ownMessageAudience(rest.id, type),
-      AUTOMATION_COPY[type].hasReminder
-        ? reminderAudience(found.campaignId)
-        : Promise.resolve(null),
-      AUTOMATION_COPY[type].hasReview
-        ? reviewAudience(found.campaignId, Boolean(rest.googleReviewUrl))
-        : Promise.resolve(null)
-    ]);
+  const [
+    preview,
+    stats,
+    offers,
+    retired,
+    ownAudience,
+    reminderAudienceText,
+    reviewAudienceText,
+    referral
+  ] = await Promise.all([
+    previewAutomation(rest.id, type, found, origin),
+    automationStats(scope),
+    offerStats(scope),
+    automationTemplates(found.campaignId, { includeRetired: true }),
+    ownMessageAudience(rest.id, type),
+    AUTOMATION_COPY[type].hasReminder ? reminderAudience(found.campaignId) : Promise.resolve(null),
+    AUTOMATION_COPY[type].hasReview
+      ? reviewAudience(found.campaignId, Boolean(rest.googleReviewUrl))
+      : Promise.resolve(null),
+    type === 'referral'
+      ? findWelcomeCampaign(rest.id).then((welcome) =>
+          referralStats(rest.id, found.campaignId, welcome?.campaignId)
+        )
+      : Promise.resolve(null)
+  ]);
 
   return {
     type,
@@ -260,6 +325,12 @@ export async function automationPageData(
     reminderAudience: reminderAudienceText,
     reviewAudience: reviewAudienceText,
     smsAudience: ownAudience,
+    /** The programme's own controls and funnel; null on every other automation's page. */
+    referral: referral && {
+      cap: found.rewardCap ?? REFERRAL_DEFAULTS.cap,
+      capMax: REWARD_CAP_MAX,
+      stats: referral
+    },
     // The restaurant's day, not the browser's: `new Date()` in the component
     // would shift every bucket.
     today: localToday(rest.timezone),
@@ -393,7 +464,7 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     addOffer: async (event) => {
       const { rest, kind, formData, campaignId } = await offerEdit(event);
       if (kind !== 'welcome') {
-        return fail(400, { message: 'The birthday offer sends one offer.' });
+        return fail(400, { message: 'This automation sends one offer.' });
       }
       if (!campaignId) {
         return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
@@ -461,7 +532,7 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     restoreOffer: async (event) => {
       const { rest, kind, campaignId, templateId } = await offerEdit(event);
       if (kind !== 'welcome') {
-        return fail(400, { message: 'The birthday offer sends one offer.' });
+        return fail(400, { message: 'This automation sends one offer.' });
       }
       if (!campaignId) {
         return fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
@@ -499,6 +570,23 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       const status = row.status === 'active' ? 'draft' : 'active';
       await db.update(campaign).set({ status }).where(eq(campaign.id, row.id));
       return { active: status === 'active' };
+    },
+
+    /** How many rewards one guest may earn. Referral only: no other campaign reads the column. */
+    saveCap: async (event) => {
+      const rest = await resolve(event);
+      const kind = type(event);
+      if (kind !== 'referral') {
+        return fail(400, { capMessage: 'Only the referral programme has a reward limit.' });
+      }
+      const formData = await event.request.formData();
+      const cap = Number((formData.get('cap')?.toString() ?? '').trim() || NaN);
+      const problem = rewardCapProblem(cap);
+      if (problem) return fail(400, { capMessage: problem });
+      if (!(await setRewardCap(rest.id, cap))) {
+        return fail(404, { capMessage: `This restaurant has no ${kind} offer set up yet.` });
+      }
+      return { capSaved: true as const };
     },
 
     // Three actions rather than one taking a column name: a posted field naming

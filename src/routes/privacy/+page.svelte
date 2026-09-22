@@ -79,7 +79,7 @@
     <h2>Text messages</h2>
     <p>
       We only text you if you ticked the consent box when you signed up. Message frequency varies,
-      typically up to around four messages a month. Message and data rates may apply.
+      typically up to around six messages a month. Message and data rates may apply.
     </p>
     <p>
       Reply <span class="font-bold">STOP</span> to any message to opt out, or

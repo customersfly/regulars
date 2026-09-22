@@ -205,11 +205,11 @@ const AGED_OUT_COOLDOWN_SECONDS = 6 * 60 * 60;
  * gate comes before the cooldown is spent, so a preview cannot burn the window.
  */
 export async function alertAgedOut(
-  counts: { reminders: number; reviewRequests: number; bandHours: number },
+  counts: { reminders: number; reviewRequests: number; referralInvites: number; bandHours: number },
   origin: string
 ): Promise<void> {
   try {
-    if (counts.reminders + counts.reviewRequests <= 0) return;
+    if (counts.reminders + counts.reviewRequests + counts.referralInvites <= 0) return;
 
     const recipients = alertRecipients(origin);
     if (!recipients) return;

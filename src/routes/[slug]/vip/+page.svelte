@@ -69,11 +69,13 @@
   );
 
   // The one line under the restaurant's name. Several gifts are a count and
-  // the card below names them; a lone gift is named here instead.
+  // the card below names them; a lone gift is named here instead. A guest who
+  // came through a friend's link is told whose.
+  let opening = $derived(data.invitedBy ? `${data.invitedBy} invited you. Join` : 'Join');
   let intro = $derived(
     welcomeGifts.length > 1
-      ? `Join the VIP club for free and pick one of ${welcomeGifts.length} welcome gifts.`
-      : `Join the VIP club for free and get ${midSentence(welcomeGifts[0] ?? 'a welcome gift').replace(/\.+$/, '')}.`
+      ? `${opening} the VIP club for free and pick one of ${welcomeGifts.length} welcome gifts.`
+      : `${opening} the VIP club for free and get ${midSentence(welcomeGifts[0] ?? 'a welcome gift').replace(/\.+$/, '')}.`
   );
 
   // The ticket stub on the success panel: the gift, and where it went. Only
@@ -429,7 +431,7 @@
                 <Field.FieldError id="consent-error">{formMessage}</Field.FieldError>
               {/if}
               <Field.FieldDescription class="text-[11.5px] leading-[1.45]">
-                Sent by {data.restaurant.name} via CustomersFly. Up to about 4 messages a month. Msg &amp;
+                Sent by {data.restaurant.name} via CustomersFly. Up to about 6 messages a month. Msg &amp;
                 data rates may apply. Reply STOP to opt out, HELP for help. Unsubscribe anytime. See our
                 <a
                   class="relative z-10 underline underline-offset-2 hover:text-foreground"
@@ -457,6 +459,10 @@
           <!-- The partner code this page was opened from; the action resolves it again. -->
           {#if data.via}
             <input type="hidden" name="via" value={data.via} />
+          {/if}
+          <!-- The friend's link this page was opened from, on the same terms. -->
+          {#if data.ref}
+            <input type="hidden" name="ref" value={data.ref} />
           {/if}
 
           <Button type="submit" size="guest" class="w-full" disabled={submitting}>

@@ -33,7 +33,7 @@
       that.
     </p>
     <p>
-      Message frequency varies, typically up to around four messages a month. Message and data rates
+      Message frequency varies, typically up to around six messages a month. Message and data rates
       may apply. Reply <span class="font-bold">STOP</span> to opt out or
       <span class="font-bold">HELP</span> for help. Carriers are not liable for delayed or undelivered
       messages.

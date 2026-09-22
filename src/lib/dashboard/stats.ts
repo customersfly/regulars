@@ -67,7 +67,10 @@ export interface DashboardStats {
   sources: SourceStats[];
 }
 
-/** One source of signups: the restaurant's own tables (`id` null) or a partner code. */
+/**
+ * One source of signups: the restaurant's own tables (`id` null), guests' own
+ * referral links (`id` 'referrals', a sentinel no partner id can equal), or a partner code.
+ */
 export interface SourceStats {
   id: string | null;
   name: string;

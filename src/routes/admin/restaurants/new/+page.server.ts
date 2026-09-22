@@ -3,7 +3,12 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
-import { ensureBirthdayCampaign, ensureWelcomeCampaign } from '$lib/server/offers';
+import {
+  ensureBirthdayCampaign,
+  ensureReferralCampaign,
+  ensureWelcomeCampaign
+} from '$lib/server/offers';
+import { REFERRAL_DEFAULTS } from '$lib/server/referrals';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
 import { uniqueViolationConstraint } from '$lib/server/validation';
@@ -84,6 +89,16 @@ export const actions: Actions = {
     } catch (e) {
       console.error(
         `admin: creating birthday campaign failed: ${e instanceof Error ? e.message : e}`
+      );
+    }
+
+    try {
+      // Not fatal either. Created switched off, with the default reward ready:
+      // turning it on is agreed with the restaurant, which has to honour it.
+      await ensureReferralCampaign(created.id, { description: REFERRAL_DEFAULTS.description });
+    } catch (e) {
+      console.error(
+        `admin: creating referral campaign failed: ${e instanceof Error ? e.message : e}`
       );
     }
 

@@ -262,7 +262,7 @@ describe('jobHealth', () => {
 describe('the age-out alert', () => {
   beforeEach(reset);
 
-  const LOSS = { reminders: 3, reviewRequests: 1, bandHours: 3 };
+  const LOSS = { reminders: 3, reviewRequests: 1, referralInvites: 0, bandHours: 3 };
 
   it('mails once, and then not again inside the cooldown', async () => {
     // A backlog keeps ageing out for as long as it takes to drain; without the
@@ -282,7 +282,7 @@ describe('the age-out alert', () => {
 
   it('says nothing when nothing was lost', async () => {
     const { sendEmail } = await emailSpy();
-    await alertAgedOut({ reminders: 0, reviewRequests: 0, bandHours: 3 }, PROD);
+    await alertAgedOut({ reminders: 0, reviewRequests: 0, referralInvites: 0, bandHours: 3 }, PROD);
     expect(sendEmail).not.toHaveBeenCalled();
   });
 

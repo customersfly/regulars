@@ -9,7 +9,7 @@ import type { PlannedItem } from './offer-items';
  * is the arbiter `ensureCampaign`'s ON CONFLICT infers, and without it the
  * upsert throws 42P10.
  */
-export const AUTOMATION_TYPES = ['welcome', 'birthday'] as const;
+export const AUTOMATION_TYPES = ['welcome', 'birthday', 'referral'] as const;
 
 export type AutomationType = (typeof AUTOMATION_TYPES)[number];
 
@@ -55,6 +55,8 @@ export interface AutomationCampaign {
   reviewChannels: string;
   /** 'active' while it is sending; an automation the owner switched off is 'draft'. */
   status: string;
+  /** Referral only: how many rewards one guest may earn. Null reads as the default. */
+  rewardCap: number | null;
 }
 
 /**
@@ -105,7 +107,8 @@ export async function findCampaign(
       channels: campaign.channels,
       reminderChannels: campaign.reminderChannels,
       reviewChannels: campaign.reviewChannels,
-      status: campaign.status
+      status: campaign.status,
+      rewardCap: campaign.rewardCap
     })
     .from(campaign)
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
@@ -149,14 +152,22 @@ export function findBirthdayCampaign(restaurantId: string) {
   return findCampaign(restaurantId, 'birthday');
 }
 
+/** The restaurant's referral programme and the reward it pays, which the owner may have switched off. */
+export function findReferralCampaign(restaurantId: string) {
+  return findCampaign(restaurantId, 'referral');
+}
+
 /** What each automation is called and how it starts life, when nothing exists yet. */
 const AUTOMATION_DEFAULTS: Record<
   AutomationType,
   { name: string; status: string; channels: string }
 > = {
-  // Both automations start active on both channels.
+  // Welcome and birthday start active on both channels.
   welcome: { name: 'Welcome offer', status: 'active', channels: 'both' },
-  birthday: { name: 'Birthday offer', status: 'active', channels: 'both' }
+  birthday: { name: 'Birthday offer', status: 'active', channels: 'both' },
+  // Ready but off: the restaurant has to honour the reward, so it is switched on
+  // with each one, never for them.
+  referral: { name: 'Refer a friend', status: 'draft', channels: 'both' }
 };
 
 /**
@@ -207,7 +218,7 @@ export async function ensureSeedTemplate(
  */
 export async function findCampaignRow(restaurantId: string, type: AutomationType) {
   const [row] = await db
-    .select({ id: campaign.id, channels: campaign.channels })
+    .select({ id: campaign.id, channels: campaign.channels, status: campaign.status })
     .from(campaign)
     .where(and(eq(campaign.restaurantId, restaurantId), eq(campaign.type, type)))
     .limit(1);
@@ -330,6 +341,25 @@ export function ensureBirthdayCampaign(
   }
 ): Promise<void> {
   return ensureCampaign(restaurantId, 'birthday', values);
+}
+
+/**
+ * The referral programme: the reward a guest earns when a friend they invited
+ * uses their welcome gift. Born switched off, like the migration's rows. The
+ * cap is left null, which reads as the default.
+ */
+export function ensureReferralCampaign(
+  restaurantId: string,
+  values: {
+    name?: string;
+    description: string;
+    promoCode?: string | null;
+    orderingUrl?: string | null;
+    channels?: string;
+    statusOnCreate?: string;
+  }
+): Promise<void> {
+  return ensureCampaign(restaurantId, 'referral', values);
 }
 
 /**
@@ -557,10 +587,13 @@ export async function issuedCounts(campaignId: string): Promise<Map<string, numb
   return new Map(rows.map((r) => [r.templateId, r.issued]));
 }
 
+/** The stages the hourly sequence sends about an offer. Each is one row per offer per channel. */
+export type ScheduledKind = 'reminder' | 'review-request' | 'referral-invite';
+
 export interface MessageRecord {
   channel: 'email' | 'sms';
   /** Which message in the campaign's sequence; see `message.kind`. */
-  kind: 'initial' | 'reminder' | 'review-request';
+  kind: 'initial' | ScheduledKind;
   recipient: string;
   status: 'pending' | 'sent' | 'failed' | 'skipped';
   restaurantId: string;
@@ -590,7 +623,7 @@ export async function recordMessage(record: MessageRecord): Promise<void> {
 /** A scheduled send about one specific offer. `offerId` is half the claim key. */
 export interface MessageClaim {
   channel: 'email' | 'sms';
-  kind: 'reminder' | 'review-request';
+  kind: ScheduledKind;
   recipient: string;
   restaurantId: string;
   customerId: string;

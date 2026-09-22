@@ -7,6 +7,7 @@
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import GiftTicket from '$lib/components/guest/gift-ticket.svelte';
+  import ReferFriend from '$lib/components/guest/refer-friend.svelte';
   import * as Alert from '$lib/components/ui/alert';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -165,7 +166,16 @@
     {/each}
   </div>
 
-  <!-- Once the gift is spent, the one thing left to ask for. -->
+  <!-- Once the gift is spent, the two things left to ask for. Both outlined:
+       neither is the lamp. -->
+  {#if data.refer && redeemed && !anyLive && !choosing}
+    <ReferFriend
+      code={data.refer.code}
+      reward={data.refer.reward}
+      restaurantName={data.restaurantName}
+    />
+  {/if}
+
   {#if data.hasReview && redeemed && !anyLive && !choosing}
     <a
       href={reviewHref}

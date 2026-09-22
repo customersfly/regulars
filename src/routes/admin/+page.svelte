@@ -12,7 +12,11 @@
   let { data }: { data: PageData } = $props();
 
   // `null` is a count that could not be taken, not zero, so it stays out of the total.
-  let agedOutTotal = $derived((data.agedOut.reminders ?? 0) + (data.agedOut.reviewRequests ?? 0));
+  let agedOutTotal = $derived(
+    (data.agedOut.reminders ?? 0) +
+      (data.agedOut.reviewRequests ?? 0) +
+      (data.agedOut.referralInvites ?? 0)
+  );
   let agedOutSentence = $derived(
     [
       data.agedOut.reminders
@@ -20,10 +24,17 @@
         : null,
       data.agedOut.reviewRequests
         ? `${data.agedOut.reviewRequests} review request${data.agedOut.reviewRequests === 1 ? '' : 's'}`
+        : null,
+      data.agedOut.referralInvites
+        ? `${data.agedOut.referralInvites} referral invite${data.agedOut.referralInvites === 1 ? '' : 's'}`
         : null
     ]
       .filter(Boolean)
-      .join(' and ')
+      // "a and b" for two, commas once there are three.
+      .reduce((said, part, index, all) => {
+        if (index === 0) return `${part}`;
+        return `${said}${index === all.length - 1 ? ' and ' : ', '}${part}`;
+      }, '')
   );
 
   let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);

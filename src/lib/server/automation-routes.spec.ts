@@ -755,3 +755,92 @@ describe('what an automation page is given', () => {
     expect(body).toMatch(/\/go\/[A-Za-z0-9_-]{8,}/);
   });
 });
+
+describe('the referral programme’s page', () => {
+  beforeEach(resetDb);
+
+  async function programme() {
+    const rest = await makeRestaurant();
+    await makeWelcome(rest.id);
+    await makeAutomation(rest.id, 'referral', { rewardCap: 5 }, [
+      { name: 'Refer a friend', description: '$5 off $15' }
+    ]);
+    return rest;
+  }
+
+  const saveCap = (restaurantId: string, cap: string, type: AutomationType = 'referral') =>
+    actionsFor(async () => ({ ...REST, id: restaurantId }), type).saveCap(eventPosting({ cap }));
+
+  it('resolves like every other automation and carries its limit and funnel', async () => {
+    const rest = await programme();
+    expect(automationTypeFrom('referral')).toBe('referral');
+
+    const data = await automationPageData(
+      { ...REST, id: rest.id },
+      'referral',
+      'https://customersfly.com'
+    );
+
+    expect(data.copy).toMatchObject({ canSwitchOff: true, hasReview: false, hasReminder: true });
+    expect(data.plural).toBe(false);
+    expect(data.referral).toEqual({
+      cap: 5,
+      capMax: 50,
+      stats: { invited: 0, joined: 0, qualified: 0 }
+    });
+    expect(data.preview?.stages.map((s) => s.label)).toEqual([
+      'Referral invite',
+      'Referral reward',
+      'Reminder'
+    ]);
+  });
+
+  it('leaves the other automations’ pages without one', async () => {
+    const rest = await programme();
+    const data = await automationPageData(
+      { ...REST, id: rest.id },
+      'welcome',
+      'https://customersfly.com'
+    );
+    expect(data.referral).toBeNull();
+  });
+
+  it('saves a reward limit, through the resolve that names the restaurant', async () => {
+    const rest = await programme();
+
+    expect(await saveCap(rest.id, '8')).toEqual({ capSaved: true });
+    expect((await findCampaign(rest.id, 'referral'))?.rewardCap).toBe(8);
+
+    await expect(
+      actionsFor(async () => {
+        throw new Error('not a member');
+      }, 'referral').saveCap(eventPosting({ cap: '9' }))
+    ).rejects.toThrow('not a member');
+    expect((await findCampaign(rest.id, 'referral'))?.rewardCap).toBe(8);
+  });
+
+  it('refuses a limit that is not a whole number from 1 to 50', async () => {
+    const rest = await programme();
+    for (const bad of ['0', '51', '2.5', '', 'lots']) {
+      expect(await saveCap(rest.id, bad)).toMatchObject({ status: 400 });
+    }
+    expect((await findCampaign(rest.id, 'referral'))?.rewardCap).toBe(5);
+  });
+
+  it('has no reward limit on any other automation, and sends one offer', async () => {
+    const rest = await programme();
+    expect(await saveCap(rest.id, '8', 'welcome')).toMatchObject({ status: 400 });
+    expect(
+      await offerAction('addOffer', rest.id, { description: 'A second reward' }, 'referral')
+    ).toMatchObject({ status: 400 });
+  });
+
+  it('can be switched off and on again', async () => {
+    const rest = await programme();
+    const toggle = () =>
+      actionsFor(async () => ({ ...REST, id: rest.id }), 'referral').toggle(eventPosting({}));
+
+    expect(await toggle()).toEqual({ active: false });
+    expect(await toggle()).toEqual({ active: true });
+  });
+});
