@@ -111,9 +111,12 @@ GitHub Actions deploys both Workers using the Cloudflare adapter already configu
 `vite.config.ts`:
 
 - **PR:** lint, type-check both Workers, test, verify schema/migration consistency, build, create
-  a Neon branch `preview/pr-<number>`, migrate it, and deploy the app's `preview` environment.
-  Closing the PR deletes its Neon branch. The preview Worker and upload bucket are shared across
-  PRs.
+  a Neon branch `preview/pr-<number>`, migrate it, and deploy a Worker Preview named
+  `pr-<number>` under the `customersfly` Worker. Its URL appears on the PR as a GitHub
+  Deployment. Each Preview carries its own `DATABASE_URL` and `ORIGIN`; every other secret comes
+  from the Previews Base configuration (`wrangler preview base-config secret put`), which new
+  Previews copy when created. Closing the PR deletes the Neon branch and the Preview. The preview
+  upload bucket is shared across PRs.
 - **Main:** type-check both Workers, test, build, migrate production, then deploy `customersfly`
   and `customersfly-cron`.
 
