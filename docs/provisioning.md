@@ -11,8 +11,9 @@
 - Configure the shared Twilio Messaging Service on the app Worker. Set no inbound or status
   callback URL: neither endpoint is implemented. Keep these credentials unset on previews.
 - Preview secrets live in the Previews Base configuration, set once with
-  `npx wrangler preview base-config secret put <NAME>`: the same set as the app Worker minus
-  Twilio, `DATABASE_URL` and `ORIGIN` (CI sets those two per pull request). A base change
+  `npx wrangler preview base-config secret put <NAME>`: `BETTER_AUTH_SECRET`, `EMAIL_FROM`,
+  `GOOGLE_PLACES_API_KEY`, `LEAD_NOTIFY_EMAIL` and `RESEND_API_KEY`. CI sets `DATABASE_URL` and
+  `ORIGIN` per pull request; previews have no cron, webhook or Twilio secrets. A base change
   reaches only Previews created afterwards; re-set it on an open PR with
   `npx wrangler preview secret put <NAME> --name pr-<number>`.
 - Set matching `CRON_SECRET` values on both Workers. Target URLs and local testing are in the
