@@ -8,10 +8,13 @@ import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { offerTotals } from '$lib/server/offer-list';
 import {
   ensureBirthdayCampaign,
+  ensureReferralCampaign,
   findBirthdayCampaign,
+  findCampaignRow,
   findWelcomeCampaign,
   healEmptyAutomation
 } from '$lib/server/offers';
+import { REFERRAL_DEFAULTS } from '$lib/server/referrals';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantSettings } from '$lib/server/restaurant-form';
 import { redeemsOnline } from '$lib/redemption';
@@ -114,6 +117,20 @@ export const actions: Actions = {
     } catch (e) {
       console.error(
         `admin: birthday campaign self-heal failed: ${e instanceof Error ? e.message : e}`
+      );
+    }
+
+    try {
+      // The same heal for the referral programme, for a restaurant whose
+      // creation lost it. Switched off, as creation and the migration leave it.
+      // Guarded on the row, not `findCampaign`: a programme with its reward
+      // retired is the owner's doing and is left alone.
+      if (!(await findCampaignRow(row.id, 'referral'))) {
+        await ensureReferralCampaign(row.id, { description: REFERRAL_DEFAULTS.description });
+      }
+    } catch (e) {
+      console.error(
+        `admin: referral campaign self-heal failed: ${e instanceof Error ? e.message : e}`
       );
     }
 

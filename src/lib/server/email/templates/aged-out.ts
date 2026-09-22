@@ -6,6 +6,7 @@ export interface AgedOutData {
   /** Reminders that left their window still owed, over the band below. */
   reminders: number;
   reviewRequests: number;
+  referralInvites: number;
   /** How far back the count looked, in hours. */
   bandHours: number;
 }
@@ -16,14 +17,18 @@ export interface AgedOutData {
  * number is a rate, since the band overlaps consecutive runs, and the copy says so.
  */
 export function agedOutEmail(data: AgedOutData): EmailMessage {
-  const total = data.reminders + data.reviewRequests;
+  const total = data.reminders + data.reviewRequests + data.referralInvites;
   const parts = [
     data.reminders > 0 ? `${data.reminders} reminder${data.reminders === 1 ? '' : 's'}` : null,
     data.reviewRequests > 0
       ? `${data.reviewRequests} review request${data.reviewRequests === 1 ? '' : 's'}`
+      : null,
+    data.referralInvites > 0
+      ? `${data.referralInvites} referral invite${data.referralInvites === 1 ? '' : 's'}`
       : null
   ].filter(Boolean) as string[];
-  const what = parts.join(' and ');
+  const what =
+    parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ');
 
   const subject = `CustomersFly: guests are ageing out of the sequence unsent`;
 
@@ -34,6 +39,7 @@ export function agedOutEmail(data: AgedOutData): EmailMessage {
   const rows: [string, string][] = [
     ['Reminders lost', String(data.reminders)],
     ['Review requests lost', String(data.reviewRequests)],
+    ['Referral invites lost', String(data.referralInvites)],
     ['Counted over', `the last ${data.bandHours} hours`]
   ];
 
@@ -63,6 +69,7 @@ ${button(`${SITE_URL}/admin`, 'Open the dashboard')}`
 
 Reminders lost: ${data.reminders}
 Review requests lost: ${data.reviewRequests}
+Referral invites lost: ${data.referralInvites}
 Counted over: the last ${data.bandHours} hours
 
 ${caveat}

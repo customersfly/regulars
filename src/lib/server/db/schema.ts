@@ -97,15 +97,32 @@ export const customer = pgTable(
     // The partner code scanned to join; written on insert only, never on a re-submit.
     partnerId: text('partner_id').references((): AnyPgColumn => partner.id, {
       onDelete: 'set null'
-    })
+    }),
+    // The public half of this guest's referral link (`/r/{code}`). Meant to be shared, so it is
+    // never the offer or unsubscribe token. A database default, not `$defaultFn`: the migration
+    // runs before the deploy, and the old code's inserts must keep working in between.
+    referralCode: text('referral_code')
+      .notNull()
+      .default(sql`left(replace(gen_random_uuid()::text, '-', ''), 12)`),
+    // The guest whose link this one joined through; written on insert only, like `partnerId`,
+    // and never alongside it: a referral beats a partner code.
+    referredByCustomerId: text('referred_by_customer_id').references(
+      (): AnyPgColumn => customer.id,
+      { onDelete: 'set null' }
+    )
   },
   (table) => [
     uniqueIndex('customer_restaurant_email_uq').on(table.restaurantId, table.email),
     index('customer_partner_idx')
       .on(table.partnerId)
       .where(sql`partner_id is not null`),
-    // One guest per number per restaurant. The signup flow's 23505 handler matches on the
-    // `customer_restaurant_` prefix of both unique indexes; keep it when renaming.
+    uniqueIndex('customer_referral_code_uq').on(table.referralCode),
+    // The reward scan's way in: friends, never the whole list.
+    index('customer_referred_by_idx')
+      .on(table.referredByCustomerId)
+      .where(sql`referred_by_customer_id is not null`),
+    // One guest per number per restaurant. The signup flow's 23505 handler treats any
+    // unique violation on this table as a double submit, this index and the email's included.
     uniqueIndex('customer_restaurant_phone_uq').on(table.restaurantId, table.phone),
     index('customer_restaurant_created_idx').on(table.restaurantId, table.createdAt),
     index('customer_createdAt_idx').on(table.createdAt),
@@ -188,7 +205,7 @@ export const campaign = pgTable(
     restaurantId: text('restaurant_id')
       .notNull()
       .references(() => restaurant.id, { onDelete: 'cascade' }),
-    // 'welcome' | 'birthday' | 'broadcast'.
+    // 'welcome' | 'birthday' | 'referral' | 'broadcast'.
     type: text('type').notNull(),
     name: text('name').notNull(),
     // A broadcast's attached offer (null = announcement). Null on every automation row,
@@ -212,12 +229,21 @@ export const campaign = pgTable(
     smsBody: text('sms_body'),
     // 'active' for automations; a broadcast's states are in the CHECK below.
     status: text('status').notNull().default('draft'),
+    // Referral campaigns only: how many rewards one guest may earn. Null reads as the default.
+    rewardCap: integer('reward_cap'),
     scheduledFor: ts('scheduled_for'),
     sentAt: ts('sent_at'),
     createdAt: ts('created_at').defaultNow().notNull()
   },
   (table) => [
     index('campaign_restaurantId_idx').on(table.restaurantId),
+    uniqueIndex('campaign_referral_uq')
+      .on(table.restaurantId)
+      .where(sql`type = 'referral'`),
+    check(
+      'campaign_reward_cap_valid',
+      sql`${table.rewardCap} is null or ${table.rewardCap} between 1 and 50`
+    ),
     // One welcome campaign per restaurant, which is what makes the offer index below mean "one
     // welcome offer per guest".
     uniqueIndex('campaign_welcome_uq')
@@ -256,8 +282,9 @@ export const campaignRun = pgTable(
     status: text('status').notNull().default('running'),
     // The denominator, measured when the run started; the audience is frozen at `startedAt`.
     plannedRecipients: integer('planned_recipients').notNull().default(0),
-    // A daily automation's local date (`2026-07-30`), null for a broadcast. Without it a second
-    // tick after a `done` run would create a second run for the same day and mail everyone twice.
+    // A daily automation's local date (`2026-07-30`), `{referrerId}:{friendId}` for a referral
+    // reward, null for a broadcast. Without it a second tick after a `done` run would create a
+    // second run for the same key and mail everyone twice.
     runKey: text('run_key'),
     startedAt: ts('started_at').defaultNow().notNull(),
     finishedAt: ts('finished_at')
@@ -419,8 +446,8 @@ export const message = pgTable(
     runId: text('run_id'),
     // 'email' | 'sms'
     channel: text('channel').notNull(),
-    // 'initial' | 'reminder' | 'review-request': the stage, not the campaign type. A welcome
-    // campaign sends all three about one offer.
+    // 'initial' | 'reminder' | 'review-request' | 'referral-invite': the stage, not the campaign
+    // type. A welcome offer can see all four; the invite is claimed under the referral campaign.
     kind: text('kind').notNull(),
     // Address or E.164 number exactly as sent.
     recipient: text('recipient').notNull(),

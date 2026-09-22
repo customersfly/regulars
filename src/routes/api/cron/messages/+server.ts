@@ -28,12 +28,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
     error(503, 'Email is not configured.');
   }
 
-  // Three jobs share one request. The wall clock (~90-100s the cron Worker's
+  // Three jobs share one request. The sequence's referral stages (invites and
+  // rewards) spend the same units and the same clock as the two it had, so the
+  // arithmetic below is unchanged by them. The wall clock (~90-100s the cron Worker's
   // fetch allows) is the binding constraint: the sequence stops itself at
   // SEQUENCE_DEADLINE_MS and the review refresh takes ~5-10s after it. The
   // subrequest total (~920 against a 10,000 ceiling) is bookkeeping.
   const started = Date.now();
-  const { reminders, reviewRequests } = await runSequence(url.origin);
+  const { reminders, reviewRequests, referralInvites, rewards } = await runSequence(url.origin);
 
   // Guests who aged out unsent leave no row to find later. Non-throwing: the
   // mail has gone out, and reporting on it must not turn that into a 500.
@@ -41,6 +43,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     {
       reminders: reminders.agedOut ?? 0,
       reviewRequests: reviewRequests.agedOut ?? 0,
+      referralInvites: referralInvites.agedOut ?? 0,
       bandHours: Math.round(AGE_OUT_BAND_MS / 3_600_000)
     },
     url.origin
@@ -66,6 +69,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
     ms: Date.now() - started,
     reminders,
     reviewRequests,
+    referralInvites,
+    rewards,
     reviews
   };
   console.log(`cron: ${JSON.stringify(summary)}`);

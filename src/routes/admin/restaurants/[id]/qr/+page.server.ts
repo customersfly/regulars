@@ -13,6 +13,7 @@ import {
   setPartnerRetired,
   sourceCounts
 } from '$lib/server/partners';
+import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
 import { qrSvg } from '$lib/server/qr';
 import {
   QR_PDF_ACCEPT_ATTR,
@@ -58,6 +59,7 @@ export const load: PageServerLoad = async (event) => {
   const offerDescription = welcome?.description.trim();
 
   const counts = partners.length ? await sourceCounts(rest.id, welcome?.campaignId) : new Map();
+  const referred = countsFor(counts, REFERRAL_SOURCE_ID);
 
   return {
     restaurant: rest,
@@ -85,8 +87,10 @@ export const load: PageServerLoad = async (event) => {
         ...countsFor(counts, p.id)
       };
     }),
-    /** Guests who joined with no partner — the restaurant's own tables. */
-    direct: countsFor(counts, null)
+    /** Guests who joined with no partner and no friend's link — the restaurant's own tables. */
+    direct: countsFor(counts, null),
+    /** Guests who joined through another guest's referral link; null until there is one. */
+    referred: referred.signups > 0 ? referred : null
   };
 };
 

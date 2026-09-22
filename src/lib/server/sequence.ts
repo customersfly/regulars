@@ -14,13 +14,20 @@ import {
   sql
 } from 'drizzle-orm';
 import { db } from './db';
-import { campaign, customer, message, offer, restaurant } from './db/schema';
+import { campaign, customer, message, offer, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { logoUrl } from './logos';
-import { claimMessage, releaseClaim, settleMessage } from './offers';
+import { claimMessage, releaseClaim, settleMessage, type ScheduledKind } from './offers';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
 import { smsOfferText } from '$lib/offer-text';
+import {
+  referralInviteEmailFor,
+  referralInviteSmsFor,
+  type ReferralInviteContext
+} from './referral-messages';
+import { emptyRewards, runReferralRewards, type RewardSummary } from './referral-rewards';
+import { REFERRAL_DEFAULTS } from './referrals';
 import {
   reviewRequestEmailFor,
   reviewRequestSmsFor,
@@ -34,7 +41,11 @@ import {
   emailEligible,
   engaged,
   engagedAt,
+  inReferralProgramme,
+  inReferralProgrammeRow,
   offerBlocksSend,
+  referralCampaign,
+  referralJoin,
   sendsEmail,
   sendsSms,
   smsEligible,
@@ -47,8 +58,10 @@ import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from '
 
 /**
  * The later stages of the message sequence, run hourly: the reminder (offer
- * issued, gift still unused) and the review request (a day or more after the
- * guest's first engagement). The welcome send lives in the signup action.
+ * issued, gift still unused), the referral invite (an hour or more after the
+ * guest's first engagement, for guests who joined at the restaurant) and the
+ * review request (a day or more after it). Referral rewards ride the same run (`referral-rewards.ts`). The
+ * welcome send lives in the signup action.
  * Each stage drains its window across passes (`drainStage`) rather than
  * sending one fixed batch.
  */
@@ -63,16 +76,25 @@ export const SEQUENCE_PAGE = 15;
 export const GAP_MS = 500;
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 
 /**
- * Wall-clock stop for both stages together. The sum with the review refresh
+ * The restaurant's local hours a referral invite may go out in, [from, to). It
+ * follows a meal by an hour, so without this a late dinner is a text at
+ * midnight. Held, not dropped: the window is a day deep and the night twelve
+ * hours, so the guest is picked up by the first pass of the next morning.
+ */
+export const INVITE_HOURS = { from: 9, to: 21 } as const;
+
+/**
+ * Wall-clock stop for every stage together. The sum with the review refresh
  * is written out in `api/cron/messages/+server.ts`; raise this without
  * redoing it there and the ceiling stops meaning anything.
  */
 export const SEQUENCE_DEADLINE_MS = 60_000;
 
 /**
- * What one run may spend, in cost units shared by both stages: an email leg
+ * What one run may spend, in cost units shared by every stage: an email leg
  * costs 1, a text 2 (two budget upserts on top). Sized to bite just before the
  * clock: 168 units is 56 both-channel guests, 56 paced pairs of legs in
  * `SEQUENCE_DEADLINE_MS`.
@@ -93,14 +115,26 @@ const UNIT_SMS = 2;
  */
 const REMINDER_RESERVE = 0.25;
 
+/**
+ * The most of a run the rewards may take, first in line. An earned promise,
+ * and low volume: one per friend who came in.
+ */
+const REWARD_SHARE = 0.25;
+
+/**
+ * The share the invites must leave the two stages behind them. The invite
+ * took the review request's old slot, so it inherits most of its room.
+ */
+const INVITE_RESERVE = 0.4;
+
 /** What a run may still spend, and when it must stop regardless. */
-interface Budget {
+export interface Budget {
   units: number;
   deadline: number;
 }
 
 /** Where one stage has to hand over, in both currencies. */
-interface StageLimit {
+export interface StageLimit {
   /** Units this stage may not touch. */
   floor: number;
   /** Wall clock at which it must stop, whatever it has left to spend. */
@@ -153,7 +187,7 @@ const empty = (): RunSummary => ({
 });
 
 /** No row for this stage on this channel yet, in any state. */
-function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') {
+function noRowOn(kind: ScheduledKind, channel: 'email' | 'sms') {
   return notExists(
     db
       .select({ one: sql`1` })
@@ -172,8 +206,14 @@ function noRowOn(kind: 'reminder' | 'review-request', channel: 'email' | 'sms') 
  * an offer whose email went out is still owed its text.
  * Uses `message_offer_kind_idx` on (offerId, kind).
  */
-function stillOwed(kind: 'reminder' | 'review-request', sms: SmsPassState) {
-  const knob = kind === 'reminder' ? campaign.reminderChannels : campaign.reviewChannels;
+function stillOwed(kind: ScheduledKind, sms: SmsPassState) {
+  // The invite's switch is the referral campaign's own: one column for the
+  // invite and the reward it promises. Null where the join missed, which owes nothing.
+  const knob = {
+    reminder: campaign.reminderChannels,
+    'review-request': campaign.reviewChannels,
+    'referral-invite': referralCampaign.channels
+  }[kind];
   const arms = [
     // 'sms' is a legal value of the column, so the email arm consults the knob too.
     and(inArray(knob, ['email', 'both']), emailEligible(), noRowOn(kind, 'email')),
@@ -206,8 +246,21 @@ export function windows(now: Date) {
     reminderFrom: new Date(now.getTime() - 7 * DAY_MS),
     reminderTo: new Date(now.getTime() - 4 * DAY_MS),
     reviewFrom: new Date(now.getTime() - 3 * DAY_MS),
-    reviewTo: new Date(now.getTime() - 1 * DAY_MS)
+    reviewTo: new Date(now.getTime() - 1 * DAY_MS),
+    // The invite goes while the visit is fresh: from an hour after it, which on
+    // an hourly job is one to two. It closes where the review request opens, so
+    // one pass never owes a guest both. See docs/decisions.md, "The referral
+    // invite ends where the review request begins".
+    referralFrom: new Date(now.getTime() - 1 * DAY_MS),
+    referralTo: new Date(now.getTime() - 1 * HOUR_MS)
   };
+}
+
+/** Whether it is daytime at the restaurant (`INVITE_HOURS`), as SQL. Needs `restaurant` joined. */
+function inviteHours(now: Date) {
+  // An ISO string, not the Date: a raw `sql` parameter has no column to encode it.
+  const hour = sql`extract(hour from (${now.toISOString()}::timestamptz at time zone ${restaurant.timezone}))`;
+  return sql<boolean>`(${hour} >= ${INVITE_HOURS.from} and ${hour} < ${INVITE_HOURS.to})`;
 }
 
 /**
@@ -216,8 +269,10 @@ export function windows(now: Date) {
  * "Each follow-up stage has its own channel column".
  */
 export const STAGE_CAMPAIGN_TYPES = {
-  reminder: ['welcome', 'birthday'],
-  'review-request': ['welcome']
+  // A reward nobody has used is reminded of like any other gift.
+  reminder: ['welcome', 'birthday', 'referral'],
+  'review-request': ['welcome'],
+  'referral-invite': ['welcome']
 } as const;
 
 /** Whether a stage follows offers issued by campaigns of this type. */
@@ -264,6 +319,79 @@ async function dueReminders(now: Date, sms: SmsPassState) {
   return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
 }
 
+/** The reward a guest is promised: the programme's first active offer, as the owner's page reads it. */
+function rewardDescription() {
+  return sql<string | null>`(select t."description" from ${offerTemplate} t
+    where t."campaign_id" = ${referralCampaign.id} and t."retired_at" is null
+    order by t."position", t."created_at" limit 1)`;
+}
+
+/**
+ * Who is inside the referral invite's window, before "still owed" and the
+ * restaurant's own state. Exported because the campaigns page answers "who does
+ * this switch text?" with the predicate this job selects on. Needs `customer`,
+ * `restaurant` and `referralCampaign` joined. No review link is asked for: a
+ * restaurant without one still has friends to invite.
+ */
+export function inviteDueWhere(now: Date) {
+  const { referralFrom, referralTo } = windows(now);
+  return and(
+    engaged(),
+    gt(engagedAt(), referralFrom),
+    lte(engagedAt(), referralTo),
+    inReferralProgramme(),
+    isNotNull(rewardDescription())
+  );
+}
+
+/** The review request's counterpart to `inviteDueWhere`. The same for every guest, invited or not. */
+export function reviewDueWhere(now: Date) {
+  const { reviewFrom, reviewTo } = windows(now);
+  return and(engaged(), gt(engagedAt(), reviewFrom), lte(engagedAt(), reviewTo));
+}
+
+/**
+ * Engagements from an hour to a day ago, by guests who joined at the
+ * restaurant, whose referral invite never got written, at restaurants where it
+ * is daytime. The hours are here and not in `inviteDueWhere`: they say when
+ * this pass may send, not who is inside the window. The row carries the
+ * referral campaign beside the welcome one: the invite is claimed under it, so
+ * its figures and its off switch are the programme's.
+ */
+async function dueReferralInvites(now: Date, sms: SmsPassState) {
+  const rows = await db
+    .select({
+      offer,
+      items: offerItemsJson(),
+      customer,
+      restaurant,
+      stageChannels: referralCampaign.channels,
+      campaignType: campaign.type,
+      claimCampaignId: referralCampaign.id,
+      referralStatus: referralCampaign.status,
+      reward: rewardDescription(),
+      cap: sql<number>`coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`
+    })
+    .from(offer)
+    .innerJoin(customer, eq(customer.id, offer.customerId))
+    .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
+    .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+    .innerJoin(referralCampaign, referralJoin())
+    .where(
+      and(
+        inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES['referral-invite']]),
+        inviteDueWhere(now),
+        inviteHours(now),
+        eq(restaurant.isDemo, false),
+        isNull(restaurant.pausedAt),
+        stillOwed('referral-invite', sms)
+      )
+    )
+    .orderBy(asc(engagedAt()))
+    .limit(SEQUENCE_PAGE);
+  return rows.map((row) => ({ ...row, items: parseItems(row.items) }));
+}
+
 /**
  * Engagements from one to three days ago whose review request never got
  * written. Anchored on the earlier of the click and the redemption
@@ -272,7 +400,6 @@ async function dueReminders(now: Date, sms: SmsPassState) {
  * retry worklist.
  */
 async function dueReviewRequests(now: Date, sms: SmsPassState) {
-  const { reviewFrom, reviewTo } = windows(now);
   const rows = await db
     .select({
       offer,
@@ -289,9 +416,7 @@ async function dueReviewRequests(now: Date, sms: SmsPassState) {
     .where(
       and(
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES['review-request']]),
-        engaged(),
-        gt(engagedAt(), reviewFrom),
-        lte(engagedAt(), reviewTo),
+        reviewDueWhere(now),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         isNotNull(restaurant.googleReviewUrl),
@@ -318,19 +443,29 @@ export const AGE_OUT_BAND_MS = 3 * 3_600_000;
  * band overlaps consecutive runs.
  */
 export async function countAgedOut(
-  kind: 'reminder' | 'review-request',
+  kind: ScheduledKind,
   now = new Date(),
   bandMs = AGE_OUT_BAND_MS
 ): Promise<number> {
-  const { reminderFrom, reviewFrom } = windows(now);
+  const { reminderFrom, reviewFrom, referralFrom } = windows(now);
   const reminders = kind === 'reminder';
-  const bound = reminders ? reminderFrom : reviewFrom;
+  /** The band just below one of a window's lower bounds, on the engagement clock. */
+  const engagedBelow = (bound: Date) =>
+    and(gt(engagedAt(), new Date(bound.getTime() - bandMs)), lte(engagedAt(), bound));
   // A whole predicate per branch: a column and an SQL expression are different
   // types to drizzle's `gt`, and a union satisfies neither overload.
-  const lower = new Date(bound.getTime() - bandMs);
-  const inBand = reminders
-    ? and(gt(offer.issuedAt, lower), lte(offer.issuedAt, bound))
-    : and(gt(engagedAt(), lower), lte(engagedAt(), bound));
+  const inBand = {
+    reminder: and(
+      gt(offer.issuedAt, new Date(reminderFrom.getTime() - bandMs)),
+      lte(offer.issuedAt, reminderFrom)
+    ),
+    'review-request': engagedBelow(reviewFrom),
+    'referral-invite': and(
+      engagedBelow(referralFrom),
+      inReferralProgramme(),
+      isNotNull(rewardDescription())
+    )
+  }[kind];
 
   // A pristine pass state, not the run's: `stillOwed` drops the SMS arm once
   // throttled, which is right for selecting work and wrong for counting loss.
@@ -342,11 +477,13 @@ export async function countAgedOut(
     .innerJoin(customer, eq(customer.id, offer.customerId))
     .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
     .innerJoin(campaign, eq(campaign.id, offer.campaignId))
+    // LEFT: only the invite reads it, and the other stages must not depend on a programme existing.
+    .leftJoin(referralCampaign, referralJoin())
     .where(
       and(
         inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES[kind]]),
         reminders ? unengaged() : engaged(),
-        reminders ? undefined : isNotNull(restaurant.googleReviewUrl),
+        kind === 'review-request' ? isNotNull(restaurant.googleReviewUrl) : undefined,
         inBand,
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
@@ -358,6 +495,26 @@ export async function countAgedOut(
 }
 
 type Row = Awaited<ReturnType<typeof dueReminders>>[number];
+type InviteRow = Awaited<ReturnType<typeof dueReferralInvites>>[number];
+
+/** A selected invite row in the shape the referral invite templates are built from. */
+function inviteContext(row: InviteRow, origin: string): ReferralInviteContext {
+  return {
+    restaurantName: row.restaurant.name,
+    name: row.customer.name,
+    referralCode: row.customer.referralCode,
+    // Non-null by `inviteDueWhere`.
+    reward: row.reward!,
+    cap: row.cap,
+    unsubscribeToken: row.customer.unsubscribeToken,
+    contactEmail: row.restaurant.contactEmail,
+    postalAddress: row.restaurant.address,
+    slug: row.restaurant.slug,
+    logoKey: row.restaurant.logoKey,
+    accent: row.restaurant.accent,
+    origin
+  };
+}
 
 /**
  * A selected row in the shape the review-request templates are built from.
@@ -383,7 +540,7 @@ function reviewContext(row: Row, origin: string): ReviewRequestContext {
  * Whether the offer still deserves this stage, read fresh: a guest can engage
  * between the select and this row's send.
  */
-async function stillEligible(offerId: string, kind: 'reminder' | 'review-request') {
+async function stillEligible(offerId: string, kind: ScheduledKind) {
   const [fresh] = await db
     .select({ clickedAt: offer.clickedAt, redeemedAt: offer.redeemedAt })
     .from(offer)
@@ -406,12 +563,14 @@ const FREE: LegResult = { units: 0, providerCalled: false };
  * Claim, re-check, send, settle, for one row. The claim is what makes a
  * re-run safe: a stage already claimed returns null and is skipped.
  */
-async function deliver(
-  row: Row,
-  kind: 'reminder' | 'review-request',
-  build: (row: Row) => ReturnType<typeof reminderEmail>,
+async function deliver<R extends Row>(
+  row: R,
+  kind: ScheduledKind,
+  build: (row: R) => ReturnType<typeof reminderEmail>,
   summary: RunSummary,
-  now: Date
+  now: Date,
+  /** The campaign the row is ledgered under: the offer's own, except the invite's. */
+  claimCampaignId = row.offer.campaignId
 ): Promise<LegResult> {
   const id = await claimMessage({
     channel: 'email',
@@ -419,7 +578,7 @@ async function deliver(
     recipient: row.customer.email,
     restaurantId: row.restaurant.id,
     customerId: row.customer.id,
-    campaignId: row.offer.campaignId,
+    campaignId: claimCampaignId,
     offerId: row.offer.id
   });
   if (!id) return FREE;
@@ -447,7 +606,7 @@ async function deliver(
  * What one pass has learned about texting. `exhausted` is per restaurant;
  * `throttled` is provider-wide.
  */
-interface SmsPassState {
+export interface SmsPassState {
   exhausted: Set<string>;
   throttled: boolean;
 }
@@ -457,13 +616,14 @@ interface SmsPassState {
  * before the claim, the number is parsed to E.164 first, and Twilio's 21610
  * is an opt-out to cache rather than a failure to record.
  */
-async function deliverSms(
-  row: Row,
-  kind: 'reminder' | 'review-request',
-  build: (row: Row) => SmsMessage,
+async function deliverSms<R extends Row>(
+  row: R,
+  kind: ScheduledKind,
+  build: (row: R) => SmsMessage,
   summary: RunSummary,
   now: Date,
-  sms: SmsPassState
+  sms: SmsPassState,
+  claimCampaignId = row.offer.campaignId
 ): Promise<LegResult> {
   // Recorded per stage as well as per run, or a stage inheriting the flag
   // would finish looking untroubled.
@@ -488,7 +648,7 @@ async function deliverSms(
       recipient: row.customer.phone,
       restaurantId: row.restaurant.id,
       customerId: row.customer.id,
-      campaignId: row.offer.campaignId,
+      campaignId: claimCampaignId,
       offerId: row.offer.id
     });
     if (id) {
@@ -519,7 +679,7 @@ async function deliverSms(
       recipient: to,
       restaurantId: row.restaurant.id,
       customerId: row.customer.id,
-      campaignId: row.offer.campaignId,
+      campaignId: claimCampaignId,
       offerId: row.offer.id
     });
     // Another pass holds the claim: the tokens are refunded, the round trips charged.
@@ -616,12 +776,12 @@ async function runLegs(
  * the guarantee that every pass moves, or a page that cannot progress is
  * re-queried until the deadline.
  */
-async function drainStage(
+async function drainStage<R extends Row>(
   budget: Budget,
   summary: RunSummary,
   sms: SmsPassState,
-  due: () => Promise<Row[]>,
-  processRow: (row: Row) => Promise<boolean>,
+  due: () => Promise<R[]>,
+  processRow: (row: R) => Promise<boolean>,
   /** Where to hand over. Defaults to the whole run, the last stage's share. */
   limit: StageLimit = { floor: 0, until: budget.deadline }
 ): Promise<void> {
@@ -670,24 +830,36 @@ async function drainStage(
 }
 
 /**
- * Runs both stages. `origin` builds the links in the mail, so it must be the
+ * Runs every stage. `origin` builds the links in the mail, so it must be the
  * public origin, not the cron caller's request. `opts` exists for the tests.
  */
 export async function runSequence(
   origin: string,
   now = new Date(),
   opts: { deadlineMs?: number; budgetUnits?: number } = {}
-): Promise<{ reminders: RunSummary; reviewRequests: RunSummary }> {
+): Promise<{
+  reminders: RunSummary;
+  reviewRequests: RunSummary;
+  referralInvites: RunSummary;
+  rewards: RewardSummary;
+}> {
   const reminders = empty();
   const reviewRequests = empty();
+  const referralInvites = empty();
   const sms: SmsPassState = { exhausted: new Set(), throttled: false };
   const span = opts.deadlineMs ?? SEQUENCE_DEADLINE_MS;
   const budget: Budget = {
     units: opts.budgetUnits ?? SEQUENCE_BUDGET,
     deadline: Date.now() + span
   };
-  // The reminder stage is last, so its limit is the whole run; the review
-  // stage's is the reserve.
+  // The reminder stage is last, so its limit is the whole run; each stage
+  // before it leaves a reserve, in both currencies.
+  const share = (reserve: number): StageLimit => ({
+    floor: Math.floor(budget.units * reserve),
+    until: budget.deadline - Math.floor(span * reserve)
+  });
+  const rewardLimit = share(1 - REWARD_SHARE);
+  const inviteLimit = share(INVITE_RESERVE);
   const reviewLimit: StageLimit = {
     floor: Math.floor(budget.units * REMINDER_RESERVE),
     until: budget.deadline - Math.floor(span * REMINDER_RESERVE)
@@ -786,32 +958,103 @@ export async function runSequence(
     return runLegs(reviewRequests, budget, reviewLimit, legs);
   };
 
-  // Review requests first: the reminder stage arrives in cohorts (a birthday
+  const inviteRow = (row: InviteRow) => {
+    // Re-checked off the row, like consent: the owner's switch can move between
+    // the select and the send.
+    if (!inReferralProgrammeRow({ status: row.referralStatus }, row.customer)) {
+      return Promise.resolve(true);
+    }
+    const legs: Leg[] = [];
+    if (sendsEmail(row.stageChannels) && canEmail(row.restaurant, row.customer)) {
+      legs.push({
+        max: UNIT_EMAIL,
+        run: () =>
+          deliver(
+            row,
+            'referral-invite',
+            (r) => referralInviteEmailFor(inviteContext(r, origin)),
+            referralInvites,
+            now,
+            row.claimCampaignId
+          )
+      });
+    }
+
+    if (sendsSms(row.stageChannels)) {
+      legs.push({
+        max: UNIT_SMS,
+        run: () =>
+          deliverSms(
+            row,
+            'referral-invite',
+            (r) => referralInviteSmsFor(inviteContext(r, origin)),
+            referralInvites,
+            now,
+            sms,
+            row.claimCampaignId
+          )
+      });
+    }
+
+    return runLegs(referralInvites, budget, inviteLimit, legs);
+  };
+
+  /**
+   * A stage's selection can throw for a reason its rows never reach (an
+   * unusable timezone in `inviteHours` is one). Kept to that stage: the ones
+   * behind it still get their pass, and the fault is counted where it happened.
+   */
+  const guarded = async (name: string, errors: { errors: number }, run: () => Promise<void>) => {
+    try {
+      await run();
+    } catch (e) {
+      errors.errors++;
+      console.error(`sequence: ${name} stage failed: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+
+  // Rewards before anything: a promise already made, and few of them.
+  let rewards = emptyRewards();
+  await guarded('referral-reward', rewards, async () => {
+    rewards = await runReferralRewards(origin, now, budget, sms, rewardLimit);
+  });
+
+  // Invites next, in the slot the review request used to have to itself.
+  await guarded('referral-invite', referralInvites, () =>
+    drainStage(
+      budget,
+      referralInvites,
+      sms,
+      () => dueReferralInvites(now, sms),
+      inviteRow,
+      inviteLimit
+    )
+  );
+
+  // Review requests before reminders: the reminder stage arrives in cohorts (a birthday
   // morning lands a day's offers at once) and going first would spend the run
   // before a review request went out. A quarter of the run is held back for
   // it, in both currencies (`REMINDER_RESERVE`).
-  await drainStage(
-    budget,
-    reviewRequests,
-    sms,
-    () => dueReviewRequests(now, sms),
-    reviewRow,
-    reviewLimit
+  await guarded('review-request', reviewRequests, () =>
+    drainStage(
+      budget,
+      reviewRequests,
+      sms,
+      () => dueReviewRequests(now, sms),
+      reviewRow,
+      reviewLimit
+    )
   );
-  await drainStage(
-    budget,
-    reminders,
-    sms,
-    () => dueReminders(now, sms),
-    reminderRow,
-    reminderLimit
+  await guarded('reminder', reminders, () =>
+    drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow, reminderLimit)
   );
 
-  // After both stages, so it sees the window as the run left it. Non-throwing:
+  // After every stage, so it sees the window as the run left it. Non-throwing:
   // a count that cannot be taken must not fail a run that has delivered mail.
   for (const [kind, summary] of [
     ['reminder', reminders],
-    ['review-request', reviewRequests]
+    ['review-request', reviewRequests],
+    ['referral-invite', referralInvites]
   ] as const) {
     try {
       summary.agedOut = await countAgedOut(kind, now);
@@ -830,5 +1073,5 @@ export async function runSequence(
     }
   }
 
-  return { reminders, reviewRequests };
+  return { reminders, reviewRequests, referralInvites, rewards };
 }

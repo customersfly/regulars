@@ -13,7 +13,10 @@
       check that printed cards are still visible and scannable.
     </p>
     <ul class="ml-5 flex list-disc flex-col gap-1.5">
-      <li><strong>Sequence overdue:</strong> reminders and review requests may have stopped.</li>
+      <li>
+        <strong>Sequence overdue:</strong> reminders, referral invites, referral rewards and review requests
+        may have stopped.
+      </li>
       <li><strong>Birthdays overdue:</strong> birthday offers may be missed for the day.</li>
       <li>
         <strong>Broadcast drain overdue:</strong> running one-time campaigns may have stalled.
@@ -59,9 +62,9 @@
     </p>
     <p>
       A welcome text blocked by the daily spend budget appears as failed for manual retry. Broadcast
-      debt waits for budget to return. Reminders and reviews wait only within their sending windows,
-      and birthday texts only until local midnight. Messages that age out do not get a later
-      catch-up send.
+      debt waits for budget to return. Reminders, referral invites and reviews wait only within
+      their sending windows, a referral reward for up to 30 days, and birthday texts only until
+      local midnight. Messages that age out do not get a later catch-up send.
     </p>
   </div>
 

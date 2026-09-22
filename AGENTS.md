@@ -43,10 +43,14 @@ and invocation details. A new job must join the heartbeat watch ring (`WATCHES` 
 ## Architecture
 
 - **Shared modules:** `dashboard/`, `wall-clock.ts`, `sms.ts`, `monogram.ts`, `guest-name.ts`,
-  `redemption.ts`, `redeem-window.ts` and `offer-text.ts` must not import `$lib/server`.
+  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `referral-link.ts` must not import
+  `$lib/server`.
   Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
-  `sequence.ts` uses `unengaged()` / `engagedAt()` and `STAGE_CAMPAIGN_TYPES` for follow-ups.
+  `sequence.ts` uses `unengaged()` / `engagedAt()` and `STAGE_CAMPAIGN_TYPES` for follow-ups;
+  `inviteDueWhere` / `reviewDueWhere` decide who gets the referral invite or the review request;
+  their windows must not overlap, and the invite alone is held to `INVITE_HOURS`.
+  Referral rewards are runs of one through the same engine (`referral-rewards.ts`).
   Scheduled sends claim before provider calls; welcome sends record afterwards. Failed rows
   require admin action in `retries.ts`.
 - **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings.
@@ -55,7 +59,8 @@ and invocation details. A new job must join the heartbeat watch ring (`WATCHES` 
 - **Uploads:** all reads go through `getUpload` in `uploads.ts`. Never read `UPLOADS` directly;
   `UPLOADS_FALLBACK` must not be named elsewhere in app code.
 - **QR:** `qrSvg` is for screens, `qrPng` for downloads. Do not share their options or add a
-  raster library. `partnerSignupUrl` is the single partner URL builder.
+  raster library. `partnerSignupUrl` is the single partner URL builder, `referralUrl` the single
+  referral one.
 - **Campaigns:** owners and admins share `/dashboard/[slug]/campaigns`. Route factories in
   `broadcast-routes.ts` and `automation-routes.ts` authorize every action through `resolve`;
   specs exercise that boundary. Offers belong to campaigns through `offer_template.campaign_id`;
@@ -66,7 +71,7 @@ and invocation details. A new job must join the heartbeat watch ring (`WATCHES` 
   because its redirect leaves the origin. Anchor server-provided `redeemedAgoMs` to the device
   clock through `$lib/redeem-window`. Render gifts through `giftsToShow`; only `stampClick` and
   `redeemOffer` write `chosen_item_id`, in the same conditional update as engagement.
-- **Guest routes:** `/[slug]/vip`, `/go`, `/review`, `/unsubscribe`, `/resubscribe` stay chrome-free,
+- **Guest routes:** `/[slug]/vip`, `/go`, `/review`, `/r`, `/unsubscribe`, `/resubscribe` stay chrome-free,
   including errors (`guest/guest-error.svelte`). `restaurant.accent` is a `$lib/guest-accent` key,
   never a free colour.
 - **Dashboards:** owner and demo use `results.svelte` and `DashboardStats`. History providers owe

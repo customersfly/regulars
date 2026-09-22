@@ -56,10 +56,35 @@ Birthdays are fill-once to prevent repeatedly moving the offer date.
 
 **Each follow-up stage has its own channel column.** Reminder and review audiences differ from
 initial campaign sends. `STAGE_CAMPAIGN_TYPES` and `windows()` feed both sending and switch
-confirmations so enabling SMS accurately describes the guests already eligible.
+confirmations so enabling SMS accurately describes the guests already eligible. The referral
+invite is the exception that proves it: it reads the referral campaign's own `channels`, shared
+with the reward, because an invite by text promising a reward by email alone is one programme
+speaking in two voices.
 
 **The review request text goes through `/review/{token}`.** A short link fits the SMS budget;
 a 302 lets an edited Google review URL take effect in old messages. Email links directly to Google.
+
+**Referral links go through `/r/{code}`.** Short for the SMS budget and free of the slug, like
+`/review`. The code is its own column with a database default, never the offer or unsubscribe
+token: it is meant to be passed around, and those two are credentials. The default lives in the
+database, not in `$defaultFn`, because migrations run before the deploy and the old code must keep
+inserting guests in between. Attribution is written on insert only, like a partner code. That stops a guest already on the list being credited to anyone; a guest who joins again under a second email and phone is a new guest, and the per-guest reward limit is what bounds that. A referral beats a partner code so the friend stays
+a direct guest and the programme chains.
+
+**The referral invite ends where the review request begins.** A guest who joined at the
+restaurant is invited from an hour after first use, while the visit is fresh, and the invite's
+window closes at a day, exactly where the review request's opens. One pass therefore never owes a
+guest both, with no rule tying the two stages together: the review request is the same query for
+every guest. The invite is held outside 9am-9pm restaurant time (`INVITE_HOURS`): it trails a meal
+by an hour, and a late dinner would otherwise be a marketing text near midnight. The hours gate the
+send, not the window, so a held guest is waiting, not aged out. A day is deeper than the twelve-hour
+night, so a held invite always has a morning pass; an outage longer than that costs the invite,
+and the guest still gets the review request.
+
+**A referral reward follows the restaurant's doors.** An online-only restaurant never records a
+redemption, so "the friend used their gift" is a click there, a redemption in store, and either
+for both (`qualifiedAt`, the same notion as the dashboard's use rate). A plain scanner GET can
+stamp an online-only click and so earn a reward; the per-guest limit bounds that.
 
 **Guest emails carry the logo at `/{slug}/logo` on the request origin.** Replacing an upload deletes
 the old object, so an object-key URL would break delivered emails. The stable slug URL serves the
@@ -78,14 +103,23 @@ so fixes reach both. Scheduled sends claim before calling a provider; a definite
 refusal releases the claim, while an uncertain outcome stays failed for human review. SMS
 opt-outs and unusable numbers settle as skipped so they cannot remain due forever.
 
+**A referral reward is a run of one.** `offer_customer_active_uq` allows one offer per customer
+per run, so each reward is its own `campaign_run`, keyed `{referrer}:{friend}`. That makes "one
+per friend" `campaign_run_key_uq`'s, lets the fan-out engine issue, claim, send, settle and retry
+it unchanged, and leaves the load-bearing offer index alone. The run is born `done` because
+`campaign_run_live_uq` allows one running run per campaign. The limit is counted on runs inside the claiming statement; two overlapping ticks could overshoot it by one, which a slot table would fix and is not worth one. A run whose pass issued nothing (the referrer unsubscribed between the select and the send) is deleted again, or it would cost them a slot for nothing. Rewards issue from the hourly job, not the redeem action: no provider
+calls on the POST staff are watching, and the online stamp happens inside a redirect. The 30-day
+lookback, wide unlike every other window, is because the reward is a promise already made.
+
 **A retry is the same row.** It stays failed while the provider is called, avoiding the stale
 pending sweep. An attempts compare-and-set claims the retry; sibling checks prevent duplicate
 welcome retries. Success changes the row to sent, replaces the provider ID and clears old
 provider-event timestamps. Consent and current campaign state are checked again in the claim.
 
-**The reminder window is three days wide and both stages drain under a budget.** Bounded windows
+**The reminder window is three days wide and every stage drains under a budget.** Bounded windows
 avoid a backlog blast after downtime; draining beyond one page avoids aging out large cohorts.
-Review requests cannot consume the whole pass. SMS debt that cannot be paid must leave that
+Rewards go first with a capped share, then invites, then review requests, each leaving a reserve,
+so none can consume the whole pass. SMS debt that cannot be paid must leave that
 pass's selection so it cannot starve younger email work. Age-out reporting estimates missed sends;
 it is not another ledger.
 

@@ -117,6 +117,8 @@ export async function makeTemplate(restaurantId: string, over: Insert<typeof off
   return row;
 }
 
+const AUTOMATION_NAMES = { welcome: 'Welcome', birthday: 'Birthday', referral: 'Refer a friend' };
+
 /**
  * An automation campaign and the ordered set of offers it issues, one entry of
  * `templates` per offer. `channels` stays 'email' although provisioning
@@ -124,7 +126,7 @@ export async function makeTemplate(restaurantId: string, over: Insert<typeof off
  */
 export async function makeAutomation(
   restaurantId: string,
-  type: 'welcome' | 'birthday',
+  type: 'welcome' | 'birthday' | 'referral',
   over: Insert<typeof campaign> = {},
   templates: Insert<typeof offerTemplate>[] = [{}]
 ) {
@@ -133,7 +135,7 @@ export async function makeAutomation(
     .insert(campaign)
     .values({
       restaurantId,
-      name: type === 'welcome' ? 'Welcome' : 'Birthday',
+      name: AUTOMATION_NAMES[type],
       type,
       status: 'active',
       channels: 'email',
@@ -168,6 +170,23 @@ export async function makeWelcome(
   templates: Insert<typeof offerTemplate>[] = [{}]
 ) {
   return makeAutomation(restaurantId, 'welcome', { reviewChannels: 'email', ...over }, templates);
+}
+
+/**
+ * The referral programme and the reward it pays. On 'email' like every other
+ * automation here, although production starts it on 'both'.
+ */
+export async function makeReferral(
+  restaurantId: string,
+  over: Insert<typeof campaign> = {},
+  templates: Insert<typeof offerTemplate>[] = [{}]
+) {
+  return makeAutomation(
+    restaurantId,
+    'referral',
+    over,
+    templates.map((t) => ({ name: 'Refer a friend', description: '$5 off $15', ...t }))
+  );
 }
 
 /** A broadcast. Pass `templateId` for an offer drop, leave it for an announcement. */

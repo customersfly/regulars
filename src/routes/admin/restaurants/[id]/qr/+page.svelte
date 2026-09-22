@@ -274,6 +274,14 @@
           {data.direct.signups === 1 ? 'signup' : 'signups'}, {num.format(data.direct.used)} used their
           gift.
         </p>
+        {#if data.referred}
+          <p class="text-sm text-muted-foreground">
+            <span class="font-bold text-foreground">Referrals</span>:
+            {num.format(data.referred.signups)}
+            {data.referred.signups === 1 ? 'signup' : 'signups'}, {num.format(data.referred.used)} used
+            their gift.
+          </p>
+        {/if}
 
         <ul class="flex flex-col gap-3">
           {#each data.partners as partner (partner.key)}
