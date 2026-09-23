@@ -26,7 +26,7 @@
 </script>
 
 <div
-  class="relative flex flex-col gap-5 overflow-hidden rounded-[2rem] bg-foreground p-6 text-background sm:p-8"
+  class="relative flex flex-col gap-5 overflow-hidden rounded-[2rem] bg-charcoal p-6 text-charcoal-foreground sm:p-8"
 >
   <div
     class="absolute -top-12 -right-12 size-36 rounded-full bg-primary sm:-top-16 sm:-right-16 sm:size-52"
@@ -36,11 +36,11 @@
   <div class="relative flex flex-col gap-3 pr-20 sm:pr-32">
     <p class="text-sm font-bold">Guest pass</p>
     <p class="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[0.9]">Trattoria Sole</p>
-    <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-background/75">
+    <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-charcoal-foreground/75">
       <span>~3 min</span>
       <span>
         {#if name}
-          Admits <span class="font-medium text-background">{name}</span>: guest, then owner
+          Admits <span class="font-medium text-charcoal-foreground">{name}</span>: guest, then owner
         {:else}
           Admits one: guest, then owner
         {/if}
@@ -55,7 +55,7 @@
     <ArrowRightIcon />
   </Button>
 
-  <p class="relative text-[13px] leading-relaxed text-background/75">
+  <p class="relative text-[13px] leading-relaxed text-charcoal-foreground/75">
     The email and the text are really sent. Everything you enter is deleted after {retentionDays}
     days.
   </p>

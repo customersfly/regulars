@@ -173,3 +173,11 @@ band forced the dark tokens in both themes, which dropped a black slab into the 
 is a rule top and bottom plus one shallow step to `secondary`. Shallow because `--primary-ink` is
 measured against the page and the card, and a band is a third surface under it. Dark has nothing
 below `--background` to step down to, so the band takes no tint there.
+
+**Charcoal blocks are charcoal in both themes.** The hero, the phone menu, the contact block and
+the demo pass were `bg-foreground`, which is charcoal in the light and cream in the dark: the dark
+page opened on a bright slab and the menu flashed a white sheet over it. They take `--charcoal`,
+a surface below the ground in both themes (the dark card is the step above it), with the dark
+theme's foreground as their ink, so the amber disc and the display type read the same way on
+either page. It is a surface with its own tokens like `peach`, not a pinned palette: `dark:`
+utilities still apply inside it. The pitch deck keeps `bg-foreground` under its `.light` wrapper.

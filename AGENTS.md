@@ -20,15 +20,18 @@ and `.env.example` when affected.
   `signup-preview`, `sign-in-art`, deck) keep literal `oklch()` palettes across themes.
 - The lamp rule: `--primary` (amber) fills one control or tile per screen and is never a surface
   that text or other controls sit on. Amber as text is `--primary-ink` only, which is measured
-  against the ground and the card. A charcoal block may carry one flat amber disc as decoration,
-  never under text. The mark takes `currentColor`: the lamp on charcoal, the ink on light grounds.
+  against the ground and the card. A charcoal block is `bg-charcoal text-charcoal-foreground`, the
+  surface below the ground in both themes; never `bg-foreground`, which flips to cream in the dark.
+  It may carry one flat amber disc as decoration, never under text. The mark takes `currentColor`:
+  the lamp on charcoal, the ink on light grounds.
 - One family, two ends: `font-display` is Rubik 800 with tight tracking for section titles and
   figures; body and card titles are Rubik 400 to 700. No serif anywhere. Tracked caps are only for
   printed objects and table heads, never a kicker above a heading.
 - Surfaces: tiles are `bg-card` with `shadow-hard` on the light ground and no shadow in dark.
   No other shadows except a dialog's. Radius comes from `--radius` (10px base): controls and fields
-  are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. Charcoal blocks use
-  `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
+  are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. A charcoal block's
+  plain control is `bg-charcoal-foreground text-charcoal`; `cta-inverse` lights its text and counts
+  as the lamp.
 - CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
   `cta` / `cta-sm`; guest doors use `guest` in the restaurant's ink.
 - Scrolling tab rails use the `rail` action and `rail-fade`. `CONTACT_EMAIL` in `$lib/constants.ts`

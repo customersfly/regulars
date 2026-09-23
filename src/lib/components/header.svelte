@@ -301,19 +301,20 @@
 
 <!-- The phone menu is the charcoal block, inset from the edges and carrying its
      own wordmark and close control, so it covers the bar rather than sitting
-     under it. One flat amber disc, bottom right, clear of every line of text. -->
+     under it. `bg-charcoal` is dark in both themes, so opening it never flashes
+     a cream sheet over a dark page. One flat amber disc, bottom right, clear of
+     every line of text. -->
 {#if mobileMenuOpen}
   <div
     id="mobile-menu"
-    class="fixed inset-2 z-50 flex flex-col overflow-hidden rounded-3xl bg-foreground text-background sm:inset-3 lg:hidden"
+    class="fixed inset-2 z-50 flex flex-col overflow-hidden rounded-3xl bg-charcoal text-charcoal-foreground sm:inset-3 lg:hidden"
     transition:fade={{ duration: 120 }}
   >
     <div class="relative flex flex-1 flex-col gap-6 overflow-y-auto p-6">
       <div class="flex items-center justify-between">
         <span class="flex items-center gap-2 font-display text-lg">
-          <!-- The panel is charcoal in the light and the ground's cream in the
-               dark, so the mark takes the lamp on the first and the ink on the second. -->
-          <Logo class="size-6 text-primary dark:text-background" />
+          <!-- Charcoal in both themes, so the mark is always the lamp here. -->
+          <Logo class="size-6 text-primary" />
           CustomersFly
         </span>
         <button
@@ -361,7 +362,7 @@
               {#if user.image}
                 <Avatar.Image src={user.image} alt={user.name} referrerpolicy="no-referrer" />
               {/if}
-              <Avatar.Fallback class="bg-card font-display text-foreground">
+              <Avatar.Fallback class="bg-charcoal-foreground font-display text-charcoal">
                 {initial(user.name)}
               </Avatar.Fallback>
             </Avatar.Root>
@@ -374,7 +375,7 @@
             {#if isAdmin}
               <Item.Root
                 variant="outline"
-                class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
+                class="cursor-pointer rounded-xl border-2 border-charcoal-foreground/25 text-start"
               >
                 {#snippet child({ props })}
                   <a href="/admin" onclick={() => (mobileMenuOpen = false)} {...props}>
@@ -392,7 +393,7 @@
             {#if isOwner}
               <Item.Root
                 variant="outline"
-                class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
+                class="cursor-pointer rounded-xl border-2 border-charcoal-foreground/25 text-start"
               >
                 {#snippet child({ props })}
                   <a href="/dashboard" onclick={() => (mobileMenuOpen = false)} {...props}>
@@ -409,7 +410,7 @@
             {/if}
             <Item.Root
               variant="outline"
-              class="cursor-pointer rounded-xl border-2 border-background/25 text-start"
+              class="cursor-pointer rounded-xl border-2 border-charcoal-foreground/25 text-start"
             >
               {#snippet child({ props })}
                 <button
@@ -438,7 +439,7 @@
             <Button
               href="/login"
               size="cta"
-              class="bg-card font-bold text-foreground hover:bg-card/90"
+              class="bg-charcoal-foreground font-bold text-charcoal hover:bg-charcoal-foreground/90"
               onclick={() => (mobileMenuOpen = false)}
             >
               Log in
@@ -454,23 +455,23 @@
               if (value) userPrefersMode.current = value as 'light' | 'dark' | 'system';
             }
           }
-          class="inline-flex w-full rounded-xl border-2 border-background/20 p-1"
+          class="inline-flex w-full rounded-xl border-2 border-charcoal-foreground/20 p-1"
         >
           <ToggleGroup.Item
             value="light"
-            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
+            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-charcoal-foreground data-[state=on]:text-charcoal"
           >
             <SunIcon class="mr-2" /> Light
           </ToggleGroup.Item>
           <ToggleGroup.Item
             value="dark"
-            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
+            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-charcoal-foreground data-[state=on]:text-charcoal"
           >
             <MoonIcon class="mr-2" /> Dark
           </ToggleGroup.Item>
           <ToggleGroup.Item
             value="system"
-            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground"
+            class="flex-1 gap-1.5 rounded-lg! border-0 bg-transparent data-[state=on]:bg-charcoal-foreground data-[state=on]:text-charcoal"
           >
             <MonitorIcon class="mr-2" /> System
           </ToggleGroup.Item>

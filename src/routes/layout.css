@@ -36,6 +36,12 @@
      Charcoal on either clears 10:1. */
   --peach: oklch(0.88 0.08 45);
   --lilac: oklch(0.87 0.07 300);
+  /* The charcoal block (hero, phone menu, contact block, demo pass): the one
+     surface the ground steps down to, in both themes. Its ink is the dark
+     theme's foreground, 13.6:1. Never `bg-foreground`, which is cream in the
+     dark. See docs/decisions.md, "Charcoal blocks are charcoal in both themes". */
+  --charcoal: oklch(0.24 0.012 60);
+  --charcoal-foreground: oklch(0.96 0.01 85);
   --border: oklch(0.86 0.01 80);
   --input: oklch(0.86 0.01 80);
   --ring: oklch(0.86 0.17 88);
@@ -79,6 +85,10 @@
   --destructive: oklch(0.78 0.14 25);
   --peach: oklch(0.34 0.05 45);
   --lilac: oklch(0.33 0.05 300);
+  /* Below the ground (0.19), where the card is the step above it: the block
+     stays the darkest thing on the page instead of flipping to cream. */
+  --charcoal: oklch(0.13 0.01 60);
+  --charcoal-foreground: oklch(0.96 0.01 85);
   --border: oklch(0.33 0.012 60);
   --input: oklch(0.36 0.012 60);
   --ring: oklch(0.86 0.17 88);
@@ -122,6 +132,8 @@
   --color-destructive: var(--destructive);
   --color-peach: var(--peach);
   --color-lilac: var(--lilac);
+  --color-charcoal: var(--charcoal);
+  --color-charcoal-foreground: var(--charcoal-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);

@@ -5,15 +5,18 @@
 </script>
 
 <!--
-  The charcoal block with one flat amber disc. On a wide screen the welcome text
-  sits on the disc, which is why its captions take the lamp's own ink there.
-  Narrow, the hero says one thing: the disc stays a corner, the headline starts
-  below it, and the welcome text is shown in step two of the loop instead, where
-  it is what that step is about. Nothing is blurred, tinted or lifted.
+  The charcoal block with one flat amber disc. It is `bg-charcoal`, the surface
+  below the ground in both themes, so the page opens on the same dark stage in
+  the dark as in the light rather than on a cream slab. On a wide screen the
+  welcome text sits on the disc, which is why its captions take the lamp's own
+  ink there. Narrow, the hero says one thing: the disc stays a corner, the
+  headline starts below it, and the welcome text is shown in step two of the
+  loop instead, where it is what that step is about. Nothing is blurred, tinted
+  or lifted.
 -->
 <section class="px-4 pb-10 sm:px-6 lg:px-10">
   <div
-    class="relative mx-auto flex w-full max-w-7xl flex-col justify-end gap-8 overflow-hidden rounded-[2rem] bg-foreground px-6 py-10 text-background sm:px-10 sm:py-14 lg:min-h-[40rem] lg:px-16 lg:py-18"
+    class="relative mx-auto flex w-full max-w-7xl flex-col justify-end gap-8 overflow-hidden rounded-[2rem] bg-charcoal px-6 py-10 text-charcoal-foreground sm:px-10 sm:py-14 lg:min-h-[40rem] lg:px-16 lg:py-18"
   >
     <!-- Narrow, the disc is a corner the headline starts below; wide, it is the
          surface the welcome text sits on. Either way no line runs across its edge. -->
