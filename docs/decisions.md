@@ -135,6 +135,11 @@ token before the owner clicked. The unknown-address path stays silent. Rate limi
 actions call `auth.api.*` directly, which bypasses Better Auth's limiter, and the plugin's own HTTP
 endpoints are closed with `disabledPaths` because they would bypass ours.
 
+**The auth tables are whatever `auth generate` emits.** Better Auth 1.7.0 to 1.7.2 keyed an
+account on `issuer` (migration 0026) and 1.7.3 went back to the provider key (0038). Regenerate
+after every Better Auth upgrade rather than hand-editing; the 1.7.3 startup check refuses to serve
+auth when the Drizzle schema declares a required column the library no longer writes.
+
 **Administrators are a `user.role` row, never configuration.** An `ADMIN_EMAILS` variable minted
 privilege from the public login action and silently undid demotion.
 
