@@ -113,7 +113,8 @@ GitHub Actions deploys both Workers using the Cloudflare adapter already configu
 - **PR:** lint, type-check both Workers, test, verify schema/migration consistency, build, create
   a Neon branch `preview/pr-<number>`, migrate it, and deploy a Worker Preview named
   `pr-<number>` under the `customersfly` Worker, at
-  `https://pr-<number>-customersfly.customersfly.workers.dev` (also printed by the deploy step).
+  `https://pr-<number>-customersfly.customersfly.workers.dev`, recorded on the PR as a GitHub
+  Deployment.
   Each Preview carries its own `DATABASE_URL` and `ORIGIN`; every other secret comes
   from the Previews Base configuration (`wrangler preview base-config secret put`), which new
   Previews copy when created. Closing the PR deletes the Neon branch and the Preview. The preview
