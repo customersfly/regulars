@@ -1,20 +1,12 @@
 {
   "name": "customersfly",
   "main": ".svelte-kit/cloudflare/_worker.js",
-  "compatibility_date": "2026-08-04",
+  "compatibility_date": "2026-09-08",
   "assets": {
     "binding": "ASSETS",
     "directory": ".svelte-kit/cloudflare"
   },
-  "observability": {
-    "logs": {
-      "enabled": true,
-      "invocation_logs": true
-    },
-    "traces": {
-      "enabled": true
-    }
-  },
+  "observability": { "enabled": true },
 
   "r2_buckets": [
     {
@@ -27,15 +19,7 @@
   // --name pr-<number>`), with its own secrets and URL. Previews inherit nothing
   // from the top level, so what they need is restated here.
   "previews": {
-    "observability": {
-      "logs": {
-        "enabled": true,
-        "invocation_logs": true
-      },
-      "traces": {
-        "enabled": true
-      }
-    },
+    "observability": { "enabled": true },
 
     // A preview's database is a Neon *branch* of production, so it holds
     // production's `logo_key` and `qr_pdf_key` — naming objects that live

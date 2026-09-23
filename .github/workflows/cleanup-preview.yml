@@ -18,11 +18,12 @@ jobs:
           branch: preview/pr-${{ github.event.number }}
           api_key: ${{ secrets.NEON_API_KEY }}
       # A PR closed before its first deploy has no Preview; that is not a failure.
-      # No checkout here, so the action installs its own (latest) wrangler.
+      # No checkout here, so the action installs its own (latest) wrangler and
+      # there is no wrangler.jsonc to read the Worker name from.
       - name: Delete Worker Preview
         continue-on-error: true
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: preview delete --name pr-${{ github.event.number }} --skip-confirmation
+          command: preview delete --worker-name customersfly --name pr-${{ github.event.number }} --skip-confirmation

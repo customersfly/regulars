@@ -1,8 +1,8 @@
 {
   "name": "customersfly-cron",
   "main": "src/index.ts",
-  "compatibility_date": "2026-06-16",
-  "observability": { "logs": { "enabled": true } },
+  "compatibility_date": "2026-09-08",
+  "observability": { "enabled": true },
 
   // Matched literally in src/index.ts, so change them there too. The hourly jobs sit off the
   // top of the hour (where everyone's crons fire) and half an hour apart so they never contend.
