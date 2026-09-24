@@ -4,7 +4,7 @@ import { restaurant } from './db/schema';
 import { generateOfferToken } from './codes';
 import { compose, type Message } from './messages';
 import { redeemsInStore, modeOf } from '$lib/redemption';
-import type { AutomationCampaign, AutomationType } from './offers';
+import type { AutomationCampaign, AutomationType } from './automations';
 import { REFERRAL_DEFAULTS } from './referrals';
 import { sendsSms } from './sending';
 // The stage list is derived from the sender's policy, never listed by hand.

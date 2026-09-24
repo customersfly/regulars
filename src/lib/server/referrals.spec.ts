@@ -10,7 +10,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { campaign } from './db/schema';
-import { ensureReferralCampaign, findReferralCampaign } from './offers';
+import { upsertAutomation, findAutomation } from './automations';
 import { signupSources, sourceCounts } from './partners';
 import { referralPath, referralUrl } from '$lib/guest-links';
 import {
@@ -68,7 +68,7 @@ describe('the reward limit', () => {
 
     expect(await setRewardCap(rest.id, 9)).toBe(true);
 
-    expect((await findReferralCampaign(rest.id))?.rewardCap).toBe(9);
+    expect((await findAutomation(rest.id, 'referral'))?.rewardCap).toBe(9);
     const db = await testDb();
     const [untouched] = await db.select().from(campaign).where(eq(campaign.id, theirs.id));
     expect(untouched.rewardCap).toBe(5);
@@ -82,16 +82,16 @@ describe('the reward limit', () => {
   });
 });
 
-describe('ensureReferralCampaign', () => {
+describe('upsertAutomation, for the referral programme', () => {
   beforeEach(resetDb);
 
   it('creates the programme switched off, once, with the reward it was given', async () => {
     const rest = await makeRestaurant();
 
-    await ensureReferralCampaign(rest.id, { description: '$5 off $15' });
-    await ensureReferralCampaign(rest.id, { description: '$5 off $15' });
+    await upsertAutomation(rest.id, 'referral', { description: '$5 off $15' });
+    await upsertAutomation(rest.id, 'referral', { description: '$5 off $15' });
 
-    const found = await findReferralCampaign(rest.id);
+    const found = await findAutomation(rest.id, 'referral');
     expect(found).toMatchObject({ status: 'draft', channels: 'both', description: '$5 off $15' });
     expect(found?.offers).toHaveLength(1);
     const db = await testDb();

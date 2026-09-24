@@ -70,7 +70,9 @@ schedules. The cron README owns schedule and invocation details. A new job must 
 - **Campaigns:** owners and admins share `/dashboard/[slug]/campaigns`. Route factories in
   `broadcast-routes.ts` and `automation-routes.ts` authorize every action through `resolve`;
   specs exercise that boundary. Offers belong to campaigns through `offer_template.campaign_id`;
-  writers in `offers.ts` scope by restaurant and campaign. Retire offers, never delete them.
+  the writers in `automations.ts` take a restaurant and a type, never a campaign id, and each
+  type's rules (set size, switching off, start state) are `AUTOMATION_POLICY`. Retire offers,
+  never delete them.
   Text-switch confirmations must name the audience they actually reach, including guests
   already in follow-up windows.
 - **Offer page:** `/go/{token}` hosted doors are POSTs. The online form has no `use:enhance`

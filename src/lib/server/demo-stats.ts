@@ -3,7 +3,7 @@ import { db } from './db';
 import { customer, offer } from './db/schema';
 import { DEMO_BASELINE, demoHistory, type Restaurant } from './demo';
 import { localToday } from './dashboard-history';
-import { findWelcomeCampaign } from './offers';
+import { automationRow } from './automations';
 import { HISTORY_DAYS, addDays, parseDay } from '$lib/dashboard/series';
 import type { DashboardStats } from '$lib/dashboard/stats';
 import { modeOf } from '$lib/redemption';
@@ -22,7 +22,7 @@ export async function demoDashboardStats(rest: Restaurant): Promise<DashboardSta
     .where(eq(customer.restaurantId, rest.id));
   const mode = modeOf(rest.redemption);
   // Scoped to the welcome campaign, as the owner dashboard's figures are.
-  const welcome = await findWelcomeCampaign(rest.id);
+  const welcome = await automationRow(rest.id, 'welcome');
   const [off] = await db
     .select({
       issued: count(),

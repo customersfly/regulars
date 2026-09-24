@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { makeReferral, makeRestaurant } from '../../../tests/support/seed';
-import { ensureReferralCampaign, findReferralCampaign } from '../offers';
+import { upsertAutomation, findAutomation } from '../automations';
 import { campaign, offerTemplate } from './schema';
 
 // Migration 0037 gives every restaurant that exists when it runs the referral
@@ -37,7 +37,7 @@ describe('the referral migration’s seed', () => {
     await runSeed();
 
     for (const rest of [one, two]) {
-      expect(await findReferralCampaign(rest.id)).toMatchObject({
+      expect(await findAutomation(rest.id, 'referral')).toMatchObject({
         status: 'draft',
         channels: 'both',
         rewardCap: 5,
@@ -45,7 +45,7 @@ describe('the referral migration’s seed', () => {
         promoCode: null
       });
     }
-    expect(await findReferralCampaign(demo.id)).toBeUndefined();
+    expect(await findAutomation(demo.id, 'referral')).toBeUndefined();
   });
 
   it('can run twice, and leaves a programme that already exists alone', async () => {
@@ -57,7 +57,7 @@ describe('the referral migration’s seed', () => {
     await runSeed();
     await runSeed();
 
-    expect(await findReferralCampaign(rest.id)).toMatchObject({
+    expect(await findAutomation(rest.id, 'referral')).toMatchObject({
       status: 'active',
       rewardCap: 9,
       description: 'A free dessert'
@@ -76,14 +76,14 @@ describe('the referral migration’s seed', () => {
     const rest = await makeRestaurant();
     await runSeed();
 
-    await ensureReferralCampaign(rest.id, { description: '$10 off $30' });
+    await upsertAutomation(rest.id, 'referral', { description: '$10 off $30' });
 
     const db = await testDb();
     const offers = await db
       .select({ id: offerTemplate.id, description: offerTemplate.description })
       .from(offerTemplate)
       .where(eq(offerTemplate.restaurantId, rest.id));
-    const found = await findReferralCampaign(rest.id);
+    const found = await findAutomation(rest.id, 'referral');
     expect(offers).toEqual([{ id: `${found!.campaignId}-offer-1`, description: '$10 off $30' }]);
   });
 });

@@ -2,7 +2,7 @@ import { asc, count, desc, eq, sql, and } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { dashboardHistory, localToday } from './dashboard-history';
-import { findWelcomeCampaign } from './offers';
+import { automationRow } from './automations';
 import { signupSources } from './partners';
 import type { DashboardStats } from '$lib/dashboard/stats';
 import { modeOf } from '$lib/redemption';
@@ -25,8 +25,9 @@ export interface StatsRestaurant {
 
 export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats> {
   const mode = modeOf(rest.redemption);
-  // Not awaited up front: only the campaign-scoped queries wait on it.
-  const welcomeCampaign = findWelcomeCampaign(rest.id);
+  // Not awaited up front: only the campaign-scoped queries wait on it. The row,
+  // not the issuing set: a welcome with every offer retired still has a funnel.
+  const welcomeCampaign = automationRow(rest.id, 'welcome');
 
   const [[signups], [offers], [firstReading], [latestReading], history, sources] =
     await Promise.all([

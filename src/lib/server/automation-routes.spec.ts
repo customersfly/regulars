@@ -11,11 +11,10 @@ import {
   makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
-import { findCampaign } from './offers';
 import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';
 import { ownerStats } from './dashboard-stats';
 import { campaign } from './db/schema';
-import { findWelcomeCampaign, type AutomationType } from './offers';
+import { findAutomation, type AutomationType } from './automations';
 
 // The route is wiring; every rule lives in the factory, driven here through
 // the `resolve` that names the restaurant.
@@ -49,7 +48,7 @@ async function save(
   fields: Record<string, string> = {}
 ) {
   // The set's first offer unless a caller names another.
-  const found = await findCampaign(restaurantId, type);
+  const found = await findAutomation(restaurantId, type);
   return actionsFor(async () => ({ ...REST, id: restaurantId }), type).saveOffer(
     eventPosting({ description, templateId: found?.templateId ?? '', ...fields })
   );
@@ -114,7 +113,7 @@ describe('editing an automation offer', () => {
     await save(rest.id, 'A free tiramisù', 'welcome', {
       orderingUrl: 'https://order.example/items/tiramisu'
     });
-    expect((await findCampaign(rest.id, 'welcome'))?.orderingUrl).toBe(
+    expect((await findAutomation(rest.id, 'welcome'))?.orderingUrl).toBe(
       'https://order.example/items/tiramisu'
     );
 
@@ -126,7 +125,7 @@ describe('editing an automation offer', () => {
 
     // An emptied box means "back to the ordering page".
     await save(rest.id, 'A free tiramisù', 'welcome', { orderingUrl: '' });
-    expect((await findCampaign(rest.id, 'welcome'))?.orderingUrl).toBeNull();
+    expect((await findAutomation(rest.id, 'welcome'))?.orderingUrl).toBeNull();
   });
 
   it('leaves the link alone when the form never carried the field', async () => {
@@ -139,7 +138,7 @@ describe('editing an automation offer', () => {
 
     await save(rest.id, 'A free tiramisù, reworded');
 
-    expect((await findCampaign(rest.id, 'welcome'))?.orderingUrl).toBe(
+    expect((await findAutomation(rest.id, 'welcome'))?.orderingUrl).toBe(
       'https://order.example/items/tiramisu'
     );
   });
@@ -150,7 +149,7 @@ describe('editing an automation offer', () => {
 
     await save(rest.id, 'A free tiramisù on your next visit');
 
-    expect((await findWelcomeCampaign(rest.id))?.description).toBe(
+    expect((await findAutomation(rest.id, 'welcome'))?.description).toBe(
       'A free tiramisù on your next visit'
     );
   });
@@ -165,7 +164,7 @@ describe('editing an automation offer', () => {
       status: 400,
       data: { message: 'Please describe the welcome offer.' }
     });
-    expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
+    expect((await findAutomation(rest.id, 'welcome'))?.description).toBe(template.description);
   });
 
   it('does not switch a draft on by saving its wording', async () => {
@@ -188,7 +187,7 @@ describe('editing an automation offer', () => {
     await expect(
       actions.saveOffer(eventPosting({ description: 'Sneaky rewrite', templateId: template.id }))
     ).rejects.toThrow('not yours');
-    expect((await findWelcomeCampaign(rest.id))?.description).toBe(template.description);
+    expect((await findAutomation(rest.id, 'welcome'))?.description).toBe(template.description);
   });
 });
 
@@ -230,7 +229,7 @@ describe('an automation’s offer set', () => {
 
   /** The welcome set as the owner's page reads it: active, in order. */
   async function setOf(restaurantId: string) {
-    const found = await findCampaign(restaurantId, 'welcome');
+    const found = await findAutomation(restaurantId, 'welcome');
     return (found?.offers ?? []).map((o) => o.description);
   }
 
@@ -246,7 +245,7 @@ describe('an automation’s offer set', () => {
 
     expect(await setOf(rest.id)).toEqual(['A free starter', 'A free dessert']);
     // The first offer stays the one the admin form edits.
-    expect((await findWelcomeCampaign(rest.id))?.description).toBe('A free starter');
+    expect((await findAutomation(rest.id, 'welcome'))?.description).toBe('A free starter');
   });
 
   it('stops at the cap, and retiring one makes room', async () => {
@@ -265,7 +264,7 @@ describe('an automation’s offer set', () => {
     expect(refused.status).toBe(400);
     expect(refused.data.message).toContain('up to 5');
 
-    const { offers } = (await findCampaign(rest.id, 'welcome'))!;
+    const { offers } = (await findAutomation(rest.id, 'welcome'))!;
     await offerAction('retireOffer', rest.id, { templateId: offers[4].id });
     expect(await offerAction('addOffer', rest.id, { description: 'Offer 6' })).toMatchObject({
       added: true
@@ -294,7 +293,7 @@ describe('an automation’s offer set', () => {
       { description: 'Second' },
       { description: 'Third' }
     ]);
-    const { offers } = (await findCampaign(rest.id, 'welcome'))!;
+    const { offers } = (await findAutomation(rest.id, 'welcome'))!;
 
     await offerAction('moveOffer', rest.id, { templateId: offers[2].id, direction: 'up' });
     expect(await setOf(rest.id)).toEqual(['First', 'Third', 'Second']);
@@ -327,7 +326,7 @@ describe('an automation’s offer set', () => {
       { description: 'A free starter' },
       { description: 'A free dessert' }
     ]);
-    const { offers } = (await findCampaign(rest.id, 'welcome'))!;
+    const { offers } = (await findAutomation(rest.id, 'welcome'))!;
 
     expect(await offerAction('retireOffer', rest.id, { templateId: offers[1].id })).toMatchObject({
       retired: true
@@ -809,14 +808,14 @@ describe('the referral programme’s page', () => {
     const rest = await programme();
 
     expect(await saveCap(rest.id, '8')).toEqual({ capSaved: true });
-    expect((await findCampaign(rest.id, 'referral'))?.rewardCap).toBe(8);
+    expect((await findAutomation(rest.id, 'referral'))?.rewardCap).toBe(8);
 
     await expect(
       actionsFor(async () => {
         throw new Error('not a member');
       }, 'referral').saveCap(eventPosting({ cap: '9' }))
     ).rejects.toThrow('not a member');
-    expect((await findCampaign(rest.id, 'referral'))?.rewardCap).toBe(8);
+    expect((await findAutomation(rest.id, 'referral'))?.rewardCap).toBe(8);
   });
 
   it('refuses a limit that is not a whole number from 1 to 50', async () => {
@@ -824,7 +823,7 @@ describe('the referral programme’s page', () => {
     for (const bad of ['0', '51', '2.5', '', 'lots']) {
       expect(await saveCap(rest.id, bad)).toMatchObject({ status: 400 });
     }
-    expect((await findCampaign(rest.id, 'referral'))?.rewardCap).toBe(5);
+    expect((await findAutomation(rest.id, 'referral'))?.rewardCap).toBe(5);
   });
 
   it('has no reward limit on any other automation, and sends one offer', async () => {

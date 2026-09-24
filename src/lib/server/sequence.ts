@@ -19,7 +19,7 @@ import { deliver, Pacer, scheduledLedger, sendBudget, type LegOutcome } from './
 import { isEmailConfigured, type EmailMessage } from './email/resend';
 import { compose, type Message } from './messages';
 import type { ScheduledKind } from './ledger';
-import { firstActiveOfferText } from './offers';
+import { firstActiveOfferText } from './automations';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
 import { emptyRewards, runReferralRewards, type RewardSummary } from './referral-rewards';
 import { REFERRAL_DEFAULTS } from './referrals';

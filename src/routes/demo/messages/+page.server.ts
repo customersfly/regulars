@@ -4,7 +4,7 @@ import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from 
 import { compose, type Message } from '$lib/server/messages';
 import { segments, sendsSms } from '$lib/sms';
 import { firstName } from '$lib/guest-name';
-import { findWelcomeCampaign } from '$lib/server/offers';
+import { findAutomation } from '$lib/server/automations';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -19,7 +19,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   // The visitor's own offer when there is one, sample data otherwise.
   const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
 
-  const welcome = await findWelcomeCampaign(rest.id);
+  const welcome = await findAutomation(rest.id, 'welcome');
 
   // The gifts still open to the visitor, or the welcome's whole set: every
   // preview is built from the list, as the real sends are.

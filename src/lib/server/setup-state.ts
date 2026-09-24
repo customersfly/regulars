@@ -8,8 +8,8 @@ import { redeemsOnline, modeOf } from '$lib/redemption';
 /**
  * What is still missing from a restaurant's setup. No `pausedAt` check (a state
  * the admin chose) and no "missing welcome campaign" check: the create route
- * deletes the restaurant if `ensureWelcomeCampaign` throws, and
- * `healEmptyAutomation` restores a welcome left with every offer retired.
+ * deletes the restaurant if `provisionAutomations` throws, and
+ * `repairAutomations` restores a welcome left with every offer retired.
  */
 
 export type SetupCheckKey = 'ordering-url' | 'address' | 'review-link' | 'contact-email' | 'owner';

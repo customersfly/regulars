@@ -22,7 +22,7 @@ import { isEmailConfigured } from './email/resend';
 import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
 import { paged, type PageRequest, type Paged } from './paging';
 import { compose, messageTypeOf, type Message } from './messages';
-import { firstActiveOfferText } from './offers';
+import { firstActiveOfferText } from './automations';
 import { consumeRateLimit } from './rate-limit';
 import { rewardFriendName } from './referral-rewards';
 import { REFERRAL_DEFAULTS } from './referrals';

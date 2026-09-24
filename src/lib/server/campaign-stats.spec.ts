@@ -9,7 +9,7 @@ import {
 } from '../../tests/support/seed';
 import { modeOf } from '$lib/redemption';
 import { automationStats, offerStats } from './campaign-stats';
-import { retireAutomationTemplate } from './offers';
+import { retireOffer } from './automations';
 
 describe('automationStats', () => {
   beforeEach(resetDb);
@@ -208,8 +208,8 @@ describe('offerStats', () => {
       { clickedAt: new Date() },
       [{ templateId: templates[0].id }]
     );
-    await retireAutomationTemplate(rest.id, welcome.id, templates[0].id);
-    await retireAutomationTemplate(rest.id, welcome.id, templates[1].id);
+    await retireOffer(rest.id, 'welcome', templates[0].id);
+    await retireOffer(rest.id, 'welcome', templates[1].id);
 
     const rows = await offerStats(scopeFor(rest, welcome.id));
 

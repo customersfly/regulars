@@ -21,7 +21,7 @@ import { isSmsConfigured } from '$lib/server/sms/twilio';
 import { deliver, recordLedger, signupBudget, type LegOutcome } from '$lib/server/delivery';
 import { compose } from '$lib/server/messages';
 import { resubscribeUrl } from '$lib/guest-links';
-import { findWelcomeCampaign, plannedItemsFor } from '$lib/server/offers';
+import { findAutomation, plannedItemsFor } from '$lib/server/automations';
 import {
   giftsToShow,
   ensureOfferItems,
@@ -121,7 +121,7 @@ function resubmittedFields(
 
 /** Every restaurant has a welcome campaign; its absence is broken data, not a case to handle. */
 async function requireWelcome(restaurantId: string, slug: string) {
-  const welcome = await findWelcomeCampaign(restaurantId);
+  const welcome = await findAutomation(restaurantId, 'welcome');
   if (!welcome) {
     console.error(`vip: restaurant ${slug} (${restaurantId}) has no welcome campaign`);
     error(500, 'This signup page is not fully set up yet.');

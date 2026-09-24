@@ -22,7 +22,7 @@ import {
   offerTemplate,
   restaurant
 } from './db/schema';
-import { firstActiveOfferId } from './offers';
+import { firstActiveOfferId } from './automations';
 import { fanOutRun, recipientColumns } from './fan-out';
 import { REFERRAL_DEFAULTS } from './referrals';
 import {
