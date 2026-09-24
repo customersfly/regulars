@@ -1,6 +1,5 @@
 import { ownerActivity } from '$lib/server/dashboard-activity';
-import { ownerStats } from '$lib/server/dashboard-stats';
-import { demoDashboardStats } from '$lib/server/demo-stats';
+import { dashboardStats } from '$lib/server/dashboard-stats';
 import { requireMembership } from '$lib/server/membership';
 import { qrSvg } from '$lib/server/qr';
 import type { PageServerLoad } from './$types';
@@ -8,11 +7,11 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
 
-  // The demo restaurant's figures are generated, not counted, so its owner
-  // view draws the same numbers `/demo/dashboard` does. Its activity list is
-  // empty rather than invented: every row in that card is a real row.
+  // The demo restaurant's view draws the same numbers `/demo/dashboard` does.
+  // Its activity list is empty rather than invented: every row in that card is
+  // a real row.
   const [stats, activity] = await Promise.all([
-    rest.isDemo ? demoDashboardStats(rest) : ownerStats(rest),
+    dashboardStats(rest),
     rest.isDemo ? [] : ownerActivity(rest)
   ]);
 

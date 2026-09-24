@@ -189,7 +189,8 @@ referrals as their own source.
 
 A recent-activity list shows the last six real events (signups with their source or referrer, offer links
 tapped, gifts shown in store, and review counts that moved). It ignores the range control and is
-empty for the demo restaurant, whose figures are generated rather than counted.
+empty for the demo restaurant, whose figures are a generated baseline with the demo's own counted
+activity added on the day it happened.
 
 Google reviews are snapshots from scheduled Places lookups for unpaused restaurants with a place
 ID and configured key, due when no reading is newer than 20 hours. The first successful reading
