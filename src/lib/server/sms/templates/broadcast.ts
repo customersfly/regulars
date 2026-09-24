@@ -1,3 +1,4 @@
+import { offerUrl } from '$lib/guest-links';
 import {
   brandLead,
   clamp,
@@ -38,7 +39,7 @@ export function smsBodyBudget(opts: {
 }): number {
   const lead = brandLead(opts.restaurantName);
   const tail = opts.hasOffer
-    ? `${offerTail(`${opts.origin}/go/${'x'.repeat(32)}`, opts.promoCode)} ${STOP_NOTICE}`
+    ? `${offerTail(offerUrl(opts.origin, 'x'.repeat(32)), opts.promoCode)} ${STOP_NOTICE}`
     : STOP_NOTICE;
   // Two separating spaces: lead|body and body|tail.
   return SMS_LIMIT - septets(lead) - septets(tail) - 2;

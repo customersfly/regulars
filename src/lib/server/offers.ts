@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, offerItem, offerTemplate } from './db/schema';
 import type { PlannedItem } from './offer-items';
@@ -575,6 +575,26 @@ export async function healEmptyAutomation(
   if (!pick) return false;
   return (await restoreAutomationTemplate(restaurantId, row.id, pick.id)).ok;
 }
+
+/**
+ * The first active offer of a campaign's set, as a correlated subquery: what a
+ * single-offer automation (a birthday, the referral reward) issues, in the
+ * order the owner's page lists them. `campaignId` is any SQL naming the
+ * campaign. Inside a raw subquery drizzle renders a plain column unqualified,
+ * where it would resolve against the offer table; pass an aliased column or a
+ * literal such as sql`"message"."campaign_id"`.
+ */
+function firstActive(campaignId: SQLWrapper, column: 'id' | 'description') {
+  return sql<string | null>`(select t.${sql.raw(`"${column}"`)} from ${offerTemplate} t
+    where t."campaign_id" = ${campaignId} and t."retired_at" is null
+    order by t."position", t."created_at" limit 1)`;
+}
+
+export const firstActiveOfferId = (campaignId: SQLWrapper) => firstActive(campaignId, 'id');
+
+/** The referral programme's reward as it reads today, for instance. */
+export const firstActiveOfferText = (campaignId: SQLWrapper) =>
+  firstActive(campaignId, 'description');
 
 /** How many gifts have been issued from each of a campaign's offers. */
 export async function issuedCounts(campaignId: string): Promise<Map<string, number>> {

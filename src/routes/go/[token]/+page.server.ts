@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { customer, offer, offerTemplate, restaurant } from '$lib/server/db/schema';
+import { customer, offer, restaurant } from '$lib/server/db/schema';
 import {
   chosenOf,
   giftsToShow,
@@ -9,6 +9,7 @@ import {
   parseItems,
   stampClick
 } from '$lib/server/offer-items';
+import { firstActiveOfferText } from '$lib/server/offers';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { rewardsEarned } from '$lib/server/referral-rewards';
 import { REFERRAL_DEFAULTS } from '$lib/server/referrals';
@@ -61,9 +62,7 @@ async function lookup(token: string) {
       referralCode: customer.referralCode,
       referralStatus: referralCampaign.status,
       rewardCap: referralCampaign.rewardCap,
-      reward: sql<string | null>`(select t."description" from ${offerTemplate} t
-        where t."campaign_id" = ${referralCampaign.id} and t."retired_at" is null
-        order by t."position", t."created_at" limit 1)`,
+      reward: firstActiveOfferText(referralCampaign.id),
       rewardsEarned: rewardsEarned(referralCampaign.id, customer.id)
     })
     .from(offer)

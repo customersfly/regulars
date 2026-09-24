@@ -44,7 +44,7 @@ schedules. The cron README owns schedule and invocation details. A new job must 
 ## Architecture
 
 - **Shared modules:** `dashboard/`, `wall-clock.ts`, `sms.ts`, `monogram.ts`, `guest-name.ts`,
-  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `referral-link.ts` must not import
+  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `guest-links.ts` must not import
   `$lib/server`.
   Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
@@ -56,14 +56,17 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   adapter (claim first, retry compare-and-set, record after) and never call a provider or
   settle a `message` row themselves. The ledger lives in `ledger.ts`. Failed rows require admin
   action in `retries.ts`.
+- **Messages:** every guest message (the send, the retry, the owner's preview, the demo) is
+  composed through `compose` in `messages.ts`, which owns each type's links and both channels;
+  nothing else imports a guest template. Guest links (`offerUrl`, `reviewUrl`, `referralUrl`,
+  `unsubscribeUrl`) are spelled only in `$lib/guest-links`.
 - **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings.
   `paragraph` and `detailRows` accept already-escaped markup. Use `logoUrl(origin, restaurant)`
   with the request origin, never `SITE_URL`.
 - **Uploads:** all reads go through `getUpload` in `uploads.ts`. Never read `UPLOADS` directly;
   `UPLOADS_FALLBACK` must not be named elsewhere in app code.
 - **QR:** `qrSvg` is for screens, `qrPng` for downloads. Do not share their options or add a
-  raster library. `partnerSignupUrl` is the single partner URL builder, `referralUrl` the single
-  referral one.
+  raster library. `partnerSignupUrl` is the single partner URL builder.
 - **Campaigns:** owners and admins share `/dashboard/[slug]/campaigns`. Route factories in
   `broadcast-routes.ts` and `automation-routes.ts` authorize every action through `resolve`;
   specs exercise that boundary. Offers belong to campaigns through `offer_template.campaign_id`;

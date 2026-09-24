@@ -114,7 +114,7 @@ describe('the shared framework-free modules', () => {
       'src/lib/monogram.ts',
       'src/lib/guest-name.ts',
       'src/lib/redemption.ts',
-      'src/lib/referral-link.ts',
+      'src/lib/guest-links.ts',
       'src/lib/redeem-window.ts',
       'src/lib/offer-text.ts',
       'src/lib/slugify.ts',
@@ -146,6 +146,27 @@ describe('sending', () => {
       .map((file) => file.replaceAll('\\', '/'))
       .filter((file) => !owners.has(file))
       .filter((file) => writes.test(withoutComments(readFileSync(file, 'utf8'))));
+
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('guest messages', () => {
+  it('are composed only through the catalogue', () => {
+    // `messages.ts` owns every guest message's links and both channels, for the
+    // send, the retry, the preview and the demo alike. A caller that renders a
+    // template itself is a second rendering path waiting to drift. The broadcast
+    // composer may ask its text template for the room left in a segment.
+    const guestTemplate =
+      /import\s*\{([^}]*)\}\s*from\s*'[^']*(?:sms\/templates\/[\w-]+|email\/templates\/(?:welcome-offer|reminder|birthday|broadcast|review-request|referral-invite|referral-reward))'/g;
+    const offenders = sourceFiles('src')
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => file !== 'src/lib/server/messages.ts' && !file.includes('/templates/'))
+      .filter((file) =>
+        [...withoutComments(readFileSync(file, 'utf8')).matchAll(guestTemplate)].some(
+          ([, names]) => names.trim() !== 'smsBodyBudget'
+        )
+      );
 
     expect(offenders).toEqual([]);
   });

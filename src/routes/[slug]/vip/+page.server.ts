@@ -15,12 +15,12 @@ import { platformNotifyRecipients } from '$lib/server/email/recipients';
 import { sendEmail } from '$lib/server/email/resend';
 import { confirmResubscribeEmail } from '$lib/server/email/templates/confirm-resubscribe';
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
-import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
 import { logoUrl } from '$lib/server/logos';
 import { toE164 } from '$lib/server/sms/phone';
-import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
 import { isSmsConfigured } from '$lib/server/sms/twilio';
 import { deliver, recordLedger, signupBudget, type LegOutcome } from '$lib/server/delivery';
+import { compose } from '$lib/server/messages';
+import { resubscribeUrl } from '$lib/guest-links';
 import { findWelcomeCampaign, plannedItemsFor } from '$lib/server/offers';
 import {
   giftsToShow,
@@ -29,7 +29,6 @@ import {
   listOfferItems,
   type OfferItemSnapshot
 } from '$lib/server/offer-items';
-import { smsOfferText } from '$lib/offer-text';
 import { canEmail, canSms, isPaused, sendsEmail, sendsSms } from '$lib/server/sending';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { findPartner, VIA_PARAM } from '$lib/server/partners';
@@ -293,7 +292,7 @@ export const actions: Actions = {
           inbox,
           confirmResubscribeEmail({
             restaurantName: rest.name,
-            resubscribeUrl: `${event.url.origin}/resubscribe?token=${existing.unsubscribeToken}`,
+            resubscribeUrl: resubscribeUrl(event.url.origin, existing.unsubscribeToken),
             contactEmail: rest.contactEmail ?? undefined,
             postalAddress: rest.address ?? undefined,
             logoUrl: logoUrl(event.url.origin, rest),
@@ -470,8 +469,12 @@ export const actions: Actions = {
       offerId: activeOffer.id,
       campaignId: welcome.campaignId
     } as const;
-    const origin = event.url.origin;
-    const offerUrl = `${origin}/go/${activeOffer.token}`;
+    const message = compose(
+      { type: 'welcome', offer: activeOffer, gifts: items },
+      rest,
+      cust!,
+      event.url.origin
+    );
 
     // A failed send on either channel is non-fatal: the offer exists, and a
     // throw here would 500 a signup that already succeeded. The guest is waiting
@@ -482,19 +485,7 @@ export const actions: Actions = {
             deliver({
               channel: 'email',
               to: inbox,
-              render: () =>
-                welcomeOfferEmail({
-                  restaurantName: rest.name,
-                  name: cust!.name,
-                  offers: items,
-                  offerUrl,
-                  redemption: rest.redemption,
-                  unsubscribeUrl: `${origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
-                  contactEmail: rest.contactEmail ?? undefined,
-                  postalAddress: rest.address ?? undefined,
-                  logoUrl: logoUrl(origin, rest),
-                  accent: rest.accent
-                }),
+              render: message.email,
               ledger: recordLedger({ ...ledger, channel: 'email' })
             })
           )
@@ -508,13 +499,7 @@ export const actions: Actions = {
               // The abuse caps first, then the spend: an exhausted SMS budget can
               // never block or 429 the email.
               budget: signupBudget(event.getClientAddress(), rest.id, { demo: rest.isDemo }),
-              render: () =>
-                welcomeOfferSms({
-                  restaurantName: rest.name,
-                  // Several gifts carry no code in the text; see `smsOfferText`.
-                  ...smsOfferText(items),
-                  offerUrl
-                }),
+              render: message.sms,
               ledger: recordLedger({ ...ledger, channel: 'sms' })
             })
           )
