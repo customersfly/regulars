@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { makeOffer, makeTemplate, makeWelcomedGuest } from '../../tests/support/seed';
 import { customer, offer, offerItem } from './db/schema';
-import { chosenOf, ensureOfferItems, giftsToShow, listOfferItems, stampClick } from './offer-items';
+import { stampClick } from './offer-doors';
+import { chosenOf, ensureOfferItems, giftsToShow, listOfferItems } from './offer-items';
 
 async function stampsOf(id: string) {
   const db = await testDb();
