@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { resetProviders, sentTo, smsSpy } from '../../../tests/support/providers';
 import { makeCustomer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
+import { signUpAs } from '../../../tests/support/signup';
 import { campaign, customer, message } from '$lib/server/db/schema';
-import { actions } from './+page.server';
 
 // Every guard between the public signup POST and the Twilio bill is pinned here.
 
@@ -17,22 +17,7 @@ async function textingRestaurant(over: Parameters<typeof makeRestaurant>[0] = {}
   return { rest, welcome };
 }
 
-function signUp(slug: string, over: Record<string, string> = {}) {
-  const form = new FormData();
-  form.set('name', 'Nadia');
-  form.set('email', 'guest@example.test');
-  form.set('phone', PHONE);
-  form.set('consent', 'on');
-  for (const [key, value] of Object.entries(over)) form.set(key, value);
-
-  return actions.default({
-    params: { slug },
-    url: new URL(`https://test.local/${slug}/vip`),
-    request: { formData: async () => form },
-    getClientAddress: () => '203.0.113.7',
-    cookies: { set: () => {}, get: () => undefined }
-  } as unknown as Parameters<(typeof actions)['default']>[0]);
-}
+const signUp = signUpAs({ name: 'Nadia', email: 'guest@example.test', phone: PHONE });
 
 /** Every ledger row for a restaurant, so a test can assert on both channels. */
 async function ledger(restaurantId: string) {

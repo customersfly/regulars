@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../tests/support/providers';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
+import { signUpAs } from '../../../tests/support/signup';
 import { customer, offer, offerItem, offerTemplate } from '$lib/server/db/schema';
-import { actions } from './+page.server';
 
 // What a public, unauthenticated signup POST may do to a guest who already
 // exists. See docs/decisions.md, "Re-subscribing needs proof of inbox ownership".
@@ -21,23 +21,7 @@ async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
   return { rest, welcome, template, templates };
 }
 
-/** A signup submission; defaults to a valid, consented form. */
-function signUp(slug: string, over: Record<string, string> = {}, opts: { consent?: boolean } = {}) {
-  const form = new FormData();
-  form.set('name', 'Nadia');
-  form.set('email', 'guest@example.test');
-  form.set('phone', PHONE);
-  if (opts.consent !== false) form.set('consent', 'on');
-  for (const [key, value] of Object.entries(over)) form.set(key, value);
-
-  return actions.default({
-    params: { slug },
-    url: new URL(`https://test.local/${slug}/vip`),
-    request: { formData: async () => form },
-    getClientAddress: () => '203.0.113.7',
-    cookies: { set: () => {}, get: () => undefined }
-  } as unknown as Parameters<(typeof actions)['default']>[0]);
-}
+const signUp = signUpAs({ name: 'Nadia', email: 'guest@example.test', phone: PHONE });
 
 async function row(customerId: string) {
   const db = await testDb();
