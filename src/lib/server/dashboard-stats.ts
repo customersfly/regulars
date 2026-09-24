@@ -7,6 +7,7 @@ import { signupSources } from './partners';
 import type { DashboardStats } from '$lib/dashboard/stats';
 import { modeOf } from '$lib/redemption';
 import { countUsed } from './use-rule';
+import { withDemoBaseline } from './demo-stats';
 
 /**
  * Everything the results dashboard reports, for one restaurant. Lives here
@@ -21,9 +22,20 @@ export interface StatsRestaurant {
   googlePlaceId: string | null;
   /** The column's string; an unknown value reads as online, the strict case. */
   redemption: string;
+  isDemo: boolean;
 }
 
-export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats> {
+/**
+ * The figures a restaurant's dashboard shows: counted, or for the demo,
+ * counted with its generated baseline laid over (`withDemoBaseline`).
+ */
+export async function dashboardStats(rest: StatsRestaurant): Promise<DashboardStats> {
+  const counted = await ownerStats(rest);
+  return rest.isDemo ? withDemoBaseline(counted) : counted;
+}
+
+/** The figures as counted, for any restaurant. */
+export async function ownerStats(rest: Omit<StatsRestaurant, 'isDemo'>): Promise<DashboardStats> {
   const mode = modeOf(rest.redemption);
   // Not awaited up front: only the campaign-scoped queries wait on it. The row,
   // not the issuing set: a welcome with every offer retired still has a funnel.

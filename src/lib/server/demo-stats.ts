@@ -1,75 +1,42 @@
-import { and, count, eq } from 'drizzle-orm';
-import { db } from './db';
-import { customer, offer } from './db/schema';
-import { DEMO_BASELINE, demoHistory, type Restaurant } from './demo';
-import { localToday } from './dashboard-history';
-import { automationRow } from './automations';
-import { HISTORY_DAYS, addDays, parseDay } from '$lib/dashboard/series';
+import { DEMO_BASELINE, demoHistory } from './demo';
+import { HISTORY_DAYS, addDays, parseDay, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardStats } from '$lib/dashboard/stats';
-import { modeOf } from '$lib/redemption';
-import { countUsed } from './use-rule';
+import type { Redemption } from '$lib/redemption';
 
 /**
- * The demo restaurant's dashboard figures: the generated baseline with live
- * demo activity layered on top. Serves both `/demo/dashboard` and the demo
- * restaurant's own `/dashboard/{slug}`. Call `purgeDemoData` first where the
- * page is public; the counts assume everything left is at most a week old.
+ * The demo restaurant's dashboard: its own counted figures (the owner's, from
+ * `ownerStats`) with the generated baseline laid over them, so a visitor's
+ * signup and taps land on the demo as they would on a real restaurant, on the
+ * day they happened. Serves `/demo/dashboard` and the demo's own
+ * `/dashboard/{slug}`. The purge keeps everything live at most a week old.
  */
-export async function demoDashboardStats(rest: Restaurant): Promise<DashboardStats> {
-  const [cust] = await db
-    .select({ signups: count() })
-    .from(customer)
-    .where(eq(customer.restaurantId, rest.id));
-  const mode = modeOf(rest.redemption);
-  // Scoped to the welcome campaign, as the owner dashboard's figures are.
-  const welcome = await automationRow(rest.id, 'welcome');
-  const [off] = await db
-    .select({
-      issued: count(),
-      clicked: count(offer.clickedAt),
-      redeemed: count(offer.redeemedAt),
-      used: countUsed(mode)
-    })
-    .from(offer)
-    .where(
-      welcome
-        ? and(eq(offer.restaurantId, rest.id), eq(offer.campaignId, welcome.campaignId))
-        : eq(offer.restaurantId, rest.id)
-    );
 
-  const liveSignups = Number(cust.signups);
-  const liveIssued = Number(off.issued);
-  const liveClicked = Number(off.clicked);
-  const liveRedeemed = Number(off.redeemed);
-  const liveUsed = Number(off.used);
+/** The baseline's uses in a mode's terms, by the same rule the live count uses. */
+function baselineUsed(mode: Redemption): number {
+  if (mode === 'online') return DEMO_BASELINE.offersClicked;
+  if (mode === 'in-store') return DEMO_BASELINE.offersRedeemed;
+  return DEMO_BASELINE.offersUsed;
+}
 
+/** A generated series with the live one added day by day. */
+function plus(generated: DayPoint[], live: DayPoint[]): DayPoint[] {
+  const byDay = new Map(live.map((p) => [p.day, p.value]));
+  return generated.map((p) => ({ ...p, value: p.value + (byDay.get(p.day) ?? 0) }));
+}
+
+export function withDemoBaseline(live: DashboardStats): DashboardStats {
   const b = DEMO_BASELINE;
-  const signups = b.totalSignups + liveSignups;
-  const issued = b.totalSignups + liveIssued;
-  const clicked = b.offersClicked + liveClicked;
-  const redeemed = b.offersRedeemed + liveRedeemed;
-  const used = b.offersUsed + liveUsed;
-
-  const today = localToday(rest.timezone);
-
-  // The generated history, with the visitor's own activity added to today's bucket.
-  const history = demoHistory(today);
-  const bumpToday = (series: { day: string; value: number }[], amount: number) =>
-    amount === 0
-      ? series
-      : series.map((point) =>
-          point.day === today ? { ...point, value: point.value + amount } : point
-        );
+  const issued = b.totalSignups + live.issued;
+  const used = baselineUsed(live.redemption) + live.used;
+  const generated = demoHistory(live.today);
 
   return {
-    today,
-    timezone: rest.timezone,
-    redemption: mode,
-    signups,
-    signupsThisWeek: b.signupsThisWeek + liveSignups,
+    ...live,
+    signups: b.totalSignups + live.signups,
+    signupsThisWeek: b.signupsThisWeek + live.signupsThisWeek,
     issued,
-    clicked,
-    redeemed,
+    clicked: b.offersClicked + live.clicked,
+    redeemed: b.offersRedeemed + live.redeemed,
     used,
     rate: issued > 0 ? used / issued : null,
     // Fictional, so no place ID; the review figures come from the baseline.
@@ -79,14 +46,14 @@ export async function demoDashboardStats(rest: Restaurant): Promise<DashboardSta
       current: b.googleReviewsCurrent,
       rating: 4.6,
       // The first day `demoHistory` generates, which is `HISTORY_DAYS` back.
-      since: parseDay(addDays(today, -HISTORY_DAYS)).toISOString(),
+      since: parseDay(addDays(live.today, -HISTORY_DAYS)).toISOString(),
       updatedAt: new Date().toISOString()
     },
     history: {
-      ...history,
-      signups: bumpToday(history.signups, liveSignups),
-      clicks: bumpToday(history.clicks, liveClicked),
-      redemptions: bumpToday(history.redemptions, liveRedeemed)
+      ...generated,
+      signups: plus(generated.signups, live.history.signups),
+      clicks: plus(generated.clicks, live.history.clicks),
+      redemptions: plus(generated.redemptions, live.history.redemptions)
     },
     // No partner codes, so no source table.
     sources: []
