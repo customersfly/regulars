@@ -2,18 +2,19 @@ import { and, eq } from 'drizzle-orm';
 import { db } from './db';
 import { campaignRun, customer, message, offer } from './db/schema';
 import { deliver, heldBudget, Pacer, runLedger, sendBudget, type SmsBudget } from './delivery';
-import { isEmailConfigured, type EmailMessage } from './email/resend';
+import { isEmailConfigured } from './email/resend';
+import { compose, type Message, type Sender } from './messages';
 import { ensureOfferItems, issueOffer, listOfferItems, type PlannedItem } from './offer-items';
 import { generateOfferToken } from './codes';
 import { emailEligibleRow, smsEligibleRow } from './sending';
 import { toE164 } from './sms/phone';
-import { isSmsConfigured, type SmsMessage } from './sms/twilio';
+import { isSmsConfigured } from './sms/twilio';
 import { uniqueViolationConstraint } from './validation';
 
 /**
  * One run's worth of sending, for any campaign that fans out. Each caller
  * selects and claims its own run and hands the id in; the engine owns the
- * lifecycle, and a builder per channel is that channel being on.
+ * lifecycle, and every leg goes through `deliver`.
  * See docs/decisions.md, "Every send is one leg through `deliver`".
  */
 
@@ -76,12 +77,16 @@ export interface PlannedOffer {
 
 /**
  * A run's send, described. `offer` is a value decided once from the campaign,
- * not per recipient, so the builders are handed exactly what it implies.
+ * not per recipient, so `message` is handed exactly what it implies.
  */
 export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | null> {
   runId: string;
   campaignId: string;
   restaurantId: string;
+  /** Who the message comes from; the restaurant row satisfies it. */
+  sender: Sender;
+  /** The public origin the message's links point at. */
+  origin: string;
   /**
    * Recipients this run has not reached, oldest first, at most `limit`. Must
    * exclude anyone already holding a message row for this run, or the run
@@ -90,13 +95,10 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
   due(limit: number): Promise<FanOutRecipient[]>;
   /** What this run issues each recipient, or null for a send carrying none. */
   offer: Offer;
-  /**
-   * The email builder; its presence turns the channel on. At least one of
-   * `email` and `sms` must be supplied, or the engine throws.
-   */
-  email?(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): EmailMessage;
-  /** The text, on the same terms as `email`; both channels cite the one offer issued. */
-  sms?(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): SmsMessage;
+  /** The channels this run sends on. At least one, or the engine throws. */
+  channels: { email: boolean; sms: boolean };
+  /** What one recipient is sent; both channels cite the one offer issued. */
+  message(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): Message;
   /**
    * Asked every `stopCheckEvery` recipients: may this run still send? Returning
    * false stops the batch. Omit when nothing can revoke it mid-flight.
@@ -247,15 +249,15 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     finished: false
   };
 
-  if (!spec.email && !spec.sms) {
+  if (!spec.channels.email && !spec.channels.sms) {
     // A run with no channel would claim nothing, send nothing, and stay due forever.
-    throw new Error(`${spec.label}: a fan-out needs at least one channel builder`);
+    throw new Error(`${spec.label}: a fan-out needs at least one channel`);
   }
 
   // Asked once per pass: an environment without a provider's secrets (every
   // preview) must not claim rows it cannot settle. The recipients stay due.
-  const canEmail = Boolean(spec.email) && isEmailConfigured();
-  const canText = Boolean(spec.sms) && isSmsConfigured();
+  const canEmail = spec.channels.email && isEmailConfigured();
+  const canText = spec.channels.sms && isSmsConfigured();
 
   const rows = await spec.due(opts.limit);
   result.due = rows.length;
@@ -318,7 +320,12 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
 
       // `issued` is non-null exactly when `spec.offer` is, a correlation
       // TypeScript cannot re-derive inside this generic.
-      const forBuilder = issued as Offer extends null ? null : IssuedOffer;
+      const composed = compose(
+        spec.message(row, issued as Offer extends null ? null : IssuedOffer),
+        spec.sender,
+        row,
+        spec.origin
+      );
       const claim = {
         kind: 'initial',
         restaurantId: spec.restaurantId,
@@ -332,7 +339,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
         const sent = await deliver({
           channel: 'email',
           to: row.email,
-          render: () => spec.email!(row, forBuilder),
+          render: composed.email,
           ledger: runLedger({ ...claim, channel: 'email' }),
           pacer
         });
@@ -355,7 +362,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
           phone: row.phone,
           customerId: row.id,
           budget: held,
-          render: () => spec.sms!(row, forBuilder),
+          render: composed.sms,
           ledger: runLedger({ ...claim, channel: 'sms' }),
           pacer
         });

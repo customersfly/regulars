@@ -16,10 +16,7 @@ import {
 import { db } from './db';
 import { fanOutRun, recipientColumns } from './fan-out';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
-import { broadcastEmail } from './email/templates/broadcast';
-import { logoUrl } from './logos';
 import { sendsEmail, sendsSms } from './sending';
-import { broadcastSms } from './sms/templates/broadcast';
 
 // Draining broadcast runs, a batch a minute. The claim (`message.runId`) is
 // what makes a tick safe to run twice at once and to resume after a crash. The
@@ -224,40 +221,24 @@ async function drainRun(
             orderingUrl: ctx.t.orderingUrl
           }
         : null,
-      // Handing the engine a builder is what turns a channel on.
-      email: sendsEmail(channels)
-        ? (row, issued) =>
-            broadcastEmail({
-              restaurantName: ctx.r.name,
-              name: row.name,
-              subject: ctx.c.subject ?? '',
-              body: ctx.c.body ?? '',
-              unsubscribeUrl: `${origin}/unsubscribe?token=${row.unsubscribeToken}`,
-              contactEmail: ctx.r.contactEmail ?? undefined,
-              postalAddress: ctx.r.address ?? undefined,
-              logoUrl: logoUrl(origin, ctx.r),
-              accent: ctx.r.accent,
-              offer:
-                issued && ctx.t
-                  ? {
-                      description: ctx.t.description,
-                      promoCode: issued.promoCode,
-                      url: `${origin}/go/${issued.token}`,
-                      redemption: ctx.r.redemption
-                    }
-                  : undefined
-            })
-        : undefined,
-      sms: sendsSms(channels)
-        ? (_row, issued) =>
-            broadcastSms({
-              restaurantName: ctx.r.name,
-              body: ctx.c.smsBody ?? '',
-              offer: issued
-                ? { promoCode: issued.promoCode, url: `${origin}/go/${issued.token}` }
-                : undefined
-            })
-        : undefined,
+      sender: ctx.r,
+      origin,
+      channels: { email: sendsEmail(channels), sms: sendsSms(channels) },
+      message: (_row, issued) => ({
+        type: 'broadcast',
+        copy: {
+          subject: ctx.c.subject ?? '',
+          body: ctx.c.body ?? '',
+          smsBody: ctx.c.smsBody ?? ''
+        },
+        offer:
+          issued && ctx.t
+            ? {
+                token: issued.token,
+                gift: { description: ctx.t.description, promoCode: issued.promoCode }
+              }
+            : null
+      }),
       stillRunning: () => stillSending(work.campaignId, work.runId)
     },
     {

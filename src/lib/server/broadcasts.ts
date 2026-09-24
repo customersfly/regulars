@@ -16,8 +16,7 @@ import {
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
-import { broadcastEmail } from './email/templates/broadcast';
-import { logoUrl } from './logos';
+import { compose } from './messages';
 import { emailEligible, isPaused, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { consumeRateLimit } from './rate-limit';
 
@@ -683,7 +682,7 @@ export async function repairCrashedCancels(): Promise<number> {
   return stuck.length;
 }
 
-/** The composed message built by the same function that sends it, so a preview cannot drift. */
+/** The composed email, built by the catalogue the drain sends through, so a preview cannot drift. */
 async function buildSample(restaurantId: string, found: BroadcastSummary, origin: string) {
   const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
   if (!rest) return null;
@@ -692,25 +691,21 @@ async function buildSample(restaurantId: string, found: BroadcastSummary, origin
     ? (await listTemplates(restaurantId)).find((t) => t.id === found.templateId)
     : undefined;
 
-  return broadcastEmail({
-    restaurantName: rest.name,
-    name: 'there',
-    subject: found.subject,
-    body: found.body,
-    unsubscribeUrl: `${origin}/unsubscribe?token=sample`,
-    contactEmail: rest.contactEmail ?? undefined,
-    postalAddress: rest.address ?? undefined,
-    logoUrl: logoUrl(origin, rest),
-    accent: rest.accent,
-    offer: template
-      ? {
-          description: template.description,
-          promoCode: template.promoCode,
-          url: `${origin}/go/sample`,
-          redemption: rest.redemption
-        }
-      : undefined
-  });
+  return compose(
+    {
+      type: 'broadcast',
+      copy: { subject: found.subject, body: found.body, smsBody: found.smsBody },
+      offer: template
+        ? {
+            token: 'sample',
+            gift: { description: template.description, promoCode: template.promoCode }
+          }
+        : null
+    },
+    rest,
+    { name: 'there', unsubscribeToken: 'sample' },
+    origin
+  ).email();
 }
 
 /** Rendered HTML for the composer's preview pane. */

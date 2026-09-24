@@ -12,14 +12,13 @@ import {
 import { campaign } from './db/schema';
 import { ensureReferralCampaign, findReferralCampaign } from './offers';
 import { signupSources, sourceCounts } from './partners';
+import { referralPath, referralUrl } from '$lib/guest-links';
 import {
   REFERRAL_SOURCE,
   REFERRAL_SOURCE_ID,
   findReferrer,
-  referralPath,
   referralSignupPath,
   referralStats,
-  referralUrl,
   rewardCapProblem,
   setRewardCap
 } from './referrals';

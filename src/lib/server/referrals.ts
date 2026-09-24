@@ -24,9 +24,6 @@ export const REFERRAL_DEFAULTS = { description: '$5 off $15', cap: 5 } as const;
 /** Mirrors `campaign_reward_cap_valid`. */
 export const REWARD_CAP_MAX = 50;
 
-// The link itself lives in `$lib/referral-link`, shared with the share button in the browser.
-export { referralPath, referralUrl } from '$lib/referral-link';
-
 /** Where `/r/{code}` lands: the ordinary signup page, carrying the code. */
 export function referralSignupPath(slug: string, code: string): string {
   return `/${slug}/vip?${REF_PARAM}=${encodeURIComponent(code)}`;

@@ -14,26 +14,15 @@ import {
   sql
 } from 'drizzle-orm';
 import { db } from './db';
-import { campaign, customer, message, offer, offerTemplate, restaurant } from './db/schema';
+import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { deliver, Pacer, scheduledLedger, sendBudget, type LegOutcome } from './delivery';
 import { isEmailConfigured, type EmailMessage } from './email/resend';
-import { reminderEmail } from './email/templates/reminder';
-import { logoUrl } from './logos';
+import { compose, type Message } from './messages';
 import type { ScheduledKind } from './ledger';
+import { firstActiveOfferText } from './offers';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
-import { smsOfferText } from '$lib/offer-text';
-import {
-  referralInviteEmailFor,
-  referralInviteSmsFor,
-  type ReferralInviteContext
-} from './referral-messages';
 import { emptyRewards, runReferralRewards, type RewardSummary } from './referral-rewards';
 import { REFERRAL_DEFAULTS } from './referrals';
-import {
-  reviewRequestEmailFor,
-  reviewRequestSmsFor,
-  type ReviewRequestContext
-} from './review-request';
 import {
   canEmail,
   canRequestReview,
@@ -51,7 +40,6 @@ import {
   smsEligible,
   unengaged
 } from './sending';
-import { reminderSms } from './sms/templates/reminder';
 import { isSmsConfigured, type SmsMessage } from './sms/twilio';
 
 /**
@@ -320,11 +308,7 @@ async function dueReminders(now: Date, pass: PassState) {
 }
 
 /** The reward a guest is promised: the programme's first active offer, as the owner's page reads it. */
-function rewardDescription() {
-  return sql<string | null>`(select t."description" from ${offerTemplate} t
-    where t."campaign_id" = ${referralCampaign.id} and t."retired_at" is null
-    order by t."position", t."created_at" limit 1)`;
-}
+const rewardDescription = () => firstActiveOfferText(referralCampaign.id);
 
 /**
  * Who is inside the referral invite's window, before "still owed" and the
@@ -496,45 +480,6 @@ export async function countAgedOut(
 
 type Row = Awaited<ReturnType<typeof dueReminders>>[number];
 type InviteRow = Awaited<ReturnType<typeof dueReferralInvites>>[number];
-
-/** A selected invite row in the shape the referral invite templates are built from. */
-function inviteContext(row: InviteRow, origin: string): ReferralInviteContext {
-  return {
-    restaurantName: row.restaurant.name,
-    name: row.customer.name,
-    referralCode: row.customer.referralCode,
-    // Non-null by `inviteDueWhere`.
-    reward: row.reward!,
-    cap: row.cap,
-    unsubscribeToken: row.customer.unsubscribeToken,
-    contactEmail: row.restaurant.contactEmail,
-    postalAddress: row.restaurant.address,
-    slug: row.restaurant.slug,
-    logoKey: row.restaurant.logoKey,
-    accent: row.restaurant.accent,
-    origin
-  };
-}
-
-/**
- * A selected row in the shape the review-request templates are built from.
- * The non-null assertion is `canRequestReview`'s, which every caller runs first.
- */
-function reviewContext(row: Row, origin: string): ReviewRequestContext {
-  return {
-    restaurantName: row.restaurant.name,
-    name: row.customer.name,
-    googleReviewUrl: row.restaurant.googleReviewUrl!,
-    unsubscribeToken: row.customer.unsubscribeToken,
-    offerToken: row.offer.token,
-    contactEmail: row.restaurant.contactEmail,
-    postalAddress: row.restaurant.address,
-    slug: row.restaurant.slug,
-    logoKey: row.restaurant.logoKey,
-    accent: row.restaurant.accent,
-    origin
-  };
-}
 
 /**
  * Whether the offer still deserves this stage, read fresh: a guest can engage
@@ -827,9 +772,10 @@ export async function runSequence(
    */
   const legsFor = <R extends Row>(
     ctx: Omit<LegContext<R>, 'pass' | 'pacer'>,
-    render: { email: () => EmailMessage; sms: () => SmsMessage }
+    message: Message
   ): StageLeg[] => {
     const full = { ...ctx, pass, pacer };
+    const render = compose(message, ctx.row.restaurant, ctx.row.customer, origin);
     const legs: StageLeg[] = [];
     if (sendsEmail(ctx.row.stageChannels) && canEmail(ctx.row.restaurant, ctx.row.customer)) {
       legs.push({ max: UNIT_EMAIL, run: () => emailLeg(full, render.email) });
@@ -841,27 +787,9 @@ export async function runSequence(
   };
 
   const reminderRow = (row: Row) => {
-    const offers = giftsToShow(row.items, row.offer.chosenItemId);
-    const offerUrl = `${origin}/go/${row.offer.token}`;
     const legs = legsFor(
       { row, kind: 'reminder', summary: reminders },
-      {
-        email: () =>
-          reminderEmail({
-            restaurantName: row.restaurant.name,
-            name: row.customer.name,
-            offers,
-            offerUrl,
-            redemption: row.restaurant.redemption,
-            unsubscribeUrl: `${origin}/unsubscribe?token=${row.customer.unsubscribeToken}`,
-            contactEmail: row.restaurant.contactEmail ?? undefined,
-            postalAddress: row.restaurant.address ?? undefined,
-            logoUrl: logoUrl(origin, row.restaurant),
-            accent: row.restaurant.accent
-          }),
-        sms: () =>
-          reminderSms({ restaurantName: row.restaurant.name, ...smsOfferText(offers), offerUrl })
-      }
+      { type: 'reminder', offer: row.offer, gifts: giftsToShow(row.items, row.offer.chosenItemId) }
     );
     return runLegs(reminders, budget, reminderLimit, pacer, legs);
   };
@@ -871,10 +799,7 @@ export async function runSequence(
     if (!canRequestReview(row.restaurant)) return Promise.resolve(true);
     const legs = legsFor(
       { row, kind: 'review-request', summary: reviewRequests },
-      {
-        email: () => reviewRequestEmailFor(reviewContext(row, origin)),
-        sms: () => reviewRequestSmsFor(reviewContext(row, origin))
-      }
+      { type: 'review-request', offer: row.offer }
     );
     return runLegs(reviewRequests, budget, reviewLimit, pacer, legs);
   };
@@ -893,8 +818,11 @@ export async function runSequence(
         claimCampaignId: row.claimCampaignId
       },
       {
-        email: () => referralInviteEmailFor(inviteContext(row, origin)),
-        sms: () => referralInviteSmsFor(inviteContext(row, origin))
+        type: 'referral-invite',
+        referralCode: row.customer.referralCode,
+        // Non-null by `inviteDueWhere`.
+        reward: row.reward!,
+        cap: row.cap
       }
     );
     return runLegs(referralInvites, budget, inviteLimit, pacer, legs);

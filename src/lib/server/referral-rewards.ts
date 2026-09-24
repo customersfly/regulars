@@ -22,8 +22,8 @@ import {
   offerTemplate,
   restaurant
 } from './db/schema';
-import { fanOutRun, recipientColumns, type FanOutRecipient } from './fan-out';
-import { referralRewardEmailFor, referralRewardSmsFor } from './referral-messages';
+import { firstActiveOfferId } from './offers';
+import { fanOutRun, recipientColumns } from './fan-out';
 import { REFERRAL_DEFAULTS } from './referrals';
 import {
   emailEligible,
@@ -97,6 +97,15 @@ const friend = alias(customer, 'friend');
 /** The run that names one reward. Uuids carry no colon, so the key splits cleanly. */
 export const rewardRunKey = (referrerId: string, friendId: string) => `${referrerId}:${friendId}`;
 
+/**
+ * The friend a reward's run is keyed on, by name, as SQL over a joined
+ * `campaign_run`. Null once they have left the list.
+ */
+export function rewardFriendName() {
+  return sql<string | null>`(select f."name" from ${customer} f
+    where f."id" = split_part("campaign_run"."run_key", ':', 2))`;
+}
+
 /** How many rewards this referrer holds a run for, as SQL over the referral campaign in scope. */
 export function rewardsEarned(campaignId: unknown, referrerId: unknown) {
   return sql<number>`(select count(*)::int from ${campaignRun} r
@@ -166,15 +175,7 @@ export async function dueRewards(now: Date, pass: PassState, limit = REWARD_PAGE
       .innerJoin(restaurant, eq(restaurant.id, friend.restaurantId))
       .innerJoin(referralCampaign, referralJoin())
       // The reward is one offer by policy: the first active one, as the owner's page reads it.
-      .innerJoin(
-        offerTemplate,
-        eq(
-          offerTemplate.id,
-          sql`(select t."id" from ${offerTemplate} t
-          where t."campaign_id" = ${referralCampaign.id} and t."retired_at" is null
-          order by t."position", t."created_at" limit 1)`
-        )
-      )
+      .innerJoin(offerTemplate, eq(offerTemplate.id, firstActiveOfferId(referralCampaign.id)))
       .leftJoin(
         campaignRun,
         and(
@@ -313,26 +314,6 @@ export async function runReferralRewards(
         }
         if (run.created) summary.issued++;
 
-        const context = (
-          guest: FanOutRecipient,
-          issued: { token: string; promoCode: string | null }
-        ) => ({
-          restaurantName: row.restaurant.name,
-          name: guest.name,
-          friendName: row.friendName,
-          offerDescription: row.description,
-          promoCode: issued.promoCode,
-          offerToken: issued.token,
-          redemption: row.restaurant.redemption,
-          unsubscribeToken: guest.unsubscribeToken,
-          contactEmail: row.restaurant.contactEmail,
-          postalAddress: row.restaurant.address,
-          slug: row.restaurant.slug,
-          logoKey: row.restaurant.logoKey,
-          accent: row.restaurant.accent,
-          origin
-        });
-
         // The engine's contract: the referrer is due while some open channel
         // has no row for this run. The engine asks again after the pass to
         // decide whether the run is drained; the run was born closed, so that
@@ -359,12 +340,15 @@ export async function runReferralRewards(
               promoCode: row.promoCode,
               orderingUrl: row.orderingUrl
             },
-            email: !mails
-              ? undefined
-              : (guest, issued) => referralRewardEmailFor(context(guest, issued)),
-            sms: !texts
-              ? undefined
-              : (guest, issued) => referralRewardSmsFor(context(guest, issued))
+            sender: row.restaurant,
+            origin,
+            channels: { email: mails, sms: texts },
+            message: (_guest, issued) => ({
+              type: 'referral-reward',
+              offer: issued,
+              gift: { description: row.description, promoCode: issued.promoCode },
+              friendName: row.friendName
+            })
           },
           { limit: 1, deadline: limit.until, gapMs: GAP_MS }
         );
