@@ -15,10 +15,11 @@ import {
 } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, offerTemplate, restaurant } from './db/schema';
-import { sendEmail } from './email/resend';
+import { deliver, Pacer, scheduledLedger, sendBudget, type LegOutcome } from './delivery';
+import { isEmailConfigured, type EmailMessage } from './email/resend';
 import { reminderEmail } from './email/templates/reminder';
 import { logoUrl } from './logos';
-import { claimMessage, releaseClaim, settleMessage, type ScheduledKind } from './offers';
+import type { ScheduledKind } from './ledger';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
 import { smsOfferText } from '$lib/offer-text';
 import {
@@ -34,7 +35,6 @@ import {
   type ReviewRequestContext
 } from './review-request';
 import {
-  cacheSmsOptOut,
   canEmail,
   canRequestReview,
   canSms,
@@ -51,10 +51,8 @@ import {
   smsEligible,
   unengaged
 } from './sending';
-import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
-import { toE164 } from './sms/phone';
 import { reminderSms } from './sms/templates/reminder';
-import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from './sms/twilio';
+import { isSmsConfigured, type SmsMessage } from './sms/twilio';
 
 /**
  * The later stages of the message sequence, run hourly: the reminder (offer
@@ -70,8 +68,8 @@ import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from '
 export const SEQUENCE_PAGE = 15;
 
 /**
- * Far below Resend's 10 rps on purpose: a 429 here settles `failed`, and a
- * failed row blocks the stage from ever being claimed again (`claimMessage`).
+ * Far below Resend's 10 rps on purpose: the sequence shares the account with
+ * the broadcast drain, and a 429 ends the pass's email.
  */
 export const GAP_MS = 500;
 
@@ -206,7 +204,7 @@ function noRowOn(kind: ScheduledKind, channel: 'email' | 'sms') {
  * an offer whose email went out is still owed its text.
  * Uses `message_offer_kind_idx` on (offerId, kind).
  */
-function stillOwed(kind: ScheduledKind, sms: SmsPassState) {
+function stillOwed(kind: ScheduledKind, pass: PassState) {
   // The invite's switch is the referral campaign's own: one column for the
   // invite and the reward it promises. Null where the join missed, which owes nothing.
   const knob = {
@@ -215,21 +213,25 @@ function stillOwed(kind: ScheduledKind, sms: SmsPassState) {
     'referral-invite': referralCampaign.channels
   }[kind];
   const arms = [
-    // 'sms' is a legal value of the column, so the email arm consults the knob too.
-    and(inArray(knob, ['email', 'both']), emailEligible(), noRowOn(kind, 'email')),
-    // Only where a text could actually go out: an owed row this run will not
-    // attempt wins the age-ordered page every pass and holds it against
-    // everything behind it, including email to other restaurants.
-    isSmsConfigured() && !sms.throttled
+    // Each arm only where a message could actually go out: an owed row this run
+    // will not attempt wins the age-ordered page every pass and holds it against
+    // everything behind it, including mail to other restaurants. 'sms' is a
+    // legal value of the column, so the email arm consults the knob too.
+    isEmailConfigured() && !pass.emailThrottled
+      ? and(inArray(knob, ['email', 'both']), emailEligible(), noRowOn(kind, 'email'))
+      : undefined,
+    isSmsConfigured() && !pass.smsThrottled
       ? and(
           inArray(knob, ['sms', 'both']),
           smsEligible(),
           noRowOn(kind, 'sms'),
           // Spent its day's texts. Same argument, one restaurant at a time.
-          sms.exhausted.size > 0 ? notInArray(restaurant.id, [...sms.exhausted]) : undefined
+          pass.smsExhausted.size > 0 ? notInArray(restaurant.id, [...pass.smsExhausted]) : undefined
         )
       : undefined
   ].filter(Boolean);
+  // No arm at all is nothing owed, not everything.
+  if (arms.length === 0) return sql`false`;
   return arms.length > 1 ? or(...arms) : arms[0];
 }
 
@@ -280,13 +282,11 @@ export function stageFollows(kind: keyof typeof STAGE_CAMPAIGN_TYPES, type: stri
   return (STAGE_CAMPAIGN_TYPES[kind] as readonly string[]).includes(type);
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
  * Offers issued four to seven days ago whose guest still has not used their
  * gift. Demo restaurants are excluded: the demo never sends follow-ups.
  */
-async function dueReminders(now: Date, sms: SmsPassState) {
+async function dueReminders(now: Date, pass: PassState) {
   const { reminderFrom, reminderTo } = windows(now);
   const rows = await db
     .select({
@@ -311,7 +311,7 @@ async function dueReminders(now: Date, sms: SmsPassState) {
         lte(offer.issuedAt, reminderTo),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
-        stillOwed('reminder', sms)
+        stillOwed('reminder', pass)
       )
     )
     .orderBy(asc(offer.issuedAt))
@@ -358,7 +358,7 @@ export function reviewDueWhere(now: Date) {
  * referral campaign beside the welcome one: the invite is claimed under it, so
  * its figures and its off switch are the programme's.
  */
-async function dueReferralInvites(now: Date, sms: SmsPassState) {
+async function dueReferralInvites(now: Date, pass: PassState) {
   const rows = await db
     .select({
       offer,
@@ -384,7 +384,7 @@ async function dueReferralInvites(now: Date, sms: SmsPassState) {
         inviteHours(now),
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
-        stillOwed('referral-invite', sms)
+        stillOwed('referral-invite', pass)
       )
     )
     .orderBy(asc(engagedAt()))
@@ -399,7 +399,7 @@ async function dueReferralInvites(now: Date, sms: SmsPassState) {
  * claim and blocks this query by design: that guest belongs to the admin
  * retry worklist.
  */
-async function dueReviewRequests(now: Date, sms: SmsPassState) {
+async function dueReviewRequests(now: Date, pass: PassState) {
   const rows = await db
     .select({
       offer,
@@ -420,7 +420,7 @@ async function dueReviewRequests(now: Date, sms: SmsPassState) {
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
         isNotNull(restaurant.googleReviewUrl),
-        stillOwed('review-request', sms)
+        stillOwed('review-request', pass)
       )
     )
     .orderBy(asc(engagedAt()))
@@ -467,9 +467,9 @@ export async function countAgedOut(
     )
   }[kind];
 
-  // A pristine pass state, not the run's: `stillOwed` drops the SMS arm once
+  // A pristine pass state, not the run's: `stillOwed` drops an arm once
   // throttled, which is right for selecting work and wrong for counting loss.
-  const sms: SmsPassState = { exhausted: new Set(), throttled: false };
+  const pass = freshPass();
 
   const [row] = await db
     .select({ n: count() })
@@ -487,7 +487,7 @@ export async function countAgedOut(
         inBand,
         eq(restaurant.isDemo, false),
         isNull(restaurant.pausedAt),
-        stillOwed(kind, sms)
+        stillOwed(kind, pass)
       )
     );
 
@@ -551,180 +551,128 @@ async function stillEligible(offerId: string, kind: ScheduledKind) {
   return offerBlocksSend(kind, fresh) === null;
 }
 
-/** What one leg cost the run (`units`) and whether it has to be paced (`providerCalled`). */
-interface LegResult {
-  units: number;
-  providerCalled: boolean;
+/**
+ * What one pass has learned about its providers. `smsExhausted` is per
+ * restaurant; the throttles are provider-wide.
+ */
+export interface PassState {
+  smsExhausted: Set<string>;
+  smsThrottled: boolean;
+  emailThrottled: boolean;
 }
 
-const FREE: LegResult = { units: 0, providerCalled: false };
+export const freshPass = (): PassState => ({
+  smsExhausted: new Set(),
+  smsThrottled: false,
+  emailThrottled: false
+});
 
-/**
- * Claim, re-check, send, settle, for one row. The claim is what makes a
- * re-run safe: a stage already claimed returns null and is skipped.
- */
-async function deliver<R extends Row>(
-  row: R,
-  kind: ScheduledKind,
-  build: (row: R) => ReturnType<typeof reminderEmail>,
+/** Counts one leg's outcome into its stage's summary and the pass's provider state. */
+function tally(
   summary: RunSummary,
-  now: Date,
-  /** The campaign the row is ledgered under: the offer's own, except the invite's. */
-  claimCampaignId = row.offer.campaignId
-): Promise<LegResult> {
-  const id = await claimMessage({
-    channel: 'email',
-    kind,
-    recipient: row.customer.email,
-    restaurantId: row.restaurant.id,
-    customerId: row.customer.id,
-    campaignId: claimCampaignId,
-    offerId: row.offer.id
-  });
-  if (!id) return FREE;
-  summary.claimed++;
-
-  if (!(await stillEligible(row.offer.id, kind))) {
-    // Settled rather than deleted, so a later run does not reconsider the offer.
-    await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
-    summary.skipped++;
-    return { units: UNIT_EMAIL, providerCalled: false };
+  pass: PassState,
+  channel: 'email' | 'sms',
+  restaurantId: string,
+  outcome: LegOutcome
+) {
+  if (outcome.status !== 'lost-claim' && outcome.status !== 'no-budget') summary.claimed++;
+  switch (outcome.status) {
+    case 'sent':
+      if (channel === 'email') summary.sent++;
+      else summary.sentSms++;
+      return;
+    case 'failed':
+      if (channel === 'email') summary.failed++;
+      else summary.failedSms++;
+      return;
+    case 'skipped':
+      summary.skipped++;
+      return;
+    case 'unsent':
+      // The claim went back, so the row stays owed; the pass stops asking.
+      if (outcome.reason === 'throttled') {
+        summary.throttled = true;
+        if (channel === 'email') pass.emailThrottled = true;
+        else pass.smsThrottled = true;
+      }
+      return;
+    case 'no-budget':
+      pass.smsExhausted.add(restaurantId);
+      return;
   }
+}
 
-  const sent = await sendEmail(row.customer.email, build(row));
-  await settleMessage(id, {
-    status: sent.ok ? 'sent' : 'failed',
-    providerId: sent.ok ? (sent.id ?? null) : null,
-    error: sent.ok ? null : (sent.error ?? null)
+/** Where one row's legs are ledgered, and how each is re-checked and paced. */
+interface LegContext<R extends Row> {
+  row: R;
+  kind: ScheduledKind;
+  summary: RunSummary;
+  pass: PassState;
+  pacer: Pacer;
+  /** The campaign the row is ledgered under: the offer's own, except the invite's. */
+  claimCampaignId?: string;
+}
+
+function ledgerFor<R extends Row>(ctx: LegContext<R>, channel: 'email' | 'sms') {
+  return scheduledLedger({
+    channel,
+    kind: ctx.kind,
+    restaurantId: ctx.row.restaurant.id,
+    customerId: ctx.row.customer.id,
+    campaignId: ctx.claimCampaignId ?? ctx.row.offer.campaignId,
+    offerId: ctx.row.offer.id
   });
-  if (sent.ok) summary.sent++;
-  else summary.failed++;
-  return { units: UNIT_EMAIL, providerCalled: true };
 }
 
-/**
- * What one pass has learned about texting. `exhausted` is per restaurant;
- * `throttled` is provider-wide.
- */
-export interface SmsPassState {
-  exhausted: Set<string>;
-  throttled: boolean;
-}
-
-/**
- * The same stage by text. Its own function because the budget is charged
- * before the claim, the number is parsed to E.164 first, and Twilio's 21610
- * is an opt-out to cache rather than a failure to record.
- */
-async function deliverSms<R extends Row>(
-  row: R,
-  kind: ScheduledKind,
-  build: (row: R) => SmsMessage,
-  summary: RunSummary,
-  now: Date,
-  sms: SmsPassState,
-  claimCampaignId = row.offer.campaignId
-): Promise<LegResult> {
+/** One row's email, and what it cost the run. */
+async function emailLeg<R extends Row>(ctx: LegContext<R>, render: () => EmailMessage) {
+  const { row, summary, pass } = ctx;
   // Recorded per stage as well as per run, or a stage inheriting the flag
   // would finish looking untroubled.
-  if (sms.throttled) {
+  if (pass.emailThrottled) {
     summary.throttled = true;
-    return FREE;
+    return 0;
   }
-  if (sms.exhausted.has(row.restaurant.id)) return FREE;
-  if (!canSms(row.restaurant, row.customer)) return FREE;
+  if (!isEmailConfigured()) return 0;
+  const outcome = await deliver({
+    channel: 'email',
+    to: row.customer.email,
+    render,
+    ledger: ledgerFor(ctx, 'email'),
+    recheck: () => stillEligible(row.offer.id, ctx.kind),
+    pacer: ctx.pacer
+  });
+  tally(summary, pass, 'email', row.restaurant.id, outcome);
+  return outcome.status === 'lost-claim' ? 0 : UNIT_EMAIL;
+}
+
+/** The same stage by text. */
+async function smsLeg<R extends Row>(ctx: LegContext<R>, render: () => SmsMessage) {
+  const { row, summary, pass } = ctx;
+  if (pass.smsThrottled) {
+    summary.throttled = true;
+    return 0;
+  }
+  if (pass.smsExhausted.has(row.restaurant.id)) return 0;
+  if (!canSms(row.restaurant, row.customer)) return 0;
   // Before the budget, so an environment with no Twilio secrets cannot spend
   // a restaurant's daily texts proving it cannot text.
-  if (!isSmsConfigured()) return FREE;
-
-  const to = toE164(row.customer.phone);
-  if (!to) {
-    // Claimed and settled `skipped`, not left alone: an unsettled row re-matches
-    // `stillOwed` every tick and wins the age-ordered page. Not `failed`: an
-    // admin retry will not improve the number.
-    const id = await claimMessage({
-      channel: 'sms',
-      kind,
-      recipient: row.customer.phone,
-      restaurantId: row.restaurant.id,
-      customerId: row.customer.id,
-      campaignId: claimCampaignId,
-      offerId: row.offer.id
-    });
-    if (id) {
-      summary.claimed++;
-      await settleMessage(id, { status: 'skipped', error: 'unusable phone number' });
-      summary.skipped++;
-      // A claim and a settle, and none of the budget upserts.
-      return { units: UNIT_EMAIL, providerCalled: false };
-    }
-    return FREE;
-  }
-
-  // Before the claim, so a refusal writes no row and a later pass picks the
-  // guest up once the budget resets.
-  if (!(await consumeSendSmsBudget(row.restaurant.id))) {
-    sms.exhausted.add(row.restaurant.id);
-    return FREE;
-  }
-
-  // `held` means the tokens are still refundable; the `finally` is the single
-  // refund point for every exit that never billed a Twilio call, a throw included.
-  let held = true;
-  try {
-    const id = await claimMessage({
-      channel: 'sms',
-      kind,
-      // E.164 as dialled, so the ledger matches Twilio's own console.
-      recipient: to,
-      restaurantId: row.restaurant.id,
-      customerId: row.customer.id,
-      campaignId: claimCampaignId,
-      offerId: row.offer.id
-    });
-    // Another pass holds the claim: the tokens are refunded, the round trips charged.
-    if (!id) return { units: UNIT_SMS, providerCalled: false };
-    summary.claimed++;
-
-    if (!(await stillEligible(row.offer.id, kind))) {
-      await settleMessage(id, { status: 'skipped', error: 'offer state changed before send' });
-      summary.skipped++;
-      return { units: UNIT_SMS, providerCalled: false };
-    }
-
-    const texted = await sendSms(to, build(row));
-    if (texted.ok) {
-      held = false;
-      await settleMessage(id, { status: 'sent', providerId: texted.sid });
-      summary.sentSms++;
-    } else if (texted.rateLimited) {
-      // Nothing billed, tokens refundable. Release rather than settle `failed`,
-      // which would block the stage for good; the row stays owed.
-      await releaseClaim(id);
-      sms.throttled = true;
-      summary.throttled = true;
-    } else if (texted.code === SMS_ERROR_OPTED_OUT) {
-      // A STOP we did not know about: cache it and settle `skipped` so it
-      // never reaches the admin retry worklist.
-      held = false;
-      await cacheSmsOptOut(row.customer.id);
-      await settleMessage(id, {
-        status: 'skipped',
-        error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
-      });
-      summary.skipped++;
-    } else {
-      held = false;
-      await settleMessage(id, {
-        status: 'failed',
-        error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(0, 200)
-      });
-      summary.failedSms++;
-    }
-    return { units: UNIT_SMS, providerCalled: true };
-  } finally {
-    if (held) await refundSendSmsBudget(row.restaurant.id);
-  }
+  if (!isSmsConfigured()) return 0;
+  const outcome = await deliver({
+    channel: 'sms',
+    phone: row.customer.phone,
+    customerId: row.customer.id,
+    budget: sendBudget(row.restaurant.id),
+    render,
+    ledger: ledgerFor(ctx, 'sms'),
+    recheck: () => stillEligible(row.offer.id, ctx.kind),
+    pacer: ctx.pacer
+  });
+  tally(summary, pass, 'sms', row.restaurant.id, outcome);
+  if (outcome.status === 'no-budget') return 0;
+  // A claim and a settle, and none of the budget upserts.
+  if (outcome.status === 'skipped' && outcome.reason === 'unusable-number') return UNIT_EMAIL;
+  return UNIT_SMS;
 }
 
 /**
@@ -732,25 +680,24 @@ async function deliverSms<R extends Row>(
  * and the next run picks it up. A throw is charged a unit, or a fault that
  * throws for every row would re-select the same page until the deadline.
  */
-async function attempt(summary: RunSummary, run: () => Promise<LegResult>): Promise<LegResult> {
+async function attempt(summary: RunSummary, run: () => Promise<number>): Promise<number> {
   try {
     return await run();
   } catch (e) {
     summary.errors++;
     console.error(`sequence: row failed: ${e instanceof Error ? e.message : e}`);
-    return { units: 1, providerCalled: false };
+    return 1;
   }
 }
 
 /** One channel's attempt at one row, and the most it can cost. */
-interface Leg {
+interface StageLeg {
   max: number;
-  run: () => Promise<LegResult>;
+  run: () => Promise<number>;
 }
 
 /**
- * Runs one row's legs in order, pacing between provider calls and charging
- * the budget as it goes. Returns whether it got through all of them.
+ * Runs one row's legs in order, charging the budget as it goes. Returns whether it got through all of them.
  * Affordability is checked per leg against its worst case; stopping between
  * legs costs nothing, since an unclaimed text is still owed.
  */
@@ -758,16 +705,21 @@ async function runLegs(
   summary: RunSummary,
   budget: Budget,
   limit: StageLimit,
-  legs: Leg[]
+  pacer: Pacer,
+  legs: StageLeg[]
 ): Promise<boolean> {
   for (const leg of legs) {
-    if (budget.units - limit.floor < leg.max || Date.now() >= limit.until) return false;
-    const result = await attempt(summary, leg.run);
-    budget.units -= result.units;
-    if (result.providerCalled) await sleep(GAP_MS);
+    // Against the pacer's next slot, not the clock: a leg that must wait past
+    // the limit would start its send after the stage handed over.
+    if (budget.units - limit.floor < leg.max || pacer.readyAt() >= limit.until) return false;
+    budget.units -= await attempt(summary, leg.run);
   }
   return true;
 }
+
+/** How much a pass has learned that narrows `stillOwed`; it only ever grows. */
+const learned = (pass: PassState) =>
+  pass.smsExhausted.size + Number(pass.smsThrottled) + Number(pass.emailThrottled);
 
 /**
  * One stage, drained page by page until the window is empty or the run runs
@@ -779,7 +731,7 @@ async function runLegs(
 async function drainStage<R extends Row>(
   budget: Budget,
   summary: RunSummary,
-  sms: SmsPassState,
+  pass: PassState,
   due: () => Promise<R[]>,
   processRow: (row: R) => Promise<boolean>,
   /** Where to hand over. Defaults to the whole run, the last stage's share. */
@@ -796,8 +748,7 @@ async function drainStage<R extends Row>(
     if (rows.length === 0) return;
 
     const claimedBefore = summary.claimed;
-    const throttledBefore = sms.throttled;
-    const exhaustedBefore = sms.exhausted.size;
+    const learnedBefore = learned(pass);
     for (const row of rows) {
       if (budget.units <= limit.floor || Date.now() >= limit.until) {
         summary.stopped = true;
@@ -814,9 +765,9 @@ async function drainStage<R extends Row>(
     if (rows.length < SEQUENCE_PAGE) return;
 
     // A page that claimed nothing still moves the run on if it narrowed the
-    // query: a throttle drops the SMS arm, an exhausted restaurant drops its
-    // rows. Both facts are monotonic, so the loop stays bounded.
-    const narrowed = sms.throttled !== throttledBefore || sms.exhausted.size !== exhaustedBefore;
+    // query: a throttle drops its channel's arm, an exhausted restaurant drops
+    // its rows. Every such fact is monotonic, so the loop stays bounded.
+    const narrowed = learned(pass) !== learnedBefore;
 
     // Nothing claimed off a full page and nothing learned: the next page would
     // be the same rows. Deliberately the only thing that ends a full page; a
@@ -846,7 +797,6 @@ export async function runSequence(
   const reminders = empty();
   const reviewRequests = empty();
   const referralInvites = empty();
-  const sms: SmsPassState = { exhausted: new Set(), throttled: false };
   const span = opts.deadlineMs ?? SEQUENCE_DEADLINE_MS;
   const budget: Budget = {
     units: opts.budgetUnits ?? SEQUENCE_BUDGET,
@@ -866,96 +816,67 @@ export async function runSequence(
   };
   const reminderLimit: StageLimit = { floor: 0, until: budget.deadline };
 
-  /** One reminder row: both legs, and what they cost. */
+  const pass = freshPass();
+  const pacer = new Pacer(GAP_MS);
+
+  /**
+   * One row's legs on the channels its stage sends, and what each may cost.
+   * Separate claims over one offer, so a text still goes to a guest whose email
+   * bounced or who opted out of email alone. Consent, pause and the channel knob
+   * are re-checked off the row: any can change between the select and the send.
+   */
+  const legsFor = <R extends Row>(
+    ctx: Omit<LegContext<R>, 'pass' | 'pacer'>,
+    render: { email: () => EmailMessage; sms: () => SmsMessage }
+  ): StageLeg[] => {
+    const full = { ...ctx, pass, pacer };
+    const legs: StageLeg[] = [];
+    if (sendsEmail(ctx.row.stageChannels) && canEmail(ctx.row.restaurant, ctx.row.customer)) {
+      legs.push({ max: UNIT_EMAIL, run: () => emailLeg(full, render.email) });
+    }
+    if (sendsSms(ctx.row.stageChannels)) {
+      legs.push({ max: UNIT_SMS, run: () => smsLeg(full, render.sms) });
+    }
+    return legs;
+  };
+
   const reminderRow = (row: Row) => {
-    const legs: Leg[] = [];
-    // Consent, pause and the channel knob are re-checked off the row: any can
-    // change between the select and the send. The offer is re-read in `deliver`.
-    if (sendsEmail(row.stageChannels) && canEmail(row.restaurant, row.customer)) {
-      legs.push({
-        max: UNIT_EMAIL,
-        run: () =>
-          deliver(
-            row,
-            'reminder',
-            (r) =>
-              reminderEmail({
-                restaurantName: r.restaurant.name,
-                name: r.customer.name,
-                offers: giftsToShow(r.items, r.offer.chosenItemId),
-                offerUrl: `${origin}/go/${r.offer.token}`,
-                redemption: r.restaurant.redemption,
-                unsubscribeUrl: `${origin}/unsubscribe?token=${r.customer.unsubscribeToken}`,
-                contactEmail: r.restaurant.contactEmail ?? undefined,
-                postalAddress: r.restaurant.address ?? undefined,
-                logoUrl: logoUrl(origin, r.restaurant),
-                accent: r.restaurant.accent
-              }),
-            reminders,
-            now
-          )
-      });
-    }
-
-    // Separate claims over one offer, so a text still goes to a guest whose
-    // email bounced or who opted out of email alone.
-    if (sendsSms(row.stageChannels)) {
-      legs.push({
-        max: UNIT_SMS,
-        run: () =>
-          deliverSms(
-            row,
-            'reminder',
-            (r) =>
-              reminderSms({
-                restaurantName: r.restaurant.name,
-                ...smsOfferText(giftsToShow(r.items, r.offer.chosenItemId)),
-                offerUrl: `${origin}/go/${r.offer.token}`
-              }),
-            reminders,
-            now,
-            sms
-          )
-      });
-    }
-
-    return runLegs(reminders, budget, reminderLimit, legs);
+    const offers = giftsToShow(row.items, row.offer.chosenItemId);
+    const offerUrl = `${origin}/go/${row.offer.token}`;
+    const legs = legsFor(
+      { row, kind: 'reminder', summary: reminders },
+      {
+        email: () =>
+          reminderEmail({
+            restaurantName: row.restaurant.name,
+            name: row.customer.name,
+            offers,
+            offerUrl,
+            redemption: row.restaurant.redemption,
+            unsubscribeUrl: `${origin}/unsubscribe?token=${row.customer.unsubscribeToken}`,
+            contactEmail: row.restaurant.contactEmail ?? undefined,
+            postalAddress: row.restaurant.address ?? undefined,
+            logoUrl: logoUrl(origin, row.restaurant),
+            accent: row.restaurant.accent
+          }),
+        sms: () =>
+          reminderSms({ restaurantName: row.restaurant.name, ...smsOfferText(offers), offerUrl })
+      }
+    );
+    return runLegs(reminders, budget, reminderLimit, pacer, legs);
   };
 
   const reviewRow = (row: Row) => {
     // Nothing owed rather than nothing affordable, so the stage carries on.
     if (!canRequestReview(row.restaurant)) return Promise.resolve(true);
-    const legs: Leg[] = [];
-    if (sendsEmail(row.stageChannels) && canEmail(row.restaurant, row.customer)) {
-      legs.push({
-        max: UNIT_EMAIL,
-        run: () =>
-          deliver(
-            row,
-            'review-request',
-            (r) => reviewRequestEmailFor(reviewContext(r, origin)),
-            reviewRequests,
-            now
-          )
-      });
-    }
-
-    if (sendsSms(row.stageChannels)) {
-      legs.push({
-        max: UNIT_SMS,
-        run: () =>
-          deliverSms(
-            row,
-            'review-request',
-            (r) => reviewRequestSmsFor(reviewContext(r, origin)),
-            reviewRequests,
-            now,
-            sms
-          )
-      });
-    }
-
-    return runLegs(reviewRequests, budget, reviewLimit, legs);
+    const legs = legsFor(
+      { row, kind: 'review-request', summary: reviewRequests },
+      {
+        email: () => reviewRequestEmailFor(reviewContext(row, origin)),
+        sms: () => reviewRequestSmsFor(reviewContext(row, origin))
+      }
+    );
+    return runLegs(reviewRequests, budget, reviewLimit, pacer, legs);
   };
 
   const inviteRow = (row: InviteRow) => {
@@ -964,39 +885,19 @@ export async function runSequence(
     if (!inReferralProgrammeRow({ status: row.referralStatus }, row.customer)) {
       return Promise.resolve(true);
     }
-    const legs: Leg[] = [];
-    if (sendsEmail(row.stageChannels) && canEmail(row.restaurant, row.customer)) {
-      legs.push({
-        max: UNIT_EMAIL,
-        run: () =>
-          deliver(
-            row,
-            'referral-invite',
-            (r) => referralInviteEmailFor(inviteContext(r, origin)),
-            referralInvites,
-            now,
-            row.claimCampaignId
-          )
-      });
-    }
-
-    if (sendsSms(row.stageChannels)) {
-      legs.push({
-        max: UNIT_SMS,
-        run: () =>
-          deliverSms(
-            row,
-            'referral-invite',
-            (r) => referralInviteSmsFor(inviteContext(r, origin)),
-            referralInvites,
-            now,
-            sms,
-            row.claimCampaignId
-          )
-      });
-    }
-
-    return runLegs(referralInvites, budget, inviteLimit, legs);
+    const legs = legsFor(
+      {
+        row,
+        kind: 'referral-invite',
+        summary: referralInvites,
+        claimCampaignId: row.claimCampaignId
+      },
+      {
+        email: () => referralInviteEmailFor(inviteContext(row, origin)),
+        sms: () => referralInviteSmsFor(inviteContext(row, origin))
+      }
+    );
+    return runLegs(referralInvites, budget, inviteLimit, pacer, legs);
   };
 
   /**
@@ -1016,7 +917,7 @@ export async function runSequence(
   // Rewards before anything: a promise already made, and few of them.
   let rewards = emptyRewards();
   await guarded('referral-reward', rewards, async () => {
-    rewards = await runReferralRewards(origin, now, budget, sms, rewardLimit);
+    rewards = await runReferralRewards(origin, now, budget, pass, rewardLimit);
   });
 
   // Invites next, in the slot the review request used to have to itself.
@@ -1024,8 +925,8 @@ export async function runSequence(
     drainStage(
       budget,
       referralInvites,
-      sms,
-      () => dueReferralInvites(now, sms),
+      pass,
+      () => dueReferralInvites(now, pass),
       inviteRow,
       inviteLimit
     )
@@ -1039,14 +940,14 @@ export async function runSequence(
     drainStage(
       budget,
       reviewRequests,
-      sms,
-      () => dueReviewRequests(now, sms),
+      pass,
+      () => dueReviewRequests(now, pass),
       reviewRow,
       reviewLimit
     )
   );
   await guarded('reminder', reminders, () =>
-    drainStage(budget, reminders, sms, () => dueReminders(now, sms), reminderRow, reminderLimit)
+    drainStage(budget, reminders, pass, () => dueReminders(now, pass), reminderRow, reminderLimit)
   );
 
   // After every stage, so it sees the window as the run left it. Non-throwing:

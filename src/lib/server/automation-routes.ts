@@ -18,9 +18,9 @@ import {
   retireAutomationTemplate,
   saveAutomationTemplate,
   type AutomationType,
-  type OfferSetFailure,
-  type ScheduledKind
+  type OfferSetFailure
 } from './offers';
+import type { ScheduledKind } from './ledger';
 import {
   REFERRAL_DEFAULTS,
   REWARD_CAP_MAX,

@@ -129,6 +129,28 @@ describe('the shared framework-free modules', () => {
   });
 });
 
+describe('sending', () => {
+  it('reaches Twilio and settles the ledger only through deliver', () => {
+    // What a provider's answer means is decided once, in `delivery.ts`; a
+    // caller that texts or settles a row itself is a fifth copy waiting to
+    // drift. Email is not in the list: operational mail (sign-in codes,
+    // alerts) is sent directly and never ledgered.
+    const owners = new Set([
+      'src/lib/server/delivery.ts',
+      'src/lib/server/ledger.ts',
+      'src/lib/server/sms/twilio.ts'
+    ]);
+    const writes =
+      /\b(sendSms|claimMessage|claimBroadcastMessage|settleMessage|releaseClaim|recordMessage)\s*\(/;
+    const offenders = sourceFiles('src')
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => !owners.has(file))
+      .filter((file) => writes.test(withoutComments(readFileSync(file, 'utf8'))));
+
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('the preview uploads fallback', () => {
   // Cloudflare has no read-only R2 binding, so these two guards are the whole
   // of what keeps a preview from writing into production's bucket. See

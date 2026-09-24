@@ -99,10 +99,15 @@ block a birthday campaign's next year. A claim is unique per run, customer and c
 also have a date key. Audience cutoffs, claim existence and pending rows decide completion; a
 finished run whose campaign still says `sending` must be repaired, never replaced with another run.
 
-**Fanning out is one engine.** `fan-out.ts` owns broadcast and birthday claim/send/settle behavior
-so fixes reach both. Scheduled sends claim before calling a provider; a definite rate-limit
-refusal releases the claim, while an uncertain outcome stays failed for human review. SMS
-opt-outs and unusable numbers settle as skipped so they cannot remain due forever.
+**Every send is one leg through `deliver`.** `delivery.ts` decides what a provider's answer
+means for every campaign send, so a fix reaches broadcasts, birthdays, rewards, the sequence,
+retries and the welcome at once; a STOP handled in three of four copies was the bug that
+prompted it. Only the ledger varies, as adapters: scheduled sends claim before calling a
+provider, a retry compare-and-sets its failed row, and the welcome records afterwards because
+the guest is waiting. A definite rate-limit refusal releases a claim (the welcome, with no owed
+state, records it failed); a timeout stays failed for human review. SMS opt-outs and unusable
+numbers settle as skipped so they cannot remain due forever. `fan-out.ts` owns the run
+lifecycle around those legs.
 
 **A referral reward is a run of one.** `offer_customer_active_uq` allows one offer per customer
 per run, so each reward is its own `campaign_run`, keyed `{referrer}:{friend}`. That makes "one

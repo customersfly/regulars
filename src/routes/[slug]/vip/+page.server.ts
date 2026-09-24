@@ -17,11 +17,11 @@ import { confirmResubscribeEmail } from '$lib/server/email/templates/confirm-res
 import { leadNotificationEmail } from '$lib/server/email/templates/lead-notification';
 import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
 import { logoUrl } from '$lib/server/logos';
-import { consumeSignupSmsBudget, refundSendSmsBudget } from '$lib/server/sms/limits';
 import { toE164 } from '$lib/server/sms/phone';
 import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
-import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms } from '$lib/server/sms/twilio';
-import { findWelcomeCampaign, plannedItemsFor, recordMessage } from '$lib/server/offers';
+import { isSmsConfigured } from '$lib/server/sms/twilio';
+import { deliver, recordLedger, signupBudget, type LegOutcome } from '$lib/server/delivery';
+import { findWelcomeCampaign, plannedItemsFor } from '$lib/server/offers';
 import {
   giftsToShow,
   ensureOfferItems,
@@ -30,14 +30,7 @@ import {
   type OfferItemSnapshot
 } from '$lib/server/offer-items';
 import { smsOfferText } from '$lib/offer-text';
-import {
-  cacheSmsOptOut,
-  canEmail,
-  canSms,
-  isPaused,
-  sendsEmail,
-  sendsSms
-} from '$lib/server/sending';
+import { canEmail, canSms, isPaused, sendsEmail, sendsSms } from '$lib/server/sending';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { findPartner, VIA_PARAM } from '$lib/server/partners';
 import { findReferrer, REF_PARAM } from '$lib/server/referrals';
@@ -90,104 +83,13 @@ async function captureDemoLead(name: string, email: string, phone: string): Prom
   }
 }
 
-// The welcome text. Never throws: it runs after the offer exists and the email
-// has gone out, so a throw here would 500 a request that already succeeded.
-// `attempted` separates "we called Twilio and it failed" from "not eligible".
-async function sendWelcomeSms(args: {
-  restaurant: Restaurant;
-  customer: typeof customer.$inferSelect;
-  /** The offer's tracked link, and the gifts the message names. */
-  offer: { token: string; items: OfferItemSnapshot[] };
-  /** The welcome campaign's `channels` — the one answer to "does this text?". */
-  channels: string;
-  isNewCustomer: boolean;
-  origin: string;
-  clientAddress: string;
-}): Promise<{
-  ok: boolean;
-  attempted: boolean;
-  sid?: string;
-  error?: string;
-  optedOut?: boolean;
-  /** The E.164 number Twilio was given — set whenever `attempted`. */
-  recipient?: string;
-}> {
-  const {
-    restaurant: rest,
-    customer: cust,
-    offer: off,
-    channels,
-    isNewCustomer,
-    origin,
-    clientAddress
-  } = args;
+/** Runs one welcome leg, turning a throw into a logged non-send. */
+async function safely(send: () => Promise<LegOutcome>): Promise<LegOutcome | null> {
   try {
-    if (!sendsSms(channels)) return { ok: false, attempted: false };
-    // First signup only: for an existing email we cannot prove the submitter owns
-    // it, so texting the number on file would hand the code to whoever posted the form.
-    if (!isNewCustomer) return { ok: false, attempted: false };
-    // Deliberately not gated on emailOptedOutAt: the channels opt out independently.
-    if (!canSms(rest, cust)) return { ok: false, attempted: false };
-    const to = toE164(cust.phone);
-    if (!to) return { ok: false, attempted: false };
-    // Before the rate limits: an unconfigured environment must not burn the SMS quota.
-    if (!isSmsConfigured()) return { ok: false, attempted: false };
-
-    // A separate `sms:` namespace, consumed here rather than in the pre-flight
-    // chain, so an exhausted SMS budget can never block or 429 the email send.
-    const budget = await consumeSignupSmsBudget(to, clientAddress, rest.id, {
-      demo: rest.isDemo
-    });
-    if (!budget.ok) {
-      // An abuse cap refused a request that should never have happened: nothing
-      // is written. A spent day budget refused a real guest their one welcome
-      // text, which `isNewCustomer` forbids re-attempting, so it is ledgered
-      // `failed` and lands on the admin retry worklist.
-      if (budget.reason === 'abuse') return { ok: false, attempted: false };
-      return {
-        ok: false,
-        attempted: true,
-        recipient: to,
-        error: 'daily SMS budget exhausted before this text'
-      };
-    }
-
-    const result = await sendSms(
-      to,
-      welcomeOfferSms({
-        restaurantName: rest.name,
-        // Several gifts carry no code in the text; see `smsOfferText`.
-        ...smsOfferText(off.items),
-        offerUrl: `${origin}/go/${off.token}`
-      })
-    );
-    if (result.ok) return { ok: true, attempted: true, sid: result.sid, recipient: to };
-    // Twilio was never called: nothing billed, nothing to record, spend tokens go back.
-    if (result.skipped) {
-      await refundSendSmsBudget(rest.id);
-      return { ok: false, attempted: false };
-    }
-
-    if (result.rateLimited) {
-      // Twilio declined: nothing billed, so the spend tokens go back. The abuse
-      // caps stay charged since they meter requests. Still falls through to
-      // `failed`: the welcome text has no "still owed" state.
-      await refundSendSmsBudget(rest.id);
-    }
-
-    const optedOut = result.code === SMS_ERROR_OPTED_OUT;
-    // The same guarded stamp every send path writes — see `cacheSmsOptOut`.
-    if (optedOut) await cacheSmsOptOut(cust.id);
-    return {
-      ok: false,
-      attempted: true,
-      optedOut,
-      recipient: to,
-      error: (result.code ? `${result.code}: ${result.error}` : result.error).slice(0, 200)
-    };
+    return await send();
   } catch (e) {
-    console.error('welcome sms failed', e);
-    return { ok: false, attempted: false };
+    console.error('vip: welcome send failed', e);
+    return null;
   }
 }
 
@@ -549,87 +451,77 @@ export const actions: Actions = {
       items = giftsToShow(held, picked?.chosenItemId ?? null);
     }
 
-    // A paused restaurant records everything as normal but sends nothing. Decided here, once.
-    const paused = isPaused(rest);
-
-    // Decided once and read twice, to send and to record, so a later suppression
-    // rule cannot land in the send but not the ledger. 'sms' is a legal
-    // `channels` value, so email is gated on the column too.
+    // 'sms' is a legal `channels` value, so email is gated on the column too.
     const emailAllowed = sendsEmail(welcome.channels) && canEmail(rest, cust!);
+    // First signup only: for an existing email we cannot prove the submitter
+    // owns it, so texting the number on file would hand the code to whoever
+    // posted the form. Not gated on the email opt-out: the channels opt out
+    // independently. Configuration is asked before the signup budget, so an
+    // environment without Twilio cannot burn the SMS quota.
+    const textAllowed =
+      isNewCustomer && sendsSms(welcome.channels) && canSms(rest, cust!) && isSmsConfigured();
 
-    // A failed send on either channel is non-fatal. Both helpers are
-    // non-throwing, so they run together; the guest is waiting on this response.
-    const [sent, smsSent] = await Promise.all([
-      emailAllowed
-        ? sendEmail(
-            inbox,
-            welcomeOfferEmail({
-              restaurantName: rest.name,
-              name: cust!.name,
-              offers: items,
-              offerUrl: `${event.url.origin}/go/${activeOffer.token}`,
-              redemption: rest.redemption,
-              unsubscribeUrl: `${event.url.origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
-              contactEmail: rest.contactEmail ?? undefined,
-              postalAddress: rest.address ?? undefined,
-              logoUrl: logoUrl(event.url.origin, rest),
-              accent: rest.accent
-            })
-          )
-        : Promise.resolve<Awaited<ReturnType<typeof sendEmail>>>({ ok: false }),
-      paused
-        ? Promise.resolve({ ok: false, attempted: false } as Awaited<
-            ReturnType<typeof sendWelcomeSms>
-          >)
-        : sendWelcomeSms({
-            restaurant: rest,
-            customer: cust!,
-            offer: { token: activeOffer.token, items },
-            channels: welcome.channels,
-            isNewCustomer,
-            origin: event.url.origin,
-            clientAddress: event.getClientAddress()
-          })
-    ]);
-
-    // A re-send is a new row, not an edit of the first one.
+    // Each leg writes its own ledger row once the provider has answered. A
+    // re-send is a new row, not an edit of the first one.
     const ledger = {
+      kind: 'initial',
       restaurantId: rest.id,
       customerId: cust!.id,
       offerId: activeOffer.id,
       campaignId: welcome.campaignId
     } as const;
-    const records: Promise<void>[] = [];
-    if (emailAllowed) {
-      records.push(
-        recordMessage({
-          ...ledger,
-          channel: 'email',
-          kind: 'initial',
-          recipient: inbox,
-          status: sent.ok ? 'sent' : 'failed',
-          providerId: sent.ok ? (sent.id ?? null) : null,
-          error: sent.ok ? null : (sent.error ?? null)
-        })
-      );
-    }
-    // A 21610 is an opt-out already cached on the customer, not a delivery
-    // failure; a retryable ledger row for it would be a compliance bug.
-    if (smsSent.attempted && !smsSent.optedOut) {
-      records.push(
-        recordMessage({
-          ...ledger,
-          channel: 'sms',
-          kind: 'initial',
-          // As dialled, in E.164: the value that matches Twilio's console.
-          recipient: smsSent.recipient ?? cust!.phone,
-          status: smsSent.ok ? 'sent' : 'failed',
-          providerId: smsSent.sid ?? null,
-          error: smsSent.ok ? null : (smsSent.error ?? null)
-        })
-      );
-    }
-    await Promise.all(records);
+    const origin = event.url.origin;
+    const offerUrl = `${origin}/go/${activeOffer.token}`;
+
+    // A failed send on either channel is non-fatal: the offer exists, and a
+    // throw here would 500 a signup that already succeeded. The guest is waiting
+    // on this response, so the legs run together.
+    const [emailed, texted] = await Promise.all([
+      emailAllowed
+        ? safely(() =>
+            deliver({
+              channel: 'email',
+              to: inbox,
+              render: () =>
+                welcomeOfferEmail({
+                  restaurantName: rest.name,
+                  name: cust!.name,
+                  offers: items,
+                  offerUrl,
+                  redemption: rest.redemption,
+                  unsubscribeUrl: `${origin}/unsubscribe?token=${cust!.unsubscribeToken}`,
+                  contactEmail: rest.contactEmail ?? undefined,
+                  postalAddress: rest.address ?? undefined,
+                  logoUrl: logoUrl(origin, rest),
+                  accent: rest.accent
+                }),
+              ledger: recordLedger({ ...ledger, channel: 'email' })
+            })
+          )
+        : null,
+      textAllowed
+        ? safely(() =>
+            deliver({
+              channel: 'sms',
+              phone: cust!.phone,
+              customerId: cust!.id,
+              // The abuse caps first, then the spend: an exhausted SMS budget can
+              // never block or 429 the email.
+              budget: signupBudget(event.getClientAddress(), rest.id, { demo: rest.isDemo }),
+              render: () =>
+                welcomeOfferSms({
+                  restaurantName: rest.name,
+                  // Several gifts carry no code in the text; see `smsOfferText`.
+                  ...smsOfferText(items),
+                  offerUrl
+                }),
+              ledger: recordLedger({ ...ledger, channel: 'sms' })
+            })
+          )
+        : null
+    ]);
+    const emailSent = emailed?.status === 'sent';
+    const smsSent = texted?.status === 'sent';
 
     if (rest.isDemo && lead) await captureDemoLead(name, email, phone);
 
@@ -644,9 +536,9 @@ export const actions: Actions = {
         sameSite: 'lax',
         maxAge: DEMO_COOKIE_MAX_AGE
       });
-      return { status, token: activeOffer.token, emailSent: sent.ok, smsSent: smsSent.ok };
+      return { status, token: activeOffer.token, emailSent, smsSent };
     }
 
-    return { status, emailSent: sent.ok, smsSent: smsSent.ok };
+    return { status, emailSent, smsSent };
   }
 };
