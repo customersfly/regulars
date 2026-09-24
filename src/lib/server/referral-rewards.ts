@@ -289,6 +289,9 @@ export async function runReferralRewards(
         !pass.smsThrottled &&
         !pass.smsExhausted.has(row.restaurant.id);
       // The run claim, then a leg per channel at the sequence's own prices.
+      // Reachable on no channel this pass (the restaurant's texts ran out a
+      // row ago): nothing to send, so no run to claim. A later pass pays it.
+      if (!mails && !texts) continue;
       const legs = (mails ? UNIT.email : 0) + (texts ? UNIT.sms : 0);
       if (!pass.affords(limit, UNIT.claim + legs)) {
         summary.stopped = true;

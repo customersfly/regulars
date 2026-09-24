@@ -8,6 +8,7 @@ import { compose } from './messages';
 import { GAP_MS, Pass, UNIT, type StageLimit } from './pass';
 import { emptyRewards, runReferralRewards, type RewardSummary } from './referral-rewards';
 import { canEmail, canSms, offerBlocksSend, sendsEmail, sendsSms } from './sending';
+import { toE164 } from './sms/phone';
 import { isSmsConfigured, type SmsMessage } from './sms/twilio';
 import {
   AGE_OUT_BAND_MS,
@@ -258,6 +259,8 @@ export async function runSequence(
     });
     tally(stage.summary, pass, 'sms', row.restaurant.id, outcome);
     if (outcome.status === 'no-budget') return 0;
+    // A lost claim on an undialable number never touched the budget.
+    if (outcome.status === 'lost-claim') return toE164(row.customer.phone) ? UNIT.sms : 0;
     // A claim and a settle, and none of the budget upserts.
     if (outcome.status === 'skipped' && outcome.reason === 'unusable-number') return UNIT.email;
     return UNIT.sms;
