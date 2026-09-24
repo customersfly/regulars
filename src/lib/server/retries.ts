@@ -17,7 +17,8 @@ import { alias } from 'drizzle-orm/pg-core';
 import { RESENDABLE_CAMPAIGN, RESENDABLE_RUN, broadcastStopped } from './broadcasts';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
-import { isEmailConfigured, sendEmail } from './email/resend';
+import { deliver, sendBudget, SKIP_TEXT, UNSENT_TEXT, type Ledger } from './delivery';
+import { isEmailConfigured } from './email/resend';
 import { birthdayEmail } from './email/templates/birthday';
 import { broadcastEmail } from './email/templates/broadcast';
 import { reminderEmail } from './email/templates/reminder';
@@ -41,21 +42,13 @@ import {
   reviewRequestSmsFor,
   type ReviewRequestContext
 } from './review-request';
-import {
-  cacheSmsOptOut,
-  canEmail,
-  canRequestReview,
-  canSms,
-  isPaused,
-  offerBlocksSend
-} from './sending';
-import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
+import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
 import { toE164 } from './sms/phone';
 import { birthdaySms } from './sms/templates/birthday';
 import { broadcastSms } from './sms/templates/broadcast';
 import { reminderSms } from './sms/templates/reminder';
 import { welcomeOfferSms } from './sms/templates/welcome-offer';
-import { isSmsConfigured, sendSms, SMS_ERROR_OPTED_OUT } from './sms/twilio';
+import { isSmsConfigured } from './sms/twilio';
 
 /**
  * The failed-send worklist, and retrying one.
@@ -405,33 +398,11 @@ export async function retryMessage(
   const blocked = blockingReason(row);
   if (blocked) return { ok: false, reason: blocked };
 
-  const to = row.channel === 'sms' ? toE164(row.phone) : row.email;
-  if (!to) return { ok: false, reason: 'bad-number' };
-
   // Rate limits are spent only after the checks, so a row that can never
   // succeed cannot eat the day's budget one click at a time.
   const perDay = row.channel === 'sms' ? SMS_RETRIES_PER_DAY : EMAIL_RETRIES_PER_DAY;
   if (!(await consumeRateLimit(`retry:${row.channel}:${restaurantId}`, perDay, 86_400))) {
     return { ok: false, reason: 'rate-limited' };
-  }
-
-  // The retry cap bounds clicks; the SMS spend budget bounds the bill, and a
-  // text refused on a spent budget must answer to the same budget tomorrow.
-  if (row.channel === 'sms' && !(await consumeSendSmsBudget(restaurantId, { demo: row.isDemo }))) {
-    return { ok: false, reason: 'rate-limited' };
-  }
-
-  // The claim. Status stays `failed`, so the guards re-assert every volatile
-  // precondition: a cancel, pause or unsubscribe since the read leaves no trace
-  // on this row for the compare-and-set to catch.
-  const [claimed] = await db
-    .update(message)
-    .set({ attempts: sql`${message.attempts} + 1` })
-    .where(and(...claimGuards(row, restaurantId)))
-    .returning({ id: message.id });
-  if (!claimed) {
-    if (row.channel === 'sms') await refundSendSmsBudget(restaurantId);
-    return { ok: false, reason: 'already-retrying' };
   }
 
   // The guest's pick alone once there is one, so a retry never offers a gift
@@ -440,94 +411,100 @@ export async function retryMessage(
     ...row,
     offerItems: giftsToShow(parseItems(row.offerItems), row.offerChosenItemId)
   };
-  const sent =
+  const ledger = retryLedger(row, restaurantId);
+  const outcome =
     row.channel === 'sms'
-      ? fromSms(await sendSms(to, buildSms(rendered, origin)))
-      : fromEmail(await sendEmail(to, build(rendered, origin)));
+      ? await deliver({
+          channel: 'sms',
+          phone: row.phone,
+          customerId: row.customerId,
+          // The retry cap bounds clicks; the spend budget bounds the bill, and a
+          // text refused on a spent budget answers to the same budget tomorrow.
+          budget: sendBudget(restaurantId, { demo: row.isDemo }),
+          render: () => buildSms(rendered, origin),
+          ledger
+        })
+      : await deliver({
+          channel: 'email',
+          to: row.email,
+          render: () => build(rendered, origin),
+          ledger
+        });
 
-  if (!sent.ok && sent.rateLimited) {
-    // Nothing was billed, and the row never left `failed`. The error text is
-    // still updated: otherwise it keeps describing the original failure.
-    if (row.channel === 'sms') await refundSendSmsBudget(restaurantId);
-    await db
-      .update(message)
-      .set({ error: 'Provider rate limit reached; not sent.' })
-      .where(eq(message.id, row.id));
-    return { ok: false, reason: 'rate-limited' };
+  switch (outcome.status) {
+    case 'sent':
+      return { ok: true };
+    case 'lost-claim':
+      return { ok: false, reason: 'already-retrying' };
+    case 'no-budget':
+      return { ok: false, reason: 'rate-limited' };
+    case 'unsent':
+      return {
+        ok: false,
+        reason: outcome.reason === 'throttled' ? 'rate-limited' : 'not-configured'
+      };
+    case 'skipped':
+      // `blockingReason` refuses an unusable number before this; an opt-out is Twilio's news.
+      return { ok: false, reason: outcome.reason === 'opted-out' ? 'opted-out' : 'bad-number' };
+    case 'failed':
+      return { ok: false, reason: 'send-failed' };
   }
-
-  if (!sent.ok && row.channel === 'sms' && sent.code === SMS_ERROR_OPTED_OUT) {
-    // The guest replied STOP since the original send. Billed, so no refund. Cached
-    // and settled `skipped`, as fan-out and the sequence do: a row left `failed`
-    // would invite another billed call to a number Twilio has blocked.
-    await cacheSmsOptOut(row.customerId);
-    await db
-      .update(message)
-      .set({
-        status: 'skipped',
-        error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`,
-        recipient: to
-      })
-      .where(eq(message.id, row.id));
-    return { ok: false, reason: 'opted-out' };
-  }
-
-  if (!sent.ok) {
-    await db
-      .update(message)
-      .set({ error: (sent.error ?? 'send failed').slice(0, 200), recipient: to })
-      .where(eq(message.id, row.id));
-    return { ok: false, reason: 'send-failed' };
-  }
-
-  await db
-    .update(message)
-    .set({
-      status: 'sent',
-      sentAt: new Date(),
-      // `provider_id` is the webhook's only lookup key: keeping the old one lets
-      // a late bounce for the previous send flip this row back to `failed`.
-      providerId: sent.providerId,
-      error: null,
-      // The webhook guards these with `is null`; stale timestamps would discard
-      // this attempt's delivery and click events.
-      deliveredAt: null,
-      clickedAt: null,
-      recipient: to
-    })
-    .where(eq(message.id, row.id));
-
-  return { ok: true };
 }
 
-/** Both providers' results, flattened so the settle is one path. */
-interface Delivered {
-  ok: boolean;
-  providerId: string | null;
-  error: string | null;
-  rateLimited: boolean;
-  /** Twilio's application error code, when it gave one. Email has none. */
-  code: number | null;
-}
-
-function fromEmail(r: Awaited<ReturnType<typeof sendEmail>>): Delivered {
-  return {
-    ok: r.ok,
-    providerId: r.id ?? null,
-    error: r.error ?? null,
-    rateLimited: Boolean(r.rateLimited),
-    code: null
+/**
+ * The retry's ledger adapter: the claim is a compare-and-set bumping `attempts`
+ * on the failed row itself, which stays `failed` while the provider is called.
+ * Every outcome is written back onto that row, with the recipient as dialled.
+ */
+function retryLedger(
+  row: Joined & { campaignId: string; customerId: string; attempts: number },
+  restaurantId: string
+): Ledger {
+  const write = async (values: Partial<typeof message.$inferInsert>) => {
+    await db.update(message).set(values).where(eq(message.id, row.id));
   };
-}
-
-function fromSms(r: Awaited<ReturnType<typeof sendSms>>): Delivered {
   return {
-    ok: r.ok,
-    providerId: r.ok ? r.sid : null,
-    error: r.ok ? null : r.error,
-    // Twilio's request-level throttle (HTTP 429 / error 20429).
-    rateLimited: Boolean(!r.ok && r.rateLimited),
-    code: r.ok ? null : (r.code ?? null)
+    async claim() {
+      // Status stays `failed`, so the guards re-assert every volatile
+      // precondition: a cancel, pause or unsubscribe since the read leaves no
+      // trace on this row for the compare-and-set to catch.
+      const [claimed] = await db
+        .update(message)
+        .set({ attempts: sql`${message.attempts} + 1` })
+        .where(and(...claimGuards(row, restaurantId)))
+        .returning({ id: message.id });
+      return Boolean(claimed);
+    },
+    async settle(recipient, outcome) {
+      switch (outcome.status) {
+        case 'sent':
+          return write({
+            status: 'sent',
+            sentAt: new Date(),
+            // `provider_id` is the webhook's only lookup key: keeping the old one
+            // lets a late bounce for the previous send flip this row back to `failed`.
+            providerId: outcome.providerId,
+            error: null,
+            // The webhook guards these with `is null`; stale timestamps would
+            // discard this attempt's delivery and click events.
+            deliveredAt: null,
+            clickedAt: null,
+            recipient
+          });
+        case 'failed':
+          return write({ error: outcome.error, recipient });
+        case 'skipped':
+          // A STOP since the original send, in practice. Settled `skipped`: a row
+          // left `failed` would invite another billed call to a blocked number.
+          return write({ status: 'skipped', error: SKIP_TEXT[outcome.reason], recipient });
+        case 'unsent':
+          // Nothing went out and the row never left `failed`. The error is still
+          // rewritten, or it keeps describing the original failure.
+          return write({ error: UNSENT_TEXT[outcome.reason] });
+        case 'no-budget':
+          return;
+      }
+    }
   };
 }
 

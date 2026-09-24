@@ -1,21 +1,20 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from './db';
 import { campaignRun, customer, message, offer } from './db/schema';
-import { sendEmail, type EmailMessage } from './email/resend';
-import { claimBroadcastMessage, releaseClaim, settleMessage } from './offers';
+import { deliver, heldBudget, Pacer, runLedger, sendBudget, type SmsBudget } from './delivery';
+import { isEmailConfigured, type EmailMessage } from './email/resend';
 import { ensureOfferItems, issueOffer, listOfferItems, type PlannedItem } from './offer-items';
 import { generateOfferToken } from './codes';
-import { cacheSmsOptOut, emailEligibleRow, smsEligibleRow } from './sending';
-import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
+import { emailEligibleRow, smsEligibleRow } from './sending';
 import { toE164 } from './sms/phone';
-import { SMS_ERROR_OPTED_OUT, isSmsConfigured, sendSms, type SmsMessage } from './sms/twilio';
+import { isSmsConfigured, type SmsMessage } from './sms/twilio';
 import { uniqueViolationConstraint } from './validation';
 
 /**
  * One run's worth of sending, for any campaign that fans out. Each caller
  * selects and claims its own run and hands the id in; the engine owns the
  * lifecycle, and a builder per channel is that channel being on.
- * See docs/decisions.md, "Fanning out is one engine".
+ * See docs/decisions.md, "Every send is one leg through `deliver`".
  */
 
 export interface IssuedOffer {
@@ -145,8 +144,6 @@ export interface FanOutResult {
   finished: boolean;
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
  * This recipient's offer for this run, creating it if it isn't there.
  *
@@ -255,16 +252,15 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     throw new Error(`${spec.label}: a fan-out needs at least one channel builder`);
   }
 
-  // Asked once per pass: an environment with no Twilio secrets (every preview)
-  // must not claim SMS rows it cannot settle. The recipients simply stay due.
+  // Asked once per pass: an environment without a provider's secrets (every
+  // preview) must not claim rows it cannot settle. The recipients stay due.
+  const canEmail = Boolean(spec.email) && isEmailConfigured();
   const canText = Boolean(spec.sms) && isSmsConfigured();
 
   const rows = await spec.due(opts.limit);
   result.due = rows.length;
 
-  // Earliest the next send may *start*, so the provider's own latency counts
-  // toward the interval rather than a flat sleep being added to it.
-  let nextSlot = Date.now();
+  const pacer = new Pacer(opts.gapMs);
   let sinceStopCheck = 0;
 
   for (const row of rows) {
@@ -284,28 +280,24 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
 
     // Re-checked against the row the batch selected: rows go stale between a
     // select and a send. The pause is `stillRunning`'s job, not these.
-    const wantsEmail = Boolean(spec.email) && emailEligibleRow(row);
+    const wantsEmail = canEmail && emailEligibleRow(row);
     const wantsSms =
       canText && !result.smsBudgetExhausted && !result.smsRateLimited && smsEligibleRow(row);
 
-    // Parsed before the budget so an undialable number cannot consume it.
-    const smsTo = wantsSms ? toE164(row.phone) : null;
-
-    // Budget is consumed before the offer is minted: a refusal on a text-only
-    // recipient must leave nothing behind, and a refused recipient stays due.
-    // `smsBudgetHeld` means "still refundable"; only a billed Twilio call flips
-    // it to false, and the `finally` below is the one refund point.
-    let smsBudgetHeld = false;
-    if (wantsSms && smsTo) {
-      smsBudgetHeld = await consumeSendSmsBudget(spec.restaurantId);
-      if (!smsBudgetHeld) result.smsBudgetExhausted = true;
+    // The text's budget is taken before the offer is minted: a refusal on a
+    // text-only recipient must leave nothing behind, and a refused recipient
+    // stays due. An undialable number needs no budget; it is owed a `skipped`
+    // row regardless, or the run would never close.
+    const budget = sendBudget(spec.restaurantId);
+    const dialable = wantsSms && toE164(row.phone) !== null;
+    let smsBudget: SmsBudget | null = null;
+    if (dialable) {
+      if ((await budget.take(row.phone)) === true) smsBudget = heldBudget(budget);
+      else result.smsBudgetExhausted = true;
     }
+    const smsLegOpen = wantsSms && (smsBudget !== null || !dialable);
 
-    // A real send when the budget is held, or the `skipped` row an undialable
-    // number is owed regardless, or the run would never close.
-    const smsLegOpen = wantsSms && (smsBudgetHeld || !smsTo);
-
-    // No open channel, no work — and, critically, no offer.
+    // No open channel, no work and, critically, no offer.
     if (!wantsEmail && !smsLegOpen) continue;
 
     result.attempted++;
@@ -327,123 +319,50 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
       // `issued` is non-null exactly when `spec.offer` is, a correlation
       // TypeScript cannot re-derive inside this generic.
       const forBuilder = issued as Offer extends null ? null : IssuedOffer;
+      const claim = {
+        kind: 'initial',
+        restaurantId: spec.restaurantId,
+        customerId: row.id,
+        campaignId: spec.campaignId,
+        runId: spec.runId,
+        offerId: issued?.id ?? null
+      } as const;
 
       if (wantsEmail) {
-        const claimId = await claimBroadcastMessage({
+        const sent = await deliver({
           channel: 'email',
-          kind: 'initial',
-          recipient: row.email,
-          restaurantId: spec.restaurantId,
-          customerId: row.id,
-          campaignId: spec.campaignId,
-          runId: spec.runId,
-          offerId: issued?.id ?? null
+          to: row.email,
+          render: () => spec.email!(row, forBuilder),
+          ledger: runLedger({ ...claim, channel: 'email' }),
+          pacer
         });
-        // Another sender reached them first. Not an error, and not paced either.
-        if (claimId) {
-          const wait = nextSlot - Date.now();
-          if (wait > 0) await sleep(wait);
-          nextSlot = Date.now() + opts.gapMs;
-
-          const sent = await sendEmail(row.email, spec.email!(row, forBuilder));
-
-          if (!sent.ok && sent.rateLimited) {
-            // Nothing went out: give the claim back and stop, since the whole
-            // batch is behind the same limit.
-            await releaseClaim(claimId);
-            result.rateLimited = true;
-            result.stopped = true;
-            break;
-          }
-
-          await settleMessage(claimId, {
-            status: sent.ok ? 'sent' : 'failed',
-            providerId: sent.ok ? (sent.id ?? null) : null,
-            error: sent.ok ? null : (sent.error ?? null)
-          });
-          if (sent.ok) result.sent++;
-          else result.failed++;
+        if (sent.status === 'sent') result.sent++;
+        else if (sent.status === 'failed') result.failed++;
+        else if (sent.status === 'unsent') {
+          // Nothing went out and the whole batch is behind the same limit.
+          result.rateLimited = true;
+          result.stopped = true;
+          break;
         }
       }
 
       if (smsLegOpen) {
-        if (!smsTo) {
-          // Claimed and settled `skipped`, not skipped outright: a recipient
-          // with no row is due again every tick. Not `failed`, because a retry
-          // would not improve the number.
-          const claimId = await claimBroadcastMessage({
-            channel: 'sms',
-            kind: 'initial',
-            recipient: row.phone,
-            restaurantId: spec.restaurantId,
-            customerId: row.id,
-            campaignId: spec.campaignId,
-            runId: spec.runId,
-            offerId: issued?.id ?? null
-          });
-          if (claimId) {
-            await settleMessage(claimId, { status: 'skipped', error: 'unusable phone number' });
-          }
-        } else {
-          // An open leg here holds a token and owes a send.
-          const claimId = await claimBroadcastMessage({
-            channel: 'sms',
-            kind: 'initial',
-            // E.164 as dialled: the value Twilio's console shows, and the ledger has to match it.
-            recipient: smsTo,
-            restaurantId: spec.restaurantId,
-            customerId: row.id,
-            campaignId: spec.campaignId,
-            runId: spec.runId,
-            offerId: issued?.id ?? null
-          });
-          if (claimId) {
-            const wait = nextSlot - Date.now();
-            if (wait > 0) await sleep(wait);
-            nextSlot = Date.now() + opts.gapMs;
-
-            const texted = await sendSms(smsTo, spec.sms!(row, forBuilder));
-
-            if (texted.ok) {
-              // Billed: the tokens are spent, whatever happens after.
-              smsBudgetHeld = false;
-              await settleMessage(claimId, { status: 'sent', providerId: texted.sid });
-              result.sentSms++;
-            } else if (texted.rateLimited) {
-              // Nothing billed: release the claim and skip the rest of the
-              // pass's texts. The emails behind it continue; the throttle is
-              // on the SMS API alone.
-              await releaseClaim(claimId);
-              result.smsRateLimited = true;
-            } else if (texted.code === SMS_ERROR_OPTED_OUT) {
-              // The guest replied STOP: an opt-out we did not know about, and
-              // the call was billed. Cached, and settled `skipped` rather than
-              // `failed` so it never reaches the admin retry worklist.
-              smsBudgetHeld = false;
-              await cacheSmsOptOut(row.id);
-              await settleMessage(claimId, {
-                status: 'skipped',
-                error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`
-              });
-            } else if (texted.skipped) {
-              // Twilio was never reached, so the tokens stay refundable; settle
-              // so the run can close.
-              await settleMessage(claimId, { status: 'skipped', error: 'sms not configured' });
-            } else {
-              // The call happened, the tokens are spent.
-              smsBudgetHeld = false;
-              await settleMessage(claimId, {
-                status: 'failed',
-                error: (texted.code ? `${texted.code}: ${texted.error}` : texted.error).slice(
-                  0,
-                  200
-                )
-              });
-              result.failedSms++;
-            }
-          }
-          // A lost claim leaves the tokens refundable; the `finally` returns them.
-        }
+        // The leg owns the held tokens from here, refund included.
+        const held = smsBudget ?? budget;
+        smsBudget = null;
+        const texted = await deliver({
+          channel: 'sms',
+          phone: row.phone,
+          customerId: row.id,
+          budget: held,
+          render: () => spec.sms!(row, forBuilder),
+          ledger: runLedger({ ...claim, channel: 'sms' }),
+          pacer
+        });
+        if (texted.status === 'sent') result.sentSms++;
+        else if (texted.status === 'failed') result.failedSms++;
+        // The emails behind it continue; the throttle is on the SMS API alone.
+        else if (texted.status === 'unsent') result.smsRateLimited = true;
       }
     } catch (e) {
       result.errors++;
@@ -451,8 +370,8 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
         `${spec.label}: ${spec.runId}/${row.id} failed: ${e instanceof Error ? e.message : e}`
       );
     } finally {
-      // The one refund point for every exit that did not spend the tokens on a billed call.
-      if (smsBudgetHeld) await refundSendSmsBudget(spec.restaurantId);
+      // Tokens taken for a text that never got its leg: an email throttle or a throw before it.
+      if (smsBudget) await smsBudget.refund();
     }
   }
 

@@ -52,8 +52,10 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   `inviteDueWhere` / `reviewDueWhere` decide who gets the referral invite or the review request;
   their windows must not overlap, and the invite alone is held to `INVITE_HOURS`.
   Referral rewards are runs of one through the same engine (`referral-rewards.ts`).
-  Scheduled sends claim before provider calls; welcome sends record afterwards. Failed rows
-  require admin action in `retries.ts`.
+  Every campaign send is a leg through `deliver` (`delivery.ts`); callers pick the ledger
+  adapter (claim first, retry compare-and-set, record after) and never call a provider or
+  settle a `message` row themselves. The ledger lives in `ledger.ts`. Failed rows require admin
+  action in `retries.ts`.
 - **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings.
   `paragraph` and `detailRows` accept already-escaped markup. Use `logoUrl(origin, restaurant)`
   with the request origin, never `SITE_URL`.

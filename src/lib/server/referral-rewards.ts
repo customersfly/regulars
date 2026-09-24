@@ -34,7 +34,8 @@ import {
   sendsSms,
   smsEligible
 } from './sending';
-import type { Budget, SmsPassState, StageLimit } from './sequence';
+import type { Budget, PassState, StageLimit } from './sequence';
+import { isEmailConfigured } from './email/resend';
 import { isSmsConfigured } from './sms/twilio';
 
 /**
@@ -124,20 +125,23 @@ function noRowOn(channel: 'email' | 'sms') {
  * send, or a text that waited on the day's budget). A referrer reachable on no
  * channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, sms: SmsPassState, limit = REWARD_PAGE) {
+export async function dueRewards(now: Date, pass: PassState, limit = REWARD_PAGE) {
   const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * 86_400_000);
   const channels = referralCampaign.channels;
   const arms = [
-    and(inArray(channels, ['email', 'both']), emailEligible(), noRowOn('email')),
-    isSmsConfigured() && !sms.throttled
+    isEmailConfigured() && !pass.emailThrottled
+      ? and(inArray(channels, ['email', 'both']), emailEligible(), noRowOn('email'))
+      : undefined,
+    isSmsConfigured() && !pass.smsThrottled
       ? and(
           inArray(channels, ['sms', 'both']),
           smsEligible(),
           noRowOn('sms'),
-          sms.exhausted.size > 0 ? notInArray(restaurant.id, [...sms.exhausted]) : undefined
+          pass.smsExhausted.size > 0 ? notInArray(restaurant.id, [...pass.smsExhausted]) : undefined
         )
       : undefined
   ].filter(Boolean);
+  if (arms.length === 0) return [];
 
   return (
     db
@@ -265,7 +269,7 @@ export async function runReferralRewards(
   origin: string,
   now: Date,
   budget: Budget,
-  sms: SmsPassState,
+  pass: PassState,
   limit: StageLimit
 ): Promise<RewardSummary> {
   const summary = emptyRewards();
@@ -273,7 +277,7 @@ export async function runReferralRewards(
   const tried = new Set<string>();
 
   for (;;) {
-    const rows = await dueRewards(now, sms);
+    const rows = await dueRewards(now, pass);
     const fresh = rows.filter((r) => !tried.has(rewardRunKey(r.referrer.id, r.friendId)));
     summary.due += fresh.length;
     if (fresh.length === 0) return summary;
@@ -281,13 +285,14 @@ export async function runReferralRewards(
     for (const row of fresh) {
       tried.add(rewardRunKey(row.referrer.id, row.friendId));
 
+      const mails = sendsEmail(row.channels) && isEmailConfigured() && !pass.emailThrottled;
       const texts =
         sendsSms(row.channels) &&
         isSmsConfigured() &&
-        !sms.throttled &&
-        !sms.exhausted.has(row.restaurant.id);
+        !pass.smsThrottled &&
+        !pass.smsExhausted.has(row.restaurant.id);
       // The run claim, then a leg per channel at the sequence's own prices.
-      const cost = 1 + (sendsEmail(row.channels) ? 1 : 0) + (texts ? 2 : 0);
+      const cost = 1 + (mails ? 1 : 0) + (texts ? 2 : 0);
       if (budget.units - limit.floor < cost || Date.now() >= limit.until) {
         summary.stopped = true;
         return summary;
@@ -338,8 +343,7 @@ export async function runReferralRewards(
             .from(message)
             .where(and(eq(message.runId, run.id), eq(message.customerId, row.referrer.id)));
           const reached = new Set(rows.map((r) => r.channel));
-          const owed =
-            (sendsEmail(row.channels) && !reached.has('email')) || (texts && !reached.has('sms'));
+          const owed = (mails && !reached.has('email')) || (texts && !reached.has('sms'));
           return owed ? [row.referrer] : [];
         };
         const result = await fanOutRun(
@@ -355,7 +359,7 @@ export async function runReferralRewards(
               promoCode: row.promoCode,
               orderingUrl: row.orderingUrl
             },
-            email: !sendsEmail(row.channels)
+            email: !mails
               ? undefined
               : (guest, issued) => referralRewardEmailFor(context(guest, issued)),
             sms: !texts
@@ -377,10 +381,11 @@ export async function runReferralRewards(
         summary.failedSms += result.failedSms;
         summary.errors += result.errors;
         budget.units -= result.attempted * (cost - 1);
-        if (result.smsBudgetExhausted) sms.exhausted.add(row.restaurant.id);
-        if (result.smsRateLimited) sms.throttled = true;
-        // The email limit is the whole batch's, as it is for a broadcast.
+        if (result.smsBudgetExhausted) pass.smsExhausted.add(row.restaurant.id);
+        if (result.smsRateLimited) pass.smsThrottled = true;
+        // The email limit is the whole account's, as it is for a broadcast.
         if (result.rateLimited) {
+          pass.emailThrottled = true;
           summary.stopped = true;
           return summary;
         }
