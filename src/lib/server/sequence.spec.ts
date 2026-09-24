@@ -4,7 +4,9 @@ import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import { makeCustomer, makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
 import { message, offer } from './db/schema';
-import { AGE_OUT_BAND_MS, GAP_MS, SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
+import { GAP_MS } from './pass';
+import { runSequence } from './sequence';
+import { AGE_OUT_BAND_MS, SEQUENCE_PAGE, countAgedOut } from './stages';
 
 const ORIGIN = 'https://test.local';
 const NOW = new Date('2026-07-22T12:00:00Z');

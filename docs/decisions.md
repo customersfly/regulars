@@ -56,8 +56,9 @@ cache of Twilio's block list, so clearing that cache on fresh consent cannot und
 Birthdays are fill-once to prevent repeatedly moving the offer date.
 
 **Each follow-up stage has its own channel column.** Reminder and review audiences differ from
-initial campaign sends. `STAGE_CAMPAIGN_TYPES` and `windows()` feed both sending and switch
-confirmations so enabling SMS accurately describes the guests already eligible. The referral
+initial campaign sends. One record per stage (`STAGES`) feeds sending, the age-out count and the
+switch confirmations, so enabling SMS accurately describes the guests already eligible: when the
+confirmations kept their own copy, the reminder and review counts forgot the demo and pause gates. The referral
 invite is the exception that proves it: it reads the referral campaign's own `channels`, shared
 with the reward, because an invite by text promising a reward by email alone is one programme
 speaking in two voices.

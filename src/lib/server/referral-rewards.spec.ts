@@ -11,7 +11,8 @@ import {
 } from '../../tests/support/seed';
 import { campaign, campaignRun, customer, message, offer, offerItem } from './db/schema';
 import { claimRewardRun, dueRewards, releaseRewardRun, rewardRunKey } from './referral-rewards';
-import { freshPass, runSequence } from './sequence';
+import { freshPass } from './pass';
+import { runSequence } from './sequence';
 
 const ORIGIN = 'https://test.local';
 const NOW = new Date('2026-07-22T12:00:00Z');

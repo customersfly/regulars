@@ -12,7 +12,8 @@ import {
   makeWelcomedGuest
 } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
-import { SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
+import { runSequence } from './sequence';
+import { SEQUENCE_PAGE, countAgedOut } from './stages';
 
 /**
  * Reminder and review-request texts. Each stage has its own channel column

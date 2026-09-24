@@ -1,0 +1,90 @@
+/**
+ * One hourly run of the message sequence: what it may still spend, when it
+ * must stop, and what it has learned about its providers. Every stage and the
+ * referral rewards spend from the same pass, in the same units, so none can
+ * take the whole run. See docs/decisions.md, "The reminder window is three days
+ * wide and every stage drains under a budget".
+ */
+
+/**
+ * What each piece of work costs, in units shared by every stage. An email leg
+ * is a claim, a call and a settle; a text adds two budget upserts. A reward's
+ * run claim is one. A leg is charged after it runs; affordability is decided
+ * on its worst case, or the budget is not a ceiling.
+ */
+export const UNIT = { email: 1, sms: 2, claim: 1 } as const;
+
+/**
+ * The spacing between the pass's provider calls. Far below Resend's 10 rps on
+ * purpose: the sequence shares the account with the broadcast drain, and a 429
+ * ends the pass's email.
+ */
+export const GAP_MS = 500;
+
+/** Where one stage has to hand over, in both currencies. */
+export interface StageLimit {
+  /** Units this stage may not touch. */
+  floor: number;
+  /** Wall clock at which it must stop, whatever it has left to spend. */
+  until: number;
+}
+
+export class Pass {
+  /** Units left to spend. */
+  units: number;
+  /** Wall clock at which the whole run stops. */
+  readonly deadline: number;
+  private readonly start: number;
+  private readonly span: number;
+
+  /** Restaurants whose day of texts ran out this pass. */
+  readonly smsExhausted = new Set<string>();
+  /** Twilio declined on its own limits: no more texts this pass. */
+  smsThrottled = false;
+  /** Resend declined on our limits: no more email this pass. */
+  emailThrottled = false;
+
+  constructor(opts: { units: number; spanMs: number }) {
+    this.start = opts.units;
+    this.span = opts.spanMs;
+    this.units = opts.units;
+    this.deadline = Date.now() + opts.spanMs;
+  }
+
+  /**
+   * A stage's limit that leaves `reserve` of the run, in both currencies, to
+   * the stages behind it: reserving one is reserving neither, since an
+   * email-only run spends the clock long before the budget.
+   */
+  leaving(reserve: number): StageLimit {
+    return {
+      floor: Math.floor(this.start * reserve),
+      until: this.deadline - Math.floor(this.span * reserve)
+    };
+  }
+
+  /** Whether `cost` fits above the limit's floor, before its clock runs out at `at`. */
+  affords(limit: StageLimit, cost: number, at = Date.now()): boolean {
+    return this.units - limit.floor >= cost && at < limit.until;
+  }
+
+  /** Whether a stage under this limit is out of room altogether. */
+  spent(limit: StageLimit): boolean {
+    return this.units <= limit.floor || Date.now() >= limit.until;
+  }
+
+  charge(units: number): void {
+    this.units -= units;
+  }
+
+  /** How much it has learned that narrows what is owed; it only ever grows. */
+  learned(): number {
+    return this.smsExhausted.size + Number(this.smsThrottled) + Number(this.emailThrottled);
+  }
+}
+
+/**
+ * A pass that knows nothing yet, for a count that must not be narrowed by what
+ * a run has learned (an age-out count is about loss, not about work).
+ */
+export const freshPass = () => new Pass({ units: 0, spanMs: 0 });
