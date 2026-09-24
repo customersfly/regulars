@@ -8,7 +8,7 @@ import type { AutomationCampaign, AutomationType } from './automations';
 import { REFERRAL_DEFAULTS } from './referrals';
 import { sendsSms } from './sending';
 // The stage list is derived from the sender's policy, never listed by hand.
-import { stageFollows } from './sequence';
+import { stageFollows } from './stages';
 import { segments } from '$lib/sms';
 
 /**

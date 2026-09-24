@@ -33,7 +33,7 @@ import {
   sendsSms,
   smsEligible
 } from './sending';
-import type { Budget, PassState, StageLimit } from './sequence';
+import { GAP_MS, UNIT, type Pass, type StageLimit } from './pass';
 import { isEmailConfigured } from './email/resend';
 import { qualifiedAt } from './use-rule';
 import { isSmsConfigured } from './sms/twilio';
@@ -59,9 +59,6 @@ export const REWARD_PAGE = 15;
  * paused or switched off for a fortnight catches up when it comes back.
  */
 export const REWARD_LOOKBACK_DAYS = 30;
-
-/** Same pacing as the sequence it runs inside. */
-const GAP_MS = 500;
 
 export interface RewardSummary {
   /** Rewards selected as owed, summed over passes. */
@@ -134,7 +131,7 @@ function noRowOn(channel: 'email' | 'sms') {
  * send, or a text that waited on the day's budget). A referrer reachable on no
  * channel is not selected, so they spend no slot.
  */
-export async function dueRewards(now: Date, pass: PassState, limit = REWARD_PAGE) {
+export async function dueRewards(now: Date, pass: Pass, limit = REWARD_PAGE) {
   const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * 86_400_000);
   const channels = referralCampaign.channels;
   const arms = [
@@ -263,14 +260,13 @@ export async function releaseRewardRun(runId: string): Promise<boolean> {
 }
 
 /**
- * Issues and delivers every reward that is owed, inside the sequence's budget.
+ * Issues and delivers every reward that is owed, spending from the sequence's pass.
  * Never throws for one reward. `limit` is the stage's share of the run.
  */
 export async function runReferralRewards(
   origin: string,
   now: Date,
-  budget: Budget,
-  pass: PassState,
+  pass: Pass,
   limit: StageLimit
 ): Promise<RewardSummary> {
   const summary = emptyRewards();
@@ -293,8 +289,8 @@ export async function runReferralRewards(
         !pass.smsThrottled &&
         !pass.smsExhausted.has(row.restaurant.id);
       // The run claim, then a leg per channel at the sequence's own prices.
-      const cost = 1 + (mails ? 1 : 0) + (texts ? 2 : 0);
-      if (budget.units - limit.floor < cost || Date.now() >= limit.until) {
+      const legs = (mails ? UNIT.email : 0) + (texts ? UNIT.sms : 0);
+      if (!pass.affords(limit, UNIT.claim + legs)) {
         summary.stopped = true;
         return summary;
       }
@@ -307,7 +303,7 @@ export async function runReferralRewards(
               referrerId: row.referrer.id,
               friendId: row.friendId
             });
-        budget.units -= 1;
+        pass.charge(UNIT.claim);
         if (!run) {
           summary.capped++;
           continue;
@@ -364,7 +360,7 @@ export async function runReferralRewards(
         summary.sentSms += result.sentSms;
         summary.failedSms += result.failedSms;
         summary.errors += result.errors;
-        budget.units -= result.attempted * (cost - 1);
+        pass.charge(result.attempted * legs);
         if (result.smsBudgetExhausted) pass.smsExhausted.add(row.restaurant.id);
         if (result.smsRateLimited) pass.smsThrottled = true;
         // The email limit is the whole account's, as it is for a broadcast.
@@ -375,7 +371,7 @@ export async function runReferralRewards(
         }
       } catch (e) {
         summary.errors++;
-        budget.units -= 1;
+        pass.charge(UNIT.claim);
         console.error(
           `referral-reward: ${row.referrer.id}/${row.friendId} failed: ${e instanceof Error ? e.message : e}`
         );

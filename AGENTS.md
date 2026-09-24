@@ -48,9 +48,11 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   `$lib/server`.
   Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
-  `sequence.ts` uses `unengaged()` / `engagedAt()` and `STAGE_CAMPAIGN_TYPES` for follow-ups;
-  `inviteDueWhere` / `reviewDueWhere` decide who gets the referral invite or the review request;
-  their windows must not overlap, and the invite alone is held to `INVITE_HOURS`.
+  Each follow-up stage is one record in `STAGES` (`stages.ts`): the campaigns it follows, its
+  window, what it needs, its switch and its message. The job's selection, the age-out count and
+  the text-switch confirmations are all derived from it; never write a stage's predicate
+  elsewhere. The invite's and the review request's windows must not overlap, and the invite
+  alone is held to `INVITE_HOURS`. The hourly run and the rewards spend one `Pass` (`pass.ts`).
   Referral rewards are runs of one through the same engine (`referral-rewards.ts`).
   Every campaign send is a leg through `deliver` (`delivery.ts`); callers pick the ledger
   adapter (claim first, retry compare-and-set, record after) and never call a provider or

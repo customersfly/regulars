@@ -1,11 +1,11 @@
 import { modeOf } from '$lib/redemption';
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
-import { and, count, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
+import { and, count, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
 import { automationStats, offerStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
-import { campaign, customer, message, offer, restaurant } from './db/schema';
+import { customer } from './db/schema';
 import {
   AUTOMATION_POLICY,
   AUTOMATION_TYPES,
@@ -23,7 +23,6 @@ import {
   type OfferSetFailure,
   type TextSwitch
 } from './automations';
-import type { ScheduledKind } from './ledger';
 import {
   REFERRAL_DEFAULTS,
   REWARD_CAP_MAX,
@@ -31,11 +30,10 @@ import {
   rewardCapProblem,
   setRewardCap
 } from './referrals';
-import { referralCampaign, referralJoin, smsEligible, unengaged } from './sending';
 import { parseOfferLink, parsePromoCode } from './validation';
-// The windows, the stage policy and who is inside each window come from the job
-// that selects on them; the page must not compute its own.
-import { inviteDueWhere, reviewDueWhere, stageFollows, windows } from './sequence';
+// Who each switch would text comes from the stage records the job selects by;
+// the page must not compute its own.
+import { countOwedTexts, stageFollows } from './stages';
 
 /**
  * The load function and actions behind one automation's own page,
@@ -120,25 +118,7 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
     if (programme?.status !== 'active') {
       return 'The programme is switched off, so no text goes out until you turn it on. When it is on, the invite, and each reward a guest earns, goes by text as well as email.';
     }
-    const [row] = await db
-      .select({ n: count() })
-      .from(offer)
-      .innerJoin(customer, eq(customer.id, offer.customerId))
-      .innerJoin(restaurant, eq(restaurant.id, offer.restaurantId))
-      .innerJoin(campaign, eq(campaign.id, offer.campaignId))
-      .innerJoin(referralCampaign, referralJoin())
-      .where(
-        and(
-          eq(offer.restaurantId, restaurantId),
-          eq(campaign.type, 'welcome'),
-          inviteDueWhere(new Date()),
-          eq(restaurant.isDemo, false),
-          isNull(restaurant.pausedAt),
-          smsEligible(),
-          owedSmsFor('referral-invite')
-        )
-      );
-    const waiting = Number(row?.n ?? 0);
+    const waiting = await countOwedTexts('referral-invite', { restaurantId });
     const after =
       'From here on the invite, and each reward a guest earns, goes by text as well as email.';
     if (waiting === 0) {
@@ -180,39 +160,13 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
   return `Guests already on your list are not texted by this. It goes out as people join. ${NUM.format(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
 }
 
-/** The job's own predicate, narrowed to one stage: no SMS row for it yet. */
-function owedSmsFor(kind: ScheduledKind) {
-  return notExists(
-    db
-      .select({ one: sql`1` })
-      .from(message)
-      .where(and(eq(message.offerId, offer.id), eq(message.kind, kind), eq(message.channel, 'sms')))
-  );
-}
-
 /**
  * What turning the reminder texts on would reach. The opposite of the welcome
  * switch: every guest already inside the window is owed a text on the next
  * hourly pass, so the copy must not be shared.
  */
-async function reminderAudience(campaignId: string): Promise<string> {
-  const { reminderFrom, reminderTo } = windows(new Date());
-  const [row] = await db
-    .select({ n: count() })
-    .from(offer)
-    .innerJoin(customer, eq(customer.id, offer.customerId))
-    .where(
-      and(
-        eq(offer.campaignId, campaignId),
-        unengaged(),
-        gt(offer.issuedAt, reminderFrom),
-        lte(offer.issuedAt, reminderTo),
-        smsEligible(),
-        owedSmsFor('reminder')
-      )
-    );
-
-  const waiting = Number(row?.n ?? 0);
+async function reminderAudience(restaurantId: string, campaignId: string): Promise<string> {
+  const waiting = await countOwedTexts('reminder', { restaurantId, campaignId });
   if (waiting === 0) {
     return 'Nobody is currently inside the reminder window, so nothing goes out immediately. Guests reaching it from now on will be texted as well as emailed.';
   }
@@ -223,28 +177,18 @@ async function reminderAudience(campaignId: string): Promise<string> {
  * What turning the review request texts on would reach: every guest whose
  * engagement is already inside the window is owed a text on the next pass.
  */
-async function reviewAudience(campaignId: string, hasReviewLink: boolean): Promise<string> {
+async function reviewAudience(
+  restaurantId: string,
+  campaignId: string,
+  hasReviewLink: boolean
+): Promise<string> {
   // `canRequestReview` refuses every send without a Google review link, so the
   // dialog must not price a click that buys nothing.
   if (!hasReviewLink) {
     return 'This restaurant has no Google review link yet, so there is nowhere to send guests and no review text goes out, on this switch or off it, until an admin adds one.';
   }
 
-  // The job's own selection.
-  const [row] = await db
-    .select({ n: count() })
-    .from(offer)
-    .innerJoin(customer, eq(customer.id, offer.customerId))
-    .where(
-      and(
-        eq(offer.campaignId, campaignId),
-        reviewDueWhere(new Date()),
-        smsEligible(),
-        owedSmsFor('review-request')
-      )
-    );
-
-  const waiting = Number(row?.n ?? 0);
+  const waiting = await countOwedTexts('review-request', { restaurantId, campaignId });
   if (waiting === 0) {
     return 'Nobody is currently owed a review text, so nothing goes out immediately. From here on, the text follows a day or two after a guest uses their gift, online or in store.';
   }
@@ -291,9 +235,11 @@ export async function automationPageData(
     offerStats(scope),
     automationTemplates(found.campaignId, { includeRetired: true }),
     ownMessageAudience(rest.id, type),
-    AUTOMATION_COPY[type].hasReminder ? reminderAudience(found.campaignId) : Promise.resolve(null),
+    AUTOMATION_COPY[type].hasReminder
+      ? reminderAudience(rest.id, found.campaignId)
+      : Promise.resolve(null),
     AUTOMATION_COPY[type].hasReview
-      ? reviewAudience(found.campaignId, Boolean(rest.googleReviewUrl))
+      ? reviewAudience(rest.id, found.campaignId, Boolean(rest.googleReviewUrl))
       : Promise.resolve(null),
     type === 'referral'
       ? automationRow(rest.id, 'welcome').then((welcome) =>
