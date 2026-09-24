@@ -81,7 +81,8 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   resubmission may change, attribution (`attributionFor`: a friend's link beats a partner
   code), the welcome offer and its send. The demo's differences are `signupPolicy`, never an
   `isDemo` branch in the flow.
-- **Offer page:** `/go/{token}` hosted doors are POSTs. The online form has no `use:enhance`
+- **Offer page:** `/go/{token}` is the HTTP of `offer-doors.ts`, which owns what opening a link
+  does and each door's outcome. Hosted doors are POSTs. The online form has no `use:enhance`
   because its redirect leaves the origin. Anchor server-provided `redeemedAgoMs` to the device
   clock through `$lib/redeem-window`. Render gifts through `giftsToShow`; only `stampClick` and
   `redeemOffer` write `chosen_item_id`, in the same conditional update as engagement.
