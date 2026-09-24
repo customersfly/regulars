@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { restaurantFromParams } from '$lib/server/admin-routes';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { findWelcomeCampaign } from '$lib/server/offers';
+import { findAutomation } from '$lib/server/automations';
 import {
   countsFor,
   createPartner,
@@ -48,7 +48,7 @@ export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
   const [own, welcome, partners] = await Promise.all([
     ownColumns(rest.id),
-    findWelcomeCampaign(rest.id),
+    findAutomation(rest.id, 'welcome'),
     listPartners(rest.id)
   ]);
 

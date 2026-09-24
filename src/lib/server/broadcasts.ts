@@ -374,7 +374,7 @@ export async function listTemplates(restaurantId: string) {
     .orderBy(offerTemplate.name);
 }
 
-/** Creates a template. The welcome one is managed by `ensureWelcomeCampaign`. */
+/** Creates a template. An automation's own are managed in `automations.ts`. */
 export async function createTemplate(
   restaurantId: string,
   values: {

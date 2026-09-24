@@ -9,7 +9,7 @@ import {
   parseItems,
   stampClick
 } from '$lib/server/offer-items';
-import { firstActiveOfferText } from '$lib/server/offers';
+import { firstActiveOfferText } from '$lib/server/automations';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { rewardsEarned } from '$lib/server/referral-rewards';
 import { REFERRAL_DEFAULTS } from '$lib/server/referrals';

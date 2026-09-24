@@ -24,7 +24,7 @@ import {
 import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
-import { AUTOMATION_TYPES, type AutomationType } from './offers';
+import { AUTOMATION_TYPES, type AutomationType } from './automations';
 import { EMAIL_RE, parseOfferLink, parsePromoCode } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 

@@ -1,6 +1,6 @@
 import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from '$lib/server/demo';
 import { chosenOf } from '$lib/server/offer-items';
-import { findWelcomeCampaign } from '$lib/server/offers';
+import { findAutomation } from '$lib/server/automations';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
   const own = visitor
     ? (chosenOf(visitor.items, visitor.chosenItemId) ?? visitor.items[0])
     : undefined;
-  const welcome = own ? undefined : await findWelcomeCampaign(rest.id);
+  const welcome = own ? undefined : await findAutomation(rest.id, 'welcome');
 
   return {
     restaurantName: rest.name,

@@ -2,7 +2,7 @@ import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, rateLimit, restaurant } from './db/schema';
 import { offerItemsJson, parseItems } from './offer-items';
-import { ensureSeedTemplate, ensureBirthdayCampaign, ensureWelcomeCampaign } from './offers';
+import { upsertSeedOffer, upsertAutomation } from './automations';
 import { addDays, HISTORY_DAYS, parseDay, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory } from '$lib/dashboard/stats';
 
@@ -46,7 +46,7 @@ const DEMO_WELCOME_SECOND = {
   promoCode: 'PROSECCO'
 };
 
-// No `channels` here: `ensureCampaign` rewrites neither status nor channels on
+// No `channels` here: `upsertAutomation` rewrites neither status nor channels on
 // an existing row, and passing it would half-migrate the existing demo.
 const DEMO_BIRTHDAY = {
   description: 'A complimentary dessert to celebrate your birthday'
@@ -71,9 +71,9 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
       const row = rows[0];
       // Chained inside the memoized promise so a caller that awaits the
       // restaurant can already issue offers.
-      await ensureWelcomeCampaign(row.id, DEMO_WELCOME);
-      await ensureSeedTemplate(row.id, 'welcome', 2, DEMO_WELCOME_SECOND);
-      await ensureBirthdayCampaign(row.id, DEMO_BIRTHDAY);
+      await upsertAutomation(row.id, 'welcome', DEMO_WELCOME);
+      await upsertSeedOffer(row.id, 'welcome', 2, DEMO_WELCOME_SECOND);
+      await upsertAutomation(row.id, 'birthday', DEMO_BIRTHDAY);
       return row;
     })
     .catch((e) => {

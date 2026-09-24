@@ -156,8 +156,8 @@ describe('ensureDemoRestaurant', () => {
     expect(rest.slug).toBe(DEMO_SLUG);
     expect(rest.isDemo).toBe(true);
 
-    const { findWelcomeCampaign } = await import('./offers');
-    const welcome = await findWelcomeCampaign(rest.id);
+    const { findAutomation } = await import('./automations');
+    const welcome = await findAutomation(rest.id, 'welcome');
     // Both channels: the demo really does text the offer it emails.
     expect(welcome?.channels).toBe('both');
     expect(welcome?.description).toContain('tiramisù');

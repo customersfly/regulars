@@ -334,7 +334,7 @@ describe('campaign_birthday_uq', () => {
   beforeEach(resetDb);
 
   it('allows only one birthday campaign per restaurant', async () => {
-    // The arbiter `ensureCampaign`'s ON CONFLICT infers.
+    // The arbiter `upsertAutomation`'s ON CONFLICT infers.
     const db = await testDb();
     const rest = await makeRestaurant();
     // No `templateId`: `campaign_template_broadcast_only` refuses an automation row that fills it in.

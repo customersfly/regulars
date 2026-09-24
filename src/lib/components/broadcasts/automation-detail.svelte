@@ -39,7 +39,7 @@
   import type { AutomationCopy } from '$lib/server/automation-routes';
   import type { AutomationPreview } from '$lib/server/automation-preview';
   import type { AutomationStats, OfferStat } from '$lib/server/campaign-stats';
-  import type { AutomationTemplate } from '$lib/server/offers';
+  import type { AutomationTemplate } from '$lib/server/automations';
   import type { ReferralStats } from '$lib/server/referrals';
   import { USE_WORDING, redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
 
