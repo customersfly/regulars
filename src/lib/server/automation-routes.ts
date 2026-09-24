@@ -1,3 +1,4 @@
+import { modeOf } from '$lib/redemption';
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { and, count, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
@@ -271,7 +272,7 @@ export async function automationPageData(
   const scope = {
     campaignId: found.campaignId,
     timezone: rest.timezone,
-    redemption: rest.redemption
+    redemption: modeOf(rest.redemption)
   };
   const [
     preview,
@@ -321,7 +322,7 @@ export async function automationPageData(
     reviewChannels: found.reviewChannels,
     preview,
     stats,
-    redemption: rest.redemption,
+    redemption: scope.redemption,
     reminderAudience: reminderAudienceText,
     reviewAudience: reviewAudienceText,
     smsAudience: ownAudience,

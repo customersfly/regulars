@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modeOf, redeemsInStore, redeemsOnline } from '$lib/redemption';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import StoreIcon from '@lucide/svelte/icons/store';
   import { guestAccent } from '$lib/guest-accent';
@@ -59,8 +60,9 @@
   let displaySlug = $derived(slug.trim() || 'your-restaurant');
   let offer = $derived(offerDescription.trim());
   let promo = $derived(welcomePromoCode.trim().toUpperCase());
-  let inStore = $derived(redemption === 'in-store' || redemption === 'both');
-  let online = $derived(redemption !== 'in-store');
+  // A draft form's value, parsed as the saved row will be.
+  let inStore = $derived(redeemsInStore(modeOf(redemption)));
+  let online = $derived(redeemsOnline(modeOf(redemption)));
   let logo = $derived(logoSrc ?? (logoKey ? `/logos/${logoKey}` : null));
 
   // The host alone. An address that will not parse is shown as typed, not as "nowhere yet".

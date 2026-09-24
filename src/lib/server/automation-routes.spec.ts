@@ -513,7 +513,7 @@ describe('what an automation page is given', () => {
     expect(data.stats.rate).toBe(2 / 3);
     expect(data.stats.issued).toBe(dashboard.issued);
     expect(data.stats.clicked).toBe(dashboard.clicked);
-    expect(data.stats.rate).toBe(dashboard.clickRate);
+    expect(data.stats.rate).toBe(dashboard.rate);
   });
 
   it('renders every stage of the welcome sequence', async () => {

@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
-import { qualifiedAt } from './sending';
+import { qualifiedAt } from './use-rule';
 import { firstName } from '$lib/guest-name';
 
 // Refer a friend: a guest's personal link onto the one signup page. Like a

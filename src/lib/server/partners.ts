@@ -6,6 +6,8 @@ import { REFERRAL_SOURCE, REFERRAL_SOURCE_ID } from './referrals';
 import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { SourceStats } from '$lib/dashboard/stats';
+import type { Redemption } from '$lib/redemption';
+import { countUsed } from './use-rule';
 
 // Partner codes: a key on the one signup URL. A partner is a source
 // (`customer.partner_id`, written once at signup), not a campaign. A key is only
@@ -102,7 +104,7 @@ export async function setPartnerPdf(partnerId: string, pdfKey: string | null): P
 export interface SourceCounts {
   /** Guests who joined through this source. */
   signups: number;
-  /** Of those, the ones who have used their welcome offer, through either door. */
+  /** Of those, the ones who have used their welcome offer, through a door the restaurant has. */
   used: number;
 }
 
@@ -124,8 +126,6 @@ const sourceKey = sql<
   string | null
 >`case when ${customer.referredByCustomerId} is not null then ${REFERRAL_SOURCE_ID} else ${customer.partnerId} end`;
 
-const usedSql = sql<number>`count(${offer.id}) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)::int`;
-
 /**
  * Lifetime signups and use per source for one restaurant, keyed by partner id,
  * with `null` for direct signups and `REFERRAL_SOURCE_ID` for referred ones. A
@@ -133,13 +133,14 @@ const usedSql = sql<number>`count(${offer.id}) filter (where ${offer.clickedAt} 
  */
 export async function sourceCounts(
   restaurantId: string,
-  welcomeCampaignId: string | undefined
+  welcomeCampaignId: string | undefined,
+  redemption: Redemption
 ): Promise<Map<string | null, SourceCounts>> {
   const rows = await db
     .select({
       partnerId: sourceKey,
       signups: sql<number>`count(*)::int`,
-      used: usedSql
+      used: countUsed(redemption)
     })
     .from(customer)
     .leftJoin(offer, welcomeOfferJoin(welcomeCampaignId))
@@ -176,6 +177,7 @@ export async function signupSources(scope: {
   restaurantId: string;
   timezone: string;
   welcomeCampaignId?: string;
+  redemption: Redemption;
 }): Promise<SourceStats[]> {
   const partners = await listPartners(scope.restaurantId);
   // Most restaurants have neither, and the day query below is the dearest
@@ -187,7 +189,7 @@ export async function signupSources(scope: {
       day: localDay(customer.createdAt, scope.timezone),
       partnerId: sourceKey,
       signups: sql<number>`count(*)::int`,
-      used: usedSql
+      used: countUsed(scope.redemption)
     })
     .from(customer)
     .leftJoin(offer, welcomeOfferJoin(scope.welcomeCampaignId))

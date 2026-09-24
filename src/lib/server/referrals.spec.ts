@@ -158,13 +158,14 @@ describe('referral figures', () => {
       { redeemedAt: new Date() }
     );
 
-    const counts = await sourceCounts(rest.id, welcome.id);
+    const counts = await sourceCounts(rest.id, welcome.id, 'both');
     expect(counts.get(REFERRAL_SOURCE_ID)).toEqual({ signups: 1, used: 1 });
     expect(counts.get(null)).toEqual({ signups: 1, used: 0 });
 
     const sources = await signupSources({
       restaurantId: rest.id,
       timezone: rest.timezone,
+      redemption: 'both',
       welcomeCampaignId: welcome.id
     });
     expect(sources.map((s) => [s.id, s.name])).toEqual([

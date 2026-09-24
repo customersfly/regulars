@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { redeemsInStore } from '$lib/redemption';
   import { rail } from '$lib/actions/rail';
   import Chip from '$lib/components/admin/chip.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
@@ -27,7 +28,7 @@
   );
 
   // The redemption filter is offered only where a guest could produce one.
-  let inStore = $derived(data.redemption === 'in-store' || data.redemption === 'both');
+  let inStore = $derived(redeemsInStore(data.redemption));
   let filters = $derived<{ value: OfferFilter; label: string }[]>([
     { value: 'all', label: 'All' },
     { value: 'clicked', label: 'Clicked' },

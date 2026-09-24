@@ -114,10 +114,31 @@ describe('sourceCounts', () => {
     await offerFor(b.id);
     await offerFor(c.id, { redeemedAt: new Date() });
 
-    const counts = await sourceCounts(rest.id, welcome.id);
+    const counts = await sourceCounts(rest.id, welcome.id, 'both');
 
     expect(countsFor(counts, barber.id)).toEqual({ signups: 2, used: 1 });
     expect(countsFor(counts, null)).toEqual({ signups: 1, used: 1 });
+  });
+
+  it('counts use through the doors the restaurant has, as the tiles do', async () => {
+    // The sources table and the rate tile read one rule: an online-only
+    // restaurant's stray redemption is not a use, nor an in-store one's click.
+    const rest = await makeRestaurant();
+    const { campaign: welcome } = await makeWelcome(rest.id);
+    const clicked = await makeCustomer(rest.id);
+    const redeemed = await makeCustomer(rest.id);
+    await makeOffer(
+      { restaurantId: rest.id, customerId: clicked.id, campaignId: welcome.id },
+      { clickedAt: new Date() }
+    );
+    await makeOffer(
+      { restaurantId: rest.id, customerId: redeemed.id, campaignId: welcome.id },
+      { redeemedAt: new Date() }
+    );
+
+    expect(countsFor(await sourceCounts(rest.id, welcome.id, 'online'), null).used).toBe(1);
+    expect(countsFor(await sourceCounts(rest.id, welcome.id, 'in-store'), null).used).toBe(1);
+    expect(countsFor(await sourceCounts(rest.id, welcome.id, 'both'), null).used).toBe(2);
   });
 
   it('reads a partner nobody has scanned yet as zero', async () => {
@@ -125,7 +146,7 @@ describe('sourceCounts', () => {
     const { campaign: welcome } = await makeWelcome(rest.id);
     const quiet = await makePartner(rest.id);
 
-    expect(countsFor(await sourceCounts(rest.id, welcome.id), quiet.id)).toEqual({
+    expect(countsFor(await sourceCounts(rest.id, welcome.id, 'both'), quiet.id)).toEqual({
       signups: 0,
       used: 0
     });
@@ -139,7 +160,9 @@ describe('signupSources', () => {
     const rest = await makeRestaurant();
     await makeCustomer(rest.id);
 
-    expect(await signupSources({ restaurantId: rest.id, timezone: rest.timezone })).toEqual([]);
+    expect(
+      await signupSources({ restaurantId: rest.id, timezone: rest.timezone, redemption: 'both' })
+    ).toEqual([]);
   });
 
   it('buckets each source by the day the guest joined where the restaurant is', async () => {
@@ -162,6 +185,7 @@ describe('signupSources', () => {
     const sources = await signupSources({
       restaurantId: rest.id,
       timezone: rest.timezone,
+      redemption: 'both',
       welcomeCampaignId: welcome.id
     });
     const day = localToday(rest.timezone, joined);
@@ -189,7 +213,11 @@ describe('signupSources', () => {
     await setPartnerRetired(rest.id, 'busy', true);
     await setPartnerRetired(rest.id, 'quiet', true);
 
-    const sources = await signupSources({ restaurantId: rest.id, timezone: rest.timezone });
+    const sources = await signupSources({
+      restaurantId: rest.id,
+      timezone: rest.timezone,
+      redemption: 'both'
+    });
 
     expect(sources.map((s) => [s.name, s.retired])).toEqual([
       [DIRECT_SOURCE, false],

@@ -84,7 +84,7 @@ and the guest still gets the review request.
 
 **A referral reward follows the restaurant's doors.** An online-only restaurant never records a
 redemption, so "the friend used their gift" is a click there, a redemption in store, and either
-for both (`qualifiedAt`, the same notion as the dashboard's use rate). A plain scanner GET can
+for both (`qualifiedAt` in `use-rule.ts`, the rule every "used" figure counts by). A plain scanner GET can
 stamp an online-only click and so earn a reward; the per-guest limit bounds that.
 
 **Guest emails carry the logo at `/{slug}/logo` on the request origin.** Replacing an upload deletes

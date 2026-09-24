@@ -2,6 +2,7 @@ import { error, type RequestEvent } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { restaurant } from './db/schema';
+import { modeOf } from '$lib/redemption';
 
 /**
  * Which restaurant an `/admin/restaurants/[id]/…` page is about. The `/admin`
@@ -16,13 +17,15 @@ export async function restaurantFromParams(event: RequestEvent) {
       name: restaurant.name,
       slug: restaurant.slug,
       timezone: restaurant.timezone,
-      isDemo: restaurant.isDemo
+      isDemo: restaurant.isDemo,
+      redemption: restaurant.redemption
     })
     .from(restaurant)
     .where(eq(restaurant.id, id))
     .limit(1);
   if (!row) error(404, 'That restaurant no longer exists.');
-  return row;
+  // Parsed here, once: every page below words its figures by the doors.
+  return { ...row, redemption: modeOf(row.redemption) };
 }
 
 /**

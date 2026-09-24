@@ -7,6 +7,7 @@ import {
   makeRestaurant,
   makeWelcome
 } from '../../tests/support/seed';
+import { modeOf } from '$lib/redemption';
 import { automationStats, offerStats } from './campaign-stats';
 import { retireAutomationTemplate } from './offers';
 
@@ -34,7 +35,7 @@ describe('automationStats', () => {
     const stats = await automationStats({
       campaignId: welcome.id,
       timezone: rest.timezone,
-      redemption: rest.redemption
+      redemption: modeOf(rest.redemption)
     });
 
     expect(stats.issued).toBe(2);
@@ -59,7 +60,7 @@ describe('automationStats', () => {
     await makeOffer(await where());
 
     const scope = { campaignId: welcome.id, timezone: rest.timezone };
-    const stats = await automationStats({ ...scope, redemption: rest.redemption });
+    const stats = await automationStats({ ...scope, redemption: modeOf(rest.redemption) });
 
     expect(stats).toMatchObject({ issued: 4, clicked: 2, redeemed: 2, used: 3, rate: 0.75 });
     expect(stats.redemptions).toHaveLength(1);
@@ -78,7 +79,7 @@ describe('automationStats', () => {
     const stats = await automationStats({
       campaignId: welcome.id,
       timezone: rest.timezone,
-      redemption: rest.redemption
+      redemption: modeOf(rest.redemption)
     });
 
     expect(stats).toMatchObject({
@@ -108,7 +109,7 @@ describe('automationStats', () => {
     const stats = await automationStats({
       campaignId: welcome.id,
       timezone: rest.timezone,
-      redemption: rest.redemption
+      redemption: modeOf(rest.redemption)
     });
 
     const utcDay = evening.toISOString().slice(0, 10);
@@ -134,7 +135,7 @@ describe('offerStats', () => {
   const scopeFor = (rest: { timezone: string; redemption: string }, campaignId: string) => ({
     campaignId,
     timezone: rest.timezone,
-    redemption: rest.redemption
+    redemption: modeOf(rest.redemption)
   });
 
   it('counts each offer as a choice given and a choice taken', async () => {
