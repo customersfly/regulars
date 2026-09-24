@@ -15,7 +15,7 @@
   } from '$lib/dashboard/series';
   import { reviewChartState } from '$lib/dashboard/review-chart';
   import { zonedDateFormat } from '$lib/wall-clock';
-  import { usedFor } from '$lib/redemption';
+  import { USE_WORDING, redeemsInStore, redeemsOnline } from '$lib/redemption';
   import type { ActivityItem } from '$lib/dashboard/activity';
   import type { DashboardStats } from '$lib/dashboard/stats';
 
@@ -48,29 +48,11 @@
   let clickDelta = $derived(flowDelta(history.clicks, stats.today, range));
   let redemptionDelta = $derived(flowDelta(history.redemptions, stats.today, range));
 
-  let showClicks = $derived(stats.redemption !== 'in-store');
-  let showRedemptions = $derived(stats.redemption !== 'online');
-
-  // The numerator is `usedFor`, the same choice the campaign pages make.
-  let rate = $derived.by(() => {
-    const count = usedFor(stats.redemption, stats);
-    const value = stats.issued > 0 ? count / stats.issued : null;
-    if (showClicks && showRedemptions) {
-      return { label: 'Offer use rate', value, count, how: 'used online or in store' };
-    }
-    if (showRedemptions) {
-      return { label: 'Redemption rate', value, count, how: 'redeemed in store' };
-    }
-    return { label: 'Click-through rate', value, count, how: 'sent' };
-  });
-
-  let engagement = $derived(
-    showClicks && showRedemptions
-      ? 'uses their gift, online or in store'
-      : showRedemptions
-        ? 'redeems their gift in store'
-        : 'uses their ordering link'
-  );
+  // One tile per door the restaurant has; the rate and its words are the use rule's.
+  let showClicks = $derived(redeemsOnline(stats.redemption));
+  let showRedemptions = $derived(redeemsInStore(stats.redemption));
+  let wording = $derived(USE_WORDING[stats.redemption]);
+  let engagement = $derived(wording.engagement);
 
   let clickBuckets = $derived(bucketSum(history.clicks, buckets));
   let redemptionBuckets = $derived(bucketSum(history.redemptions, buckets));
@@ -213,13 +195,13 @@
     />
   {/if}
   <StatTile
-    label={rate.label}
-    value={rate.value === null ? '' : pct.format(rate.value)}
-    empty={rate.value === null ? 'No rate yet' : undefined}
-    sub={rate.value === null
+    label={wording.rateLabel}
+    value={stats.rate === null ? '' : pct.format(stats.rate)}
+    empty={stats.rate === null ? 'No rate yet' : undefined}
+    sub={stats.rate === null
       ? 'No welcome offers sent yet'
-      : `${num.format(rate.count)} of ${num.format(stats.issued)} welcome offers ${rate.how}`}
-    meter={rate.value}
+      : `${num.format(stats.used)} of ${num.format(stats.issued)} welcome offers ${wording.counted}`}
+    meter={stats.rate}
     color="var(--chart-4)"
   />
 </div>

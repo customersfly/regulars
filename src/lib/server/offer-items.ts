@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { offer, offerItem } from './db/schema';
 
@@ -203,41 +203,4 @@ export async function ensureOfferItems(offerId: string, items: PlannedItem[]): P
     )
     on conflict ("offer_id", "template_id") do nothing
   `);
-}
-
-/**
- * The item belongs to this offer: what stops a posted id from someone else's
- * offer becoming this guest's pick. In the statement, so there is no window.
- */
-export function itemBelongsTo(itemId: string) {
-  return sql`exists (
-    select 1 from ${offerItem}
-    where ${offerItem.id} = ${itemId} and ${offerItem.offerId} = ${offer.id}
-  )`;
-}
-
-/**
- * The online door on one gift: the pick, and the offer's first click with it.
- * One conditional UPDATE, because neon-http has no transactions and the pick
- * must not come apart from the click. A database failure counts as accepted:
- * our bookkeeping failing is not a reason to stop the guest ordering.
- */
-export async function stampClick(offerId: string, itemId: string): Promise<boolean> {
-  try {
-    const updated = await db
-      .update(offer)
-      .set({ chosenItemId: itemId, clickedAt: sql`coalesce(${offer.clickedAt}, now())` })
-      .where(
-        and(
-          eq(offer.id, offerId),
-          or(isNull(offer.chosenItemId), eq(offer.chosenItemId, itemId)),
-          itemBelongsTo(itemId)
-        )
-      )
-      .returning({ id: offer.id });
-    return updated.length > 0;
-  } catch (e) {
-    console.error('offer click stamp failed', e);
-    return true;
-  }
 }

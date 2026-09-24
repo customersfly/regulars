@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { USE_WORDING, type Redemption } from '$lib/redemption';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
@@ -19,9 +20,9 @@
     clicked: number;
     /** How many were redeemed in store. */
     redeemed: number;
-    /** How many were used through either door, each counted once. */
+    /** How many were used through the restaurant's doors, each counted once. */
     used: number;
-    /** The rate over the count the restaurant's mode names, null before anything has been issued. */
+    /** `used / issued`, null before anything has been issued. */
     rate: number | null;
   }
 
@@ -33,7 +34,7 @@
     referral = undefined,
     basePath,
     paused = false,
-    /** The restaurant's redemption mode, as the column's string; decides the caption under the rate. */
+    /** The restaurant's doors; decide the caption under the rate. */
     redemption = 'online'
   }: {
     welcome: Automation | undefined;
@@ -41,17 +42,10 @@
     referral?: Automation | undefined;
     basePath: string;
     paused?: boolean;
-    redemption?: string;
+    redemption?: Redemption;
   } = $props();
 
-  // Which count the rate is over.
-  let counted = $derived(
-    redemption === 'both'
-      ? { key: 'used' as const, word: 'used' }
-      : redemption === 'in-store'
-        ? { key: 'redeemed' as const, word: 'redeemed in store' }
-        : { key: 'clicked' as const, word: 'clicked' }
-  );
+  let counted = $derived(USE_WORDING[redemption].counted);
 
   const num = new Intl.NumberFormat('en-US');
   const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
@@ -170,8 +164,8 @@
               <span class="font-display text-4xl">{pct.format(card.a.rate)}</span>
             {/if}
             <span class="text-[13px] text-muted-foreground tabular-nums">
-              {num.format(card.a[counted.key])} of {num.format(card.a.issued)}
-              {counted.word}
+              {num.format(card.a.used)} of {num.format(card.a.issued)}
+              {counted}
             </span>
           </div>
 

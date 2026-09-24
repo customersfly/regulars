@@ -249,7 +249,7 @@ export const campaign = pgTable(
     uniqueIndex('campaign_welcome_uq')
       .on(table.restaurantId)
       .where(sql`type = 'welcome'`),
-    // The arbiter `ensureCampaign`'s ON CONFLICT infers.
+    // The arbiter `upsertAutomation`'s ON CONFLICT infers.
     uniqueIndex('campaign_birthday_uq')
       .on(table.restaurantId)
       .where(sql`type = 'birthday'`),

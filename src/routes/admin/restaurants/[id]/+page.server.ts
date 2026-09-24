@@ -6,15 +6,7 @@ import { customer, restaurant, restaurantMember, user } from '$lib/server/db/sch
 import { sendEmail } from '$lib/server/email/resend';
 import { ownerInviteEmail } from '$lib/server/email/templates/owner-invite';
 import { offerTotals } from '$lib/server/offer-list';
-import {
-  ensureBirthdayCampaign,
-  ensureReferralCampaign,
-  findBirthdayCampaign,
-  findCampaignRow,
-  findWelcomeCampaign,
-  healEmptyAutomation
-} from '$lib/server/offers';
-import { REFERRAL_DEFAULTS } from '$lib/server/referrals';
+import { repairAutomations } from '$lib/server/automations';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantSettings } from '$lib/server/restaurant-form';
 import { redeemsOnline } from '$lib/redemption';
@@ -93,46 +85,9 @@ export const actions: Actions = {
       return fail(500, { values: form.values, message: "Couldn't save those changes." });
     }
 
-    try {
-      // A welcome with no active offer is a signup page that 500s; this save is the way back.
-      if (await healEmptyAutomation(row.id, 'welcome')) {
-        console.warn(`admin: restored a welcome offer for ${row.slug}, which had none active`);
-      }
-    } catch (e) {
-      console.error(`admin: welcome offer heal failed: ${e instanceof Error ? e.message : e}`);
-    }
-
-    try {
-      // The birthday campaign, for restaurants provisioned before it existed.
-      // Guarded by a lookup: `ensureCampaign` writes the description it is
-      // given and would overwrite the owner's wording on every save. Created
-      // as a draft, since switching it on is the owner's own click.
-      const welcome = await findWelcomeCampaign(row.id);
-      if (welcome && !(await findBirthdayCampaign(row.id))) {
-        await ensureBirthdayCampaign(row.id, {
-          description: welcome.description,
-          statusOnCreate: 'draft'
-        });
-      }
-    } catch (e) {
-      console.error(
-        `admin: birthday campaign self-heal failed: ${e instanceof Error ? e.message : e}`
-      );
-    }
-
-    try {
-      // The same heal for the referral programme, for a restaurant whose
-      // creation lost it. Switched off, as creation and the migration leave it.
-      // Guarded on the row, not `findCampaign`: a programme with its reward
-      // retired is the owner's doing and is left alone.
-      if (!(await findCampaignRow(row.id, 'referral'))) {
-        await ensureReferralCampaign(row.id, { description: REFERRAL_DEFAULTS.description });
-      }
-    } catch (e) {
-      console.error(
-        `admin: referral campaign self-heal failed: ${e instanceof Error ? e.message : e}`
-      );
-    }
+    // A welcome left with nothing to issue, and a birthday or referral
+    // programme this restaurant never got: this save is the way back.
+    await repairAutomations(row.id);
 
     return { saved: true as const };
   },

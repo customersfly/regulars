@@ -6,7 +6,7 @@ import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
 import { EMAIL_RE, isHttpUrl } from '$lib/server/validation';
-import { parseRedemption, redeemsOnline } from '$lib/redemption';
+import { redeemsOnline, modeOf } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -21,7 +21,7 @@ export const load: PageServerLoad = async (event) => {
     slug: rest.slug,
     logoKey: rest.logoKey,
     /** Read-only here: the mode changes what every link already in inboxes does. */
-    redemption: rest.redemption,
+    redemption: modeOf(rest.redemption),
     orderingUrl: rest.orderingUrl ?? '',
     contactEmail: rest.contactEmail ?? '',
     /** The guest paper's ink; null is the house amber (`$lib/guest-accent`). */
@@ -43,7 +43,7 @@ export const actions: Actions = {
       (await event.request.formData()).get('orderingUrl')?.toString() ?? ''
     ).trim();
 
-    if (!orderingUrl && redeemsOnline(parseRedemption(rest.redemption) ?? 'online')) {
+    if (!orderingUrl && redeemsOnline(modeOf(rest.redemption))) {
       return fail(400, {
         orderingMessage: 'Please enter the link to your online ordering site.'
       });

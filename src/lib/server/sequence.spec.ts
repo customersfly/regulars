@@ -4,7 +4,9 @@ import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import { makeCustomer, makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
 import { message, offer } from './db/schema';
-import { AGE_OUT_BAND_MS, GAP_MS, SEQUENCE_PAGE, countAgedOut, runSequence } from './sequence';
+import { GAP_MS } from './pass';
+import { runSequence } from './sequence';
+import { AGE_OUT_BAND_MS, SEQUENCE_PAGE, countAgedOut } from './stages';
 
 const ORIGIN = 'https://test.local';
 const NOW = new Date('2026-07-22T12:00:00Z');
@@ -286,6 +288,25 @@ describe('claiming', () => {
     sendEmail.mockResolvedValue({ ok: true, id: 're_ok' });
     const second = await runSequence(ORIGIN, NOW);
     expect(second.reminders.due).toBe(0);
+  });
+
+  it('gives a throttled email back and stops asking Resend for the rest of the pass', async () => {
+    // Resend declining on our limits sent nothing: the reminder is still owed,
+    // and the account is behind the same limit for every other guest.
+    await offerAged(4.5);
+    await offerAged(4.6);
+    const { sendEmail } = await emailSpy();
+    sendEmail.mockResolvedValue({ ok: false, rateLimited: true, error: 'rate_limit_exceeded' });
+
+    const first = await runSequence(ORIGIN, NOW);
+    expect(first.reminders).toMatchObject({ sent: 0, failed: 0, throttled: true });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const db = await testDb();
+    expect(await db.select().from(message)).toEqual([]);
+
+    sendEmail.mockResolvedValue({ ok: true, id: 're_later' });
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders.sent).toBe(2);
   });
 
   it('settles a stage as skipped when the offer changes under it mid-batch', async () => {

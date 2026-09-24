@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { restaurantFromParams } from '$lib/server/admin-routes';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { findWelcomeCampaign } from '$lib/server/offers';
+import { findAutomation } from '$lib/server/automations';
 import {
   countsFor,
   createPartner,
@@ -48,7 +48,7 @@ export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
   const [own, welcome, partners] = await Promise.all([
     ownColumns(rest.id),
-    findWelcomeCampaign(rest.id),
+    findAutomation(rest.id, 'welcome'),
     listPartners(rest.id)
   ]);
 
@@ -58,7 +58,9 @@ export const load: PageServerLoad = async (event) => {
   // No welcome offer, no prompt: a card printed then would advertise a gift nobody can claim.
   const offerDescription = welcome?.description.trim();
 
-  const counts = partners.length ? await sourceCounts(rest.id, welcome?.campaignId) : new Map();
+  const counts = partners.length
+    ? await sourceCounts(rest.id, welcome?.campaignId, rest.redemption)
+    : new Map();
   const referred = countsFor(counts, REFERRAL_SOURCE_ID);
 
   return {

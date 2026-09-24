@@ -17,45 +17,18 @@ import { alias } from 'drizzle-orm/pg-core';
 import { RESENDABLE_CAMPAIGN, RESENDABLE_RUN, broadcastStopped } from './broadcasts';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
-import { isEmailConfigured, sendEmail } from './email/resend';
-import { birthdayEmail } from './email/templates/birthday';
-import { broadcastEmail } from './email/templates/broadcast';
-import { reminderEmail } from './email/templates/reminder';
-import { welcomeOfferEmail } from './email/templates/welcome-offer';
-import { logoUrl } from './logos';
+import { deliver, sendBudget, SKIP_TEXT, UNSENT_TEXT, type Ledger } from './delivery';
+import { isEmailConfigured } from './email/resend';
 import { giftsToShow, offerItemsJson, parseItems, type OfferItemSnapshot } from './offer-items';
-import { smsOfferText } from '$lib/offer-text';
 import { paged, type PageRequest, type Paged } from './paging';
+import { compose, messageTypeOf, type Message } from './messages';
+import { firstActiveOfferText } from './automations';
 import { consumeRateLimit } from './rate-limit';
-import {
-  referralInviteEmailFor,
-  referralInviteSmsFor,
-  referralRewardEmailFor,
-  referralRewardSmsFor,
-  type ReferralInviteContext,
-  type ReferralRewardContext
-} from './referral-messages';
+import { rewardFriendName } from './referral-rewards';
 import { REFERRAL_DEFAULTS } from './referrals';
-import {
-  reviewRequestEmailFor,
-  reviewRequestSmsFor,
-  type ReviewRequestContext
-} from './review-request';
-import {
-  cacheSmsOptOut,
-  canEmail,
-  canRequestReview,
-  canSms,
-  isPaused,
-  offerBlocksSend
-} from './sending';
-import { consumeSendSmsBudget, refundSendSmsBudget } from './sms/limits';
+import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
 import { toE164 } from './sms/phone';
-import { birthdaySms } from './sms/templates/birthday';
-import { broadcastSms } from './sms/templates/broadcast';
-import { reminderSms } from './sms/templates/reminder';
-import { welcomeOfferSms } from './sms/templates/welcome-offer';
-import { isSmsConfigured, sendSms, SMS_ERROR_OPTED_OUT } from './sms/twilio';
+import { isSmsConfigured } from './sms/twilio';
 
 /**
  * The failed-send worklist, and retrying one.
@@ -95,20 +68,10 @@ export type MessageKind = 'initial' | 'reminder' | 'review-request' | 'referral-
 
 /**
  * The reward an invite promises: the first active offer of the campaign the row
- * is ledgered under, which for an invite is the referral campaign. Null on
- * every other row's campaign only by coincidence; nothing else reads it.
+ * is ledgered under, which for an invite is the referral campaign. Nothing but
+ * an invite reads it.
  */
-const rewardTextSql = sql<string | null>`(
-  select t."description" from "offer_template" t
-  where t."campaign_id" = "message"."campaign_id" and t."retired_at" is null
-  order by t."position", t."created_at" limit 1
-)`;
-
-/** The friend a reward's run is keyed on (`{referrer}:{friend}`). Null once they have left the list. */
-const friendNameSql = sql<string | null>`(
-  select f."name" from "customer" f
-  where f."id" = split_part("campaign_run"."run_key", ':', 2)
-)`;
+const rewardTextSql = firstActiveOfferText(sql`"message"."campaign_id"`);
 
 export interface FailedSendRow {
   id: string;
@@ -364,7 +327,7 @@ export async function retryMessage(
       smsOptedOutAt: customer.smsOptedOutAt,
       rewardText: rewardTextSql,
       rewardCap: campaign.rewardCap,
-      friendName: friendNameSql,
+      friendName: rewardFriendName(),
       campaignType: campaign.type,
       campaignSubject: campaign.subject,
       campaignBody: campaign.body,
@@ -405,33 +368,11 @@ export async function retryMessage(
   const blocked = blockingReason(row);
   if (blocked) return { ok: false, reason: blocked };
 
-  const to = row.channel === 'sms' ? toE164(row.phone) : row.email;
-  if (!to) return { ok: false, reason: 'bad-number' };
-
   // Rate limits are spent only after the checks, so a row that can never
   // succeed cannot eat the day's budget one click at a time.
   const perDay = row.channel === 'sms' ? SMS_RETRIES_PER_DAY : EMAIL_RETRIES_PER_DAY;
   if (!(await consumeRateLimit(`retry:${row.channel}:${restaurantId}`, perDay, 86_400))) {
     return { ok: false, reason: 'rate-limited' };
-  }
-
-  // The retry cap bounds clicks; the SMS spend budget bounds the bill, and a
-  // text refused on a spent budget must answer to the same budget tomorrow.
-  if (row.channel === 'sms' && !(await consumeSendSmsBudget(restaurantId, { demo: row.isDemo }))) {
-    return { ok: false, reason: 'rate-limited' };
-  }
-
-  // The claim. Status stays `failed`, so the guards re-assert every volatile
-  // precondition: a cancel, pause or unsubscribe since the read leaves no trace
-  // on this row for the compare-and-set to catch.
-  const [claimed] = await db
-    .update(message)
-    .set({ attempts: sql`${message.attempts} + 1` })
-    .where(and(...claimGuards(row, restaurantId)))
-    .returning({ id: message.id });
-  if (!claimed) {
-    if (row.channel === 'sms') await refundSendSmsBudget(restaurantId);
-    return { ok: false, reason: 'already-retrying' };
   }
 
   // The guest's pick alone once there is one, so a retry never offers a gift
@@ -440,94 +381,115 @@ export async function retryMessage(
     ...row,
     offerItems: giftsToShow(parseItems(row.offerItems), row.offerChosenItemId)
   };
-  const sent =
+  const composed = compose(
+    messageFor(rendered),
+    {
+      name: row.restaurantName,
+      slug: row.slug,
+      logoKey: row.logoKey,
+      accent: row.accent,
+      contactEmail: row.contactEmail,
+      address: row.address,
+      redemption: row.redemption,
+      googleReviewUrl: row.googleReviewUrl
+    },
+    row,
+    origin
+  );
+  const ledger = retryLedger(row, restaurantId);
+  const outcome =
     row.channel === 'sms'
-      ? fromSms(await sendSms(to, buildSms(rendered, origin)))
-      : fromEmail(await sendEmail(to, build(rendered, origin)));
+      ? await deliver({
+          channel: 'sms',
+          phone: row.phone,
+          customerId: row.customerId,
+          // The retry cap bounds clicks; the spend budget bounds the bill, and a
+          // text refused on a spent budget answers to the same budget tomorrow.
+          budget: sendBudget(restaurantId, { demo: row.isDemo }),
+          render: composed.sms,
+          ledger
+        })
+      : await deliver({
+          channel: 'email',
+          to: row.email,
+          render: composed.email,
+          ledger
+        });
 
-  if (!sent.ok && sent.rateLimited) {
-    // Nothing was billed, and the row never left `failed`. The error text is
-    // still updated: otherwise it keeps describing the original failure.
-    if (row.channel === 'sms') await refundSendSmsBudget(restaurantId);
-    await db
-      .update(message)
-      .set({ error: 'Provider rate limit reached; not sent.' })
-      .where(eq(message.id, row.id));
-    return { ok: false, reason: 'rate-limited' };
+  switch (outcome.status) {
+    case 'sent':
+      return { ok: true };
+    case 'lost-claim':
+      return { ok: false, reason: 'already-retrying' };
+    case 'no-budget':
+      return { ok: false, reason: 'rate-limited' };
+    case 'unsent':
+      return {
+        ok: false,
+        reason: outcome.reason === 'throttled' ? 'rate-limited' : 'not-configured'
+      };
+    case 'skipped':
+      // `blockingReason` refuses an unusable number before this; an opt-out is Twilio's news.
+      return { ok: false, reason: outcome.reason === 'opted-out' ? 'opted-out' : 'bad-number' };
+    case 'failed':
+      return { ok: false, reason: 'send-failed' };
   }
-
-  if (!sent.ok && row.channel === 'sms' && sent.code === SMS_ERROR_OPTED_OUT) {
-    // The guest replied STOP since the original send. Billed, so no refund. Cached
-    // and settled `skipped`, as fan-out and the sequence do: a row left `failed`
-    // would invite another billed call to a number Twilio has blocked.
-    await cacheSmsOptOut(row.customerId);
-    await db
-      .update(message)
-      .set({
-        status: 'skipped',
-        error: `${SMS_ERROR_OPTED_OUT}: recipient opted out`,
-        recipient: to
-      })
-      .where(eq(message.id, row.id));
-    return { ok: false, reason: 'opted-out' };
-  }
-
-  if (!sent.ok) {
-    await db
-      .update(message)
-      .set({ error: (sent.error ?? 'send failed').slice(0, 200), recipient: to })
-      .where(eq(message.id, row.id));
-    return { ok: false, reason: 'send-failed' };
-  }
-
-  await db
-    .update(message)
-    .set({
-      status: 'sent',
-      sentAt: new Date(),
-      // `provider_id` is the webhook's only lookup key: keeping the old one lets
-      // a late bounce for the previous send flip this row back to `failed`.
-      providerId: sent.providerId,
-      error: null,
-      // The webhook guards these with `is null`; stale timestamps would discard
-      // this attempt's delivery and click events.
-      deliveredAt: null,
-      clickedAt: null,
-      recipient: to
-    })
-    .where(eq(message.id, row.id));
-
-  return { ok: true };
 }
 
-/** Both providers' results, flattened so the settle is one path. */
-interface Delivered {
-  ok: boolean;
-  providerId: string | null;
-  error: string | null;
-  rateLimited: boolean;
-  /** Twilio's application error code, when it gave one. Email has none. */
-  code: number | null;
-}
-
-function fromEmail(r: Awaited<ReturnType<typeof sendEmail>>): Delivered {
-  return {
-    ok: r.ok,
-    providerId: r.id ?? null,
-    error: r.error ?? null,
-    rateLimited: Boolean(r.rateLimited),
-    code: null
+/**
+ * The retry's ledger adapter: the claim is a compare-and-set bumping `attempts`
+ * on the failed row itself, which stays `failed` while the provider is called.
+ * Every outcome is written back onto that row, with the recipient as dialled.
+ */
+function retryLedger(
+  row: Joined & { campaignId: string; customerId: string; attempts: number },
+  restaurantId: string
+): Ledger {
+  const write = async (values: Partial<typeof message.$inferInsert>) => {
+    await db.update(message).set(values).where(eq(message.id, row.id));
   };
-}
-
-function fromSms(r: Awaited<ReturnType<typeof sendSms>>): Delivered {
   return {
-    ok: r.ok,
-    providerId: r.ok ? r.sid : null,
-    error: r.ok ? null : r.error,
-    // Twilio's request-level throttle (HTTP 429 / error 20429).
-    rateLimited: Boolean(!r.ok && r.rateLimited),
-    code: r.ok ? null : (r.code ?? null)
+    async claim() {
+      // Status stays `failed`, so the guards re-assert every volatile
+      // precondition: a cancel, pause or unsubscribe since the read leaves no
+      // trace on this row for the compare-and-set to catch.
+      const [claimed] = await db
+        .update(message)
+        .set({ attempts: sql`${message.attempts} + 1` })
+        .where(and(...claimGuards(row, restaurantId)))
+        .returning({ id: message.id });
+      return Boolean(claimed);
+    },
+    async settle(recipient, outcome) {
+      switch (outcome.status) {
+        case 'sent':
+          return write({
+            status: 'sent',
+            sentAt: new Date(),
+            // `provider_id` is the webhook's only lookup key: keeping the old one
+            // lets a late bounce for the previous send flip this row back to `failed`.
+            providerId: outcome.providerId,
+            error: null,
+            // The webhook guards these with `is null`; stale timestamps would
+            // discard this attempt's delivery and click events.
+            deliveredAt: null,
+            clickedAt: null,
+            recipient
+          });
+        case 'failed':
+          return write({ error: outcome.error, recipient });
+        case 'skipped':
+          // A STOP since the original send, in practice. Settled `skipped`: a row
+          // left `failed` would invite another billed call to a blocked number.
+          return write({ status: 'skipped', error: SKIP_TEXT[outcome.reason], recipient });
+        case 'unsent':
+          // Nothing went out and the row never left `failed`. The error is still
+          // rewritten, or it keeps describing the original failure.
+          return write({ error: UNSENT_TEXT[outcome.reason] });
+        case 'no-budget':
+          return;
+      }
+    }
   };
 }
 
@@ -606,13 +568,10 @@ function claimGuards(
   ];
 }
 
-/** The joined row `retryMessage` reads, as the builders below need it. */
-interface BuildRow {
+/** The joined row `retryMessage` reads, as the message it re-sends needs it. */
+interface MessageRow {
   kind: string;
-  runId: string | null;
   offerId: string | null;
-  name: string;
-  unsubscribeToken: string;
   referralCode: string;
   rewardText: string | null;
   rewardCap: number | null;
@@ -624,209 +583,45 @@ interface BuildRow {
   /** The gifts snapshotted at issue; never re-rendered from a template that may since have been edited. */
   offerItems: OfferItemSnapshot[];
   offerToken: string | null;
-  restaurantName: string;
-  slug: string;
-  timezone: string;
-  contactEmail: string | null;
-  googleReviewUrl: string | null;
-  address: string | null;
-  logoKey: string | null;
-  /** `restaurant.accent`: the ink the email is printed in. Null is the house amber. */
-  accent: string | null;
-  redemption: string;
-}
-
-/** Both non-null assertions are `blockingReason`'s: no review link and no engagement are refused there. */
-function reviewContext(row: BuildRow, origin: string): ReviewRequestContext {
-  return {
-    restaurantName: row.restaurantName,
-    name: row.name,
-    googleReviewUrl: row.googleReviewUrl!,
-    unsubscribeToken: row.unsubscribeToken,
-    offerToken: row.offerToken!,
-    contactEmail: row.contactEmail,
-    postalAddress: row.address,
-    slug: row.slug,
-    logoKey: row.logoKey,
-    accent: row.accent,
-    origin
-  };
-}
-
-/** What every guest-facing context shares. */
-function guestContext(row: BuildRow, origin: string) {
-  return {
-    restaurantName: row.restaurantName,
-    name: row.name,
-    unsubscribeToken: row.unsubscribeToken,
-    contactEmail: row.contactEmail,
-    postalAddress: row.address,
-    slug: row.slug,
-    logoKey: row.logoKey,
-    accent: row.accent,
-    origin
-  };
-}
-
-/** The reward as it reads today: an invite promises, it never snapshotted. Non-null by `blockingReason`. */
-function inviteContext(row: BuildRow, origin: string): ReferralInviteContext {
-  return {
-    ...guestContext(row, origin),
-    referralCode: row.referralCode,
-    reward: row.rewardText!,
-    cap: row.rewardCap ?? REFERRAL_DEFAULTS.cap
-  };
-}
-
-/** The reward as it was issued, from the offer's own snapshot. */
-function rewardContext(row: BuildRow, origin: string): ReferralRewardContext {
-  return {
-    ...guestContext(row, origin),
-    friendName: row.friendName ?? '',
-    offerDescription: row.offerItems[0].description,
-    promoCode: row.offerItems[0].promoCode,
-    offerToken: row.offerToken!,
-    redemption: row.redemption
-  };
 }
 
 /**
- * Re-renders the email this row was supposed to carry. A broadcast's copy is
- * read off the campaign, frozen once it starts sending.
+ * The message this row was supposed to carry, rebuilt from the ledger. The
+ * non-null assertions are `blockingReason`'s: a row that needs an offer, a
+ * review link or a reward to promise is refused before it gets here.
  */
-function build(row: BuildRow, origin: string) {
-  const unsubscribeUrl = `${origin}/unsubscribe?token=${row.unsubscribeToken}`;
-  const contactEmail = row.contactEmail ?? undefined;
-  const postalAddress = row.address ?? undefined;
-  const logo = logoUrl(origin, row);
-  const accent = row.accent;
-
-  if (row.kind === 'reminder') {
-    return reminderEmail({
-      restaurantName: row.restaurantName,
-      name: row.name,
-      offers: row.offerItems,
-      offerUrl: `${origin}/go/${row.offerToken}`,
-      redemption: row.redemption,
-      unsubscribeUrl,
-      contactEmail,
-      postalAddress,
-      logoUrl: logo,
-      accent
-    });
+function messageFor(row: MessageRow): Message {
+  const offer = { token: row.offerToken! };
+  const gift = row.offerItems[0];
+  const type = messageTypeOf(row.kind, row.campaignType);
+  switch (type) {
+    case 'welcome':
+    case 'reminder':
+      return { type, offer, gifts: row.offerItems };
+    case 'birthday':
+      return { type, offer, gift };
+    case 'review-request':
+      return { type, offer };
+    case 'referral-invite':
+      // As the reward reads today: an invite promises, it never snapshotted.
+      return {
+        type,
+        referralCode: row.referralCode,
+        reward: row.rewardText!,
+        cap: row.rewardCap ?? REFERRAL_DEFAULTS.cap
+      };
+    case 'referral-reward':
+      return { type, offer, gift, friendName: row.friendName ?? '' };
+    case 'broadcast':
+      // The copy as the campaign froze it once it started sending.
+      return {
+        type,
+        copy: {
+          subject: row.campaignSubject ?? '',
+          body: row.campaignBody ?? '',
+          smsBody: row.campaignSmsBody ?? ''
+        },
+        offer: row.offerId ? { ...offer, gift } : null
+      };
   }
-
-  if (row.kind === 'review-request') {
-    return reviewRequestEmailFor(reviewContext(row, origin));
-  }
-
-  if (row.kind === 'referral-invite') {
-    return referralInviteEmailFor(inviteContext(row, origin));
-  }
-
-  // Dispatched on the campaign's type, never on `runId`: a birthday carries a
-  // run too, and `campaign.subject`/`body` are null for an automation.
-  if (row.campaignType === 'referral') {
-    return referralRewardEmailFor(rewardContext(row, origin));
-  }
-
-  if (row.campaignType === 'birthday') {
-    return birthdayEmail({
-      restaurantName: row.restaurantName,
-      name: row.name,
-      offerDescription: row.offerItems[0].description,
-      promoCode: row.offerItems[0].promoCode,
-      offerUrl: `${origin}/go/${row.offerToken}`,
-      redemption: row.redemption,
-      unsubscribeUrl,
-      contactEmail,
-      postalAddress,
-      logoUrl: logo,
-      accent
-    });
-  }
-
-  if (row.campaignType === 'broadcast') {
-    return broadcastEmail({
-      restaurantName: row.restaurantName,
-      name: row.name,
-      subject: row.campaignSubject ?? '',
-      body: row.campaignBody ?? '',
-      unsubscribeUrl,
-      contactEmail,
-      postalAddress,
-      logoUrl: logo,
-      accent,
-      offer: row.offerId
-        ? {
-            description: row.offerItems[0].description,
-            promoCode: row.offerItems[0].promoCode,
-            url: `${origin}/go/${row.offerToken}`,
-            redemption: row.redemption
-          }
-        : undefined
-    });
-  }
-
-  return welcomeOfferEmail({
-    restaurantName: row.restaurantName,
-    name: row.name,
-    offers: row.offerItems,
-    offerUrl: `${origin}/go/${row.offerToken}`,
-    redemption: row.redemption,
-    unsubscribeUrl,
-    contactEmail,
-    postalAddress,
-    logoUrl: logo,
-    accent
-  });
-}
-
-/** The SMS counterpart of `build`, dispatched the same way: stage first, then campaign type. */
-function buildSms(row: BuildRow, origin: string) {
-  if (row.kind === 'reminder') {
-    return reminderSms({
-      restaurantName: row.restaurantName,
-      ...smsOfferText(row.offerItems),
-      offerUrl: `${origin}/go/${row.offerToken}`
-    });
-  }
-
-  if (row.kind === 'review-request') {
-    return reviewRequestSmsFor(reviewContext(row, origin));
-  }
-
-  if (row.kind === 'referral-invite') {
-    return referralInviteSmsFor(inviteContext(row, origin));
-  }
-
-  if (row.campaignType === 'referral') {
-    return referralRewardSmsFor(rewardContext(row, origin));
-  }
-
-  if (row.campaignType === 'birthday') {
-    return birthdaySms({
-      restaurantName: row.restaurantName,
-      name: row.name,
-      offerDescription: row.offerItems[0].description,
-      promoCode: row.offerItems[0].promoCode,
-      offerUrl: `${origin}/go/${row.offerToken}`
-    });
-  }
-
-  if (row.campaignType === 'broadcast') {
-    return broadcastSms({
-      restaurantName: row.restaurantName,
-      body: row.campaignSmsBody ?? '',
-      offer: row.offerId
-        ? { promoCode: row.offerItems[0].promoCode, url: `${origin}/go/${row.offerToken}` }
-        : undefined
-    });
-  }
-
-  return welcomeOfferSms({
-    restaurantName: row.restaurantName,
-    ...smsOfferText(row.offerItems),
-    offerUrl: `${origin}/go/${row.offerToken}`
-  });
 }

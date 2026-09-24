@@ -11,7 +11,8 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { campaign, message } from './db/schema';
-import { countAgedOut, runSequence } from './sequence';
+import { runSequence } from './sequence';
+import { countAgedOut } from './stages';
 
 const ORIGIN = 'https://test.local';
 // Noon in New York, the seeded restaurants' zone: invites only go out in the daytime there.

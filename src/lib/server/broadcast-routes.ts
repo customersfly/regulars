@@ -1,3 +1,4 @@
+import { modeOf } from '$lib/redemption';
 import { countsFor, listPartners, sourceCounts } from './partners';
 import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
@@ -23,7 +24,7 @@ import {
 import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
-import { AUTOMATION_TYPES, type AutomationType } from './offers';
+import { AUTOMATION_TYPES, type AutomationType } from './automations';
 import { EMAIL_RE, parseOfferLink, parsePromoCode } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -68,6 +69,7 @@ export async function listPageData(rest: {
   redemption: string;
 }) {
   const restaurantId = rest.id;
+  const mode = modeOf(rest.redemption);
   const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
@@ -87,7 +89,7 @@ export async function listPageData(rest: {
             await automationTotals({
               campaignId: a.campaignId,
               timezone: rest.timezone,
-              redemption: rest.redemption
+              redemption: mode
             })
           ] as const
       )
@@ -97,7 +99,11 @@ export async function listPageData(rest: {
   // Live partner codes only; retired ones are the admin's to see.
   const partners = (await listPartners(restaurantId)).filter((p) => p.retiredAt === null);
   const partnerCounts = partners.length
-    ? await sourceCounts(restaurantId, automations.find((a) => a.type === 'welcome')?.campaignId)
+    ? await sourceCounts(
+        restaurantId,
+        automations.find((a) => a.type === 'welcome')?.campaignId,
+        mode
+      )
     : new Map();
 
   // The automations never enter `listBroadcasts`, so they arrive as their own fields.
@@ -139,7 +145,7 @@ export async function listPageData(rest: {
     timezone: rest.timezone,
     // A paused restaurant sends nothing, so an "Active" badge alone would mislead.
     paused: rest.pausedAt !== null,
-    redemption: rest.redemption,
+    redemption: mode,
     partners: partners.map((p) => ({
       key: p.key,
       name: p.name,
@@ -225,7 +231,7 @@ export async function editorPageData(
       previewHtml: '',
       timezone,
       restaurantName: rest.name,
-      redemption: rest.redemption,
+      redemption: modeOf(rest.redemption),
       smsBudget: budgetsFor(templates)
     };
   }
@@ -249,7 +255,7 @@ export async function editorPageData(
     previewHtml,
     timezone,
     restaurantName: rest.name,
-    redemption: rest.redemption,
+    redemption: modeOf(rest.redemption),
     smsBudget: budgetsFor(templates)
   };
 }

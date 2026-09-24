@@ -2,32 +2,19 @@ import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { restaurant } from './db/schema';
 import { generateOfferToken } from './codes';
-import { birthdayEmail } from './email/templates/birthday';
-import { referralInviteEmail } from './email/templates/referral-invite';
-import { referralRewardEmail } from './email/templates/referral-reward';
-import { reminderEmail } from './email/templates/reminder';
-import { reviewRequestEmail } from './email/templates/review-request';
-import { welcomeOfferEmail } from './email/templates/welcome-offer';
-import { logoUrl } from './logos';
-import { smsOfferText } from '$lib/offer-text';
-import { parseRedemption, redeemsInStore } from '$lib/redemption';
-import type { AutomationCampaign, AutomationType } from './offers';
-import { REFERRAL_DEFAULTS, referralUrl } from './referrals';
+import { compose, type Message } from './messages';
+import { redeemsInStore, modeOf } from '$lib/redemption';
+import type { AutomationCampaign, AutomationType } from './automations';
+import { REFERRAL_DEFAULTS } from './referrals';
 import { sendsSms } from './sending';
 // The stage list is derived from the sender's policy, never listed by hand.
-import { stageFollows } from './sequence';
-import { birthdaySms } from './sms/templates/birthday';
-import { referralInviteSms } from './sms/templates/referral-invite';
-import { referralRewardSms } from './sms/templates/referral-reward';
-import { reminderSms } from './sms/templates/reminder';
-import { reviewRequestSms } from './sms/templates/review-request';
-import { welcomeOfferSms } from './sms/templates/welcome-offer';
+import { stageFollows } from './stages';
 import { segments } from '$lib/sms';
 
 /**
- * What an automation actually sends, rendered for the owner. Every preview
- * comes out of the same template function the real send calls, so there is no
- * second rendering path to drift.
+ * What an automation actually sends, rendered for the owner. Every preview is
+ * composed by `messages.ts`, as the real send is, so there is no second
+ * rendering path to drift.
  */
 
 export interface PreviewStage {
@@ -72,202 +59,111 @@ export async function previewAutomation(
   const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
   if (!rest) return null;
 
-  const unsubscribeUrl = `${origin}/unsubscribe?token=sample`;
+  // A real-length token, not a word: the text is measured against its link,
+  // and a short stand-in would report a segment count no real message has.
+  const offer = { token: generateOfferToken() };
+  const guest = { name: SAMPLE_NAME, unsubscribeToken: 'sample' };
+  const gifts = found.offers.map((o) => ({ description: o.description, promoCode: o.promoCode }));
   // The real promo code, not a stand-in: the SMS budget is measured against it.
-  const promoCode = found.promoCode;
+  const gift = { description: found.description, promoCode: found.promoCode };
 
-  const offers = found.offers.map((o) => ({
-    description: o.description,
-    promoCode: o.promoCode
-  }));
+  const gifted = redeemsInStore(modeOf(rest.redemption)) ? 'their gift' : 'their ordering link';
 
-  // The email link is a readable placeholder; the text link is a real-length
-  // token, or the segment count would be one no real message has.
-  const emailOfferUrl = `${origin}/go/sample`;
-  const smsOfferUrl = `${origin}/go/${generateOfferToken()}`;
-  const smsReviewUrl = `${origin}/review/${generateOfferToken()}`;
-
-  const gift = redeemsInStore(parseRedemption(rest.redemption) ?? 'online')
-    ? 'their gift'
-    : 'their ordering link';
-
-  const shared = {
-    restaurantName: rest.name,
-    name: SAMPLE_NAME,
-    redemption: rest.redemption,
-    unsubscribeUrl,
-    contactEmail: rest.contactEmail ?? undefined,
-    postalAddress: rest.address ?? undefined,
-    logoUrl: logoUrl(origin, rest),
-    accent: rest.accent
+  /** One stage, rendered by the catalogue the real send composes through. */
+  const stage = (
+    label: string,
+    when: string,
+    message: Message,
+    texts: boolean,
+    blocked: string | null = null
+  ): PreviewStage => {
+    const composed = compose(message, rest, guest, origin);
+    const sms = texts ? composed.sms() : null;
+    return {
+      label,
+      when,
+      blocked,
+      email: pick(composed.email()),
+      sms: sms ? { body: sms.body, segments: segments(sms.body) } : null
+    };
   };
 
-  const withSms = (message: { body: string }) => ({
-    body: message.body,
-    segments: segments(message.body)
-  });
-
-  const reminderStage = (offerEmail: Parameters<typeof reminderEmail>[0]): PreviewStage => ({
-    label: 'Reminder',
-    when: `A few days later, if ${gift} has not been used`,
-    blocked: null,
-    email: pick(reminderEmail(offerEmail)),
-    sms: sendsSms(found.reminderChannels)
-      ? withSms(
-          reminderSms({
-            restaurantName: rest.name,
-            ...smsOfferText(offers),
-            offerUrl: smsOfferUrl
-          })
-        )
-      : null
-  });
+  const reminder = () =>
+    stage(
+      'Reminder',
+      `A few days later, if ${gifted} has not been used`,
+      { type: 'reminder', offer, gifts },
+      sendsSms(found.reminderChannels)
+    );
+  const texts = sendsSms(found.channels);
 
   if (type === 'birthday') {
-    const texts = sendsSms(found.channels);
     return {
       name: SAMPLE_NAME,
       restaurantName: rest.name,
       stages: [
-        {
-          label: 'Birthday offer',
-          when: "On the guest's birthday, in the morning",
-          blocked: null,
-          // The birthday template takes the single shape and reads the set's first offer.
-          email: pick(
-            birthdayEmail({
-              ...shared,
-              offerDescription: found.description,
-              promoCode,
-              offerUrl: emailOfferUrl
-            })
-          ),
-          sms: texts
-            ? withSms(
-                birthdaySms({
-                  restaurantName: rest.name,
-                  name: SAMPLE_NAME,
-                  offerDescription: found.description,
-                  promoCode,
-                  offerUrl: smsOfferUrl
-                })
-              )
-            : null
-        },
-        ...(stageFollows('reminder', type)
-          ? [reminderStage({ ...shared, offers, offerUrl: emailOfferUrl })]
-          : [])
+        stage(
+          'Birthday offer',
+          "On the guest's birthday, in the morning",
+          // The birthday sends the set's first offer.
+          { type: 'birthday', offer, gift },
+          texts
+        ),
+        ...(stageFollows('reminder', type) ? [reminder()] : [])
       ]
     };
   }
 
   if (type === 'referral') {
-    const texts = sendsSms(found.channels);
-    const cap = found.rewardCap ?? REFERRAL_DEFAULTS.cap;
-    const link = referralUrl(origin, SAMPLE_CODE);
     return {
       name: SAMPLE_NAME,
       restaurantName: rest.name,
       stages: [
-        {
-          label: 'Referral invite',
-          when: `About an hour after a guest who joined at your restaurant uses ${gift}, in the daytime`,
-          blocked: null,
-          email: pick(
-            referralInviteEmail({ ...shared, referralUrl: link, reward: found.description, cap })
-          ),
-          sms: texts
-            ? withSms(
-                referralInviteSms({
-                  restaurantName: rest.name,
-                  reward: found.description,
-                  referralUrl: link
-                })
-              )
-            : null
-        },
-        {
-          label: 'Referral reward',
-          when: `Within the hour after a friend they invited uses ${gift}`,
-          blocked: null,
-          email: pick(
-            referralRewardEmail({
-              ...shared,
-              friendName: SAMPLE_FRIEND,
-              offerDescription: found.description,
-              promoCode,
-              offerUrl: emailOfferUrl
-            })
-          ),
-          sms: texts
-            ? withSms(
-                referralRewardSms({
-                  restaurantName: rest.name,
-                  friendName: SAMPLE_FRIEND,
-                  offerDescription: found.description,
-                  promoCode,
-                  offerUrl: smsOfferUrl
-                })
-              )
-            : null
-        },
-        ...(stageFollows('reminder', type)
-          ? [reminderStage({ ...shared, offers, offerUrl: emailOfferUrl })]
-          : [])
+        stage(
+          'Referral invite',
+          `About an hour after a guest who joined at your restaurant uses ${gifted}, in the daytime`,
+          {
+            type: 'referral-invite',
+            referralCode: SAMPLE_CODE,
+            reward: found.description,
+            cap: found.rewardCap ?? REFERRAL_DEFAULTS.cap
+          },
+          texts
+        ),
+        stage(
+          'Referral reward',
+          `Within the hour after a friend they invited uses ${gifted}`,
+          { type: 'referral-reward', offer, gift, friendName: SAMPLE_FRIEND },
+          texts
+        ),
+        ...(stageFollows('reminder', type) ? [reminder()] : [])
       ]
     };
   }
-
-  const texts = sendsSms(found.channels);
-  const reviewTexts = sendsSms(found.reviewChannels);
-  const offerEmail = { ...shared, offers, offerUrl: emailOfferUrl };
 
   return {
     name: SAMPLE_NAME,
     restaurantName: rest.name,
     stages: [
-      {
-        label: 'Welcome offer',
-        when: 'The moment a guest joins your VIP list',
-        blocked: null,
-        email: pick(welcomeOfferEmail(offerEmail)),
-        sms: texts
-          ? withSms(
-              welcomeOfferSms({
-                restaurantName: rest.name,
-                ...smsOfferText(offers),
-                offerUrl: smsOfferUrl
-              })
-            )
-          : null
-      },
-      ...(stageFollows('reminder', type) ? [reminderStage(offerEmail)] : []),
+      stage(
+        'Welcome offer',
+        'The moment a guest joins your VIP list',
+        { type: 'welcome', offer, gifts },
+        texts
+      ),
+      ...(stageFollows('reminder', type) ? [reminder()] : []),
       ...(stageFollows('review-request', type)
         ? [
-            {
-              label: 'Review request',
-              when: `A day or two after they use ${gift}`,
+            stage(
+              'Review request',
+              `A day or two after they use ${gifted}`,
+              { type: 'review-request', offer },
+              sendsSms(found.reviewChannels),
               // `canRequestReview` refuses without a review link: this stage renders but never sends.
-              blocked: rest.googleReviewUrl
+              rest.googleReviewUrl
                 ? null
-                : 'Not sent: this restaurant has no Google review link yet, so there is nowhere to send the guest.',
-              email: pick(
-                reviewRequestEmail({
-                  restaurantName: rest.name,
-                  name: SAMPLE_NAME,
-                  // The email carries the raw Google URL; only the text uses the /review short link.
-                  reviewUrl: rest.googleReviewUrl ?? '',
-                  unsubscribeUrl,
-                  contactEmail: rest.contactEmail ?? undefined,
-                  postalAddress: rest.address ?? undefined,
-                  logoUrl: logoUrl(origin, rest),
-                  accent: rest.accent
-                })
-              ),
-              sms: reviewTexts
-                ? withSms(reviewRequestSms({ restaurantName: rest.name, reviewUrl: smsReviewUrl }))
-                : null
-            } satisfies PreviewStage
+                : 'Not sent: this restaurant has no Google review link yet, so there is nowhere to send the guest.'
+            )
           ]
         : [])
     ]

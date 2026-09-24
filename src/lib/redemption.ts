@@ -26,21 +26,50 @@ export const REDEMPTION_LABELS: Record<Redemption, string> = {
 };
 
 /**
- * The numerator of a restaurant's engagement rate, in the terms of its doors. A
- * restaurant switched between modes keeps the stamps from its old door, so a
- * rate over `used` on a counter restaurant would count old clicks as redemptions.
+ * How a restaurant's results name a used gift, in the terms of its doors. What
+ * counts as used is the same rule in SQL (`$lib/server/use-rule`): a click for
+ * online, a redemption in store, either for both. A restaurant switched between
+ * modes keeps the stamps from its old door, so a counter restaurant's old
+ * clicks are not uses.
  */
-export function usedFor(
-  mode: Redemption,
-  counts: { clicked: number; redeemed: number; used: number }
-): number {
-  if (mode === 'both') return counts.used;
-  return mode === 'in-store' ? counts.redeemed : counts.clicked;
+export interface UseWording {
+  /** The rate's name on a tile. */
+  rateLabel: string;
+  /** What the counted offers had done, completing "N of M welcome offers …". */
+  counted: string;
+  /** What the guest does, completing "after a guest …". */
+  engagement: string;
 }
+
+export const USE_WORDING: Record<Redemption, UseWording> = {
+  online: {
+    rateLabel: 'Click-through rate',
+    counted: 'clicked',
+    engagement: 'uses their ordering link'
+  },
+  'in-store': {
+    rateLabel: 'Redemption rate',
+    counted: 'redeemed in store',
+    engagement: 'redeems their gift in store'
+  },
+  both: {
+    rateLabel: 'Offer use rate',
+    counted: 'used online or in store',
+    engagement: 'uses their gift, online or in store'
+  }
+};
 
 /** A form value as a mode, or null for anything that is not one. */
 export function parseRedemption(value: string | null | undefined): Redemption | null {
   return (REDEMPTION_MODES as readonly string[]).includes(value ?? '')
     ? (value as Redemption)
     : null;
+}
+
+/**
+ * The column's string as a mode. An unknown value reads as online: the strict
+ * case, whose one door needs an ordering site. The one fallback in the app.
+ */
+export function modeOf(value: string | null | undefined): Redemption {
+  return parseRedemption(value) ?? 'online';
 }

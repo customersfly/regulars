@@ -64,6 +64,8 @@ export interface SendResult {
   error?: string;
   /** See DECLINED_BY_OUR_LIMITS: nothing was sent, so the send is worth retrying. */
   rateLimited?: boolean;
+  /** Resend was never reached: no credentials. */
+  skipped?: boolean;
 }
 
 /**
@@ -73,7 +75,7 @@ export interface SendResult {
 export async function sendEmail(to: string | string[], message: EmailMessage): Promise<SendResult> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
     console.error('email: RESEND_API_KEY or EMAIL_FROM is not set, skipping send');
-    return { ok: false, error: 'Email is not configured' };
+    return { ok: false, error: 'Email is not configured', skipped: true };
   }
   const redacted = (Array.isArray(to) ? to : [to]).map(redactEmail).join(', ');
   // JSON.stringify yields an RFC 5322 quoted-string, so restaurant names cannot
