@@ -58,7 +58,9 @@ export const load: PageServerLoad = async (event) => {
   // No welcome offer, no prompt: a card printed then would advertise a gift nobody can claim.
   const offerDescription = welcome?.description.trim();
 
-  const counts = partners.length ? await sourceCounts(rest.id, welcome?.campaignId) : new Map();
+  const counts = partners.length
+    ? await sourceCounts(rest.id, welcome?.campaignId, rest.redemption)
+    : new Map();
   const referred = countsFor(counts, REFERRAL_SOURCE_ID);
 
   return {

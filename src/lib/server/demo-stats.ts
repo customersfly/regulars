@@ -1,4 +1,4 @@
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer } from './db/schema';
 import { DEMO_BASELINE, demoHistory, type Restaurant } from './demo';
@@ -6,7 +6,8 @@ import { localToday } from './dashboard-history';
 import { findWelcomeCampaign } from './offers';
 import { HISTORY_DAYS, addDays, parseDay } from '$lib/dashboard/series';
 import type { DashboardStats } from '$lib/dashboard/stats';
-import { parseRedemption } from '$lib/redemption';
+import { modeOf } from '$lib/redemption';
+import { countUsed } from './use-rule';
 
 /**
  * The demo restaurant's dashboard figures: the generated baseline with live
@@ -19,6 +20,7 @@ export async function demoDashboardStats(rest: Restaurant): Promise<DashboardSta
     .select({ signups: count() })
     .from(customer)
     .where(eq(customer.restaurantId, rest.id));
+  const mode = modeOf(rest.redemption);
   // Scoped to the welcome campaign, as the owner dashboard's figures are.
   const welcome = await findWelcomeCampaign(rest.id);
   const [off] = await db
@@ -26,7 +28,7 @@ export async function demoDashboardStats(rest: Restaurant): Promise<DashboardSta
       issued: count(),
       clicked: count(offer.clickedAt),
       redeemed: count(offer.redeemedAt),
-      used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`
+      used: countUsed(mode)
     })
     .from(offer)
     .where(
@@ -62,16 +64,14 @@ export async function demoDashboardStats(rest: Restaurant): Promise<DashboardSta
   return {
     today,
     timezone: rest.timezone,
-    // Read from the row rather than written here again.
-    redemption: parseRedemption(rest.redemption) ?? 'both',
+    redemption: mode,
     signups,
     signupsThisWeek: b.signupsThisWeek + liveSignups,
     issued,
     clicked,
     redeemed,
     used,
-    clickRate: issued > 0 ? clicked / issued : null,
-    useRate: issued > 0 ? used / issued : null,
+    rate: issued > 0 ? used / issued : null,
     // Fictional, so no place ID; the review figures come from the baseline.
     hasPlaceId: false,
     reviews: {

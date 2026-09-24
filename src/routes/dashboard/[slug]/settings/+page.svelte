@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { REDEMPTION_LABELS, parseRedemption } from '$lib/redemption';
+  import { REDEMPTION_LABELS } from '$lib/redemption';
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
@@ -56,9 +56,7 @@
   // An unknown mode reads as online, the same fallback the server's setup check makes.
   let inStoreOnly = $derived(data.redemption === 'in-store');
   // The admin form's own labels, so one vocabulary names the mode everywhere.
-  let redemptionLabel = $derived(
-    REDEMPTION_LABELS[parseRedemption(data.redemption) ?? 'online'].toLowerCase()
-  );
+  let redemptionLabel = $derived(REDEMPTION_LABELS[data.redemption].toLowerCase());
 
   // The saved host, not the one being typed; an unparseable value shows nothing.
   let orderingHost = $derived.by(() => {

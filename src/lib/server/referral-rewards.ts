@@ -27,7 +27,6 @@ import { fanOutRun, recipientColumns } from './fan-out';
 import { REFERRAL_DEFAULTS } from './referrals';
 import {
   emailEligible,
-  qualifiedAt,
   referralCampaign,
   referralJoin,
   sendsEmail,
@@ -36,6 +35,7 @@ import {
 } from './sending';
 import type { Budget, PassState, StageLimit } from './sequence';
 import { isEmailConfigured } from './email/resend';
+import { qualifiedAt } from './use-rule';
 import { isSmsConfigured } from './sms/twilio';
 
 /**

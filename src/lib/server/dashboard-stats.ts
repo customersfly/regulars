@@ -5,7 +5,8 @@ import { dashboardHistory, localToday } from './dashboard-history';
 import { findWelcomeCampaign } from './offers';
 import { signupSources } from './partners';
 import type { DashboardStats } from '$lib/dashboard/stats';
-import { parseRedemption } from '$lib/redemption';
+import { modeOf } from '$lib/redemption';
+import { countUsed } from './use-rule';
 
 /**
  * Everything the results dashboard reports, for one restaurant. Lives here
@@ -23,6 +24,7 @@ export interface StatsRestaurant {
 }
 
 export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats> {
+  const mode = modeOf(rest.redemption);
   // Not awaited up front: only the campaign-scoped queries wait on it.
   const welcomeCampaign = findWelcomeCampaign(rest.id);
 
@@ -37,14 +39,14 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
         .where(eq(customer.restaurantId, rest.id)),
 
       // Scoped to the welcome campaign so these stay a welcome-funnel story;
-      // `used` counts each offer once whichever door the guest went through.
+      // `used` counts each offer once, through the doors the restaurant has.
       welcomeCampaign.then((welcome) =>
         db
           .select({
             issued: count(),
             clicked: count(offer.clickedAt),
             redeemed: count(offer.redeemedAt),
-            used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`
+            used: countUsed(mode)
           })
           .from(offer)
           .where(
@@ -86,7 +88,8 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
         signupSources({
           restaurantId: rest.id,
           timezone: rest.timezone,
-          welcomeCampaignId: welcome?.campaignId
+          welcomeCampaignId: welcome?.campaignId,
+          redemption: mode
         })
       )
     ]);
@@ -100,7 +103,7 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
     // The restaurant's day, not the server's or the viewer's.
     today: localToday(rest.timezone),
     timezone: rest.timezone,
-    redemption: parseRedemption(rest.redemption) ?? 'online',
+    redemption: mode,
     signups: Number(signups.total),
     signupsThisWeek: Number(signups.thisWeek),
     issued,
@@ -108,8 +111,7 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
     redeemed,
     used,
     // Null rather than 0/0: NaN renders as "NaN%".
-    clickRate: issued > 0 ? clicked / issued : null,
-    useRate: issued > 0 ? used / issued : null,
+    rate: issued > 0 ? used / issued : null,
     hasPlaceId: Boolean(rest.googlePlaceId),
     reviews: latestReading
       ? {

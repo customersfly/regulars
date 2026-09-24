@@ -174,6 +174,12 @@ admin restaurant cards count clicks across all offers. Available tiles follow th
 - Click-through rate = clicked welcome offers / issued welcome offers.
 - Redemption rate = redeemed welcome offers / issued welcome offers.
 - Offer use rate = welcome offers clicked or redeemed, counted once / issued welcome offers.
+
+Each restaurant's results name one of these as its rate, by its redemption mode (online, in store
+or both). The same rule counts "used" everywhere a use is reported: the campaign pages, the
+per-offer table, the signups-by-source table and partner codes, and the referral reward. A
+restaurant that changed mode keeps its old door's stamps, but they no longer count as uses.
+
 - Net new Google reviews = latest total minus first recorded total, without campaign attribution.
 
 The 7 / 30 / 90 day control scopes tile changes and charts. Ninety-day charts group by week;

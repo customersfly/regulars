@@ -164,27 +164,3 @@ export function inReferralProgramme() {
     isNull(customer.partnerId)
   );
 }
-
-/** Row form of `qualifiedAt`. */
-export function qualifiedAtRow(
-  redemption: string,
-  o: { clickedAt: Date | null; redeemedAt: Date | null }
-): Date | null {
-  if (redemption === 'online') return o.clickedAt;
-  if (redemption === 'in-store') return o.redeemedAt;
-  if (o.clickedAt && o.redeemedAt) return o.clickedAt < o.redeemedAt ? o.clickedAt : o.redeemedAt;
-  return o.clickedAt ?? o.redeemedAt;
-}
-
-/**
- * When a friend's welcome gift counts as used, which is what earns their
- * referrer a reward. It follows the restaurant's doors: an online-only
- * restaurant never records a redemption, and an in-store one treats a click as
- * nothing. See docs/decisions.md, "A referral reward follows the restaurant's doors".
- */
-export function qualifiedAt() {
-  return sql<Date | null>`case ${restaurant.redemption}
-    when 'online' then ${offer.clickedAt}
-    when 'in-store' then ${offer.redeemedAt}
-    else least(${offer.clickedAt}, ${offer.redeemedAt}) end`;
-}

@@ -80,7 +80,9 @@ schedules. The cron README owns schedule and invocation details. A new job must 
 - **Guest routes:** `/[slug]/vip`, `/go`, `/review`, `/r`, `/unsubscribe`, `/resubscribe` stay chrome-free,
   including errors (`guest/guest-error.svelte`). `restaurant.accent` is a `$lib/guest-accent` key,
   never a free colour.
-- **Dashboards:** owner and demo use `results.svelte` and `DashboardStats`. History providers owe
+- **Dashboards:** owner and demo use `results.svelte` and `DashboardStats`. What counts as used
+  is `use-rule.ts` (SQL) and `USE_WORDING` (words); parse a redemption column with `modeOf`
+  and ask doors with `redeemsOnline` / `redeemsInStore`, never by comparing strings. History providers owe
   `HISTORY_DAYS + 1` days. Charts use shadcn-svelte `chart` over `layerchart`; read
   [decisions](docs/decisions.md#offers-and-presentation) before changing `--chart-*`.
   `sparkline.svelte` is `aria-hidden`, so its tile must state the figure in text.

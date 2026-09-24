@@ -1,7 +1,7 @@
 import type { EmailMessage } from '../resend';
 import { firstName } from '$lib/guest-name';
 import { joinOffers, type OfferLike } from '$lib/offer-text';
-import { parseRedemption, redeemsInStore, redeemsOnline } from '$lib/redemption';
+import { redeemsInStore, redeemsOnline, modeOf } from '$lib/redemption';
 import {
   button,
   emailInk,
@@ -54,7 +54,7 @@ export function offerCta(
   thing = 'gift',
   count = 1
 ): { lead: string; button: string; textLabel: string; codeLabel: string } {
-  const mode = parseRedemption(redemption) ?? 'online';
+  const mode = modeOf(redemption);
   const online = redeemsOnline(mode);
   const inStore = redeemsInStore(mode);
   const many = count > 1;

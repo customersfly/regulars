@@ -3,7 +3,7 @@ import { db } from './db';
 import { restaurant } from './db/schema';
 import { generateOfferToken } from './codes';
 import { compose, type Message } from './messages';
-import { parseRedemption, redeemsInStore } from '$lib/redemption';
+import { redeemsInStore, modeOf } from '$lib/redemption';
 import type { AutomationCampaign, AutomationType } from './offers';
 import { REFERRAL_DEFAULTS } from './referrals';
 import { sendsSms } from './sending';
@@ -67,9 +67,7 @@ export async function previewAutomation(
   // The real promo code, not a stand-in: the SMS budget is measured against it.
   const gift = { description: found.description, promoCode: found.promoCode };
 
-  const gifted = redeemsInStore(parseRedemption(rest.redemption) ?? 'online')
-    ? 'their gift'
-    : 'their ordering link';
+  const gifted = redeemsInStore(modeOf(rest.redemption)) ? 'their gift' : 'their ordering link';
 
   /** One stage, rendered by the catalogue the real send composes through. */
   const stage = (

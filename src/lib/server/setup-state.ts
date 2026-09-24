@@ -3,7 +3,7 @@ import { db } from './db';
 import { customer, offer, restaurant } from './db/schema';
 import { BY_DAY, localDay, localToday } from './dashboard-history';
 import { addDays } from '$lib/dashboard/series';
-import { parseRedemption, redeemsOnline } from '$lib/redemption';
+import { redeemsOnline, modeOf } from '$lib/redemption';
 
 /**
  * What is still missing from a restaurant's setup. No `pausedAt` check (a state
@@ -84,8 +84,7 @@ export function setupGaps(input: SetupInput): SetupState {
   if (input.isDemo) return { kind: 'demo' };
 
   const missing: Record<SetupCheckKey, boolean> = {
-    'ordering-url':
-      redeemsOnline(parseRedemption(input.redemption) ?? 'online') && !input.orderingUrl,
+    'ordering-url': redeemsOnline(modeOf(input.redemption)) && !input.orderingUrl,
     address: !input.address,
     'review-link': !input.googleReviewUrl,
     'contact-email': !input.contactEmail,

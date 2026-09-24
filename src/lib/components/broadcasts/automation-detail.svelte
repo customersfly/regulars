@@ -41,6 +41,7 @@
   import type { AutomationStats, OfferStat } from '$lib/server/campaign-stats';
   import type { AutomationTemplate } from '$lib/server/offers';
   import type { ReferralStats } from '$lib/server/referrals';
+  import { USE_WORDING, redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
 
   // One automation's own page. Every preview is rendered by the same template
   // function the real send calls.
@@ -67,8 +68,8 @@
     reviewChannels: string;
     preview: AutomationPreview | null;
     stats: AutomationStats;
-    /** The restaurant's redemption mode, as the column's string. */
-    redemption: string;
+    /** The restaurant's doors: which tiles are drawn and how a use is worded. */
+    redemption: Redemption;
     /** Who the automation's own text reaches; see `ownMessageAudience`. */
     smsAudience: string;
     /** Each stage has its own audience sentence: the follow-ups reach guests already on the list. */
@@ -130,15 +131,10 @@
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
   // One tile per door the restaurant has.
-  let showClicks = $derived(redemption !== 'in-store');
-  let showRedemptions = $derived(redemption === 'in-store' || redemption === 'both');
+  let showClicks = $derived(redeemsOnline(redemption));
+  let showRedemptions = $derived(redeemsInStore(redemption));
   let tileCount = $derived(2 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
-  let usesGift = $derived(showRedemptions ? 'uses their gift' : 'uses their ordering link');
-
-  // The count `stats.rate` is over, the same choice `automationTotals` makes.
-  let rated = $derived(
-    showClicks && showRedemptions ? stats.used : showRedemptions ? stats.redeemed : stats.clicked
-  );
+  let wording = $derived(USE_WORDING[redemption]);
 
   // Posts a form and toasts. `closes` dismisses the dialog itself: an
   // `AlertDialog.Action` given `type="submit"` no longer closes on click.
@@ -330,7 +326,7 @@
               action="?/toggleReviewText"
               on={reviewTexts}
               label="Review request texts"
-              hint="Follows a day or two after a guest {usesGift}, by text as well as email."
+              hint="Follows a day or two after a guest {wording.engagement}, by text as well as email."
               audience={reviewAudience ?? smsAudience}
             />
           {/if}
@@ -438,16 +434,12 @@
     <!-- chart-3 here, and no tile on this page takes chart-1: in the dark ramp
          chart-1 is the lamp itself, and the lamp belongs to the switches. -->
     <StatTile
-      label={showClicks && showRedemptions
-        ? 'Use rate'
-        : showRedemptions
-          ? 'Redemption rate'
-          : 'Click rate'}
+      label={wording.rateLabel}
       value={stats.rate === null ? '' : pct.format(stats.rate)}
       empty={stats.rate === null ? 'No rate yet' : undefined}
       sub={stats.issued === 0
         ? 'Nothing sent yet'
-        : `${num.format(rated)} of ${num.format(stats.issued)} offers`}
+        : `${num.format(stats.used)} of ${num.format(stats.issued)} offers ${wording.counted}`}
       meter={stats.rate}
       color="var(--chart-3)"
     />

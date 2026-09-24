@@ -48,7 +48,7 @@ export const load: PageServerLoad = async (event) => {
       .where(eq(restaurant.id, rest.id))
       .limit(1)
   ]);
-  const counts = await sourceCounts(rest.id, welcome?.campaignId);
+  const counts = await sourceCounts(rest.id, welcome?.campaignId, rest.redemption);
 
   const signupUrl = partnerSignupUrl(event.url.origin, rest.slug, partner.key);
   const offerDescription = welcome?.description.trim();

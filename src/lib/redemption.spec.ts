@@ -5,7 +5,8 @@ import {
   parseRedemption,
   redeemsInStore,
   redeemsOnline,
-  usedFor
+  modeOf,
+  USE_WORDING
 } from './redemption';
 
 describe('the redemption modes', () => {
@@ -29,11 +30,20 @@ describe('the redemption modes', () => {
     expect(parseRedemption('counter')).toBeNull();
   });
 
-  it('rate each mode over the count its doors name', () => {
-    const counts = { clicked: 40, redeemed: 5, used: 43 };
-    expect(usedFor('online', counts)).toBe(40);
-    expect(usedFor('in-store', counts)).toBe(5);
-    expect(usedFor('both', counts)).toBe(43);
+  it('read an unknown column value as online, the strict case', () => {
+    for (const mode of REDEMPTION_MODES) expect(modeOf(mode)).toBe(mode);
+    expect(modeOf('counter')).toBe('online');
+    expect(modeOf(null)).toBe('online');
+  });
+
+  it('word every mode’s use in its own doors’ terms', () => {
+    for (const mode of REDEMPTION_MODES) {
+      const wording = USE_WORDING[mode];
+      expect(wording.rateLabel && wording.counted && wording.engagement).toBeTruthy();
+    }
+    // A one-door restaurant never words a use through the door it lacks.
+    expect(USE_WORDING.online.engagement).not.toMatch(/store/);
+    expect(USE_WORDING['in-store'].counted).not.toMatch(/click/);
   });
 
   it('label every mode, so the select cannot draw a blank option', () => {

@@ -15,7 +15,7 @@ import { rewardsEarned } from '$lib/server/referral-rewards';
 import { REFERRAL_DEFAULTS } from '$lib/server/referrals';
 import { inReferralProgrammeRow, referralCampaign, referralJoin } from '$lib/server/sending';
 import { CHOICE_REFUSED, REDEEM_REFUSED, redeemOffer } from '$lib/server/redeem-offer';
-import { parseRedemption, redeemsInStore, redeemsOnline } from '$lib/redemption';
+import { redeemsInStore, redeemsOnline, modeOf } from '$lib/redemption';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 /**
@@ -109,7 +109,7 @@ export const load: PageServerLoad = async ({ params, request }) => {
   const row = await lookup(params.token);
   if (!row) error(404, GONE);
 
-  const mode = parseRedemption(row.redemption) ?? 'online';
+  const mode = modeOf(row.redemption);
   const online = redeemsOnline(mode);
   const chosen = chosenOf(row.items, row.chosenItemId);
 
@@ -177,7 +177,7 @@ export const actions: Actions = {
   online: async ({ params, request }: RequestEvent) => {
     const row = await lookup(params.token);
     if (!row) error(404, GONE);
-    const mode = parseRedemption(row.redemption) ?? 'online';
+    const mode = modeOf(row.redemption);
     const item = itemFrom(row, await request.formData());
     const destination = destinationOf(item, row);
     if (!redeemsOnline(mode) || !destination) error(404, GONE);
@@ -206,7 +206,7 @@ export const actions: Actions = {
     }
 
     // An online-only restaurant has no in-store door; a POST to one is crafted.
-    if (!redeemsInStore(parseRedemption(row.redemption) ?? 'online')) error(404, GONE);
+    if (!redeemsInStore(modeOf(row.redemption))) error(404, GONE);
 
     const item = itemFrom(row, await request.formData());
 
