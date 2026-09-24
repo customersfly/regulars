@@ -9,29 +9,15 @@ import {
   makeWelcome
 } from '../../../tests/support/seed';
 import { customer } from '$lib/server/db/schema';
-import { actions, load } from './+page.server';
+import { signUpAs } from '../../../tests/support/signup';
+import { load } from './+page.server';
 
 // The referral credit: when it is written, when it is not, and that a bad code still signs up.
 
 // Outside the range `makeCustomer` mints numbers from.
 const PHONE = '+12125550123';
 
-function signUp(slug: string, over: Record<string, string> = {}) {
-  const form = new FormData();
-  form.set('name', 'Alex Friend');
-  form.set('email', 'friend@example.test');
-  form.set('phone', PHONE);
-  form.set('consent', 'on');
-  for (const [key, value] of Object.entries(over)) form.set(key, value);
-
-  return actions.default({
-    params: { slug },
-    url: new URL(`https://test.local/${slug}/vip`),
-    request: { formData: async () => form },
-    getClientAddress: () => '203.0.113.7',
-    cookies: { set: () => {}, get: () => undefined }
-  } as unknown as Parameters<(typeof actions)['default']>[0]);
-}
+const signUp = signUpAs({ name: 'Alex Friend', email: 'friend@example.test', phone: PHONE });
 
 const loadFor = (slug: string, query = '') =>
   load({
