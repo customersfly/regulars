@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { redeemsInStore, type Redemption } from '$lib/redemption';
   import { untrack } from 'svelte';
   import { applyAction, enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
@@ -75,8 +76,8 @@
     previewHtml: string;
     /** The restaurant's IANA zone; every wall clock in this form lives in it. */
     timezone: string;
-    /** `restaurant.redemption`, as the column's string. */
-    redemption: string;
+    /** The restaurant's doors: how the link is described. */
+    redemption: Redemption;
     /**
      * Septets left for the text, measured on the server: without an offer, per
      * template when one is attached, and `withOfferFloor` for a template the map
@@ -87,7 +88,7 @@
     form: Record<string, unknown> | null;
   } = $props();
 
-  let inStore = $derived(redemption === 'in-store' || redemption === 'both');
+  let inStore = $derived(redeemsInStore(redemption));
   let linkWord = $derived(inStore ? 'gift link' : 'ordering link');
   let onlineHost = $derived.by(() => {
     const url = selectedTemplate?.orderingUrl;

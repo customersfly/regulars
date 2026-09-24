@@ -6,6 +6,7 @@
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
+  import { resubscribePath } from '$lib/guest-links';
   import type { ActionData, PageData } from './$types';
 
   /**
@@ -73,7 +74,7 @@
         </form>
       {:else if token}
         <a
-          href="/resubscribe?token={encodeURIComponent(token)}"
+          href={resubscribePath(token)}
           class="inline-flex min-h-13 items-center justify-center rounded-[0.875rem] border-2 border-primary px-6 text-base font-bold text-primary-ink"
         >
           Changed your mind? Stay on the list

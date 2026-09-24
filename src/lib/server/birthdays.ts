@@ -3,10 +3,7 @@ import { claimDailyRun } from './broadcasts';
 import { fanOutRun, recipientColumns } from './fan-out';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
-import { birthdayEmail } from './email/templates/birthday';
-import { logoUrl } from './logos';
 import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
-import { birthdaySms } from './sms/templates/birthday';
 import { isSmsConfigured } from './sms/twilio';
 import { todayInZone } from './time';
 
@@ -262,32 +259,14 @@ export async function runBirthdays(
             promoCode: work.promoCode,
             orderingUrl: work.orderingUrl
           },
-          email: !sendsEmail(work.channels)
-            ? undefined
-            : (guest, issued) =>
-                birthdayEmail({
-                  restaurantName: work.restaurant.name,
-                  name: guest.name,
-                  offerDescription: work.description,
-                  promoCode: issued.promoCode,
-                  offerUrl: `${origin}/go/${issued.token}`,
-                  redemption: work.restaurant.redemption,
-                  unsubscribeUrl: `${origin}/unsubscribe?token=${guest.unsubscribeToken}`,
-                  contactEmail: work.restaurant.contactEmail ?? undefined,
-                  postalAddress: work.restaurant.address ?? undefined,
-                  logoUrl: logoUrl(origin, work.restaurant),
-                  accent: work.restaurant.accent
-                }),
-          sms: !texts
-            ? undefined
-            : (guest, issued) =>
-                birthdaySms({
-                  restaurantName: work.restaurant.name,
-                  name: guest.name,
-                  offerDescription: work.description,
-                  promoCode: issued.promoCode,
-                  offerUrl: `${origin}/go/${issued.token}`
-                })
+          sender: work.restaurant,
+          origin,
+          channels: { email: sendsEmail(work.channels), sms: texts },
+          message: (_guest, issued) => ({
+            type: 'birthday',
+            offer: issued,
+            gift: { description: work.description, promoCode: issued.promoCode }
+          })
           // No `stillRunning`: switching the automation off takes effect from
           // the next tick.
         },

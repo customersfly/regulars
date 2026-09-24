@@ -11,6 +11,7 @@ import {
 } from '../../tests/support/seed';
 import { campaign, campaignRun, customer, message, offer, offerItem } from './db/schema';
 import { claimRewardRun, dueRewards, releaseRewardRun, rewardRunKey } from './referral-rewards';
+import { freshPass } from './pass';
 import { runSequence } from './sequence';
 
 const ORIGIN = 'https://test.local';
@@ -257,7 +258,7 @@ describe('referral rewards', () => {
     // The gap, as an interleaving: selected while reachable, then the opt-out
     // lands before the run is claimed and the engine finds nobody to send to.
     const db = await testDb();
-    const rows = await dueRewards(NOW, { exhausted: new Set(), throttled: false });
+    const rows = await dueRewards(NOW, freshPass());
     expect(rows).toHaveLength(1);
     await db
       .update(customer)

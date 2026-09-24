@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reviewPath } from '$lib/guest-links';
   import { tick } from 'svelte';
   import { page } from '$app/state';
   import { REDEEM_WINDOW_MS, isLive, type LiveAnchor } from '$lib/redeem-window';
@@ -97,7 +98,7 @@
 
   // The tracked review link resolves the restaurant's URL from this token, so
   // the token stays in the address bar and out of the load's payload.
-  let reviewHref = $derived(`/review/${page.params.token}`);
+  let reviewHref = $derived(reviewPath(page.params.token ?? ''));
 </script>
 
 <Seo

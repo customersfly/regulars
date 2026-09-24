@@ -56,8 +56,9 @@ cache of Twilio's block list, so clearing that cache on fresh consent cannot und
 Birthdays are fill-once to prevent repeatedly moving the offer date.
 
 **Each follow-up stage has its own channel column.** Reminder and review audiences differ from
-initial campaign sends. `STAGE_CAMPAIGN_TYPES` and `windows()` feed both sending and switch
-confirmations so enabling SMS accurately describes the guests already eligible. The referral
+initial campaign sends. One record per stage (`STAGES`) feeds sending, the age-out count and the
+switch confirmations, so enabling SMS accurately describes the guests already eligible: when the
+confirmations kept their own copy, the reminder and review counts forgot the demo and pause gates. The referral
 invite is the exception that proves it: it reads the referral campaign's own `channels`, shared
 with the reward, because an invite by text promising a reward by email alone is one programme
 speaking in two voices.
@@ -84,7 +85,7 @@ and the guest still gets the review request.
 
 **A referral reward follows the restaurant's doors.** An online-only restaurant never records a
 redemption, so "the friend used their gift" is a click there, a redemption in store, and either
-for both (`qualifiedAt`, the same notion as the dashboard's use rate). A plain scanner GET can
+for both (`qualifiedAt` in `use-rule.ts`, the rule every "used" figure counts by). A plain scanner GET can
 stamp an online-only click and so earn a reward; the per-guest limit bounds that.
 
 **Guest emails carry the logo at `/{slug}/logo` on the request origin.** Replacing an upload deletes
@@ -99,10 +100,15 @@ block a birthday campaign's next year. A claim is unique per run, customer and c
 also have a date key. Audience cutoffs, claim existence and pending rows decide completion; a
 finished run whose campaign still says `sending` must be repaired, never replaced with another run.
 
-**Fanning out is one engine.** `fan-out.ts` owns broadcast and birthday claim/send/settle behavior
-so fixes reach both. Scheduled sends claim before calling a provider; a definite rate-limit
-refusal releases the claim, while an uncertain outcome stays failed for human review. SMS
-opt-outs and unusable numbers settle as skipped so they cannot remain due forever.
+**Every send is one leg through `deliver`.** `delivery.ts` decides what a provider's answer
+means for every campaign send, so a fix reaches broadcasts, birthdays, rewards, the sequence,
+retries and the welcome at once; a STOP handled in three of four copies was the bug that
+prompted it. Only the ledger varies, as adapters: scheduled sends claim before calling a
+provider, a retry compare-and-sets its failed row, and the welcome records afterwards because
+the guest is waiting. A definite rate-limit refusal releases a claim (the welcome, with no owed
+state, records it failed); a timeout stays failed for human review. SMS opt-outs and unusable
+numbers settle as skipped so they cannot remain due forever. `fan-out.ts` owns the run
+lifecycle around those legs.
 
 **A referral reward is a run of one.** `offer_customer_active_uq` allows one offer per customer
 per run, so each reward is its own `campaign_run`, keyed `{referrer}:{friend}`. That makes "one

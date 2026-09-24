@@ -44,38 +44,55 @@ schedules. The cron README owns schedule and invocation details. A new job must 
 ## Architecture
 
 - **Shared modules:** `dashboard/`, `wall-clock.ts`, `sms.ts`, `monogram.ts`, `guest-name.ts`,
-  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `referral-link.ts` must not import
+  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `guest-links.ts` must not import
   `$lib/server`.
   Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
-  `sequence.ts` uses `unengaged()` / `engagedAt()` and `STAGE_CAMPAIGN_TYPES` for follow-ups;
-  `inviteDueWhere` / `reviewDueWhere` decide who gets the referral invite or the review request;
-  their windows must not overlap, and the invite alone is held to `INVITE_HOURS`.
+  Each follow-up stage is one record in `STAGES` (`stages.ts`): the campaigns it follows, its
+  window, what it needs, its switch and its message. The job's selection, the age-out count and
+  the text-switch confirmations are all derived from it; never write a stage's predicate
+  elsewhere. The invite's and the review request's windows must not overlap, and the invite
+  alone is held to `INVITE_HOURS`. The hourly run and the rewards spend one `Pass` (`pass.ts`).
   Referral rewards are runs of one through the same engine (`referral-rewards.ts`).
-  Scheduled sends claim before provider calls; welcome sends record afterwards. Failed rows
-  require admin action in `retries.ts`.
+  Every campaign send is a leg through `deliver` (`delivery.ts`); callers pick the ledger
+  adapter (claim first, retry compare-and-set, record after) and never call a provider or
+  settle a `message` row themselves. The ledger lives in `ledger.ts`. Failed rows require admin
+  action in `retries.ts`.
+- **Messages:** every guest message (the send, the retry, the owner's preview, the demo) is
+  composed through `compose` in `messages.ts`, which owns each type's links and both channels;
+  nothing else imports a guest template. Guest links (`offerUrl`, `reviewUrl`, `referralUrl`,
+  `unsubscribeUrl`) are spelled only in `$lib/guest-links`.
 - **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings.
   `paragraph` and `detailRows` accept already-escaped markup. Use `logoUrl(origin, restaurant)`
   with the request origin, never `SITE_URL`.
 - **Uploads:** all reads go through `getUpload` in `uploads.ts`. Never read `UPLOADS` directly;
   `UPLOADS_FALLBACK` must not be named elsewhere in app code.
 - **QR:** `qrSvg` is for screens, `qrPng` for downloads. Do not share their options or add a
-  raster library. `partnerSignupUrl` is the single partner URL builder, `referralUrl` the single
-  referral one.
+  raster library. `partnerSignupUrl` is the single partner URL builder.
 - **Campaigns:** owners and admins share `/dashboard/[slug]/campaigns`. Route factories in
   `broadcast-routes.ts` and `automation-routes.ts` authorize every action through `resolve`;
   specs exercise that boundary. Offers belong to campaigns through `offer_template.campaign_id`;
-  writers in `offers.ts` scope by restaurant and campaign. Retire offers, never delete them.
+  the writers in `automations.ts` take a restaurant and a type, never a campaign id, and each
+  type's rules (set size, switching off, start state) are `AUTOMATION_POLICY`. Retire offers,
+  never delete them.
   Text-switch confirmations must name the audience they actually reach, including guests
   already in follow-up windows.
-- **Offer page:** `/go/{token}` hosted doors are POSTs. The online form has no `use:enhance`
+- **Signup:** `/[slug]/vip` parses the form and answers; `enrollment.ts` owns matching, what a
+  resubmission may change, attribution (`attributionFor`: a friend's link beats a partner
+  code), the welcome offer and its send. The demo's differences are `signupPolicy`, never an
+  `isDemo` branch in the flow.
+- **Offer page:** `/go/{token}` is the HTTP of `offer-doors.ts`, which owns what opening a link
+  does and each door's outcome. Hosted doors are POSTs. The online form has no `use:enhance`
   because its redirect leaves the origin. Anchor server-provided `redeemedAgoMs` to the device
   clock through `$lib/redeem-window`. Render gifts through `giftsToShow`; only `stampClick` and
   `redeemOffer` write `chosen_item_id`, in the same conditional update as engagement.
 - **Guest routes:** `/[slug]/vip`, `/go`, `/review`, `/r`, `/unsubscribe`, `/resubscribe` stay chrome-free,
   including errors (`guest/guest-error.svelte`). `restaurant.accent` is a `$lib/guest-accent` key,
   never a free colour.
-- **Dashboards:** owner and demo use `results.svelte` and `DashboardStats`. History providers owe
+- **Dashboards:** owner and demo use `results.svelte` and `DashboardStats` from `dashboardStats`;
+  the demo's are its counted figures with `withDemoBaseline` laid over. What counts as used
+  is `use-rule.ts` (SQL) and `USE_WORDING` (words); parse a redemption column with `modeOf`
+  and ask doors with `redeemsOnline` / `redeemsInStore`, never by comparing strings. History providers owe
   `HISTORY_DAYS + 1` days. Charts use shadcn-svelte `chart` over `layerchart`; read
   [decisions](docs/decisions.md#offers-and-presentation) before changing `--chart-*`.
   `sparkline.svelte` is `aria-hidden`, so its tile must state the figure in text.

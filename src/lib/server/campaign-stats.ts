@@ -3,7 +3,8 @@ import { db } from './db';
 import { offer, offerItem, offerTemplate } from './db/schema';
 import { BY_DAY, localDay } from './dashboard-history';
 import type { DayPoint } from '$lib/dashboard/series';
-import { parseRedemption, usedFor } from '$lib/redemption';
+import type { Redemption } from '$lib/redemption';
+import { countUsed } from './use-rule';
 
 /**
  * How one campaign is doing. The bucketing helpers come from
@@ -21,9 +22,9 @@ export interface AutomationTotals {
   clicked: number;
   /** How many were redeemed in store, in front of staff. */
   redeemed: number;
-  /** How many were used through either door, each offer counted once. */
+  /** How many were used through the doors the restaurant has, each offer counted once (`use-rule`). */
   used: number;
-  /** The count the restaurant's mode names (`usedFor`) over `issued`; null when nothing has been issued. */
+  /** `used / issued`; null when nothing has been issued. */
   rate: number | null;
 }
 
@@ -38,8 +39,8 @@ export interface StatsScope {
   campaignId: string;
   /** IANA zone from `restaurant.timezone`. */
   timezone: string;
-  /** `restaurant.redemption`, as the column's string: decides which count the rate is over. */
-  redemption: string;
+  /** The restaurant's doors: decide what counts as used. */
+  redemption: Redemption;
 }
 
 /**
@@ -55,7 +56,7 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
       issued: sql<number>`count(*)::int`,
       clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)::int`,
       redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)::int`,
-      used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)::int`
+      used: countUsed(scope.redemption)
     })
     .from(offer)
     .where(eq(offer.campaignId, campaignId));
@@ -64,18 +65,13 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
   const clicked = totals?.clicked ?? 0;
   const redeemed = totals?.redeemed ?? 0;
   const used = totals?.used ?? 0;
-  const mode = parseRedemption(scope.redemption) ?? 'online';
-  return {
-    issued,
-    clicked,
-    redeemed,
-    used,
-    rate: issued > 0 ? usedFor(mode, { clicked, redeemed, used }) / issued : null
-  };
+  return { issued, clicked, redeemed, used, rate: issued > 0 ? used / issued : null };
 }
 
 /** How one offer in an automation's set is doing, all time. */
 export interface OfferStat extends AutomationTotals {
+  /** Offers that picked this one, through whichever door: the column that sums to the guests who chose. */
+  picked: number;
   templateId: string;
   /** Where it sits in the set, and what the guest is shown. */
   position: number;
@@ -86,13 +82,12 @@ export interface OfferStat extends AutomationTotals {
 
 /**
  * The same figures per offer in the set. `issued` counts the `offer_item`s made
- * from the template (guests who had it to choose); `used`, `clicked` and
- * `redeemed` count the offers that picked it, through `offer.chosen_item_id`.
+ * from the template (guests who had it to choose); `picked`, `used`, `clicked`
+ * and `redeemed` count the offers that picked it, through `offer.chosen_item_id`.
  * LEFT JOINs from the template side, so an offer that has issued nothing still
  * appears; a retired one only while it has history.
  */
 export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
-  const mode = parseRedemption(scope.redemption) ?? 'online';
   const rows = await db
     .select({
       templateId: offerTemplate.id,
@@ -102,7 +97,8 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
       issued: sql<number>`count(${offerItem.id})::int`,
       clicked: sql<number>`count(${offer.id}) filter (where ${offer.clickedAt} is not null)::int`,
       redeemed: sql<number>`count(${offer.id}) filter (where ${offer.redeemedAt} is not null)::int`,
-      used: sql<number>`count(${offer.id})::int`
+      picked: sql<number>`count(${offer.id})::int`,
+      used: countUsed(scope.redemption)
     })
     .from(offerTemplate)
     .leftJoin(offerItem, eq(offerItem.templateId, offerTemplate.id))
@@ -113,14 +109,7 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
     // Active first, then the set's own order.
     .orderBy(sql`${offerTemplate.retiredAt} is not null`, asc(offerTemplate.position));
 
-  return rows.map((row) => ({
-    ...row,
-    rate:
-      row.issued > 0
-        ? usedFor(mode, { clicked: row.clicked, redeemed: row.redeemed, used: row.used }) /
-          row.issued
-        : null
-  }));
+  return rows.map((row) => ({ ...row, rate: row.issued > 0 ? row.used / row.issued : null }));
 }
 
 /** The totals, plus the daily series the automation's own page charts. */

@@ -56,6 +56,11 @@
       <li><strong>Net new reviews:</strong> latest Google total minus the first recorded total.</li>
     </ul>
     <p>
+      A restaurant shows the one rate its redemption mode names, and every "used" figure (the
+      campaign pages, the source table, partner codes) counts by that same door. After a mode
+      change, the old door's clicks or taps stay in their own tile but stop counting as uses.
+    </p>
+    <p>
       Unused offers stay in the denominator. Clicks and guest redemption taps do not confirm an
       order or staff approval. Review changes are not attributed to campaigns. Revenue and
       review-link clicks are not reported.

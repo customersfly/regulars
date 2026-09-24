@@ -50,12 +50,13 @@ export interface DashboardStats {
   clicked: number;
   /** Offers the guest redeemed in store, in front of staff. */
   redeemed: number;
-  /** Offers clicked or redeemed, each counted once. The numerator of `useRate`. */
+  /**
+   * Offers used through the doors the restaurant has, each counted once: the
+   * clicks for online, the redemptions in store, either for both (`use-rule`).
+   */
   used: number;
-  /** Null rather than 0/0 when nothing has been issued. */
-  clickRate: number | null;
-  /** `used / issued`, the rate a restaurant with an in-store door reads. */
-  useRate: number | null;
+  /** `used / issued`, worded by `USE_WORDING`. Null rather than 0/0 when nothing has been issued. */
+  rate: number | null;
 
   reviews: ReviewSummary | null;
   /** Only refines the empty-state wording; `reviews` decides whether there is a chart. */

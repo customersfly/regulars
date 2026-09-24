@@ -8,6 +8,7 @@
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
+  import { offerPath } from '$lib/guest-links';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -27,7 +28,7 @@
   let hrefs = $derived([
     `/${data.demoSlug}/vip`,
     data.offerToken ? '/demo/messages' : null,
-    data.offerToken ? `/go/${data.offerToken}` : null,
+    data.offerToken ? offerPath(data.offerToken) : null,
     data.progress === 'used' ? '/demo/dashboard' : null
   ]);
 

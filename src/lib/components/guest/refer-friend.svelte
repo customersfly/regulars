@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { referralUrl } from '$lib/referral-link';
+  import { referralUrl } from '$lib/guest-links';
   import CheckIcon from '@lucide/svelte/icons/check';
   import ShareIcon from '@lucide/svelte/icons/share-2';
 

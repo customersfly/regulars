@@ -26,7 +26,7 @@ describe('a restaurant with nothing yet', () => {
     expect(stats.clicked).toBe(0);
     expect(stats.issued).toBe(0);
     // 0/0 is NaN, and "NaN%" is what an owner would read on their first day.
-    expect(stats.clickRate).toBeNull();
+    expect(stats.rate).toBeNull();
     expect(stats.reviews).toBeNull();
     expect(stats.history.signups).toEqual([]);
   });
@@ -70,7 +70,7 @@ describe('the headline figures', () => {
     const stats = await ownerStats(rest);
     expect(stats.issued).toBe(2);
     expect(stats.clicked).toBe(1);
-    expect(stats.clickRate).toBe(0.5);
+    expect(stats.rate).toBe(0.5);
   });
 
   it('scopes the offer figures to the welcome campaign', async () => {
@@ -173,12 +173,12 @@ describe('the in-store figures', () => {
     expect(stats.clicked).toBe(2);
     expect(stats.redeemed).toBe(2);
     expect(stats.used).toBe(3);
-    expect(stats.clickRate).toBe(0.5);
-    expect(stats.useRate).toBe(0.75);
+    expect(stats.rate).toBe(0.75);
   });
 
-  it('leaves an in-store restaurant its clicks and redemptions apart, never summed', async () => {
-    // A counter restaurant that was `both` keeps its old online clicks.
+  it('counts an in-store restaurant’s uses by its redemptions alone', async () => {
+    // A counter restaurant that was `both` keeps its old online clicks, and
+    // they are not uses of a door it no longer has.
     const rest = await makeRestaurant({ redemption: 'in-store' });
     const { campaign: welcome } = await makeWelcome(rest.id);
     for (const stamps of [{ clickedAt: new Date() }, { redeemedAt: new Date() }]) {
@@ -190,7 +190,7 @@ describe('the in-store figures', () => {
     }
 
     const stats = await ownerStats(rest);
-    expect(stats).toMatchObject({ issued: 2, clicked: 1, redeemed: 1, used: 2 });
+    expect(stats).toMatchObject({ issued: 2, clicked: 1, redeemed: 1, used: 1, rate: 0.5 });
   });
 
   it('carries the mode, and reads an unknown one as online', async () => {

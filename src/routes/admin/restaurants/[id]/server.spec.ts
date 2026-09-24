@@ -2,11 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
-import {
-  ensureBirthdayCampaign,
-  findBirthdayCampaign,
-  findWelcomeCampaign
-} from '$lib/server/offers';
+import { upsertAutomation, findAutomation } from '$lib/server/automations';
 import { resetDb } from '../../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
 import { makeMember, makeRestaurant, makeUser, makeWelcome } from '../../../../tests/support/seed';
@@ -275,7 +271,7 @@ describe('save', () => {
       contactEmail: 'hello@test.local',
       logoKey: 'logo-old.png'
     });
-    expect(await findWelcomeCampaign(rest.id)).toMatchObject({
+    expect(await findAutomation(rest.id, 'welcome')).toMatchObject({
       description: 'A free starter',
       promoCode: 'START'
     });
@@ -289,7 +285,7 @@ describe('save', () => {
 
     await actions.save(saveEvent(rest.id, FIELDS));
 
-    expect(await findBirthdayCampaign(rest.id)).toMatchObject({
+    expect(await findAutomation(rest.id, 'birthday')).toMatchObject({
       description: 'A free tiramisù on your next visit',
       status: 'draft'
     });
@@ -298,11 +294,11 @@ describe('save', () => {
   it('leaves an existing birthday campaign alone, wording and switch both', async () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
-    await ensureBirthdayCampaign(rest.id, { description: 'Something the owner wrote' });
+    await upsertAutomation(rest.id, 'birthday', { description: 'Something the owner wrote' });
 
     await actions.save(saveEvent(rest.id, FIELDS));
 
-    expect(await findBirthdayCampaign(rest.id)).toMatchObject({
+    expect(await findAutomation(rest.id, 'birthday')).toMatchObject({
       description: 'Something the owner wrote',
       status: 'active'
     });
@@ -354,11 +350,11 @@ describe('save', () => {
       .update(offerTemplate)
       .set({ retiredAt: new Date() })
       .where(eq(offerTemplate.campaignId, welcome.id));
-    expect(await findWelcomeCampaign(rest.id)).toBeUndefined();
+    expect(await findAutomation(rest.id, 'welcome')).toBeUndefined();
 
     expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
 
-    const healed = await findWelcomeCampaign(rest.id);
+    const healed = await findAutomation(rest.id, 'welcome');
     expect(healed?.offers.map((o) => o.description)).toEqual(['A free starter']);
   });
 
@@ -375,7 +371,7 @@ describe('save', () => {
 
     await actions.save(saveEvent(rest.id, FIELDS));
 
-    expect((await findWelcomeCampaign(rest.id))?.offers.map((o) => o.description)).toEqual([
+    expect((await findAutomation(rest.id, 'welcome'))?.offers.map((o) => o.description)).toEqual([
       'A free dessert'
     ]);
     expect(welcome.id).toBeTruthy();

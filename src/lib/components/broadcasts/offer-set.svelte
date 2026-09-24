@@ -30,7 +30,7 @@
     TEXTAREA
   } from './lamp';
   import type { ActionResult } from '@sveltejs/kit';
-  import type { AutomationTemplate } from '$lib/server/offers';
+  import type { AutomationTemplate } from '$lib/server/automations';
 
   /**
    * The offers one automation sends, in the order a guest is shown them. The

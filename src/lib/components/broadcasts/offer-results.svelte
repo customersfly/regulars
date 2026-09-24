@@ -60,12 +60,6 @@
         </thead>
         <tbody class="divide-y divide-muted">
           {#each offers as offer (offer.templateId)}
-            {@const counted =
-              showClicks && showRedemptions
-                ? offer.used
-                : showRedemptions
-                  ? offer.redeemed
-                  : offer.clicked}
             <tr class={offer.retiredAt !== null ? 'text-muted-foreground' : ''}>
               <td class="{CELL} max-w-64">
                 {offer.description}
@@ -78,7 +72,7 @@
                 {/if}
               </td>
               <td class="{CELL} text-right tabular-nums">{num.format(offer.issued)}</td>
-              <td class="{CELL} text-right tabular-nums">{num.format(offer.used)}</td>
+              <td class="{CELL} text-right tabular-nums">{num.format(offer.picked)}</td>
               {#if showClicks && showRedemptions}
                 <!-- With one door, a second column would repeat Picked. -->
                 <td class="{CELL} text-right tabular-nums">{num.format(offer.clicked)}</td>
@@ -93,7 +87,7 @@
                 <span
                   class="block text-[11px] whitespace-nowrap text-muted-foreground tabular-nums"
                 >
-                  {num.format(counted)} of {num.format(offer.issued)}
+                  {num.format(offer.used)} of {num.format(offer.issued)}
                 </span>
                 <!-- `aria-hidden`: the fraction is stated in full on the two lines above. -->
                 <div

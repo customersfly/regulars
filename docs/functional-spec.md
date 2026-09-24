@@ -174,6 +174,12 @@ admin restaurant cards count clicks across all offers. Available tiles follow th
 - Click-through rate = clicked welcome offers / issued welcome offers.
 - Redemption rate = redeemed welcome offers / issued welcome offers.
 - Offer use rate = welcome offers clicked or redeemed, counted once / issued welcome offers.
+
+Each restaurant's results name one of these as its rate, by its redemption mode (online, in store
+or both). The same rule counts "used" everywhere a use is reported: the campaign pages, the
+per-offer table, the signups-by-source table and partner codes, and the referral reward. A
+restaurant that changed mode keeps its old door's stamps, but they no longer count as uses.
+
 - Net new Google reviews = latest total minus first recorded total, without campaign attribution.
 
 The 7 / 30 / 90 day control scopes tile changes and charts. Ninety-day charts group by week;
@@ -183,7 +189,8 @@ referrals as their own source.
 
 A recent-activity list shows the last six real events (signups with their source or referrer, offer links
 tapped, gifts shown in store, and review counts that moved). It ignores the range control and is
-empty for the demo restaurant, whose figures are generated rather than counted.
+empty for the demo restaurant, whose figures are a generated baseline with the demo's own counted
+activity added on the day it happened.
 
 Google reviews are snapshots from scheduled Places lookups for unpaused restaurants with a place
 ID and configured key, due when no reading is newer than 20 hours. The first successful reading

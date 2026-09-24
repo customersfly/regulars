@@ -1,22 +1,15 @@
 import { generateOfferToken } from '$lib/server/codes';
 import { giftsToShow } from '$lib/server/offer-items';
-import { smsOfferText } from '$lib/offer-text';
 import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from '$lib/server/demo';
-import { reminderEmail } from '$lib/server/email/templates/reminder';
-import { reviewRequestEmail } from '$lib/server/email/templates/review-request';
-import { welcomeOfferEmail } from '$lib/server/email/templates/welcome-offer';
-import { logoUrl } from '$lib/server/logos';
+import { compose, type Message } from '$lib/server/messages';
 import { segments, sendsSms } from '$lib/sms';
 import { firstName } from '$lib/guest-name';
-import { welcomeOfferSms } from '$lib/server/sms/templates/welcome-offer';
-import { reminderSms } from '$lib/server/sms/templates/reminder';
-import { reviewRequestSms } from '$lib/server/sms/templates/review-request';
-import { findWelcomeCampaign } from '$lib/server/offers';
+import { findAutomation } from '$lib/server/automations';
 import type { PageServerLoad } from './$types';
 
 /**
- * Every message the demo's welcome automation sends, rendered by the real
- * template functions. Only the welcome pair is really sent; the reminder and
+ * Every message the demo's welcome automation sends, composed as the real
+ * sends compose them. Only the welcome pair is really sent; the reminder and
  * the review request are previews and the page says so. Which channels a
  * stage uses is read from the campaign's columns, never described in prose.
  */
@@ -26,46 +19,32 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   // The visitor's own offer when there is one, sample data otherwise.
   const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
 
-  const welcome = await findWelcomeCampaign(rest.id);
+  const welcome = await findAutomation(rest.id, 'welcome');
 
-  const unsubscribeUrl = `${url.origin}/unsubscribe?token=${visitor?.unsubscribeToken ?? 'sample'}`;
   // The gifts still open to the visitor, or the welcome's whole set: every
   // preview is built from the list, as the real sends are.
-  const offers = visitor
+  const gifts = visitor
     ? giftsToShow(visitor.items, visitor.chosenItemId)
-    : (welcome?.offers ?? []).map((o) => ({
-        description: o.description,
-        promoCode: o.promoCode
-      }));
-
-  const offerData = {
-    restaurantName: rest.name,
+    : (welcome?.offers ?? []).map((o) => ({ description: o.description, promoCode: o.promoCode }));
+  // The visitor's own offer, or a real-length stand-in: a short placeholder
+  // would leave the text room the real send has to clamp, and report a segment
+  // count no real message has. The previews are sandboxed, so no link is followed.
+  const offer = { token: visitor?.token ?? generateOfferToken() };
+  const guest = {
     name: visitor?.name ?? 'Sofia',
-    offers,
-    offerUrl: visitor ? `${url.origin}/go/${visitor.token}` : `${url.origin}/demo`,
-    redemption: rest.redemption,
-    unsubscribeUrl,
-    contactEmail: rest.contactEmail ?? undefined,
-    postalAddress: rest.address ?? undefined,
-    logoUrl: logoUrl(url.origin, rest),
-    accent: rest.accent
+    unsubscribeToken: visitor?.unsubscribeToken ?? 'sample'
   };
 
-  // The texts build a real-length /go URL: the /demo fallback is ~30 characters
-  // shorter than a tracked link, which would leave room the real send has to
-  // clamp and report a segment count no real message has.
-  const smsOfferUrl = visitor
-    ? `${url.origin}/go/${visitor.token}`
-    : `${url.origin}/go/${generateOfferToken()}`;
-  // A real-length placeholder: no review request is ever issued in the demo,
-  // and the preview must not render it as a link.
-  const smsReviewUrl = `${url.origin}/review/${generateOfferToken()}`;
-
-  const withSms = (message: { body: string }, live = false) => ({
-    body: message.body,
-    segments: segments(message.body),
-    live
-  });
+  /** One stage's two messages, composed as the real send composes them. */
+  const render = (message: Message, texts: boolean, live = false) => {
+    const composed = compose(message, rest, guest, url.origin);
+    const email = composed.email();
+    const sms = texts ? composed.sms() : null;
+    return {
+      email: { subject: email.subject, html: email.html },
+      sms: sms ? { body: sms.body, segments: segments(sms.body), live } : null
+    };
+  };
 
   const welcomeTexts = sendsSms(welcome?.channels ?? 'email');
   const reminderTexts = sendsSms(welcome?.reminderChannels ?? 'email');
@@ -79,18 +58,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       condition: null,
       // The one stage the demo really sends.
       live: true,
-      email: pick(welcomeOfferEmail(offerData)),
-      sms: welcomeTexts
-        ? withSms(
-            welcomeOfferSms({
-              restaurantName: rest.name,
-              ...smsOfferText(offers),
-              offerUrl: smsOfferUrl
-            }),
-            // Only the visitor's own link goes anywhere; the placeholder must not be clickable.
-            Boolean(visitor)
-          )
-        : null,
+      // Only the visitor's own link goes anywhere; the placeholder must not be clickable.
+      ...render({ type: 'welcome', offer, gifts }, welcomeTexts, Boolean(visitor)),
       smsOff: welcomeTexts
         ? null
         : 'Texts are switched off for this message, so it goes by email alone.'
@@ -101,16 +70,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       when: 'Four days later',
       condition: 'Only while the ordering link is still unused. One reminder, never two',
       live: false,
-      email: pick(reminderEmail(offerData)),
-      sms: reminderTexts
-        ? withSms(
-            reminderSms({
-              restaurantName: rest.name,
-              ...smsOfferText(offers),
-              offerUrl: smsOfferUrl
-            })
-          )
-        : null,
+      ...render({ type: 'reminder', offer, gifts }, reminderTexts),
       smsOff: reminderTexts
         ? null
         : 'This one goes by email alone. Texts for the reminder start switched off for every restaurant. It is an unprompted second message, and each text costs money.'
@@ -121,22 +81,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
       when: 'One to three days after the ordering link is tapped',
       condition: 'Timed off the tap rather than the offer, so the ask lands after the meal',
       live: false,
-      email: pick(
-        reviewRequestEmail({
-          restaurantName: rest.name,
-          name: offerData.name,
-          // The email carries the raw Google URL; only the text uses the /review link.
-          reviewUrl: rest.googleReviewUrl ?? '',
-          unsubscribeUrl,
-          contactEmail: rest.contactEmail ?? undefined,
-          postalAddress: rest.address ?? undefined,
-          logoUrl: logoUrl(url.origin, rest),
-          accent: rest.accent
-        })
-      ),
-      sms: reviewTexts
-        ? withSms(reviewRequestSms({ restaurantName: rest.name, reviewUrl: smsReviewUrl }))
-        : null,
+      ...render({ type: 'review-request', offer }, reviewTexts),
       smsOff: reviewTexts
         ? null
         : 'Texts are switched off for this stage, so it goes by email alone.'
@@ -144,7 +89,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   ];
 
   return {
-    name: firstName(offerData.name),
+    name: firstName(guest.name),
     sample: !visitor,
     restaurantName: rest.name,
     // Either door counts as used.
@@ -155,8 +100,3 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
     stages
   };
 };
-
-/** The two fields a preview needs off an EmailMessage; the text part has no screen. */
-function pick(message: { subject: string; html: string }) {
-  return { subject: message.subject, html: message.html };
-}

@@ -114,7 +114,7 @@ describe('the shared framework-free modules', () => {
       'src/lib/monogram.ts',
       'src/lib/guest-name.ts',
       'src/lib/redemption.ts',
-      'src/lib/referral-link.ts',
+      'src/lib/guest-links.ts',
       'src/lib/redeem-window.ts',
       'src/lib/offer-text.ts',
       'src/lib/slugify.ts',
@@ -124,6 +124,49 @@ describe('the shared framework-free modules', () => {
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))
       .filter((file) => /\$lib\/server/.test(withoutComments(readFileSync(file, 'utf8'))))
       .map((file) => file.replaceAll('\\', '/'));
+
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('sending', () => {
+  it('reaches Twilio and settles the ledger only through deliver', () => {
+    // What a provider's answer means is decided once, in `delivery.ts`; a
+    // caller that texts or settles a row itself is a fifth copy waiting to
+    // drift. Email is not in the list: operational mail (sign-in codes,
+    // alerts) is sent directly and never ledgered.
+    const owners = new Set([
+      'src/lib/server/delivery.ts',
+      'src/lib/server/ledger.ts',
+      'src/lib/server/sms/twilio.ts'
+    ]);
+    const writes =
+      /\b(sendSms|claimMessage|claimBroadcastMessage|settleMessage|releaseClaim|recordMessage)\s*\(/;
+    const offenders = sourceFiles('src')
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => !owners.has(file))
+      .filter((file) => writes.test(withoutComments(readFileSync(file, 'utf8'))));
+
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('guest messages', () => {
+  it('are composed only through the catalogue', () => {
+    // `messages.ts` owns every guest message's links and both channels, for the
+    // send, the retry, the preview and the demo alike. A caller that renders a
+    // template itself is a second rendering path waiting to drift. The broadcast
+    // composer may ask its text template for the room left in a segment.
+    const guestTemplate =
+      /import\s*\{([^}]*)\}\s*from\s*'[^']*(?:sms\/templates\/[\w-]+|email\/templates\/(?:welcome-offer|reminder|birthday|broadcast|review-request|referral-invite|referral-reward))'/g;
+    const offenders = sourceFiles('src')
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => file !== 'src/lib/server/messages.ts' && !file.includes('/templates/'))
+      .filter((file) =>
+        [...withoutComments(readFileSync(file, 'utf8')).matchAll(guestTemplate)].some(
+          ([, names]) => names.trim() !== 'smsBodyBudget'
+        )
+      );
 
     expect(offenders).toEqual([]);
   });

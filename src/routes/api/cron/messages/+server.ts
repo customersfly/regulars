@@ -5,7 +5,8 @@ import { isEmailConfigured } from '$lib/server/email/resend';
 import { WATCHES, alertAgedOut, checkJobHealth, recordJobSuccess } from '$lib/server/job-health';
 import { refreshReviewCounts } from '$lib/server/reviews';
 import { bearerToken, secretMatches } from '$lib/server/secrets';
-import { AGE_OUT_BAND_MS, runSequence } from '$lib/server/sequence';
+import { runSequence } from '$lib/server/sequence';
+import { AGE_OUT_BAND_MS } from '$lib/server/stages';
 import type { RequestHandler } from './$types';
 
 /**

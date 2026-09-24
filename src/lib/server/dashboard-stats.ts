@@ -2,10 +2,12 @@ import { asc, count, desc, eq, sql, and } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { dashboardHistory, localToday } from './dashboard-history';
-import { findWelcomeCampaign } from './offers';
+import { automationRow } from './automations';
 import { signupSources } from './partners';
 import type { DashboardStats } from '$lib/dashboard/stats';
-import { parseRedemption } from '$lib/redemption';
+import { modeOf } from '$lib/redemption';
+import { countUsed } from './use-rule';
+import { withDemoBaseline } from './demo-stats';
 
 /**
  * Everything the results dashboard reports, for one restaurant. Lives here
@@ -20,11 +22,24 @@ export interface StatsRestaurant {
   googlePlaceId: string | null;
   /** The column's string; an unknown value reads as online, the strict case. */
   redemption: string;
+  isDemo: boolean;
 }
 
-export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats> {
-  // Not awaited up front: only the campaign-scoped queries wait on it.
-  const welcomeCampaign = findWelcomeCampaign(rest.id);
+/**
+ * The figures a restaurant's dashboard shows: counted, or for the demo,
+ * counted with its generated baseline laid over (`withDemoBaseline`).
+ */
+export async function dashboardStats(rest: StatsRestaurant): Promise<DashboardStats> {
+  const counted = await ownerStats(rest);
+  return rest.isDemo ? withDemoBaseline(counted) : counted;
+}
+
+/** The figures as counted, for any restaurant. */
+export async function ownerStats(rest: Omit<StatsRestaurant, 'isDemo'>): Promise<DashboardStats> {
+  const mode = modeOf(rest.redemption);
+  // Not awaited up front: only the campaign-scoped queries wait on it. The row,
+  // not the issuing set: a welcome with every offer retired still has a funnel.
+  const welcomeCampaign = automationRow(rest.id, 'welcome');
 
   const [[signups], [offers], [firstReading], [latestReading], history, sources] =
     await Promise.all([
@@ -37,14 +52,14 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
         .where(eq(customer.restaurantId, rest.id)),
 
       // Scoped to the welcome campaign so these stay a welcome-funnel story;
-      // `used` counts each offer once whichever door the guest went through.
+      // `used` counts each offer once, through the doors the restaurant has.
       welcomeCampaign.then((welcome) =>
         db
           .select({
             issued: count(),
             clicked: count(offer.clickedAt),
             redeemed: count(offer.redeemedAt),
-            used: sql<number>`count(*) filter (where ${offer.clickedAt} is not null or ${offer.redeemedAt} is not null)`
+            used: countUsed(mode)
           })
           .from(offer)
           .where(
@@ -86,7 +101,8 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
         signupSources({
           restaurantId: rest.id,
           timezone: rest.timezone,
-          welcomeCampaignId: welcome?.campaignId
+          welcomeCampaignId: welcome?.campaignId,
+          redemption: mode
         })
       )
     ]);
@@ -100,7 +116,7 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
     // The restaurant's day, not the server's or the viewer's.
     today: localToday(rest.timezone),
     timezone: rest.timezone,
-    redemption: parseRedemption(rest.redemption) ?? 'online',
+    redemption: mode,
     signups: Number(signups.total),
     signupsThisWeek: Number(signups.thisWeek),
     issued,
@@ -108,8 +124,7 @@ export async function ownerStats(rest: StatsRestaurant): Promise<DashboardStats>
     redeemed,
     used,
     // Null rather than 0/0: NaN renders as "NaN%".
-    clickRate: issued > 0 ? clicked / issued : null,
-    useRate: issued > 0 ? used / issued : null,
+    rate: issued > 0 ? used / issued : null,
     hasPlaceId: Boolean(rest.googlePlaceId),
     reviews: latestReading
       ? {

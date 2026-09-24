@@ -1,8 +1,12 @@
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from './db';
-import { customer, offer, rateLimit, restaurant } from './db/schema';
+import { customer, demoLead, offer, rateLimit, restaurant } from './db/schema';
+import { platformNotifyRecipients } from './email/recipients';
+import { sendEmail } from './email/resend';
+import { leadNotificationEmail } from './email/templates/lead-notification';
+import { toE164 } from './sms/phone';
 import { offerItemsJson, parseItems } from './offer-items';
-import { ensureSeedTemplate, ensureBirthdayCampaign, ensureWelcomeCampaign } from './offers';
+import { upsertSeedOffer, upsertAutomation } from './automations';
 import { addDays, HISTORY_DAYS, parseDay, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory } from '$lib/dashboard/stats';
 
@@ -46,7 +50,7 @@ const DEMO_WELCOME_SECOND = {
   promoCode: 'PROSECCO'
 };
 
-// No `channels` here: `ensureCampaign` rewrites neither status nor channels on
+// No `channels` here: `upsertAutomation` rewrites neither status nor channels on
 // an existing row, and passing it would half-migrate the existing demo.
 const DEMO_BIRTHDAY = {
   description: 'A complimentary dessert to celebrate your birthday'
@@ -71,9 +75,9 @@ export function ensureDemoRestaurant(): Promise<Restaurant> {
       const row = rows[0];
       // Chained inside the memoized promise so a caller that awaits the
       // restaurant can already issue offers.
-      await ensureWelcomeCampaign(row.id, DEMO_WELCOME);
-      await ensureSeedTemplate(row.id, 'welcome', 2, DEMO_WELCOME_SECOND);
-      await ensureBirthdayCampaign(row.id, DEMO_BIRTHDAY);
+      await upsertAutomation(row.id, 'welcome', DEMO_WELCOME);
+      await upsertSeedOffer(row.id, 'welcome', 2, DEMO_WELCOME_SECOND);
+      await upsertAutomation(row.id, 'birthday', DEMO_BIRTHDAY);
       return row;
     })
     .catch((e) => {
@@ -210,4 +214,44 @@ function hashDay(key: string, salt: number): number {
   h = Math.imul(h, 3266489909);
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
+}
+
+/**
+ * Records a demo visitor who asked to be contacted about CustomersFly, and
+ * tells us. A request about our product, a different relationship from the
+ * demo list, so it is captured even for an address that left that list. Never
+ * throws, so it can run on any signup path. The alert is keyed on `notifiedAt`,
+ * not row existence, so a lead whose first alert failed is retried.
+ */
+export async function captureDemoLead(name: string, email: string, phone: string): Promise<void> {
+  try {
+    // Insert-or-skip on the email unique index; a conflict never backfills the phone.
+    const inserted = await db
+      .insert(demoLead)
+      .values({ name, email, phone: toE164(phone) })
+      .onConflictDoNothing({ target: demoLead.email })
+      .returning();
+    const [row] = inserted.length
+      ? inserted
+      : await db.select().from(demoLead).where(eq(demoLead.email, email)).limit(1);
+    if (!row || row.notifiedAt) return;
+
+    const recipients = platformNotifyRecipients();
+    if (recipients.length > 0) {
+      const notified = await sendEmail(
+        recipients,
+        // The stored row's phone, not the form value: on the retry path the row may have none.
+        leadNotificationEmail({ name: row.name, email, phone: row.phone, createdAt: row.createdAt })
+      );
+      if (notified.ok) {
+        // Guarded on isNull so a concurrent retry doesn't clobber the stamp.
+        await db
+          .update(demoLead)
+          .set({ notifiedAt: new Date() })
+          .where(and(eq(demoLead.id, row.id), isNull(demoLead.notifiedAt)));
+      }
+    }
+  } catch (e) {
+    console.error('demo lead capture failed', e);
+  }
 }

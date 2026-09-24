@@ -142,7 +142,7 @@ describe('sendEmail', () => {
     const { sendEmail } = await freshSendEmail();
 
     const result = await sendEmail('guest@example.test', message);
-    expect(result).toEqual({ ok: false, error: 'Email is not configured' });
+    expect(result).toEqual({ ok: false, error: 'Email is not configured', skipped: true });
   });
 });
 

@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders } from '../../../tests/support/providers';
 import { makeRestaurant, makeWelcome } from '../../../tests/support/seed';
+import { signUpAs } from '../../../tests/support/signup';
 import type { EmailMessage } from '$lib/server/email/resend';
 import { demoLead } from '$lib/server/db/schema';
-import { actions } from './+page.server';
 
 // Sales-lead capture off the demo signup. One row per email, insert-only; the
 // phone is stored E.164; the notification is keyed on `notifiedAt`.
@@ -22,22 +22,7 @@ async function demoRestaurant() {
   return rest;
 }
 
-function signUp(slug: string, over: Record<string, string> = {}) {
-  const form = new FormData();
-  form.set('name', 'Dana');
-  form.set('email', 'dana@restaurant.test');
-  form.set('phone', RAW_PHONE);
-  form.set('consent', 'on');
-  for (const [key, value] of Object.entries(over)) form.set(key, value);
-
-  return actions.default({
-    params: { slug },
-    url: new URL(`https://test.local/${slug}/vip`),
-    request: { formData: async () => form },
-    getClientAddress: () => '203.0.113.7',
-    cookies: { set: () => {}, get: () => undefined }
-  } as unknown as Parameters<(typeof actions)['default']>[0]);
-}
+const signUp = signUpAs({ name: 'Dana', email: 'dana@restaurant.test', phone: RAW_PHONE });
 
 async function leadRows() {
   const db = await testDb();
