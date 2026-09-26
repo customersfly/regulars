@@ -3,6 +3,7 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import StoreIcon from '@lucide/svelte/icons/store';
   import { guestAccent } from '$lib/guest-accent';
+  import { signupPath } from '$lib/guest-links';
   import { monogramLetter } from '$lib/monogram';
   import { hostOf } from '$lib/utils';
 
@@ -108,7 +109,7 @@
     </span>
 
     <p class="font-mono text-xs break-all" style="color: {PAPER_MUTED}">
-      customersfly.com/{displaySlug}/vip
+      customersfly.com{signupPath(displaySlug)}
     </p>
   </div>
 

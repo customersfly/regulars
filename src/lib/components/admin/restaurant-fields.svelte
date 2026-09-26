@@ -16,6 +16,7 @@
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
+  import { signupPath } from '$lib/guest-links';
   import { REDEMPTION_LABELS, REDEMPTION_MODES, modeOf, redeemsOnline } from '$lib/redemption';
   import { slugify } from '$lib/slugify';
   import type { PlaceDetails } from '$lib/server/places';
@@ -122,7 +123,7 @@
   <Field.Field>
     <Field.FieldLabel for="slug">Signup URL</Field.FieldLabel>
     {#if settings}
-      <p class="font-mono text-sm">/{values.slug}/vip</p>
+      <p class="font-mono text-sm">{signupPath(values.slug)}</p>
       <Field.FieldDescription>
         Fixed after creation. The printed QR codes point here.
       </Field.FieldDescription>

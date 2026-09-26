@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { countOf, formatCount } from '$lib/format';
+  import { signupPath } from '$lib/guest-links';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import Sparkline from '$lib/components/dashboard/sparkline.svelte';
   import Seo from '$lib/components/seo.svelte';
@@ -229,17 +230,14 @@
                   <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                     <p class="font-medium">No signups yet</p>
                     <p class="text-[0.8125rem] text-muted-foreground">
-                      Guests join from <span class="font-mono">/{rest.slug}/vip</span>
+                      Guests join from <span class="font-mono">{signupPath(rest.slug)}</span>
                     </p>
                   </div>
                 {:else}
                   <div class="flex items-end justify-between gap-3">
                     <div class="min-w-0">
                       <!-- The sparkline is `aria-hidden`, so this line is where the week is stated. -->
-                      <p class="font-medium">
-                        {formatCount(thisWeek)}
-                        {thisWeek === 1 ? 'signup' : 'signups'} in the last 7 days
-                      </p>
+                      <p class="font-medium">{countOf(thisWeek, 'signup')} in the last 7 days</p>
                       {#if rest.lastSignup}
                         <p class="text-[0.8125rem] text-muted-foreground">
                           last signup {rest.lastSignup}

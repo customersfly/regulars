@@ -15,6 +15,7 @@
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CheckIcon from '@lucide/svelte/icons/check';
+  import { signupPath } from '$lib/guest-links';
   import { modeOf, redeemsOnline } from '$lib/redemption';
   import { cn } from '$lib/utils';
   import type { ActionData, PageData } from './$types';
@@ -304,7 +305,9 @@
         <li class="flex gap-2">
           <CheckIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>
-            The signup page goes live at <span class="font-mono">/{values.slug || '…'}/vip</span>.
+            The signup page goes live at <span class="font-mono"
+              >{signupPath(values.slug || '…')}</span
+            >.
           </span>
         </li>
         <li class="flex gap-2">

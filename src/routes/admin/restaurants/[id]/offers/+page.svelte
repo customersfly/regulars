@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { formatCount, formatPercent } from '$lib/format';
   import { redeemsInStore } from '$lib/redemption';
   import { rail } from '$lib/actions/rail';
   import Chip from '$lib/components/admin/chip.svelte';
@@ -46,8 +46,8 @@
     { value: 'unused', label: 'Not used' }
   ]);
 
-  let rate = $derived(
-    data.totals.issued ? Math.round((data.totals.clicked / data.totals.issued) * 100) : null
+  let clickedShare = $derived(
+    data.totals.issued ? ` (${formatPercent(data.totals.clicked / data.totals.issued)})` : ''
   );
 </script>
 
@@ -55,10 +55,7 @@
 
 <SectionHeading title="Offers">
   {#snippet description()}
-    {formatCount(data.totals.clicked)} of {formatCount(data.totals.issued)} ordering links have been clicked{rate ===
-    null
-      ? ''
-      : ` (${rate}%)`}{inStore
+    {formatCount(data.totals.clicked)} of {formatCount(data.totals.issued)} ordering links have been clicked{clickedShare}{inStore
       ? `, and ${formatCount(data.totals.redeemed)} redeemed in store`
       : ''}. First click wins; a second one changes nothing.{inStore
       ? ' A redemption is the guest’s own tap, made in front of staff, once.'

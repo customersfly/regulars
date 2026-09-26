@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { countOf } from '$lib/format';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import BanIcon from '@lucide/svelte/icons/ban';
@@ -65,8 +65,7 @@
       <h2 class={SECTION_TITLE}>One-time campaigns</h2>
       <p class="mt-2 {SECTION_TEXT}">
         Write a message and send it to your VIP list once, with an offer or just news.
-        <span class="tabular-nums">{formatCount(recipients)}</span>
-        guest{recipients === 1 ? '' : 's'} would receive one today.
+        <span class="tabular-nums">{countOf(recipients, 'guest')}</span> would receive one today.
         {#if paused}
           <span class="text-destructive">Sending is paused.</span>
         {/if}

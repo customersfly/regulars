@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount, formatPercent } from '$lib/format';
+  import { countOf, formatCount, formatPercent } from '$lib/format';
   import * as ToggleGroup from '$lib/components/ui/toggle-group';
   import * as Card from '$lib/components/ui/card';
   import ActivityCard from './activity-card.svelte';
@@ -66,8 +66,10 @@
 
   // Stated in words beside the chart's title, because the plot is `aria-hidden`
   // furniture until the table under it is opened.
-  let signupsInRange = $derived(total(signupBuckets));
-  let busiestDay = $derived(Math.max(...signupBuckets.map((b) => b.value), 0));
+  let signupsCaption = $derived.by(() => {
+    const busiestDay = Math.max(...signupBuckets.map((b) => b.value), 0);
+    return `Last ${range.label} · ${countOf(total(signupBuckets), 'signup')} · ${formatCount(busiestDay)} on the busiest day`;
+  });
 
   // New reviews accumulated across the window, not the running total; `reviewChartState` decides.
   let reviewState = $derived(
@@ -205,8 +207,7 @@
 <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
   <TrendCard
     title="Signups by day"
-    description="Last {range.label} · {formatCount(signupsInRange)}
-    {signupsInRange === 1 ? 'signup' : 'signups'} · {formatCount(busiestDay)} on the busiest day"
+    description={signupsCaption}
     form="bar"
     buckets={signupBuckets}
     grain={range.grain}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { countOf } from '$lib/format';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import Pager from '$lib/components/admin/pager.svelte';
@@ -78,9 +78,8 @@
 {#if data.sends.total}
   <SectionHeading title="Failed sends">
     {#snippet description()}
-      {formatCount(data.sends.total)}
-      {data.sends.total === 1 ? 'message' : 'messages'} did not reach their guest. Retrying sends the
-      same message again on the same record. Nothing is duplicated.
+      {countOf(data.sends.total, 'message')} did not reach their guest. Retrying sends the same message
+      again on the same record. Nothing is duplicated.
     {/snippet}
   </SectionHeading>
 {:else}

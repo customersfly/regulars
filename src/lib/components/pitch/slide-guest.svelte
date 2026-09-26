@@ -3,6 +3,7 @@
   import MailIcon from '@lucide/svelte/icons/mail';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import FakeQr from './fake-qr.svelte';
+  import { countOf } from '$lib/format';
   import { segments, septets } from '$lib/sms';
   import { sampleWelcomeSms } from '$lib/components/landing/welcome-text.svelte';
   import SlideShell from './slide-shell.svelte';
@@ -59,7 +60,7 @@
           {septets(welcomeSms)} of 160 characters
         </p>
         <p class="rounded-full bg-foreground px-2.5 py-0.5 text-xs font-bold text-card">
-          {segments(welcomeSms)} segment
+          {countOf(segments(welcomeSms), 'segment')}
         </p>
       </div>
     </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { DIRECT_SOURCE } from '$lib/constants';
-  import { formatCount } from '$lib/format';
+  import { countOf, formatCount } from '$lib/format';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
@@ -21,6 +21,7 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SignpostIcon from '@lucide/svelte/icons/signpost';
+  import { signupPath } from '$lib/guest-links';
   import { slugify } from '$lib/slugify';
   import type { ActionData, PageData } from './$types';
 
@@ -178,7 +179,7 @@
                     required
                   />
                   <Field.FieldDescription>
-                    The code opens <code>/{data.restaurant.slug}/vip?via={key || '…'}</code>.
+                    The code opens <code>{signupPath(data.restaurant.slug)}?via={key || '…'}</code>.
                     Printed, so it cannot be changed later.
                   </Field.FieldDescription>
                 </Field.Field>
@@ -215,16 +216,12 @@
       {:else}
         <p class="text-sm text-muted-foreground">
           <span class="font-bold text-foreground">{DIRECT_SOURCE}</span>:
-          {formatCount(data.direct.signups)}
-          {data.direct.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.direct.used)} used their
-          gift.
+          {countOf(data.direct.signups, 'signup')}, {formatCount(data.direct.used)} used their gift.
         </p>
         {#if data.referred}
           <p class="text-sm text-muted-foreground">
             <span class="font-bold text-foreground">Referrals</span>:
-            {formatCount(data.referred.signups)}
-            {data.referred.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.referred.used)} used
-            their gift.
+            {countOf(data.referred.signups, 'signup')}, {formatCount(data.referred.used)} used their gift.
           </p>
         {/if}
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { DIRECT_SOURCE } from '$lib/constants';
-  import { formatCount } from '$lib/format';
+  import { countOf, formatCount } from '$lib/format';
   import Chip from '$lib/components/admin/chip.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
@@ -53,8 +53,7 @@
     </span>
   {/if}
   <span class="block text-[13px] text-muted-foreground">
-    of {guest.offersIssued}
-    {guest.offersIssued === 1 ? 'offer' : 'offers'}
+    of {countOf(guest.offersIssued, 'offer')}
   </span>
 {/snippet}
 

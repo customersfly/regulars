@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { formatCount, formatPercent } from '$lib/format';
   import { untrack } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
@@ -146,7 +146,7 @@
       label: 'Ordering links, all campaigns',
       value: `${formatCount(data.activity.clicked)}/${formatCount(data.activity.issued)}`,
       detail: data.activity.issued
-        ? `${Math.round((data.activity.clicked / data.activity.issued) * 100)}% of every offer clicked`
+        ? `${formatPercent(data.activity.clicked / data.activity.issued)} of every offer clicked`
         : isDemo
           ? 'no demo offers this week'
           : 'no offers issued yet',
