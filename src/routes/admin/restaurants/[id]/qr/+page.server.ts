@@ -16,7 +16,7 @@ import {
 import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
 import { qrSvg } from '$lib/server/qr';
 import { QR_PDF_ACCEPT_ATTR, qrPdfPrompt, removeCardPdf, uploadCardPdf } from '$lib/server/qr-pdf';
-import { partnerKeyProblem } from '$lib/server/validation';
+import { formText, partnerKeyProblem } from '$lib/server/validation';
 import { signupUrl } from '$lib/guest-links';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -84,7 +84,7 @@ const setCardKey = (id: string) => (key: string | null) =>
 
 async function retire(event: RequestEvent, retired: boolean) {
   const rest = await restaurantFromParams(event);
-  const key = String((await event.request.formData()).get('key') ?? '');
+  const key = formText(await event.request.formData(), 'key');
   const found = await setPartnerRetired(rest.id, key, retired);
   if (!found) return fail(404, { partnerMessage: 'There is no partner code with that name.' });
   return retired ? { partnerRetired: found.name } : { partnerRestored: found.name };
@@ -105,8 +105,8 @@ export const actions: Actions = {
   addPartner: async (event) => {
     const rest = await restaurantFromParams(event);
     const form = await event.request.formData();
-    const name = String(form.get('name') ?? '').trim();
-    const key = normalizePartnerKey(String(form.get('key') ?? ''));
+    const name = formText(form, 'name');
+    const key = normalizePartnerKey(formText(form, 'key'));
 
     // No echo of what was typed: the dialog keeps its own fields open on a refusal.
     if (!name) return fail(400, { partnerMessage: 'Give the partner a name.' });
