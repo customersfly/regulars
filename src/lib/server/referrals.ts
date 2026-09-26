@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
+import { referralCampaign } from './sending';
 import { qualifiedAt } from './use-rule';
 import { firstName } from '$lib/guest-name';
 import { signupPath } from '$lib/guest-links';
@@ -24,6 +25,10 @@ export const REFERRAL_DEFAULTS = { description: '$5 off $15', cap: 5 } as const;
 
 /** Mirrors `campaign_reward_cap_valid`. */
 export const REWARD_CAP_MAX = 50;
+
+/** The joined programme's reward limit, the default where it sets none. Needs `referralCampaign` joined. */
+export const programmeRewardCap = () =>
+  sql<number>`coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`;
 
 /** Where `/r/{code}` lands: the ordinary signup page, carrying the code. */
 export function referralSignupPath(slug: string, code: string): string {

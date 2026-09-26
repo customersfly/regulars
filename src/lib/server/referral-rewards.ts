@@ -13,7 +13,7 @@ import {
 import { firstActiveOfferId } from './automations';
 import { fanOutRun, recipientColumns } from './fan-out';
 import type { Channel } from './ledger';
-import { REFERRAL_DEFAULTS } from './referrals';
+import { programmeRewardCap, REFERRAL_DEFAULTS } from './referrals';
 import { referralCampaign, referralJoin, sendsEmail, sendsSms } from './sending';
 import { GAP_MS, owedThisPass, UNIT, type Pass, type StageLimit } from './pass';
 import { qualifiedAt } from './use-rule';
@@ -154,7 +154,7 @@ export async function dueRewards(now: Date, pass: Pass) {
           gt(qualifiedAt(), lookback),
           or(
             isNotNull(campaignRun.id),
-            sql`${rewardsEarned(referralCampaign.id, customer.id)} < coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`
+            sql`${rewardsEarned(referralCampaign.id, customer.id)} < ${programmeRewardCap()}`
           ),
           owedThisPass(pass, sql`${referralCampaign.channels}`, noRowOn)
         )

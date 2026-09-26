@@ -20,7 +20,7 @@ import type { Channel, ScheduledKind } from './ledger';
 import type { Message } from './messages';
 import { giftsToShow, offerItemsJson, parseItems } from './offer-items';
 import { freshPass, owedThisPass, type Pass } from './pass';
-import { REFERRAL_DEFAULTS } from './referrals';
+import { programmeRewardCap } from './referrals';
 import {
   canRequestReview,
   engaged,
@@ -243,7 +243,7 @@ const stageColumns = (stage: StageRecord) => ({
   programmeId: referralCampaign.id,
   programmeStatus: referralCampaign.status,
   reward: rewardDescription(),
-  cap: sql<number>`coalesce(${referralCampaign.rewardCap}, ${REFERRAL_DEFAULTS.cap})`
+  cap: programmeRewardCap()
 });
 
 /**
