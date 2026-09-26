@@ -61,7 +61,7 @@ export interface AutomationRow {
   channels: string;
   /**
    * The reminder and review-request stages' channels. Selected for every type
-   * although only some types send each stage (`STAGE_CAMPAIGN_TYPES` in stages.ts).
+   * although only some types send each stage (each stage's `follows` in stages.ts).
    */
   reminderChannels: string;
   reviewChannels: string;

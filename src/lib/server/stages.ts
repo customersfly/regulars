@@ -61,43 +61,8 @@ export const SEQUENCE_PAGE = 15;
  */
 export const INVITE_HOURS = { from: 9, to: 21 } as const;
 
-/**
- * Plain UTC, no timezone conversion: each window is anchored to something the
- * guest did at a local hour. Bounded below as well as above, or the first run
- * after downtime would mail every unclicked offer ever issued; an offer past
- * the lower bound never gets that stage. See docs/decisions.md, "The reminder
- * window is three days wide".
- */
-export function windows(now: Date) {
-  return {
-    reminderFrom: new Date(now.getTime() - 7 * DAY_MS),
-    reminderTo: new Date(now.getTime() - 4 * DAY_MS),
-    reviewFrom: new Date(now.getTime() - 3 * DAY_MS),
-    reviewTo: new Date(now.getTime() - 1 * DAY_MS),
-    // The invite goes while the visit is fresh: from an hour after it, which on
-    // an hourly job is one to two. It closes where the review request opens, so
-    // one pass never owes a guest both. See docs/decisions.md, "The referral
-    // invite ends where the review request begins".
-    referralFrom: new Date(now.getTime() - 1 * DAY_MS),
-    referralTo: new Date(now.getTime() - 1 * HOUR_MS)
-  };
-}
-
-/**
- * Which campaigns' offers each stage follows up on. Derived from the records
- * below; exported for the pages that say which stages an automation has.
- */
-export const STAGE_CAMPAIGN_TYPES = {
-  // A reward nobody has used is reminded of like any other gift.
-  reminder: ['welcome', 'birthday', 'referral'],
-  'review-request': ['welcome'],
-  'referral-invite': ['welcome']
-} as const satisfies Record<ScheduledKind, readonly string[]>;
-
-/** Whether a stage follows offers issued by campaigns of this type. */
-export function stageFollows(kind: ScheduledKind, type: string): boolean {
-  return (STAGE_CAMPAIGN_TYPES[kind] as readonly string[]).includes(type);
-}
+/** The instant `ms` before `now`. */
+const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);
 
 /** The reward a guest is promised: the programme's first active offer, as the owner's page reads it. */
 const rewardDescription = () => firstActiveOfferText(referralCampaign.id);
@@ -114,13 +79,21 @@ const between = (clock: SQL, lower: Date, upper: Date) => and(gt(clock, lower), 
 
 interface StageRecord {
   kind: ScheduledKind;
+  /** The campaign types whose offers it follows up on. */
+  follows: readonly string[];
   /** The column its text switch moves. The invite's is the programme's own, shared with the reward. */
   knob: SQL;
   /** The clock its window runs on, which is also the page's order. */
   clock: () => SQL;
   /** Whether the guest has done what the stage follows: nothing yet, or used their gift. */
   engagement: () => SQL | undefined;
-  /** The window at `now`, on the stage's clock. */
+  /**
+   * The window at `now`, on the stage's clock. Plain UTC, no timezone
+   * conversion: each window is anchored to something the guest did at a local
+   * hour. Bounded below as well as above, or the first run after downtime would
+   * mail every unclicked offer ever issued; an offer past the lower bound never
+   * gets that stage. See docs/decisions.md, "The reminder window is three days wide".
+   */
   window: (now: Date) => { from: Date; to: Date };
   /** What else the stage needs to apply at all, as SQL. */
   applies: () => SQL | undefined;
@@ -140,13 +113,12 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
   /** Four to seven days after issue, while the gift is still unused. */
   reminder: {
     kind: 'reminder',
+    // A reward nobody has used is reminded of like any other gift.
+    follows: ['welcome', 'birthday', 'referral'],
     knob: sql`${campaign.reminderChannels}`,
     clock: () => sql`${offer.issuedAt}`,
     engagement: unengaged,
-    window: (now) => {
-      const w = windows(now);
-      return { from: w.reminderFrom, to: w.reminderTo };
-    },
+    window: (now) => ({ from: ago(now, 7 * DAY_MS), to: ago(now, 4 * DAY_MS) }),
     applies: () => undefined,
     stillApplies: always,
     message: (row) => ({
@@ -164,13 +136,11 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
    */
   'review-request': {
     kind: 'review-request',
+    follows: ['welcome'],
     knob: sql`${campaign.reviewChannels}`,
     clock: engagedAt,
     engagement: engaged,
-    window: (now) => {
-      const w = windows(now);
-      return { from: w.reviewFrom, to: w.reviewTo };
-    },
+    window: (now) => ({ from: ago(now, 3 * DAY_MS), to: ago(now, DAY_MS) }),
     applies: () => isNotNull(restaurant.googleReviewUrl),
     stillApplies: (row) => canRequestReview(row.restaurant),
     message: (row) => ({ type: 'review-request', offer: row.offer }),
@@ -185,13 +155,15 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
    */
   'referral-invite': {
     kind: 'referral-invite',
+    follows: ['welcome'],
     knob: sql`${referralCampaign.channels}`,
     clock: engagedAt,
     engagement: engaged,
-    window: (now) => {
-      const w = windows(now);
-      return { from: w.referralFrom, to: w.referralTo };
-    },
+    // From an hour after the visit, which on an hourly job is one to two, and
+    // closing where the review request opens, so one pass never owes a guest
+    // both. See docs/decisions.md, "The referral invite ends where the review
+    // request begins".
+    window: (now) => ({ from: ago(now, DAY_MS), to: ago(now, HOUR_MS) }),
     applies: () => and(inReferralProgramme(), isNotNull(rewardDescription())),
     // The hours say when this pass may send, not who is inside the window.
     sendable: inviteHours,
@@ -207,6 +179,11 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
     ledgeredUnder: (row) => row.programmeId!
   }
 };
+
+/** Whether a stage follows offers issued by campaigns of this type. */
+export function stageFollows(kind: ScheduledKind, type: string): boolean {
+  return STAGES[kind].follows.includes(type);
+}
 
 /** No row for this stage on this channel yet, in any state. */
 function noRowOn(kind: ScheduledKind, channel: Channel) {
@@ -258,7 +235,7 @@ function stillOwed(stage: StageRecord, pass: Pass) {
  */
 function stageWhere(stage: StageRecord) {
   return and(
-    inArray(campaign.type, [...STAGE_CAMPAIGN_TYPES[stage.kind]]),
+    inArray(campaign.type, [...stage.follows]),
     stage.engagement(),
     stage.applies(),
     eq(restaurant.isDemo, false),
