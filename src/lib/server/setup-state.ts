@@ -2,6 +2,7 @@ import { count, gte, eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, restaurant } from './db/schema';
 import { BY_DAY, localDay, localToday } from './dashboard-history';
+import { formatAge } from './time';
 import { addDays } from '$lib/dashboard/series';
 import { redeemsOnline, modeOf } from '$lib/redemption';
 
@@ -110,6 +111,11 @@ export interface RestaurantActivity {
   clicks: number;
   /** Seconds since the most recent signup, or null if nobody has ever signed up. Derived in SQL. */
   lastSignupAgeSeconds: number | null;
+  /**
+   * The same age in words. Finished on the server because `formatAge` is
+   * server-only, and the browser would re-derive an instant against its own clock.
+   */
+  lastSignup: string | null;
   /** Signups per local day for the last `SPARK_DAYS` days, oldest first, zero-filled. */
   signupDays: readonly number[];
 }
@@ -118,6 +124,7 @@ export const EMPTY_ACTIVITY: RestaurantActivity = {
   vips: 0,
   clicks: 0,
   lastSignupAgeSeconds: null,
+  lastSignup: null,
   signupDays: ZERO_WEEK
 };
 
@@ -171,6 +178,7 @@ export async function restaurantActivity(
         vips: row.vips,
         clicks: clicksBy.get(row.restaurantId) ?? 0,
         lastSignupAgeSeconds: row.lastSignupAgeSeconds,
+        lastSignup: formatAge(row.lastSignupAgeSeconds),
         signupDays: sparkBy.get(row.restaurantId) ?? ZERO_WEEK
       }
     ])

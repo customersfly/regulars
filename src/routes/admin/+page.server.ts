@@ -5,7 +5,6 @@ import { JOBS, type JobName, checkJobHealth, jobHealth } from '$lib/server/job-h
 import { failedSendCounts } from '$lib/server/retries';
 import { countAgedOut } from '$lib/server/stages';
 import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
-import { formatAge } from '$lib/server/time';
 import { logError } from '$lib/server/log';
 import type { PageServerLoad } from './$types';
 
@@ -89,13 +88,10 @@ export const load: PageServerLoad = async ({ url }) => {
         // The same call the detail page makes, so the two agree on "ready".
         setup: setupGaps({ ...r, hasOwner }),
         failedSends: failed.get(r.id) ?? 0,
-        // Formatted here because `formatAge` is server-only, and the browser
-        // would re-derive an instant against a different clock.
         activity: {
           vips: seen.vips,
           clicks: seen.clicks,
-          lastSignup:
-            seen.lastSignupAgeSeconds === null ? null : formatAge(seen.lastSignupAgeSeconds),
+          lastSignup: seen.lastSignup,
           // A reading cue only: nothing alerts on it.
           quiet: seen.lastSignupAgeSeconds !== null && seen.lastSignupAgeSeconds > QUIET_SECONDS,
           // The total is summed in the component, so a caption cannot disagree with its series.

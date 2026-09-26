@@ -2,7 +2,6 @@ import { error, redirect } from '@sveltejs/kit';
 import { isAdmin } from '$lib/server/auth';
 import { ownerAccount, restaurantChoicesFor } from '$lib/server/membership';
 import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/setup-state';
-import { formatAge } from '$lib/server/time';
 import type { PageServerLoad } from './$types';
 
 // The chooser: one restaurant redirects straight through; an admin always has
@@ -36,9 +35,7 @@ export const load: PageServerLoad = async (event) => {
         paused: r.pausedAt !== null,
         vips: seen.vips,
         clicks: seen.clicks,
-        // Formatted server-side, so the browser never re-derives it against its own clock.
-        lastSignup:
-          seen.lastSignupAgeSeconds === null ? null : formatAge(seen.lastSignupAgeSeconds),
+        lastSignup: seen.lastSignup,
         // The week's total is summed in the template from this series, not sent beside it.
         signupDays: seen.signupDays
       };
