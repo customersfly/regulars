@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { giftWord, joinOffers, midSentence, smsOfferText } from './offer-text';
+import { joinOffers, midSentence, smsOfferText } from './offer-text';
 
 /**
  * The prose a welcome set becomes: a choice, never a promise of every gift, and
@@ -7,16 +7,12 @@ import { giftWord, joinOffers, midSentence, smsOfferText } from './offer-text';
  */
 
 describe('joinOffers', () => {
-  it('offers a choice by default', () => {
+  it('offers a choice, never every gift', () => {
     expect(joinOffers(['A free starter'])).toBe('A free starter');
     expect(joinOffers(['A free starter', 'A free dessert'])).toBe(
       'A free starter or A free dessert'
     );
     expect(joinOffers(['A', 'B', 'C'])).toBe('A, B or C');
-  });
-
-  it('still lists everything when asked to', () => {
-    expect(joinOffers(['A', 'B', 'C'], 'and')).toBe('A, B and C');
   });
 
   it('drops blank descriptions rather than punctuating around them', () => {
@@ -67,12 +63,5 @@ describe('smsOfferText', () => {
         { description: 'Garlic knots on the house', promoCode: 'KNOTS' }
       ])
     ).toEqual({ offerDescription: 'Pick one of 3 gifts', promoCode: null });
-  });
-});
-
-describe('giftWord', () => {
-  it('agrees with the count', () => {
-    expect(giftWord(1)).toBe('gift');
-    expect(giftWord(3)).toBe('gifts');
   });
 });
