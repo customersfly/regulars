@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { makeCustomer, makeRestaurant } from '../../../tests/support/seed';
+import { thrownBy } from '../../../tests/support/thrown';
 import { customer } from '$lib/server/db/schema';
 import { GET } from './+server';
 
@@ -9,15 +10,11 @@ import { GET } from './+server';
 
 /** Calls the handler and returns the thrown redirect or error response. */
 async function visit(code: string, ip = '203.0.113.9') {
-  try {
-    await GET({
-      params: { code },
-      getClientAddress: () => ip
-    } as unknown as Parameters<typeof GET>[0]);
-    throw new Error('handler returned without redirecting');
-  } catch (thrown) {
-    return thrown as { status: number; location?: string };
-  }
+  const thrown = await thrownBy(() =>
+    GET({ params: { code }, getClientAddress: () => ip } as unknown as Parameters<typeof GET>[0])
+  );
+  if (!thrown) throw new Error('handler returned without redirecting');
+  return thrown;
 }
 
 describe('the referral link', () => {
