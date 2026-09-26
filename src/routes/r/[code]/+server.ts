@@ -30,7 +30,7 @@ export const GET: RequestHandler = async ({ params, getClientAddress }) => {
         .limit(1)
     : [];
 
-  // The demo's guests are purged within the hour and have nobody to refer.
+  // The demo runs no referral programme, so none of its guests was ever given a link.
   if (!row || row.isDemo) error(404, 'That link is no longer available.');
 
   redirect(302, referralSignupPath(row.slug, code));

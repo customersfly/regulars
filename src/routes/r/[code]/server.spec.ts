@@ -44,7 +44,7 @@ describe('the referral link', () => {
     expect((await visit(' ')).status).toBe(404);
   });
 
-  it('is a dead end on the demo, whose guests are gone within the hour', async () => {
+  it('is a dead end on the demo, which runs no referral programme', async () => {
     const demo = await makeRestaurant({ isDemo: true });
     const cust = await makeCustomer(demo.id);
 

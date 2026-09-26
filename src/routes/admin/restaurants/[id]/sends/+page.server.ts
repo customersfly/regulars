@@ -5,8 +5,8 @@ import { listFailedSends, retryMessage, type RetryFailure } from '$lib/server/re
 import type { Actions, PageServerLoad } from './$types';
 import { formText } from '$lib/server/validation';
 
-// Wiring only. Authorization is the /admin guard in +layout.server.ts, which
-// every route under the prefix inherits.
+// Wiring only. Authorization is the /admin guard in hooks.server.ts: the retry
+// action runs no layout load, so the admin layout's repeat of it does not cover it.
 
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);

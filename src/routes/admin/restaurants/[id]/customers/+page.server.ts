@@ -3,8 +3,8 @@ import { listCustomers, parseQuery } from '$lib/server/customers';
 import { parsePage } from '$lib/server/paging';
 import type { PageServerLoad } from './$types';
 
-// Wiring only. Authorization is the /admin guard in +layout.server.ts, which
-// every route under the prefix inherits.
+// Wiring only. Authorization is the /admin guard in hooks.server.ts, which the
+// admin layout repeats.
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
   const query = parseQuery(event.url);
