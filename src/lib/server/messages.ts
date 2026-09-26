@@ -88,20 +88,32 @@ export interface Composed {
 }
 
 /**
+ * What every email carries about the restaurant it comes from, whatever it is
+ * about: the campaign messages below and the resubscribe confirmation alike.
+ */
+export function senderLetterhead(
+  from: Sender,
+  origin: string
+): Omit<GuestLetterhead, 'name' | 'unsubscribeUrl'> {
+  return {
+    restaurantName: from.name,
+    contactEmail: from.contactEmail ?? undefined,
+    postalAddress: from.address ?? undefined,
+    logoUrl: logoUrl(origin, from),
+    accent: from.accent
+  };
+}
+
+/**
  * A message ready to render on either channel. Rendering is deferred, so a
  * sender builds only the channel it has claimed. `origin` is the public origin
  * the links point at: the request's, never `SITE_URL`.
  */
 export function compose(message: Message, from: Sender, to: Recipient, origin: string): Composed {
-  // What every email carries about its sender, whatever it is about.
   const letterhead: GuestLetterhead = {
-    restaurantName: from.name,
+    ...senderLetterhead(from, origin),
     name: to.name,
-    unsubscribeUrl: unsubscribeUrl(origin, to.unsubscribeToken),
-    contactEmail: from.contactEmail ?? undefined,
-    postalAddress: from.address ?? undefined,
-    logoUrl: logoUrl(origin, from),
-    accent: from.accent
+    unsubscribeUrl: unsubscribeUrl(origin, to.unsubscribeToken)
   };
   const restaurantName = from.name;
 

@@ -8,8 +8,7 @@ import { purgeDemoData } from './demo';
 import { sendEmail } from './email/resend';
 import { confirmResubscribeEmail } from './email/templates/confirm-resubscribe';
 import { logError } from './log';
-import { logoUrl } from './logos';
-import { compose } from './messages';
+import { compose, senderLetterhead } from './messages';
 import {
   ensureOfferItems,
   giftsToShow,
@@ -335,12 +334,8 @@ async function confirmResubscribe(rest: Restaurant, guest: Guest, origin: string
   const confirmation = await sendEmail(
     guest.email,
     confirmResubscribeEmail({
-      restaurantName: rest.name,
-      resubscribeUrl: resubscribeUrl(origin, guest.unsubscribeToken),
-      contactEmail: rest.contactEmail ?? undefined,
-      postalAddress: rest.address ?? undefined,
-      logoUrl: logoUrl(origin, rest),
-      accent: rest.accent
+      ...senderLetterhead(rest, origin),
+      resubscribeUrl: resubscribeUrl(origin, guest.unsubscribeToken)
     })
   );
   if (!confirmation.ok) {
