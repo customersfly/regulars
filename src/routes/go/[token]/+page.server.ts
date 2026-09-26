@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { openOffer, redeemInStore, useOnline } from '$lib/server/offer-doors';
+import { openOffer, redeemInStore, useOnline, type Refusal } from '$lib/server/offer-doors';
 import { formText } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -25,6 +25,10 @@ function isPrefetch(request: Request): boolean {
 /** The gift the posted form names. */
 const itemOf = async (request: Request) => formText(await request.formData(), 'item');
 
+/** A door's refusal, named on its gift so the page raises the message on that ticket. */
+const refused = ({ reason, message, item }: Refusal) =>
+  fail(reason === 'limited' ? 429 : 409, { message, item, refused: reason });
+
 export const load: PageServerLoad = async ({ params, request }) => {
   const opened = await openOffer(params.token, { prefetch: isPrefetch(request) });
   if (opened.kind === 'gone') error(404, GONE);
@@ -41,9 +45,7 @@ export const actions: Actions = {
   online: async ({ params, request }) => {
     const used = await useOnline(params.token, await itemOf(request));
     if (used.kind === 'gone') error(404, GONE);
-    if (used.kind === 'refused') {
-      return fail(409, { message: used.message, item: used.item, refused: 'chosen' as const });
-    }
+    if (used.kind === 'refused') return refused(used);
     redirect(302, used.to);
   },
 
@@ -52,11 +54,7 @@ export const actions: Actions = {
     const redeemed = await redeemInStore(params.token, await itemOf(request), getClientAddress());
     if (redeemed.kind === 'gone') error(404, GONE);
     if (redeemed.kind === 'limited') return fail(429, { message: redeemed.message });
-    if (redeemed.kind === 'refused') {
-      // Every refusal names its gift, so the page raises the message on that ticket.
-      const { reason, message, item } = redeemed;
-      return fail(reason === 'limited' ? 429 : 409, { message, item, refused: reason });
-    }
+    if (redeemed.kind === 'refused') return refused(redeemed);
     return { redeemed: true as const, item: redeemed.item, redeemedAgoMs: redeemed.redeemedAgoMs };
   }
 };
