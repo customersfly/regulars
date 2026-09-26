@@ -1,5 +1,5 @@
 import { offerUrl } from '$lib/guest-links';
-import { brandLead, clamp, gsm7, offerTail, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { brandLead, clamp, gsm7, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
 import { textMessage } from './text-message';
 
@@ -17,10 +17,6 @@ export interface BroadcastSmsData {
   offer?: { promoCode: string | null; url: string };
 }
 
-/** What follows the body: the offer's code and link on an offer drop, then STOP. */
-const tailOf = (offer: BroadcastSmsData['offer']) =>
-  offer ? `${offerTail(offer.url, offer.promoCode)} ${STOP_NOTICE}` : STOP_NOTICE;
-
 /** The septets between the lead and the tail, less the two spaces separating them from the body. */
 const roomBetween = (lead: string, tail: string) => SMS_LIMIT - septets(lead) - septets(tail) - 2;
 
@@ -36,16 +32,17 @@ export function smsBodyBudget(opts: {
   /** The selected template's promo code, when it has one. */
   promoCode?: string | null;
 }): number {
-  const offer = opts.hasOffer
-    ? { promoCode: opts.promoCode ?? null, url: offerUrl(opts.origin, 'x'.repeat(32)) }
-    : undefined;
-  return roomBetween(brandLead(opts.restaurantName), tailOf(offer));
+  const tail = opts.hasOffer
+    ? smsTail(offerUrl(opts.origin, 'x'.repeat(32)), opts.promoCode)
+    : smsTail();
+  return roomBetween(brandLead(opts.restaurantName), tail);
 }
 
 /** The broadcast text. The restaurant's name leads: it is the only sender identification a guest gets. */
 export function broadcastSms(data: BroadcastSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = tailOf(data.offer);
+  // The offer's code and link on an offer drop; STOP either way.
+  const tail = smsTail(data.offer?.url, data.offer?.promoCode);
 
   // Clamped as a last resort: the composer refused anything longer, but the
   // budget can move under a saved draft.

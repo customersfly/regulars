@@ -1,15 +1,6 @@
 import type { SmsMessage } from '../twilio';
 import { textMessage, type OfferSmsData } from './text-message';
-import {
-  clampBrand,
-  clamp,
-  gsm7,
-  MIN_DESCRIPTION,
-  offerTail,
-  septets,
-  SMS_LIMIT,
-  STOP_NOTICE
-} from '$lib/sms';
+import { clampBrand, clamp, gsm7, MIN_DESCRIPTION, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 
 /**
  * The welcome text, assembled against a septet budget rather than a fixed
@@ -17,7 +8,7 @@ import {
  */
 export function welcomeOfferSms(data: OfferSmsData): SmsMessage {
   const brand = clampBrand(data.restaurantName);
-  const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
+  const tail = smsTail(data.offerUrl, data.promoCode);
 
   // " VIP:" is the first thing to give up when a long URL leaves no room.
   const withVip = `${brand} VIP:`;

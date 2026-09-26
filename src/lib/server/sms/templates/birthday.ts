@@ -1,13 +1,4 @@
-import {
-  brandLead,
-  clamp,
-  gsm7,
-  MIN_DESCRIPTION,
-  offerTail,
-  septets,
-  SMS_LIMIT,
-  STOP_NOTICE
-} from '$lib/sms';
+import { brandLead, clamp, gsm7, MIN_DESCRIPTION, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
 import { textMessage, type OfferSmsData } from './text-message';
 import { firstName } from '$lib/guest-name';
@@ -28,7 +19,7 @@ export interface BirthdaySmsData extends OfferSmsData {
  */
 export function birthdaySms(data: BirthdaySmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
+  const tail = smsTail(data.offerUrl, data.promoCode);
 
   const named = `Happy birthday, ${clamp(gsm7(firstName(data.name)), 16)}!`;
   const greeting = septets(`${lead} ${named} ${tail}`) <= SMS_LIMIT ? named : 'Happy birthday!';

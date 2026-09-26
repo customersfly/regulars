@@ -1,13 +1,4 @@
-import {
-  brandLead,
-  clamp,
-  gsm7,
-  MIN_DESCRIPTION,
-  offerTail,
-  septets,
-  SMS_LIMIT,
-  STOP_NOTICE
-} from '$lib/sms';
+import { brandLead, clamp, gsm7, MIN_DESCRIPTION, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
 import { textMessage, type OfferSmsData } from './text-message';
 
@@ -16,9 +7,7 @@ import { textMessage, type OfferSmsData } from './text-message';
  * septets longer on a preview than in production. The description gives way.
  */
 export function reminderSms(data: OfferSmsData): SmsMessage {
-  // The code, the link and the STOP notice have no shorter form; everything
-  // else is measured against what they leave.
-  const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
+  const tail = smsTail(data.offerUrl, data.promoCode);
   const lead = brandLead(data.restaurantName);
 
   let room = SMS_LIMIT - septets(`${lead} ${tail}`);

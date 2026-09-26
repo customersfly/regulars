@@ -5,10 +5,10 @@ import {
   clamp,
   clampBrand,
   gsm7,
-  offerTail,
   segments,
   septets,
   SMS_LIMIT,
+  smsTail,
   STOP_NOTICE
 } from './sms';
 
@@ -116,16 +116,20 @@ describe('brandLead', () => {
   });
 });
 
-describe('offerTail', () => {
-  it('folds the code and the URL', () => {
-    expect(offerTail('https://x.test/go/abc', 'BOGOPIZZA')).toBe(
-      'Code: BOGOPIZZA https://x.test/go/abc'
+describe('smsTail', () => {
+  it('folds the code and the URL, and ends on the STOP notice', () => {
+    expect(smsTail('https://x.test/go/abc', 'BOGOPIZZA')).toBe(
+      `Code: BOGOPIZZA https://x.test/go/abc ${STOP_NOTICE}`
     );
   });
 
-  it('is the URL alone when the campaign has no promo code', () => {
-    expect(offerTail('https://x.test/go/abc', null)).toBe('https://x.test/go/abc');
-    expect(offerTail('https://x.test/go/abc')).toBe('https://x.test/go/abc');
+  it('is the URL and the notice when the campaign has no promo code', () => {
+    expect(smsTail('https://x.test/go/abc', null)).toBe(`https://x.test/go/abc ${STOP_NOTICE}`);
+    expect(smsTail('https://x.test/go/abc')).toBe(`https://x.test/go/abc ${STOP_NOTICE}`);
+  });
+
+  it('is the notice alone for a text with no link', () => {
+    expect(smsTail()).toBe(STOP_NOTICE);
   });
 });
 

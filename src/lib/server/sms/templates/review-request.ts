@@ -1,4 +1,4 @@
-import { brandLead, gsm7, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { brandLead, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
 import { textMessage } from './text-message';
 
@@ -21,7 +21,7 @@ const ASKS = [
 /** The review-request text. Carries no offer code, which is what leaves room for a sentence. */
 export function reviewRequestSms(data: ReviewRequestSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = `${gsm7(data.reviewUrl)} ${STOP_NOTICE}`;
+  const tail = smsTail(data.reviewUrl);
   const room = SMS_LIMIT - septets(`${lead} ${tail}`) - 1;
 
   // The shortest is used even when it does not fit; `textMessage`'s warning is how that gets noticed.

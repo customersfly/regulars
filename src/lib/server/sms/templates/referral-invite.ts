@@ -1,4 +1,4 @@
-import { brandLead, clamp, gsm7, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { brandLead, clamp, gsm7, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
 import { textMessage } from './text-message';
 
@@ -24,7 +24,7 @@ const asks = (reward: string) => [
 /** The referral invite. Carries no offer of its own, which is what leaves room for the promise. */
 export function referralInviteSms(data: ReferralInviteSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = `${gsm7(data.referralUrl)} ${STOP_NOTICE}`;
+  const tail = smsTail(data.referralUrl);
   const room = SMS_LIMIT - septets(`${lead} ${tail}`) - 1;
 
   // The shortest is used even when it does not fit; `textMessage`'s warning is how that gets noticed.

@@ -1,13 +1,4 @@
-import {
-  brandLead,
-  clamp,
-  gsm7,
-  MIN_DESCRIPTION,
-  offerTail,
-  septets,
-  SMS_LIMIT,
-  STOP_NOTICE
-} from '$lib/sms';
+import { brandLead, clamp, gsm7, MIN_DESCRIPTION, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
 import { textMessage, type OfferSmsData } from './text-message';
 import { firstName } from '$lib/guest-name';
@@ -25,7 +16,7 @@ export interface ReferralRewardSmsData extends OfferSmsData {
  */
 export function referralRewardSms(data: ReferralRewardSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
+  const tail = smsTail(data.offerUrl, data.promoCode);
   const friend = clamp(gsm7(firstName(data.friendName)), 16);
 
   // Longest first. Each leaves the description its minimum, or the next is tried.
