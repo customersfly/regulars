@@ -81,6 +81,9 @@ const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-
 const FONT_DISPLAY = FONT_SANS;
 const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
 
+/** The small tracked-caps label beside a promo code and over a sign-in code or a quote. */
+const CAPS_LABEL = `font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};`;
+
 export function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -139,7 +142,7 @@ export function offerTicket(
     ? `
 <tr><td style="border-top:2px dashed ${PALETTE.ink};padding:12px 18px 14px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td valign="middle" style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};">Use code at checkout</td>
+<td valign="middle" style="${CAPS_LABEL}">Use code at checkout</td>
 <td valign="middle" align="right" style="font-family:${FONT_MONO};font-size:22px;font-weight:700;line-height:1.2;letter-spacing:0.1em;word-break:break-all;color:${PALETTE.ink};">${escapeHtml(promoCode)}</td>
 </tr></table>
 </td></tr>`
@@ -165,7 +168,7 @@ export function offerTickets(
 export function codeBlock(code: string, label: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border-collapse:separate;border:2px solid ${PALETTE.ink};border-radius:16px;"><tr>
 <td style="padding:16px 18px;">
-<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};">${escapeHtml(label)}</div>
+<div style="${CAPS_LABEL}">${escapeHtml(label)}</div>
 <div style="font-family:${FONT_MONO};font-size:26px;font-weight:700;line-height:1.2;letter-spacing:0.12em;word-break:break-all;color:${PALETTE.ink};margin:8px 0 0;">${escapeHtml(code)}</div>
 </td></tr></table>`;
 }
@@ -174,15 +177,12 @@ export function codeBlock(code: string, label: string): string {
  * Somebody else's words, set apart from ours, line breaks kept. `text` is plain
  * text and is escaped here; it must never take markup.
  */
-export function quoteBlock(text: string, label?: string): string {
-  const caption = label
-    ? `<div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};margin:0 0 8px;">${escapeHtml(label)}</div>`
-    : '';
+export function quoteBlock(text: string, label: string): string {
   // CRLF first, or a Windows-typed message gains a stray carriage return per break.
   const body = escapeHtml(text).replaceAll('\r\n', '\n').replaceAll('\n', '<br />');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr>
 <td bgcolor="${PALETTE.canvas}" style="border:1px solid ${PALETTE.hairline};border-radius:16px;background:${PALETTE.canvas};padding:18px 20px;">
-${caption}<div style="font-family:${FONT_SANS};font-size:15px;line-height:1.65;color:${PALETTE.ink};">${body}</div>
+<div style="${CAPS_LABEL}margin:0 0 8px;">${escapeHtml(label)}</div><div style="font-family:${FONT_SANS};font-size:15px;line-height:1.65;color:${PALETTE.ink};">${body}</div>
 </td></tr></table>`;
 }
 
