@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
-import { FETCH_DAYS, localDay } from './dashboard-history';
+import { historyStart, localDay } from './dashboard-history';
 import { REFERRAL_SOURCE, REFERRAL_SOURCE_ID } from './referrals';
 import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';
@@ -195,10 +195,7 @@ export async function signupSources(scope: {
     .from(customer)
     .leftJoin(offer, welcomeOfferJoin(scope.welcomeCampaignId))
     .where(
-      and(
-        eq(customer.restaurantId, scope.restaurantId),
-        gte(customer.createdAt, sql`now() - make_interval(days => ${FETCH_DAYS})`)
-      )
+      and(eq(customer.restaurantId, scope.restaurantId), gte(customer.createdAt, historyStart()))
     )
     // By position: Drizzle qualifies a column inside `group by` but not in the
     // select list, so repeating the expression would not match.

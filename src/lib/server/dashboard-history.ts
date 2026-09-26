@@ -14,7 +14,10 @@ import { todayInZone } from './time';
  */
 
 /** A margin over the two windows `series` compares, so neither end is clipped. */
-export const FETCH_DAYS = HISTORY_DAYS + 2;
+const FETCH_DAYS = HISTORY_DAYS + 2;
+
+/** Where every dashboard series' fetch begins, in SQL. */
+export const historyStart = () => sql`now() - make_interval(days => ${FETCH_DAYS})`;
 
 export interface HistoryScope {
   restaurantId: string;
@@ -48,7 +51,7 @@ export const BY_DAY = sql`1`;
 
 export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHistory> {
   const { restaurantId, timezone, campaignId } = scope;
-  const since = sql`now() - make_interval(days => ${FETCH_DAYS})`;
+  const since = historyStart();
 
   // `isNotNull` is implied by the window, and spelled out so the partial
   // `clicked_at is not null` index matches.
