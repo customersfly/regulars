@@ -117,19 +117,19 @@ function isEditable(status: string): boolean {
   return EDITABLE.includes(status as BroadcastStatus);
 }
 
-/**
- * Everyone a run would mail. `before` freezes the audience at the run's start.
- * Offers a guest already holds are deliberately no part of this: an offer never
- * expires, so skipping on it would exclude anyone ever sent one for good. The
- * message-claim anti-join in the drain's due query is what prevents a double send.
- */
-export interface AudienceOptions {
-  /** Freeze the audience at this instant. Omitted means "as of now".*/
+interface AudienceOptions {
+  /** Freeze the audience at this instant, the run's start. Omitted means "as of now". */
   before?: Date;
   /** The campaign's `channels`. Defaults to email. */
   channels?: string;
 }
 
+/**
+ * Everyone a run would mail. Offers a guest already holds are deliberately no
+ * part of this: an offer never expires, so skipping on it would exclude anyone
+ * ever sent one for good. The message-claim anti-join in the drain's due query
+ * is what prevents a double send.
+ */
 export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
   const { before, channels = 'email' } = opts;
   return and(
@@ -503,13 +503,11 @@ export async function ensureRun(campaignId: string, plannedRecipients: number): 
 }
 
 /** Starts a broadcast, now or at a time. Does not send: the drain picks it up on its next minute. */
-export async function startBroadcast(args: {
-  restaurantId: string;
-  campaignId: string;
-  scheduledFor?: Date | null;
-}): Promise<StartResult> {
-  const { restaurantId, campaignId, scheduledFor } = args;
-
+export async function startBroadcast(
+  restaurantId: string,
+  campaignId: string,
+  scheduledFor: Date | null = null
+): Promise<StartResult> {
   const existing = await getBroadcast(restaurantId, campaignId);
   // A broadcast sends once; the database no longer forces this (the active-offer index keys on the run).
   if (!existing || !isEditable(existing.status)) return { ok: false, reason: 'not-startable' };
@@ -546,7 +544,7 @@ export async function startBroadcast(args: {
         inArray(campaign.status, EDITABLE)
       )
     )
-    .returning({ id: campaign.id, previous: campaign.status });
+    .returning({ id: campaign.id });
   if (started.length === 0) return { ok: false, reason: 'not-startable' };
 
   const withinLimit = await consumeRateLimit(

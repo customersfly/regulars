@@ -248,11 +248,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const { scheduledFor, message } = parseScheduledFor(when, rest.timezone);
       if (message) return fail(400, { message });
 
-      const result = await startBroadcast({
-        restaurantId: rest.id,
-        campaignId: campaignId(event),
-        scheduledFor
-      });
+      const result = await startBroadcast(rest.id, campaignId(event), scheduledFor);
       if (!result.ok) return fail(400, { message: START_MESSAGES[result.reason] });
       return { started: true as const, scheduled: result.scheduled };
     },
