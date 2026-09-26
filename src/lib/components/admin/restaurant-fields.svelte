@@ -9,7 +9,6 @@
 
 <script lang="ts">
   import { formatCount } from '$lib/format';
-  import { untrack } from 'svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
@@ -66,8 +65,9 @@
   let online = $derived(redeemsOnline(modeOf(values.redemption)));
 
   let matched = $state<PlaceDetails | null>(null);
-  // Suppresses slug auto-suggestion once the admin types their own.
-  let slugTouched = $state(untrack(() => mode === 'settings'));
+  // Suppresses slug auto-suggestion once the admin types their own. Settings
+  // never suggests one: the slug is fixed there.
+  let slugTouched = false;
 
   function onNameInput() {
     if (settings || slugTouched) return;
