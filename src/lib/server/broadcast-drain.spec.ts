@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { unpaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import {
   daysFromNow,
@@ -11,7 +12,8 @@ import {
   makeRestaurant,
   makeRun,
   makeTemplate,
-  makeWelcome
+  makeWelcome,
+  makeWelcomedOffer
 } from '../../tests/support/seed';
 import {
   campaignsNeedingDrain,
@@ -326,60 +328,49 @@ describe('runDueBroadcasts', () => {
 
   it('stops mid-batch when the broadcast is cancelled while it sends', async () => {
     // The stop-check fires every STOP_CHECK_EVERY recipients, so the drain's
-    // GAP_MS pacing is collapsed to zero. Not fake timers: PGlite's own async
-    // work resolves on real timers and freezing the clock would deadlock it.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    // GAP_MS pacing is collapsed to zero.
+    unpaced();
 
-    try {
-      const { rest, broadcast, customers } = await sending(40);
-      const { sendEmail } = await emailSpy();
-      let calls = 0;
-      sendEmail.mockImplementation(async () => {
-        if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
-        return { ok: true, id: `re_${calls}` };
-      });
+    const { rest, broadcast, customers } = await sending(40);
+    const { sendEmail } = await emailSpy();
+    let calls = 0;
+    sendEmail.mockImplementation(async () => {
+      if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
+      return { ok: true, id: `re_${calls}` };
+    });
 
-      const tick = await runDueBroadcasts(ORIGIN);
+    const tick = await runDueBroadcasts(ORIGIN);
 
-      expect(tick.runs[0].stopped).toBe(true);
-      expect(tick.runs[0].finished).toBe(false);
-      expect(calls).toBeLessThan(customers.length);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(tick.runs[0].stopped).toBe(true);
+    expect(tick.runs[0].finished).toBe(false);
+    expect(calls).toBeLessThan(customers.length);
   });
 
   it('does not call a paused broadcast sent when recipients are left', async () => {
     // Unlike a cancel, a pause leaves the run `running`, so the completion
     // CAS could fire with guests unreached.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest, broadcast, run } = await sending(40);
-      const db = await testDb();
-      const { sendEmail } = await emailSpy();
-      let calls = 0;
-      sendEmail.mockImplementation(async () => {
-        if (++calls === 1) {
-          await db.execute(sql`update "restaurant" set paused_at = now() where id = ${rest.id}`);
-        }
-        return { ok: true, id: `re_${calls}` };
-      });
+    const { rest, broadcast, run } = await sending(40);
+    const db = await testDb();
+    const { sendEmail } = await emailSpy();
+    let calls = 0;
+    sendEmail.mockImplementation(async () => {
+      if (++calls === 1) {
+        await db.execute(sql`update "restaurant" set paused_at = now() where id = ${rest.id}`);
+      }
+      return { ok: true, id: `re_${calls}` };
+    });
 
-      const tick = await runDueBroadcasts(ORIGIN);
+    const tick = await runDueBroadcasts(ORIGIN);
 
-      expect(tick.runs[0].stopped).toBe(true);
-      expect(tick.runs[0].finished).toBe(false);
+    expect(tick.runs[0].stopped).toBe(true);
+    expect(tick.runs[0].finished).toBe(false);
 
-      const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
-      expect(c.status).toBe('sending');
-      const [r] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
-      expect(r.status).toBe('running');
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+    expect(c.status).toBe('sending');
+    const [r] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    expect(r.status).toBe('running');
   });
 
   it('refuses to drain a paused restaurant', async () => {
@@ -492,19 +483,16 @@ describe('the stale-claim sweep', () => {
   it('settles a broadcast claim its Worker abandoned, letting the run finish', async () => {
     const { rest, broadcast, run, customers } = await sending(1);
     const db = await testDb();
-    const [claim] = await db
-      .insert(message)
-      .values({
+    const claim = await makeMessage(
+      {
         restaurantId: rest.id,
         customerId: customers[0].id,
         campaignId: broadcast.id,
         runId: run.id,
-        channel: 'email',
-        kind: 'initial',
-        recipient: customers[0].email,
-        status: 'pending'
-      })
-      .returning();
+        recipient: customers[0].email
+      },
+      { status: 'pending' }
+    );
     await age(claim.id, STALE_PENDING_MINUTES + 1);
 
     const tick = await runDueBroadcasts(ORIGIN);
@@ -520,28 +508,18 @@ describe('the stale-claim sweep', () => {
   it('settles an abandoned reminder too, which belongs to no run at all', async () => {
     // The sequence tests whether a row exists, so a stuck `pending` reminder
     // would silently cost the guest that stage.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id
-    });
+    const { rest, welcome, cust, off } = await makeWelcomedOffer();
     const db = await testDb();
-    const [claim] = await db
-      .insert(message)
-      .values({
+    const claim = await makeMessage(
+      {
         restaurantId: rest.id,
         customerId: cust.id,
         campaignId: welcome.id,
         offerId: off.id,
-        channel: 'email',
-        kind: 'reminder',
-        recipient: cust.email,
-        status: 'pending'
-      })
-      .returning();
+        recipient: cust.email
+      },
+      { kind: 'reminder', status: 'pending' }
+    );
     await age(claim.id, STALE_PENDING_MINUTES + 1);
 
     const tick = await runDueBroadcasts(ORIGIN);

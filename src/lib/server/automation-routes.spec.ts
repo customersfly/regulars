@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { thrownBy } from '../../tests/support/thrown';
+import { formEvent } from '../../tests/support/requests';
 import {
   daysFromNow,
   makeAutomation,
@@ -38,14 +39,8 @@ function actionsFor(resolve: () => Promise<typeof REST>, type: AutomationType = 
   return automationActions({ resolve, type: () => type });
 }
 
-function eventPosting(fields: Record<string, string>) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  return {
-    request: { formData: async () => form },
-    url: new URL('https://customersfly.com/dashboard/testaurant/campaigns')
-  } as unknown as RequestEvent;
-}
+const eventPosting = (fields: Record<string, string>) =>
+  formEvent('https://customersfly.com/dashboard/testaurant/campaigns', fields) as RequestEvent;
 
 async function save(
   restaurantId: string,

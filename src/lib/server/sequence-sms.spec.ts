@@ -1,6 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { unpaced } from '../../tests/support/pacing';
+import { exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeBroadcast,
@@ -9,7 +11,8 @@ import {
   makeOffer,
   makeRestaurant,
   makeWelcome,
-  makeWelcomedGuest
+  makeWelcomedGuest,
+  makeWelcomedOffer
 } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
 import { runSequence } from './sequence';
@@ -25,52 +28,28 @@ const NOW = new Date('2026-07-22T12:00:00Z');
 const DAYS = 86_400_000;
 
 /** A guest four days past their unredeemed offer, so a reminder is due. */
-async function reminderDue(
+function reminderDue(
   opts: { reminderChannels?: string; channels?: string } = {},
   custOver: Parameters<typeof makeWelcomedGuest>[1] = { smsConsentAt: new Date() }
 ) {
-  const { rest, welcome, cust } = await makeWelcomedGuest({}, custOver, {
+  return makeWelcomedOffer({ issuedAt: new Date(NOW.getTime() - 4.5 * DAYS) }, {}, custOver, {
     channels: opts.channels ?? 'both',
     reminderChannels: opts.reminderChannels ?? 'both'
   });
-  const off = await makeOffer(
-    { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-    {
-      issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
-    }
-  );
-  return { rest, welcome, cust, off };
 }
 
 /** A guest who redeemed yesterday, so a review request is due. */
-async function reviewDue(opts: { reviewChannels?: string } = {}) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(
+function reviewDue(opts: { reviewChannels?: string } = {}) {
+  return makeWelcomedOffer(
+    {
+      issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+    },
     {},
     { smsConsentAt: new Date() },
     { reviewChannels: opts.reviewChannels ?? 'both' }
   );
-  const off = await makeOffer(
-    { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-    {
-      issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
-    }
-  );
-  return { rest, welcome, cust, off };
 }
-
-/**
- * Collapses the sequence's pacing sleeps to zero, for a run with more rows
- * than the real gap would let through. Undone after every test.
- */
-function unpaced() {
-  const realSetTimeout = globalThis.setTimeout;
-  vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 async function rowsFor(offerId: string) {
   const db = await testDb();
@@ -190,11 +169,7 @@ describe('the reminder stage by text', () => {
     const { reminders } = await runSequence(ORIGIN, NOW);
 
     expect(reminders).toMatchObject({ sent: 1, sentSms: 0 });
-    const db = await testDb();
-    const counts = await db.execute<{ key: string; count: number }>(
-      sql`select key, count from rate_limit where key like 'sms:%'`
-    );
-    for (const row of counts.rows) expect(Number(row.count)).toBe(0);
+    for (const count of (await rateLimitCounts('sms:')).values()) expect(count).toBe(0);
   });
 
   it('comes back for a text whose email already went out', async () => {
@@ -244,10 +219,7 @@ describe('the reminder stage by text', () => {
 
   it('leaves the guest owed a text when the day’s budget is gone, and claims nothing', async () => {
     const { off } = await reminderDue();
-    const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-    );
+    await exhaustRateLimit('sms:global');
 
     const { reminders } = await runSequence(ORIGIN, NOW);
 
@@ -338,18 +310,14 @@ describe('the reminder stage by text', () => {
       );
     }
 
-    const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
-    await makeOffer(
-      { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
-      {
-        issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
-      }
+    const mailer = await makeWelcomedOffer(
+      { issuedAt: new Date(NOW.getTime() - 4.5 * DAYS) },
+      {},
+      {},
+      { reminderChannels: 'email' }
     );
 
-    const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-    );
+    await exhaustRateLimit('sms:global');
 
     const { reminders } = await runSequence(ORIGIN, NOW);
 
@@ -383,12 +351,11 @@ describe('the reminder stage by text', () => {
       );
     }
 
-    const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
-    await makeOffer(
-      { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
-      {
-        issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
-      }
+    const mailer = await makeWelcomedOffer(
+      { issuedAt: new Date(NOW.getTime() - 4.5 * DAYS) },
+      {},
+      {},
+      { reminderChannels: 'email' }
     );
 
     const { sendSms } = await smsSpy();
@@ -406,19 +373,11 @@ describe('the reminder stage by text', () => {
     unpaced();
 
     // Oldest offer in the window, so its text is the first thing tried.
-    const texter = await makeWelcomedGuest(
+    await makeWelcomedOffer(
+      { issuedAt: new Date(NOW.getTime() - 6 * DAYS) },
       {},
       { smsConsentAt: new Date() },
-      {
-        channels: 'both',
-        reminderChannels: 'both'
-      }
-    );
-    await makeOffer(
-      { restaurantId: texter.rest.id, customerId: texter.cust.id, campaignId: texter.welcome.id },
-      {
-        issuedAt: new Date(NOW.getTime() - 6 * DAYS)
-      }
+      { channels: 'both', reminderChannels: 'both' }
     );
 
     // A different restaurant, on email alone, with more than one page of them.

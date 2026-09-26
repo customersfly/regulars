@@ -37,3 +37,8 @@ export function fakeBucket() {
 }
 
 export type FakeBucket = ReturnType<typeof fakeBucket>;
+
+/** What the PDF upload specs post: short, and opening with the magic bytes the upload checks. */
+export const PDF_TEXT = '%PDF-1.7\nfake body';
+
+export const pdfFile = () => new File([PDF_TEXT], 'card.pdf', { type: 'application/pdf' });

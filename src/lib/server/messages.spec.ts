@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { segments } from '$lib/sms';
+import { LONG_NAME, PREVIEW_ORIGIN } from '../../tests/support/sms-fixtures';
 import { compose, messageTypeOf, type Message, type MessageType, type Sender } from './messages';
 
 /**
@@ -91,14 +92,13 @@ describe('every guest message', () => {
 
   it('names the logo by slug, from the same origin as every other link', () => {
     // By slug and not by object key: the email outlives the object.
-    const preview = 'https://pr-142-customersfly.customersfly.workers.dev';
     const email = compose(
       EXAMPLES.welcome,
       { ...sender, logoKey: 'abc.png' },
       guest,
-      preview
+      PREVIEW_ORIGIN
     ).email();
-    expect(email.html).toContain(`<img src="${preview}/testaurant/logo"`);
+    expect(email.html).toContain(`<img src="${PREVIEW_ORIGIN}/testaurant/logo"`);
     expect(email.html).not.toContain('abc.png');
     expect(compose(EXAMPLES.welcome, sender, guest, ORIGIN).email().html).not.toContain('<img');
   });
@@ -138,9 +138,9 @@ describe('the review request', () => {
   it('still fits one segment on a preview deployment, whose origin is longer', () => {
     const sms = compose(
       EXAMPLES['review-request'],
-      { ...sender, name: 'The Extraordinarily Long Restaurant Name Company Limited' },
+      { ...sender, name: LONG_NAME },
       guest,
-      'https://pr-142-customersfly.customersfly.workers.dev'
+      PREVIEW_ORIGIN
     ).sms();
     expect(segments(sms.body)).toBe(1);
   });

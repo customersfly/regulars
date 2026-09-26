@@ -1,8 +1,15 @@
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { unpaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
-import { makeCustomer, makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import {
+  makeCustomer,
+  makeMessage,
+  makeOffer,
+  makeWelcomedGuest,
+  makeWelcomedOffer
+} from '../../tests/support/seed';
 import { message, offer } from './db/schema';
 import { GAP_MS } from './pass';
 import { runSequence } from './sequence';
@@ -14,21 +21,17 @@ const HOURS = 3_600_000;
 const DAYS = 86_400_000;
 
 /** An offer issued `daysAgo` days before NOW, unclicked unless told otherwise. */
-async function offerAged(
+function offerAged(
   daysAgo: number,
   over: Parameters<typeof makeOffer>[1] = {},
   restOver: Parameters<typeof makeWelcomedGuest>[0] = {},
   custOver: Parameters<typeof makeWelcomedGuest>[1] = {}
 ) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(restOver, custOver);
-  const off = await makeOffer(
-    { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-    {
-      issuedAt: new Date(NOW.getTime() - daysAgo * DAYS),
-      ...over
-    }
+  return makeWelcomedOffer(
+    { issuedAt: new Date(NOW.getTime() - daysAgo * DAYS), ...over },
+    restOver,
+    custOver
   );
-  return { rest, welcome, cust, off };
 }
 
 /** One restaurant, `size` guests, every offer issued at the same instant, as a broadcast leaves them. */
@@ -46,18 +49,10 @@ async function cohort(size: number, daysAgo = 4.5) {
 }
 
 /**
- * Collapses the sequence's pacing sleeps to zero. Not fake timers: PGlite
- * resolves its own async work on real timers and freezing them deadlocks it.
- */
-function unpaced() {
-  const realSetTimeout = globalThis.setTimeout;
-  vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
-}
-
-/**
- * Only `Date` is faked; timers stay real for PGlite. The run's own paced
- * sleeps advance the fake clock. Only sleeps of exactly `GAP_MS` advance it:
- * the stub is global, and PGlite's internal timers must not move the clock.
+ * Pacing that takes no real time but still moves the clock. Only `Date` is
+ * faked; timers stay real for PGlite (see `unpaced`). Only sleeps of exactly
+ * `GAP_MS` advance it: the stub is global, and PGlite's internal timers must
+ * not move the clock.
  */
 function virtuallyPaced() {
   const realSetTimeout = globalThis.setTimeout;
@@ -71,6 +66,10 @@ function virtuallyPaced() {
     }
     return realSetTimeout(fn, 0);
   }) as typeof setTimeout);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 }
 
 describe('the reminder stage', () => {
@@ -367,11 +366,6 @@ describe('draining the window', () => {
   beforeEach(async () => {
     await resetDb();
     await resetProviders();
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   it('sends a cohort larger than one page in a single run', async () => {

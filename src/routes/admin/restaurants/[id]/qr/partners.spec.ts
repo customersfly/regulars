@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../../../../tests/support/db';
+import { formEvent } from '../../../../../tests/support/requests';
 import {
   makeCustomer,
   makePartner,
@@ -16,16 +17,11 @@ import { actions, load } from './+page.server';
  * restaurant in the URL on the way out.
  */
 
-function eventFor(id: string, fields: Record<string, string> = {}) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  return {
+const eventFor = (id: string, fields: Record<string, string> = {}) =>
+  ({
     params: { id },
-    url: new URL(`https://test.local/admin/restaurants/${id}/qr`),
-    request: { formData: async () => form },
-    platform: undefined
-  } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.addPartner>[0];
-}
+    ...formEvent(`https://test.local/admin/restaurants/${id}/qr`, fields)
+  }) as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.addPartner>[0];
 
 type Loaded = {
   partners: {

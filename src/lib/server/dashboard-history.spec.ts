@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { testDb, resetDb } from '../../tests/support/db';
+import { resetDb } from '../../tests/support/db';
 import {
   makeBroadcast,
   makeCustomer,
   makeOffer,
   makeRestaurant,
+  makeReviewReading,
   makeWelcome,
   makeWelcomedGuest
 } from '../../tests/support/seed';
-import { reviewCountEntry } from './db/schema';
 import { dashboardHistory, localToday } from './dashboard-history';
 
 // Mostly one thing: a day on this dashboard is a day in the restaurant's own timezone.
@@ -17,18 +17,6 @@ beforeEach(resetDb);
 
 /** A restaurant in Eastern time, where UTC is 4–5 hours ahead of local. */
 const eastern = () => makeRestaurant({ timezone: 'America/New_York' });
-
-async function addReading(
-  restaurantId: string,
-  count: number,
-  createdAt: Date,
-  rating: number | null = 4.5
-) {
-  const db = await testDb();
-  await db
-    .insert(reviewCountEntry)
-    .values({ restaurantId, count, rating, source: 'places', createdAt });
-}
 
 describe('localToday', () => {
   it('reads the date in the restaurant’s zone, not the server’s', () => {
@@ -227,8 +215,8 @@ describe('review readings', () => {
     const rest = await eastern();
     const now = new Date();
     const morning = new Date(now.getTime() - 6 * 3_600_000);
-    await addReading(rest.id, 110, morning);
-    await addReading(rest.id, 114, now);
+    await makeReviewReading(rest.id, 110, morning);
+    await makeReviewReading(rest.id, 114, now);
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
@@ -243,8 +231,8 @@ describe('review readings', () => {
     // Why this is not `max(count)` per day.
     const rest = await eastern();
     const now = new Date();
-    await addReading(rest.id, 114, new Date(now.getTime() - 3_600_000));
-    await addReading(rest.id, 113, now);
+    await makeReviewReading(rest.id, 114, new Date(now.getTime() - 3_600_000));
+    await makeReviewReading(rest.id, 113, now);
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
@@ -255,9 +243,9 @@ describe('review readings', () => {
 
   it('returns the last reading before the window as the opening level', async () => {
     const rest = await eastern();
-    await addReading(rest.id, 40, new Date(Date.now() - 400 * 86_400_000));
-    await addReading(rest.id, 87, new Date(Date.now() - 300 * 86_400_000));
-    await addReading(rest.id, 114, new Date());
+    await makeReviewReading(rest.id, 40, new Date(Date.now() - 400 * 86_400_000));
+    await makeReviewReading(rest.id, 87, new Date(Date.now() - 300 * 86_400_000));
+    await makeReviewReading(rest.id, 114, new Date());
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
@@ -270,7 +258,7 @@ describe('review readings', () => {
 
   it('has no baseline when every reading is inside the window', async () => {
     const rest = await eastern();
-    await addReading(rest.id, 114, new Date());
+    await makeReviewReading(rest.id, 114, new Date());
 
     const history = await dashboardHistory({
       restaurantId: rest.id,
@@ -282,7 +270,7 @@ describe('review readings', () => {
   it('excludes another restaurant’s readings', async () => {
     const mine = await eastern();
     const theirs = await eastern();
-    await addReading(theirs.id, 500, new Date());
+    await makeReviewReading(theirs.id, 500, new Date());
 
     const history = await dashboardHistory({
       restaurantId: mine.id,

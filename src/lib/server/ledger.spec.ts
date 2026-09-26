@@ -4,10 +4,9 @@ import { resetDb, testDb } from '../../tests/support/db';
 import {
   makeBroadcast,
   makeCustomer,
-  makeOffer,
   makeRestaurant,
   makeRun,
-  makeWelcomedGuest
+  makeWelcomedOffer
 } from '../../tests/support/seed';
 import { message } from './db/schema';
 import {
@@ -20,15 +19,7 @@ import {
   type ScheduledClaim
 } from './ledger';
 
-async function scene() {
-  const base = await makeWelcomedGuest();
-  const off = await makeOffer({
-    restaurantId: base.rest.id,
-    customerId: base.cust.id,
-    campaignId: base.welcome.id
-  });
-  return { ...base, off };
-}
+const scene = () => makeWelcomedOffer();
 
 /** The claim for that scene's offer. */
 function claimFor(s: Awaited<ReturnType<typeof scene>>, over: Partial<ScheduledClaim> = {}) {

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SITE_URL } from '$lib/constants';
 import { resetDb, testDb } from '../../tests/support/db';
@@ -44,8 +44,8 @@ async function ageAlert(job: string, interval: string) {
 
 async function rowFor(job: string) {
   const db = await testDb();
-  const [row] = await db.select().from(jobRun);
-  return row?.job === job ? row : undefined;
+  const [row] = await db.select().from(jobRun).where(eq(jobRun.job, job));
+  return row;
 }
 
 describe('recordJobSuccess', () => {

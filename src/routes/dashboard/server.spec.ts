@@ -47,7 +47,7 @@ describe('/dashboard chooser', () => {
 
   it('draws each restaurant with its mark, its state and its figures', async () => {
     const busy = await makeRestaurant({ name: 'Alpha', logoKey: 'logos/alpha' });
-    const quiet = await makeRestaurant({ name: 'Zulu', pausedAt: new Date() });
+    await makeRestaurant({ name: 'Zulu', pausedAt: new Date() });
     const { campaign } = await makeWelcome(busy.id);
     const guest = await makeCustomer(busy.id);
     await makeOffer(

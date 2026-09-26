@@ -1,13 +1,6 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
-import {
-  makeCustomer,
-  makeMessage,
-  makeOffer,
-  makeRestaurant,
-  makeWelcome
-} from '../../../tests/support/seed';
+import { findRow, resetDb } from '../../../tests/support/db';
+import { makeMessage, makeWelcomedOffer } from '../../../tests/support/seed';
 import { signedRequest } from '../../../tests/support/svix-sign';
 import { message } from '$lib/server/db/schema';
 import { POST } from './+server';
@@ -18,14 +11,7 @@ const SECRET = process.env.RESEND_WEBHOOK_SECRET!;
 
 /** A delivered ledger row with a known provider id. */
 async function sentMessage(over: Parameters<typeof makeMessage>[1] = {}) {
-  const rest = await makeRestaurant();
-  const { campaign: welcome } = await makeWelcome(rest.id);
-  const cust = await makeCustomer(rest.id);
-  const off = await makeOffer({
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id
-  });
+  const { rest, welcome, cust, off } = await makeWelcomedOffer();
   const row = await makeMessage(
     { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id, offerId: off.id },
     { status: 'sent', providerId: 're_known', sentAt: new Date('2026-07-22T10:00:00Z'), ...over }
@@ -33,11 +19,7 @@ async function sentMessage(over: Parameters<typeof makeMessage>[1] = {}) {
   return { rest, cust, row };
 }
 
-async function rowById(id: string) {
-  const db = await testDb();
-  const [row] = await db.select().from(message).where(eq(message.id, id));
-  return row;
-}
+const rowById = (id: string) => findRow(message, id);
 
 /** Posts an event, correctly signed unless told otherwise. */
 async function post(payload: unknown, opts: Partial<Parameters<typeof signedRequest>[0]> = {}) {

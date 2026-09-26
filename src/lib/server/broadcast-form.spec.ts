@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { formOf } from '../../tests/support/requests';
+import { PREVIEW_ORIGIN } from '../../tests/support/sms-fixtures';
 import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
 
 const NY = 'America/New_York';
@@ -13,9 +15,8 @@ function ctx(over: Record<string, unknown> = {}) {
   };
 }
 
-function form(over: Record<string, string> = {}) {
-  const data = new FormData();
-  const values = {
+const form = (over: Record<string, string> = {}) =>
+  formOf({
     name: 'Summer special',
     subject: 'A treat for you',
     body: 'Come by this week.',
@@ -23,10 +24,7 @@ function form(over: Record<string, string> = {}) {
     smsBody: '',
     templateId: '',
     ...over
-  };
-  for (const [key, value] of Object.entries(values)) data.set(key, value);
-  return data;
-}
+  });
 
 describe('parseScheduledFor', () => {
   it('reads the send time on the restaurant clock, not the server clock', () => {
@@ -116,10 +114,9 @@ describe('the channels a broadcast sends on', () => {
     const smsBody = 'x'.repeat(40);
     const fields = { channels: 'both', templateId: 't1', smsBody };
     expect(parseBroadcastForm(form(fields), ctx()).message).toBeNull();
-    expect(
-      parseBroadcastForm(form(fields), ctx({ origin: 'https://pr-142-customersfly-com.pages.dev' }))
-        .message
-    ).toMatch(/characters too long/);
+    expect(parseBroadcastForm(form(fields), ctx({ origin: PREVIEW_ORIGIN })).message).toMatch(
+      /characters too long/
+    );
   });
 
   it('leaves more room when there is no offer to carry', () => {

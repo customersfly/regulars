@@ -1,74 +1,59 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { http, HttpResponse } from 'msw';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { setEnv } from '../../tests/support/env';
-import { makeRestaurant } from '../../tests/support/seed';
-import { rateLimit, reviewCountEntry } from './db/schema';
+import { interceptRequests, PLACES_DETAILS_URL, server } from '../../tests/support/msw';
+import { exhaustRateLimit } from '../../tests/support/rate-limit';
+import { makeRestaurant, makeReviewReading } from '../../tests/support/seed';
+import { reviewCountEntry } from './db/schema';
 import { refreshReviewCounts } from './reviews';
 
-/**
- * The scheduled Google review refresh. Places is reached through the global
- * `fetch`, stubbed per test and restored after it: a spy on a global, not a
- * module mock, so the shared registry is untouched.
- */
+// The refresh against a fake Google: which restaurants are asked about, and
+// what a reading, a missing count and a failure each leave behind.
 
-/** What Places answers for each place ID; an Error makes that call fail. */
-type Answers = Record<string, { rating?: number; userRatingCount?: number } | Error>;
+interceptRequests();
 
-let fetchSpy: MockInstance<typeof fetch> | undefined;
+const HOUR = 3_600_000;
 
-function placesAnswering(answers: Answers) {
-  fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const placeId = decodeURIComponent(String(input).split('/').at(-1) ?? '');
-    const answer = answers[placeId];
-    if (answer instanceof Error) return new Response(answer.message, { status: 500 });
-    return Response.json({ id: placeId, ...answer });
-  });
-  return fetchSpy;
+/** Google's answer per place ID: its review figures, or an HTTP status to fail with. Records who was asked. */
+function googleAnswers(
+  answers: Record<string, { rating?: number; userRatingCount?: number } | number>
+) {
+  const asked: string[] = [];
+  server.use(
+    http.get(PLACES_DETAILS_URL, ({ params }) => {
+      const placeId = String(params.placeId);
+      asked.push(placeId);
+      const answer = answers[placeId];
+      return typeof answer === 'number'
+        ? new HttpResponse('unavailable', { status: answer })
+        : HttpResponse.json({ id: placeId, ...answer });
+    })
+  );
+  return asked;
 }
 
-async function readingsFor(restaurantId: string) {
+async function readings() {
   const db = await testDb();
   return db
-    .select({ count: reviewCountEntry.count, rating: reviewCountEntry.rating })
-    .from(reviewCountEntry)
-    .where(eq(reviewCountEntry.restaurantId, restaurantId));
+    .select({
+      restaurantId: reviewCountEntry.restaurantId,
+      count: reviewCountEntry.count,
+      rating: reviewCountEntry.rating,
+      source: reviewCountEntry.source
+    })
+    .from(reviewCountEntry);
 }
 
 describe('refreshReviewCounts', () => {
   beforeEach(async () => {
     await resetDb();
-    setEnv({ GOOGLE_PLACES_API_KEY: 'test-key' });
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    setEnv({ GOOGLE_PLACES_API_KEY: 'test-places-key' });
   });
 
-  afterEach(() => {
-    fetchSpy?.mockRestore();
-    fetchSpy = undefined;
-    vi.mocked(console.error).mockRestore();
-  });
-
-  it('skips the run, calling nobody, when no Places key is configured', async () => {
-    setEnv({ GOOGLE_PLACES_API_KEY: '' });
-    const places = placesAnswering({});
-    await makeRestaurant({ googlePlaceId: 'place-a' });
-
-    expect(await refreshReviewCounts()).toMatchObject({ skipped: true, due: 0, written: 0 });
-    expect(places).not.toHaveBeenCalled();
-  });
-
-  it('takes one reading per due restaurant, and only the due ones', async () => {
-    const places = placesAnswering({ 'place-a': { rating: 4.6, userRatingCount: 120 } });
-    const due = await makeRestaurant({ googlePlaceId: 'place-a' });
-    // Each of these is never due: no listing, paused, the demo, or read recently.
-    await makeRestaurant({ googlePlaceId: null });
-    await makeRestaurant({ googlePlaceId: 'place-paused', pausedAt: new Date() });
-    await makeRestaurant({ googlePlaceId: 'place-demo', isDemo: true });
-    const fresh = await makeRestaurant({ googlePlaceId: 'place-fresh' });
-    const db = await testDb();
-    await db
-      .insert(reviewCountEntry)
-      .values({ restaurantId: fresh.id, count: 10, rating: 4, source: 'places' });
+  it('records a reading for a restaurant with a listing', async () => {
+    const rest = await makeRestaurant({ googlePlaceId: 'place-a' });
+    googleAnswers({ 'place-a': { rating: 4.6, userRatingCount: 114 } });
 
     expect(await refreshReviewCounts()).toEqual({
       due: 1,
@@ -77,40 +62,66 @@ describe('refreshReviewCounts', () => {
       errors: 0,
       skipped: false
     });
-    expect(places).toHaveBeenCalledOnce();
-    expect(await readingsFor(due.id)).toEqual([{ count: 120, rating: 4.6 }]);
+    expect(await readings()).toEqual([
+      { restaurantId: rest.id, count: 114, rating: 4.6, source: 'places' }
+    ]);
   });
 
-  it('writes nothing, not a zero, when Google answers without a count', async () => {
-    placesAnswering({ 'place-a': { rating: 4.2 } });
-    const rest = await makeRestaurant({ googlePlaceId: 'place-a' });
+  it('asks only about restaurants due a reading: listed, live, real and not read today', async () => {
+    const due = await makeRestaurant({ googlePlaceId: 'place-due' });
+    await makeReviewReading(due.id, 100, new Date(Date.now() - 21 * HOUR));
+    const fresh = await makeRestaurant({ googlePlaceId: 'place-fresh' });
+    await makeReviewReading(fresh.id, 100, new Date(Date.now() - 2 * HOUR));
+    await makeRestaurant({ googlePlaceId: 'place-paused', pausedAt: new Date() });
+    await makeRestaurant({ googlePlaceId: 'place-demo', isDemo: true });
+    await makeRestaurant({ googlePlaceId: null });
+    const asked = googleAnswers({ 'place-due': { rating: 4.5, userRatingCount: 101 } });
+
+    const summary = await refreshReviewCounts();
+
+    expect(summary).toMatchObject({ due: 1, written: 1 });
+    expect(asked).toEqual(['place-due']);
+  });
+
+  it('writes nothing for a listing Google answers without a count', async () => {
+    // A zero would read as every review deleted.
+    await makeRestaurant({ googlePlaceId: 'place-gone' });
+    googleAnswers({ 'place-gone': {} });
 
     expect(await refreshReviewCounts()).toMatchObject({ due: 1, written: 0, missing: 1 });
-    expect(await readingsFor(rest.id)).toEqual([]);
+    expect(await readings()).toEqual([]);
   });
 
-  it('keeps going past one restaurant whose lookup fails', async () => {
-    placesAnswering({
-      'place-bad': new Error('NOT_FOUND'),
-      'place-good': { rating: 4.8, userRatingCount: 55 }
-    });
-    const bad = await makeRestaurant({ googlePlaceId: 'place-bad' });
-    const good = await makeRestaurant({ googlePlaceId: 'place-good' });
+  it('keeps going past a restaurant whose lookup fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const broken = await makeRestaurant({ googlePlaceId: 'place-broken' });
+      const fine = await makeRestaurant({ googlePlaceId: 'place-fine' });
+      googleAnswers({ 'place-broken': 500, 'place-fine': { rating: 4.2, userRatingCount: 40 } });
 
-    expect(await refreshReviewCounts()).toMatchObject({ due: 2, written: 1, errors: 1 });
-    expect(await readingsFor(bad.id)).toEqual([]);
-    expect(await readingsFor(good.id)).toEqual([{ count: 55, rating: 4.8 }]);
+      expect(await refreshReviewCounts()).toMatchObject({ due: 2, written: 1, errors: 1 });
+      expect((await readings()).map((r) => r.restaurantId)).toEqual([fine.id]);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining(`reviews: ${broken.id} failed`));
+    } finally {
+      error.mockRestore();
+    }
   });
 
-  it('stops, calling nobody, once the daily budget is spent', async () => {
-    const places = placesAnswering({ 'place-a': { userRatingCount: 1 } });
+  it('asks Google nothing without a Places key', async () => {
+    setEnv({ GOOGLE_PLACES_API_KEY: '' });
     await makeRestaurant({ googlePlaceId: 'place-a' });
-    const db = await testDb();
-    await db
-      .insert(rateLimit)
-      .values({ key: 'places:refresh:global', windowStart: new Date(), count: 1000 });
+    const asked = googleAnswers({});
+
+    expect(await refreshReviewCounts()).toMatchObject({ due: 0, skipped: true });
+    expect(asked).toEqual([]);
+  });
+
+  it('stops once the day’s refresh budget is spent', async () => {
+    await makeRestaurant({ googlePlaceId: 'place-a' });
+    await exhaustRateLimit('places:refresh:global');
+    const asked = googleAnswers({ 'place-a': { rating: 4.5, userRatingCount: 10 } });
 
     expect(await refreshReviewCounts()).toMatchObject({ due: 1, written: 0, skipped: true });
-    expect(places).not.toHaveBeenCalled();
+    expect(asked).toEqual([]);
   });
 });

@@ -1,15 +1,13 @@
 import { http, HttpResponse } from 'msw';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setEnv } from '../../../tests/support/env';
-import { RESEND_SEND_URL, server } from '../../../tests/support/msw';
+import { interceptRequests, RESEND_SEND_URL, server } from '../../../tests/support/msw';
 
 // The adapter against a fake Resend. The module caches its client and reads env
 // at construction, so every test re-imports through `vi.resetModules()`, and
 // the unconfigured cases go through `setEnv` rather than mocking
 // `$env/dynamic/private` here.
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
-afterAll(() => server.close());
+interceptRequests();
 
 async function freshSendEmail() {
   vi.resetModules();

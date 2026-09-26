@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../../../../../tests/support/db';
 import { thrownBy } from '../../../../../../tests/support/thrown';
-import { fakeBucket, type FakeBucket } from '../../../../../../tests/support/r2';
+import { fakeBucket, PDF_TEXT, type FakeBucket } from '../../../../../../tests/support/r2';
 import { makeRestaurant } from '../../../../../../tests/support/seed';
 import { GET } from './+server';
 
@@ -18,7 +18,7 @@ const eventFor = (id: string, bucket: FakeBucket | null, fallback?: FakeBucket) 
     platform: bucket === null ? undefined : { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } }
   }) as unknown as Parameters<typeof GET>[0];
 
-const BODY = new TextEncoder().encode('%PDF-1.7\nfake body');
+const BODY = new TextEncoder().encode(PDF_TEXT);
 
 async function restWithPdf(bucket: FakeBucket, key = 'qr-pdf-test.pdf') {
   const rest = await makeRestaurant({ qrPdfKey: key, qrPdfUploadedAt: new Date() });

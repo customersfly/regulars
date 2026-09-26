@@ -5,19 +5,13 @@ import { createHmac } from 'node:crypto';
  * node:crypto rather than reusing `svix.ts`: a verifier tested against its own
  * signer agrees with itself no matter how wrong both are.
  */
-export interface SignedSvix {
-  id: string;
-  timestamp: string;
-  signature: string;
-}
-
 export function signSvix(args: {
   secret: string;
   body: string;
   id?: string;
   /** Seconds since the epoch. Defaults to now; pass an old one to test skew. */
   timestamp?: number;
-}): SignedSvix {
+}) {
   const id = args.id ?? 'msg_test_00000000000000000000000000';
   const timestamp = String(args.timestamp ?? Math.floor(Date.now() / 1000));
   const raw = args.secret.startsWith('whsec_') ? args.secret.slice('whsec_'.length) : args.secret;

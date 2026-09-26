@@ -1,7 +1,8 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
+import { formEvent } from '../../tests/support/requests';
 import {
   makeBroadcast,
   makeCustomer,
@@ -29,15 +30,9 @@ function actionsFor(resolve: () => Promise<typeof REST>, campaignId = '') {
   });
 }
 
-function eventPosting(fields: Record<string, string>) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  // A real origin: the SMS budget is measured against the offer URL it will carry.
-  return {
-    request: { formData: async () => form },
-    url: new URL('https://customersfly.com/dashboard/testaurant/campaigns')
-  } as unknown as RequestEvent;
-}
+// A real origin: the SMS budget is measured against the offer URL it will carry.
+const eventPosting = (fields: Record<string, string>) =>
+  formEvent('https://customersfly.com/dashboard/testaurant/campaigns', fields) as RequestEvent;
 
 describe('what the campaigns page is given', () => {
   beforeEach(resetDb);
@@ -81,11 +76,7 @@ describe('the wall clocks the composer posts', () => {
   // Pins the stored instant: a wall clock misread as UTC sends four hours
   // early in New York.
 
-  async function rowFor(id: string) {
-    const db = await testDb();
-    const [row] = await db.select().from(campaign).where(eq(campaign.id, id));
-    return row;
-  }
+  const rowFor = (id: string) => findRow(campaign, id);
 
   it('start schedules at the restaurant reading of the picked time', async () => {
     const rest = await makeRestaurant(); // America/New_York

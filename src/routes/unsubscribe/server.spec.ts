@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb } from '../../tests/support/db';
 import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
 import { customer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
@@ -22,11 +21,8 @@ async function guest(over: Parameters<typeof makeCustomer>[1] = {}) {
   return cust;
 }
 
-async function optedOutAt(customerId: string) {
-  const db = await testDb();
-  const [row] = await db.select().from(customer).where(eq(customer.id, customerId));
-  return row.emailOptedOutAt;
-}
+const optedOutAt = async (customerId: string) =>
+  (await findRow(customer, customerId)).emailOptedOutAt;
 
 describe('the unsubscribe page', () => {
   beforeEach(resetDb);
@@ -90,8 +86,7 @@ describe('the opt-out action', () => {
     const cust = await guest({ smsConsentAt: new Date() });
     await optOut(cust.unsubscribeToken);
 
-    const db = await testDb();
-    const [row] = await db.select().from(customer).where(eq(customer.id, cust.id));
+    const row = await findRow(customer, cust.id);
     expect(row.smsOptedOutAt).toBeNull();
     expect(row.smsConsentAt).toBeInstanceOf(Date);
   });

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
 import {
   daysFromNow,
   makeBroadcast,
@@ -25,11 +25,7 @@ import {
 import { campaign, campaignRun, offer } from './db/schema';
 import { consumeRateLimit } from './rate-limit';
 
-async function statusOf(campaignId: string) {
-  const db = await testDb();
-  const [row] = await db.select().from(campaign).where(eq(campaign.id, campaignId));
-  return row;
-}
+const statusOf = (campaignId: string) => findRow(campaign, campaignId);
 
 describe('countRecipients', () => {
   beforeEach(resetDb);

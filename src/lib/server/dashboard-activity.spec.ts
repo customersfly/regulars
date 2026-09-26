@@ -1,26 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { resetDb } from '../../tests/support/db';
 import {
   makeCustomer,
   makeOffer,
   makePartner,
   makeRestaurant,
+  makeReviewReading,
   makeWelcome
 } from '../../tests/support/seed';
 import { ACTIVITY_LIMIT } from '$lib/dashboard/activity';
-import { reviewCountEntry } from './db/schema';
 import { ownerActivity } from './dashboard-activity';
 
 beforeEach(resetDb);
 
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000);
-
-async function addReading(restaurantId: string, count: number, createdAt: Date) {
-  const db = await testDb();
-  await db
-    .insert(reviewCountEntry)
-    .values({ restaurantId, count, rating: 4.5, source: 'places', createdAt });
-}
 
 describe('ownerActivity', () => {
   it('names where each signup came from', async () => {
@@ -65,10 +58,10 @@ describe('ownerActivity', () => {
 
   it('reports only the review readings that moved, against the one before', async () => {
     const rest = await makeRestaurant();
-    await addReading(rest.id, 40, minutesAgo(300));
-    await addReading(rest.id, 40, minutesAgo(200));
-    await addReading(rest.id, 42, minutesAgo(100));
-    await addReading(rest.id, 43, minutesAgo(50));
+    await makeReviewReading(rest.id, 40, minutesAgo(300));
+    await makeReviewReading(rest.id, 40, minutesAgo(200));
+    await makeReviewReading(rest.id, 42, minutesAgo(100));
+    await makeReviewReading(rest.id, 43, minutesAgo(50));
 
     const items = await ownerActivity(rest);
 
@@ -83,8 +76,8 @@ describe('ownerActivity', () => {
     for (let i = 0; i < 9; i++) {
       await makeCustomer(rest.id, { name: `Guest ${i}`, createdAt: minutesAgo(100 - i) });
     }
-    await addReading(rest.id, 10, minutesAgo(500));
-    await addReading(rest.id, 11, minutesAgo(1));
+    await makeReviewReading(rest.id, 10, minutesAgo(500));
+    await makeReviewReading(rest.id, 11, minutesAgo(1));
 
     const items = await ownerActivity(rest);
 

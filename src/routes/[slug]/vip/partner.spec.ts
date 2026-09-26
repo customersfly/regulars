@@ -1,42 +1,18 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
+import { resetDb } from '../../../tests/support/db';
 import { resetProviders } from '../../../tests/support/providers';
-import {
-  makeCustomer,
-  makePartner,
-  makeRestaurant,
-  makeWelcome
-} from '../../../tests/support/seed';
-import { customer } from '$lib/server/db/schema';
+import { makeCustomer, makePartner, makeSignupRestaurant } from '../../../tests/support/seed';
 import { setPartnerRetired } from '$lib/server/partners';
-import { signUpAs } from '../../../tests/support/signup';
-import { load } from './+page.server';
+import { guestByEmail, loadSignup, SIGNUP_PHONE, signUpAs } from '../../../tests/support/signup';
 
 // The partner credit: when it is written, when it is not, and that an unknown key still signs up.
 
-// Outside the range `makeCustomer` mints numbers from.
-const PHONE = '+12125550123';
+const GUEST = { name: 'Nadia', email: 'guest@example.test', phone: SIGNUP_PHONE };
+const signUp = signUpAs(GUEST);
+const guest = () => guestByEmail(GUEST.email);
 
-const signUp = signUpAs({ name: 'Nadia', email: 'guest@example.test', phone: PHONE });
-
-const loadFor = (slug: string, query = '') =>
-  load({
-    params: { slug },
-    url: new URL(`https://test.local/${slug}/vip${query}`)
-  } as unknown as Parameters<typeof load>[0]) as Promise<{ via: string | null }>;
-
-async function guest(email = 'guest@example.test') {
-  const db = await testDb();
-  const [row] = await db.select().from(customer).where(eq(customer.email, email));
-  return row;
-}
-
-async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
-  const rest = await makeRestaurant(over);
-  await makeWelcome(rest.id);
-  return rest;
-}
+const restaurantWith = async (over: Parameters<typeof makeSignupRestaurant>[0] = {}) =>
+  (await makeSignupRestaurant(over)).rest;
 
 describe('a partner code on the signup page', () => {
   beforeEach(async () => {
@@ -50,12 +26,12 @@ describe('a partner code on the signup page', () => {
     await makePartner(rest.id, { key: 'barber' });
     await makePartner(other.id, { key: 'gym' });
 
-    expect((await loadFor(rest.slug, '?via=BARBER')).via).toBe('barber');
+    expect((await loadSignup(rest.slug, '?via=BARBER')).via).toBe('barber');
     // Another restaurant's key, a mistyped one, and none at all look alike to
     // the page: a signup form with nothing carried over.
-    expect((await loadFor(rest.slug, '?via=gym')).via).toBeNull();
-    expect((await loadFor(rest.slug, '?via=nonsense')).via).toBeNull();
-    expect((await loadFor(rest.slug)).via).toBeNull();
+    expect((await loadSignup(rest.slug, '?via=gym')).via).toBeNull();
+    expect((await loadSignup(rest.slug, '?via=nonsense')).via).toBeNull();
+    expect((await loadSignup(rest.slug)).via).toBeNull();
   });
 
   it('credits a new guest to the partner whose code they scanned', async () => {
@@ -100,7 +76,7 @@ describe('a partner code on the signup page', () => {
     const rest = await restaurantWith({ isDemo: true });
     await makePartner(rest.id, { key: 'barber' });
 
-    expect((await loadFor(rest.slug, '?via=barber')).via).toBeNull();
+    expect((await loadSignup(rest.slug, '?via=barber')).via).toBeNull();
     await signUp(rest.slug, { via: 'barber' });
     expect((await guest()).partnerId).toBeNull();
   });

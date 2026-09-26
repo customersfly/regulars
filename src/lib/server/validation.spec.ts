@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formOf } from '../../tests/support/requests';
 import {
   EMAIL_RE,
   formText,
@@ -12,9 +13,7 @@ import {
 
 describe('formText', () => {
   it('trims a field, and reads a missing field or a file as empty', () => {
-    const form = new FormData();
-    form.set('name', '  Ada  ');
-    form.set('logo', new File(['x'], 'logo.png'));
+    const form = formOf({ name: '  Ada  ', logo: new File(['x'], 'logo.png') });
     expect(formText(form, 'name')).toBe('Ada');
     expect(formText(form, 'absent')).toBe('');
     expect(formText(form, 'logo')).toBe('');

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
-import { makeOffer, makeWelcomedGuest } from '../../../tests/support/seed';
+import { makeWelcomedOffer } from '../../../tests/support/seed';
 import { thrownBy } from '../../../tests/support/thrown';
 import { restaurant } from '$lib/server/db/schema';
 import { GET } from './+server';
@@ -18,15 +18,8 @@ async function visit(token: string) {
   return thrown;
 }
 
-async function offerFor(over: Parameters<typeof makeWelcomedGuest>[0] = {}) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(over);
-  const off = await makeOffer({
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id
-  });
-  return { rest, off };
-}
+const offerFor = (over: Parameters<typeof makeWelcomedOffer>[1] = {}) =>
+  makeWelcomedOffer({}, over);
 
 describe('the review redirect', () => {
   beforeEach(resetDb);
