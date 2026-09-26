@@ -9,7 +9,6 @@ export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
   const query = parseQuery(event.url);
   return {
-    restaurant: rest,
     query,
     customers: await listCustomers(rest.id, parsePage(event.url), query)
   };

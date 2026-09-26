@@ -52,7 +52,7 @@ describe('GET /admin/restaurants/[id]/qr/pdf', () => {
     expect(res.headers.get('content-disposition')).toBe(
       `attachment; filename="${rest.slug}-signup-qr.pdf"`
     );
-    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(BODY);
   });

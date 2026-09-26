@@ -19,14 +19,5 @@ export const load: PageServerLoad = async (event) => {
     listOffers(rest.id, parsePage(event.url), filter, query),
     offerTotals(rest.id)
   ]);
-  return {
-    restaurant: rest,
-    filter,
-    query,
-    offers,
-    totals,
-    // Which doors the links have, so the page offers the redemption filter
-    // only where a guest could produce one.
-    redemption: rest.redemption
-  };
+  return { filter, query, offers, totals };
 };

@@ -9,7 +9,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
-  return { restaurant: rest, sends: await listFailedSends(rest.id, parsePage(event.url)) };
+  return { sends: await listFailedSends(rest.id, parsePage(event.url)) };
 };
 
 const RETRY_MESSAGES: Record<RetryFailure, string> = {

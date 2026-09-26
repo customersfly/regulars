@@ -21,9 +21,17 @@ export const VIA_PARAM = 'via';
 /** What a signup with no partner is called wherever sources are listed. */
 export const DIRECT_SOURCE = 'Table card / direct';
 
+/**
+ * `/{slug}/vip`, the page a restaurant's own QR code opens. On the request's
+ * origin, never `SITE_URL`: a code made on a preview has to point at it.
+ */
+export function restaurantSignupUrl(origin: string, slug: string): string {
+  return `${origin}/${slug}/vip`;
+}
+
 /** `/{slug}/vip?via={key}`: the one place a partner code's URL is spelled. */
 export function partnerSignupUrl(origin: string, slug: string, key: string): string {
-  return `${origin}/${slug}/vip?${VIA_PARAM}=${encodeURIComponent(key)}`;
+  return `${restaurantSignupUrl(origin, slug)}?${VIA_PARAM}=${encodeURIComponent(key)}`;
 }
 
 /** Keys are stored lowercase; a scanned or typed one is compared the same way. */

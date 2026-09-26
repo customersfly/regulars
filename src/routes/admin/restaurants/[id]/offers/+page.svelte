@@ -28,7 +28,7 @@
   );
 
   // The redemption filter is offered only where a guest could produce one.
-  let inStore = $derived(redeemsInStore(data.redemption));
+  let inStore = $derived(redeemsInStore(data.restaurant.redemption));
   let filters = $derived<{ value: OfferFilter; label: string }[]>([
     { value: 'all', label: 'All' },
     { value: 'clicked', label: 'Clicked' },

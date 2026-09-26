@@ -1,4 +1,4 @@
-import { error, fail } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { restaurantFromParams } from '$lib/server/admin-routes';
 import { db } from '$lib/server/db';
@@ -10,50 +10,28 @@ import {
   listPartners,
   normalizePartnerKey,
   partnerSignupUrl,
+  restaurantSignupUrl,
   setPartnerRetired,
   sourceCounts
 } from '$lib/server/partners';
 import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
 import { qrSvg } from '$lib/server/qr';
-import {
-  QR_PDF_ACCEPT_ATTR,
-  deleteQrPdf,
-  putQrPdf,
-  qrPdfPrompt,
-  readQrPdfUpload
-} from '$lib/server/qr-pdf';
+import { QR_PDF_ACCEPT_ATTR, qrPdfPrompt, removeCardPdf, uploadCardPdf } from '$lib/server/qr-pdf';
 import { partnerKeyProblem } from '$lib/server/validation';
-import type { Actions, PageServerLoad } from './$types';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 // The signup QR page: the code and its downloads, the PDF prompt and upload
 // slot, and the restaurant's partner codes. The /admin guard in hooks is the
 // whole authorization.
 
-// The columns this page alone needs beyond `restaurantFromParams`.
-async function ownColumns(id: string) {
-  const [row] = await db
-    .select({
-      qrPdfKey: restaurant.qrPdfKey,
-      qrPdfUploadedAt: restaurant.qrPdfUploadedAt,
-      address: restaurant.address
-    })
-    .from(restaurant)
-    .where(eq(restaurant.id, id))
-    .limit(1);
-  if (!row) error(404, 'That restaurant no longer exists.');
-  return row;
-}
-
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
-  const [own, welcome, partners] = await Promise.all([
-    ownColumns(rest.id),
+  const [welcome, partners] = await Promise.all([
     findAutomation(rest.id, 'welcome'),
     listPartners(rest.id)
   ]);
 
-  // The request origin, never SITE_URL.
-  const signupUrl = `${event.url.origin}/${rest.slug}/vip`;
+  const signupUrl = restaurantSignupUrl(event.url.origin, rest.slug);
 
   // No welcome offer, no prompt: a card printed then would advertise a gift nobody can claim.
   const offerDescription = welcome?.description.trim();
@@ -64,7 +42,6 @@ export const load: PageServerLoad = async (event) => {
   const referred = countsFor(counts, REFERRAL_SOURCE_ID);
 
   return {
-    restaurant: rest,
     signupUrl,
     qrSvg: qrSvg(signupUrl),
     prompt: offerDescription
@@ -72,11 +49,11 @@ export const load: PageServerLoad = async (event) => {
           restaurantName: rest.name,
           signupUrl,
           offerDescription,
-          address: own.address
+          address: rest.address
         })
       : null,
     pdfAccept: QR_PDF_ACCEPT_ATTR,
-    pdf: { uploaded: own.qrPdfKey !== null, uploadedAt: own.qrPdfUploadedAt },
+    pdf: { uploaded: rest.qrPdfKey !== null, uploadedAt: rest.qrPdfUploadedAt },
     partners: partners.map((p) => {
       const url = partnerSignupUrl(event.url.origin, rest.slug, p.key);
       return {
@@ -89,7 +66,7 @@ export const load: PageServerLoad = async (event) => {
         ...countsFor(counts, p.id)
       };
     }),
-    /** Guests who joined with no partner and no friend's link — the restaurant's own tables. */
+    /** Guests who joined with no partner and no friend's link: the restaurant's own tables. */
     direct: countsFor(counts, null),
     /** Guests who joined through another guest's referral link; null until there is one. */
     referred: referred.signups > 0 ? referred : null
@@ -98,7 +75,14 @@ export const load: PageServerLoad = async (event) => {
 
 const NAME_MAX = 80;
 
-async function retire(event: Parameters<Actions[string]>[0], retired: boolean) {
+/** Points the restaurant's row at its card, or at none. */
+const setCardKey = (id: string) => (key: string | null) =>
+  db
+    .update(restaurant)
+    .set({ qrPdfKey: key, qrPdfUploadedAt: key ? new Date() : null })
+    .where(eq(restaurant.id, id));
+
+async function retire(event: RequestEvent, retired: boolean) {
   const rest = await restaurantFromParams(event);
   const key = String((await event.request.formData()).get('key') ?? '');
   const found = await setPartnerRetired(rest.id, key, retired);
@@ -109,60 +93,12 @@ async function retire(event: Parameters<Actions[string]>[0], retired: boolean) {
 export const actions: Actions = {
   uploadPdf: async (event) => {
     const rest = await restaurantFromParams(event);
-    const old = await ownColumns(rest.id);
-
-    const upload = await readQrPdfUpload((await event.request.formData()).get('pdf'));
-    if (upload.status === 'none') return fail(400, { pdfMessage: 'Choose a PDF file first.' });
-    if (upload.status === 'invalid') return fail(400, { pdfMessage: upload.message });
-
-    const bucket = event.platform?.env.UPLOADS;
-    if (!bucket) return fail(500, { pdfMessage: 'Uploads are not configured.' });
-
-    try {
-      await putQrPdf(bucket, upload);
-    } catch (e) {
-      console.error(`admin: uploading QR PDF failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { pdfMessage: "Couldn't upload that PDF." });
-    }
-
-    try {
-      await db
-        .update(restaurant)
-        .set({ qrPdfKey: upload.key, qrPdfUploadedAt: new Date() })
-        .where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`admin: saving QR PDF failed: ${e instanceof Error ? e.message : e}`);
-      // Best-effort clean-up of the orphaned object, never a second error.
-      await deleteQrPdf(bucket, upload.key);
-      return fail(500, { pdfMessage: "Couldn't save that PDF just now." });
-    }
-
-    // Only once the row points at the new object.
-    await deleteQrPdf(bucket, old.qrPdfKey);
-
-    return { pdfSaved: true as const };
+    return uploadCardPdf(event, rest.qrPdfKey, setCardKey(rest.id));
   },
 
   removePdf: async (event) => {
     const rest = await restaurantFromParams(event);
-    const old = await ownColumns(rest.id);
-    if (!old.qrPdfKey) return { pdfRemoved: true as const };
-
-    // Clear the reference first: an orphaned object is cheaper than a row pointing at a deleted one.
-    try {
-      await db
-        .update(restaurant)
-        .set({ qrPdfKey: null, qrPdfUploadedAt: null })
-        .where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`admin: removing QR PDF failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { pdfMessage: "Couldn't remove the PDF just now." });
-    }
-
-    const bucket = event.platform?.env.UPLOADS;
-    if (bucket) await deleteQrPdf(bucket, old.qrPdfKey);
-
-    return { pdfRemoved: true as const };
+    return removeCardPdf(event, rest.qrPdfKey, setCardKey(rest.id));
   },
 
   /** The key is printed on the code, so there is deliberately no rename action. */

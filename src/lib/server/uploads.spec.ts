@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { R2Bucket } from '@cloudflare/workers-types';
-import { getUpload } from './uploads';
+import { fakeBucket } from '../../tests/support/r2';
+import { getUpload, removeUpload, replaceUpload } from './uploads';
 
 /** The fallback is consulted only on a miss, never written to, and absent where unbound. */
 
@@ -125,5 +126,73 @@ describe('getUpload', () => {
       expect(object).toBe(notModified);
       expect(fallback.calls).toEqual([]);
     });
+  });
+});
+
+describe('replaceUpload', () => {
+  // The routes' specs prove the happy order on real rows; these are the two
+  // failures they cannot stage.
+  const upload = {
+    key: 'new.pdf',
+    contentType: 'application/pdf',
+    body: new TextEncoder().encode('%PDF-').buffer
+  };
+  const asBucket = (bucket: ReturnType<typeof fakeBucket>) => bucket as unknown as R2Bucket;
+
+  it('stores, points, then deletes the old object, in that order', async () => {
+    const bucket = fakeBucket();
+    const point = vi.fn(async () => {
+      bucket.calls.push('point');
+    });
+
+    expect(await replaceUpload(asBucket(bucket), upload, point, 'old.pdf')).toBeNull();
+    expect(bucket.calls).toEqual(['put:new.pdf', 'point', 'delete:old.pdf']);
+    expect(bucket.store.get('new.pdf')?.contentType).toBe('application/pdf');
+  });
+
+  it('never points the row at an object that failed to store', async () => {
+    const bucket = fakeBucket();
+    bucket.put = async () => {
+      throw new Error('R2 is down');
+    };
+    const point = vi.fn(async () => undefined);
+
+    expect(await replaceUpload(asBucket(bucket), upload, point, 'old.pdf')).toBe('store');
+    expect(point).not.toHaveBeenCalled();
+    expect(bucket.calls).toEqual([]);
+  });
+
+  it('keeps the old object and collects the new one when the row cannot be pointed', async () => {
+    const bucket = fakeBucket();
+    const point = async () => {
+      throw new Error('database is down');
+    };
+
+    expect(await replaceUpload(asBucket(bucket), upload, point, 'old.pdf')).toBe('point');
+    expect(bucket.calls).toEqual(['put:new.pdf', 'delete:new.pdf']);
+  });
+});
+
+describe('removeUpload', () => {
+  const asBucket = (bucket: ReturnType<typeof fakeBucket>) => bucket as unknown as R2Bucket;
+
+  it('clears the row before deleting the object', async () => {
+    const bucket = fakeBucket();
+    const clear = async () => {
+      bucket.calls.push('clear');
+    };
+
+    expect(await removeUpload(asBucket(bucket), 'old.pdf', clear)).toBe(true);
+    expect(bucket.calls).toEqual(['clear', 'delete:old.pdf']);
+  });
+
+  it('leaves the object alone when the row cannot be cleared', async () => {
+    const bucket = fakeBucket();
+    const clear = async () => {
+      throw new Error('database is down');
+    };
+
+    expect(await removeUpload(asBucket(bucket), 'old.pdf', clear)).toBe(false);
+    expect(bucket.calls).toEqual([]);
   });
 });

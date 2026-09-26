@@ -2,10 +2,11 @@ import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo } from '$lib/server/logos';
+import { LOGO_ACCEPT_ATTR } from '$lib/server/logos';
 import { provisionAutomations } from '$lib/server/automations';
 import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantForm } from '$lib/server/restaurant-form';
+import { deleteUpload, putUpload } from '$lib/server/uploads';
 import { uniqueViolationConstraint } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -30,7 +31,7 @@ export const actions: Actions = {
     const newLogo = form.logo.status === 'ok' ? form.logo : null;
     if (newLogo && bucket) {
       try {
-        await putLogo(bucket, newLogo);
+        await putUpload(bucket, newLogo);
       } catch (e) {
         console.error(`admin: uploading logo failed: ${e instanceof Error ? e.message : e}`);
         return fail(500, { values: form.values, message: "Couldn't upload that logo." });
@@ -48,7 +49,7 @@ export const actions: Actions = {
         .returning({ id: restaurant.id });
     } catch (e) {
       // No row will reference this upload; nothing else would ever collect it.
-      if (newLogo && bucket) await deleteLogo(bucket, newLogo.key);
+      if (newLogo && bucket) await deleteUpload(bucket, newLogo.key);
 
       if (uniqueViolationConstraint(e) !== null) {
         return fail(409, {
@@ -70,7 +71,7 @@ export const actions: Actions = {
       // transactions here, so undo the parts that did land.
       console.error(`admin: creating automations failed: ${e instanceof Error ? e.message : e}`);
       await db.delete(restaurant).where(eq(restaurant.id, created.id));
-      if (newLogo && bucket) await deleteLogo(bucket, newLogo.key);
+      if (newLogo && bucket) await deleteUpload(bucket, newLogo.key);
       return fail(500, { values: form.values, message: "Couldn't create that restaurant." });
     }
 
