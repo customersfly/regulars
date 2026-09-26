@@ -1,7 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
+import { rateLimitCount } from '../../tests/support/rate-limit';
 import { makeWelcomedOffer } from '../../tests/support/seed';
 import { customer, message } from './db/schema';
 import {
@@ -81,11 +82,7 @@ async function rows() {
 
 /** The restaurant's SMS spend counter: what a billed text costs and a refund returns. */
 async function spent(restaurantId: string): Promise<number> {
-  const db = await testDb();
-  const result = await db.execute<{ count: number }>(
-    sql`select count from rate_limit where key = ${`sms:rest:${restaurantId}`}`
-  );
-  return Number(result.rows[0]?.count ?? 0);
+  return (await rateLimitCount(`sms:rest:${restaurantId}`)) ?? 0;
 }
 
 describe('deliver, by email', () => {

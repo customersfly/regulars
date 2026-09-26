@@ -1,7 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { unpaced } from '../../tests/support/pacing';
+import { clearRateLimit, exhaustRateLimit } from '../../tests/support/rate-limit';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeAutomation,
@@ -432,9 +433,7 @@ describe('birthday texts', () => {
     // would never be texted, and the run would never close.
     const { guest } = await textingBirthday();
     const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-    );
+    await exhaustRateLimit('sms:global');
 
     const first = await runBirthdays(ORIGIN, NOW);
     expect(first).toMatchObject({ sent: 1, sentSms: 0 });
@@ -442,7 +441,7 @@ describe('birthday texts', () => {
     const after = await db.select().from(message).where(eq(message.customerId, guest.id));
     expect(after.map((r) => r.channel)).toEqual(['email']);
 
-    await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
+    await clearRateLimit('sms:global');
     const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
 
     expect(second.sentSms).toBe(1);

@@ -1,7 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
+import { clearRateLimit, exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import {
   makeBroadcast,
   makeCustomer,
@@ -50,14 +51,6 @@ async function sending(
 async function rowsFor(runId: string) {
   const db = await testDb();
   return db.select().from(message).where(eq(message.runId, runId));
-}
-
-/** Parks a rate-limit key above any cap, so the next charge is refused. */
-async function exhaust(key: string) {
-  const db = await testDb();
-  await db.execute(
-    sql`insert into rate_limit (key, window_start, count) values (${key}, now(), 100000)`
-  );
 }
 
 describe('a broadcast on both channels', () => {
@@ -219,7 +212,7 @@ describe('when a text cannot be sent', () => {
   it('leaves the run open when the day’s SMS budget runs out, and finishes it later', async () => {
     // The budget is charged before the claim, so a refusal writes nothing.
     const { run, customers } = await sending(1);
-    await exhaust('sms:global');
+    await exhaustRateLimit('sms:global');
 
     const first = await runDueBroadcasts(ORIGIN);
 
@@ -233,8 +226,7 @@ describe('when a text cannot be sent', () => {
     expect(sendSms).not.toHaveBeenCalled();
     expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
 
-    const db = await testDb();
-    await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
+    await clearRateLimit('sms:global');
 
     const second = await runDueBroadcasts(ORIGIN);
 
@@ -258,7 +250,7 @@ describe('when a text cannot be sent', () => {
     await makeCustomer(rest.id, consented());
     await makeCustomer(rest.id, consented());
     const run = await makeRun(broadcast.id, { plannedRecipients: 2 });
-    await exhaust('sms:global');
+    await exhaustRateLimit('sms:global');
 
     const first = await runDueBroadcasts(ORIGIN);
 
@@ -267,7 +259,7 @@ describe('when a text cannot be sent', () => {
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(0);
     expect(await rowsFor(run.id)).toHaveLength(0);
 
-    await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
+    await clearRateLimit('sms:global');
     const second = await runDueBroadcasts(ORIGIN);
     expect(second.runs[0]).toMatchObject({ sentSms: 2, finished: true });
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(2);
@@ -304,11 +296,7 @@ describe('a Twilio throttle mid-run', () => {
 
     expect(first.runs[0]).toMatchObject({ rateLimited: true, stopped: true, finished: false });
     expect(await rowsFor(run.id)).toHaveLength(0);
-    const db = await testDb();
-    const counts = await db.execute<{ key: string; count: number }>(
-      sql`select key, count from rate_limit where key like 'sms:%'`
-    );
-    for (const row of counts.rows) expect(Number(row.count)).toBe(0);
+    for (const count of (await rateLimitCounts('sms:')).values()) expect(count).toBe(0);
   });
 
   it('releases the claim, refunds the budget, and resumes next tick', async () => {
@@ -333,11 +321,7 @@ describe('a Twilio throttle mid-run', () => {
       finished: false
     });
     expect((await rowsFor(run.id)).map((r) => r.channel)).toEqual(['email']);
-    const db = await testDb();
-    const counts = await db.execute<{ key: string; count: number }>(
-      sql`select key, count from rate_limit where key like 'sms:%'`
-    );
-    for (const row of counts.rows) expect(Number(row.count)).toBe(0);
+    for (const count of (await rateLimitCounts('sms:')).values()) expect(count).toBe(0);
 
     sendSms.mockResolvedValue({ ok: true, sid: 'SM_recovered', status: 'queued' });
     const second = await runDueBroadcasts(ORIGIN);
@@ -411,7 +395,7 @@ describe('progress on a both-channel run', () => {
     // `worked` hits the planned total once the emails land; `remaining` is
     // counted by the drain's own due rule.
     const { rest, broadcast } = await sending(2);
-    await exhaust('sms:global');
+    await exhaustRateLimit('sms:global');
 
     await runDueBroadcasts(ORIGIN);
 
@@ -423,8 +407,7 @@ describe('progress on a both-channel run', () => {
     const [listed] = await listBroadcasts(rest.id);
     expect(listed.progress.remaining).toBe(2);
 
-    const db = await testDb();
-    await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
+    await clearRateLimit('sms:global');
     await runDueBroadcasts(ORIGIN);
 
     const after = await getBroadcast(rest.id, broadcast.id);

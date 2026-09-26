@@ -1,25 +1,16 @@
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
+import { exhaustRateLimit, rateLimitCount } from '../../../tests/support/rate-limit';
 import { consumeSendSmsBudget, consumeSignupSmsBudget, refundSendSmsBudget } from './limits';
 
 // The caps are asserted through behaviour, not exported numbers: what matters
 // is which key each path charges and which refusal stops it.
 
-/** Runs a key up to its refusal, so a test can assert what happens after. */
+/** Charges a key through its own path, then parks it above any cap. */
 async function exhaust(key: string, spend: () => Promise<unknown>): Promise<void> {
-  // Charge once so the row exists, then park its count above any cap.
   await spend();
-  const db = await testDb();
-  await db.execute(sql`update rate_limit set count = 100000 where key = ${key}`);
-}
-
-async function countOf(key: string): Promise<number | null> {
-  const db = await testDb();
-  const rows = await db.execute<{ count: number }>(
-    sql`select count from rate_limit where key = ${key}`
-  );
-  return rows.rows.length ? Number(rows.rows[0].count) : null;
+  await exhaustRateLimit(key);
 }
 
 describe('consumeSendSmsBudget', () => {
@@ -45,10 +36,10 @@ describe('consumeSendSmsBudget', () => {
     // The restaurant key is charged before the global one, so a global refusal
     // must give it back.
     await exhaust('sms:global', () => consumeSendSmsBudget('rest-1'));
-    const before = await countOf('sms:rest:rest-2');
+    const before = await rateLimitCount('sms:rest:rest-2');
     expect(await consumeSendSmsBudget('rest-2')).toBe(false);
     expect(await consumeSendSmsBudget('rest-2')).toBe(false);
-    expect(await countOf('sms:rest:rest-2')).toBe(before ?? 0);
+    expect(await rateLimitCount('sms:rest:rest-2')).toBe(before ?? 0);
   });
 
   it('holds the demo to a tighter day than a real restaurant', async () => {
@@ -64,14 +55,14 @@ describe('consumeSendSmsBudget', () => {
 
   it('refunds both keys, floored at zero', async () => {
     await consumeSendSmsBudget('rest-1');
-    expect(await countOf('sms:rest:rest-1')).toBe(1);
-    expect(await countOf('sms:global')).toBe(1);
+    expect(await rateLimitCount('sms:rest:rest-1')).toBe(1);
+    expect(await rateLimitCount('sms:global')).toBe(1);
     await refundSendSmsBudget('rest-1');
-    expect(await countOf('sms:rest:rest-1')).toBe(0);
-    expect(await countOf('sms:global')).toBe(0);
+    expect(await rateLimitCount('sms:rest:rest-1')).toBe(0);
+    expect(await rateLimitCount('sms:global')).toBe(0);
     // A second refund cannot go negative and mint free sends.
     await refundSendSmsBudget('rest-1');
-    expect(await countOf('sms:rest:rest-1')).toBe(0);
+    expect(await rateLimitCount('sms:rest:rest-1')).toBe(0);
   });
 });
 

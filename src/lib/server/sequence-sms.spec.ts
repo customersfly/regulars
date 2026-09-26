@@ -1,7 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { unpaced } from '../../tests/support/pacing';
+import { exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeBroadcast,
@@ -168,11 +169,7 @@ describe('the reminder stage by text', () => {
     const { reminders } = await runSequence(ORIGIN, NOW);
 
     expect(reminders).toMatchObject({ sent: 1, sentSms: 0 });
-    const db = await testDb();
-    const counts = await db.execute<{ key: string; count: number }>(
-      sql`select key, count from rate_limit where key like 'sms:%'`
-    );
-    for (const row of counts.rows) expect(Number(row.count)).toBe(0);
+    for (const count of (await rateLimitCounts('sms:')).values()) expect(count).toBe(0);
   });
 
   it('comes back for a text whose email already went out', async () => {
@@ -222,10 +219,7 @@ describe('the reminder stage by text', () => {
 
   it('leaves the guest owed a text when the day’s budget is gone, and claims nothing', async () => {
     const { off } = await reminderDue();
-    const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-    );
+    await exhaustRateLimit('sms:global');
 
     const { reminders } = await runSequence(ORIGIN, NOW);
 
@@ -323,10 +317,7 @@ describe('the reminder stage by text', () => {
       { reminderChannels: 'email' }
     );
 
-    const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-    );
+    await exhaustRateLimit('sms:global');
 
     const { reminders } = await runSequence(ORIGIN, NOW);
 

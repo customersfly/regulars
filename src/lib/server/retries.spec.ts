@@ -2,6 +2,7 @@ import { asc, eq, like, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
+import { exhaustRateLimit, rateLimitCount, rateLimitCounts } from '../../tests/support/rate-limit';
 import {
   daysFromNow,
   makeBroadcast,
@@ -471,10 +472,7 @@ describe('retryMessage', () => {
     // A text refused on a spent budget is ledgered `failed`; retrying it must
     // answer to the same budget, not bypass it.
     const { rest, row } = await failedText();
-    const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-    );
+    await exhaustRateLimit('sms:global');
 
     expect(await retryMessage(rest.id, row.id, ORIGIN)).toEqual({
       ok: false,
@@ -503,11 +501,9 @@ describe('retryMessage', () => {
     const after = await rowById(row.id);
     expect(after.status).toBe('failed');
     expect(after.error).toContain('rate limit');
-    const db = await testDb();
-    const spend = await db.execute<{ key: string; count: number }>(
-      sql`select key, count from rate_limit where key in (${'sms:rest:' + rest.id}, 'sms:global')`
-    );
-    for (const r of spend.rows) expect(Number(r.count)).toBe(0);
+    const spend = await rateLimitCounts('sms:');
+    expect(spend.get(`sms:rest:${rest.id}`)).toBe(0);
+    expect(spend.get('sms:global')).toBe(0);
   });
 
   it('records a STOP it learns of, and takes the row off the worklist', async () => {
@@ -535,10 +531,7 @@ describe('retryMessage', () => {
     expect(guest.smsOptedOutAt).not.toBeNull();
 
     // Billed, so the spend is not handed back.
-    const spend = await db.execute<{ count: number }>(
-      sql`select count from rate_limit where key = ${'sms:rest:' + rest.id}`
-    );
-    expect(Number(spend.rows[0]?.count)).toBe(1);
+    expect(await rateLimitCount(`sms:rest:${rest.id}`)).toBe(1);
 
     // And a second click cannot reach Twilio again.
     sendSms.mockClear();
