@@ -1,4 +1,5 @@
 import { and, asc, count, eq, isNull, notExists, or, sql } from 'drizzle-orm';
+import { firstActiveOfferId } from './automations';
 import { claimDailyRun } from './broadcasts';
 import { fanOutRun, recipientColumns } from './fan-out';
 import type { Channel } from './ledger';
@@ -46,15 +47,11 @@ export interface BirthdaySummary {
   stopped: boolean;
 }
 
-/**
- * Every restaurant with a live birthday automation, and the offer it sends.
- * `DISTINCT ON` because an automation owns a set of offers and the birthday
- * sends one by policy, not by index: the first active offer.
- */
+/** Every restaurant with a live birthday automation, and the offer it sends. */
 async function activeBirthdayCampaigns() {
   return (
     db
-      .selectDistinctOn([campaign.id], {
+      .select({
         restaurant,
         campaignId: campaign.id,
         channels: campaign.channels,
@@ -65,10 +62,10 @@ async function activeBirthdayCampaigns() {
       })
       .from(campaign)
       .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
-      .innerJoin(
-        offerTemplate,
-        and(eq(offerTemplate.campaignId, campaign.id), isNull(offerTemplate.retiredAt))
-      )
+      // One offer by policy, not by index: the set's first active one, as the
+      // owner's page reads it. A literal qualifier, since `firstActiveOfferId`
+      // is a raw subquery.
+      .innerJoin(offerTemplate, eq(offerTemplate.id, firstActiveOfferId(sql`"campaign"."id"`)))
       .where(
         and(
           eq(campaign.type, 'birthday'),
@@ -78,9 +75,7 @@ async function activeBirthdayCampaigns() {
           isNull(restaurant.pausedAt)
         )
       )
-      // `DISTINCT ON` keeps the first row per campaign, so this order decides
-      // which offer: the set's own, as the owner's page reads it.
-      .orderBy(campaign.id, asc(offerTemplate.position), asc(offerTemplate.createdAt))
+      .orderBy(campaign.id)
   );
 }
 
