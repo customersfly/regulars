@@ -1,19 +1,4 @@
-import {
-  and,
-  count,
-  desc,
-  eq,
-  exists,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  ne,
-  notExists,
-  or,
-  sql
-} from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, count, desc, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { RESENDABLE_CAMPAIGN, RESENDABLE_RUN, broadcastStopped } from './broadcasts';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
@@ -27,7 +12,15 @@ import { firstActiveOfferText } from './automations';
 import { consumeRateLimit } from './rate-limit';
 import { rewardFriendName } from './referral-rewards';
 import { REFERRAL_DEFAULTS } from './referrals';
-import { canEmail, canRequestReview, canSms, isPaused, offerBlocksSend } from './sending';
+import {
+  canEmail,
+  canRequestReview,
+  canSms,
+  emailEligible,
+  isPaused,
+  offerBlocksSend,
+  smsEligible
+} from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
 
@@ -88,34 +81,31 @@ export interface FailedSendRow {
 }
 
 /**
- * Whether a sibling row already delivered this send, or outranks this one for
- * the right to retry it (among `failed` siblings, the lowest id wins).
- *
- * Literal `"message"."..."` qualifiers on purpose: inside a raw `sql` subquery
- * Drizzle renders an interpolated column unqualified, which would resolve
- * against `sib` and make this always false.
+ * Whether another row for this send (same offer, stage and channel) matches
+ * `which`. Literal `"message"."..."` qualifiers on purpose: inside a raw `sql`
+ * subquery Drizzle renders an interpolated column unqualified, which would
+ * resolve against `sib` and make this always false. In the claim UPDATE,
+ * `"message"` is the row being taken.
  */
-const supersededSql = sql<boolean>`exists (
+const sibling = (which: SQL) => sql<boolean>`exists (
   select 1 from "message" sib
   where sib."offer_id" = "message"."offer_id"
     and sib."kind" = "message"."kind"
     and sib."channel" = "message"."channel"
     and sib."id" <> "message"."id"
-    and (
-      sib."status" = 'sent'
-      or (sib."status" = 'failed' and sib."id" < "message"."id")
-    )
+    and (${which})
 )`;
 
+/**
+ * Whether a sibling row already delivered this send, or outranks this one for
+ * the right to retry it (among `failed` siblings, the lowest id wins).
+ */
+const supersededSql = sibling(
+  sql`sib."status" = 'sent' or (sib."status" = 'failed' and sib."id" < "message"."id")`
+);
+
 /** The delivered half of `supersededSql`, for the wording alone. */
-const siblingSentSql = sql<boolean>`exists (
-  select 1 from "message" sib
-  where sib."offer_id" = "message"."offer_id"
-    and sib."kind" = "message"."kind"
-    and sib."channel" = "message"."channel"
-    and sib."id" <> "message"."id"
-    and sib."status" = 'sent'
-)`;
+const siblingSentSql = sibling(sql`sib."status" = 'sent'`);
 
 /** One restaurant's failed sends, newest first. `skipped` rows are deliberate non-sends and stay out. */
 export async function listFailedSends(
@@ -360,8 +350,7 @@ export async function retryMessage(
     .where(and(eq(message.id, messageId), eq(message.restaurantId, restaurantId)))
     .limit(1);
 
-  if (!row) return { ok: false, reason: 'not-failed' };
-  if (row.status !== 'failed') return { ok: false, reason: 'not-failed' };
+  if (row?.status !== 'failed') return { ok: false, reason: 'not-failed' };
 
   const blocked = blockingReason(row);
   if (blocked) return { ok: false, reason: blocked };
@@ -493,38 +482,23 @@ function retryLedger(
 
 /**
  * Everything the claim UPDATE must be true of, evaluated by the database as it
- * takes the row. The sibling check is folded in because the compare-and-set
- * only serialises retries of the same row; two admins retrying two failed rows
- * for one offer would otherwise both send.
+ * takes the row. The sibling check (`supersededSql`, as the list asks it) is
+ * folded in because the compare-and-set only serialises retries of the same
+ * row; two admins retrying two failed rows for one offer would otherwise both send.
  */
 function claimGuards(
   row: Joined & { campaignId: string; customerId: string; attempts: number },
   restaurantId: string
 ) {
   const one = { one: sql<number>`1` };
-  const sib = alias(message, 'sib');
 
   return [
     eq(message.id, row.id),
     eq(message.restaurantId, restaurantId),
     eq(message.status, 'failed'),
     eq(message.attempts, row.attempts),
-
-    notExists(
-      db
-        .select(one)
-        .from(sib)
-        .where(
-          and(
-            // A null offer id matches nothing: an announcement has no siblings.
-            eq(sib.offerId, row.offerId ?? ''),
-            eq(sib.kind, row.kind),
-            eq(sib.channel, row.channel),
-            ne(sib.id, row.id),
-            or(eq(sib.status, 'sent'), and(eq(sib.status, 'failed'), lt(sib.id, row.id)))
-          )
-        )
-    ),
+    // An announcement's null offer id matches no sibling.
+    sql`not ${supersededSql}`,
 
     exists(
       db
@@ -557,9 +531,7 @@ function claimGuards(
         .where(
           and(
             eq(customer.id, row.customerId),
-            row.channel === 'sms'
-              ? and(isNotNull(customer.smsConsentAt), isNull(customer.smsOptedOutAt))
-              : isNull(customer.emailOptedOutAt)
+            row.channel === 'sms' ? smsEligible() : emailEligible()
           )
         )
     )
