@@ -160,8 +160,6 @@ export async function campaignsNeedingDrain(limit: number) {
   );
 }
 
-type DrainWork = Awaited<ReturnType<typeof campaignsNeedingDrain>>[number];
-
 /**
  * The next recipients this run has not reached, oldest signup first. The
  * audience is frozen at `startedAt`; the claim anti-join is the only thing
@@ -213,7 +211,7 @@ async function stillSending(campaignId: string, runId: string): Promise<boolean>
 }
 
 async function drainRun(
-  work: DrainWork,
+  work: { campaignId: string; restaurantId: string },
   run: LiveRun,
   origin: string,
   deadline: number
