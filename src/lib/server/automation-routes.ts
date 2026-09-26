@@ -14,6 +14,7 @@ import {
   automationRow,
   automationTemplates,
   findAutomation,
+  hasRoom,
   moveOffer,
   restoreOffer,
   retireOffer,
@@ -242,7 +243,7 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
     /** The same figures as the tiles, per offer. */
     offerStats: offers,
     maxOffers: AUTOMATION_POLICY[type].maxOffers,
-    canAddOffer: found.offers.length < AUTOMATION_POLICY[type].maxOffers,
+    canAddOffer: hasRoom(type, found.offers.length),
     plural: AUTOMATION_POLICY[type].maxOffers > 1,
     status: found.status,
     // A paused restaurant sends nothing (`canEmail`/`canSms` gate on it), so
