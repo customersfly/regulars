@@ -130,7 +130,7 @@ export function button(href: string, label: string, ink: EmailInk = LAMP): strin
  */
 export function offerTicket(
   opts: { description: string; promoCode?: string | null },
-  ink: EmailInk = emailInk(),
+  ink: EmailInk,
   place?: { number: number; total: number }
 ): string {
   const { description, promoCode } = opts;
@@ -154,7 +154,7 @@ export function offerTicket(
 /** A guest's gifts, one numbered ticket each, as the offer page draws them. */
 export function offerTickets(
   offers: Array<{ description: string; promoCode?: string | null }>,
-  ink: EmailInk = emailInk()
+  ink: EmailInk
 ): string {
   return offers
     .map((offer, index) => offerTicket(offer, ink, { number: index + 1, total: offers.length }))
@@ -162,7 +162,7 @@ export function offerTickets(
 }
 
 /** A bare code in the ticket's outline: the sign-in code, which has no offer. */
-export function codeBlock(code: string, label = 'Your offer code'): string {
+export function codeBlock(code: string, label: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;border-collapse:separate;border:2px solid ${PALETTE.ink};border-radius:16px;"><tr>
 <td style="padding:16px 18px;">
 <div style="font-family:${FONT_SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${PALETTE.muted};">${escapeHtml(label)}</div>
