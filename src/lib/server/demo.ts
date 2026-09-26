@@ -7,6 +7,7 @@ import { leadNotificationEmail } from './email/templates/lead-notification';
 import { toE164 } from './sms/phone';
 import { offerItemsJson, parseItems } from './offer-items';
 import { upsertSeedOffer, upsertAutomation } from './automations';
+import { CONTACT_EMAIL } from '$lib/constants';
 
 export const DEMO_SLUG = 'trattoria-sole';
 
@@ -29,7 +30,7 @@ const DEMO_RESTAURANT = {
   // Both doors, so a prospect can try the in-store redemption too.
   redemption: 'both',
   // A demo visitor who replies is a prospect, so replies reach us.
-  contactEmail: 'will@customersfly.com',
+  contactEmail: CONTACT_EMAIL,
   isDemo: true
 };
 
