@@ -8,7 +8,8 @@
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import { REDEMPTION_LABELS, REDEMPTION_MODES } from '$lib/redemption';
   import { slugify } from '$lib/slugify';
-  import PlaceSearch, { type PlaceDetails } from './place-search.svelte';
+  import type { PlaceDetails } from '$lib/server/places';
+  import PlaceSearch from './place-search.svelte';
   import type { RestaurantSectionId } from './restaurant-form-sections';
 
   /** The owner-owned fields are optional: the settings page does not carry them. */
