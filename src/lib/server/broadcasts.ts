@@ -36,20 +36,6 @@ export const SENDS_PER_DAY = 10;
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
 
-/**
- * Campaign and run statuses a failed send may still be re-sent from. An
- * allowlist, so a new terminal status blocks retries without anyone remembering
- * this file. A retry must permit `sent`/`done`, so it cannot reuse `stillSending`.
- */
-export const RESENDABLE_CAMPAIGN: readonly string[] = ['active', 'sending', 'sent'];
-export const RESENDABLE_RUN: readonly string[] = ['running', 'done'];
-
-/** Whether this campaign/run has been stopped, so no further mail may go out. */
-export function broadcastStopped(campaignStatus: string, runStatus: string | null): boolean {
-  if (!RESENDABLE_CAMPAIGN.includes(campaignStatus)) return true;
-  return runStatus !== null && !RESENDABLE_RUN.includes(runStatus);
-}
-
 export interface BroadcastInput {
   name: string;
   channels: BroadcastChannels;

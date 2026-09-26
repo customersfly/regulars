@@ -1,6 +1,5 @@
 import { and, count, desc, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
-import { RESENDABLE_CAMPAIGN, RESENDABLE_RUN, broadcastStopped } from './broadcasts';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offer, restaurant } from './db/schema';
 import { deliver, sendBudget, SKIP_TEXT, UNSENT_TEXT, type Ledger } from './delivery';
@@ -57,6 +56,21 @@ export type RetryResult = { ok: true } | { ok: false; reason: RetryFailure };
 // Caps an admin clicking down a long bounced list from spending the quota.
 const EMAIL_RETRIES_PER_DAY = 100;
 const SMS_RETRIES_PER_DAY = 50;
+
+/**
+ * Campaign and run statuses a failed send may still be re-sent from. An
+ * allowlist, so a new terminal status blocks retries without anyone remembering
+ * this file. A retry must permit `sent`/`done`, so it cannot reuse the drain's
+ * `stillSending`.
+ */
+const RESENDABLE_CAMPAIGN: readonly string[] = ['active', 'sending', 'sent'];
+const RESENDABLE_RUN: readonly string[] = ['running', 'done'];
+
+/** Whether the row's campaign or run has been stopped, so no further mail may go out. */
+export function sendStopped(campaignStatus: string, runStatus: string | null): boolean {
+  if (!RESENDABLE_CAMPAIGN.includes(campaignStatus)) return true;
+  return runStatus !== null && !RESENDABLE_RUN.includes(runStatus);
+}
 
 /**
  * The reward an invite promises: the first active offer of the campaign the row
@@ -263,7 +277,7 @@ function needsOffer(row: Joined): boolean {
  * volatile condition itself (`claimGuards`).
  */
 function blockingReason(row: Joined): RetryFailure | null {
-  if (broadcastStopped(row.campaignStatus, row.runStatus)) return 'cancelled';
+  if (sendStopped(row.campaignStatus, row.runStatus)) return 'cancelled';
 
   if (isPaused(row)) return 'paused';
 
@@ -503,7 +517,7 @@ function claimGuards(
         .where(and(eq(campaign.id, row.campaignId), inArray(campaign.status, RESENDABLE_CAMPAIGN)))
     ),
 
-    // Only a broadcast row has a run to still be running.
+    // Only a run's row (a broadcast, a birthday, a reward) has a run to check.
     row.runId
       ? exists(
           db

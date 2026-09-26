@@ -13,7 +13,6 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import {
-  broadcastStopped,
   cancelBroadcast,
   countRecipients,
   deleteBroadcast,
@@ -422,25 +421,5 @@ describe('cancelBroadcast', () => {
       scheduledFor: daysFromNow(1)
     });
     expect(await cancelBroadcast(rest.id, scheduled.id)).toBe(true);
-  });
-});
-
-describe('broadcastStopped', () => {
-  it('permits a resend from an automation, a send in flight, and one that finished', () => {
-    expect(broadcastStopped('active', null)).toBe(false);
-    expect(broadcastStopped('sending', 'running')).toBe(false);
-    expect(broadcastStopped('sent', 'done')).toBe(false);
-  });
-
-  it('stops a cancelled campaign or a cancelled run', () => {
-    expect(broadcastStopped('cancelled', null)).toBe(true);
-    expect(broadcastStopped('sent', 'cancelled')).toBe(true);
-  });
-
-  it('is an allowlist, so a status nobody has thought of yet stops it', () => {
-    expect(broadcastStopped('draft', null)).toBe(true);
-    expect(broadcastStopped('scheduled', null)).toBe(true);
-    expect(broadcastStopped('some-future-status', null)).toBe(true);
-    expect(broadcastStopped('sending', 'some-future-run-status')).toBe(true);
   });
 });

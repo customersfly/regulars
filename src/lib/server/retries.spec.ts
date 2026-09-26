@@ -17,7 +17,7 @@ import {
   FIRST_PAGE
 } from '../../tests/support/seed';
 import { campaign, customer, message, rateLimit } from './db/schema';
-import { listFailedSends, retryMessage, type RetryFailure } from './retries';
+import { listFailedSends, retryMessage, sendStopped, type RetryFailure } from './retries';
 
 const ORIGIN = 'https://test.local';
 
@@ -640,5 +640,25 @@ describe('retryMessage', () => {
     expect(sms.body).toContain('Half price wings tonight.');
     expect(sms.body).toContain(rest.name);
     expect(sms.body).not.toContain('Code:');
+  });
+});
+
+describe('sendStopped', () => {
+  it('permits a resend from an automation, a send in flight, and one that finished', () => {
+    expect(sendStopped('active', null)).toBe(false);
+    expect(sendStopped('sending', 'running')).toBe(false);
+    expect(sendStopped('sent', 'done')).toBe(false);
+  });
+
+  it('stops a cancelled campaign or a cancelled run', () => {
+    expect(sendStopped('cancelled', null)).toBe(true);
+    expect(sendStopped('sent', 'cancelled')).toBe(true);
+  });
+
+  it('is an allowlist, so a status nobody has thought of yet stops it', () => {
+    expect(sendStopped('draft', null)).toBe(true);
+    expect(sendStopped('scheduled', null)).toBe(true);
+    expect(sendStopped('some-future-status', null)).toBe(true);
+    expect(sendStopped('sending', 'some-future-run-status')).toBe(true);
   });
 });
