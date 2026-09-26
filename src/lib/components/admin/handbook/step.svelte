@@ -38,7 +38,7 @@
   <div class="flex items-center gap-4">
     <span
       class={[
-        'flex size-12 shrink-0 items-center justify-center rounded-[0.875rem] font-display text-[22px] tabular-nums',
+        'flex size-12 shrink-0 items-center justify-center rounded-xl font-display text-[22px] tabular-nums',
         lit ? 'bg-primary text-primary-foreground' : 'bg-card text-foreground shadow-hard'
       ]}
       aria-hidden="true"

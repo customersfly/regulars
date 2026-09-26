@@ -9,7 +9,7 @@
 
 /** Charcoal: the brief's `bg-foreground text-background`. Applied over `variant="ghost"`. */
 export const INK_BUTTON =
-  'rounded-[0.875rem] bg-foreground font-bold text-background hover:bg-foreground/90 hover:text-background';
+  'bg-foreground font-bold text-background hover:bg-foreground/90 hover:text-background';
 
 /** A hairline outline. Applied over `variant="outline"`. */
-export const OUTLINE_BUTTON = 'rounded-[0.875rem] border-2 font-bold';
+export const OUTLINE_BUTTON = 'border-2 font-bold';

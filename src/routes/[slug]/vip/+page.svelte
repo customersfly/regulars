@@ -39,10 +39,9 @@
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
 
   // The fields at a thumb's size. 16px text keeps iOS Safari from zooming on focus.
-  const FIELD =
-    'h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base';
+  const FIELD = 'h-12 rounded-xl border-2 border-input bg-card px-3.5 text-base md:text-base';
   const SELECT =
-    'w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base';
+    'w-full [&>select]:h-12 [&>select]:rounded-xl [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base';
 
   let submitting = $state(false);
   let consentError = $state(false);
@@ -385,7 +384,7 @@
                over it. The privacy link sits above that layer. -->
           <Field.Field
             orientation="horizontal"
-            class="relative min-h-12 w-auto gap-3 rounded-[0.875rem] bg-secondary p-3.5"
+            class="relative min-h-12 w-auto gap-3 rounded-xl bg-secondary p-3.5"
             data-invalid={consentError || invalidField === 'consent' ? true : undefined}
           >
             <Checkbox
@@ -403,7 +402,7 @@
             <Field.FieldContent>
               <Field.FieldLabel
                 for="consent"
-                class="font-normal after:absolute after:inset-0 after:cursor-pointer after:rounded-[0.875rem] after:content-['']"
+                class="font-normal after:absolute after:inset-0 after:cursor-pointer after:rounded-xl after:content-['']"
               >
                 Yes, send me my welcome gift and occasional offers from {data.restaurant.name} by email
                 and text.

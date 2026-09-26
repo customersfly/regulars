@@ -264,7 +264,7 @@
             size="cta-sm"
             onclick={() => (step -= 1)}
             disabled={step === 0}
-            class="rounded-[0.875rem] font-bold text-muted-foreground"
+            class="font-bold text-muted-foreground"
           >
             <ArrowLeftIcon />
             Back

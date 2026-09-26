@@ -305,12 +305,7 @@
                     use:enhance={trackRetire}
                   >
                     <input type="hidden" name="key" value={partner.key} />
-                    <Button
-                      type="submit"
-                      variant="ghost"
-                      size="cta-sm"
-                      class="rounded-[0.875rem] font-bold"
-                    >
+                    <Button type="submit" variant="ghost" size="cta-sm" class="font-bold">
                       {partner.retired ? 'Restore' : 'Retire'}
                     </Button>
                   </form>

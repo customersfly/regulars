@@ -219,14 +219,14 @@
                 {#if rest.isDemo}
                   <!-- The demo's dashboard is generated, never counted from rows,
                        so "No signups yet" would be a falsehood here. -->
-                  <div class="rounded-[0.875rem] border-2 border-dashed border-border px-3.5 py-3">
+                  <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                     <p class="font-medium">Sample data</p>
                     <p class="text-[0.8125rem] text-muted-foreground">
                       The demo's figures are generated, not counted from guests.
                     </p>
                   </div>
                 {:else if rest.vips === 0}
-                  <div class="rounded-[0.875rem] border-2 border-dashed border-border px-3.5 py-3">
+                  <div class="rounded-xl border-2 border-dashed border-border px-3.5 py-3">
                     <p class="font-medium">No signups yet</p>
                     <p class="text-[0.8125rem] text-muted-foreground">
                       Guests join from <span class="font-mono">/{rest.slug}/vip</span>

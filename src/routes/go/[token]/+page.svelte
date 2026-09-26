@@ -179,7 +179,7 @@
   {#if data.hasReview && afterward}
     <a
       href={reviewHref}
-      class="mt-3 flex min-h-13 items-center justify-center rounded-[0.875rem] border-2 border-primary px-6 text-base font-bold text-primary-ink"
+      class="mt-3 flex min-h-13 items-center justify-center rounded-xl border-2 border-primary px-6 text-base font-bold text-primary-ink"
     >
       Leave a Google review
     </a>

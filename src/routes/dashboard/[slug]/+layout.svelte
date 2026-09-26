@@ -91,7 +91,7 @@
               {...props}
               variant="outline"
               size="cta-sm"
-              class="rounded-[0.875rem] border-2 font-bold max-sm:ml-auto"
+              class="border-2 font-bold max-sm:ml-auto"
               aria-label="Switch restaurant, currently {data.restaurant.name}"
             >
               <ChevronDownIcon data-icon="inline-start" class="text-muted-foreground" />
@@ -138,7 +138,7 @@
         <a
           href={link.href}
           class={cn(
-            'rounded-[0.625rem] px-4 py-2.5 text-[0.9375rem] whitespace-nowrap transition-colors',
+            'rounded-lg px-4 py-2.5 text-[0.9375rem] whitespace-nowrap transition-colors',
             current
               ? 'bg-foreground font-bold text-background'
               : 'font-medium text-foreground hover:bg-muted'

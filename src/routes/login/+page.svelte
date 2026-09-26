@@ -80,9 +80,9 @@
   // `--foreground`. `border` beats the joined group's `border-y border-r`, and
   // the radius is restated for the first and last cell.
   const SLOT =
-    'h-14 w-11 rounded-[0.875rem] border-2 border-primary-foreground/25 font-display text-2xl ' +
-    'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-[0.875rem] ' +
-    'last:rounded-r-[0.875rem] data-[active=true]:border-primary-foreground ' +
+    'h-14 w-11 rounded-xl border-2 border-primary-foreground/25 font-display text-2xl ' +
+    'bg-[oklch(0.99_0.005_80)] text-[oklch(0.24_0.012_60)] first:rounded-l-xl ' +
+    'last:rounded-r-xl data-[active=true]:border-primary-foreground ' +
     'sm:h-17 sm:w-14 sm:text-3xl dark:bg-[oklch(0.99_0.005_80)]';
 </script>
 
@@ -178,7 +178,7 @@
                 form="resend-code"
                 variant="outline"
                 size="cta-sm"
-                class="rounded-[0.875rem] border-2 font-bold"
+                class="border-2 font-bold"
                 disabled={submitting || resendIn > 0}
               >
                 <RotateCcwIcon />

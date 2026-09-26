@@ -138,9 +138,9 @@
 
         {#if orderingHost}
           <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span class="rounded-[0.5rem] bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
+            <span class="rounded-md bg-muted px-2 py-1 font-mono">/go/&hellip;</span>
             <ArrowUpRightIcon class="size-3.5" />
-            <span class="rounded-[0.5rem] bg-muted px-2 py-1 font-mono text-primary-ink">
+            <span class="rounded-md bg-muted px-2 py-1 font-mono text-primary-ink">
               {orderingHost}
             </span>
             <a
@@ -226,7 +226,7 @@
             </Alert.Root>
           {/if}
 
-          <div class="flex flex-col gap-2 rounded-[0.875rem] bg-muted px-4 py-3.5 text-sm">
+          <div class="flex flex-col gap-2 rounded-xl bg-muted px-4 py-3.5 text-sm">
             <p class="flex flex-wrap items-baseline gap-x-2">
               <span class="text-muted-foreground">From:</span>
               <span class="font-mono break-all">
@@ -453,7 +453,7 @@
                         {...props}
                         variant="outline"
                         size="cta-sm"
-                        class="rounded-[0.875rem] border-2 font-bold"
+                        class="border-2 font-bold"
                         disabled={uploading || removing}
                       >
                         {#if removing}<Spinner />{/if}
@@ -528,7 +528,7 @@
             rel="noreferrer"
             variant="outline"
             size="cta-sm"
-            class="rounded-[0.875rem] border-2 font-bold"
+            class="border-2 font-bold"
           >
             See the real signup page
             <ExternalLinkIcon />

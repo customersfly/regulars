@@ -405,7 +405,7 @@
           type="button"
           variant="ghost"
           size="cta-sm"
-          class="rounded-[0.875rem] border-2 border-background/40 font-bold text-background hover:bg-background/10 hover:text-background"
+          class="border-2 border-background/40 font-bold text-background hover:bg-background/10 hover:text-background"
           onclick={discard}
         >
           Discard

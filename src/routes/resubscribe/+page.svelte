@@ -71,7 +71,7 @@
              than issuing one from an email link. -->
         <a
           href={signupPath(data.restaurantSlug)}
-          class="inline-flex min-h-13 items-center justify-center rounded-[0.875rem] border-2 border-primary px-6 text-center text-base font-bold text-primary-ink"
+          class="inline-flex min-h-13 items-center justify-center rounded-xl border-2 border-primary px-6 text-center text-base font-bold text-primary-ink"
         >
           Go to the {data.restaurantName} VIP page
         </a>

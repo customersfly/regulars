@@ -102,7 +102,7 @@
       {#each tabs as { label, icon: Icon, here } (label)}
         <span
           class={cn(
-            'flex items-center gap-2 rounded-[0.625rem] px-3.5 py-2 text-sm whitespace-nowrap',
+            'flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm whitespace-nowrap',
             here ? 'bg-foreground font-bold text-background' : 'font-medium text-muted-foreground'
           )}
           aria-current={here ? 'page' : undefined}

@@ -169,7 +169,7 @@
 
       <details class="group">
         <summary
-          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-[0.625rem] px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          class="-ml-2.5 inline-flex h-8 w-fit cursor-pointer list-none items-center rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors group-open:text-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           View as table
         </summary>
