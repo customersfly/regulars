@@ -17,7 +17,7 @@ import {
   makeWelcomedOffer,
   FIRST_PAGE
 } from '../../tests/support/seed';
-import { campaign, customer, message, rateLimit } from './db/schema';
+import { customer, message, rateLimit } from './db/schema';
 import { listFailedSends, retryMessage, sendStopped, type RetryFailure } from './retries';
 
 const ORIGIN = 'https://test.local';
