@@ -1,11 +1,11 @@
 import type { SmsMessage } from '../twilio';
+import { textMessage } from './text-message';
 import {
   clampBrand,
   clamp,
   gsm7,
   MIN_DESCRIPTION,
   offerTail,
-  segments,
   septets,
   SMS_LIMIT,
   STOP_NOTICE
@@ -38,9 +38,5 @@ export function welcomeOfferSms(data: OfferSmsData): SmsMessage {
   const description = trimmed && !/[.!?]$/.test(trimmed) ? `${trimmed}.` : trimmed;
 
   const body = [lead, description, tail].filter(Boolean).join(' ');
-  // Warns in production too: extra segments are billed.
-  if (segments(body) > 1) {
-    console.warn(`sms: welcome offer is ${segments(body)} segments (${septets(body)} septets)`);
-  }
-  return { body };
+  return textMessage('welcome offer', body);
 }

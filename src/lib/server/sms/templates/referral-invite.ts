@@ -1,5 +1,6 @@
-import { brandLead, clamp, gsm7, segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { brandLead, clamp, gsm7, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { textMessage } from './text-message';
 
 export interface ReferralInviteSmsData {
   restaurantName: string;
@@ -31,8 +32,5 @@ export function referralInviteSms(data: ReferralInviteSmsData): SmsMessage {
   const ask = options.find((a) => septets(a) <= room) ?? options[options.length - 1];
   const body = `${lead} ${ask} ${tail}`;
 
-  if (segments(body) > 1) {
-    console.warn(`sms: referral invite is ${segments(body)} segments (${septets(body)} septets)`);
-  }
-  return { body };
+  return textMessage('referral invite', body);
 }

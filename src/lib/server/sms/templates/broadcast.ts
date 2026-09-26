@@ -1,15 +1,7 @@
 import { offerUrl } from '$lib/guest-links';
-import {
-  brandLead,
-  clamp,
-  gsm7,
-  offerTail,
-  segments,
-  septets,
-  SMS_LIMIT,
-  STOP_NOTICE
-} from '$lib/sms';
+import { brandLead, clamp, gsm7, offerTail, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { textMessage } from './text-message';
 
 /**
  * The text half of a broadcast. Its body is a separate short field the owner
@@ -58,9 +50,5 @@ export function broadcastSms(data: BroadcastSmsData): SmsMessage {
   const body = clamp(gsm7(data.body), Math.max(room, 0));
 
   const message = [lead, body, tail].filter(Boolean).join(' ');
-  // Warns in production too: extra segments are billed.
-  if (segments(message) > 1) {
-    console.warn(`sms: broadcast is ${segments(message)} segments (${septets(message)} septets)`);
-  }
-  return { body: message };
+  return textMessage('broadcast', message);
 }

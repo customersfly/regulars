@@ -4,12 +4,12 @@ import {
   gsm7,
   MIN_DESCRIPTION,
   offerTail,
-  segments,
   septets,
   SMS_LIMIT,
   STOP_NOTICE
 } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { textMessage } from './text-message';
 import { firstName } from '$lib/guest-name';
 
 export interface BirthdaySmsData {
@@ -42,8 +42,5 @@ export function birthdaySms(data: BirthdaySmsData): SmsMessage {
   const description = room >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room) : '';
 
   const body = [lead, greeting, description, tail].filter(Boolean).join(' ');
-  if (segments(body) > 1) {
-    console.warn(`sms: birthday is ${segments(body)} segments (${septets(body)} septets)`);
-  }
-  return { body };
+  return textMessage('birthday', body);
 }
