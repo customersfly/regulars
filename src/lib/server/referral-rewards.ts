@@ -252,8 +252,8 @@ export async function runReferralRewards(
       // Reachable on no channel this pass (the restaurant's texts ran out a
       // row ago): nothing to send, so no run to claim. A later pass pays it.
       if (!mails && !texts) continue;
-      const legs = (mails ? UNIT.email : 0) + (texts ? UNIT.sms : 0);
-      if (!pass.affords(limit, UNIT.claim + legs)) {
+      const legsCost = (mails ? UNIT.email : 0) + (texts ? UNIT.sms : 0);
+      if (!pass.affords(limit, UNIT.claim + legsCost)) {
         summary.stopped = true;
         return summary;
       }
@@ -323,7 +323,7 @@ export async function runReferralRewards(
         summary.sentSms += result.sentSms;
         summary.failedSms += result.failedSms;
         summary.errors += result.errors;
-        pass.charge(result.attempted * legs);
+        pass.charge(result.attempted * legsCost);
         if (result.smsBudgetExhausted) pass.smsExhausted.add(row.restaurant.id);
         if (result.smsRateLimited) pass.smsThrottled = true;
         // The email limit is the whole account's, as it is for a broadcast.

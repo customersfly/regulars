@@ -84,37 +84,6 @@ async function activeBirthdayCampaigns() {
   );
 }
 
-/**
- * Who is in scope today. Shared by the count, the batch and the completeness
- * check. Offers a guest already holds play no part: a birthday offer carries
- * today's run and a welcome offer none, so `offer_customer_active_uq` lets
- * them coexist.
- */
-function birthdayWhere(restaurantId: string, month: number, day: number, channels: string) {
-  return and(
-    eq(customer.restaurantId, restaurantId),
-    eq(customer.birthdayMonth, month),
-    eq(customer.birthdayDay, day),
-    // Reachable on at least one channel the campaign sends on; an unconditional
-    // email check would drop a guest who opted out of email but into texts.
-    reachableOn(channels)
-  );
-}
-
-/** The audience size, for the run's denominator. */
-async function countBirthdayGuests(
-  restaurantId: string,
-  month: number,
-  day: number,
-  channels: string
-) {
-  const [row] = await db
-    .select({ n: count() })
-    .from(customer)
-    .where(birthdayWhere(restaurantId, month, day, channels));
-  return Number(row?.n ?? 0);
-}
-
 /** Which birthday send a guest is being considered for. */
 interface BirthdayScope {
   campaignId: string;
@@ -125,6 +94,29 @@ interface BirthdayScope {
   day: number;
   /** What this campaign sends on, which decides both halves of "due". */
   channels: string;
+}
+
+/**
+ * Who is in scope today. Shared by the count, the batch and the completeness
+ * check. Offers a guest already holds play no part: a birthday offer carries
+ * today's run and a welcome offer none, so `offer_customer_active_uq` lets
+ * them coexist.
+ */
+function birthdayWhere(scope: BirthdayScope) {
+  return and(
+    eq(customer.restaurantId, scope.restaurantId),
+    eq(customer.birthdayMonth, scope.month),
+    eq(customer.birthdayDay, scope.day),
+    // Reachable on at least one channel the campaign sends on; an unconditional
+    // email check would drop a guest who opted out of email but into texts.
+    reachableOn(scope.channels)
+  );
+}
+
+/** The audience size, for the run's denominator. */
+async function countBirthdayGuests(scope: BirthdayScope) {
+  const [row] = await db.select({ n: count() }).from(customer).where(birthdayWhere(scope));
+  return Number(row?.n ?? 0);
 }
 
 /**
@@ -158,7 +150,7 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
     .from(customer)
     .where(
       and(
-        birthdayWhere(scope.restaurantId, scope.month, scope.day, scope.channels),
+        birthdayWhere(scope),
         // Per channel, not per guest: a guest whose email went out but whose
         // text did not is still due.
         or(
@@ -222,15 +214,6 @@ export async function runBirthdays(
         break;
       }
 
-      // Claimed even when nobody has a birthday today: the run row records
-      // that this restaurant's day has been dealt with.
-      const runId = await claimDailyRun(work.campaignId, today.date, () =>
-        countBirthdayGuests(work.restaurant.id, today.month, today.day, work.channels)
-      );
-      // Null means done, not merely taken; an unfinished run comes back to continue.
-      if (!runId) continue;
-      summary.due++;
-
       const scope: BirthdayScope = {
         campaignId: work.campaignId,
         restaurantId: work.restaurant.id,
@@ -239,6 +222,15 @@ export async function runBirthdays(
         day: today.day,
         channels: work.channels
       };
+
+      // Claimed even when nobody has a birthday today: the run row records
+      // that this restaurant's day has been dealt with.
+      const runId = await claimDailyRun(work.campaignId, today.date, () =>
+        countBirthdayGuests(scope)
+      );
+      // Null means done, not merely taken; an unfinished run comes back to continue.
+      if (!runId) continue;
+      summary.due++;
 
       const result = await fanOutRun(
         {
