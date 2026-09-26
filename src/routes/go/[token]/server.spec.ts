@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '../../../tests/support/db';
-import { makeCustomer, makeOffer, makeWelcomedOffer, stampsOf } from '../../../tests/support/seed';
+import { resetDb, stampsOf } from '../../../tests/support/db';
+import { makeCustomer, makeOffer, makeWelcomedOffer } from '../../../tests/support/seed';
 import { thrownBy } from '../../../tests/support/thrown';
 import { actions, load } from './+page.server';
 

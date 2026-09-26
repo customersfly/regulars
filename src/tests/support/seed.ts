@@ -15,7 +15,7 @@ import {
 } from '$lib/server/db/schema';
 import { generateToken } from '$lib/server/codes';
 import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/paging';
-import { findRow, testDb } from './db';
+import { testDb } from './db';
 
 /**
  * Row builders for the DB-backed specs: each inserts and returns the real row
@@ -322,12 +322,6 @@ export async function makeOffer(
     return { ...picked, items: made };
   }
   return { ...row, items: made };
-}
-
-/** What the doors write on an offer: the click, the redemption and the gift picked. */
-export async function stampsOf(offerId: string) {
-  const { clickedAt, redeemedAt, chosenItemId } = await findRow(offer, offerId);
-  return { clickedAt, redeemedAt, chosenItemId };
 }
 
 export async function makeMessage(

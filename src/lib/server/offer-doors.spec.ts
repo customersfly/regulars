@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '../../tests/support/db';
-import { makeWelcomedOffer, stampsOf } from '../../tests/support/seed';
+import { resetDb, stampsOf } from '../../tests/support/db';
+import { makeWelcomedOffer } from '../../tests/support/seed';
 import { openOffer, redeemInStore, redeemOffer, stampClick, useOnline } from './offer-doors';
 
 /**

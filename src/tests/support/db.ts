@@ -55,6 +55,12 @@ export async function findRow<T extends PgTable & { id: PgColumn }>(
   return row as T['$inferSelect'];
 }
 
+/** What the doors write on an offer: the click, the redemption and the gift picked. */
+export async function stampsOf(offerId: string) {
+  const { clickedAt, redeemedAt, chosenItemId } = await findRow(schema.offer, offerId);
+  return { clickedAt, redeemedAt, chosenItemId };
+}
+
 /**
  * Empties every table between tests. Drizzle's migration journal lives in the
  * `drizzle` schema, not `public`, so this cannot erase it.

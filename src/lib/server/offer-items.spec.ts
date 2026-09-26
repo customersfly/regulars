@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
-import { makeTemplate, makeWelcomedOffer, stampsOf } from '../../tests/support/seed';
+import { resetDb, stampsOf, testDb } from '../../tests/support/db';
+import { makeTemplate, makeWelcomedOffer } from '../../tests/support/seed';
 import { customer, offerItem } from './db/schema';
 import { stampClick } from './offer-doors';
 import { chosenOf, ensureOfferItems, giftsToShow, listOfferItems } from './offer-items';
