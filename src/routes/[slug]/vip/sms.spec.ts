@@ -3,20 +3,20 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { resetProviders, sentTo, smsSpy } from '../../../tests/support/providers';
 import { exhaustRateLimit, rateLimitCounts } from '../../../tests/support/rate-limit';
-import { makeCustomer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
-import { signUpAs } from '../../../tests/support/signup';
+import {
+  makeCustomer,
+  makeRestaurant,
+  makeSignupRestaurant,
+  makeWelcome
+} from '../../../tests/support/seed';
+import { SIGNUP_PHONE as PHONE, signUpAs } from '../../../tests/support/signup';
 import { campaign, customer, message } from '$lib/server/db/schema';
 
 // Every guard between the public signup POST and the Twilio bill is pinned here.
 
-const PHONE = '+12125550123';
-
 /** A real (non-demo) restaurant whose welcome campaign texts. */
-async function textingRestaurant(over: Parameters<typeof makeRestaurant>[0] = {}) {
-  const rest = await makeRestaurant(over);
-  const { campaign: welcome } = await makeWelcome(rest.id, { channels: 'both' });
-  return { rest, welcome };
-}
+const textingRestaurant = (over: Parameters<typeof makeSignupRestaurant>[0] = {}) =>
+  makeSignupRestaurant(over, { channels: 'both' });
 
 const signUp = signUpAs({ name: 'Nadia', email: 'guest@example.test', phone: PHONE });
 

@@ -1,45 +1,17 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
+import { resetDb } from '../../../tests/support/db';
 import { resetProviders } from '../../../tests/support/providers';
-import {
-  makeCustomer,
-  makePartner,
-  makeRestaurant,
-  makeWelcome
-} from '../../../tests/support/seed';
-import { customer } from '$lib/server/db/schema';
-import { signUpAs } from '../../../tests/support/signup';
-import { load } from './+page.server';
+import { makeCustomer, makePartner, makeSignupRestaurant } from '../../../tests/support/seed';
+import { guestByEmail, loadSignup, SIGNUP_PHONE, signUpAs } from '../../../tests/support/signup';
 
 // The referral credit: when it is written, when it is not, and that a bad code still signs up.
 
-// Outside the range `makeCustomer` mints numbers from.
-const PHONE = '+12125550123';
+const FRIEND = { name: 'Alex Friend', email: 'friend@example.test', phone: SIGNUP_PHONE };
+const signUp = signUpAs(FRIEND);
+const guest = () => guestByEmail(FRIEND.email);
 
-const signUp = signUpAs({ name: 'Alex Friend', email: 'friend@example.test', phone: PHONE });
-
-const loadFor = (slug: string, query = '') =>
-  load({
-    params: { slug },
-    url: new URL(`https://test.local/${slug}/vip${query}`)
-  } as unknown as Parameters<typeof load>[0]) as Promise<{
-    via: string | null;
-    ref: string | null;
-    invitedBy: string | null;
-  }>;
-
-async function guest(email = 'friend@example.test') {
-  const db = await testDb();
-  const [row] = await db.select().from(customer).where(eq(customer.email, email));
-  return row;
-}
-
-async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
-  const rest = await makeRestaurant(over);
-  await makeWelcome(rest.id);
-  return rest;
-}
+const restaurantWith = async (over: Parameters<typeof makeSignupRestaurant>[0] = {}) =>
+  (await makeSignupRestaurant(over)).rest;
 
 describe('a friend’s link on the signup page', () => {
   beforeEach(async () => {
@@ -51,7 +23,7 @@ describe('a friend’s link on the signup page', () => {
     const rest = await restaurantWith();
     const rita = await makeCustomer(rest.id, { name: 'Rita Referrer' });
 
-    const data = await loadFor(rest.slug, `?ref=${rita.referralCode}`);
+    const data = await loadSignup(rest.slug, `?ref=${rita.referralCode}`);
 
     expect(data).toMatchObject({ ref: rita.referralCode, invitedBy: 'Rita' });
     expect(JSON.stringify(data)).not.toContain(rita.id);
@@ -64,7 +36,7 @@ describe('a friend’s link on the signup page', () => {
     const stranger = await makeCustomer(other.id);
 
     for (const query of [`?ref=${stranger.referralCode}`, '?ref=nonsense', '']) {
-      expect(await loadFor(rest.slug, query)).toMatchObject({ ref: null, invitedBy: null });
+      expect(await loadSignup(rest.slug, query)).toMatchObject({ ref: null, invitedBy: null });
     }
   });
 
@@ -127,7 +99,7 @@ describe('a friend’s link on the signup page', () => {
     const rest = await restaurantWith({ isDemo: true });
     const rita = await makeCustomer(rest.id);
 
-    expect((await loadFor(rest.slug, `?ref=${rita.referralCode}`)).ref).toBeNull();
+    expect((await loadSignup(rest.slug, `?ref=${rita.referralCode}`)).ref).toBeNull();
     await signUp(rest.slug, { ref: rita.referralCode });
     expect((await guest())?.referredByCustomerId ?? null).toBeNull();
   });

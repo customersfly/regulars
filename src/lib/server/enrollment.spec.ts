@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { resetProviders, sentTo } from '../../tests/support/providers';
-import { makeCustomer, makePartner, makeRestaurant, makeWelcome } from '../../tests/support/seed';
+import { makeCustomer, makePartner, makeSignupRestaurant } from '../../tests/support/seed';
 import { customer, offerTemplate } from './db/schema';
 import { attributionFor, enroll, parseSignup, signupPolicy, type SignupInput } from './enrollment';
 
@@ -25,11 +25,8 @@ const input = (over: Partial<SignupInput> = {}): SignupInput => ({
   ...over
 });
 
-async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
-  const rest = await makeRestaurant(over);
-  await makeWelcome(rest.id);
-  return rest;
-}
+const restaurantWith = async (over: Parameters<typeof makeSignupRestaurant>[0] = {}) =>
+  (await makeSignupRestaurant(over)).rest;
 
 describe('parseSignup', () => {
   const form = {

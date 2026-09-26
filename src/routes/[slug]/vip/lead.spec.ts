@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders } from '../../../tests/support/providers';
-import { makeRestaurant, makeWelcome } from '../../../tests/support/seed';
+import { makeRestaurant, makeSignupRestaurant, makeWelcome } from '../../../tests/support/seed';
 import { signUpAs } from '../../../tests/support/signup';
 import type { EmailMessage } from '$lib/server/email/resend';
 import { demoLead } from '$lib/server/db/schema';
@@ -16,11 +16,7 @@ const NOTIFY = 'leads@test.local';
 const RAW_PHONE = '(212) 555-2368';
 const E164_PHONE = '+12125552368';
 
-async function demoRestaurant() {
-  const rest = await makeRestaurant({ isDemo: true });
-  await makeWelcome(rest.id);
-  return rest;
-}
+const demoRestaurant = async () => (await makeSignupRestaurant({ isDemo: true })).rest;
 
 const signUp = signUpAs({ name: 'Dana', email: 'dana@restaurant.test', phone: RAW_PHONE });
 

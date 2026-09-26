@@ -2,8 +2,8 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../tests/support/providers';
-import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
-import { signUpAs } from '../../../tests/support/signup';
+import { makeCustomer, makeOffer, makeSignupRestaurant } from '../../../tests/support/seed';
+import { SIGNUP_PHONE as PHONE, signUpAs } from '../../../tests/support/signup';
 import { customer, offer, offerItem, offerTemplate } from '$lib/server/db/schema';
 
 // What a public, unauthenticated signup POST may do to a guest who already
@@ -11,15 +11,6 @@ import { customer, offer, offerItem, offerTemplate } from '$lib/server/db/schema
 
 const OPTED_OUT = new Date('2026-07-01T12:00:00Z');
 const BIRTHDAY = { birthdayMonth: 3, birthdayDay: 14 };
-// Outside the +1212555{1000..9999} range `makeCustomer` mints from.
-const PHONE = '+12125550123';
-
-/** A real (non-demo) restaurant with its welcome campaign. */
-async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
-  const rest = await makeRestaurant(over);
-  const { campaign: welcome, template, templates } = await makeWelcome(rest.id);
-  return { rest, welcome, template, templates };
-}
 
 const signUp = signUpAs({ name: 'Nadia', email: 'guest@example.test', phone: PHONE });
 
@@ -37,8 +28,8 @@ describe('a re-submission for an address that unsubscribed', () => {
   });
 
   /** An opted-out guest of a restaurant, ready to be re-submitted. */
-  async function optedOutGuest(over: Parameters<typeof makeRestaurant>[0] = {}) {
-    const { rest } = await restaurantWith(over);
+  async function optedOutGuest(over: Parameters<typeof makeSignupRestaurant>[0] = {}) {
+    const { rest } = await makeSignupRestaurant(over);
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
       name: 'Nadia',
@@ -107,7 +98,7 @@ describe('a signup whose number is already on file', () => {
 
   it('is the existing guest: nothing written, the gift re-sent to the address on file', async () => {
     // The welcome goes to the inbox on file, never the one typed.
-    const { rest, welcome } = await restaurantWith();
+    const { rest, welcome } = await makeSignupRestaurant();
     const cust = await makeCustomer(rest.id, {
       email: 'first@example.test',
       name: 'Nadia',
@@ -147,7 +138,7 @@ describe('a signup whose number is already on file', () => {
   });
 
   it('matches the number as dialled, not as typed', async () => {
-    const { rest, welcome } = await restaurantWith();
+    const { rest, welcome } = await makeSignupRestaurant();
     const cust = await makeCustomer(rest.id, { email: 'first@example.test', phone: PHONE });
     await makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
 
@@ -161,8 +152,8 @@ describe('a signup whose number is already on file', () => {
   });
 
   it('lets one person join two restaurants on one number', async () => {
-    const a = await restaurantWith();
-    const b = await restaurantWith();
+    const a = await makeSignupRestaurant();
+    const b = await makeSignupRestaurant();
     await makeCustomer(a.rest.id, { email: 'first@example.test', phone: PHONE });
 
     expect(await signUp(b.rest.slug, { email: 'second@example.test' })).toMatchObject({
@@ -173,7 +164,7 @@ describe('a signup whose number is already on file', () => {
   it('never matches on the number for the demo restaurant', async () => {
     // A prospect running the demo again with a second address and the same
     // phone must be a new guest, or the welcome mails the earlier run's inbox.
-    const { rest } = await restaurantWith({ isDemo: true });
+    const { rest } = await makeSignupRestaurant({ isDemo: true });
     const earlier = await makeCustomer(rest.id, { email: 'first@example.test', phone: PHONE });
 
     const result = await signUp(rest.slug, { email: 'second@example.test' });
@@ -190,7 +181,7 @@ describe('a signup whose number is already on file', () => {
 
   it('defers to the address when both match different guests', async () => {
     // Only reachable from rows written before the number was unique.
-    const { rest } = await restaurantWith();
+    const { rest } = await makeSignupRestaurant();
     const byEmail = await makeCustomer(rest.id, { email: 'guest@example.test', name: 'Mail' });
     await makeCustomer(rest.id, { email: 'other@example.test', phone: PHONE, name: 'Phone' });
 
@@ -210,7 +201,7 @@ describe('a re-submission for a subscribed address', () => {
 
   it('never re-dates a birthday that is already on record', async () => {
     // A movable birthday is a repeatable birthday offer.
-    const { rest } = await restaurantWith();
+    const { rest } = await makeSignupRestaurant();
     const cust = await makeCustomer(rest.id, { email: 'guest@example.test', ...BIRTHDAY });
 
     await signUp(rest.slug, { birthdayMonth: '12', birthdayDay: '25' });
@@ -221,7 +212,7 @@ describe('a re-submission for a subscribed address', () => {
   });
 
   it('does fill a birthday the guest never gave, which is theirs to add', async () => {
-    const { rest } = await restaurantWith();
+    const { rest } = await makeSignupRestaurant();
     const cust = await makeCustomer(rest.id, { email: 'guest@example.test' });
 
     await signUp(rest.slug, { birthdayMonth: '12', birthdayDay: '25' });
@@ -234,7 +225,7 @@ describe('a re-submission for a subscribed address', () => {
   it('still refreshes consent, clears the SMS cache and re-sends the offer', async () => {
     // smsOptedOutAt is a cache of Twilio's block list, so clearing it is safe;
     // emailOptedOutAt is not.
-    const { rest } = await restaurantWith();
+    const { rest } = await makeSignupRestaurant();
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
       name: 'Nadia',
@@ -252,7 +243,7 @@ describe('a re-submission for a subscribed address', () => {
   });
 
   it('always re-sends an existing guest their offer, clicked or not', async () => {
-    const { rest, welcome } = await restaurantWith();
+    const { rest, welcome } = await makeSignupRestaurant();
     const cust = await makeCustomer(rest.id, {
       email: 'guest@example.test',
       name: 'Nadia',
@@ -286,7 +277,7 @@ describe('a re-submission for a subscribed address', () => {
   });
 
   it('stores a new guest’s number as E.164, whatever they typed', async () => {
-    const { rest } = await restaurantWith();
+    const { rest } = await makeSignupRestaurant();
 
     const result = await signUp(rest.slug, { phone: '(212) 555-0123' });
 
@@ -297,7 +288,7 @@ describe('a re-submission for a subscribed address', () => {
   });
 
   it('snapshots the welcome template’s own link onto the offer it issues', async () => {
-    const { rest, template } = await restaurantWith();
+    const { rest, template } = await makeSignupRestaurant();
     const db = await testDb();
     await db
       .update(offerTemplate)
@@ -313,7 +304,7 @@ describe('a re-submission for a subscribed address', () => {
 
   it('keeps the offer token off the screen for a real restaurant, new signup included', async () => {
     // The token is the in-store door's credential; the message is the only hand-over.
-    const { rest } = await restaurantWith();
+    const { rest } = await makeSignupRestaurant();
 
     const result = await signUp(rest.slug);
 
@@ -322,7 +313,7 @@ describe('a re-submission for a subscribed address', () => {
   });
 
   it('never accepts a new phone number, which is a messaging destination', async () => {
-    const { rest } = await restaurantWith();
+    const { rest } = await makeSignupRestaurant();
     const cust = await makeCustomer(rest.id, { email: 'guest@example.test' });
 
     await signUp(rest.slug, { phone: '+13105559999' });
