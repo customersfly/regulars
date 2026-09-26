@@ -1,5 +1,5 @@
 import { and, asc, count, eq, isNull, notExists, or, sql } from 'drizzle-orm';
-import { claimDailyRun } from './broadcasts';
+import { claimDailyRun } from './daily-run';
 import { fanOutRun, recipientColumns } from './fan-out';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
