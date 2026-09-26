@@ -12,6 +12,9 @@ export const CONTACT_EMAIL = 'will@customersfly.com';
 // address on the Twilio toll-free verification, deliberately.
 export const COMPANY_ADDRESS = 'CustomersFly, 38 Poplar Street, Belmont, MA 02478';
 
+/** What a signup with no partner or referral is called wherever sources are listed. */
+export const DIRECT_SOURCE = 'Table card / direct';
+
 /**
  * Recipients one broadcast reaches per minute, the drain's batch size. Here
  * rather than in `broadcast-drain.ts` because the composer quotes it and cannot

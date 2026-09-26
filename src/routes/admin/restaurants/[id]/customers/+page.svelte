@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DIRECT_SOURCE } from '$lib/constants';
   import { formatCount } from '$lib/format';
   import Chip from '$lib/components/admin/chip.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
@@ -120,10 +121,7 @@
         </div>
         <p class="text-[13px] text-muted-foreground">
           Joined {dateFormat.format(guest.createdAt)} ·
-          {guest.partnerName ?? 'Table card / direct'}{birthday(
-            guest.birthdayMonth,
-            guest.birthdayDay
-          )
+          {guest.partnerName ?? DIRECT_SOURCE}{birthday(guest.birthdayMonth, guest.birthdayDay)
             ? ` · birthday ${birthday(guest.birthdayMonth, guest.birthdayDay)}`
             : ''}
         </p>
@@ -216,7 +214,7 @@
               {#if guest.partnerName}
                 {guest.partnerName}
               {:else}
-                <span class="text-muted-foreground">Table card / direct</span>
+                <span class="text-muted-foreground">{DIRECT_SOURCE}</span>
               {/if}
             </Table.Cell>
             <Table.Cell class="px-4 py-3.5 text-right align-top text-sm whitespace-nowrap">

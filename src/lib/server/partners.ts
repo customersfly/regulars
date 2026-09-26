@@ -9,6 +9,7 @@ import type { SourceStats } from '$lib/dashboard/stats';
 import type { Redemption } from '$lib/redemption';
 import { countUsed } from './use-rule';
 import { signupUrl } from '$lib/guest-links';
+import { DIRECT_SOURCE } from '$lib/constants';
 
 // Partner codes: a key on the one signup URL. A partner is a source
 // (`customer.partner_id`, written once at signup), not a campaign. A key is only
@@ -18,9 +19,6 @@ export type Partner = typeof partner.$inferSelect;
 
 /** The query parameter a partner code carries. */
 export const VIA_PARAM = 'via';
-
-/** What a signup with no partner is called wherever sources are listed. */
-export const DIRECT_SOURCE = 'Table card / direct';
 
 /** `/{slug}/vip?via={key}`: the one place a partner code's URL is spelled. */
 export function partnerSignupUrl(origin: string, slug: string, key: string): string {

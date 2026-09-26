@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DIRECT_SOURCE } from '$lib/constants';
   import { formatCount } from '$lib/format';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
@@ -213,7 +214,7 @@
         </div>
       {:else}
         <p class="text-sm text-muted-foreground">
-          <span class="font-bold text-foreground">Table card / direct</span>:
+          <span class="font-bold text-foreground">{DIRECT_SOURCE}</span>:
           {formatCount(data.direct.signups)}
           {data.direct.signups === 1 ? 'signup' : 'signups'}, {formatCount(data.direct.used)} used their
           gift.
