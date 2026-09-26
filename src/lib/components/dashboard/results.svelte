@@ -65,10 +65,13 @@
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
   // Stated in words beside the chart's title, because the plot is `aria-hidden`
-  // furniture until the table under it is opened.
+  // furniture until the table under it is opened. The busiest bucket is a week
+  // on the 90-day range, which groups by week.
   let signupsCaption = $derived.by(() => {
-    const busiestDay = Math.max(...signupBuckets.map((b) => b.value), 0);
-    return `Last ${range.label} · ${countOf(total(signupBuckets), 'signup')} · ${formatCount(busiestDay)} on the busiest day`;
+    const busiest = formatCount(Math.max(...signupSpark, 0));
+    const peak =
+      range.grain === 'day' ? `${busiest} on the busiest day` : `${busiest} in the busiest week`;
+    return `Last ${range.label} · ${countOf(total(signupBuckets), 'signup')} · ${peak}`;
   });
 
   // New reviews accumulated across the window, not the running total; `reviewChartState` decides.
