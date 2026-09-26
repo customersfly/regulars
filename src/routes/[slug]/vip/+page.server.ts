@@ -13,6 +13,7 @@ import {
 import { attributionFor, enroll, parseSignup, welcomeFor } from '$lib/server/enrollment';
 import { VIA_PARAM } from '$lib/server/partners';
 import { REF_PARAM } from '$lib/server/referrals';
+import { formText } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 // The signup page: the form in, a response out. Who the guest is, what may
@@ -67,22 +68,21 @@ export const actions: Actions = {
     if (!rest) error(404, 'Restaurant not found');
 
     const formData = await event.request.formData();
-    const field = (key: string) => formData.get(key)?.toString() ?? '';
     const lead = formData.get('lead') === 'on';
     const values = {
-      name: field('name').trim(),
-      email: field('email').trim().toLowerCase(),
-      phone: field('phone').trim(),
-      birthdayMonth: field('birthdayMonth'),
-      birthdayDay: field('birthdayDay'),
+      name: formText(formData, 'name'),
+      email: formText(formData, 'email').toLowerCase(),
+      phone: formText(formData, 'phone'),
+      birthdayMonth: formText(formData, 'birthdayMonth'),
+      birthdayDay: formText(formData, 'birthdayDay'),
       lead
     };
 
     const parsed = parseSignup({
       ...values,
       consent: formData.get('consent') === 'on',
-      via: field(VIA_PARAM),
-      ref: field(REF_PARAM)
+      via: formText(formData, VIA_PARAM),
+      ref: formText(formData, REF_PARAM)
     });
     // `field` names the input a message is about; a message with no field is
     // about the whole signup.

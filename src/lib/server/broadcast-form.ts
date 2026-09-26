@@ -3,15 +3,12 @@ import { BROADCAST_CHANNELS, type BroadcastChannels, type BroadcastInput } from 
 import { sendsEmail, sendsSms } from './sending';
 import { smsBodyBudget } from './sms/templates/broadcast';
 import { parseDateTimeLocalInZone } from './time';
+import { formText } from './validation';
 
 /** Parsing and validation for the broadcast composer. */
 
 const MAX_BODY = 4_000;
 const MAX_SUBJECT = 150;
-
-function str(formData: FormData, key: string): string {
-  return (formData.get(key)?.toString() ?? '').trim();
-}
 
 /**
  * The start action's schedule field. The picker is a wall clock in the
@@ -48,12 +45,12 @@ export function parseBroadcastForm(
   ctx: BroadcastFormContext
 ): { message: string | null; parsed: BroadcastInput } {
   const parsed: BroadcastInput = {
-    name: str(formData, 'name'),
-    channels: parseChannels(str(formData, 'channels')),
-    smsBody: str(formData, 'smsBody'),
-    subject: str(formData, 'subject'),
-    body: str(formData, 'body'),
-    templateId: str(formData, 'templateId') || null
+    name: formText(formData, 'name'),
+    channels: parseChannels(formText(formData, 'channels')),
+    smsBody: formText(formData, 'smsBody'),
+    subject: formText(formData, 'subject'),
+    body: formText(formData, 'body'),
+    templateId: formText(formData, 'templateId') || null
   };
   const { name, channels, smsBody, subject, body, templateId } = parsed;
   const needsEmail = sendsEmail(channels);

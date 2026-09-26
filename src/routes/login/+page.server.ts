@@ -7,7 +7,7 @@ import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { landingPath, safeRedirect } from '$lib/server/redirect';
-import { EMAIL_RE } from '$lib/server/validation';
+import { EMAIL_RE, formText } from '$lib/server/validation';
 
 // One message for every way a code can be wrong; distinguishing them would make
 // the form an account-existence oracle.
@@ -17,7 +17,7 @@ const BAD_CODE = 'That code is wrong or has expired. Request a new one below.';
 const refuse = (status: number, step: 'email' | 'code', email: string, message: string) =>
   fail(status, { step, email, message });
 
-const emailFrom = (form: FormData) => (form.get('email')?.toString() ?? '').trim().toLowerCase();
+const emailFrom = (form: FormData) => formText(form, 'email').toLowerCase();
 
 // Read from our own table: the new session cookie only exists on the response.
 async function landingPathFor(email: string): Promise<string> {
@@ -79,7 +79,7 @@ export const actions: Actions = {
   verifyOtp: async (event) => {
     const formData = await event.request.formData();
     const email = emailFrom(formData);
-    const otp = (formData.get('otp')?.toString() ?? '').trim();
+    const otp = formText(formData, 'otp');
     const target = safeRedirect(formData.get('redirect')?.toString());
 
     if (!email || !otp) return refuse(400, 'code', email, BAD_CODE);

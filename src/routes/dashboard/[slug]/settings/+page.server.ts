@@ -6,7 +6,7 @@ import { restaurant } from '$lib/server/db/schema';
 import { LOGO_ACCEPT_ATTR, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
 import { removeUpload, replaceUpload } from '$lib/server/uploads';
-import { EMAIL_RE, isHttpUrl } from '$lib/server/validation';
+import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
 import { redeemsOnline, modeOf } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
 import type { Actions, PageServerLoad } from './$types';
@@ -40,9 +40,7 @@ export const actions: Actions = {
   /** Validation matches the admin form: required when the mode has an online door, http(s) when present. */
   saveOrderingUrl: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
-    const orderingUrl = (
-      (await event.request.formData()).get('orderingUrl')?.toString() ?? ''
-    ).trim();
+    const orderingUrl = formText(await event.request.formData(), 'orderingUrl');
 
     if (!orderingUrl && redeemsOnline(modeOf(rest.redemption))) {
       return fail(400, {
@@ -73,9 +71,7 @@ export const actions: Actions = {
    */
   saveContactEmail: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
-    const contactEmail = ((await event.request.formData()).get('contactEmail')?.toString() ?? '')
-      .trim()
-      .toLowerCase();
+    const contactEmail = formText(await event.request.formData(), 'contactEmail').toLowerCase();
 
     if (contactEmail && !EMAIL_RE.test(contactEmail)) {
       return fail(400, { contactMessage: 'Please enter a valid email address.' });

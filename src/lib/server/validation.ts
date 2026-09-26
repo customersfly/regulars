@@ -2,6 +2,12 @@ import { SLUG_MAX_LENGTH } from '$lib/slugify';
 
 // Shared input validation, applied from several routes.
 
+/** A form field's text, trimmed; empty when it is missing or a file. */
+export function formText(form: FormData, key: string): string {
+  const value = form.get(key);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 /** Deliberately permissive: anything stricter rejects addresses that deliver. */
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

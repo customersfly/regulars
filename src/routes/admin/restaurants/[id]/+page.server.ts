@@ -12,7 +12,7 @@ import { isPlacesConfigured } from '$lib/server/places';
 import { parseRestaurantSettings } from '$lib/server/restaurant-form';
 import { redeemsOnline } from '$lib/redemption';
 import { SETUP_CHECKS, setupGaps } from '$lib/server/setup-state';
-import { EMAIL_RE } from '$lib/server/validation';
+import { EMAIL_RE, formText } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -102,8 +102,8 @@ export const actions: Actions = {
     const row = await restaurantFromParams(event);
 
     const formData = await event.request.formData();
-    const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
-    const name = (formData.get('name')?.toString() ?? '').trim();
+    const email = formText(formData, 'email').toLowerCase();
+    const name = formText(formData, 'name');
 
     if (!EMAIL_RE.test(email)) {
       return fail(400, { inviteMessage: 'Please enter a valid email address.' });
@@ -194,7 +194,7 @@ export const actions: Actions = {
   removeOwner: async (event) => {
     const row = await restaurantFromParams(event);
 
-    const userId = (await event.request.formData()).get('userId')?.toString() ?? '';
+    const userId = formText(await event.request.formData(), 'userId');
     const [member] = await db
       .select({ role: user.role, email: user.email })
       .from(restaurantMember)

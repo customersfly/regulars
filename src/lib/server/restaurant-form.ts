@@ -1,5 +1,12 @@
 import { parseRedemption, redeemsOnline, type Redemption } from '$lib/redemption';
-import { EMAIL_RE, isHttpUrl, isValidTimeZone, parsePromoCode, slugProblem } from './validation';
+import {
+  EMAIL_RE,
+  isHttpUrl,
+  isValidTimeZone,
+  parsePromoCode,
+  slugProblem,
+  formText
+} from './validation';
 import { readLogoUpload, type LogoUpload } from './logos';
 
 /**
@@ -38,21 +45,16 @@ export interface ParsedRestaurantForm {
   };
 }
 
-/** A field, trimmed; absent is empty. */
-function str(formData: FormData, key: string): string {
-  return (formData.get(key)?.toString() ?? '').trim();
-}
-
 /** The create form: every field a new restaurant is provisioned with. */
 export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
-  const name = str(formData, 'name');
-  const slug = str(formData, 'slug').toLowerCase();
-  const offerDescription = str(formData, 'offerDescription');
-  const promo = parsePromoCode(str(formData, 'welcomePromoCode'));
-  const redemption = parseRedemption(str(formData, 'redemption'));
-  const orderingUrl = str(formData, 'orderingUrl');
-  const timezone = str(formData, 'timezone');
-  const contactEmail = str(formData, 'contactEmail').toLowerCase();
+  const name = formText(formData, 'name');
+  const slug = formText(formData, 'slug').toLowerCase();
+  const offerDescription = formText(formData, 'offerDescription');
+  const promo = parsePromoCode(formText(formData, 'welcomePromoCode'));
+  const redemption = parseRedemption(formText(formData, 'redemption'));
+  const orderingUrl = formText(formData, 'orderingUrl');
+  const timezone = formText(formData, 'timezone');
+  const contactEmail = formText(formData, 'contactEmail').toLowerCase();
   const logo = readLogoUpload(formData.get('logo'));
 
   let message: string | null = null;
@@ -85,9 +87,9 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
       orderingUrl: orderingUrl || null,
       timezone,
       contactEmail: contactEmail || null,
-      googleReviewUrl: str(formData, 'googleReviewUrl') || null,
-      googlePlaceId: str(formData, 'googlePlaceId') || null,
-      address: str(formData, 'address') || null
+      googleReviewUrl: formText(formData, 'googleReviewUrl') || null,
+      googlePlaceId: formText(formData, 'googlePlaceId') || null,
+      address: formText(formData, 'address') || null
     }
   };
 }
@@ -112,9 +114,9 @@ export interface ParsedRestaurantSettings {
  * logo, so no crafted post can reach them.
  */
 export function parseRestaurantSettings(formData: FormData): ParsedRestaurantSettings {
-  const name = str(formData, 'name');
-  const redemption = parseRedemption(str(formData, 'redemption'));
-  const timezone = str(formData, 'timezone');
+  const name = formText(formData, 'name');
+  const redemption = parseRedemption(formText(formData, 'redemption'));
+  const timezone = formText(formData, 'timezone');
 
   let message: string | null = null;
   if (!name) message = MESSAGES.name;
@@ -127,9 +129,9 @@ export function parseRestaurantSettings(formData: FormData): ParsedRestaurantSet
       name,
       redemption: redemption ?? 'online',
       timezone,
-      googleReviewUrl: str(formData, 'googleReviewUrl') || null,
-      googlePlaceId: str(formData, 'googlePlaceId') || null,
-      address: str(formData, 'address') || null
+      googleReviewUrl: formText(formData, 'googleReviewUrl') || null,
+      googlePlaceId: formText(formData, 'googlePlaceId') || null,
+      address: formText(formData, 'address') || null
     }
   };
 }

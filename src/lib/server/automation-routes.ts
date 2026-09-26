@@ -31,7 +31,7 @@ import {
   rewardCapProblem,
   setRewardCap
 } from './referrals';
-import { parseOfferLink, parsePromoCode } from './validation';
+import { parseOfferLink, parsePromoCode, formText } from './validation';
 // Who each switch would text comes from the stage records the job selects by;
 // the page must not compute its own.
 import { countOwedTexts, stageFollows } from './stages';
@@ -311,7 +311,7 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     const rest = await resolve(event);
     const kind = type(event);
     const formData = await event.request.formData();
-    return { rest, kind, formData, templateId: formData.get('templateId')?.toString() ?? '' };
+    return { rest, kind, formData, templateId: formText(formData, 'templateId') };
   }
 
   /**
@@ -320,10 +320,10 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
    * empty means "back to the ordering page".
    */
   function offerFields(formData: FormData, kind: AutomationType) {
-    const description = (formData.get('description')?.toString() ?? '').trim();
-    const promo = parsePromoCode(formData.get('promoCode')?.toString() ?? '');
+    const description = formText(formData, 'description');
+    const promo = parsePromoCode(formText(formData, 'promoCode'));
     const link = formData.has('orderingUrl')
-      ? parseOfferLink(formData.get('orderingUrl')?.toString() ?? '')
+      ? parseOfferLink(formText(formData, 'orderingUrl'))
       : { url: undefined, message: null };
     if (!description) return { message: `Please describe the ${kind} offer.` } as const;
     if (promo.message) return { message: promo.message } as const;
@@ -413,7 +413,7 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
         return fail(400, { capMessage: 'Only the referral programme has a reward limit.' });
       }
       const formData = await event.request.formData();
-      const cap = Number((formData.get('cap')?.toString() ?? '').trim() || NaN);
+      const cap = Number(formText(formData, 'cap') || NaN);
       const problem = rewardCapProblem(cap);
       if (problem) return fail(400, { capMessage: problem });
       if (!(await setRewardCap(rest.id, cap))) {

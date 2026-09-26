@@ -25,7 +25,7 @@ import { automationTotals } from './campaign-stats';
 import { db } from './db';
 import { campaign } from './db/schema';
 import { AUTOMATION_TYPES, type AutomationType } from './automations';
-import { EMAIL_RE, parseOfferLink, parsePromoCode } from './validation';
+import { EMAIL_RE, parseOfferLink, parsePromoCode, formText } from './validation';
 import { and, eq, inArray } from 'drizzle-orm';
 
 /**
@@ -245,7 +245,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
     start: async (event) => {
       const rest = await resolve(event);
       const formData = await event.request.formData();
-      const when = (formData.get('scheduledFor')?.toString() ?? '').trim();
+      const when = formText(formData, 'scheduledFor');
       const { scheduledFor, message } = parseScheduledFor(when, rest.timezone);
       if (message) return fail(400, { message });
 
@@ -271,9 +271,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
     test: async (event) => {
       const rest = await resolve(event);
-      const to = ((await event.request.formData()).get('to')?.toString() ?? '')
-        .trim()
-        .toLowerCase();
+      const to = formText(await event.request.formData(), 'to').toLowerCase();
       if (!EMAIL_RE.test(to)) {
         return fail(400, { message: 'Please enter a valid address to send the test to.' });
       }
@@ -286,10 +284,10 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
     addTemplate: async (event) => {
       const rest = await resolve(event);
       const formData = await event.request.formData();
-      const name = (formData.get('templateName')?.toString() ?? '').trim();
-      const description = (formData.get('templateDescription')?.toString() ?? '').trim();
-      const promo = parsePromoCode(formData.get('templatePromoCode')?.toString() ?? '');
-      const link = parseOfferLink(formData.get('templateOrderingUrl')?.toString() ?? '');
+      const name = formText(formData, 'templateName');
+      const description = formText(formData, 'templateDescription');
+      const promo = parsePromoCode(formText(formData, 'templatePromoCode'));
+      const link = parseOfferLink(formText(formData, 'templateOrderingUrl'));
 
       if (!name) return fail(400, { message: 'Please name the offer.' });
       if (!description) return fail(400, { message: 'Please describe the offer.' });
@@ -307,7 +305,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
 
     removeTemplate: async (event) => {
       const rest = await resolve(event);
-      const id = (await event.request.formData()).get('templateId')?.toString() ?? '';
+      const id = formText(await event.request.formData(), 'templateId');
       const deleted = await deleteTemplate(rest.id, id);
       if (!deleted) {
         return fail(400, {

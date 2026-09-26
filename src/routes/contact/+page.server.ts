@@ -5,7 +5,7 @@ import { sendEmail } from '$lib/server/email/resend';
 import { contactMessageEmail } from '$lib/server/email/templates/contact-message';
 import { consumeRateLimit } from '$lib/server/rate-limit';
 import { toE164 } from '$lib/server/sms/phone';
-import { EMAIL_RE } from '$lib/server/validation';
+import { EMAIL_RE, formText } from '$lib/server/validation';
 import type { Actions } from './$types';
 
 /**
@@ -20,16 +20,14 @@ const FIELD_MAX = 160;
 
 const CONTACT_LOST = `That didn't send. Please email ${CONTACT_EMAIL} directly. We'd hate to miss you.`;
 
-const field = (form: FormData, key: string) => (form.get(key)?.toString() ?? '').trim();
-
 /** What the form posts back on a failure, so nothing typed is lost. */
 function values(form: FormData) {
   return {
-    name: field(form, 'name'),
-    email: field(form, 'email'),
-    restaurant: field(form, 'restaurant'),
-    phone: field(form, 'phone'),
-    message: field(form, 'message')
+    name: formText(form, 'name'),
+    email: formText(form, 'email'),
+    restaurant: formText(form, 'restaurant'),
+    phone: formText(form, 'phone'),
+    message: formText(form, 'message')
   };
 }
 
@@ -42,7 +40,7 @@ export const actions: Actions = {
       fail(status, { ...input, error, field: about });
 
     // Honeypot, answered with success rather than an error a bot could learn from.
-    if (field(form, 'website')) return { sent: true as const, name: input.name };
+    if (formText(form, 'website')) return { sent: true as const, name: input.name };
 
     if (!input.name) return refuse(400, 'Please tell us your name.', 'name');
     if (!EMAIL_RE.test(input.email)) {
