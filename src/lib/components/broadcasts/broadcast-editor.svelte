@@ -45,7 +45,7 @@
     septets,
     sendsEmail as sendsEmailOn,
     sendsSms as sendsSmsOn,
-    STOP_NOTICE
+    smsTail
   } from '$lib/sms';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
@@ -141,12 +141,7 @@
     [
       brandLead(restaurantName),
       gsm7(values.smsBody),
-      values.templateId
-        ? [selectedTemplate?.promoCode ? `Code: ${selectedTemplate.promoCode}` : '', '<link>']
-            .filter(Boolean)
-            .join(' ')
-        : '',
-      STOP_NOTICE
+      smsTail(values.templateId ? '<link>' : undefined, selectedTemplate?.promoCode)
     ]
       .filter(Boolean)
       .join(' ')
