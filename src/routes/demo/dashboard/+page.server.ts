@@ -17,7 +17,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
   // with the generated baseline laid over it.
   const stats = await dashboardStats(rest);
 
-  // Visitor's own activity, for the "That's you" rows
+  // The visitor's own activity, for the "That's you" rows. Picked field by
+  // field: the row also carries the unsubscribe token, a credential.
   const own = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
   const visitor = own
     ? { name: own.name, clickedAt: own.clickedAt, redeemedAt: own.redeemedAt }
