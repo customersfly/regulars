@@ -174,29 +174,25 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
     }
 
     case 'broadcast': {
-      const { copy, offer } = message;
-      const url = offer ? offerUrl(origin, offer.token) : null;
+      const { copy, offer: issued } = message;
+      const offer = issued && {
+        description: issued.gift.description,
+        promoCode: issued.gift.promoCode,
+        url: offerUrl(origin, issued.token)
+      };
       return {
         email: () =>
           broadcastEmail({
             ...letterhead,
             subject: copy.subject,
             body: copy.body,
-            offer:
-              offer && url
-                ? {
-                    description: offer.gift.description,
-                    promoCode: offer.gift.promoCode,
-                    url,
-                    redemption: from.redemption
-                  }
-                : undefined
+            offer: offer ? { ...offer, redemption: from.redemption } : undefined
           }),
         sms: () =>
           broadcastSms({
             restaurantName,
             body: copy.smsBody,
-            offer: offer && url ? { promoCode: offer.gift.promoCode, url } : undefined
+            offer: offer ? { promoCode: offer.promoCode, url: offer.url } : undefined
           })
       };
     }
