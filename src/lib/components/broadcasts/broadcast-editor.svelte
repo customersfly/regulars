@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { LibraryOffer } from '$lib/server/broadcasts';
+  import type { BroadcastSummary, LibraryOffer } from '$lib/server/broadcasts';
   import { formatCount, countOf } from '$lib/format';
   import { redeemsInStore, type Redemption } from '$lib/redemption';
   import { untrack } from 'svelte';
@@ -48,7 +48,6 @@
     smsTail
   } from '$lib/sms';
   import type { SubmitFunction } from '@sveltejs/kit';
-  import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   let {
     broadcast,
@@ -98,9 +97,18 @@
   );
 
   let message = $derived(form && 'message' in form ? (form.message as string) : null);
-  let saved = $derived(Boolean(form && 'saved' in form));
-  let started = $derived(form && 'started' in form ? form : null);
-  let tested = $derived(form && 'tested' in form ? form : null);
+  // What the last action came to, when it was not a refusal.
+  let notice = $derived.by(() => {
+    if (!form) return null;
+    if ('started' in form) {
+      return form.scheduled
+        ? 'Scheduled. Nothing goes out until then, and you can still stop it.'
+        : 'On its way. The first emails go out within a minute. You can close this page.';
+    }
+    if ('tested' in form) return `Test sent to ${form.to}. Check how it looks before sending.`;
+    if ('saved' in form) return 'Saved.';
+    return null;
+  });
 
   let editable = $derived(broadcast.status === 'draft' || broadcast.status === 'scheduled');
   let live = $derived(broadcast.status === 'sending');
@@ -202,28 +210,10 @@
       <CircleAlertIcon />
       <Alert.Description>{message}</Alert.Description>
     </Alert.Root>
-  {:else if started}
+  {:else if notice}
     <Alert.Root>
       <CircleCheckIcon />
-      <Alert.Description>
-        {#if started.scheduled}
-          Scheduled. Nothing goes out until then, and you can still stop it.
-        {:else}
-          On its way. The first emails go out within a minute. You can close this page.
-        {/if}
-      </Alert.Description>
-    </Alert.Root>
-  {:else if tested}
-    <Alert.Root>
-      <CircleCheckIcon />
-      <Alert.Description
-        >Test sent to {tested.to}. Check how it looks before sending.</Alert.Description
-      >
-    </Alert.Root>
-  {:else if saved}
-    <Alert.Root>
-      <CircleCheckIcon />
-      <Alert.Description>Saved.</Alert.Description>
+      <Alert.Description>{notice}</Alert.Description>
     </Alert.Root>
   {/if}
 
@@ -613,7 +603,6 @@
           <span class="font-bold text-foreground">Subject</span>
           {broadcast.subject || 'No subject yet'}
         </p>
-        <!-- srcdoc + sandbox="", so the composed body cannot run anything or reach the page. -->
         <EmailPreview
           subject={broadcast.subject}
           html={previewHtml}
