@@ -29,7 +29,8 @@
     ROW,
     TEXTAREA
   } from './lamp';
-  import type { ActionResult } from '@sveltejs/kit';
+  import { hostOf } from '$lib/utils';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import type { AutomationTemplate } from '$lib/server/automations';
 
   /**
@@ -69,15 +70,6 @@
     label: string;
   } = $props();
 
-  /** The host alone, for a glance at where a link goes. */
-  function host(url: string): string {
-    try {
-      return new URL(url).host;
-    } catch {
-      return url;
-    }
-  }
-
   // Which offer is open for editing, and which is being retired, by id.
   let editing = $state<string | null>(null);
   let confirming = $state<string | null>(null);
@@ -93,15 +85,12 @@
    * no longer closes itself, and closing before the server answers would drop
    * a refusal into an alert scrolled off screen.
    */
-  function track(success: string, opts: { closes?: boolean; collapses?: boolean } = {}) {
+  function track(
+    success: string,
+    opts: { closes?: boolean; collapses?: boolean } = {}
+  ): SubmitFunction {
     return () =>
-      async ({
-        result,
-        update
-      }: {
-        result: { type: string };
-        update: (opts?: { reset?: boolean }) => Promise<void>;
-      }) => {
+      async ({ result, update }) => {
         // `reset: false`: resetting would blank the saved text the owner is looking at.
         await update({ reset: false });
         if (result.type !== 'success') return;
@@ -113,15 +102,9 @@
 
   // Closes only on success; the failure branch returns before `update()` so
   // what was typed stays.
-  function trackAdd() {
+  const trackAdd: SubmitFunction = () => {
     addError = null;
-    return async ({
-      result,
-      update
-    }: {
-      result: ActionResult;
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       if (result.type === 'failure') {
         addError = (result.data?.message as string | undefined) ?? 'Something went wrong.';
         return;
@@ -132,7 +115,7 @@
         toast.success('Offer added. New guests get it from now on.');
       }
     };
-  }
+  };
 </script>
 
 {#snippet fields(offer: AutomationTemplate | null)}
@@ -228,7 +211,7 @@
               <span>No checkout code, link only</span>
             {/if}
             {#if showLink && offer.orderingUrl}
-              <span>Opens {host(offer.orderingUrl)}</span>
+              <span>Opens {hostOf(offer.orderingUrl)}</span>
             {:else if showRedemptions && !showLink}
               <span>Opens the in-store ticket</span>
             {/if}

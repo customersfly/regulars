@@ -1,4 +1,4 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { offer, offerItem } from './db/schema';
 
@@ -22,13 +22,7 @@ export interface OfferItemSnapshot {
 }
 
 /** One gift to issue: a template, and the text to freeze onto the item. */
-export interface PlannedItem {
-  templateId: string;
-  position: number;
-  description: string;
-  promoCode: string | null;
-  orderingUrl: string | null;
-}
+export type PlannedItem = Omit<OfferItemSnapshot, 'id'>;
 
 /** The offer row an issue produced, with the gifts inside it. */
 export interface IssuedOfferRow {
@@ -37,34 +31,13 @@ export interface IssuedOfferRow {
   items: OfferItemSnapshot[];
 }
 
-/** What `offer_item` rows look like coming back through `json_agg`. */
-interface RawItem {
-  id: string;
-  templateId: string;
-  position: number;
-  description: string;
-  promoCode: string | null;
-  orderingUrl: string | null;
-}
-
-function reviveItem(raw: RawItem): OfferItemSnapshot {
-  return {
-    id: raw.id,
-    templateId: raw.templateId,
-    position: Number(raw.position),
-    description: raw.description,
-    promoCode: raw.promoCode,
-    orderingUrl: raw.orderingUrl
-  };
-}
-
 /**
- * This offer's gifts as a JSON column, for a select that already has `offer`
- * in scope. A correlated subquery so callers keep one row per offer; the id
- * is the tiebreak for a stable order. Pair it with `parseItems`.
+ * The `offer_item` rows `from` names, as a JSON array in the order the guest
+ * was given them; the id is the tiebreak for a stable order. `from` must name
+ * them `i`.
  */
-export function offerItemsJson() {
-  return sql<RawItem[]>`coalesce((
+function itemsJson(from: SQL) {
+  return sql<OfferItemSnapshot[]>`coalesce((
     select json_agg(json_build_object(
       'id', i."id",
       'templateId', i."template_id",
@@ -73,17 +46,25 @@ export function offerItemsJson() {
       'promoCode', i."promo_code",
       'orderingUrl', i."ordering_url"
     ) order by i."position", i."id")
-    from ${offerItem} i
-    where i."offer_id" = ${offer.id}
+    from ${from}
   ), '[]'::json)`;
 }
 
+/**
+ * This offer's gifts as a JSON column, for a select that already has `offer`
+ * in scope. A correlated subquery so callers keep one row per offer. Pair it
+ * with `parseItems`.
+ */
+export function offerItemsJson() {
+  return itemsJson(sql`${offerItem} i where i."offer_id" = ${offer.id}`);
+}
+
 /** Whatever `offerItemsJson` came back as, as real snapshots. */
-export function parseItems(raw: RawItem[] | string | null): OfferItemSnapshot[] {
+export function parseItems(raw: OfferItemSnapshot[] | string | null): OfferItemSnapshot[] {
   if (!raw) return [];
   // A driver configured without the json type parser hands back the text.
-  const rows: RawItem[] = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  return rows.map(reviveItem);
+  const rows: OfferItemSnapshot[] = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  return rows.map((item) => ({ ...item, position: Number(item.position) }));
 }
 
 /** This offer's gifts, in the order the guest was given them. */
@@ -157,7 +138,7 @@ export async function issueOffer(
   if (items.length === 0) throw new Error('issueOffer: an offer needs at least one gift');
   const offerId = crypto.randomUUID();
 
-  const result = await db.execute<{ token: string; items: RawItem[] | string }>(sql`
+  const result = await db.execute<{ token: string; items: OfferItemSnapshot[] | string }>(sql`
     with o as (
       insert into ${offer} ("id", "token", "restaurant_id", "customer_id", "campaign_id", "run_id")
       values (${offerId}, ${values.token}, ${values.restaurantId}, ${values.customerId},
@@ -169,16 +150,7 @@ export async function issueOffer(
       values ${itemValues(offerId, items)}
       returning "id", "template_id", "position", "description", "promo_code", "ordering_url"
     )
-    select o."token", coalesce((
-      select json_agg(json_build_object(
-        'id', i."id",
-        'templateId', i."template_id",
-        'position', i."position",
-        'description', i."description",
-        'promoCode', i."promo_code",
-        'orderingUrl', i."ordering_url"
-      ) order by i."position", i."id") from i
-    ), '[]'::json) as "items"
+    select o."token", ${itemsJson(sql`i`)} as "items"
     from o
   `);
 

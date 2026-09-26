@@ -211,7 +211,7 @@ describe('startBroadcast', () => {
     const { rest, broadcast } = await ready();
     await makeCustomer(rest.id);
 
-    const result = await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id });
+    const result = await startBroadcast(rest.id, broadcast.id);
     expect(result).toEqual({ ok: true, scheduled: false });
     expect((await statusOf(broadcast.id)).status).toBe('sending');
 
@@ -224,9 +224,10 @@ describe('startBroadcast', () => {
     const { rest, broadcast } = await ready();
     const when = daysFromNow(1);
 
-    expect(
-      await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id, scheduledFor: when })
-    ).toEqual({ ok: true, scheduled: true });
+    expect(await startBroadcast(rest.id, broadcast.id, when)).toEqual({
+      ok: true,
+      scheduled: true
+    });
 
     const row = await statusOf(broadcast.id);
     expect(row.status).toBe('scheduled');
@@ -238,24 +239,21 @@ describe('startBroadcast', () => {
 
   it('refuses a schedule in the past rather than silently sending now', async () => {
     const { rest, broadcast } = await ready();
-    expect(
-      await startBroadcast({
-        restaurantId: rest.id,
-        campaignId: broadcast.id,
-        scheduledFor: daysFromNow(-1)
-      })
-    ).toEqual({ ok: false, reason: 'past-schedule' });
+    expect(await startBroadcast(rest.id, broadcast.id, daysFromNow(-1))).toEqual({
+      ok: false,
+      reason: 'past-schedule'
+    });
     expect((await statusOf(broadcast.id)).status).toBe('draft');
   });
 
   it('lets only one of two submissions start the same broadcast', async () => {
     // The compare-and-set. PGlite is single-connection, so this is written sequentially.
     const { rest, broadcast } = await ready();
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: true,
       scheduled: false
     });
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: false,
       reason: 'not-startable'
     });
@@ -271,7 +269,7 @@ describe('startBroadcast', () => {
       await consumeRateLimit(`broadcast:${rest.id}:send`, SENDS_PER_DAY, 86_400);
     }
 
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: false,
       reason: 'rate-limited'
     });
@@ -286,8 +284,8 @@ describe('startBroadcast', () => {
   it('does not spend an allowance on a broadcast that never started', async () => {
     // The loser of a double-click must not burn one of the day's sends.
     const { rest, broadcast } = await ready();
-    await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id });
-    await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id });
+    await startBroadcast(rest.id, broadcast.id);
+    await startBroadcast(rest.id, broadcast.id);
 
     // One send consumed, so SENDS_PER_DAY - 1 remain.
     for (let i = 0; i < SENDS_PER_DAY - 1; i++) {
@@ -304,7 +302,7 @@ describe('startBroadcast', () => {
     await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id);
 
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: false,
       reason
     });
@@ -314,7 +312,7 @@ describe('startBroadcast', () => {
   it('refuses when there is nobody to send to', async () => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id);
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: false,
       reason: 'no-recipients'
     });
@@ -330,7 +328,7 @@ describe('startBroadcast', () => {
     const template = await makeTemplate(rest.id);
     const drop = await makeBroadcast(rest.id, { templateId: template.id });
 
-    await startBroadcast({ restaurantId: rest.id, campaignId: drop.id });
+    await startBroadcast(rest.id, drop.id);
 
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
@@ -343,7 +341,7 @@ describe('startBroadcast', () => {
     await makeCustomer(theirs.id);
     const broadcast = await makeBroadcast(theirs.id);
 
-    expect(await startBroadcast({ restaurantId: mine.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(mine.id, broadcast.id)).toEqual({
       ok: false,
       reason: 'not-startable'
     });

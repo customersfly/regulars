@@ -3,13 +3,13 @@ import { countsFor, listPartners, sourceCounts } from './partners';
 import { error, fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { parseBroadcastForm, parseScheduledFor } from './broadcast-form';
 import { smsBodyBudget } from './sms/templates/broadcast';
-import type { BroadcastSummary } from './broadcasts';
 import {
   cancelBroadcast,
   countRecipients,
   createTemplate,
   deleteBroadcast,
   deleteTemplate,
+  emptyBroadcast,
   getBroadcast,
   listBroadcasts,
   listTemplates,
@@ -54,10 +54,11 @@ async function automationCampaigns(restaurantId: string) {
     );
 }
 
-/** The offer library: the templates no automation owns. Each automation's page edits its own set. */
+/** The offer library is the templates no automation owns. Each automation's page edits its own set. */
+const inLibrary = (t: { campaignId: string | null }) => t.campaignId === null;
+
 async function libraryTemplates(restaurantId: string) {
-  const templates = await listTemplates(restaurantId);
-  return templates.filter((t) => t.campaignId === null);
+  return (await listTemplates(restaurantId)).filter(inLibrary);
 }
 
 export async function listPageData(rest: {
@@ -70,34 +71,30 @@ export async function listPageData(rest: {
 }) {
   const restaurantId = rest.id;
   const mode = modeOf(rest.redemption);
-  const [broadcasts, allTemplates, recipients, automations] = await Promise.all([
+  const [broadcasts, allTemplates, recipients, automations, allPartners] = await Promise.all([
     listBroadcasts(restaurantId),
     listTemplates(restaurantId),
     // The whole opted-in list; the editor counts per broadcast instead.
     countRecipients(restaurantId),
-    automationCampaigns(restaurantId)
+    automationCampaigns(restaurantId),
+    listPartners(restaurantId)
   ]);
 
   // `automationTotals`, not `automationStats`: the fuller call fetches a daily
   // series for a chart this page does not draw, one round trip per automation.
-  const counts = new Map(
-    await Promise.all(
-      automations.map(
-        async (a) =>
-          [
-            a.type,
-            await automationTotals({
-              campaignId: a.campaignId,
-              timezone: rest.timezone,
-              redemption: mode
-            })
-          ] as const
-      )
-    )
+  const counted = await Promise.all(
+    automations.map(async (a) => ({
+      ...a,
+      totals: await automationTotals({
+        campaignId: a.campaignId,
+        timezone: rest.timezone,
+        redemption: mode
+      })
+    }))
   );
 
   // Live partner codes only; retired ones are the admin's to see.
-  const partners = (await listPartners(restaurantId)).filter((p) => p.retiredAt === null);
+  const partners = allPartners.filter((p) => p.retiredAt === null);
   const partnerCounts = partners.length
     ? await sourceCounts(
         restaurantId,
@@ -108,35 +105,28 @@ export async function listPageData(rest: {
 
   // The automations never enter `listBroadcasts`, so they arrive as their own fields.
   const automation = (type: AutomationType) => {
-    const row = automations.find((a) => a.type === type);
+    const row = counted.find((a) => a.type === type);
+    if (!row) return undefined;
     // The row names the set's first offer; `offerCount` says there are more.
-    const owned = row
-      ? allTemplates
-          .filter((t) => t.campaignId === row.campaignId && t.retiredAt === null)
-          // `automationTemplates`' order, tiebreak included, so the list and
-          // the issuer agree on which offer is first.
-          .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime())
-      : [];
-    const template = owned[0];
-    return template
-      ? {
-          ...template,
-          offerCount: owned.length,
-          status: row!.status,
-          // The column, not a boolean: 'sms' alone must not read as "Email and text".
-          channels: row!.channels,
-          issued: counts.get(type)?.issued ?? 0,
-          clicked: counts.get(type)?.clicked ?? 0,
-          redeemed: counts.get(type)?.redeemed ?? 0,
-          used: counts.get(type)?.used ?? 0,
-          rate: counts.get(type)?.rate ?? null
-        }
-      : undefined;
+    const owned = allTemplates
+      .filter((t) => t.campaignId === row.campaignId && t.retiredAt === null)
+      // `automationTemplates`' order, tiebreak included, so the list and
+      // the issuer agree on which offer is first.
+      .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
+    if (owned.length === 0) return undefined;
+    return {
+      ...owned[0],
+      offerCount: owned.length,
+      status: row.status,
+      // The column, not a boolean: 'sms' alone must not read as "Email and text".
+      channels: row.channels,
+      ...row.totals
+    };
   };
 
   return {
     broadcasts,
-    templates: allTemplates.filter((t) => t.campaignId === null),
+    templates: allTemplates.filter(inLibrary),
     recipients,
     welcome: automation('welcome'),
     birthday: automation('birthday'),
@@ -158,105 +148,53 @@ export async function listPageData(rest: {
 /** The URL segment for a broadcast that does not exist yet; the first save redirects to the real id. */
 export const NEW = 'new';
 
-/** An unsaved draft, shaped like a saved one so the editor needs no branch. */
-function emptyBroadcast(): BroadcastSummary {
-  return {
-    id: '',
-    name: '',
-    channels: 'email',
-    smsBody: '',
-    subject: '',
-    body: '',
-    status: 'draft',
-    templateId: null,
-    scheduledFor: null,
-    sentAt: null,
-    createdAt: new Date(),
-    run: null,
-    progress: {
-      sent: 0,
-      failed: 0,
-      pending: 0,
-      worked: 0,
-      remaining: null,
-      smsSent: 0,
-      smsFailed: 0
-    }
-  };
-}
-
 /**
  * The composer. The recipient count is measured for this broadcast's saved
  * channels, the same rule `startBroadcast` sends by, since it appears in the
- * confirmation dialog.
+ * confirmation dialog. A blank draft starts on email; the count re-measures on save.
  */
 export async function editorPageData(
   rest: { id: string; name: string; timezone: string; redemption: string },
   campaignId: string,
   origin: string
 ) {
-  const restaurantId = rest.id;
-  const timezone = rest.timezone;
+  const isNew = campaignId === NEW;
+  const broadcast = isNew ? emptyBroadcast() : await getBroadcast(rest.id, campaignId);
+  // Scoped by restaurant, so another restaurant's id is a 404. That is the intent.
+  if (!broadcast) error(404, 'That campaign no longer exists.');
+
+  const [templates, recipients, previewHtml] = await Promise.all([
+    libraryTemplates(rest.id),
+    countRecipients(rest.id, { channels: broadcast.channels }),
+    isNew ? '' : previewBroadcast(rest.id, broadcast, origin)
+  ]);
+
   // The budget varies by template (the link and the promo code come out of the
   // same 160), so one figure per template lets the counter follow the picker
   // without a round trip. Server-side so the browser never needs the origin.
-  const budgetsFor = (templates: Array<{ id: string; promoCode: string | null }>) => ({
-    withoutOffer: smsBodyBudget({ restaurantName: rest.name, origin, hasOffer: false }),
-    // Fallback for a template id with no figure, priced at the longest promo
-    // code the form accepts so it can only under-promise.
-    withOfferFloor: smsBodyBudget({
+  const budget = (offer: { promoCode: string | null } | null) =>
+    smsBodyBudget({
       restaurantName: rest.name,
       origin,
-      hasOffer: true,
-      promoCode: 'X'.repeat(16)
-    }),
-    byTemplate: Object.fromEntries(
-      templates.map((t) => [
-        t.id,
-        smsBodyBudget({ restaurantName: rest.name, origin, hasOffer: true, promoCode: t.promoCode })
-      ])
-    ) as Record<string, number>
-  });
+      hasOffer: offer !== null,
+      promoCode: offer?.promoCode
+    });
 
-  if (campaignId === NEW) {
-    const [templates, recipients] = await Promise.all([
-      libraryTemplates(restaurantId),
-      // A blank draft starts on email; the count re-measures on save.
-      countRecipients(restaurantId)
-    ]);
-    return {
-      broadcast: emptyBroadcast(),
-      templates,
-      recipients,
-      previewHtml: '',
-      timezone,
-      restaurantName: rest.name,
-      redemption: modeOf(rest.redemption),
-      smsBudget: budgetsFor(templates)
-    };
-  }
-
-  const found = await getBroadcast(restaurantId, campaignId);
-  // Scoped by restaurant, so another restaurant's id is a 404. That is the intent.
-  if (!found) error(404, 'That campaign no longer exists.');
-
-  const [templates, recipients, previewHtml] = await Promise.all([
-    libraryTemplates(restaurantId),
-    countRecipients(restaurantId, {
-      // The saved channels: the audience the send would reach if it started now.
-      channels: found.channels
-    }),
-    previewBroadcast(restaurantId, found, origin)
-  ]);
   return {
-    broadcast: found,
+    broadcast,
     templates,
     recipients,
     previewHtml,
-    timezone,
+    timezone: rest.timezone,
     restaurantName: rest.name,
     redemption: modeOf(rest.redemption),
-    smsBudget: budgetsFor(templates)
+    smsBudget: {
+      withoutOffer: budget(null),
+      // Fallback for a template id with no figure, priced at the longest promo
+      // code the form accepts so it can only under-promise.
+      withOfferFloor: budget({ promoCode: 'X'.repeat(16) }),
+      byTemplate: Object.fromEntries(templates.map((t) => [t.id, budget(t)]))
+    }
   };
 }
 
@@ -289,19 +227,16 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
     save: async (event) => {
       const rest = await resolve(event);
       const form = parseBroadcastForm(await event.request.formData(), {
-        timeZone: rest.timezone,
         restaurantName: rest.name,
         // The SMS budget is measured against the selected template's promo code.
         templates: await listTemplates(rest.id),
         origin: event.url.origin
       });
-      if (form.message) return fail(400, { values: form.values, message: form.message });
+      if (form.message) return fail(400, { message: form.message });
 
       const existing = campaignId(event);
       const saved = await saveBroadcast(rest.id, form.parsed, existing || undefined);
-      if (!saved.ok) {
-        return fail(400, { values: form.values, message: SAVE_MESSAGES[saved.reason] });
-      }
+      if (!saved.ok) return fail(400, { message: SAVE_MESSAGES[saved.reason] });
       // A new one gets its own URL so the editor has something to save against.
       if (!existing) redirect(303, `${basePath(event)}/${saved.id}`);
       return { saved: true as const };
@@ -314,11 +249,7 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
       const { scheduledFor, message } = parseScheduledFor(when, rest.timezone);
       if (message) return fail(400, { message });
 
-      const result = await startBroadcast({
-        restaurantId: rest.id,
-        campaignId: campaignId(event),
-        scheduledFor
-      });
+      const result = await startBroadcast(rest.id, campaignId(event), scheduledFor);
       if (!result.ok) return fail(400, { message: START_MESSAGES[result.reason] });
       return { started: true as const, scheduled: result.scheduled };
     },

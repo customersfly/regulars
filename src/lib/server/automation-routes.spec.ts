@@ -616,8 +616,9 @@ describe('what an automation page is given', () => {
     expect(welcome.smsAudience).toMatch(/joined in the last 30 days/i);
 
     await makeBirthday(rest.id);
+    await makeCustomer(rest.id, { smsConsentAt: new Date(), birthdayMonth: 5, birthdayDay: 1 });
     const birthday = await automationPageData(rest, 'birthday', ORIGIN);
-    expect(birthday.smsAudience).toMatch(/birthday on file/i);
+    expect(birthday.smsAudience).toMatch(/^1 guest has a birthday on file/i);
     expect(birthday.smsAudience).toMatch(/one text a year/i);
   });
 

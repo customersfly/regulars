@@ -14,6 +14,7 @@
     ROW,
     SWITCH
   } from './lamp';
+  import type { SubmitFunction } from '@sveltejs/kit';
 
   // One "also by text" switch, confirmed only when turning on (texts cost money).
   // The switch never changes identity: rendering a plain switch when on and a
@@ -54,17 +55,11 @@
 
   // `closes` dismisses the dialog itself: an `AlertDialog.Action` given
   // `type="submit"` no longer closes on click.
-  function announce(message: string, closes = false) {
+  function announce(message: string, closes = false): SubmitFunction {
     return () => {
       if (closes) open = false;
       busy = true;
-      return async ({
-        result,
-        update
-      }: {
-        result: { type: string };
-        update: (opts?: { reset?: boolean }) => Promise<void>;
-      }) => {
+      return async ({ result, update }) => {
         await update({ reset: false });
         busy = false;
         if (result.type === 'success') toast.success(message);

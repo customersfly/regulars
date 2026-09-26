@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
-  import { OUTLINE_BTN, SECTION_TEXT, SECTION_TITLE } from './lamp';
+  import { CARD, OUTLINE_BTN, ROW, SECTION_TEXT, SECTION_TITLE } from './lamp';
 
   // The owner's read-only view of live partner codes: the key is printed and the cards are
   // made by us, so there is nothing here to change. Retired codes are the admin's.
@@ -27,11 +27,9 @@
     </p>
   </div>
 
-  <ul class="flex flex-col rounded-3xl bg-card p-6 shadow-hard">
+  <ul class="flex flex-col {CARD}">
     {#each partners as partner (partner.key)}
-      <li
-        class="flex flex-wrap items-center gap-x-3.5 gap-y-3 border-t border-muted py-3.5 first:border-t-0"
-      >
+      <li class="flex flex-wrap items-center gap-x-3.5 gap-y-3 {ROW}">
         <QrCodeIcon class="size-5.5 shrink-0 text-foreground" aria-hidden="true" />
         <div class="min-w-40 flex-1">
           <p class="text-[15px] font-bold">{partner.name}</p>

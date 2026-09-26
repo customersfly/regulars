@@ -31,8 +31,6 @@ export interface PreviewStage {
 
 export interface AutomationPreview {
   stages: PreviewStage[];
-  /** The sample guest's name, so the page can say whose messages these are. */
-  name: string;
   restaurantName: string;
 }
 
@@ -44,11 +42,11 @@ const SAMPLE_FRIEND = 'Marco';
 const SAMPLE_CODE = 'a1b2c3d4e5f6';
 
 /**
- * Renders every message an automation sends, as a guest would receive it.
- * Takes the campaign the caller already resolved (a second lookup is a second
- * HTTP round trip over neon-http) but fetches the restaurant itself, for the
- * columns `restaurantFromParams` does not select. Null only when the
- * restaurant has vanished.
+ * Renders every message an automation sends, as a guest would receive it: its
+ * own messages, then each follow-up stage that follows it. Takes the campaign
+ * the caller already resolved (a second lookup is a second HTTP round trip
+ * over neon-http) but fetches the restaurant itself, for the columns
+ * `restaurantFromParams` does not select. Null only when the restaurant has vanished.
  */
 export async function previewAutomation(
   restaurantId: string,
@@ -66,6 +64,7 @@ export async function previewAutomation(
   const gifts = found.offers.map((o) => ({ description: o.description, promoCode: o.promoCode }));
   // The real promo code, not a stand-in: the SMS budget is measured against it.
   const gift = { description: found.description, promoCode: found.promoCode };
+  const ownTexts = sendsSms(found.channels);
 
   const gifted = redeemsInStore(modeOf(rest.redemption)) ? 'their gift' : 'their ordering link';
 
@@ -78,14 +77,54 @@ export async function previewAutomation(
     blocked: string | null = null
   ): PreviewStage => {
     const composed = compose(message, rest, guest, origin);
+    const { subject, html } = composed.email();
     const sms = texts ? composed.sms() : null;
     return {
       label,
       when,
       blocked,
-      email: pick(composed.email()),
+      email: { subject, html },
       sms: sms ? { body: sms.body, segments: segments(sms.body) } : null
     };
+  };
+
+  const own: Record<AutomationType, () => PreviewStage[]> = {
+    welcome: () => [
+      stage(
+        'Welcome offer',
+        'The moment a guest joins your VIP list',
+        { type: 'welcome', offer, gifts },
+        ownTexts
+      )
+    ],
+    birthday: () => [
+      stage(
+        'Birthday offer',
+        "On the guest's birthday, in the morning",
+        // The birthday sends the set's first offer.
+        { type: 'birthday', offer, gift },
+        ownTexts
+      )
+    ],
+    referral: () => [
+      stage(
+        'Referral invite',
+        `About an hour after a guest who joined at your restaurant uses ${gifted}, in the daytime`,
+        {
+          type: 'referral-invite',
+          referralCode: SAMPLE_CODE,
+          reward: found.description,
+          cap: found.rewardCap ?? REFERRAL_DEFAULTS.cap
+        },
+        ownTexts
+      ),
+      stage(
+        'Referral reward',
+        `Within the hour after a friend they invited uses ${gifted}`,
+        { type: 'referral-reward', offer, gift, friendName: SAMPLE_FRIEND },
+        ownTexts
+      )
+    ]
   };
 
   const reminder = () =>
@@ -95,82 +134,25 @@ export async function previewAutomation(
       { type: 'reminder', offer, gifts },
       sendsSms(found.reminderChannels)
     );
-  const texts = sendsSms(found.channels);
 
-  if (type === 'birthday') {
-    return {
-      name: SAMPLE_NAME,
-      restaurantName: rest.name,
-      stages: [
-        stage(
-          'Birthday offer',
-          "On the guest's birthday, in the morning",
-          // The birthday sends the set's first offer.
-          { type: 'birthday', offer, gift },
-          texts
-        ),
-        ...(stageFollows('reminder', type) ? [reminder()] : [])
-      ]
-    };
-  }
-
-  if (type === 'referral') {
-    return {
-      name: SAMPLE_NAME,
-      restaurantName: rest.name,
-      stages: [
-        stage(
-          'Referral invite',
-          `About an hour after a guest who joined at your restaurant uses ${gifted}, in the daytime`,
-          {
-            type: 'referral-invite',
-            referralCode: SAMPLE_CODE,
-            reward: found.description,
-            cap: found.rewardCap ?? REFERRAL_DEFAULTS.cap
-          },
-          texts
-        ),
-        stage(
-          'Referral reward',
-          `Within the hour after a friend they invited uses ${gifted}`,
-          { type: 'referral-reward', offer, gift, friendName: SAMPLE_FRIEND },
-          texts
-        ),
-        ...(stageFollows('reminder', type) ? [reminder()] : [])
-      ]
-    };
-  }
+  const review = () =>
+    stage(
+      'Review request',
+      `A day or two after they use ${gifted}`,
+      { type: 'review-request', offer },
+      sendsSms(found.reviewChannels),
+      // `canRequestReview` refuses without a review link: this stage renders but never sends.
+      rest.googleReviewUrl
+        ? null
+        : 'Not sent: this restaurant has no Google review link yet, so there is nowhere to send the guest.'
+    );
 
   return {
-    name: SAMPLE_NAME,
     restaurantName: rest.name,
     stages: [
-      stage(
-        'Welcome offer',
-        'The moment a guest joins your VIP list',
-        { type: 'welcome', offer, gifts },
-        texts
-      ),
+      ...own[type](),
       ...(stageFollows('reminder', type) ? [reminder()] : []),
-      ...(stageFollows('review-request', type)
-        ? [
-            stage(
-              'Review request',
-              `A day or two after they use ${gifted}`,
-              { type: 'review-request', offer },
-              sendsSms(found.reviewChannels),
-              // `canRequestReview` refuses without a review link: this stage renders but never sends.
-              rest.googleReviewUrl
-                ? null
-                : 'Not sent: this restaurant has no Google review link yet, so there is nowhere to send the guest.'
-            )
-          ]
-        : [])
+      ...(stageFollows('review-request', type) ? [review()] : [])
     ]
   };
-}
-
-/** An `EmailMessage` minus the parts a preview pane has no use for. */
-function pick(message: { subject: string; html: string }) {
-  return { subject: message.subject, html: message.html };
 }

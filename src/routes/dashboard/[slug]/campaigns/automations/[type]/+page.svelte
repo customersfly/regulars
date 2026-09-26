@@ -11,7 +11,6 @@
 <div class="mx-auto w-full max-w-5xl px-4 pt-7 pb-14 sm:pb-20">
   <AutomationDetail
     backHref="/dashboard/{data.restaurant.slug}/campaigns"
-    backLabel="Campaigns"
     copy={data.copy}
     offers={data.offers}
     retired={data.retired}

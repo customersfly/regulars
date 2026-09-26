@@ -43,14 +43,17 @@ export interface StatsScope {
   redemption: Redemption;
 }
 
+/** `AutomationTotals.rate`: null before anything is issued, so a page says so rather than "0%". */
+const rateOf = ({ used, issued }: { used: number; issued: number }) =>
+  issued > 0 ? used / issued : null;
+
 /**
  * Counts and rate for one campaign's offers, in one query. Split from
  * `automationStats` because the campaigns list wants only these, and neon-http
  * sends one HTTP round trip per statement.
  */
 export async function automationTotals(scope: StatsScope): Promise<AutomationTotals> {
-  const { campaignId } = scope;
-
+  // An aggregate with no GROUP BY always returns its one row.
   const [totals] = await db
     .select({
       issued: sql<number>`count(*)::int`,
@@ -59,13 +62,9 @@ export async function automationTotals(scope: StatsScope): Promise<AutomationTot
       used: countUsed(scope.redemption)
     })
     .from(offer)
-    .where(eq(offer.campaignId, campaignId));
+    .where(eq(offer.campaignId, scope.campaignId));
 
-  const issued = totals?.issued ?? 0;
-  const clicked = totals?.clicked ?? 0;
-  const redeemed = totals?.redeemed ?? 0;
-  const used = totals?.used ?? 0;
-  return { issued, clicked, redeemed, used, rate: issued > 0 ? used / issued : null };
+  return { ...totals, rate: rateOf(totals) };
 }
 
 /** How one offer in an automation's set is doing, all time. */
@@ -109,42 +108,30 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
     // Active first, then the set's own order.
     .orderBy(sql`${offerTemplate.retiredAt} is not null`, asc(offerTemplate.position));
 
-  return rows.map((row) => ({ ...row, rate: row.issued > 0 ? row.used / row.issued : null }));
+  return rows.map((row) => ({ ...row, rate: rateOf(row) }));
 }
 
 /** The totals, plus the daily series the automation's own page charts. */
 export async function automationStats(scope: StatsScope): Promise<AutomationStats> {
-  const { campaignId, timezone } = scope;
-  const clickDay = localDay(offer.clickedAt, timezone);
-  const redemptionDay = localDay(offer.redeemedAt, timezone);
-  const window = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
+  /** This campaign's offers stamped at `column`, counted by the restaurant's day. */
+  const daily = (column: typeof offer.clickedAt | typeof offer.redeemedAt) =>
+    db
+      .select({ day: localDay(column, scope.timezone), value: sql<number>`count(*)::int` })
+      .from(offer)
+      .where(
+        and(
+          eq(offer.campaignId, scope.campaignId),
+          isNotNull(column),
+          gte(column, sql`now() - make_interval(days => ${WINDOW_DAYS})`)
+        )
+      )
+      .groupBy(BY_DAY)
+      .orderBy(BY_DAY);
 
   const [totals, clicks, redemptions] = await Promise.all([
     automationTotals(scope),
-    db
-      .select({ day: clickDay, value: sql<number>`count(*)::int` })
-      .from(offer)
-      .where(
-        and(
-          eq(offer.campaignId, campaignId),
-          isNotNull(offer.clickedAt),
-          gte(offer.clickedAt, window)
-        )
-      )
-      .groupBy(BY_DAY)
-      .orderBy(BY_DAY),
-    db
-      .select({ day: redemptionDay, value: sql<number>`count(*)::int` })
-      .from(offer)
-      .where(
-        and(
-          eq(offer.campaignId, campaignId),
-          isNotNull(offer.redeemedAt),
-          gte(offer.redeemedAt, window)
-        )
-      )
-      .groupBy(BY_DAY)
-      .orderBy(BY_DAY)
+    daily(offer.clickedAt),
+    daily(offer.redeemedAt)
   ]);
 
   return { ...totals, clicks, redemptions };
