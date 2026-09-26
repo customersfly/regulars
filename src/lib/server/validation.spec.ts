@@ -3,6 +3,7 @@ import {
   EMAIL_RE,
   isReservedSlug,
   isValidTimeZone,
+  partnerKeyProblem,
   slugProblem,
   uniqueViolationConstraint
 } from './validation';
@@ -53,6 +54,18 @@ describe('slugProblem', () => {
     expect(isReservedSlug('ADMIN')).toBe(true);
     expect(isReservedSlug('Demo')).toBe(true);
     expect(isReservedSlug('fioritaly')).toBe(false);
+  });
+});
+
+describe('partnerKeyProblem', () => {
+  it('holds a key to the slug’s shape, in its own words', () => {
+    expect(partnerKeyProblem('barber-shop')).toBeNull();
+    expect(partnerKeyProblem('a')).toBe('The code name is too short.');
+    expect(partnerKeyProblem('Barber')).toBeTypeOf('string');
+  });
+
+  it('allows a reserved route name, since a key is never a route segment', () => {
+    expect(partnerKeyProblem('admin')).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@
   import * as NativeSelect from '$lib/components/ui/native-select';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import { REDEMPTION_LABELS, REDEMPTION_MODES } from '$lib/redemption';
+  import { slugify } from '$lib/slugify';
   import PlaceSearch, { type PlaceDetails } from './place-search.svelte';
   import type { RestaurantSectionId } from './restaurant-form-sections';
 
@@ -62,19 +63,7 @@
 
   function onNameInput() {
     if (settings || slugTouched) return;
-    values.slug = slugifyClient(values.name);
-  }
-
-  // The only slug-suggestion implementation; the server only validates (`slugProblem`).
-  function slugifyClient(name: string): string {
-    return name
-      .normalize('NFKD')
-      .replace(/\p{Diacritic}/gu, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40)
-      .replace(/-+$/, '');
+    values.slug = slugify(values.name);
   }
 
   function applyPlace(details: PlaceDetails) {
@@ -83,7 +72,7 @@
     values.googleReviewUrl = details.reviewUrl;
     if (details.address) values.address = details.address;
     if (details.timeZone) values.timezone = details.timeZone;
-    if (!settings && !slugTouched) values.slug = slugifyClient(details.name);
+    if (!settings && !slugTouched) values.slug = slugify(details.name);
     // A starting point, never an overwrite: the listing's website is usually the homepage.
     if (!settings && !values.orderingUrl && details.websiteUri) {
       values.orderingUrl = details.websiteUri;
