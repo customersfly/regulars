@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DIRECT_SOURCE } from '$lib/constants';
 import { resetDb } from '../../tests/support/db';
 import {
   makeCustomer,
@@ -11,7 +12,6 @@ import { localToday } from './dashboard-history';
 import {
   countsFor,
   createPartner,
-  DIRECT_SOURCE,
   findPartner,
   listPartners,
   partnerSignupUrl,

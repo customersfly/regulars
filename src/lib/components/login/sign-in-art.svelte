@@ -14,8 +14,8 @@
   grey. It is the left half of the page from `lg` up and a short band across
   the top below that.
 
-  Pinned in both themes, deliberately, like `table-card.svelte` and
-  `signup-preview.svelte`: a designed object is not repainted because the
+  Pinned in both themes, deliberately, like `signup-preview.svelte` and
+  the pitch deck: a designed object is not repainted because the
   reader flipped the site to dark. Every colour here is a literal `oklch()`.
   The form beside it stays fully themed, so a dark-mode owner still gets a
   dark form; only the panel is fixed.

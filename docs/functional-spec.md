@@ -38,7 +38,8 @@ The demo has no referrals.
 An offer has one unguessable `/go/{token}` link. Welcome offers carry up to five ordered gifts;
 birthdays use the first active gift in their automation, and one-time offer drops carry one gift.
 Each gift snapshots its description, optional promo code and ordering URL. Without its own URL,
-the online door uses the restaurant's current ordering URL.
+the online door uses the restaurant's current ordering URL. Every link a guest is sent on to (a
+gift's own link, the ordering site and the Google review link) must be a full http(s) address.
 
 Codes are 2-16 letters, digits or dashes, uppercased on save and honoured by the restaurant's POS.
 Offers never expire. Retiring a gift stops new issuance without withdrawing issued gifts or their
@@ -74,7 +75,7 @@ when the restaurant resumes.
 | Stage             | Audience and timing                                                                                | Default channels |
 | ----------------- | -------------------------------------------------------------------------------------------------- | ---------------- |
 | Welcome           | At signup; email can be re-sent, SMS only for a new customer                                       | Email + SMS      |
-| Reminder          | Unused welcome or birthday offer, 4-7 days after issue                                             | Email            |
+| Reminder          | Unused welcome, birthday or referral-reward offer, 4-7 days after issue                            | Email            |
 | Referral invite   | Welcome offer of a guest who joined at the restaurant, from an hour after first use, 9am-9pm local | Email + SMS      |
 | Review request    | Welcome offer, 1-3 days after first click or redemption; needs a Google review URL                 | Email + SMS      |
 | Referral reward   | Within the hour after a referred friend uses their welcome gift                                    | Email + SMS      |
@@ -89,7 +90,8 @@ their windows are skipped; missed birthdays are not carried into the next day.
 Email uses the restaurant's name, logo (or monogram), reply-to address and postal address
 (CustomersFly's address as fallback). Gift emails show the available gifts. Each marketing email
 has an unsubscribe link and `List-Unsubscribe`, without one-click `List-Unsubscribe-Post`.
-`/unsubscribe` and `/resubscribe` show confirmation on GET and change email consent on POST.
+`/unsubscribe` and `/resubscribe` show confirmation on GET and change email consent on POST. Like
+the other guest pages, they stay chrome-free when they fail.
 
 Email and text opt out independently. STOP is enforced by the shared Twilio Messaging Service
 across all restaurants. A new consent submission can clear the local SMS cache, not Twilio's block.
@@ -160,10 +162,11 @@ One-time campaigns are **offer drops** (one tracked offer per recipient) or **an
 (no offer). They use plain-text subject/body, optional SMS copy, sending-code previews and an
 email-only test send. Scheduling uses the restaurant's timezone. The audience is fixed at run
 start, includes existing offer holders, and respects each channel's consent. Interrupted runs
-resume without re-sending claimed recipients. Sending again requires a new campaign.
-Stopping prevents further sends after the next state check, not instantly; delivered
-messages and links remain. There is a ten-campaign limit per restaurant per day. Pacing targets
-about 100 guests per minute on one channel, 50 on both, subject to budgets and provider response.
+resume without re-sending claimed recipients. Sending again requires a new campaign. A library
+offer cannot be deleted once a one-time campaign has used it. Stopping prevents further sends
+after the next state check, not instantly; delivered messages and links remain. There is a
+ten-campaign limit per restaurant per day. Pacing targets about 100 guests per minute on one
+channel, 45 on both, subject to budgets and provider response.
 
 ## Owner dashboard
 
@@ -210,14 +213,18 @@ removing membership leaves the account and its other restaurants intact.
 
 The console provides restaurant creation, provisioning settings, owner access, customer/offer
 search, failed-send retries, CSV exports, demo leads, QR/PDF uploads and partner management.
+A customer or offer search that matches nobody says so and links back to the full list.
 After creation, admins edit owner fields through Owner view. The slug cannot change. Logo uploads
 accept PNG/JPEG/WebP up to 2 MB; table-card PDFs up to 10 MB. Campaign editing uses the owner's URL.
+QR and card downloads are private and never cached; a restaurant's card downloads as
+`{slug}-table-card.pdf` from either console.
 
 Restaurant cards show setup gaps, activity and failed-send counts. Scheduled jobs show last
 successful heartbeats. Jobs watch one another; loading `/admin` also checks for outages. Alerts and
-recoveries require the production origin, configured email and notification recipients. A job that
-never ran is labelled separately and does not alert. A database outage prevents these checks too.
-The sequence also reports sends that aged out of their windows.
+recoveries require the production origin, configured email and notification recipients. An alert
+names what has stopped: for the hourly sequence, reminders, review requests, referral invites and
+referral rewards. A job that never ran is labelled separately and does not alert. A database
+outage prevents these checks too. The sequence also reports sends that aged out of their windows.
 
 Customer and offer CSVs exclude the demo and never contain offer or unsubscribe tokens. Offer
 export times use the restaurant's timezone; customer and lead timestamps use UTC.

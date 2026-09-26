@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { db } from './db';
+import { logError } from './log';
 
 /**
  * Fixed-window rate limiter backed by the rate_limit table, as one atomic
@@ -22,7 +23,7 @@ export async function consumeRateLimit(
         THEN now() ELSE rate_limit."window_start" END
     RETURNING "count"
   `);
-  return Number(result.rows[0].count) <= limit;
+  return result.rows[0].count <= limit;
 }
 
 /**
@@ -38,6 +39,6 @@ export async function refundRateLimit(key: string): Promise<void> {
       WHERE "key" = ${key}
     `);
   } catch (e) {
-    console.error(`rate-limit: refund of ${key} failed: ${e instanceof Error ? e.message : e}`);
+    logError(`rate-limit: refund of ${key} failed`, e);
   }
 }

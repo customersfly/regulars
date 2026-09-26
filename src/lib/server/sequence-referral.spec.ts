@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
@@ -66,10 +66,6 @@ describe('the referral invite stage', () => {
   beforeEach(async () => {
     await resetDb();
     await resetProviders();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
   });
 
   it('invites a guest an hour after they used their gift', async () => {

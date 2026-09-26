@@ -14,7 +14,7 @@ import { reviewRequestEmail } from './templates/review-request';
 import { signInOtpEmail } from './templates/sign-in-otp';
 import { welcomeOfferEmail } from './templates/welcome-offer';
 
-const EXPIRES = new Date('2026-07-29T03:59:59.999Z');
+const LAST_SUCCESS = new Date('2026-07-29T03:59:59.999Z');
 
 const HOSTILE = '<img src=x onerror="alert(1)">';
 // No whitespace: greetings take the first word of the name, and a payload that
@@ -257,7 +257,7 @@ describe('the restaurant ink', () => {
     const { html } = jobHealthEmail({
       kind: 'down',
       label: 'the hourly message sequence',
-      lastSuccessAt: EXPIRES,
+      lastSuccessAt: LAST_SUCCESS,
       ageSeconds: 3600,
       consequence: 'Reminders are not going out.'
     });
@@ -448,7 +448,7 @@ describe('job health email', () => {
     jobHealthEmail({
       kind: 'down',
       label: 'the hourly message sequence',
-      lastSuccessAt: EXPIRES,
+      lastSuccessAt: LAST_SUCCESS,
       ageSeconds: 3 * 3600,
       consequence: 'Reminders and review requests are not going out.'
     });
@@ -476,7 +476,7 @@ describe('job health email', () => {
     const { subject, html, text } = jobHealthEmail({
       kind: 'recovered',
       label: 'the broadcast drain',
-      lastSuccessAt: EXPIRES,
+      lastSuccessAt: LAST_SUCCESS,
       ageSeconds: 90 * 60,
       consequence: 'Any broadcast in progress has stalled part-way through its list.'
     });

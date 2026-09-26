@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import { formOf } from '../../tests/support/requests';
 import {
   EMAIL_RE,
+  formText,
+  isForeignKeyViolation,
   isReservedSlug,
   isValidTimeZone,
+  partnerKeyProblem,
   slugProblem,
   uniqueViolationConstraint
 } from './validation';
+
+describe('formText', () => {
+  it('trims a field, and reads a missing field or a file as empty', () => {
+    const form = formOf({ name: '  Ada  ', logo: new File(['x'], 'logo.png') });
+    expect(formText(form, 'name')).toBe('Ada');
+    expect(formText(form, 'absent')).toBe('');
+    expect(formText(form, 'logo')).toBe('');
+  });
+});
 
 describe('EMAIL_RE', () => {
   it.each([
@@ -56,6 +69,18 @@ describe('slugProblem', () => {
   });
 });
 
+describe('partnerKeyProblem', () => {
+  it('holds a key to the slug’s shape, in its own words', () => {
+    expect(partnerKeyProblem('barber-shop')).toBeNull();
+    expect(partnerKeyProblem('a')).toBe('The code name is too short.');
+    expect(partnerKeyProblem('Barber')).toBeTypeOf('string');
+  });
+
+  it('allows a reserved route name, since a key is never a route segment', () => {
+    expect(partnerKeyProblem('admin')).toBeNull();
+  });
+});
+
 describe('isValidTimeZone', () => {
   it('accepts canonical IANA zones', () => {
     expect(isValidTimeZone('America/New_York')).toBe(true);
@@ -77,6 +102,24 @@ describe('isValidTimeZone', () => {
     // different question from what an admin may choose.)
     expect(isValidTimeZone('UTC')).toBe(false);
     expect(isValidTimeZone('Etc/UTC')).toBe(false);
+  });
+});
+
+describe('isForeignKeyViolation', () => {
+  it('knows a 23503 or a RESTRICT 23001 by its code, inside `cause` or not, or by its message', () => {
+    expect(isForeignKeyViolation({ code: '23503' })).toBe(true);
+    expect(isForeignKeyViolation({ code: '23001' })).toBe(true);
+    expect(isForeignKeyViolation(new Error('delete failed', { cause: { code: '23503' } }))).toBe(
+      true
+    );
+    expect(
+      isForeignKeyViolation(new Error('update or delete violates foreign key constraint "x"'))
+    ).toBe(true);
+  });
+
+  it('is false for any other failure', () => {
+    expect(isForeignKeyViolation(new Error('connection reset'))).toBe(false);
+    expect(isForeignKeyViolation({ code: '23505' })).toBe(false);
   });
 });
 

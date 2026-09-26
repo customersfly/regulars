@@ -3,25 +3,25 @@ import { eq } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo, readLogoUpload } from '$lib/server/logos';
+import { LOGO_ACCEPT_ATTR, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
-import { EMAIL_RE, isHttpUrl } from '$lib/server/validation';
-import { redeemsOnline, modeOf } from '$lib/redemption';
+import { removeUpload, replaceUpload } from '$lib/server/uploads';
+import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
+import { redeemsOnline } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
+import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
  * The owner's own settings: logo, ordering site, reply-to address, ink. The
  * provisioning facts (name, address, review link) stay with the admin form.
+ * The name, slug and logo come from the layout's `restaurant`.
  */
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
   return {
-    restaurantName: rest.name,
-    slug: rest.slug,
-    logoKey: rest.logoKey,
     /** Read-only here: the mode changes what every link already in inboxes does. */
-    redemption: modeOf(rest.redemption),
+    redemption: rest.redemption,
     orderingUrl: rest.orderingUrl ?? '',
     contactEmail: rest.contactEmail ?? '',
     /** The guest paper's ink; null is the house amber (`$lib/guest-accent`). */
@@ -33,17 +33,34 @@ export const load: PageServerLoad = async (event) => {
   };
 };
 
+/** The columns this page writes: the owner's own, never a provisioning fact. */
+type OwnerColumns = Partial<
+  Pick<typeof restaurant.$inferInsert, 'orderingUrl' | 'contactEmail' | 'accent' | 'logoKey'>
+>;
+
+const writeColumns = (id: string, values: OwnerColumns) =>
+  db.update(restaurant).set(values).where(eq(restaurant.id, id));
+
+/** One field's save, false when the write failed; the action words the refusal. */
+async function saveField(id: string, values: OwnerColumns, what: string): Promise<boolean> {
+  try {
+    await writeColumns(id, values);
+    return true;
+  } catch (e) {
+    logError(`settings: saving ${what} failed`, e);
+    return false;
+  }
+}
+
 export const actions: Actions = {
   // Each action re-checks the membership named in the URL; a POST runs no parent load.
 
   /** Validation matches the admin form: required when the mode has an online door, http(s) when present. */
   saveOrderingUrl: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
-    const orderingUrl = (
-      (await event.request.formData()).get('orderingUrl')?.toString() ?? ''
-    ).trim();
+    const rest = await requireMembership(event);
+    const orderingUrl = formText(await event.request.formData(), 'orderingUrl');
 
-    if (!orderingUrl && redeemsOnline(modeOf(rest.redemption))) {
+    if (!orderingUrl && redeemsOnline(rest.redemption)) {
       return fail(400, {
         orderingMessage: 'Please enter the link to your online ordering site.'
       });
@@ -54,13 +71,7 @@ export const actions: Actions = {
       });
     }
 
-    try {
-      await db
-        .update(restaurant)
-        .set({ orderingUrl: orderingUrl || null })
-        .where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`settings: saving ordering site failed: ${e instanceof Error ? e.message : e}`);
+    if (!(await saveField(rest.id, { orderingUrl: orderingUrl || null }, 'ordering site'))) {
       return fail(500, { orderingMessage: "Couldn't save that link just now." });
     }
     return { orderingSaved: true as const };
@@ -71,22 +82,14 @@ export const actions: Actions = {
    * contact email is a state `setupGaps` and the templates already handle.
    */
   saveContactEmail: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
-    const contactEmail = ((await event.request.formData()).get('contactEmail')?.toString() ?? '')
-      .trim()
-      .toLowerCase();
+    const rest = await requireMembership(event);
+    const contactEmail = formText(await event.request.formData(), 'contactEmail').toLowerCase();
 
     if (contactEmail && !EMAIL_RE.test(contactEmail)) {
       return fail(400, { contactMessage: 'Please enter a valid email address.' });
     }
 
-    try {
-      await db
-        .update(restaurant)
-        .set({ contactEmail: contactEmail || null })
-        .where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`settings: saving contact email failed: ${e instanceof Error ? e.message : e}`);
+    if (!(await saveField(rest.id, { contactEmail: contactEmail || null }, 'contact email'))) {
       return fail(500, { contactMessage: "Couldn't save that address just now." });
     }
     return { contactSaved: true as const, cleared: contactEmail === '' };
@@ -97,28 +100,20 @@ export const actions: Actions = {
    * there is measured for AA on the guest cream. The house amber stores null.
    */
   saveAccent: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
-    const accent = parseGuestAccent((await event.request.formData()).get('accent')?.toString());
+    const rest = await requireMembership(event);
+    const accent = parseGuestAccent(formText(await event.request.formData(), 'accent'));
     if (!accent) return fail(400, { accentMessage: 'Please choose one of the inks shown.' });
 
-    try {
-      await db
-        .update(restaurant)
-        .set({ accent: accent === DEFAULT_GUEST_ACCENT ? null : accent })
-        .where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`settings: saving accent failed: ${e instanceof Error ? e.message : e}`);
+    const stored = accent === DEFAULT_GUEST_ACCENT ? null : accent;
+    if (!(await saveField(rest.id, { accent: stored }, 'accent'))) {
       return fail(500, { accentMessage: "Couldn't save that just now." });
     }
     return { accentSaved: true as const };
   },
 
-  /**
-   * Store the new object, point the row at it, only then delete the old one, so
-   * a failure part-way never leaves the row referencing a logo already gone.
-   */
+  /** `replaceUpload`'s order: a failure part-way never leaves the row naming a logo already gone. */
   uploadLogo: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
+    const rest = await requireMembership(event);
     const upload = readLogoUpload((await event.request.formData()).get('logo'));
     if (upload.status === 'none') return fail(400, { message: 'Choose an image first.' });
     if (upload.status === 'invalid') return fail(400, { message: upload.message });
@@ -126,40 +121,25 @@ export const actions: Actions = {
     const bucket = event.platform?.env.UPLOADS;
     if (!bucket) return fail(500, { message: 'Uploads are not configured.' });
 
-    try {
-      await putLogo(bucket, upload);
-    } catch (e) {
-      console.error(`settings: uploading logo failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { message: "Couldn't upload that logo just now." });
-    }
-
-    try {
-      await db.update(restaurant).set({ logoKey: upload.key }).where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`settings: saving logo failed: ${e instanceof Error ? e.message : e}`);
-      // Best-effort clean-up of the orphaned object, never a second error.
-      await deleteLogo(bucket, upload.key);
-      return fail(500, { message: "Couldn't save that logo just now." });
-    }
-
-    await deleteLogo(bucket, rest.logoKey);
+    const failed = await replaceUpload(
+      bucket,
+      upload,
+      () => writeColumns(rest.id, { logoKey: upload.key }),
+      rest.logoKey
+    );
+    if (failed === 'store') return fail(500, { message: "Couldn't upload that logo just now." });
+    if (failed === 'point') return fail(500, { message: "Couldn't save that logo just now." });
     return { uploaded: true as const };
   },
 
-  /** Row first, object second, for the same reason. */
   removeLogo: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
+    const rest = await requireMembership(event);
     if (!rest.logoKey) return { removed: true as const };
 
-    try {
-      await db.update(restaurant).set({ logoKey: null }).where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`settings: removing logo failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { message: "Couldn't remove the logo just now." });
-    }
-
-    const bucket = event.platform?.env.UPLOADS;
-    if (bucket) await deleteLogo(bucket, rest.logoKey);
+    const removed = await removeUpload(event.platform?.env.UPLOADS, rest.logoKey, () =>
+      writeColumns(rest.id, { logoKey: null })
+    );
+    if (!removed) return fail(500, { message: "Couldn't remove the logo just now." });
     return { removed: true as const };
   }
 };

@@ -1,11 +1,12 @@
 import { ownerActivity } from '$lib/server/dashboard-activity';
 import { dashboardStats } from '$lib/server/dashboard-stats';
 import { requireMembership } from '$lib/server/membership';
+import { signupUrl } from '$lib/guest-links';
 import { qrSvg } from '$lib/server/qr';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
 
   // The demo restaurant's view draws the same numbers `/demo/dashboard` does.
   // Its activity list is empty rather than invented: every row in that card is
@@ -15,18 +16,13 @@ export const load: PageServerLoad = async (event) => {
     rest.isDemo ? [] : ownerActivity(rest)
   ]);
 
-  // The request's origin, never an env var, so the code is for the site you are looking at.
-  const signupUrl = `${event.url.origin}/${rest.slug}/vip`;
+  const url = signupUrl(event.url.origin, rest.slug);
 
   return {
-    restaurantName: rest.name,
-    slug: rest.slug,
-    paused: rest.pausedAt !== null,
-    timezone: rest.timezone,
     stats,
     activity,
-    signupUrl,
-    qrSvg: qrSvg(signupUrl),
+    signupUrl: url,
+    qrSvg: qrSvg(url),
     // Whether a printable table card exists, and when; the key stays on the server.
     card: { ready: rest.qrPdfKey !== null, madeAt: rest.qrPdfUploadedAt }
   };

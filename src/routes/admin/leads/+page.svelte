@@ -7,6 +7,7 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+  import { countOf, formatCount } from '$lib/format';
   import { monogramLetter } from '$lib/monogram';
   import type { PageData } from './$types';
 
@@ -55,13 +56,13 @@
   <!-- The all-time count is what this page is about, so it takes the lamp. -->
   <div class="mb-5 grid grid-cols-2 gap-4 sm:max-w-md">
     <div class="rounded-3xl bg-primary p-5 text-primary-foreground">
-      <p class="font-display text-4xl">{data.leads.length}</p>
+      <p class="font-display text-4xl">{formatCount(data.leads.length)}</p>
       <p class="mt-1.5 text-[13px]">
         {data.leads.length === 1 ? 'lead' : 'leads'}, all time
       </p>
     </div>
     <div class="rounded-3xl bg-card p-5 shadow-hard">
-      <p class="font-display text-4xl">{thisWeek}</p>
+      <p class="font-display text-4xl">{formatCount(thisWeek)}</p>
       <p class="mt-1.5 text-[13px] text-muted-foreground">in the last 7 days</p>
     </div>
   </div>
@@ -70,8 +71,7 @@
     <div class="mb-5 rounded-xl bg-destructive/10 p-5">
       <p class="flex items-center gap-2 font-bold text-destructive">
         <TriangleAlertIcon class="size-4 shrink-0" aria-hidden="true" />
-        {unalerted}
-        {unalerted === 1 ? 'lead' : 'leads'} arrived without an alert reaching us
+        {countOf(unalerted, 'lead')} arrived without an alert reaching us
       </p>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         The rows below were still captured, but nobody was told, so nothing has been followed up

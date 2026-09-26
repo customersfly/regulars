@@ -43,7 +43,6 @@ export interface DashboardStats {
 
   /** Lifetime totals, which is what the tiles report. */
   signups: number;
-  signupsThisWeek: number;
   /** Welcome offers sent — the rate denominators, ≈ signups. */
   issued: number;
   /** Offers whose tracked ordering link was clicked at least once. */

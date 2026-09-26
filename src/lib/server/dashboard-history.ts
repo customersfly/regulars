@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gte, isNotNull, lt, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, lt, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { HISTORY_DAYS, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory } from '$lib/dashboard/stats';
-import { dateTimeLocalInZone } from '$lib/wall-clock';
+import { todayInZone } from './time';
 
 /**
  * The daily history behind the dashboard's charts and deltas: one point per
@@ -14,7 +14,10 @@ import { dateTimeLocalInZone } from '$lib/wall-clock';
  */
 
 /** A margin over the two windows `series` compares, so neither end is clipped. */
-export const FETCH_DAYS = HISTORY_DAYS + 2;
+const FETCH_DAYS = HISTORY_DAYS + 2;
+
+/** Where every dashboard series' fetch begins, in SQL. */
+export const historyStart = () => sql`now() - make_interval(days => ${FETCH_DAYS})`;
 
 export interface HistoryScope {
   restaurantId: string;
@@ -26,11 +29,8 @@ export interface HistoryScope {
 
 /** Today in the restaurant's zone, as the `'YYYY-MM-DD'` the series work in. */
 export function localToday(timezone: string, now = new Date()): string {
-  return dateTimeLocalInZone(now, timezone).slice(0, 10);
+  return todayInZone(now, timezone).date;
 }
-
-/** The window every query below is bounded by. */
-const window = () => sql`now() - make_interval(days => ${FETCH_DAYS})`;
 
 /**
  * `<column> at time zone <tz>`, rendered as the local day. Exported so
@@ -49,62 +49,56 @@ export const localDay = (column: AnyColumn, timezone: AnyColumn | string) =>
  */
 export const BY_DAY = sql`1`;
 
+/**
+ * The offers `scope` selects that were stamped at `stamp` since `since`, one
+ * point per local day. `isNotNull` is implied by the window, and spelled out
+ * so the partial `clicked_at is not null` index matches.
+ */
+export function offersByDay(
+  stamp: typeof offer.clickedAt | typeof offer.redeemedAt,
+  timezone: string,
+  since: SQL,
+  scope: SQL | undefined
+) {
+  return db
+    .select({ day: localDay(stamp, timezone), value: sql<number>`count(*)::int` })
+    .from(offer)
+    .where(and(scope, isNotNull(stamp), gte(stamp, since)))
+    .groupBy(BY_DAY)
+    .orderBy(BY_DAY);
+}
+
 export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHistory> {
   const { restaurantId, timezone, campaignId } = scope;
-
-  const signupDay = localDay(customer.createdAt, timezone);
-  const clickDay = localDay(offer.clickedAt, timezone);
-  const redemptionDay = localDay(offer.redeemedAt, timezone);
-  const readingDay = localDay(reviewCountEntry.createdAt, timezone);
+  const since = historyStart();
+  const offers = and(
+    eq(offer.restaurantId, restaurantId),
+    campaignId ? eq(offer.campaignId, campaignId) : undefined
+  );
 
   const [signups, clicks, redemptions, readings, [baseline]] = await Promise.all([
     db
-      .select({ day: signupDay, value: sql<number>`count(*)::int` })
+      .select({ day: localDay(customer.createdAt, timezone), value: sql<number>`count(*)::int` })
       .from(customer)
-      .where(and(eq(customer.restaurantId, restaurantId), gte(customer.createdAt, window())))
+      .where(and(eq(customer.restaurantId, restaurantId), gte(customer.createdAt, since)))
       .groupBy(BY_DAY)
       .orderBy(BY_DAY),
 
     // First clicks only: `clicked_at` records the first tap.
-    db
-      .select({ day: clickDay, value: sql<number>`count(*)::int` })
-      .from(offer)
-      .where(
-        and(
-          eq(offer.restaurantId, restaurantId),
-          isNotNull(offer.clickedAt),
-          gte(offer.clickedAt, window()),
-          ...(campaignId ? [eq(offer.campaignId, campaignId)] : [])
-        )
-      )
-      .groupBy(BY_DAY)
-      .orderBy(BY_DAY),
-
+    offersByDay(offer.clickedAt, timezone, since, offers),
     // Fetched for every restaurant; the page decides from `redemption` whether to draw it.
-    db
-      .select({ day: redemptionDay, value: sql<number>`count(*)::int` })
-      .from(offer)
-      .where(
-        and(
-          eq(offer.restaurantId, restaurantId),
-          isNotNull(offer.redeemedAt),
-          gte(offer.redeemedAt, window()),
-          ...(campaignId ? [eq(offer.campaignId, campaignId)] : [])
-        )
-      )
-      .groupBy(BY_DAY)
-      .orderBy(BY_DAY),
+    offersByDay(offer.redeemedAt, timezone, since, offers),
 
     // Reduced to the last reading per day below, not `max`: a Google total can
     // fall when a review is deleted.
     db
-      .select({ day: readingDay, value: reviewCountEntry.count })
+      .select({
+        day: localDay(reviewCountEntry.createdAt, timezone),
+        value: reviewCountEntry.count
+      })
       .from(reviewCountEntry)
       .where(
-        and(
-          eq(reviewCountEntry.restaurantId, restaurantId),
-          gte(reviewCountEntry.createdAt, window())
-        )
+        and(eq(reviewCountEntry.restaurantId, restaurantId), gte(reviewCountEntry.createdAt, since))
       )
       .orderBy(asc(reviewCountEntry.createdAt)),
 
@@ -112,10 +106,7 @@ export async function dashboardHistory(scope: HistoryScope): Promise<DashboardHi
       .select({ value: reviewCountEntry.count })
       .from(reviewCountEntry)
       .where(
-        and(
-          eq(reviewCountEntry.restaurantId, restaurantId),
-          lt(reviewCountEntry.createdAt, window())
-        )
+        and(eq(reviewCountEntry.restaurantId, restaurantId), lt(reviewCountEntry.createdAt, since))
       )
       .orderBy(desc(reviewCountEntry.createdAt))
       .limit(1)

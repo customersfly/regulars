@@ -3,7 +3,7 @@ import { dateTimeLocalInZone } from '../wall-clock';
 import {
   formatAge,
   formatDuration,
-  formatOfferDate,
+  formatDate,
   formatTimestamp,
   parseDateTimeLocalInZone
 } from './time';
@@ -93,15 +93,15 @@ describe('parseDateTimeLocalInZone', () => {
   });
 });
 
-describe('formatOfferDate', () => {
+describe('formatDate', () => {
   it('renders the date as seen in the restaurant, not in UTC', () => {
     const instant = new Date('2026-07-23T01:30:00Z');
-    expect(formatOfferDate(instant, NY)).toBe('July 22, 2026');
-    expect(formatOfferDate(instant, 'UTC')).toBe('July 23, 2026');
+    expect(formatDate(instant, NY)).toBe('July 22, 2026');
+    expect(formatDate(instant, 'UTC')).toBe('July 23, 2026');
   });
 
   it('does not throw on an unusable zone', () => {
-    expect(formatOfferDate(new Date('2026-07-22T13:00:00Z'), 'nonsense')).toBe('July 22, 2026');
+    expect(formatDate(new Date('2026-07-22T13:00:00Z'), 'nonsense')).toBe('July 22, 2026');
   });
 });
 

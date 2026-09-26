@@ -2,8 +2,11 @@
   import { reveal } from '$lib/actions/reveal';
   import MailIcon from '@lucide/svelte/icons/mail';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import FakeQr from '$lib/components/landing/fake-qr.svelte';
-  import { segments, septets, STOP_NOTICE } from '$lib/sms';
+  import Bullet from './bullet.svelte';
+  import FakeQr from './fake-qr.svelte';
+  import { countOf } from '$lib/format';
+  import { segments, septets } from '$lib/sms';
+  import { sampleWelcomeSms } from '$lib/components/landing/welcome-text.svelte';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC } from './prospects';
   import type { SlideProps } from './slides';
@@ -11,23 +14,9 @@
   let { prospect = null, index = 0 }: SlideProps = $props();
   const who = $derived(prospect ?? GENERIC);
 
-  /**
-   * The welcome text, quoted in the template's order with a real-length link,
-   * since `welcomeOfferSms` is server-only. The count is not quoted: `segments`
-   * is the same function the send bills against.
-   */
-  const welcomeSms = $derived(
-    `${who.name} VIP: Free tiramisu on your next order. Code: TIRAMISU customersfly.com/go/K3xQ8vLm ${STOP_NOTICE}`
-  );
+  // The count is not quoted: `segments` is the same function the send bills against.
+  const welcomeSms = $derived(sampleWelcomeSms(who.name));
 </script>
-
-<!-- Declared outside <SlideShell>: a snippet inside a component's tag becomes one of its props. -->
-{#snippet bullet(text: string)}
-  <li class="flex items-start gap-3">
-    <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-foreground"></span>
-    <span>{text}</span>
-  </li>
-{/snippet}
 
 <SlideShell eyebrow="What your guests see" {index} layout="split">
   {#snippet title()}
@@ -40,12 +29,10 @@
 
   {#snippet aside()}
     <ul class="flex flex-col gap-3 text-muted-foreground">
-      {@render bullet('Branded to your restaurant, sent the moment they join')}
-      {@render bullet(
-        'A promo code your own checkout honours, and a link that proves they used it'
-      )}
-      {@render bullet('No expiry date to miss: the offer waits until they are ready')}
-      {@render bullet('One email reminder on day four if the link goes unused')}
+      <Bullet>Branded to your restaurant, sent the moment they join</Bullet>
+      <Bullet>A promo code your own checkout honours, and a link that proves they used it</Bullet>
+      <Bullet>No expiry date to miss: the offer waits until they are ready</Bullet>
+      <Bullet>One email reminder on day four if the link goes unused</Bullet>
     </ul>
   {/snippet}
 
@@ -64,7 +51,7 @@
           {septets(welcomeSms)} of 160 characters
         </p>
         <p class="rounded-full bg-foreground px-2.5 py-0.5 text-xs font-bold text-card">
-          {segments(welcomeSms)} segment
+          {countOf(segments(welcomeSms), 'segment')}
         </p>
       </div>
     </div>

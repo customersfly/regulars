@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount, formatPercent } from '$lib/format';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import { Button } from '$lib/components/ui/button';
@@ -15,13 +16,16 @@
   import ChannelSwitch from './channel-switch.svelte';
   import OfferResults from './offer-results.svelte';
   import OfferSet from './offer-set.svelte';
+  import StatusChip from './status-chip.svelte';
   import {
     CARD,
     CARD_TITLE,
     CHARCOAL_BTN,
-    CHIP,
+    DIALOG,
     DIALOG_FOOT,
     DIALOG_HEAD,
+    DIALOG_TEXT,
+    DIALOG_TITLE,
     HINT,
     INPUT,
     LABEL,
@@ -42,13 +46,14 @@
   import type { AutomationTemplate } from '$lib/server/automations';
   import type { ReferralStats } from '$lib/server/referrals';
   import { USE_WORDING, redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
+  import type { SubmitFunction } from '@sveltejs/kit';
 
   // One automation's own page. Every preview is rendered by the same template
   // function the real send calls.
 
   interface Props {
+    /** The campaigns list this page belongs to. */
     backHref: string;
-    backLabel: string;
     copy: AutomationCopy;
     /** The offers this automation sends, active and in the set's own order. */
     offers: AutomationTemplate[];
@@ -58,15 +63,13 @@
     offerStats: OfferStat[];
     maxOffers: number;
     canAddOffer: boolean;
-    /** Whether this automation may send more than one offer at all. */
-    plural: boolean;
     status: string;
     paused: boolean;
     /** `campaign.channels` verbatim: 'email' | 'sms' | 'both'. */
     channels: string;
     reminderChannels: string;
     reviewChannels: string;
-    preview: AutomationPreview | null;
+    preview: AutomationPreview;
     stats: AutomationStats;
     /** The restaurant's doors: which tiles are drawn and how a use is worded. */
     redemption: Redemption;
@@ -78,20 +81,18 @@
     /** Today in the restaurant's zone, as the chart's days are keyed. */
     today: string;
     /** The referral programme's own limit and funnel; absent on every other automation. */
-    referral?: { cap: number; capMax: number; stats: ReferralStats } | null;
+    referral: { cap: number; capMax: number; stats: ReferralStats } | null;
     form: Record<string, unknown> | null;
   }
 
   let {
     backHref,
-    backLabel,
     copy,
     offers,
     retired,
     offerStats,
     maxOffers,
     canAddOffer,
-    plural,
     status,
     paused,
     channels,
@@ -104,12 +105,9 @@
     reminderAudience,
     reviewAudience,
     today,
-    referral = null,
+    referral,
     form
   }: Props = $props();
-
-  const num = new Intl.NumberFormat('en-US');
-  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
   let emails = $derived(sendsEmail(channels));
   let texts = $derived(sendsSms(channels));
@@ -125,29 +123,23 @@
   let offOpen = $state(false);
 
   const range = rangeFor('30d');
-  let buckets = $derived(bucketSum(stats.clicks, buildBuckets(today, range)));
-  let clickSpark = $derived(buckets.map((b) => b.value));
-  let redemptionBuckets = $derived(bucketSum(stats.redemptions, buildBuckets(today, range)));
+  let days = $derived(buildBuckets(today, range));
+  let clickBuckets = $derived(bucketSum(stats.clicks, days));
+  let clickSpark = $derived(clickBuckets.map((b) => b.value));
+  let redemptionBuckets = $derived(bucketSum(stats.redemptions, days));
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
   // One tile per door the restaurant has.
   let showClicks = $derived(redeemsOnline(redemption));
   let showRedemptions = $derived(redeemsInStore(redemption));
-  let tileCount = $derived(2 + (showClicks ? 1 : 0) + (showRedemptions ? 1 : 0));
   let wording = $derived(USE_WORDING[redemption]);
 
   // Posts a form and toasts. `closes` dismisses the dialog itself: an
   // `AlertDialog.Action` given `type="submit"` no longer closes on click.
-  function announce(success: string, closes = false) {
+  function announce(success: string, closes = false): SubmitFunction {
     return () => {
       if (closes) offOpen = false;
-      return async ({
-        result,
-        update
-      }: {
-        result: { type: string };
-        update: (opts?: { reset?: boolean }) => Promise<void>;
-      }) => {
+      return async ({ result, update }) => {
         await update({ reset: false });
         if (result.type === 'success') toast.success(success);
       };
@@ -161,7 +153,7 @@
     class="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
   >
     <ArrowLeftIcon class="size-4" />
-    {backLabel}
+    Campaigns
   </a>
 
   {#if message}
@@ -188,18 +180,9 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <!-- `h2`: the dashboard layout's header band is the page's `h1`. -->
         <h2 class="font-display text-3xl sm:text-4xl">{copy.title}</h2>
-        <span
-          class="{CHIP} {paused
-            ? 'bg-destructive/10 text-destructive'
-            : active
-              ? 'bg-foreground text-background'
-              : 'bg-background text-muted-foreground'}"
-        >
-          {#if active && !paused}
-            <span class="size-[7px] rounded-full bg-primary"></span>
-          {/if}
+        <StatusChip tone={paused ? 'alert' : active ? 'live' : 'off'}>
           {paused ? 'Paused' : active ? 'Active' : 'Off'}
-        </span>
+        </StatusChip>
       </div>
       <p class="mt-2 {SECTION_TEXT}">
         {copy.subtitle}
@@ -220,12 +203,12 @@
               </Button>
             {/snippet}
           </AlertDialog.Trigger>
-          <AlertDialog.Content class="gap-3.5 rounded-3xl p-6 sm:max-w-lg">
+          <AlertDialog.Content class={DIALOG}>
             <AlertDialog.Header class={DIALOG_HEAD}>
-              <AlertDialog.Title class="font-display text-2xl">
+              <AlertDialog.Title class={DIALOG_TITLE}>
                 Turn off the {copy.title.toLowerCase()}?
               </AlertDialog.Title>
-              <AlertDialog.Description class="text-[15px] leading-relaxed">
+              <AlertDialog.Description class={DIALOG_TEXT}>
                 Guests who qualify from now on get nothing, and nobody is told. Offers already sent
                 keep working. You can turn it back on whenever you like.
               </AlertDialog.Description>
@@ -264,7 +247,6 @@
       {retired}
       canAdd={canAddOffer}
       {maxOffers}
-      {plural}
       showLink={showClicks}
       {showRedemptions}
       placeholder={copy.placeholder}
@@ -388,35 +370,40 @@
     <div class="grid gap-4 sm:grid-cols-3">
       <StatTile
         label="Guests invited"
-        value={num.format(referral.stats.invited)}
+        value={formatCount(referral.stats.invited)}
         sub="Sent their personal link"
         color="var(--chart-4)"
       />
       <StatTile
         label="Friends joined"
-        value={num.format(referral.stats.joined)}
+        value={formatCount(referral.stats.joined)}
         sub="New guests who came through a link"
         color="var(--chart-2)"
       />
       <StatTile
         label="Friends who used their gift"
-        value={num.format(referral.stats.qualified)}
+        value={formatCount(referral.stats.qualified)}
         sub="Each one earns the guest who invited them a reward, up to the limit"
         color="var(--chart-5)"
       />
     </div>
   {/if}
 
-  <div class={['grid gap-4', tileCount === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3']}>
+  <div
+    class={[
+      'grid gap-4',
+      showClicks && showRedemptions ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+    ]}
+  >
     <StatTile
       label={referral ? 'Rewards sent' : 'Offers sent'}
-      value={num.format(stats.issued)}
+      value={formatCount(stats.issued)}
       color="var(--chart-4)"
     />
     {#if showClicks}
       <StatTile
         label="Link clicks"
-        value={num.format(stats.clicked)}
+        value={formatCount(stats.clicked)}
         sub="Counted once per offer, however often a guest comes back to it"
         spark={clickSpark}
         color="var(--chart-2)"
@@ -425,7 +412,7 @@
     {#if showRedemptions}
       <StatTile
         label="In-store redemptions"
-        value={num.format(stats.redeemed)}
+        value={formatCount(stats.redeemed)}
         sub="Guests who showed their gift to staff"
         spark={redemptionSpark}
         color="var(--chart-5)"
@@ -435,11 +422,11 @@
          chart-1 is the lamp itself, and the lamp belongs to the switches. -->
     <StatTile
       label={wording.rateLabel}
-      value={stats.rate === null ? '' : pct.format(stats.rate)}
+      value={stats.rate === null ? '' : formatPercent(stats.rate)}
       empty={stats.rate === null ? 'No rate yet' : undefined}
       sub={stats.issued === 0
         ? 'Nothing sent yet'
-        : `${num.format(stats.used)} of ${num.format(stats.issued)} offers ${wording.counted}`}
+        : `${formatCount(stats.used)} of ${formatCount(stats.issued)} offers ${wording.counted}`}
       meter={stats.rate}
       color="var(--chart-3)"
     />
@@ -455,11 +442,10 @@
         title="Link clicks"
         description="The last 30 days."
         form="bar"
-        {buckets}
+        buckets={clickBuckets}
         grain={range.grain}
         color="var(--chart-2)"
         seriesLabel="Clicks"
-        format={(v) => num.format(v)}
         empty={stats.clicked === 0}
         emptyTitle="No link clicks yet"
         emptyDescription="They appear here as guests use the online door of their gift."
@@ -474,7 +460,6 @@
         grain={range.grain}
         color="var(--chart-5)"
         seriesLabel="Redemptions"
-        format={(v) => num.format(v)}
         empty={stats.redeemed === 0}
         emptyTitle="No in-store redemptions yet"
         emptyDescription="They appear here as guests tap “Redeem in store” in front of your staff."
@@ -492,7 +477,7 @@
     </div>
 
     <ol class="flex flex-col">
-      {#each preview?.stages ?? [] as stage, i (stage.label)}
+      {#each preview.stages as stage, i (stage.label)}
         <li class="flex gap-3.5 {ROW}">
           <!-- `aria-hidden`: the ordinal is already carried by the <ol>. -->
           <span
@@ -532,7 +517,7 @@
                 <EmailPreview
                   subject={stage.email.subject}
                   html={stage.email.html}
-                  class="h-110 rounded-xl"
+                  class="h-110 rounded-xl border"
                 />
               </div>
               <div class="flex flex-col gap-2">
@@ -542,13 +527,13 @@
                 </p>
                 {#if stage.sms}
                   <SmsPreview
-                    restaurantName={preview!.restaurantName}
+                    restaurantName={preview.restaurantName}
                     body={stage.sms.body}
                     segments={stage.sms.segments}
                   />
                 {:else}
                   <p class="rounded-xl border-2 border-dashed border-border p-4 {HINT}">
-                    Texts are off for this message, so only the email goes out. Switch them on below
+                    Texts are off for this message, so only the email goes out. Switch them on above
                     to see what the text would say.
                   </p>
                 {/if}

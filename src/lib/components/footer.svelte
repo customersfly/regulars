@@ -1,6 +1,7 @@
 <script lang="ts">
   import Logo from '$lib/assets/logo.svelte';
   import { CONTACT_EMAIL, SITE_NAME, TAGLINE } from '$lib/constants';
+  import { LANDING_SECTIONS } from '$lib/components/landing/sections';
 
   /**
    * `app` is the footer for /dashboard and /admin (the root layout decides): one
@@ -22,9 +23,7 @@
     {
       title: 'Product',
       links: [
-        { title: 'How it works', href: '/#how-it-works' },
-        { title: 'The dashboard', href: '/#results' },
-        { title: "What's included", href: '/#included' },
+        ...LANDING_SECTIONS.map(({ id, title }) => ({ title, href: `/#${id}` })),
         { title: 'Live demo', href: '/demo' }
       ]
     },

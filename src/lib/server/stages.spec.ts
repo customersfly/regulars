@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../tests/support/db';
-import { makeMessage, makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
+import { makeMessage, makeWelcomedOffer } from '../../tests/support/seed';
 import { freshPass } from './pass';
 import { countOwedTexts, dueFor } from './stages';
 
@@ -14,34 +14,26 @@ const NOW = new Date('2026-07-22T12:00:00Z');
 const DAYS = 86_400_000;
 
 /** A guest four and a half days past an unused offer, on a restaurant with a review link. */
-async function reminderOwed(restaurant = {}) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(
+function reminderOwed(restaurant = {}) {
+  return makeWelcomedOffer(
+    { issuedAt: new Date(NOW.getTime() - 4.5 * DAYS) },
     { googleReviewUrl: 'https://g.page/r/review', ...restaurant },
     { smsConsentAt: new Date() },
     { reminderChannels: 'both' }
   );
-  const off = await makeOffer(
-    { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-    { issuedAt: new Date(NOW.getTime() - 4.5 * DAYS) }
-  );
-  return { rest, welcome, cust, off };
 }
 
 /** A guest who used their gift a day and a half ago. */
-async function reviewOwed(restaurant = {}) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(
+function reviewOwed(restaurant = {}) {
+  return makeWelcomedOffer(
+    {
+      issuedAt: new Date(NOW.getTime() - 6 * DAYS),
+      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
+    },
     { googleReviewUrl: 'https://g.page/r/review', ...restaurant },
     { smsConsentAt: new Date() },
     { reviewChannels: 'both' }
   );
-  const off = await makeOffer(
-    { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-    {
-      issuedAt: new Date(NOW.getTime() - 6 * DAYS),
-      clickedAt: new Date(NOW.getTime() - 1.5 * DAYS)
-    }
-  );
-  return { rest, welcome, cust, off };
 }
 
 describe('what a text switch says it would reach', () => {

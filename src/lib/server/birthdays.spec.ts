@@ -1,17 +1,17 @@
-import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { unpaced } from '../../tests/support/pacing';
+import { clearRateLimit, exhaustRateLimit } from '../../tests/support/rate-limit';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
-import { makeAutomation, makeCustomer, makeRestaurant } from '../../tests/support/seed';
 import {
-  campaign,
-  campaignRun,
-  customer,
-  message,
-  offer,
-  offerItem,
-  offerTemplate
-} from './db/schema';
+  makeAutomation,
+  makeCustomer,
+  makeMessage,
+  makeRestaurant,
+  makeRun
+} from '../../tests/support/seed';
+import { campaign, campaignRun, customer, message, offer, offerItem } from './db/schema';
 import { runBirthdays } from './birthdays';
 
 // A small ceiling passed in rather than `BIRTHDAY_BATCH`: any number proves it is honoured.
@@ -144,6 +144,23 @@ describe('who gets a birthday offer', () => {
     expect(run.status).toBe('done');
   });
 
+  it('sends the first active offer of the set, as the owner’s page lists it', async () => {
+    const db = await testDb();
+    const rest = await makeRestaurant({ timezone: 'America/New_York' });
+    await makeAutomation(rest.id, 'birthday', {}, [
+      { description: 'Retired treat', retiredAt: new Date() },
+      { description: 'First active treat' },
+      { description: 'Later treat' }
+    ]);
+    const guest = await guestBornToday(rest.id);
+
+    await runBirthdays(ORIGIN, NOW);
+
+    const [issued] = await db.select().from(offer).where(eq(offer.customerId, guest.id));
+    const gifts = await db.select().from(offerItem).where(eq(offerItem.offerId, issued.id));
+    expect(gifts.map((g) => g.description)).toEqual(['First active treat']);
+  });
+
   it('finishes a day a dead tick left half-done', async () => {
     // A run left `running` under today's key must be resumed, not treated as "today is taken".
     const db = await testDb();
@@ -152,24 +169,13 @@ describe('who gets a birthday offer', () => {
     const stranded = await guestBornToday(rest.id);
 
     // Today's run is open and one guest already has their claim.
-    const [run] = await db
-      .insert(campaignRun)
-      .values({
-        campaignId: camp.id,
-        status: 'running',
-        plannedRecipients: 2,
-        runKey: '2026-07-30'
-      })
-      .returning();
-    await db.insert(message).values({
+    const run = await makeRun(camp.id, { plannedRecipients: 2, runKey: '2026-07-30' });
+    await makeMessage({
       restaurantId: rest.id,
       customerId: reached.id,
       campaignId: camp.id,
       runId: run.id,
-      channel: 'email',
-      kind: 'initial',
-      recipient: reached.email,
-      status: 'sent'
+      recipient: reached.email
     });
 
     const summary = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'));
@@ -201,26 +207,19 @@ describe('who gets a birthday offer', () => {
   });
 
   it('stops at the batch ceiling and carries on next tick', async () => {
-    // Pacing collapsed to zero. Not fake timers: PGlite resolves on real timers
-    // and freezing the clock deadlocks it.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest } = await birthdayRestaurant();
-      for (let i = 0; i < BATCH + 3; i++) await guestBornToday(rest.id);
+    const { rest } = await birthdayRestaurant();
+    for (let i = 0; i < BATCH + 3; i++) await guestBornToday(rest.id);
 
-      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
-      expect(first).toMatchObject({ sent: BATCH, stopped: true });
+    const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+    expect(first).toMatchObject({ sent: BATCH, stopped: true });
 
-      const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'), {
-        batchUnits: BATCH
-      });
-      expect(second).toMatchObject({ sent: 3, stopped: false });
-      expect(new Set(await sentTo()).size).toBe(BATCH + 3);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'), {
+      batchUnits: BATCH
+    });
+    expect(second).toMatchObject({ sent: 3, stopped: false });
+    expect(new Set(await sentTo()).size).toBe(BATCH + 3);
   });
 
   it('does not let an overlapping tick close a run still being sent', async () => {
@@ -276,26 +275,21 @@ describe('who gets a birthday offer', () => {
   it('holds the batch ceiling when nothing actually sends', async () => {
     // The ceiling bounds subrequests, and a recipient costs the same whether
     // the send succeeds or throws; budgeting by `sent + failed` charged nothing.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      for (let r = 0; r < 3; r++) {
-        const { rest } = await birthdayRestaurant();
-        for (let i = 0; i < BATCH; i++) await guestBornToday(rest.id);
-      }
-
-      const { sendEmail } = await emailSpy();
-      // Throws rather than returning `{ok: false}`: neither `sent` nor `failed` counts it.
-      sendEmail.mockRejectedValue(new Error('socket hang up'));
-
-      const summary = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
-
-      expect(sendEmail.mock.calls.length).toBeLessThanOrEqual(BATCH);
-      expect(summary.stopped).toBe(true);
-    } finally {
-      vi.unstubAllGlobals();
+    for (let r = 0; r < 3; r++) {
+      const { rest } = await birthdayRestaurant();
+      for (let i = 0; i < BATCH; i++) await guestBornToday(rest.id);
     }
+
+    const { sendEmail } = await emailSpy();
+    // Throws rather than returning `{ok: false}`: neither `sent` nor `failed` counts it.
+    sendEmail.mockRejectedValue(new Error('socket hang up'));
+
+    const summary = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+
+    expect(sendEmail.mock.calls.length).toBeLessThanOrEqual(BATCH);
+    expect(summary.stopped).toBe(true);
   });
 
   it('gives one offer a year even if the birthday moves', async () => {
@@ -397,51 +391,41 @@ describe('birthday texts', () => {
   it('halves the batch for a both-channel campaign, not just the charge', async () => {
     // The budget is in units and the engine's limit in recipients, so the
     // conversion has to happen before the run, not after the subrequests are spent.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest } = await textingBirthday();
-      for (let i = 0; i < BATCH / 2 + 3; i++) {
-        await guestBornToday(rest.id, { smsConsentAt: new Date() });
-      }
-
-      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
-
-      expect(first).toMatchObject({ sent: BATCH / 2, sentSms: BATCH / 2 });
-      expect(first.stopped).toBe(true);
-
-      const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
-      expect(second.sent).toBe(4);
-      expect(new Set(await sentTo()).size).toBe(BATCH / 2 + 4);
-    } finally {
-      vi.unstubAllGlobals();
+    const { rest } = await textingBirthday();
+    for (let i = 0; i < BATCH / 2 + 3; i++) {
+      await guestBornToday(rest.id, { smsConsentAt: new Date() });
     }
+
+    const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+
+    expect(first).toMatchObject({ sent: BATCH / 2, sentSms: BATCH / 2 });
+    expect(first.stopped).toBe(true);
+
+    const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+    expect(second.sent).toBe(4);
+    expect(new Set(await sentTo()).size).toBe(BATCH / 2 + 4);
   });
 
   it('halves the batch for a text-only campaign too', async () => {
     // channels='sms' is reachable by seed or admin SQL and must pay the texting rate.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest, campaign: camp } = await birthdayRestaurant();
-      const db = await testDb();
-      await db.update(campaign).set({ channels: 'sms' }).where(eq(campaign.id, camp.id));
-      for (let i = 0; i < BATCH / 2 + 3; i++) {
-        await guestBornToday(rest.id, { smsConsentAt: new Date() });
-      }
-
-      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
-
-      expect(first).toMatchObject({ sent: 0, sentSms: BATCH / 2 });
-      expect(first.stopped).toBe(true);
-
-      const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
-      expect(second.sentSms).toBe(3);
-    } finally {
-      vi.unstubAllGlobals();
+    const { rest, campaign: camp } = await birthdayRestaurant();
+    const db = await testDb();
+    await db.update(campaign).set({ channels: 'sms' }).where(eq(campaign.id, camp.id));
+    for (let i = 0; i < BATCH / 2 + 3; i++) {
+      await guestBornToday(rest.id, { smsConsentAt: new Date() });
     }
+
+    const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+
+    expect(first).toMatchObject({ sent: 0, sentSms: BATCH / 2 });
+    expect(first.stopped).toBe(true);
+
+    const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+    expect(second.sentSms).toBe(3);
   });
 
   it('comes back an hour later for a text the day’s budget refused', async () => {
@@ -449,9 +433,7 @@ describe('birthday texts', () => {
     // would never be texted, and the run would never close.
     const { guest } = await textingBirthday();
     const db = await testDb();
-    await db.execute(
-      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-    );
+    await exhaustRateLimit('sms:global');
 
     const first = await runBirthdays(ORIGIN, NOW);
     expect(first).toMatchObject({ sent: 1, sentSms: 0 });
@@ -459,7 +441,7 @@ describe('birthday texts', () => {
     const after = await db.select().from(message).where(eq(message.customerId, guest.id));
     expect(after.map((r) => r.channel)).toEqual(['email']);
 
-    await db.execute(sql`delete from rate_limit where key = 'sms:global'`);
+    await clearRateLimit('sms:global');
     const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
 
     expect(second.sentSms).toBe(1);

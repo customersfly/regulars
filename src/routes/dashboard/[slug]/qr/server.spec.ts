@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { qrPng } from '$lib/server/qr-png';
 import { resetDb } from '../../../../tests/support/db';
+import { thrownBy } from '../../../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
 import { GET } from './+server';
 
@@ -15,16 +16,6 @@ const eventFor = (user: unknown, slug: string) =>
     params: { slug },
     url: new URL(`https://test.local/dashboard/${slug}/qr`)
   }) as unknown as Parameters<typeof GET>[0];
-
-/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number; location?: string };
-  }
-}
 
 describe('GET /dashboard/[slug]/qr', () => {
   beforeEach(resetDb);

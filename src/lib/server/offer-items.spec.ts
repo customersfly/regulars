@@ -1,32 +1,16 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { makeOffer, makeTemplate, makeWelcomedGuest } from '../../tests/support/seed';
-import { customer, offer, offerItem } from './db/schema';
+import { makeTemplate, makeWelcomedOffer } from '../../tests/support/seed';
+import { customer, offerItem } from './db/schema';
 import { stampClick } from './offer-doors';
 import { chosenOf, ensureOfferItems, giftsToShow, listOfferItems } from './offer-items';
 
-async function stampsOf(id: string) {
-  const db = await testDb();
-  const [row] = await db
-    .select({ clickedAt: offer.clickedAt, chosenItemId: offer.chosenItemId })
-    .from(offer)
-    .where(eq(offer.id, id));
-  return row;
-}
-
-async function twoGiftOffer() {
-  const { rest, welcome, cust } = await makeWelcomedGuest({}, {}, {}, [
+const twoGiftOffer = () =>
+  makeWelcomedOffer({}, {}, {}, {}, [
     { description: 'A free starter' },
     { description: 'A free dessert' }
   ]);
-  const off = await makeOffer({
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id
-  });
-  return { rest, welcome, cust, off };
-}
 
 describe('chosenOf and giftsToShow', () => {
   const a = { id: 'a' };
@@ -45,45 +29,6 @@ describe('chosenOf and giftsToShow', () => {
   it('shows the pick alone once there is one', () => {
     expect(chosenOf([a, b], 'b')).toBe(b);
     expect(giftsToShow([a, b], 'b')).toEqual([b]);
-  });
-});
-
-describe('stampClick', () => {
-  beforeEach(resetDb);
-
-  it('picks the tapped gift and stamps the offer’s click in one write', async () => {
-    const { off } = await twoGiftOffer();
-
-    expect(await stampClick(off.id, off.items[1].id)).toBe(true);
-
-    const stamps = await stampsOf(off.id);
-    expect(stamps.chosenItemId).toBe(off.items[1].id);
-    expect(stamps.clickedAt).toBeInstanceOf(Date);
-  });
-
-  it('accepts a repeat tap on the pick and keeps the first click', async () => {
-    const { off } = await twoGiftOffer();
-    await stampClick(off.id, off.items[1].id);
-    const first = (await stampsOf(off.id)).clickedAt;
-
-    expect(await stampClick(off.id, off.items[1].id)).toBe(true);
-    expect((await stampsOf(off.id)).clickedAt).toEqual(first);
-  });
-
-  it('refuses the other gift after the pick', async () => {
-    const { off } = await twoGiftOffer();
-    await stampClick(off.id, off.items[1].id);
-
-    expect(await stampClick(off.id, off.items[0].id)).toBe(false);
-    expect((await stampsOf(off.id)).chosenItemId).toBe(off.items[1].id);
-  });
-
-  it('refuses a gift from another offer, and picks nothing on either', async () => {
-    const mine = await twoGiftOffer();
-    const theirs = await twoGiftOffer();
-
-    expect(await stampClick(mine.off.id, theirs.off.items[0].id)).toBe(false);
-    expect(await stampsOf(mine.off.id)).toEqual({ clickedAt: null, chosenItemId: null });
   });
 });
 

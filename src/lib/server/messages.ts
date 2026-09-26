@@ -5,6 +5,7 @@ import { birthdayEmail } from './email/templates/birthday';
 import { broadcastEmail } from './email/templates/broadcast';
 import { referralInviteEmail } from './email/templates/referral-invite';
 import { referralRewardEmail } from './email/templates/referral-reward';
+import type { GuestLetterhead } from './email/templates/layout';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
@@ -24,15 +25,6 @@ import type { SmsMessage } from './sms/twilio';
  * demo all compose through here, so a message cannot read one way when it is
  * sent and another when it is retried or previewed.
  */
-
-export type MessageType =
-  | 'welcome'
-  | 'reminder'
-  | 'review-request'
-  | 'referral-invite'
-  | 'referral-reward'
-  | 'birthday'
-  | 'broadcast';
 
 /** One gift as the guest is told about it: snapshotted on the offer when it was issued. */
 export type Gift = OfferLike;
@@ -61,6 +53,8 @@ export type Message =
       offer: (OfferRef & { gift: Gift }) | null;
     };
 
+export type MessageType = Message['type'];
+
 /** The restaurant a message comes from. A `restaurant` row satisfies it. */
 export interface Sender {
   name: string;
@@ -87,20 +81,32 @@ export interface Composed {
 }
 
 /**
+ * What every email carries about the restaurant it comes from, whatever it is
+ * about: the campaign messages below and the resubscribe confirmation alike.
+ */
+export function senderLetterhead(
+  from: Sender,
+  origin: string
+): Omit<GuestLetterhead, 'name' | 'unsubscribeUrl'> {
+  return {
+    restaurantName: from.name,
+    contactEmail: from.contactEmail ?? undefined,
+    postalAddress: from.address ?? undefined,
+    logoUrl: logoUrl(origin, from),
+    accent: from.accent
+  };
+}
+
+/**
  * A message ready to render on either channel. Rendering is deferred, so a
  * sender builds only the channel it has claimed. `origin` is the public origin
  * the links point at: the request's, never `SITE_URL`.
  */
 export function compose(message: Message, from: Sender, to: Recipient, origin: string): Composed {
-  // What every email carries about its sender, whatever it is about.
-  const letterhead = {
-    restaurantName: from.name,
+  const letterhead: GuestLetterhead = {
+    ...senderLetterhead(from, origin),
     name: to.name,
-    unsubscribeUrl: unsubscribeUrl(origin, to.unsubscribeToken),
-    contactEmail: from.contactEmail ?? undefined,
-    postalAddress: from.address ?? undefined,
-    logoUrl: logoUrl(origin, from),
-    accent: from.accent
+    unsubscribeUrl: unsubscribeUrl(origin, to.unsubscribeToken)
   };
   const restaurantName = from.name;
 
@@ -173,29 +179,25 @@ export function compose(message: Message, from: Sender, to: Recipient, origin: s
     }
 
     case 'broadcast': {
-      const { copy, offer } = message;
-      const url = offer ? offerUrl(origin, offer.token) : null;
+      const { copy, offer: issued } = message;
+      const offer = issued && {
+        description: issued.gift.description,
+        promoCode: issued.gift.promoCode,
+        url: offerUrl(origin, issued.token)
+      };
       return {
         email: () =>
           broadcastEmail({
             ...letterhead,
             subject: copy.subject,
             body: copy.body,
-            offer:
-              offer && url
-                ? {
-                    description: offer.gift.description,
-                    promoCode: offer.gift.promoCode,
-                    url,
-                    redemption: from.redemption
-                  }
-                : undefined
+            offer: offer ? { ...offer, redemption: from.redemption } : undefined
           }),
         sms: () =>
           broadcastSms({
             restaurantName,
             body: copy.smsBody,
-            offer: offer && url ? { promoCode: offer.gift.promoCode, url } : undefined
+            offer: offer ? { promoCode: offer.promoCode, url: offer.url } : undefined
           })
       };
     }

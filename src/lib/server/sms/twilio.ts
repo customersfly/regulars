@@ -43,25 +43,19 @@ function redactPhone(to: string): string {
 
 /** Sends one SMS via Twilio's REST API. Never throws. `to` must already be E.164. */
 export async function sendSms(to: string, message: SmsMessage): Promise<SmsResult> {
+  if (!isSmsConfigured()) {
+    console.error('sms: Twilio credentials or a sender are not set, skipping send');
+    return { ok: false, error: 'SMS is not configured', skipped: true };
+  }
   const accountSid = env.TWILIO_ACCOUNT_SID;
   const keySid = env.TWILIO_API_KEY_SID;
   const keySecret = env.TWILIO_API_KEY_SECRET;
-  if (!accountSid || !keySid || !keySecret) {
-    console.error('sms: TWILIO_ACCOUNT_SID or API key credentials are not set, skipping send');
-    return { ok: false, error: 'SMS is not configured', skipped: true };
-  }
 
   // A Messaging Service carries the verified sender and STOP/HELP handling. The
   // bare From number is for Twilio's test credentials, which reject it.
-  const sender: Record<string, string> | undefined = env.TWILIO_MESSAGING_SERVICE_SID
+  const sender: Record<string, string> = env.TWILIO_MESSAGING_SERVICE_SID
     ? { MessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID }
-    : env.TWILIO_FROM_NUMBER
-      ? { From: env.TWILIO_FROM_NUMBER }
-      : undefined;
-  if (!sender) {
-    console.error('sms: no TWILIO_MESSAGING_SERVICE_SID or TWILIO_FROM_NUMBER set, skipping send');
-    return { ok: false, error: 'SMS is not configured', skipped: true };
-  }
+    : { From: env.TWILIO_FROM_NUMBER! };
 
   const redacted = redactPhone(to);
   // Timed because the drain's text-only batch size rests on an unmeasured

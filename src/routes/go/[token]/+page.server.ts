@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { openOffer, redeemInStore, TOO_MANY, useOnline } from '$lib/server/offer-doors';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { openOffer, redeemInStore, useOnline, type Refusal } from '$lib/server/offer-doors';
+import { formText } from '$lib/server/validation';
+import type { Actions, PageServerLoad } from './$types';
 
 /**
  * The tracked offer link, the one URL every guest offer message carries. It must
@@ -22,7 +23,11 @@ function isPrefetch(request: Request): boolean {
 }
 
 /** The gift the posted form names. */
-const itemOf = async (request: Request) => (await request.formData()).get('item')?.toString() ?? '';
+const itemOf = async (request: Request) => formText(await request.formData(), 'item');
+
+/** A door's refusal, named on its gift so the page raises the message on that ticket. */
+const refused = ({ reason, message, item }: Refusal) =>
+  fail(reason === 'limited' ? 429 : 409, { message, item, refused: reason });
 
 export const load: PageServerLoad = async ({ params, request }) => {
   const opened = await openOffer(params.token, { prefetch: isPrefetch(request) });
@@ -37,26 +42,19 @@ export const actions: Actions = {
    * redirect leaves this origin, and `applyAction` would hand it to `goto()`,
    * which refuses.
    */
-  online: async ({ params, request }: RequestEvent) => {
+  online: async ({ params, request }) => {
     const used = await useOnline(params.token, await itemOf(request));
     if (used.kind === 'gone') error(404, GONE);
-    if (used.kind === 'refused') {
-      return fail(409, { message: used.message, item: used.item, refused: 'chosen' as const });
-    }
+    if (used.kind === 'refused') return refused(used);
     redirect(302, used.to);
   },
 
   /** The in-store door. The token comes from the URL, never the body. */
-  redeem: async ({ params, request, getClientAddress }: RequestEvent) => {
+  redeem: async ({ params, request, getClientAddress }) => {
     const redeemed = await redeemInStore(params.token, await itemOf(request), getClientAddress());
     if (redeemed.kind === 'gone') error(404, GONE);
-    if (redeemed.kind === 'limited') return fail(429, { message: TOO_MANY });
-    if (redeemed.kind === 'refused') {
-      // Every refusal names its gift, so the page raises the message on that ticket.
-      return redeemed.reason === 'limited'
-        ? fail(429, { message: redeemed.message, item: redeemed.item })
-        : fail(409, { message: redeemed.message, item: redeemed.item, refused: redeemed.reason });
-    }
+    if (redeemed.kind === 'limited') return fail(429, { message: redeemed.message });
+    if (redeemed.kind === 'refused') return refused(redeemed);
     return { redeemed: true as const, item: redeemed.item, redeemedAgoMs: redeemed.redeemedAgoMs };
   }
 };

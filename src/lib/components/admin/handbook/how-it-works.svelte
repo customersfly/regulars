@@ -1,12 +1,10 @@
 <script lang="ts">
   import Callout from './callout.svelte';
+  import Topic from './topic.svelte';
 </script>
 
 <div class="flex flex-col gap-8">
-  <div class="flex flex-col gap-3">
-    <h4 id="the-loop" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      The guest experience
-    </h4>
+  <Topic id="the-loop" title="The guest experience">
     <p>
       A guest scans the restaurant's QR code, enters their name, email and phone, optionally adds
       their birthday, and consents to email and text. A new signup receives the welcome on enabled
@@ -18,7 +16,7 @@
       ordering online or redeeming in store selects it permanently. The restaurant's mode decides
       which actions are available:
     </p>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+    <ul>
       <li>
         <strong>Online:</strong> one gift goes straight to its ordering destination. Multiple gifts open
         a choice page.
@@ -38,16 +36,13 @@
       picked keeps that gift. Real offer links arrive in messages only.
     </p>
     <p>
-      Use the <a class="font-medium underline underline-offset-4" href="/demo">public demo</a>
+      Use the <a href="/demo">public demo</a>
       to try both actions and show staff the redemption screen. It sends real welcome messages when the
       providers are configured.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="what-we-measure" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      What the results mean
-    </h4>
+  <Topic id="what-we-measure" title="What the results mean">
     <p>
       A link click records an online redirect, not a completed order. An in-store redemption records
       the guest's tap, not staff approval: the guest could tap at home despite the confirmation.
@@ -60,13 +55,10 @@
       click. Google review figures show changes in the restaurant's total, without attributing
       reviews to our requests.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="the-schedules" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      The three schedules
-    </h4>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+  <Topic id="the-schedules" title="The three schedules">
+    <ul>
       <li>
         <strong>Message sequence, hourly:</strong> reminders for unused offers aged 4-7 days; referral
         invites from an hour after a guest who joined at the restaurant first uses their welcome offer,
@@ -85,20 +77,15 @@
     <p>
       Welcome messages send during signup, independently of these jobs. Demo follow-ups are
       previews; the demo receives no scheduled follow-ups or birthdays. Check each job separately on
-      the console's <a class="font-medium underline underline-offset-4" href="/admin"
-        >Scheduled jobs</a
-      > card.
+      the console's <a href="/admin">Scheduled jobs</a> card.
     </p>
     <Callout tone="note" title="Previews have no automatic schedules or texts">
       Preview deployments have no cron and leave SMS credentials unset. Developers can invoke job
       endpoints in a test environment; configured email providers can still send real mail.
     </Callout>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="channels" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Email and text
-    </h4>
+  <Topic id="channels" title="Email and text">
     <p>
       Email delivery, bounces and complaints update the send record. Text has no delivery callback:
       <strong>sent means Twilio accepted it</strong>, and a carrier may still drop it. Use Twilio's
@@ -110,13 +97,10 @@
       <strong>A guest's STOP blocks texts from every restaurant on that number.</strong>
       Email opt-outs affect that restaurant's email list independently.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="roles" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Who can do what
-    </h4>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+  <Topic id="roles" title="Who can do what">
+    <ul>
       <li><strong>Guests:</strong> join and use offers without an account.</li>
       <li>
         <strong>Owners:</strong> access their restaurants' results, settings and campaigns. One account
@@ -128,10 +112,9 @@
       </li>
     </ul>
     <p>
-      Owners and admins <a class="font-medium underline underline-offset-4" href="/login">sign in</a
-      >
+      Owners and admins <a href="/login">sign in</a>
       with an emailed six-digit code. There are no passwords or public account registration. An invitation
       links to the login form; forwarding it does not grant access to the recipient's inbox.
     </p>
-  </div>
+  </Topic>
 </div>

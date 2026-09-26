@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { formatCount, formatPercent } from '$lib/format';
   import { USE_WORDING, type Redemption } from '$lib/redemption';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import CakeIcon from '@lucide/svelte/icons/cake';
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import { sendsEmail, sendsSms } from '$lib/sms';
-  import { CHIP, SECTION_TEXT, SECTION_TITLE } from './lamp';
+  import { SECTION_TEXT, SECTION_TITLE } from './lamp';
+  import StatusChip, { type ChipTone } from './status-chip.svelte';
 
   interface Automation {
     /** The first offer in the set. */
@@ -16,10 +18,6 @@
     /** `campaign.channels` verbatim: 'email' | 'sms' | 'both'. */
     channels: string;
     issued: number;
-    /** How many of those offers had their ordering link clicked. */
-    clicked: number;
-    /** How many were redeemed in store. */
-    redeemed: number;
     /** How many were used through the restaurant's doors, each counted once. */
     used: number;
     /** `used / issued`, null before anything has been issued. */
@@ -31,57 +29,50 @@
   let {
     welcome,
     birthday,
-    referral = undefined,
+    referral,
     basePath,
-    paused = false,
-    /** The restaurant's doors; decide the caption under the rate. */
-    redemption = 'online'
+    paused,
+    redemption
   }: {
     welcome: Automation | undefined;
     birthday: Automation | undefined;
-    referral?: Automation | undefined;
+    referral: Automation | undefined;
     basePath: string;
-    paused?: boolean;
-    redemption?: Redemption;
+    paused: boolean;
+    /** The restaurant's doors; decide the caption under the rate. */
+    redemption: Redemption;
   } = $props();
 
   let counted = $derived(USE_WORDING[redemption].counted);
 
-  const num = new Intl.NumberFormat('en-US');
-  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
+  const CARDS = [
+    {
+      type: 'welcome',
+      title: 'Welcome offer',
+      when: 'Sent the moment a guest joins',
+      icon: SparklesIcon
+    },
+    {
+      type: 'birthday',
+      title: 'Birthday offer',
+      when: 'Sent on the morning of their birthday',
+      icon: CakeIcon
+    },
+    // The figures are the reward's: how many were earned, and how many of those used.
+    {
+      type: 'referral',
+      title: 'Refer a friend',
+      when: 'Invite sent an hour after a guest uses their welcome gift',
+      icon: UserPlusIcon
+    }
+  ] as const;
 
   // A card states, a page edits.
   let cards = $derived(
-    [
-      welcome
-        ? {
-            type: 'welcome',
-            title: 'Welcome offer',
-            when: 'Sent the moment a guest joins',
-            icon: SparklesIcon,
-            a: welcome
-          }
-        : null,
-      birthday
-        ? {
-            type: 'birthday',
-            title: 'Birthday offer',
-            when: 'Sent on the morning of their birthday',
-            icon: CakeIcon,
-            a: birthday
-          }
-        : null,
-      // The figures are the reward's: how many were earned, and how many of those used.
-      referral
-        ? {
-            type: 'referral',
-            title: 'Refer a friend',
-            when: 'Invite sent an hour after a guest uses their welcome gift',
-            icon: UserPlusIcon,
-            a: referral
-          }
-        : null
-    ].filter((r) => r !== null)
+    CARDS.flatMap((card) => {
+      const a = { welcome, birthday, referral }[card.type];
+      return a ? [{ ...card, a }] : [];
+    })
   );
 
   function channelLabel(channels: string): string {
@@ -90,8 +81,8 @@
   }
 
   // Paused outranks active: `canEmail` and `canSms` refuse while paused.
-  function state(status: string): { label: string; tone: 'live' | 'paused' | 'off' } {
-    if (paused && status === 'active') return { label: 'Paused', tone: 'paused' };
+  function state(status: string): { label: string; tone: ChipTone } {
+    if (paused && status === 'active') return { label: 'Paused', tone: 'alert' };
     return status === 'active' ? { label: 'Active', tone: 'live' } : { label: 'Off', tone: 'off' };
   }
 </script>
@@ -129,18 +120,9 @@
               >
                 {card.title}
               </a>
-              <span
-                class="{CHIP} shrink-0 whitespace-nowrap {status.tone === 'live'
-                  ? 'bg-foreground text-background'
-                  : status.tone === 'paused'
-                    ? 'bg-destructive/10 text-destructive'
-                    : 'bg-background text-muted-foreground'}"
-              >
-                {#if status.tone === 'live'}
-                  <span class="size-[7px] rounded-full bg-primary"></span>
-                {/if}
+              <StatusChip tone={status.tone} class="shrink-0 whitespace-nowrap">
                 {status.label}
-              </span>
+              </StatusChip>
             </div>
             <p class="mt-1 text-[13px] leading-snug text-muted-foreground">{card.when}</p>
           </div>
@@ -161,10 +143,10 @@
             {#if card.a.rate === null}
               <span class="text-lg font-bold text-muted-foreground">Nothing sent yet</span>
             {:else}
-              <span class="font-display text-4xl">{pct.format(card.a.rate)}</span>
+              <span class="font-display text-4xl">{formatPercent(card.a.rate)}</span>
             {/if}
             <span class="text-[13px] text-muted-foreground tabular-nums">
-              {num.format(card.a.used)} of {num.format(card.a.issued)}
+              {formatCount(card.a.used)} of {formatCount(card.a.issued)}
               {counted}
             </span>
           </div>

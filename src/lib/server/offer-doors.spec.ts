@@ -1,8 +1,6 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
-import { makeOffer, makeWelcomedGuest } from '../../tests/support/seed';
-import { offer } from './db/schema';
+import { resetDb, stampsOf } from '../../tests/support/db';
+import { makeWelcomedOffer } from '../../tests/support/seed';
 import { openOffer, redeemInStore, redeemOffer, stampClick, useOnline } from './offer-doors';
 
 /**
@@ -11,29 +9,16 @@ import { openOffer, redeemInStore, redeemOffer, stampClick, useOnline } from './
  * route's specs drive the same rules through HTTP.
  */
 
-async function stampsOf(id: string) {
-  const db = await testDb();
-  const [row] = await db
-    .select({ redeemedAt: offer.redeemedAt, chosenItemId: offer.chosenItemId })
-    .from(offer)
-    .where(eq(offer.id, id))
-    .limit(1);
-  return row;
-}
-
-async function freshOffer() {
-  const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
-  return makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
-}
+const freshOffer = async () => (await makeWelcomedOffer({}, { redemption: 'both' })).off;
 
 /** A guest with two gifts to pick from. */
-async function twoGiftOffer() {
-  const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' }, {}, {}, [
-    { description: 'A free starter' },
-    { description: 'A free dessert' }
-  ]);
-  return makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
-}
+const twoGiftOffer = async () =>
+  (
+    await makeWelcomedOffer({}, { redemption: 'both' }, {}, {}, [
+      { description: 'A free starter' },
+      { description: 'A free dessert' }
+    ])
+  ).off;
 
 describe('redeemOffer', () => {
   beforeEach(resetDb);
@@ -77,11 +62,7 @@ describe('redeemOffer', () => {
 
   it('leaves a clicked offer redeemable on the gift that was clicked', async () => {
     // Neither stamp spends the other.
-    const { rest, welcome, cust } = await makeWelcomedGuest({ redemption: 'both' });
-    const off = await makeOffer(
-      { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-      { clickedAt: new Date() }
-    );
+    const { off } = await makeWelcomedOffer({ clickedAt: new Date() }, { redemption: 'both' });
 
     expect((await redeemOffer(off.id, off.items[0].id)).ok).toBe(true);
   });
@@ -92,7 +73,11 @@ describe('redeemOffer', () => {
     expect(await stampClick(off.id, dessert.id)).toBe(true);
 
     expect(await redeemOffer(off.id, starter.id)).toEqual({ ok: false, reason: 'chosen' });
-    expect(await stampsOf(off.id)).toEqual({ redeemedAt: null, chosenItemId: dessert.id });
+    expect(await stampsOf(off.id)).toEqual({
+      clickedAt: expect.any(Date),
+      redeemedAt: null,
+      chosenItemId: dessert.id
+    });
   });
 
   it('refuses the other gift once one was redeemed, naming the pick as the reason', async () => {
@@ -110,8 +95,9 @@ describe('redeemOffer', () => {
     const theirs = await freshOffer();
 
     expect((await redeemOffer(mine.id, theirs.items[0].id)).ok).toBe(false);
-    expect(await stampsOf(mine.id)).toEqual({ redeemedAt: null, chosenItemId: null });
-    expect(await stampsOf(theirs.id)).toEqual({ redeemedAt: null, chosenItemId: null });
+    const untouched = { clickedAt: null, redeemedAt: null, chosenItemId: null };
+    expect(await stampsOf(mine.id)).toEqual(untouched);
+    expect(await stampsOf(theirs.id)).toEqual(untouched);
   });
 
   it('does nothing for an id that names no offer', async () => {
@@ -122,26 +108,56 @@ describe('redeemOffer', () => {
   });
 });
 
+describe('stampClick', () => {
+  beforeEach(resetDb);
+
+  it('picks the tapped gift and stamps the offer’s click in one write', async () => {
+    const off = await twoGiftOffer();
+
+    expect(await stampClick(off.id, off.items[1].id)).toBe(true);
+
+    expect((await stampsOf(off.id)).chosenItemId).toBe(off.items[1].id);
+    expect(await clickedAt(off.id)).toBeInstanceOf(Date);
+  });
+
+  it('accepts a repeat tap on the pick and keeps the first click', async () => {
+    const off = await twoGiftOffer();
+    await stampClick(off.id, off.items[1].id);
+    const first = await clickedAt(off.id);
+
+    expect(await stampClick(off.id, off.items[1].id)).toBe(true);
+    expect(await clickedAt(off.id)).toEqual(first);
+  });
+
+  it('refuses the other gift after the pick', async () => {
+    const off = await twoGiftOffer();
+    await stampClick(off.id, off.items[1].id);
+
+    expect(await stampClick(off.id, off.items[0].id)).toBe(false);
+    expect((await stampsOf(off.id)).chosenItemId).toBe(off.items[1].id);
+  });
+
+  it('refuses a gift from another offer, and picks nothing on either', async () => {
+    const mine = await twoGiftOffer();
+    const theirs = await twoGiftOffer();
+
+    expect(await stampClick(mine.id, theirs.items[0].id)).toBe(false);
+    const untouched = { clickedAt: null, redeemedAt: null, chosenItemId: null };
+    expect(await stampsOf(mine.id)).toEqual(untouched);
+    expect(await stampsOf(theirs.id)).toEqual(untouched);
+  });
+});
+
 /** An offer at a restaurant with these doors, and gifts with or without links of their own. */
 async function offerAt(
   redemption: 'online' | 'in-store' | 'both',
   templates: { description: string; orderingUrl?: string | null }[] = [{ description: 'A gift' }],
   orderingUrl: string | null = 'https://order.test/menu'
 ) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(
-    { redemption, orderingUrl },
-    {},
-    {},
-    templates
-  );
-  return makeOffer({ restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id });
+  return (await makeWelcomedOffer({}, { redemption, orderingUrl }, {}, {}, templates)).off;
 }
 
-async function clickedAt(id: string) {
-  const db = await testDb();
-  const [row] = await db.select({ at: offer.clickedAt }).from(offer).where(eq(offer.id, id));
-  return row.at;
-}
+const clickedAt = async (id: string) => (await stampsOf(id)).clickedAt;
 
 describe('openOffer', () => {
   beforeEach(resetDb);
@@ -248,6 +264,8 @@ describe('redeemInStore', () => {
     });
 
     for (let i = 0; i < 60; i++) await redeemInStore('no-such-token', 'x', '198.51.100.1');
-    expect(await redeemInStore('no-such-token', 'x', '198.51.100.1')).toEqual({ kind: 'limited' });
+    expect(await redeemInStore('no-such-token', 'x', '198.51.100.1')).toMatchObject({
+      kind: 'limited'
+    });
   });
 });

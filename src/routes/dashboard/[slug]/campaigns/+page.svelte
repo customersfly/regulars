@@ -34,7 +34,7 @@
     welcome={data.welcome}
     birthday={data.birthday}
     referral={data.referral}
-    paused={data.paused}
+    paused={data.restaurant.paused}
     redemption={data.redemption}
     {basePath}
   />
@@ -47,7 +47,7 @@
     broadcasts={data.broadcasts}
     recipients={data.recipients}
     timezone={data.timezone}
-    paused={data.paused}
+    paused={data.restaurant.paused}
     {basePath}
   />
   <OfferLibrary templates={data.templates} />

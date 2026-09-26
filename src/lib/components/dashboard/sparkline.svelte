@@ -9,13 +9,11 @@
     /** Bars for a flow — separate days that are added up. Line for a level. */
     form = 'bar',
     /** Must clear 3:1 against the card, like every other series colour. */
-    color = 'var(--chart-1)',
-    class: className = ''
+    color = 'var(--chart-1)'
   }: {
     values: readonly number[];
     form?: 'bar' | 'line';
     color?: string;
-    class?: string;
   } = $props();
 
   // A fixed box stretched with `preserveAspectRatio="none"`, which is why bars
@@ -29,8 +27,8 @@
   let bottom = $derived(Math.min(...values, 0));
   let span = $derived(top - bottom || 1);
 
-  let y = $derived((v: number) => H - ((v - bottom) / span) * H);
-  let x = $derived((i: number) => (values.length < 2 ? 0 : (i / (values.length - 1)) * W));
+  const y = (v: number) => H - ((v - bottom) / span) * H;
+  const x = (i: number) => (values.length < 2 ? 0 : (i / (values.length - 1)) * W);
 
   // Every bar gets a hairline even at zero, so quiet days do not read as missing data.
   let barWidth = $derived(values.length ? Math.max(W / values.length - 0.6, 0.6) : 0);
@@ -48,7 +46,7 @@
   <svg
     viewBox="0 0 {W} {H}"
     preserveAspectRatio="none"
-    class="h-8 w-full {className}"
+    class="h-8 w-full"
     aria-hidden="true"
     focusable="false"
   >

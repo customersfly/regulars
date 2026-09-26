@@ -1,11 +1,14 @@
-import { and, asc, count, eq, isNull, notExists, or, sql } from 'drizzle-orm';
-import { claimDailyRun } from './broadcasts';
+import { and, asc, count, eq, isNull, notExists, sql } from 'drizzle-orm';
+import { firstActiveOfferId } from './automations';
+import { claimDailyRun } from './daily-run';
 import { fanOutRun, recipientColumns } from './fan-out';
+import type { Channel } from './ledger';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
-import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
+import { owedOn, reachableOn, sendsEmail, sendsSms } from './sending';
 import { isSmsConfigured } from './sms/twilio';
 import { todayInZone } from './time';
+import { logError } from './log';
 
 /**
  * The birthday automation. Evaluated per restaurant in that restaurant's own
@@ -15,20 +18,16 @@ import { todayInZone } from './time';
  */
 
 /** Local hour at which a restaurant's birthdays go out. Not midnight: a greeting at 00:05 reads as a machine. */
-export const BIRTHDAY_SEND_HOUR = 9;
-
-/** Minimum spacing between send starts: 8/s, under Resend's 10 rps. */
-const GAP_MS = 125;
+const BIRTHDAY_SEND_HOUR = 9;
 
 /**
- * Guests mailed per tick, across every restaurant. The subrequest sum is in
- * `api/cron/birthdays/+server.ts`; raise this without redoing it there and
- * the ceiling stops meaning anything. A run that truncates resumes next tick.
+ * What one tick may spend across every restaurant: a guest costs one, two if
+ * the campaign texts. A run that truncates resumes next tick.
  */
-export const BIRTHDAY_BATCH = 200;
+const BIRTHDAY_BATCH = 200;
 
 /** Wall-clock stop, with headroom under the cron Worker's fetch limit. A run resumes, so stopping early is cheap. */
-export const BIRTHDAY_DEADLINE_MS = 60_000;
+const BIRTHDAY_DEADLINE_MS = 60_000;
 
 export interface BirthdaySummary {
   /** Restaurants whose local clock made them due this tick. */
@@ -49,15 +48,11 @@ export interface BirthdaySummary {
   stopped: boolean;
 }
 
-/**
- * Every restaurant with a live birthday automation, and the offer it sends.
- * `DISTINCT ON` because an automation owns a set of offers and the birthday
- * sends one by policy, not by index: the first active offer.
- */
+/** Every restaurant with a live birthday automation, and the offer it sends. */
 async function activeBirthdayCampaigns() {
   return (
     db
-      .selectDistinctOn([campaign.id], {
+      .select({
         restaurant,
         campaignId: campaign.id,
         channels: campaign.channels,
@@ -68,10 +63,10 @@ async function activeBirthdayCampaigns() {
       })
       .from(campaign)
       .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
-      .innerJoin(
-        offerTemplate,
-        and(eq(offerTemplate.campaignId, campaign.id), isNull(offerTemplate.retiredAt))
-      )
+      // One offer by policy, not by index: the set's first active one, as the
+      // owner's page reads it. A literal qualifier, since `firstActiveOfferId`
+      // is a raw subquery.
+      .innerJoin(offerTemplate, eq(offerTemplate.id, firstActiveOfferId(sql`"campaign"."id"`)))
       .where(
         and(
           eq(campaign.type, 'birthday'),
@@ -81,41 +76,8 @@ async function activeBirthdayCampaigns() {
           isNull(restaurant.pausedAt)
         )
       )
-      // `DISTINCT ON` keeps the first row per campaign, so this order decides
-      // which offer: the set's own, as the owner's page reads it.
-      .orderBy(campaign.id, asc(offerTemplate.position), asc(offerTemplate.createdAt))
+      .orderBy(campaign.id)
   );
-}
-
-/**
- * Who is in scope today. Shared by the count, the batch and the completeness
- * check. Offers a guest already holds play no part: a birthday offer carries
- * today's run and a welcome offer none, so `offer_customer_active_uq` lets
- * them coexist.
- */
-function birthdayWhere(restaurantId: string, month: number, day: number, channels: string) {
-  return and(
-    eq(customer.restaurantId, restaurantId),
-    eq(customer.birthdayMonth, month),
-    eq(customer.birthdayDay, day),
-    // Reachable on at least one channel the campaign sends on; an unconditional
-    // email check would drop a guest who opted out of email but into texts.
-    reachableOn(channels)
-  );
-}
-
-/** The audience size, for the run's denominator. */
-async function countBirthdayGuests(
-  restaurantId: string,
-  month: number,
-  day: number,
-  channels: string
-) {
-  const [row] = await db
-    .select({ n: count() })
-    .from(customer)
-    .where(birthdayWhere(restaurantId, month, day, channels));
-  return Number(row?.n ?? 0);
 }
 
 /** Which birthday send a guest is being considered for. */
@@ -131,6 +93,29 @@ interface BirthdayScope {
 }
 
 /**
+ * Who is in scope today. Shared by the count, the batch and the completeness
+ * check. Offers a guest already holds play no part: a birthday offer carries
+ * today's run and a welcome offer none, so `offer_customer_active_uq` lets
+ * them coexist.
+ */
+function birthdayWhere(scope: BirthdayScope) {
+  return and(
+    eq(customer.restaurantId, scope.restaurantId),
+    eq(customer.birthdayMonth, scope.month),
+    eq(customer.birthdayDay, scope.day),
+    // Reachable on at least one channel the campaign sends on; an unconditional
+    // email check would drop a guest who opted out of email but into texts.
+    reachableOn(scope.channels)
+  );
+}
+
+/** The audience size, for the run's denominator. */
+async function countBirthdayGuests(scope: BirthdayScope) {
+  const [row] = await db.select({ n: count() }).from(customer).where(birthdayWhere(scope));
+  return row.n;
+}
+
+/**
  * The guests this campaign has not reached this year, oldest signup first.
  * Anti-joined on the year, not today's run: keyed on the run, a guest whose
  * birthday is re-dated would be mailed again the next day. Keyed on the
@@ -140,7 +125,7 @@ interface BirthdayScope {
  */
 async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
   /** Nothing on this channel from this campaign this year. */
-  const notReachedOn = (channel: 'email' | 'sms') =>
+  const notReachedOn = (channel: Channel) =>
     notExists(
       db
         .select({ one: sql`1` })
@@ -156,22 +141,10 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
         )
     );
 
-  // Per channel, not per guest: a guest whose email went out but whose text
-  // did not is still due.
-  const arms = [
-    sendsEmail(scope.channels) ? and(emailEligible(), notReachedOn('email')) : undefined,
-    sendsSms(scope.channels) ? and(smsEligible(), notReachedOn('sms')) : undefined
-  ].filter(Boolean);
-
   return db
     .select(recipientColumns)
     .from(customer)
-    .where(
-      and(
-        birthdayWhere(scope.restaurantId, scope.month, scope.day, scope.channels),
-        arms.length > 1 ? or(...arms) : arms[0]
-      )
-    )
+    .where(and(birthdayWhere(scope), owedOn(scope.channels, notReachedOn)))
     .orderBy(asc(customer.createdAt))
     .limit(limit);
 }
@@ -184,7 +157,7 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
 export async function runBirthdays(
   origin: string,
   now = new Date(),
-  opts: { batchUnits?: number; deadlineMs?: number } = {}
+  opts: { batchUnits?: number } = {}
 ): Promise<BirthdaySummary> {
   const summary: BirthdaySummary = {
     due: 0,
@@ -196,14 +169,14 @@ export async function runBirthdays(
     errors: 0,
     stopped: false
   };
-  const deadline = Date.now() + (opts.deadlineMs ?? BIRTHDAY_DEADLINE_MS);
+  const deadline = Date.now() + BIRTHDAY_DEADLINE_MS;
   let budget = opts.batchUnits ?? BIRTHDAY_BATCH;
 
   let live: Awaited<ReturnType<typeof activeBirthdayCampaigns>>;
   try {
     live = await activeBirthdayCampaigns();
   } catch (e) {
-    console.error(`birthdays: could not list campaigns: ${e instanceof Error ? e.message : e}`);
+    logError('birthdays: could not list campaigns', e);
     summary.errors++;
     return summary;
   }
@@ -227,15 +200,6 @@ export async function runBirthdays(
         break;
       }
 
-      // Claimed even when nobody has a birthday today: the run row records
-      // that this restaurant's day has been dealt with.
-      const runId = await claimDailyRun(work.campaignId, today.date, () =>
-        countBirthdayGuests(work.restaurant.id, today.month, today.day, work.channels)
-      );
-      // Null means done, not merely taken; an unfinished run comes back to continue.
-      if (!runId) continue;
-      summary.due++;
-
       const scope: BirthdayScope = {
         campaignId: work.campaignId,
         restaurantId: work.restaurant.id,
@@ -245,6 +209,15 @@ export async function runBirthdays(
         channels: work.channels
       };
 
+      // Claimed even when nobody has a birthday today: the run row records
+      // that this restaurant's day has been dealt with.
+      const runId = await claimDailyRun(work.campaignId, today.date, () =>
+        countBirthdayGuests(scope)
+      );
+      // Null means done, not merely taken; an unfinished run comes back to continue.
+      if (!runId) continue;
+      summary.due++;
+
       const result = await fanOutRun(
         {
           runId,
@@ -252,7 +225,7 @@ export async function runBirthdays(
           restaurantId: work.restaurant.id,
           label: 'birthdays',
           due: (limit) => dueBirthdayGuests(scope, limit),
-          // A value, not a callback, so `email` receives a real `IssuedOffer`.
+          // A value, not a callback, so `message` receives a real `IssuedOffer`.
           offer: {
             templateId: work.templateId,
             description: work.description,
@@ -262,7 +235,7 @@ export async function runBirthdays(
           sender: work.restaurant,
           origin,
           channels: { email: sendsEmail(work.channels), sms: texts },
-          message: (_guest, issued) => ({
+          message: (issued) => ({
             type: 'birthday',
             offer: issued,
             gift: { description: work.description, promoCode: issued.promoCode }
@@ -272,7 +245,7 @@ export async function runBirthdays(
         },
         // The limit is recipients and the budget is units; convert before the
         // engine runs, since it is charged only afterward.
-        { limit: Math.floor(budget / perRecipient), deadline, gapMs: GAP_MS }
+        { limit: Math.floor(budget / perRecipient), deadline }
       );
 
       summary.sent += result.sent;
@@ -295,9 +268,7 @@ export async function runBirthdays(
       if (result.stopped || budget <= 0) summary.stopped = true;
     } catch (e) {
       summary.errors++;
-      console.error(
-        `birthdays: restaurant ${work.restaurant.id} failed: ${e instanceof Error ? e.message : e}`
-      );
+      logError(`birthdays: restaurant ${work.restaurant.id} failed`, e);
     }
   }
 

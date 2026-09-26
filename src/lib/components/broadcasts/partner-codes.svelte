@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { countOf, formatCount, formatPercent } from '$lib/format';
   import { Button } from '$lib/components/ui/button';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
-  import { OUTLINE_BTN, SECTION_TEXT, SECTION_TITLE } from './lamp';
+  import { CARD, OUTLINE_BTN, ROW, SECTION_TEXT, SECTION_TITLE } from './lamp';
 
   // The owner's read-only view of live partner codes: the key is printed and the cards are
   // made by us, so there is nothing here to change. Retired codes are the admin's.
@@ -14,9 +15,6 @@
   }
 
   let { partners, slug }: { partners: PartnerCode[]; slug: string } = $props();
-
-  const num = new Intl.NumberFormat('en-US');
-  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 </script>
 
 <section class="flex flex-col gap-4">
@@ -27,19 +25,16 @@
     </p>
   </div>
 
-  <ul class="flex flex-col rounded-3xl bg-card p-6 shadow-hard">
+  <ul class="flex flex-col {CARD}">
     {#each partners as partner (partner.key)}
-      <li
-        class="flex flex-wrap items-center gap-x-3.5 gap-y-3 border-t border-muted py-3.5 first:border-t-0"
-      >
+      <li class="flex flex-wrap items-center gap-x-3.5 gap-y-3 {ROW}">
         <QrCodeIcon class="size-5.5 shrink-0 text-foreground" aria-hidden="true" />
         <div class="min-w-40 flex-1">
           <p class="text-[15px] font-bold">{partner.name}</p>
           <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground tabular-nums">
-            {num.format(partner.signups)}
-            {partner.signups === 1 ? 'signup' : 'signups'} · {num.format(partner.used)} used their gift
+            {countOf(partner.signups, 'signup')} · {formatCount(partner.used)} used their gift
             {#if partner.signups > 0}
-              ({pct.format(partner.used / partner.signups)})
+              ({formatPercent(partner.used / partner.signups)})
             {/if}
           </p>
         </div>

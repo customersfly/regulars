@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { resetProviders, sentTo } from '../../tests/support/providers';
-import { makeCustomer, makePartner, makeRestaurant, makeWelcome } from '../../tests/support/seed';
+import { makeCustomer, makePartner, makeSignupRestaurant } from '../../tests/support/seed';
 import { customer, offerTemplate } from './db/schema';
 import { attributionFor, enroll, parseSignup, signupPolicy, type SignupInput } from './enrollment';
 
@@ -25,11 +25,8 @@ const input = (over: Partial<SignupInput> = {}): SignupInput => ({
   ...over
 });
 
-async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
-  const rest = await makeRestaurant(over);
-  await makeWelcome(rest.id);
-  return rest;
-}
+const restaurantWith = async (over: Parameters<typeof makeSignupRestaurant>[0] = {}) =>
+  (await makeSignupRestaurant(over)).rest;
 
 describe('parseSignup', () => {
   const form = {
@@ -112,9 +109,10 @@ describe('enroll', () => {
     });
 
     expect(await enroll(rest, input({ name: 'Someone else' }), CTX)).toEqual({ status: 'confirm' });
-    const db = await testDb();
-    const [row] = await db.select().from(customer).where(eq(customer.id, cust.id));
-    expect(row).toMatchObject({ emailOptedOutAt: optedOut, name: cust.name });
+    expect(await findRow(customer, cust.id)).toMatchObject({
+      emailOptedOutAt: optedOut,
+      name: cust.name
+    });
   });
 
   it('refuses once the inbox has been mailed its hour’s worth', async () => {

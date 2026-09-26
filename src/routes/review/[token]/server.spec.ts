@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
-import { makeOffer, makeWelcomedGuest } from '../../../tests/support/seed';
+import { makeWelcomedOffer } from '../../../tests/support/seed';
+import { thrownBy } from '../../../tests/support/thrown';
 import { restaurant } from '$lib/server/db/schema';
 import { GET } from './+server';
 
@@ -10,23 +11,15 @@ import { GET } from './+server';
 
 /** Calls the handler and returns the thrown redirect or error response. */
 async function visit(token: string) {
-  try {
-    await GET({ params: { token } } as unknown as Parameters<typeof GET>[0]);
-    throw new Error('handler returned without redirecting');
-  } catch (thrown) {
-    return thrown as { status: number; location?: string };
-  }
+  const thrown = await thrownBy(() =>
+    GET({ params: { token } } as unknown as Parameters<typeof GET>[0])
+  );
+  if (!thrown) throw new Error('handler returned without redirecting');
+  return thrown;
 }
 
-async function offerFor(over: Parameters<typeof makeWelcomedGuest>[0] = {}) {
-  const { rest, welcome, cust } = await makeWelcomedGuest(over);
-  const off = await makeOffer({
-    restaurantId: rest.id,
-    customerId: cust.id,
-    campaignId: welcome.id
-  });
-  return { rest, off };
-}
+const offerFor = (over: Parameters<typeof makeWelcomedOffer>[1] = {}) =>
+  makeWelcomedOffer({}, over);
 
 describe('the review redirect', () => {
   beforeEach(resetDb);

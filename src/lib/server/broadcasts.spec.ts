@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
 import {
   daysFromNow,
   makeBroadcast,
@@ -13,26 +12,17 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import {
-  broadcastStopped,
-  campaignsNeedingDrain,
   cancelBroadcast,
   countRecipients,
   deleteBroadcast,
   deleteTemplate,
   ensureRun,
-  promoteScheduled,
   saveBroadcast,
   SENDS_PER_DAY,
   startBroadcast
 } from './broadcasts';
 import { campaign, campaignRun, offer } from './db/schema';
 import { consumeRateLimit } from './rate-limit';
-
-async function statusOf(campaignId: string) {
-  const db = await testDb();
-  const [row] = await db.select().from(campaign).where(eq(campaign.id, campaignId));
-  return row;
-}
 
 describe('countRecipients', () => {
   beforeEach(resetDb);
@@ -89,7 +79,7 @@ describe('saveBroadcast', () => {
 
     const again = await saveBroadcast(rest.id, { ...input, subject: 'Changed' }, id);
     expect(again).toEqual({ ok: true, id });
-    expect((await statusOf(id)).subject).toBe('Changed');
+    expect((await findRow(campaign, id)).subject).toBe('Changed');
   });
 
   it('refuses to edit a broadcast that is already going out', async () => {
@@ -168,10 +158,9 @@ describe('ensureRun', () => {
   it('creates a run when there is none', async () => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
-    const id = await ensureRun(broadcast.id, 42);
+    const { id } = await ensureRun(broadcast.id, 42);
 
-    const db = await testDb();
-    const [run] = await db.select().from(campaignRun).where(eq(campaignRun.id, id));
+    const run = await findRow(campaignRun, id);
     expect(run.status).toBe('running');
     expect(run.plannedRecipients).toBe(42);
   });
@@ -182,7 +171,7 @@ describe('ensureRun', () => {
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
     const first = await ensureRun(broadcast.id, 10);
     const second = await ensureRun(broadcast.id, 99);
-    expect(second).toBe(first);
+    expect(second.id).toBe(first.id);
 
     const db = await testDb();
     expect(await db.select().from(campaignRun)).toHaveLength(1);
@@ -193,7 +182,7 @@ describe('ensureRun', () => {
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
     const done = await makeRun(broadcast.id, { status: 'done' });
     const fresh = await ensureRun(broadcast.id, 5);
-    expect(fresh).not.toBe(done.id);
+    expect(fresh.id).not.toBe(done.id);
   });
 });
 
@@ -211,9 +200,9 @@ describe('startBroadcast', () => {
     const { rest, broadcast } = await ready();
     await makeCustomer(rest.id);
 
-    const result = await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id });
+    const result = await startBroadcast(rest.id, broadcast.id);
     expect(result).toEqual({ ok: true, scheduled: false });
-    expect((await statusOf(broadcast.id)).status).toBe('sending');
+    expect((await findRow(campaign, broadcast.id)).status).toBe('sending');
 
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
@@ -224,11 +213,12 @@ describe('startBroadcast', () => {
     const { rest, broadcast } = await ready();
     const when = daysFromNow(1);
 
-    expect(
-      await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id, scheduledFor: when })
-    ).toEqual({ ok: true, scheduled: true });
+    expect(await startBroadcast(rest.id, broadcast.id, when)).toEqual({
+      ok: true,
+      scheduled: true
+    });
 
-    const row = await statusOf(broadcast.id);
+    const row = await findRow(campaign, broadcast.id);
     expect(row.status).toBe('scheduled');
     expect(row.scheduledFor).toEqual(when);
 
@@ -238,24 +228,21 @@ describe('startBroadcast', () => {
 
   it('refuses a schedule in the past rather than silently sending now', async () => {
     const { rest, broadcast } = await ready();
-    expect(
-      await startBroadcast({
-        restaurantId: rest.id,
-        campaignId: broadcast.id,
-        scheduledFor: daysFromNow(-1)
-      })
-    ).toEqual({ ok: false, reason: 'past-schedule' });
-    expect((await statusOf(broadcast.id)).status).toBe('draft');
+    expect(await startBroadcast(rest.id, broadcast.id, daysFromNow(-1))).toEqual({
+      ok: false,
+      reason: 'past-schedule'
+    });
+    expect((await findRow(campaign, broadcast.id)).status).toBe('draft');
   });
 
   it('lets only one of two submissions start the same broadcast', async () => {
     // The compare-and-set. PGlite is single-connection, so this is written sequentially.
     const { rest, broadcast } = await ready();
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: true,
       scheduled: false
     });
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: false,
       reason: 'not-startable'
     });
@@ -271,12 +258,12 @@ describe('startBroadcast', () => {
       await consumeRateLimit(`broadcast:${rest.id}:send`, SENDS_PER_DAY, 86_400);
     }
 
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: false,
       reason: 'rate-limited'
     });
 
-    const row = await statusOf(broadcast.id);
+    const row = await findRow(campaign, broadcast.id);
     expect(row.status).toBe('draft');
     expect(row.scheduledFor).toBeNull();
     const db = await testDb();
@@ -286,8 +273,8 @@ describe('startBroadcast', () => {
   it('does not spend an allowance on a broadcast that never started', async () => {
     // The loser of a double-click must not burn one of the day's sends.
     const { rest, broadcast } = await ready();
-    await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id });
-    await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id });
+    await startBroadcast(rest.id, broadcast.id);
+    await startBroadcast(rest.id, broadcast.id);
 
     // One send consumed, so SENDS_PER_DAY - 1 remain.
     for (let i = 0; i < SENDS_PER_DAY - 1; i++) {
@@ -304,17 +291,17 @@ describe('startBroadcast', () => {
     await makeCustomer(rest.id);
     const broadcast = await makeBroadcast(rest.id);
 
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: false,
       reason
     });
-    expect((await statusOf(broadcast.id)).status).toBe('draft');
+    expect((await findRow(campaign, broadcast.id)).status).toBe('draft');
   });
 
   it('refuses when there is nobody to send to', async () => {
     const rest = await makeRestaurant();
     const broadcast = await makeBroadcast(rest.id);
-    expect(await startBroadcast({ restaurantId: rest.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(rest.id, broadcast.id)).toEqual({
       ok: false,
       reason: 'no-recipients'
     });
@@ -330,7 +317,7 @@ describe('startBroadcast', () => {
     const template = await makeTemplate(rest.id);
     const drop = await makeBroadcast(rest.id, { templateId: template.id });
 
-    await startBroadcast({ restaurantId: rest.id, campaignId: drop.id });
+    await startBroadcast(rest.id, drop.id);
 
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
@@ -343,7 +330,7 @@ describe('startBroadcast', () => {
     await makeCustomer(theirs.id);
     const broadcast = await makeBroadcast(theirs.id);
 
-    expect(await startBroadcast({ restaurantId: mine.id, campaignId: broadcast.id })).toEqual({
+    expect(await startBroadcast(mine.id, broadcast.id)).toEqual({
       ok: false,
       reason: 'not-startable'
     });
@@ -359,10 +346,9 @@ describe('cancelBroadcast', () => {
     const run = await makeRun(broadcast.id);
 
     expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
-    expect((await statusOf(broadcast.id)).status).toBe('cancelled');
+    expect((await findRow(campaign, broadcast.id)).status).toBe('cancelled');
 
-    const db = await testDb();
-    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    const after = await findRow(campaignRun, run.id);
     expect(after.status).toBe('cancelled');
     expect(after.finishedAt).toBeInstanceOf(Date);
   });
@@ -403,12 +389,11 @@ describe('cancelBroadcast', () => {
 
     expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
 
-    const db = await testDb();
-    const [keptMailed] = await db.select().from(offer).where(eq(offer.id, mailedOffer.id));
+    const keptMailed = await findRow(offer, mailedOffer.id);
     // The builder hands back the gifts alongside the row; only the row is compared.
     const { items: _mailedGifts, ...mintedMailed } = mailedOffer;
     expect(keptMailed).toEqual(mintedMailed);
-    const [keptOrphan] = await db.select().from(offer).where(eq(offer.id, orphan.id));
+    const keptOrphan = await findRow(offer, orphan.id);
     const { items: _orphanGifts, ...mintedOrphan } = orphan;
     expect(keptOrphan).toEqual(mintedOrphan);
   });
@@ -426,96 +411,5 @@ describe('cancelBroadcast', () => {
       scheduledFor: daysFromNow(1)
     });
     expect(await cancelBroadcast(rest.id, scheduled.id)).toBe(true);
-  });
-});
-
-describe('promoteScheduled', () => {
-  beforeEach(resetDb);
-
-  it('promotes a broadcast whose time has come, and leaves the future alone', async () => {
-    const rest = await makeRestaurant();
-    const due = await makeBroadcast(rest.id, {
-      status: 'scheduled',
-      scheduledFor: daysFromNow(-0.1)
-    });
-    const later = await makeBroadcast(rest.id, {
-      status: 'scheduled',
-      scheduledFor: daysFromNow(1)
-    });
-
-    expect(await promoteScheduled(new Date())).toBe(1);
-    expect((await statusOf(due.id)).status).toBe('sending');
-    expect((await statusOf(later.id)).status).toBe('scheduled');
-  });
-
-  it('promotes each broadcast once, so a second tick finds nothing', async () => {
-    const rest = await makeRestaurant();
-    await makeBroadcast(rest.id, { status: 'scheduled', scheduledFor: daysFromNow(-0.1) });
-
-    expect(await promoteScheduled(new Date())).toBe(1);
-    expect(await promoteScheduled(new Date())).toBe(0);
-  });
-});
-
-describe('campaignsNeedingDrain', () => {
-  beforeEach(resetDb);
-
-  it('offers a sending campaign that has no run yet, ahead of one already going', async () => {
-    // NULLS FIRST: Postgres sorts NULLs last in ASC by default.
-    const rest = await makeRestaurant();
-    const started = await makeBroadcast(rest.id, { status: 'sending' });
-    await makeRun(started.id, { startedAt: daysFromNow(-1) });
-    const runless = await makeBroadcast(rest.id, { status: 'sending' });
-
-    const work = await campaignsNeedingDrain(10);
-    expect(work.map((w) => w.campaignId)).toEqual([runless.id, started.id]);
-  });
-
-  it('ignores anything that is not actively sending', async () => {
-    const rest = await makeRestaurant();
-    await makeBroadcast(rest.id, { status: 'draft' });
-    await makeBroadcast(rest.id, { status: 'scheduled', scheduledFor: daysFromNow(1) });
-    await makeBroadcast(rest.id, { status: 'sent' });
-    await makeBroadcast(rest.id, { status: 'cancelled' });
-
-    expect(await campaignsNeedingDrain(10)).toHaveLength(0);
-  });
-
-  it('ignores paused and demo restaurants', async () => {
-    const paused = await makeRestaurant({ pausedAt: new Date() });
-    await makeBroadcast(paused.id, { status: 'sending' });
-    const demo = await makeRestaurant({ isDemo: true });
-    await makeBroadcast(demo.id, { status: 'sending' });
-
-    expect(await campaignsNeedingDrain(10)).toHaveLength(0);
-  });
-
-  it('honours its limit', async () => {
-    const rest = await makeRestaurant();
-    await makeBroadcast(rest.id, { status: 'sending' });
-    await makeBroadcast(rest.id, { status: 'sending' });
-    await makeBroadcast(rest.id, { status: 'sending' });
-
-    expect(await campaignsNeedingDrain(2)).toHaveLength(2);
-  });
-});
-
-describe('broadcastStopped', () => {
-  it('permits a resend from an automation, a send in flight, and one that finished', () => {
-    expect(broadcastStopped('active', null)).toBe(false);
-    expect(broadcastStopped('sending', 'running')).toBe(false);
-    expect(broadcastStopped('sent', 'done')).toBe(false);
-  });
-
-  it('stops a cancelled campaign or a cancelled run', () => {
-    expect(broadcastStopped('cancelled', null)).toBe(true);
-    expect(broadcastStopped('sent', 'cancelled')).toBe(true);
-  });
-
-  it('is an allowlist, so a status nobody has thought of yet stops it', () => {
-    expect(broadcastStopped('draft', null)).toBe(true);
-    expect(broadcastStopped('scheduled', null)).toBe(true);
-    expect(broadcastStopped('some-future-status', null)).toBe(true);
-    expect(broadcastStopped('sending', 'some-future-run-status')).toBe(true);
   });
 });

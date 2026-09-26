@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { DIRECT_SOURCE } from '$lib/constants';
+  import { countOf, formatCount } from '$lib/format';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import Seo from '$lib/components/seo.svelte';
   import CardRecipe from '$lib/components/admin/card-recipe.svelte';
   import Chip from '$lib/components/admin/chip.svelte';
   import Notice from '$lib/components/admin/notice.svelte';
+  import QrCodePanel from '$lib/components/admin/qr-code-panel.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import CopyButton from '$lib/components/copy-button.svelte';
@@ -17,57 +21,41 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SignpostIcon from '@lucide/svelte/icons/signpost';
+  import { signupPath } from '$lib/guest-links';
   import { slugify } from '$lib/slugify';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   const base = $derived(`/admin/restaurants/${data.restaurant.id}/qr`);
-  const num = new Intl.NumberFormat('en-US');
 
   let addOpen = $state(false);
   let adding = $state(false);
 
-  // The key follows the name until an admin edits it themselves.
+  // The key follows the name until an admin types one themselves.
   let name = $state('');
-  let key = $state('');
-  let keyTouched = $state(false);
-  $effect(() => {
-    if (!keyTouched) key = slugify(name);
-  });
+  let typedKey = $state<string | null>(null);
+  let key = $derived(typedKey ?? slugify(name));
 
   let partnerMessage = $derived(form && 'partnerMessage' in form ? form.partnerMessage : null);
 
-  function trackAdd() {
+  const trackAdd: SubmitFunction = () => {
     adding = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string; data?: Record<string, unknown> };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       adding = false;
       if (result.type === 'success') {
         // Closed on success only: a refused key keeps the dialog open with the message.
         addOpen = false;
         toast.success(`${result.data?.partnerAdded ?? 'The partner'} has its own code now.`);
         name = '';
-        key = '';
-        keyTouched = false;
+        typedKey = null;
       }
       await update({ reset: false });
     };
-  }
+  };
 
-  function trackRetire() {
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string; data?: Record<string, unknown> };
-      update: () => Promise<void>;
-    }) => {
+  const trackRetire: SubmitFunction = () => {
+    return async ({ result, update }) => {
       if (result.type === 'success' && result.data) {
         if (result.data.partnerRetired) {
           toast.success(
@@ -79,7 +67,7 @@
       }
       await update();
     };
-  }
+  };
 </script>
 
 <Seo title="Signup QR code" description="The code guests scan, and its printable PDF." noindex />
@@ -107,59 +95,13 @@
     <Notice tone="alert">{form.pdfMessage}</Notice>
   {/if}
 
-  <section class="rounded-3xl bg-card p-6 shadow-hard">
-    <h2 class="text-xl font-bold">The QR code</h2>
-    <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
-      It points at the signup page and never changes, so a code printed today keeps working.
-    </p>
-    <div class="mt-5 flex flex-wrap items-start gap-6">
-      <!-- A printed code is black on white whatever the console's theme. -->
-      <div class="w-44 shrink-0 rounded-xl bg-white p-3 ring-1 ring-border [&_svg]:size-full">
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        {@html data.qrSvg}
-      </div>
-      <div class="flex min-w-56 flex-1 flex-col gap-5">
-        <div>
-          <p class="text-sm font-semibold text-muted-foreground">Opens</p>
-          <div class="mt-2 flex items-start gap-2">
-            <code
-              class="min-w-0 flex-1 rounded-xl bg-background px-3 py-2.5 font-mono text-[13px] break-all"
-            >
-              {data.signupUrl}
-            </code>
-            <CopyButton value={data.signupUrl} noun="link" />
-          </div>
-        </div>
-        <div class="flex flex-col gap-2 border-t border-background pt-4">
-          <div class="flex flex-wrap gap-2">
-            <Button
-              href="{base}/download"
-              download
-              variant="outline"
-              size="cta-sm"
-              class={OUTLINE_BUTTON}
-            >
-              <DownloadIcon />
-              SVG
-            </Button>
-            <Button
-              href="{base}/download?format=png"
-              download
-              variant="outline"
-              size="cta-sm"
-              class={OUTLINE_BUTTON}
-            >
-              <DownloadIcon />
-              PNG
-            </Button>
-          </div>
-          <p class="text-[13px] text-muted-foreground">
-            SVG for sign printers and the table card, PNG for everything else.
-          </p>
-        </div>
-      </div>
-    </div>
-  </section>
+  <QrCodePanel
+    qrSvg={data.qrSvg}
+    signupUrl={data.signupUrl}
+    downloadHref="{base}/download"
+    description="It points at the signup page and never changes, so a code printed today keeps working."
+    hint="SVG for sign printers and the table card, PNG for everything else."
+  />
 
   <CardRecipe
     title="Printable table card"
@@ -227,13 +169,12 @@
                   <Input
                     id="partner-key"
                     name="key"
-                    bind:value={key}
-                    oninput={() => (keyTouched = true)}
+                    bind:value={() => key, (typed) => (typedKey = typed)}
                     placeholder="main-street-barber"
                     required
                   />
                   <Field.FieldDescription>
-                    The code opens <code>/{data.restaurant.slug}/vip?via={key || '…'}</code>.
+                    The code opens <code>{signupPath(data.restaurant.slug)}?via={key || '…'}</code>.
                     Printed, so it cannot be changed later.
                   </Field.FieldDescription>
                 </Field.Field>
@@ -269,17 +210,13 @@
         </div>
       {:else}
         <p class="text-sm text-muted-foreground">
-          <span class="font-bold text-foreground">Table card / direct</span>:
-          {num.format(data.direct.signups)}
-          {data.direct.signups === 1 ? 'signup' : 'signups'}, {num.format(data.direct.used)} used their
-          gift.
+          <span class="font-bold text-foreground">{DIRECT_SOURCE}</span>:
+          {countOf(data.direct.signups, 'signup')}, {formatCount(data.direct.used)} used their gift.
         </p>
         {#if data.referred}
           <p class="text-sm text-muted-foreground">
             <span class="font-bold text-foreground">Referrals</span>:
-            {num.format(data.referred.signups)}
-            {data.referred.signups === 1 ? 'signup' : 'signups'}, {num.format(data.referred.used)} used
-            their gift.
+            {countOf(data.referred.signups, 'signup')}, {formatCount(data.referred.used)} used their gift.
           </p>
         {/if}
 
@@ -294,7 +231,6 @@
               <div
                 class="mx-auto size-24 shrink-0 rounded-lg bg-white p-1.5 sm:mx-0 [&_svg]:size-full"
               >
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 {@html partner.qrSvg}
               </div>
 
@@ -314,13 +250,13 @@
                     class="min-w-0 truncate rounded-lg bg-card px-2.5 py-1.5 font-mono text-[13px]"
                     >{partner.url}</code
                   >
-                  <CopyButton value={partner.url} noun="link" />
+                  <CopyButton value={partner.url} />
                 </div>
 
                 <p class="text-sm tabular-nums">
-                  <span class="font-bold">{num.format(partner.signups)}</span>
+                  <span class="font-bold">{formatCount(partner.signups)}</span>
                   {partner.signups === 1 ? 'signup' : 'signups'} ·
-                  <span class="font-bold">{num.format(partner.used)}</span> used their gift
+                  <span class="font-bold">{formatCount(partner.used)}</span> used their gift
                 </p>
 
                 <div class="mt-1 flex flex-wrap items-center gap-2">
@@ -360,12 +296,7 @@
                     use:enhance={trackRetire}
                   >
                     <input type="hidden" name="key" value={partner.key} />
-                    <Button
-                      type="submit"
-                      variant="ghost"
-                      size="cta-sm"
-                      class="rounded-[0.875rem] font-bold"
-                    >
+                    <Button type="submit" variant="ghost" size="cta-sm" class="font-bold">
                       {partner.retired ? 'Restore' : 'Retire'}
                     </Button>
                   </form>

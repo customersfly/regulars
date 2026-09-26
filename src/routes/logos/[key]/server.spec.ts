@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from './+server';
+import { thrownBy } from '../../../tests/support/thrown';
 
 // The address the pages use for a logo: it names the object, so it caches
 // immutably. Guest mail uses `/[slug]/logo` instead. No database, so no `resetDb`.
@@ -23,15 +24,6 @@ const object = (body: string, contentType = 'image/webp') => ({
   httpEtag: '"abc123"',
   httpMetadata: { contentType }
 });
-
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
-}
 
 describe('GET /logos/[key]', () => {
   it('serves the object immutably, since a key is never reused', async () => {

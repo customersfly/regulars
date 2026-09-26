@@ -3,7 +3,9 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { upsertAutomation, findAutomation } from '$lib/server/automations';
-import { resetDb } from '../../../../tests/support/db';
+import { findRow, resetDb } from '../../../../tests/support/db';
+import { formEvent } from '../../../../tests/support/requests';
+import { thrownBy } from '../../../../tests/support/thrown';
 import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
 import { makeMember, makeRestaurant, makeUser, makeWelcome } from '../../../../tests/support/seed';
 import { actions } from './+page.server';
@@ -12,29 +14,14 @@ import { actions } from './+page.server';
 // nothing in the suite exercises Better Auth. Everything that decides whether
 // to create is.
 
-function eventFor(id: string, fields: Record<string, string>) {
-  const form = new FormData();
-  for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return {
+const eventFor = (id: string, fields: Record<string, string>) =>
+  ({
     params: { id },
-    // The action reads `headers` even on paths that never reach `createUser`.
-    request: { formData: async () => form, headers: new Headers() },
-    url: new URL(`https://test.local/admin/restaurants/${id}`)
-  } as unknown as Parameters<typeof actions.removeOwner>[0];
-}
+    ...formEvent(`https://test.local/admin/restaurants/${id}`, fields)
+  }) as unknown as Parameters<typeof actions.removeOwner>[0];
 
 /** A `fail()` return, which is a value rather than a throw. */
 type Failure = { status: number; data: Record<string, string | undefined> };
-
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
-}
 
 const membershipsOf = (userId: string) =>
   db
@@ -219,25 +206,13 @@ describe('save', () => {
     googleReviewUrl: 'https://g.page/r/renamed/review'
   };
 
-  function saveEvent(id: string, fields: Record<string, string>) {
-    const form = new FormData();
-    for (const [k, v] of Object.entries(fields)) form.set(k, v);
-    return {
-      params: { id },
-      request: { formData: async () => form },
-      url: new URL(`https://test.local/admin/restaurants/${id}?/save`),
-      platform: undefined
-    } as unknown as Parameters<typeof actions.save>[0];
-  }
-
-  const rowOf = async (id: string) =>
-    (await db.select().from(restaurant).where(eq(restaurant.id, id)))[0];
+  const rowOf = (id: string) => findRow(restaurant, id);
 
   it('saves the provisioning facts', async () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
+    expect(await actions.save(eventFor(rest.id, FIELDS))).toEqual({ saved: true });
 
     expect(await rowOf(rest.id)).toMatchObject({
       name: 'Testaurant Renamed',
@@ -255,7 +230,7 @@ describe('save', () => {
     await makeWelcome(rest.id, {}, [{ description: 'A free starter', promoCode: 'START' }]);
 
     await actions.save(
-      saveEvent(rest.id, {
+      eventFor(rest.id, {
         ...FIELDS,
         orderingUrl: 'https://evil.test',
         contactEmail: 'x@evil.test',
@@ -283,7 +258,7 @@ describe('save', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id, {}, [{ description: 'A free tiramisù on your next visit' }]);
 
-    await actions.save(saveEvent(rest.id, FIELDS));
+    await actions.save(eventFor(rest.id, FIELDS));
 
     expect(await findAutomation(rest.id, 'birthday')).toMatchObject({
       description: 'A free tiramisù on your next visit',
@@ -296,7 +271,7 @@ describe('save', () => {
     await makeWelcome(rest.id);
     await upsertAutomation(rest.id, 'birthday', { description: 'Something the owner wrote' });
 
-    await actions.save(saveEvent(rest.id, FIELDS));
+    await actions.save(eventFor(rest.id, FIELDS));
 
     expect(await findAutomation(rest.id, 'birthday')).toMatchObject({
       description: 'Something the owner wrote',
@@ -308,7 +283,7 @@ describe('save', () => {
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
-    expect(await actions.save(saveEvent(rest.id, { ...FIELDS, redemption: 'in-store' }))).toEqual({
+    expect(await actions.save(eventFor(rest.id, { ...FIELDS, redemption: 'in-store' }))).toEqual({
       saved: true
     });
 
@@ -323,7 +298,7 @@ describe('save', () => {
     await makeWelcome(rest.id);
 
     for (const redemption of ['online', 'both']) {
-      const result = (await actions.save(saveEvent(rest.id, { ...FIELDS, redemption }))) as Failure;
+      const result = (await actions.save(eventFor(rest.id, { ...FIELDS, redemption }))) as Failure;
       expect(result.status).toBe(400);
       expect(result.data.message).toContain("owner's Settings");
     }
@@ -334,7 +309,7 @@ describe('save', () => {
     const rest = await makeRestaurant({ orderingUrl: null });
     await makeWelcome(rest.id);
 
-    expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
+    expect(await actions.save(eventFor(rest.id, FIELDS))).toEqual({ saved: true });
     expect((await rowOf(rest.id)).name).toBe('Testaurant Renamed');
   });
 
@@ -352,7 +327,7 @@ describe('save', () => {
       .where(eq(offerTemplate.campaignId, welcome.id));
     expect(await findAutomation(rest.id, 'welcome')).toBeUndefined();
 
-    expect(await actions.save(saveEvent(rest.id, FIELDS))).toEqual({ saved: true });
+    expect(await actions.save(eventFor(rest.id, FIELDS))).toEqual({ saved: true });
 
     const healed = await findAutomation(rest.id, 'welcome');
     expect(healed?.offers.map((o) => o.description)).toEqual(['A free starter']);
@@ -369,7 +344,7 @@ describe('save', () => {
       .set({ retiredAt: new Date() })
       .where(eq(offerTemplate.id, templates[0].id));
 
-    await actions.save(saveEvent(rest.id, FIELDS));
+    await actions.save(eventFor(rest.id, FIELDS));
 
     expect((await findAutomation(rest.id, 'welcome'))?.offers.map((o) => o.description)).toEqual([
       'A free dessert'
@@ -382,10 +357,10 @@ describe('save', () => {
     await makeWelcome(rest.id);
 
     expect(
-      ((await actions.save(saveEvent(rest.id, { ...FIELDS, name: '' }))) as Failure).status
+      ((await actions.save(eventFor(rest.id, { ...FIELDS, name: '' }))) as Failure).status
     ).toBe(400);
     expect(
-      ((await actions.save(saveEvent(rest.id, { ...FIELDS, timezone: 'Nowhere' }))) as Failure)
+      ((await actions.save(eventFor(rest.id, { ...FIELDS, timezone: 'Nowhere' }))) as Failure)
         .status
     ).toBe(400);
   });

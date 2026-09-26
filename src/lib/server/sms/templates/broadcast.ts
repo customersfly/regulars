@@ -1,15 +1,7 @@
 import { offerUrl } from '$lib/guest-links';
-import {
-  brandLead,
-  clamp,
-  gsm7,
-  offerTail,
-  segments,
-  septets,
-  SMS_LIMIT,
-  STOP_NOTICE
-} from '$lib/sms';
+import { brandLead, clamp, gsm7, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { textMessage } from './text-message';
 
 /**
  * The text half of a broadcast. Its body is a separate short field the owner
@@ -25,9 +17,12 @@ export interface BroadcastSmsData {
   offer?: { promoCode: string | null; url: string };
 }
 
+/** The septets between the lead and the tail, less the two spaces separating them from the body. */
+const roomBetween = (lead: string, tail: string) => SMS_LIMIT - septets(lead) - septets(tail) - 2;
+
 /**
  * How many septets the owner's SMS body may use. The offer arm measures a
- * representative token: `generateOfferToken` is always 32 characters, so the
+ * representative token: `generateToken` is always 32 characters, so the
  * budget is exact before any offer exists. The promo code varies per template.
  */
 export function smsBodyBudget(opts: {
@@ -37,30 +32,21 @@ export function smsBodyBudget(opts: {
   /** The selected template's promo code, when it has one. */
   promoCode?: string | null;
 }): number {
-  const lead = brandLead(opts.restaurantName);
   const tail = opts.hasOffer
-    ? `${offerTail(offerUrl(opts.origin, 'x'.repeat(32)), opts.promoCode)} ${STOP_NOTICE}`
-    : STOP_NOTICE;
-  // Two separating spaces: lead|body and body|tail.
-  return SMS_LIMIT - septets(lead) - septets(tail) - 2;
+    ? smsTail(offerUrl(opts.origin, 'x'.repeat(32)), opts.promoCode)
+    : smsTail();
+  return roomBetween(brandLead(opts.restaurantName), tail);
 }
 
 /** The broadcast text. The restaurant's name leads: it is the only sender identification a guest gets. */
 export function broadcastSms(data: BroadcastSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = data.offer
-    ? `${offerTail(data.offer.url, data.offer.promoCode)} ${STOP_NOTICE}`
-    : STOP_NOTICE;
+  // The offer's code and link on an offer drop; STOP either way.
+  const tail = smsTail(data.offer?.url, data.offer?.promoCode);
 
   // Clamped as a last resort: the composer refused anything longer, but the
   // budget can move under a saved draft.
-  const room = SMS_LIMIT - septets(lead) - septets(tail) - 2;
-  const body = clamp(gsm7(data.body), Math.max(room, 0));
+  const body = clamp(gsm7(data.body), Math.max(roomBetween(lead, tail), 0));
 
-  const message = [lead, body, tail].filter(Boolean).join(' ');
-  // Warns in production too: extra segments are billed.
-  if (segments(message) > 1) {
-    console.warn(`sms: broadcast is ${segments(message)} segments (${septets(message)} septets)`);
-  }
-  return { body: message };
+  return textMessage('broadcast', [lead, body, tail]);
 }

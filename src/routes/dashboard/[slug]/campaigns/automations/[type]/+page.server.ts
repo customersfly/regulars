@@ -10,12 +10,12 @@ import type { Actions, PageServerLoad } from './$types';
 // a POST runs no parent load, so it is the only thing in front of them.
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
   const type = automationTypeFrom(event.params.type);
   return automationPageData(rest, type, event.url.origin);
 };
 
 export const actions: Actions = automationActions({
-  resolve: (event) => requireMembership(event, event.params.slug ?? ''),
+  resolve: requireMembership,
   type: (event) => automationTypeFrom(event.params.type)
 });

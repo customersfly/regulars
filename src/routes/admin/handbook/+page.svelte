@@ -4,11 +4,10 @@
   import OwnerDashboard from '$lib/components/admin/handbook/owner-dashboard.svelte';
   import RunningIt from '$lib/components/admin/handbook/running-it.svelte';
   import { HANDBOOK_SECTIONS } from '$lib/components/admin/handbook/sections';
-  import { HANDBOOK_ACTIVE } from '$lib/components/admin/handbook/step.svelte';
+  import { setHandbookActive } from '$lib/components/admin/handbook/step.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
+  import TabRail from '$lib/components/admin/tab-rail.svelte';
   import Seo from '$lib/components/seo.svelte';
-  import { rail } from '$lib/actions/rail';
-  import { setContext } from 'svelte';
   import { cn } from '$lib/utils';
 
   // The operator's manual. It has no load and must not gain one: the page most
@@ -24,7 +23,7 @@
 
   // Published to the steps, which light the chip of the one being read. A
   // getter, not the value: the context is read once, on mount.
-  setContext(HANDBOOK_ACTIVE, {
+  setHandbookActive({
     get id() {
       return activeId;
     }
@@ -86,27 +85,16 @@
 
 <!-- Below `lg` the column is hidden and this strip stands in; `rail` keeps the
      current section in view as the scroll-spy moves it. -->
-<nav
-  use:rail
-  aria-label="Handbook sections"
-  class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 py-1 lg:hidden"
->
-  <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
-    {#each HANDBOOK_SECTIONS as section (section.id)}
-      {@const current = activeSection === section.id}
-      <a
-        href="#{section.id}"
-        aria-current={current ? 'true' : undefined}
-        class={cn(
-          'rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
-          current ? 'bg-foreground font-bold text-background' : 'font-medium'
-        )}
-      >
-        {section.label}
-      </a>
-    {/each}
-  </div>
-</nav>
+<TabRail
+  label="Handbook sections"
+  tabs={HANDBOOK_SECTIONS.map((section) => ({
+    href: `#${section.id}`,
+    label: section.label,
+    current: activeSection === section.id
+  }))}
+  currentAs="true"
+  class="mb-6 py-1 lg:hidden"
+/>
 
 <div class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
   <nav aria-label="Handbook contents" class="hidden lg:block">
@@ -163,10 +151,28 @@
         <p class="mt-2.5 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
           {section.blurb}
         </p>
-        <div class="mt-7 text-base leading-relaxed">
+        <div class="body mt-7 text-base leading-relaxed">
           <Body />
         </div>
       </section>
     {/each}
   </div>
 </div>
+
+<style>
+  /* Every list and link in the prose, set once here rather than repeated as
+     classes on each of them in the section components. */
+  .body :global(ul) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-inline-start: 1.25rem;
+    list-style: disc;
+  }
+
+  .body :global(a) {
+    font-weight: 500;
+    text-decoration-line: underline;
+    text-underline-offset: 4px;
+  }
+</style>

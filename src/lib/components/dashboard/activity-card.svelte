@@ -33,7 +33,7 @@
           {@const Icon = ICONS[item.kind]}
           <li class="flex items-center gap-3.5 py-3">
             <span
-              class="flex size-10 shrink-0 items-center justify-center rounded-[0.875rem] bg-muted"
+              class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"
               aria-hidden="true"
             >
               <Icon class="size-5" />

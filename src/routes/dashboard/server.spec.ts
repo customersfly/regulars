@@ -9,6 +9,7 @@ import {
   makeWelcome
 } from '../../tests/support/seed';
 import { load } from './+page.server';
+import { thrownBy } from '../../tests/support/thrown';
 
 // The chooser is a fork (through, chooser, or refusal) and the empty case
 // forks again by role. Once it renders, the load owes every card its figures.
@@ -18,16 +19,6 @@ const eventFor = (user: unknown) =>
     locals: { user },
     url: new URL('https://test.local/dashboard')
   }) as unknown as Parameters<typeof load>[0];
-
-/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number; location?: string };
-  }
-}
 
 describe('/dashboard chooser', () => {
   beforeEach(resetDb);
@@ -56,7 +47,7 @@ describe('/dashboard chooser', () => {
 
   it('draws each restaurant with its mark, its state and its figures', async () => {
     const busy = await makeRestaurant({ name: 'Alpha', logoKey: 'logos/alpha' });
-    const quiet = await makeRestaurant({ name: 'Zulu', pausedAt: new Date() });
+    await makeRestaurant({ name: 'Zulu', pausedAt: new Date() });
     const { campaign } = await makeWelcome(busy.id);
     const guest = await makeCustomer(busy.id);
     await makeOffer(

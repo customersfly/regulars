@@ -102,14 +102,6 @@
 </div>
 
 <style>
-  /* The two pastel blocks a slide reaches for when it needs a second and a
-     third surface. Literal values, like every other colour on a printed
-     object: there is no token for them, and the deck is never themed. */
-  .deck {
-    --peach: oklch(0.88 0.08 45);
-    --lilac: oklch(0.87 0.07 300);
-  }
-
   @media print {
     .deck {
       height: auto;

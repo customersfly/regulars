@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { signupUrl } from '$lib/guest-links';
   import { renderSVG } from 'uqr';
   import { reveal } from '$lib/actions/reveal';
   import { SITE_URL } from '$lib/constants';
+  import { monogramLetter } from '$lib/monogram';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC, GENERIC_PLACEMENTS, type Placement } from './prospects';
   import type { SlideProps } from './slides';
@@ -13,7 +15,7 @@
 
   /**
    * These five are card stock, so they carry literal values like every other
-   * printed object (`table-card.svelte`, `signup-preview.svelte`): cream stock,
+   * printed object (`signup-preview.svelte`, `sign-in-art.svelte`): cream stock,
    * the restaurant's ink, charcoal text and a hairline rule. A piece of card on
    * a table does not repaint itself when the deck changes ground.
    */
@@ -38,10 +40,10 @@
     (prospect?.placements ?? GENERIC_PLACEMENTS)
       .filter((p) => p.group === 'yours')
       .slice(0, SHAPES.length)
-      .map((p, i) => ({ shape: SHAPES[i], placement: p as Placement }))
+      .map((p, i) => ({ shape: SHAPES[i], placement: p }))
   );
   const hookOf = (p: Placement) => p.hook ?? 'First time here?';
-  const initial = $derived(who.shortName.trim().charAt(0).toUpperCase());
+  const initial = $derived(monogramLetter(who.shortName));
 
   // Shape, then location, unless the location already names the shape
   // ("Box sticker · Delivery bag / box sticker").
@@ -55,7 +57,7 @@
   // component cannot import. Safe to {@html}: the URL is built from a slug the
   // profile file fixes, never user input.
   const qr = $derived(
-    renderSVG(`${SITE_URL}/${who.restaurantSlug}/vip`, {
+    renderSVG(signupUrl(SITE_URL, who.restaurantSlug), {
       border: 0,
       blackColor: '#1c1917',
       whiteColor: '#ffffff'

@@ -54,22 +54,21 @@
   });
 
   let redeemed = $derived(data.redeemedAt !== null || live !== null);
+  /** Spent and off the staff screen: the time to ask for a referral or a review. */
+  let afterward = $derived(redeemed && !anyLive && !choosing);
 
   // A refusal is raised on its own ticket; a lost pick also above the page,
   // since its ticket stops being drawn once the page learns of the pick.
   let failMessage = $derived(form && 'message' in form ? form.message : null);
-  let failedGift = $derived(form && 'item' in form ? form.item : null);
+  let failedGift = $derived((form && 'item' in form && form.item) || null);
   let pickRefused = $derived(Boolean(form && 'refused' in form && form.refused === 'chosen'));
 
   // Client-only and never sent: a door on the chosen ticket writes the pick.
-  // Read through `gifts`, so an id the re-fetch no longer draws selects nothing.
-  let selectedId = $state<string | null>(null);
+  // A refusal selects the gift it names, or its message would sit on a folded
+  // row; `choose` overrides it. Read through `gifts`, so an id the re-fetch no
+  // longer draws selects nothing.
+  let selectedId = $derived<string | null>(choosing ? failedGift : null);
   let selected = $derived(choosing ? (gifts.find((g) => g.id === selectedId) ?? null) : null);
-
-  // A refusal selects the gift it names, or its message would sit on a folded row.
-  $effect(() => {
-    if (failedGift && choosing) selectedId = failedGift;
-  });
 
   // A redemption in flight stops the rows offering another gift until the re-fetch.
   let locked = $derived(live !== null);
@@ -169,7 +168,7 @@
 
   <!-- Once the gift is spent, the two things left to ask for. Both outlined:
        neither is the lamp. -->
-  {#if data.refer && redeemed && !anyLive && !choosing}
+  {#if data.refer && afterward}
     <ReferFriend
       code={data.refer.code}
       reward={data.refer.reward}
@@ -177,10 +176,10 @@
     />
   {/if}
 
-  {#if data.hasReview && redeemed && !anyLive && !choosing}
+  {#if data.hasReview && afterward}
     <a
       href={reviewHref}
-      class="mt-3 flex min-h-13 items-center justify-center rounded-[0.875rem] border-2 border-primary px-6 text-base font-bold text-primary-ink"
+      class="mt-3 flex min-h-13 items-center justify-center rounded-xl border-2 border-primary px-6 text-base font-bold text-primary-ink"
     >
       Leave a Google review
     </a>
@@ -188,12 +187,7 @@
 
   <!-- The demo hands the reader on to the owner's side only once the gift is spent. -->
   {#if data.isDemo && redeemed && !choosing}
-    <Button
-      href="/demo/dashboard"
-      size="guest"
-      variant="outline"
-      class="mt-3 w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
-    >
+    <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="mt-3 w-full">
       See the owner dashboard
       <ArrowRightIcon />
     </Button>

@@ -3,37 +3,25 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../../tests/support/db';
-import { fakeBucket, type FakeBucket } from '../../../../../tests/support/r2';
+import { thrownBy } from '../../../../../tests/support/thrown';
+import { fakeBucket, PDF_TEXT, pdfFile, type FakeBucket } from '../../../../../tests/support/r2';
+import { formEvent } from '../../../../../tests/support/requests';
 import { makeRestaurant, makeWelcome } from '../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
 /** The QR page's PDF slot. The fake bucket's `calls` log proves the store-new, point-row, delete-old order. */
 
-function eventFor(id: string, opts: { file?: File | null; bucket?: FakeBucket | null } = {}) {
-  const form = new FormData();
-  if (opts.file) form.set('pdf', opts.file);
+function eventFor(id: string, opts: { file?: File; bucket?: FakeBucket | null } = {}) {
   const platform =
     opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
   return {
     params: { id },
-    url: new URL(`https://test.local/admin/restaurants/${id}/qr`),
-    request: { formData: async () => form },
+    ...formEvent(
+      `https://test.local/admin/restaurants/${id}/qr`,
+      opts.file ? { pdf: opts.file } : {}
+    ),
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
-}
-
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
-}
-
-function pdfFile(): File {
-  return new File(['%PDF-1.7\nfake body'], 'card.pdf', { type: 'application/pdf' });
 }
 
 /** The load's result, in the shape the page consumes (the house cast). */
@@ -73,7 +61,7 @@ describe('/admin/restaurants/[id]/qr load', () => {
   });
 
   it('offers no prompt when the welcome campaign is missing', async () => {
-    // The signup page 500s in this state (`requireWelcome`); the prompt is withheld, the QR stays.
+    // The signup page 500s in this state; the prompt is withheld, the QR stays.
     const rest = await makeRestaurant();
     const data = await loadData(eventFor(rest.id));
     expect(data.prompt).toBeNull();
@@ -101,7 +89,7 @@ describe('uploadPdf', () => {
     expect(row.qrPdfUploadedAt).toBeInstanceOf(Date);
     const stored = bucket.store.get(row.qrPdfKey!);
     expect(stored?.contentType).toBe('application/pdf');
-    expect(new TextDecoder().decode(stored?.bytes)).toBe('%PDF-1.7\nfake body');
+    expect(new TextDecoder().decode(stored?.bytes)).toBe(PDF_TEXT);
     expect((await loadData(eventFor(rest.id, { bucket }))).pdf.uploaded).toBe(true);
   });
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { countOf, listAnd } from '$lib/format';
+  import EmptyCard from '$lib/components/admin/empty-card.svelte';
   import RestaurantCard from '$lib/components/admin/restaurant-card.svelte';
   import { INK_BUTTON } from '$lib/components/admin/styles';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
@@ -11,31 +13,20 @@
   // Display only: everything done to a restaurant belongs on its own page.
   let { data }: { data: PageData } = $props();
 
-  // `null` is a count that could not be taken, not zero, so it stays out of the total.
-  let agedOutTotal = $derived(
-    (data.agedOut.reminders ?? 0) +
-      (data.agedOut.reviewRequests ?? 0) +
-      (data.agedOut.referralInvites ?? 0)
+  const AGED_OUT_NOUNS = [
+    ['reminders', 'reminder'],
+    ['reviewRequests', 'review request'],
+    ['referralInvites', 'referral invite']
+  ] as const;
+
+  // Zero and `null` (a count that could not be taken, not zero) both say nothing.
+  let agedOutParts = $derived(
+    AGED_OUT_NOUNS.flatMap(([field, noun]) => {
+      const n = data.agedOut[field];
+      return n ? [countOf(n, noun)] : [];
+    })
   );
-  let agedOutSentence = $derived(
-    [
-      data.agedOut.reminders
-        ? `${data.agedOut.reminders} reminder${data.agedOut.reminders === 1 ? '' : 's'}`
-        : null,
-      data.agedOut.reviewRequests
-        ? `${data.agedOut.reviewRequests} review request${data.agedOut.reviewRequests === 1 ? '' : 's'}`
-        : null,
-      data.agedOut.referralInvites
-        ? `${data.agedOut.referralInvites} referral invite${data.agedOut.referralInvites === 1 ? '' : 's'}`
-        : null
-    ]
-      .filter(Boolean)
-      // "a and b" for two, commas once there are three.
-      .reduce((said, part, index, all) => {
-        if (index === 0) return `${part}`;
-        return `${said}${index === all.length - 1 ? ' and ' : ', '}${part}`;
-      }, '')
-  );
+  let agedOutSentence = $derived(listAnd(agedOutParts));
 
   let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);
 
@@ -51,6 +42,15 @@
       : data.restaurants
   );
 </script>
+
+<!-- The empty list's door. Charcoal, not the lamp: the Restaurants heading
+     already carries the lit "New restaurant", and this is the same door again. -->
+{#snippet newRestaurant()}
+  <Button href="/admin/restaurants/new" variant="ghost" size="cta-sm" class={INK_BUTTON}>
+    New restaurant
+    <ArrowRightIcon />
+  </Button>
+{/snippet}
 
 <Seo title="Admin" description="CustomersFly administration." noindex />
 
@@ -99,7 +99,7 @@
   </div>
 
   <!-- Zero-suppressed: silence means healthy. Not red either, since nothing has failed. -->
-  {#if agedOutTotal > 0}
+  {#if agedOutParts.length}
     <p
       class="mt-5 border-t border-background pt-4 text-[13px] leading-relaxed text-muted-foreground"
     >
@@ -114,10 +114,8 @@
   {#snippet description()}
     {#if needAttention > 0}
       <!-- Counted, not a ratio: the demo can never be in the numerator. -->
-      {needAttention}
-      {needAttention === 1 ? 'restaurant' : 'restaurants'} still {needAttention === 1
-        ? 'needs'
-        : 'need'} something before {needAttention === 1 ? 'it is' : "they're"} fully set up.
+      {countOf(needAttention, 'restaurant')} still {needAttention === 1 ? 'needs' : 'need'} something
+      before {needAttention === 1 ? 'it is' : "they're"} fully set up.
     {:else}
       Every restaurant account, what it still needs, and whether guests are actually using it.
     {/if}
@@ -154,27 +152,16 @@
   {#each shown as restaurant (restaurant.id)}
     <RestaurantCard {restaurant} />
   {:else}
-    <div class="rounded-3xl bg-card p-8 text-center shadow-hard md:col-span-2">
-      <h3 class="text-xl font-bold">
-        {data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
-      </h3>
-      <p class="mx-auto mt-2 max-w-prose text-[15px] leading-relaxed text-muted-foreground">
-        {#if data.restaurants.length}
-          Try part of the name, or the slug printed on the restaurant's QR code.
-        {:else}
-          The first one you create gets a signup page, a QR code and a welcome campaign.
-        {/if}
-      </p>
-      {#if !data.restaurants.length}
-        <!-- Charcoal, not the lamp: the heading above already carries the lit
-             "New restaurant", and this is the same door a second time. -->
-        <div class="mt-5 flex justify-center">
-          <Button href="/admin/restaurants/new" variant="ghost" size="cta-sm" class={INK_BUTTON}>
-            New restaurant
-            <ArrowRightIcon />
-          </Button>
-        </div>
+    <EmptyCard
+      title={data.restaurants.length ? 'Nothing matches that' : 'No restaurants yet'}
+      action={data.restaurants.length ? undefined : newRestaurant}
+      class="md:col-span-2"
+    >
+      {#if data.restaurants.length}
+        Try part of the name, or the slug printed on the restaurant's QR code.
+      {:else}
+        The first one you create gets a signup page, a QR code and a welcome campaign.
       {/if}
-    </div>
+    </EmptyCard>
   {/each}
 </div>

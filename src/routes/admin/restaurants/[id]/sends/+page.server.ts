@@ -3,13 +3,14 @@ import { restaurantFromParams } from '$lib/server/admin-routes';
 import { parsePage } from '$lib/server/paging';
 import { listFailedSends, retryMessage, type RetryFailure } from '$lib/server/retries';
 import type { Actions, PageServerLoad } from './$types';
+import { formText } from '$lib/server/validation';
 
-// Wiring only. Authorization is the /admin guard in +layout.server.ts, which
-// every route under the prefix inherits.
+// Wiring only. Authorization is the /admin guard in hooks.server.ts: the retry
+// action runs no layout load, so the admin layout's repeat of it does not cover it.
 
 export const load: PageServerLoad = async (event) => {
   const rest = await restaurantFromParams(event);
-  return { restaurant: rest, sends: await listFailedSends(rest.id, parsePage(event.url)) };
+  return { sends: await listFailedSends(rest.id, parsePage(event.url)) };
 };
 
 const RETRY_MESSAGES: Record<RetryFailure, string> = {
@@ -39,7 +40,7 @@ export const actions: Actions = {
   // restaurant inside its own WHERE, so an id from elsewhere matches nothing.
   retry: async (event) => {
     const rest = await restaurantFromParams(event);
-    const id = (await event.request.formData()).get('messageId')?.toString() ?? '';
+    const id = formText(await event.request.formData(), 'messageId');
     const result = await retryMessage(rest.id, id, event.url.origin);
     if (!result.ok) return fail(400, { message: RETRY_MESSAGES[result.reason] });
     return { retried: true as const };

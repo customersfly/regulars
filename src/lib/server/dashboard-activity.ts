@@ -12,10 +12,23 @@ import { ACTIVITY_LIMIT, type ActivityItem } from '$lib/dashboard/activity';
  * newest six of each kind is the newest six overall.
  *
  * Every row is a real row. There is no generated arm here, so the demo
- * restaurant simply gets no card (`ownerActivity` is not called for it).
+ * restaurant's card is empty (`ownerActivity` is not called for it).
  */
 export async function ownerActivity(rest: { id: string }): Promise<ActivityItem[]> {
   const referrer = alias(customer, 'referrer');
+
+  // `chosenItemId` is written by the same update that stamps the door, so a
+  // used offer always has its item; the join is inner-safe either way.
+  const offersStamped = (stamp: typeof offer.clickedAt | typeof offer.redeemedAt) =>
+    db
+      .select({ id: offer.id, at: stamp, name: customer.name, gift: offerItem.description })
+      .from(offer)
+      .innerJoin(customer, eq(customer.id, offer.customerId))
+      .leftJoin(offerItem, eq(offerItem.id, offer.chosenItemId))
+      .where(and(eq(offer.restaurantId, rest.id), isNotNull(stamp)))
+      .orderBy(desc(stamp))
+      .limit(ACTIVITY_LIMIT);
+
   const [signups, clicks, redemptions, readings] = await Promise.all([
     db
       .select({
@@ -32,35 +45,8 @@ export async function ownerActivity(rest: { id: string }): Promise<ActivityItem[
       .orderBy(desc(customer.createdAt))
       .limit(ACTIVITY_LIMIT),
 
-    // `chosenItemId` is written by the same update that stamps the door, so a
-    // clicked offer always has its item; the join is inner-safe either way.
-    db
-      .select({
-        id: offer.id,
-        at: offer.clickedAt,
-        name: customer.name,
-        gift: offerItem.description
-      })
-      .from(offer)
-      .innerJoin(customer, eq(customer.id, offer.customerId))
-      .leftJoin(offerItem, eq(offerItem.id, offer.chosenItemId))
-      .where(and(eq(offer.restaurantId, rest.id), isNotNull(offer.clickedAt)))
-      .orderBy(desc(offer.clickedAt))
-      .limit(ACTIVITY_LIMIT),
-
-    db
-      .select({
-        id: offer.id,
-        at: offer.redeemedAt,
-        name: customer.name,
-        gift: offerItem.description
-      })
-      .from(offer)
-      .innerJoin(customer, eq(customer.id, offer.customerId))
-      .leftJoin(offerItem, eq(offerItem.id, offer.chosenItemId))
-      .where(and(eq(offer.restaurantId, rest.id), isNotNull(offer.redeemedAt)))
-      .orderBy(desc(offer.redeemedAt))
-      .limit(ACTIVITY_LIMIT),
+    offersStamped(offer.clickedAt),
+    offersStamped(offer.redeemedAt),
 
     // One more than the card shows: a reading is only news against the one
     // before it, so the oldest of these is read as a baseline and dropped.
@@ -77,54 +63,41 @@ export async function ownerActivity(rest: { id: string }): Promise<ActivityItem[
   ]);
 
   const now = Date.now();
-  const age = (at: Date) => formatAge(Math.max(0, Math.round((now - at.getTime()) / 1000)));
-
   const items: { at: Date; item: ActivityItem }[] = [];
+  const add = (at: Date, item: Omit<ActivityItem, 'age'>) =>
+    items.push({
+      at,
+      item: { ...item, age: formatAge(Math.max(0, Math.round((now - at.getTime()) / 1000))) }
+    });
 
   for (const row of signups) {
-    items.push({
-      at: row.at,
-      item: {
-        id: `signup-${row.id}`,
-        kind: 'signup',
-        title: 'New VIP signup',
-        // The friend whose link they opened, else the partner whose code they
-        // scanned, else the table card: those are the only three ways in. The
-        // owner already sees both names on their own list.
-        detail: row.referrerName
-          ? `${row.name}, referred by ${row.referrerName}`
-          : `${row.name}, from ${row.partnerName ?? 'the table card'}`,
-        age: age(row.at)
-      }
+    add(row.at, {
+      id: `signup-${row.id}`,
+      kind: 'signup',
+      title: 'New VIP signup',
+      // The friend whose link they opened, else the partner whose code they
+      // scanned, else the table card: those are the only three ways in. The
+      // owner already sees both names on their own list.
+      detail: row.referrerName
+        ? `${row.name}, referred by ${row.referrerName}`
+        : `${row.name}, from ${row.partnerName ?? 'the table card'}`
     });
   }
 
-  for (const row of clicks) {
-    if (!row.at) continue;
-    items.push({
-      at: row.at,
-      item: {
-        id: `click-${row.id}`,
-        kind: 'click',
-        title: 'Offer link tapped',
-        detail: row.gift ? `${row.gift} · ${row.name}` : row.name,
-        age: age(row.at)
-      }
-    });
-  }
-
-  for (const row of redemptions) {
-    if (!row.at) continue;
-    items.push({
-      at: row.at,
-      item: {
-        id: `redemption-${row.id}`,
-        kind: 'redemption',
-        title: 'Gift shown in store',
-        detail: row.gift ? `${row.gift} · ${row.name}` : row.name,
-        age: age(row.at)
-      }
-    });
+  const doors = [
+    { kind: 'click', title: 'Offer link tapped', rows: clicks },
+    { kind: 'redemption', title: 'Gift shown in store', rows: redemptions }
+  ] as const;
+  for (const { kind, title, rows } of doors) {
+    for (const row of rows) {
+      if (!row.at) continue;
+      add(row.at, {
+        id: `${kind}-${row.id}`,
+        kind,
+        title,
+        detail: row.gift ? `${row.gift} · ${row.name}` : row.name
+      });
+    }
   }
 
   // Only a reading that moved is activity: the counter is read on a schedule,
@@ -134,15 +107,11 @@ export async function ownerActivity(rest: { id: string }): Promise<ActivityItem[
     const before = readings[i + 1];
     if (current.count <= before.count) continue;
     const gained = current.count - before.count;
-    items.push({
-      at: current.at,
-      item: {
-        id: `review-${current.id}`,
-        kind: 'review',
-        title: gained === 1 ? 'New Google review' : `${gained} new Google reviews`,
-        detail: `Count ${current.count}, up from ${before.count}`,
-        age: age(current.at)
-      }
+    add(current.at, {
+      id: `review-${current.id}`,
+      kind: 'review',
+      title: gained === 1 ? 'New Google review' : `${gained} new Google reviews`,
+      detail: `Count ${current.count}, up from ${before.count}`
     });
   }
 

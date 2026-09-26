@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
-  import { CONTACT_EMAIL } from '$lib/constants';
+  import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from '$lib/constants';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Textarea } from '$lib/components/ui/textarea';
@@ -13,15 +13,10 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import MailIcon from '@lucide/svelte/icons/mail';
   import SendIcon from '@lucide/svelte/icons/send';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import type { ActionData } from './$types';
 
   let { form }: { form: ActionData } = $props();
-
-  const MESSAGE_MAX = 4000;
-
-  // The Lamp field, a step down from the card it sits in rather than up from the
-  // ground. `input.svelte` is the app's 32px field and is shared with every
-  // other surface, so the marketing measurements are applied here instead.
 
   // What happens after Send. Nothing here is automated: no autoresponder, no sequence.
   const next = [
@@ -47,15 +42,9 @@
   let sent = $derived(done ?? (form && 'sent' in form ? (form.name ?? '') : null));
   let failure = $derived(form && 'error' in form ? form : null);
 
-  function track() {
+  const track: SubmitFunction = () => {
     submitting = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string; data?: Record<string, unknown> };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       submitting = false;
       if (result.type === 'success') done = String(result.data?.name ?? '');
       await update();
@@ -63,9 +52,11 @@
       const field = result.type === 'failure' ? result.data?.field : null;
       if (typeof field === 'string') document.getElementById(`contact-${field}`)?.focus();
     };
-  }
+  };
 
-  const errorFor = (field: string) => (failure?.field === field ? failure.error : null);
+  // `true` or absent, as `data-invalid` and `aria-invalid` want it.
+  const invalid = (field: string) => failure?.field === field || undefined;
+  const errorId = (field: string) => `contact-${field}-error`;
 </script>
 
 <Seo
@@ -171,6 +162,12 @@
           </div>
         {:else}
           <form method="post" use:enhance={track}>
+            {#snippet fieldError(field: string)}
+              {#if invalid(field)}
+                <Field.FieldError id={errorId(field)}>{failure?.error}</Field.FieldError>
+              {/if}
+            {/snippet}
+
             <!-- Honeypot: off-screen rather than `hidden`, since many bots skip display:none inputs.
                  The action answers a filled one with success and sends nothing. -->
             <div class="absolute -left-[9999px] w-px" aria-hidden="true">
@@ -186,22 +183,20 @@
 
             <Field.FieldGroup>
               <div class="grid gap-3.5 sm:grid-cols-2">
-                <Field.Field data-invalid={errorFor('name') ? true : undefined}>
+                <Field.Field data-invalid={invalid('name')}>
                   <Field.FieldLabel for="contact-name">Your name</Field.FieldLabel>
                   <Input
                     id="contact-name"
                     name="name"
                     autocomplete="name"
                     required
-                    aria-invalid={errorFor('name') ? 'true' : undefined}
-                    aria-describedby={errorFor('name') ? 'contact-name-error' : undefined}
+                    aria-invalid={invalid('name')}
+                    aria-describedby={invalid('name') && errorId('name')}
                     value={failure?.name ?? ''}
                   />
-                  {#if errorFor('name')}
-                    <Field.FieldError id="contact-name-error">{errorFor('name')}</Field.FieldError>
-                  {/if}
+                  {@render fieldError('name')}
                 </Field.Field>
-                <Field.Field data-invalid={errorFor('email') ? true : undefined}>
+                <Field.Field data-invalid={invalid('email')}>
                   <Field.FieldLabel for="contact-email">Email</Field.FieldLabel>
                   <Input
                     id="contact-email"
@@ -209,15 +204,11 @@
                     type="email"
                     autocomplete="email"
                     required
-                    aria-invalid={errorFor('email') ? 'true' : undefined}
-                    aria-describedby={errorFor('email') ? 'contact-email-error' : undefined}
+                    aria-invalid={invalid('email')}
+                    aria-describedby={invalid('email') && errorId('email')}
                     value={failure?.email ?? ''}
                   />
-                  {#if errorFor('email')}
-                    <Field.FieldError id="contact-email-error">
-                      {errorFor('email')}
-                    </Field.FieldError>
-                  {/if}
+                  {@render fieldError('email')}
                 </Field.Field>
               </div>
 
@@ -250,7 +241,7 @@
                 </Field.Field>
               </div>
 
-              <Field.Field data-invalid={errorFor('message') ? true : undefined}>
+              <Field.Field data-invalid={invalid('message')}>
                 <Field.FieldLabel for="contact-message">What can we help with?</Field.FieldLabel>
                 <Textarea
                   id="contact-message"
@@ -258,21 +249,17 @@
                   rows={6}
                   class="min-h-44"
                   required
-                  maxlength={MESSAGE_MAX}
+                  maxlength={CONTACT_MESSAGE_MAX}
                   placeholder="The kind of place you run, how guests order today, and what you're hoping to fix."
-                  aria-invalid={errorFor('message') ? 'true' : undefined}
-                  aria-describedby={errorFor('message') ? 'contact-message-error' : undefined}
+                  aria-invalid={invalid('message')}
+                  aria-describedby={invalid('message') && errorId('message')}
                   value={failure?.message ?? ''}
                   oninput={(e) => (typed = e.currentTarget.value.length)}
                 />
-                {#if errorFor('message')}
-                  <Field.FieldError id="contact-message-error">
-                    {errorFor('message')}
-                  </Field.FieldError>
-                {/if}
-                {#if typed > MESSAGE_MAX - 500}
+                {@render fieldError('message')}
+                {#if typed > CONTACT_MESSAGE_MAX - 500}
                   <Field.FieldDescription>
-                    {MESSAGE_MAX - typed} characters left.
+                    {CONTACT_MESSAGE_MAX - typed} characters left.
                   </Field.FieldDescription>
                 {/if}
               </Field.Field>

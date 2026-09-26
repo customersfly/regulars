@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { message } from './db/schema';
+import { logError } from './log';
 
 /**
  * The message ledger: one row per campaign send, per channel. Scheduled sends
@@ -8,13 +9,18 @@ import { message } from './db/schema';
  * `delivery.ts` is the one caller that settles them.
  */
 
+/** One row per channel, so a guest reached on both holds two. */
+export type Channel = 'email' | 'sms';
+
 /** The stages the hourly sequence sends about an offer. Each is one row per offer per channel. */
 export type ScheduledKind = 'reminder' | 'review-request' | 'referral-invite';
 
+/** Which message in the campaign's sequence; see `message.kind`. */
+export type MessageKind = 'initial' | ScheduledKind;
+
 export interface MessageRecord {
-  channel: 'email' | 'sms';
-  /** Which message in the campaign's sequence; see `message.kind`. */
-  kind: 'initial' | ScheduledKind;
+  channel: Channel;
+  kind: MessageKind;
   recipient: string;
   status: 'pending' | 'sent' | 'failed' | 'skipped';
   restaurantId: string;
@@ -37,13 +43,13 @@ export async function recordMessage(record: MessageRecord): Promise<void> {
       sentAt: record.status === 'sent' ? new Date() : null
     });
   } catch (e) {
-    console.error(`message: could not record ${record.channel} ${record.kind}`, e);
+    logError(`message: could not record ${record.channel} ${record.kind}`, e);
   }
 }
 
 /** A scheduled send about one specific offer. `offerId` is half the claim key. */
-export interface MessageClaim {
-  channel: 'email' | 'sms';
+export interface ScheduledClaim {
+  channel: Channel;
   kind: ScheduledKind;
   recipient: string;
   restaurantId: string;
@@ -59,7 +65,7 @@ export interface MessageClaim {
  * Any existing row blocks, including a failed one; re-sending a failure is the
  * admin's decision.
  */
-export async function claimMessage(claim: MessageClaim): Promise<string | null> {
+export async function claimScheduledMessage(claim: ScheduledClaim): Promise<string | null> {
   const [row] = await db
     .insert(message)
     .values({ ...claim, status: 'pending' })
@@ -73,12 +79,13 @@ export async function claimMessage(claim: MessageClaim): Promise<string | null> 
 }
 
 /**
- * One recipient of one broadcast run. `runId` is the claim: it separates "this
- * run already reached Alice" from "Alice has been reached before". `channel`
- * is part of the key, so a recipient on 'both' holds one row per channel.
+ * One recipient of one campaign run: a broadcast's, a birthday's or a reward's.
+ * `runId` is the claim: it separates "this run already reached Alice" from
+ * "Alice has been reached before". `channel` is part of the key, so a recipient
+ * on 'both' holds one row per channel.
  */
-export interface BroadcastClaim {
-  channel: 'email' | 'sms';
+export interface RunClaim {
+  channel: Channel;
   kind: 'initial';
   recipient: string;
   restaurantId: string;
@@ -90,10 +97,11 @@ export interface BroadcastClaim {
 }
 
 /**
- * Takes the right to mail one recipient in one run. Returns the row id, or null
- * when this run already reached them. Throws on a database error, like `claimMessage`.
+ * Takes the right to reach one recipient in one run. Returns the row id, or
+ * null when this run already reached them. Throws on a database error, like
+ * `claimScheduledMessage`.
  */
-export async function claimBroadcastMessage(claim: BroadcastClaim): Promise<string | null> {
+export async function claimRunMessage(claim: RunClaim): Promise<string | null> {
   const [row] = await db
     .insert(message)
     .values({ ...claim, status: 'pending' })
@@ -116,7 +124,7 @@ export async function releaseClaim(id: string): Promise<void> {
     await db.delete(message).where(eq(message.id, id));
   } catch (e) {
     // Leaves a `pending` row the stale sweep settles as failed; throwing would cost the batch.
-    console.error(`offers: releasing claim ${id} failed: ${e instanceof Error ? e.message : e}`);
+    logError(`message: could not release claim ${id}`, e);
   }
 }
 
@@ -145,6 +153,6 @@ export async function settleMessage(
       })
       .where(eq(message.id, id));
   } catch (e) {
-    console.error(`message: could not settle ${id} as ${outcome.status}`, e);
+    logError(`message: could not settle ${id} as ${outcome.status}`, e);
   }
 }

@@ -67,7 +67,6 @@ describe('listCustomers', () => {
 
     const first = await listCustomers(rest.id, page(1, 2));
     expect(first.total).toBe(3);
-    expect(first.pageCount).toBe(2);
     expect(first.rows[0].id).toBe(newest.id);
 
     const last = await listCustomers(rest.id, page(2, 2));

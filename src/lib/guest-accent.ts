@@ -2,7 +2,7 @@
  * The ink a restaurant's guest pages are printed in: a short list, never a free
  * colour. Each ink is `--primary-ink` on the guest paper and sets 11px text
  * there, so every value is measured, not chosen by eye: at least 4.9:1 against
- * the guest cream and 4.4:1 against its muted fill, and the ink clears `soft`
+ * the guest cream and 4.3:1 against its muted fill, and the ink clears `soft`
  * (the monogram's fill) at 4.2:1 at the monogram's display size.
  *
  * Framework-free and shared with the browser, so it must not import

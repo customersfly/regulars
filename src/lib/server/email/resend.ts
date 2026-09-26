@@ -73,7 +73,7 @@ export interface SendResult {
  * call, all in the To line). Never throws.
  */
 export async function sendEmail(to: string | string[], message: EmailMessage): Promise<SendResult> {
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+  if (!isEmailConfigured()) {
     console.error('email: RESEND_API_KEY or EMAIL_FROM is not set, skipping send');
     return { ok: false, error: 'Email is not configured', skipped: true };
   }

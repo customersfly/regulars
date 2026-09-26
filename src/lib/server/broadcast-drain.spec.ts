@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
+import { unpaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import {
   daysFromNow,
@@ -11,9 +12,15 @@ import {
   makeRestaurant,
   makeRun,
   makeTemplate,
-  makeWelcome
+  makeWelcome,
+  makeWelcomedOffer
 } from '../../tests/support/seed';
-import { runDueBroadcasts, STALE_PENDING_MINUTES } from './broadcast-drain';
+import {
+  campaignsNeedingDrain,
+  promoteScheduled,
+  runDueBroadcasts,
+  STALE_PENDING_MINUTES
+} from './broadcast-drain';
 import { cancelBroadcast } from './broadcasts';
 import { campaign, campaignRun, message, offer, offerItem, offerTemplate } from './db/schema';
 
@@ -57,10 +64,10 @@ describe('runDueBroadcasts', () => {
     expect(rows.every((r) => r.status === 'sent')).toBe(true);
     expect(await db.select().from(offer).where(eq(offer.runId, run.id))).toHaveLength(3);
 
-    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    const after = await findRow(campaignRun, run.id);
     expect(after.status).toBe('done');
     expect(after.finishedAt).toBeInstanceOf(Date);
-    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+    const c = await findRow(campaign, broadcast.id);
     expect(c.status).toBe('sent');
     expect(c.sentAt).toBeInstanceOf(Date);
   });
@@ -303,9 +310,7 @@ describe('runDueBroadcasts', () => {
 
     const blocked = await runDueBroadcasts(ORIGIN);
     expect(blocked.runs[0]).toMatchObject({ due: 0, finished: false });
-    expect((await db.select().from(campaignRun).where(eq(campaignRun.id, run.id)))[0].status).toBe(
-      'running'
-    );
+    expect((await findRow(campaignRun, run.id)).status).toBe('running');
 
     // Settle the straggler, and the next tick can close the run.
     await db.update(message).set({ status: 'sent' }).where(eq(message.status, 'pending'));
@@ -315,60 +320,47 @@ describe('runDueBroadcasts', () => {
 
   it('stops mid-batch when the broadcast is cancelled while it sends', async () => {
     // The stop-check fires every STOP_CHECK_EVERY recipients, so the drain's
-    // GAP_MS pacing is collapsed to zero. Not fake timers: PGlite's own async
-    // work resolves on real timers and freezing the clock would deadlock it.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    // GAP_MS pacing is collapsed to zero.
+    unpaced();
 
-    try {
-      const { rest, broadcast, customers } = await sending(40);
-      const { sendEmail } = await emailSpy();
-      let calls = 0;
-      sendEmail.mockImplementation(async () => {
-        if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
-        return { ok: true, id: `re_${calls}` };
-      });
+    const { rest, broadcast, customers } = await sending(40);
+    const { sendEmail } = await emailSpy();
+    let calls = 0;
+    sendEmail.mockImplementation(async () => {
+      if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
+      return { ok: true, id: `re_${calls}` };
+    });
 
-      const tick = await runDueBroadcasts(ORIGIN);
+    const tick = await runDueBroadcasts(ORIGIN);
 
-      expect(tick.runs[0].stopped).toBe(true);
-      expect(tick.runs[0].finished).toBe(false);
-      expect(calls).toBeLessThan(customers.length);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(tick.runs[0].stopped).toBe(true);
+    expect(tick.runs[0].finished).toBe(false);
+    expect(calls).toBeLessThan(customers.length);
   });
 
   it('does not call a paused broadcast sent when recipients are left', async () => {
     // Unlike a cancel, a pause leaves the run `running`, so the completion
     // CAS could fire with guests unreached.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest, broadcast, run } = await sending(40);
-      const db = await testDb();
-      const { sendEmail } = await emailSpy();
-      let calls = 0;
-      sendEmail.mockImplementation(async () => {
-        if (++calls === 1) {
-          await db.execute(sql`update "restaurant" set paused_at = now() where id = ${rest.id}`);
-        }
-        return { ok: true, id: `re_${calls}` };
-      });
+    const { rest, broadcast, run } = await sending(40);
+    const db = await testDb();
+    const { sendEmail } = await emailSpy();
+    let calls = 0;
+    sendEmail.mockImplementation(async () => {
+      if (++calls === 1) {
+        await db.execute(sql`update "restaurant" set paused_at = now() where id = ${rest.id}`);
+      }
+      return { ok: true, id: `re_${calls}` };
+    });
 
-      const tick = await runDueBroadcasts(ORIGIN);
+    const tick = await runDueBroadcasts(ORIGIN);
 
-      expect(tick.runs[0].stopped).toBe(true);
-      expect(tick.runs[0].finished).toBe(false);
+    expect(tick.runs[0].stopped).toBe(true);
+    expect(tick.runs[0].finished).toBe(false);
 
-      const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
-      expect(c.status).toBe('sending');
-      const [r] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
-      expect(r.status).toBe('running');
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect((await findRow(campaign, broadcast.id)).status).toBe('sending');
+    expect((await findRow(campaignRun, run.id)).status).toBe('running');
   });
 
   it('refuses to drain a paused restaurant', async () => {
@@ -429,7 +421,7 @@ describe('runDueBroadcasts', () => {
     expect(await sentTo()).toEqual([]);
     expect(tick.repaired).toBe(1);
     expect(await db.select().from(campaignRun)).toHaveLength(1);
-    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+    const c = await findRow(campaign, broadcast.id);
     expect(c.status).toBe('sent');
     // Stamped with when the send actually completed, not when the repair ran.
     expect(c.sentAt).toEqual(finishedAt);
@@ -445,7 +437,7 @@ describe('runDueBroadcasts', () => {
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.repaired).toBe(1);
-    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    const after = await findRow(campaignRun, run.id);
     expect(after.status).toBe('cancelled');
     expect(after.finishedAt).toBeInstanceOf(Date);
     expect(await sentTo()).toEqual([]);
@@ -480,26 +472,22 @@ describe('the stale-claim sweep', () => {
 
   it('settles a broadcast claim its Worker abandoned, letting the run finish', async () => {
     const { rest, broadcast, run, customers } = await sending(1);
-    const db = await testDb();
-    const [claim] = await db
-      .insert(message)
-      .values({
+    const claim = await makeMessage(
+      {
         restaurantId: rest.id,
         customerId: customers[0].id,
         campaignId: broadcast.id,
         runId: run.id,
-        channel: 'email',
-        kind: 'initial',
-        recipient: customers[0].email,
-        status: 'pending'
-      })
-      .returning();
+        recipient: customers[0].email
+      },
+      { status: 'pending' }
+    );
     await age(claim.id, STALE_PENDING_MINUTES + 1);
 
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.swept).toBe(1);
-    const [after] = await db.select().from(message).where(eq(message.id, claim.id));
+    const after = await findRow(message, claim.id);
     expect(after.status).toBe('failed');
     expect(after.error).toBe('abandoned mid-send');
     // ...and with nothing left in flight, the run closes.
@@ -509,35 +497,23 @@ describe('the stale-claim sweep', () => {
   it('settles an abandoned reminder too, which belongs to no run at all', async () => {
     // The sequence tests whether a row exists, so a stuck `pending` reminder
     // would silently cost the guest that stage.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id
-    });
-    const db = await testDb();
-    const [claim] = await db
-      .insert(message)
-      .values({
+    const { rest, welcome, cust, off } = await makeWelcomedOffer();
+    const claim = await makeMessage(
+      {
         restaurantId: rest.id,
         customerId: cust.id,
         campaignId: welcome.id,
         offerId: off.id,
-        channel: 'email',
-        kind: 'reminder',
-        recipient: cust.email,
-        status: 'pending'
-      })
-      .returning();
+        recipient: cust.email
+      },
+      { kind: 'reminder', status: 'pending' }
+    );
     await age(claim.id, STALE_PENDING_MINUTES + 1);
 
     const tick = await runDueBroadcasts(ORIGIN);
 
     expect(tick.swept).toBe(1);
-    const [after] = await db.select().from(message).where(eq(message.id, claim.id));
-    expect(after.status).toBe('failed');
+    expect((await findRow(message, claim.id)).status).toBe('failed');
   });
 
   it('leaves a claim that is merely still in flight alone', async () => {
@@ -559,5 +535,76 @@ describe('the stale-claim sweep', () => {
     expect(tick.swept).toBe(0);
     const [row] = await db.select().from(message);
     expect(row.status).toBe('pending');
+  });
+});
+
+describe('promoteScheduled', () => {
+  beforeEach(resetDb);
+
+  it('promotes a broadcast whose time has come, and leaves the future alone', async () => {
+    const rest = await makeRestaurant();
+    const due = await makeBroadcast(rest.id, {
+      status: 'scheduled',
+      scheduledFor: daysFromNow(-0.1)
+    });
+    const later = await makeBroadcast(rest.id, {
+      status: 'scheduled',
+      scheduledFor: daysFromNow(1)
+    });
+
+    expect(await promoteScheduled(new Date())).toBe(1);
+    expect((await findRow(campaign, due.id)).status).toBe('sending');
+    expect((await findRow(campaign, later.id)).status).toBe('scheduled');
+  });
+
+  it('promotes each broadcast once, so a second tick finds nothing', async () => {
+    const rest = await makeRestaurant();
+    await makeBroadcast(rest.id, { status: 'scheduled', scheduledFor: daysFromNow(-0.1) });
+
+    expect(await promoteScheduled(new Date())).toBe(1);
+    expect(await promoteScheduled(new Date())).toBe(0);
+  });
+});
+
+describe('campaignsNeedingDrain', () => {
+  beforeEach(resetDb);
+
+  it('offers a sending campaign that has no run yet, ahead of one already going', async () => {
+    // NULLS FIRST: Postgres sorts NULLs last in ASC by default.
+    const rest = await makeRestaurant();
+    const started = await makeBroadcast(rest.id, { status: 'sending' });
+    await makeRun(started.id, { startedAt: daysFromNow(-1) });
+    const runless = await makeBroadcast(rest.id, { status: 'sending' });
+
+    const work = await campaignsNeedingDrain(10);
+    expect(work.map((w) => w.campaignId)).toEqual([runless.id, started.id]);
+  });
+
+  it('ignores anything that is not actively sending', async () => {
+    const rest = await makeRestaurant();
+    await makeBroadcast(rest.id, { status: 'draft' });
+    await makeBroadcast(rest.id, { status: 'scheduled', scheduledFor: daysFromNow(1) });
+    await makeBroadcast(rest.id, { status: 'sent' });
+    await makeBroadcast(rest.id, { status: 'cancelled' });
+
+    expect(await campaignsNeedingDrain(10)).toHaveLength(0);
+  });
+
+  it('ignores paused and demo restaurants', async () => {
+    const paused = await makeRestaurant({ pausedAt: new Date() });
+    await makeBroadcast(paused.id, { status: 'sending' });
+    const demo = await makeRestaurant({ isDemo: true });
+    await makeBroadcast(demo.id, { status: 'sending' });
+
+    expect(await campaignsNeedingDrain(10)).toHaveLength(0);
+  });
+
+  it('honours its limit', async () => {
+    const rest = await makeRestaurant();
+    await makeBroadcast(rest.id, { status: 'sending' });
+    await makeBroadcast(rest.id, { status: 'sending' });
+    await makeBroadcast(rest.id, { status: 'sending' });
+
+    expect(await campaignsNeedingDrain(2)).toHaveLength(2);
   });
 });

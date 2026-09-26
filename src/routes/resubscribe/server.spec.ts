@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb } from '../../tests/support/db';
 import { makeCustomer, makeRestaurant } from '../../tests/support/seed';
 import { customer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
@@ -27,11 +26,7 @@ async function guest(over: Parameters<typeof makeCustomer>[1] = {}) {
   return { rest, cust };
 }
 
-async function row(customerId: string) {
-  const db = await testDb();
-  const [found] = await db.select().from(customer).where(eq(customer.id, customerId));
-  return found;
-}
+const row = (customerId: string) => findRow(customer, customerId);
 
 describe('the resubscribe page', () => {
   beforeEach(resetDb);

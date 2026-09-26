@@ -36,7 +36,7 @@ describe('upsertAutomation, for a welcome', () => {
   });
 
   it('starts review texts on and reminder texts off', async () => {
-    // DB defaults rather than `AUTOMATION_DEFAULTS` keys, so this pins the schema.
+    // `upsertAutomation` never writes the stage columns, so this pins the schema's defaults.
     const rest = await makeRestaurant();
     await upsertAutomation(rest.id, 'welcome', { description: 'A free starter' });
 
@@ -95,7 +95,8 @@ describe('upsertAutomation, for a welcome', () => {
   });
 
   it('leaves no orphaned template when it loses the race to create', async () => {
-    // The loser applies its text to the survivor and cleans up the template it made.
+    // The loser finds the winner's campaign and writes its text onto that set's
+    // first offer; it never makes a template of its own.
     const rest = await makeRestaurant();
     await makeWelcome(rest.id);
 
@@ -155,7 +156,8 @@ describe('upsertAutomation, for a birthday', () => {
   });
 
   it('leaves a switched-off campaign off when its text is edited', async () => {
-    // `saveBirthday` goes through here; rewriting status would restart a stopped automation.
+    // The demo's code-defined config goes through here on every start; rewriting
+    // status would restart a stopped automation.
     const db = await testDb();
     const rest = await makeRestaurant();
     await upsertAutomation(rest.id, 'birthday', { description: 'First' });

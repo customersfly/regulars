@@ -7,29 +7,26 @@ import { isReservedSlug } from '$lib/server/validation';
 
 import { ISOLATED_SPECS, TEST_FILE } from './isolated';
 import { resetDb } from './support/db';
-import { FIRST_PAGE, makeCustomer, makeOffer, makeRestaurant, makeWelcome } from './support/seed';
+import { FIRST_PAGE, makeWelcomedOffer } from './support/seed';
 
 /** Guards that belong to the repository rather than to any one module. */
 
-function sourceFiles(dir: string, out: string[] = []): string[] {
+/** Every file under `dir` whose name `keep` accepts, with forward slashes on any platform. */
+function filesUnder(dir: string, keep: (name: string) => boolean, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) sourceFiles(path, out);
-    else if (/\.(ts|svelte)$/.test(entry) && !TEST_FILE.test(entry)) out.push(path);
+    if (statSync(path).isDirectory()) filesUnder(path, keep, out);
+    else if (keep(entry)) out.push(path.replaceAll('\\', '/'));
   }
   return out;
 }
 
+const sourceFiles = (dir: string) =>
+  filesUnder(dir, (name) => /\.(ts|svelte)$/.test(name) && !TEST_FILE.test(name));
+
 // Every filename vitest collects, not just `*.spec.ts`: a `foo.test.ts` the
 // walker cannot see is a file that runs with `isolate: false` unguarded.
-function specFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) specFiles(path, out);
-    else if (TEST_FILE.test(entry)) out.push(path);
-  }
-  return out;
-}
+const specFiles = (dir: string) => filesUnder(dir, (name) => TEST_FILE.test(name));
 
 /**
  * Source with comments removed, so a guard can match code rather than prose.
@@ -38,6 +35,8 @@ function specFiles(dir: string, out: string[] = []): string[] {
 function withoutComments(source: string): string {
   return source.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/(^|[^:])\/\/.*$/gm, '$1');
 }
+
+const codeOf = (file: string) => withoutComments(readFileSync(file, 'utf8'));
 
 /**
  * Parses JSONC, the format `wrangler.jsonc` is in. `withoutComments` is not
@@ -94,9 +93,7 @@ describe('the database driver', () => {
     // neon-http has no interactive transactions; PGlite does, so the suite
     // would happily run code that cannot work in production. Matches any call
     // named `transaction`, since destructuring slides past a dot-anchored pattern.
-    const offenders = sourceFiles('src')
-      .filter((file) => /\btransaction\s*\(/.test(withoutComments(readFileSync(file, 'utf8'))))
-      .map((file) => file.replaceAll('\\', '/'));
+    const offenders = sourceFiles('src').filter((file) => /\btransaction\s*\(/.test(codeOf(file)));
 
     expect(offenders).toEqual([]);
   });
@@ -118,12 +115,12 @@ describe('the shared framework-free modules', () => {
       'src/lib/redeem-window.ts',
       'src/lib/offer-text.ts',
       'src/lib/slugify.ts',
-      'src/lib/guest-accent.ts'
+      'src/lib/guest-accent.ts',
+      'src/lib/format.ts'
     ];
     const offenders = shared
       .flatMap((path) => (statSync(path).isDirectory() ? sourceFiles(path) : [path]))
-      .filter((file) => /\$lib\/server/.test(withoutComments(readFileSync(file, 'utf8'))))
-      .map((file) => file.replaceAll('\\', '/'));
+      .filter((file) => /\$lib\/server/.test(codeOf(file)));
 
     expect(offenders).toEqual([]);
   });
@@ -141,11 +138,10 @@ describe('sending', () => {
       'src/lib/server/sms/twilio.ts'
     ]);
     const writes =
-      /\b(sendSms|claimMessage|claimBroadcastMessage|settleMessage|releaseClaim|recordMessage)\s*\(/;
+      /\b(sendSms|claimScheduledMessage|claimRunMessage|settleMessage|releaseClaim|recordMessage)\s*\(/;
     const offenders = sourceFiles('src')
-      .map((file) => file.replaceAll('\\', '/'))
       .filter((file) => !owners.has(file))
-      .filter((file) => writes.test(withoutComments(readFileSync(file, 'utf8'))));
+      .filter((file) => writes.test(codeOf(file)));
 
     expect(offenders).toEqual([]);
   });
@@ -160,10 +156,9 @@ describe('guest messages', () => {
     const guestTemplate =
       /import\s*\{([^}]*)\}\s*from\s*'[^']*(?:sms\/templates\/[\w-]+|email\/templates\/(?:welcome-offer|reminder|birthday|broadcast|review-request|referral-invite|referral-reward))'/g;
     const offenders = sourceFiles('src')
-      .map((file) => file.replaceAll('\\', '/'))
       .filter((file) => file !== 'src/lib/server/messages.ts' && !file.includes('/templates/'))
       .filter((file) =>
-        [...withoutComments(readFileSync(file, 'utf8')).matchAll(guestTemplate)].some(
+        [...codeOf(file).matchAll(guestTemplate)].some(
           ([, names]) => names.trim() !== 'smsBodyBudget'
         )
       );
@@ -186,17 +181,14 @@ describe('the preview uploads fallback', () => {
     const ALLOWED = new Set(['src/app.d.ts', 'src/lib/server/uploads.ts']);
 
     const offenders = sourceFiles('src')
-      .map((file) => file.replaceAll('\\', '/'))
       .filter((file) => !ALLOWED.has(file))
-      .filter((file) => FALLBACK.test(withoutComments(readFileSync(file, 'utf8'))));
+      .filter((file) => FALLBACK.test(codeOf(file)));
 
     expect(offenders).toEqual([]);
 
     // The guard passes by finding nothing, so prove it can still find something.
     expect(FALLBACK.test('const b = platform.env.UPLOADS_FALLBACK;')).toBe(true);
-    expect(FALLBACK.test(withoutComments(readFileSync('src/lib/server/uploads.ts', 'utf8')))).toBe(
-      true
-    );
+    expect(FALLBACK.test(codeOf('src/lib/server/uploads.ts'))).toBe(true);
   });
 
   it('is bound only on previews, and never in front of the preview bucket', () => {
@@ -254,14 +246,7 @@ describe('secrets never reach a payload', () => {
   it('keeps the unsubscribe token and the offer token out of every admin list and export', async () => {
     // Both are live credentials. Asserted on the real payloads, so a refactor
     // of the column lists cannot quietly reintroduce them.
-    const rest = await makeRestaurant();
-    const { campaign: welcome } = await makeWelcome(rest.id);
-    const cust = await makeCustomer(rest.id);
-    const off = await makeOffer({
-      restaurantId: rest.id,
-      customerId: cust.id,
-      campaignId: welcome.id
-    });
+    const { rest, cust, off } = await makeWelcomedOffer();
 
     const payloads = JSON.stringify([
       await listCustomers(rest.id, FIRST_PAGE),
@@ -355,11 +340,7 @@ describe('the shared module registry', () => {
   // worker, so a per-file mock or reset breaks whichever unrelated file the
   // worker picks up next. See docs/decisions.md, "The server vitest project
   // shares one module registry".
-  const specs = () =>
-    specFiles('src').map((file) => ({
-      file: file.replaceAll('\\', '/'),
-      code: withoutComments(readFileSync(file, 'utf8'))
-    }));
+  const specs = () => specFiles('src').map((file) => ({ file, code: codeOf(file) }));
 
   const RESET_MODULES = /vi\.resetModules\s*\(/;
   // Every call that mutates the module-mock registry, matched by API name

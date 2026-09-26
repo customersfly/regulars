@@ -11,7 +11,7 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import type { Snippet } from 'svelte';
+  import type { SubmitFunction } from '@sveltejs/kit';
 
   // One gift on a guest's offer. The gift in hand is a block filled with the
   // restaurant's ink; a gift still on offer is a white card with an outlined
@@ -32,17 +32,16 @@
     gift,
     canRedeemInStore,
     timezone,
-    anchor = null,
+    anchor,
     now,
-    failMessage = null,
-    number = null,
-    setSize = null,
-    choice = null,
-    locked = false,
+    failMessage,
+    number,
+    setSize,
+    choice,
+    locked,
     onChoose,
     onChange,
-    heading = null,
-    footer,
+    heading,
     onRedeemed
   }: {
     gift: Gift;
@@ -51,24 +50,23 @@
     /** The restaurant's zone, for the settled date. */
     timezone: string;
     /** This gift's redemption mapped onto the device clock, once it has one. */
-    anchor?: LiveAnchor | null;
+    anchor: LiveAnchor | null;
     /** The page's shared tick, so one interval drives every live ticket. */
     now: number;
     /** A refusal that named *this* gift, and no other. */
     failMessage?: string | null;
     /** The printed gift number in a set, and the set's size for readers. */
-    number?: number | null;
-    setSize?: number | null;
+    number: number | null;
+    setSize: number | null;
     /** Null when there is nothing to choose; otherwise where this ticket stands. */
-    choice?: 'open' | 'selected' | null;
+    choice: 'open' | 'selected' | null;
     /** A redemption is in flight, so no other gift may be taken up. */
-    locked?: boolean;
-    onChoose?: () => void;
+    locked: boolean;
+    onChoose: () => void;
     /** Puts the selection back, so every gift offers its Choose button again. */
-    onChange?: () => void;
+    onChange: () => void;
     /** The line above the gift on a ticket that stands alone. */
-    heading?: string | null;
-    footer?: Snippet;
+    heading: string | null;
     /** The redemption landed; the page owns the anchors so the shared ticker sees them. */
     onRedeemed: (giftId: string, ageMs: number) => void;
   } = $props();
@@ -90,53 +88,42 @@
   // Three codes on three unchosen tickets read as three gifts to use.
   let showCode = $derived(Boolean(gift.promoCode) && choice !== 'open');
 
+  // The redemption on this device's clock, from the moment it lands.
+  let anchoredAt = $derived(anchor ? new Date(anchor.clientMs - anchor.ageMs) : null);
+
   // Device-local on purpose, so it agrees with the phone staff are looking at.
   let confirmedTime = $derived(
-    anchor
-      ? new Date(anchor.clientMs - anchor.ageMs).toLocaleTimeString([], {
-          hour: 'numeric',
-          minute: '2-digit'
-        })
-      : null
+    anchoredAt?.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) ?? null
   );
 
   // The settled badge's date, in the restaurant's zone.
   let day = $derived(
     zonedDateFormat(timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
-  let redeemedOn = $derived(
-    gift.redeemedAt
-      ? day.format(new Date(gift.redeemedAt))
-      : anchor
-        ? day.format(new Date(anchor.clientMs - anchor.ageMs))
-        : null
-  );
+  let redeemedOn = $derived.by(() => {
+    const at = gift.redeemedAt ? new Date(gift.redeemedAt) : anchoredAt;
+    return at ? day.format(at) : null;
+  });
+
+  // The first door a guest has is the filled one, in the paper's cream; a
+  // second door beside it is the outline. Both still write the pick.
+  let twoDoors = $derived(gift.canOrderOnline && canRedeemInStore);
 
   /** How this gift is used, in one line. */
   let usage = $derived(
-    gift.canOrderOnline && canRedeemInStore
+    twoDoors
       ? 'Order online with the code at checkout, or show this to staff on your next visit.'
       : gift.canOrderOnline
         ? 'Order online with the code at checkout.'
         : "Show this to staff on your next visit. They'll apply your gift."
   );
-
-  // The first door a guest has is the filled one, in the paper's cream; a
-  // second door beside it is the outline. Both still write the pick.
-  let twoDoors = $derived(gift.canOrderOnline && canRedeemInStore);
   const FILLED_DOOR = 'w-full bg-primary-foreground text-primary hover:bg-primary-foreground/90';
   const OUTLINE_DOOR =
     'w-full border-2 border-primary-foreground bg-transparent text-primary-foreground hover:bg-primary-foreground/10';
 
-  function track() {
+  const track: SubmitFunction = () => {
     submitting = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string; data?: Record<string, unknown> };
-      update: () => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       submitting = false;
       // The dialog does not close itself once its action submits a form. The
       // anchor is handed up before `update()` so the staff screen does not wait
@@ -152,7 +139,7 @@
       // stop offering a door that is shut.
       if (result.type === 'failure') await invalidateAll();
     };
-  }
+  };
 </script>
 
 <!-- The id and tabindex let the page move focus here when a gift is chosen. -->
@@ -221,12 +208,7 @@
 
     {#if choice === 'open'}
       {#if !locked}
-        <Button
-          size="guest"
-          variant="outline"
-          class="self-start border-2 border-primary bg-transparent px-5 text-primary-ink hover:bg-primary/10"
-          onclick={() => onChoose?.()}
-        >
+        <Button size="guest" variant="guest-outline" class="self-start px-5" onclick={onChoose}>
           Choose<span class="sr-only">: {gift.description}</span>
         </Button>
       {/if}
@@ -235,7 +217,7 @@
         <p
           class="flex items-center justify-between gap-3 rounded-xl bg-primary-foreground px-3.5 py-2.5 text-primary"
         >
-          <span class="text-xs">{liveVisible ? 'Code for the till' : 'Code'}</span>
+          <span class="text-xs">Code</span>
           <span class="font-display text-base tracking-[0.08em]">{gift.promoCode}</span>
         </p>
       {/if}
@@ -288,10 +270,7 @@
               <AlertDialog.Footer
                 class="mx-0 mb-0 gap-2 rounded-none border-t-0 bg-transparent p-0 sm:flex-col-reverse sm:justify-stretch"
               >
-                <AlertDialog.Cancel
-                  size="guest"
-                  class="w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
-                >
+                <AlertDialog.Cancel size="guest" variant="guest-outline" class="w-full">
                   Not yet
                 </AlertDialog.Cancel>
                 <!-- Inside `Content`, which is portalled: a button here is in no form that wraps the dialog. -->
@@ -315,7 +294,7 @@
           <button
             type="button"
             class="ms-1 inline-flex min-h-8 items-center font-medium underline underline-offset-4"
-            onclick={() => onChange?.()}
+            onclick={onChange}
           >
             Change<span class="sr-only"> gift</span>
           </button>
@@ -323,6 +302,4 @@
       {/if}
     {/if}
   {/if}
-
-  {@render footer?.()}
 </article>

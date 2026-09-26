@@ -4,8 +4,7 @@
  * from `$lib/server`.
  *
  * Every field is already rendered: the age is a string because `formatAge`
- * lives on the server, and the restaurant's zone is what a date is read in.
- * The card draws what it is given and computes nothing.
+ * lives on the server. The card draws what it is given and computes nothing.
  */
 
 /** Which of the four things happened. Picks the row's icon, nothing else. */

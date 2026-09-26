@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formOf } from '../../tests/support/requests';
 import { parseRestaurantForm, parseRestaurantSettings } from './restaurant-form';
 
 /**
@@ -18,14 +19,8 @@ const VALID = {
   timezone: 'America/New_York'
 };
 
-function formWith(fields: Record<string, string>) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  return form;
-}
-
 function parse(over: Record<string, string> = {}) {
-  return parseRestaurantForm(formWith({ ...VALID, ...over }));
+  return parseRestaurantForm(formOf({ ...VALID, ...over }));
 }
 
 describe('parseRestaurantForm', () => {
@@ -100,6 +95,15 @@ describe('parseRestaurantForm', () => {
     expect(parse({ timezone: 'Mars/Olympus_Mons' }).message).toContain('timezone');
   });
 
+  it.each(['g.page/r/test/review', 'javascript:alert(1)'])(
+    'rejects a review link /review cannot redirect to: %s',
+    (googleReviewUrl) => {
+      expect(parse({ googleReviewUrl }).message).toBe(
+        'The Google review link must be a full http(s) address.'
+      );
+    }
+  );
+
   it('names the reply-to address when it is not a real one', () => {
     expect(parse({ contactEmail: 'not an address' }).message).toBe(
       'Please enter a valid reply-to address.'
@@ -118,7 +122,7 @@ describe('parseRestaurantSettings', () => {
   };
 
   it('reads the provisioning facts', () => {
-    const result = parseRestaurantSettings(formWith(SETTINGS));
+    const result = parseRestaurantSettings(formOf(SETTINGS));
     expect(result.message).toBeNull();
     expect(result.parsed).toEqual(SETTINGS);
   });
@@ -127,7 +131,7 @@ describe('parseRestaurantSettings', () => {
     // A crafted post carrying the owner's fields reaches nothing: `parsed` is
     // exactly the columns the settings save writes.
     const result = parseRestaurantSettings(
-      formWith({
+      formOf({
         ...SETTINGS,
         slug: 'smuggled',
         orderingUrl: 'https://evil.test',
@@ -143,7 +147,7 @@ describe('parseRestaurantSettings', () => {
 
   it('treats empty optional fields as none', () => {
     const result = parseRestaurantSettings(
-      formWith({ ...SETTINGS, address: '', googleReviewUrl: '', googlePlaceId: '' })
+      formOf({ ...SETTINGS, address: '', googleReviewUrl: '', googlePlaceId: '' })
     );
     expect(result.parsed).toMatchObject({
       address: null,
@@ -153,14 +157,17 @@ describe('parseRestaurantSettings', () => {
   });
 
   it('shares the create form’s messages for name, mode and timezone', () => {
-    expect(parseRestaurantSettings(formWith({ ...SETTINGS, name: '' })).message).toBe(
+    expect(parseRestaurantSettings(formOf({ ...SETTINGS, name: '' })).message).toBe(
       'Please enter the restaurant name.'
     );
-    expect(parseRestaurantSettings(formWith({ ...SETTINGS, redemption: 'counter' })).message).toBe(
+    expect(parseRestaurantSettings(formOf({ ...SETTINGS, redemption: 'counter' })).message).toBe(
       'Please choose how guests redeem their offer.'
     );
-    expect(parseRestaurantSettings(formWith({ ...SETTINGS, timezone: 'Nowhere' })).message).toBe(
+    expect(parseRestaurantSettings(formOf({ ...SETTINGS, timezone: 'Nowhere' })).message).toBe(
       'Please choose a valid timezone.'
     );
+    expect(
+      parseRestaurantSettings(formOf({ ...SETTINGS, googleReviewUrl: 'g.page/r/test' })).message
+    ).toBe('The Google review link must be a full http(s) address.');
   });
 });

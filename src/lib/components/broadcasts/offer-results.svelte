@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount, formatPercent } from '$lib/format';
   import { rail } from '$lib/actions/rail';
   import { CARD_TITLE, HINT } from './lamp';
   import type { OfferStat } from '$lib/server/campaign-stats';
@@ -15,9 +16,6 @@
     showClicks: boolean;
     showRedemptions: boolean;
   } = $props();
-
-  const num = new Intl.NumberFormat('en-US');
-  const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 
   // A head and a cell, written once: the columns must line up on both rows.
   const HEAD = 'px-4 py-3.5 text-left text-xs font-bold text-muted-foreground';
@@ -71,23 +69,23 @@
                   </span>
                 {/if}
               </td>
-              <td class="{CELL} text-right tabular-nums">{num.format(offer.issued)}</td>
-              <td class="{CELL} text-right tabular-nums">{num.format(offer.picked)}</td>
+              <td class="{CELL} text-right tabular-nums">{formatCount(offer.issued)}</td>
+              <td class="{CELL} text-right tabular-nums">{formatCount(offer.picked)}</td>
               {#if showClicks && showRedemptions}
                 <!-- With one door, a second column would repeat Picked. -->
-                <td class="{CELL} text-right tabular-nums">{num.format(offer.clicked)}</td>
-                <td class="{CELL} text-right tabular-nums">{num.format(offer.redeemed)}</td>
+                <td class="{CELL} text-right tabular-nums">{formatCount(offer.clicked)}</td>
+                <td class="{CELL} text-right tabular-nums">{formatCount(offer.redeemed)}</td>
               {/if}
               <td class={CELL}>
                 {#if offer.rate === null}
                   <span class="text-muted-foreground">Not yet</span>
                 {:else}
-                  <span class="font-bold tabular-nums">{pct.format(offer.rate)}</span>
+                  <span class="font-bold tabular-nums">{formatPercent(offer.rate)}</span>
                 {/if}
                 <span
                   class="block text-[11px] whitespace-nowrap text-muted-foreground tabular-nums"
                 >
-                  {num.format(offer.used)} of {num.format(offer.issued)}
+                  {formatCount(offer.used)} of {formatCount(offer.issued)}
                 </span>
                 <!-- `aria-hidden`: the fraction is stated in full on the two lines above. -->
                 <div

@@ -1,18 +1,16 @@
 <script lang="ts">
   import Callout from './callout.svelte';
+  import Topic from './topic.svelte';
 </script>
 
 <div class="flex flex-col gap-8">
-  <div class="flex flex-col gap-3">
-    <h4 id="daily-check" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Daily check
-    </h4>
+  <Topic id="daily-check" title="Daily check">
     <p>
-      Open <a class="font-medium underline underline-offset-4" href="/admin">/admin</a>. Check
-      Scheduled jobs, failed sends, setup gaps and recent signups. A drop in signups is a reason to
-      check that printed cards are still visible and scannable.
+      Open <a href="/admin">/admin</a>. Check Scheduled jobs, failed sends, setup gaps and recent
+      signups. A drop in signups is a reason to check that printed cards are still visible and
+      scannable.
     </p>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+    <ul>
       <li>
         <strong>Sequence overdue:</strong> reminders, referral invites, referral rewards and review requests
         may have stopped.
@@ -28,12 +26,9 @@
       opening this page also checks when every job has stopped. A database outage prevents the
       dashboard and these alerts from working, so check the platform consoles too.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="failed-sends" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Failed sends
-    </h4>
+  <Topic id="failed-sends" title="Failed sends">
     <p>
       The restaurant card and Failed sends tab show the worklist count. Failed records are never
       automatically retried. Inspect the error before retrying: an uncertain provider response can
@@ -45,12 +40,9 @@
       retry; finished campaigns can. Only one duplicate failed message is retryable. Deliberately
       skipped sends do not appear in this list.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="sms-reality" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      SMS delivery and budgets
-    </h4>
+  <Topic id="sms-reality" title="SMS delivery and budgets">
     <Callout title="Check Twilio for delivery failures">
       A sent text means Twilio accepted the request. Carrier delivery failures do not update this
       app because no SMS webhook is configured. Inspect the provider's message logs and spend
@@ -66,11 +58,10 @@
       their sending windows, a referral reward for up to 30 days, and birthday texts only until
       local midnight. Messages that age out do not get a later catch-up send.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="opt-outs" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">Opt-outs</h4>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+  <Topic id="opt-outs" title="Opt-outs">
+    <ul>
       <li>
         <strong>Email:</strong> the message's unsubscribe link removes that restaurant's email consent.
         A new signup submission sends a confirmation link; the guest must complete that flow to restore
@@ -86,30 +77,24 @@
       the messaging service. Email and text choices remain independent. A paused restaurant sends no
       resubscribe confirmation either.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="pausing" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Pausing a restaurant
-    </h4>
+  <Topic id="pausing" title="Pausing a restaurant">
     <p>
       Pausing suppresses welcome, follow-up, birthday and campaign sends. Signup still records
       customers, consent and offers, but real guests receive no offer link on screen. Issued links
       remain usable. Resuming does not automatically send missed welcomes; scheduled work remains
       subject to its usual windows.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="broadcasts" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      One-time campaigns
-    </h4>
+  <Topic id="broadcasts" title="One-time campaigns">
     <p>
       Use Campaigns to compose an offer drop (one tracked gift per recipient) or an announcement.
       Subject and body are plain text. Preview the message and send an email-only test before
       sending now or scheduling in the restaurant's timezone.
     </p>
-    <ul class="ml-5 flex list-disc flex-col gap-1.5">
+    <ul>
       <li>The audience is fixed when sending starts, including guests who already hold offers.</li>
       <li>
         Each guest is reached only on eligible channels; an interrupted run resumes its remaining
@@ -124,28 +109,22 @@
     </ul>
     <p>
       The limit is ten campaigns per restaurant per day. Pacing targets about 100 guests per minute
-      on one channel or 50 on both, subject to available budget and provider response times.
+      on one channel or 45 on both, subject to available budget and provider response times.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="records-exports" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Records and exports
-    </h4>
+  <Topic id="records-exports" title="Records and exports">
     <p>
       Customers shows guest history, consent and signup source. Offers shows chosen gifts, clicks,
       redemptions and unused offers. Both support CSV export. Exports exclude the demo and omit
       offer and unsubscribe tokens. Offer timestamps use the restaurant's timezone; customer and
       lead timestamps use UTC.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="leads" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Demo leads and contact messages
-    </h4>
+  <Topic id="leads" title="Demo leads and contact messages">
     <p>
-      <a class="font-medium underline underline-offset-4" href="/admin/leads">Demo leads</a>
+      <a href="/admin/leads">Demo leads</a>
       lists visitors who asked to be contacted about CustomersFly. Notified records our internal alert,
       not a message to the lead. An empty value means the alert was not recorded as sent.
     </p>
@@ -154,16 +133,13 @@
       signup. Contact-form messages go only to the notification inbox, write no lead record and
       receive no automatic reply. Reply to the email to answer the sender.
     </p>
-  </div>
+  </Topic>
 
-  <div class="flex flex-col gap-3">
-    <h4 id="where-the-rest-lives" data-handbook-anchor class="scroll-mt-24 text-[22px] font-bold">
-      Developer references
-    </h4>
+  <Topic id="where-the-rest-lives" title="Developer references">
     <p>
       In the repository, README.md covers setup, deployment and migrations; docs/provisioning.md
       covers environment setup and the handover checklist; docs/functional-spec.md describes
       implemented behavior; docs/decisions.md records the reasons behind non-obvious constraints.
     </p>
-  </div>
+  </Topic>
 </div>

@@ -1,26 +1,11 @@
-import {
-  brandLead,
-  clamp,
-  gsm7,
-  MIN_DESCRIPTION,
-  offerTail,
-  segments,
-  septets,
-  SMS_LIMIT,
-  STOP_NOTICE
-} from '$lib/sms';
+import { brandLead, clamp, gsm7, MIN_DESCRIPTION, septets, SMS_LIMIT, smsTail } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
+import { textMessage, type OfferSmsData } from './text-message';
 import { firstName } from '$lib/guest-name';
 
-export interface ReferralRewardSmsData {
-  restaurantName: string;
+export interface ReferralRewardSmsData extends OfferSmsData {
   /** The friend whose visit earned this, as they typed their name. Empty reads as "A friend". */
   friendName: string;
-  offerDescription: string;
-  /** The literal ordering-site promo code, when the reward has one. */
-  promoCode: string | null;
-  /** The tracked /go/{token} link. */
-  offerUrl: string;
 }
 
 /**
@@ -31,7 +16,7 @@ export interface ReferralRewardSmsData {
  */
 export function referralRewardSms(data: ReferralRewardSmsData): SmsMessage {
   const lead = brandLead(data.restaurantName);
-  const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
+  const tail = smsTail(data.offerUrl, data.promoCode);
   const friend = clamp(gsm7(firstName(data.friendName)), 16);
 
   // Longest first. Each leaves the description its minimum, or the next is tried.
@@ -46,9 +31,5 @@ export function referralRewardSms(data: ReferralRewardSmsData): SmsMessage {
   const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;
   const description = room >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room) : '';
 
-  const body = [lead, greeting, description, tail].filter(Boolean).join(' ');
-  if (segments(body) > 1) {
-    console.warn(`sms: referral reward is ${segments(body)} segments (${septets(body)} septets)`);
-  }
-  return { body };
+  return textMessage('referral reward', [lead, greeting, description, tail]);
 }

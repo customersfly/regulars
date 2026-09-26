@@ -1,7 +1,8 @@
 import { modeOf } from '$lib/redemption';
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
-import { and, count, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gte, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
+import type { Sender } from './messages';
 import { automationStats, offerStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
@@ -13,6 +14,7 @@ import {
   automationRow,
   automationTemplates,
   findAutomation,
+  hasRoom,
   moveOffer,
   restoreOffer,
   retireOffer,
@@ -30,10 +32,12 @@ import {
   rewardCapProblem,
   setRewardCap
 } from './referrals';
-import { parseOfferLink, parsePromoCode } from './validation';
+import { smsEligible } from './sending';
+import { parseOfferLink, parsePromoCode, formText } from './validation';
 // Who each switch would text comes from the stage records the job selects by;
 // the page must not compute its own.
 import { countOwedTexts, stageFollows } from './stages';
+import { countOf, formatCount } from '$lib/format';
 
 /**
  * The load function and actions behind one automation's own page,
@@ -41,13 +45,16 @@ import { countOwedTexts, stageFollows } from './stages';
  * so the `resolve` a route passes is the whole authorization in front of every action.
  */
 
-type Resolve = (event: RequestEvent) => Promise<{
+/** The restaurant columns this page and its actions read; the previews need a whole sender. */
+interface Restaurant extends Sender {
   id: string;
   timezone: string;
-  pausedAt: Date | null;
-  googleReviewUrl: string | null;
-  redemption: string;
-}>;
+}
+
+type Resolve = (event: RequestEvent) => Promise<Restaurant>;
+
+/** Why an action or the page finds nothing to act on. */
+const notSetUp = (type: AutomationType) => `This restaurant has no ${type} offer set up yet.`;
 
 /** The type in the URL, or a 404. Validated rather than cast: the segment reaches a `campaign.type` comparison. */
 export function automationTypeFrom(value: string | undefined): AutomationType {
@@ -61,61 +68,82 @@ export interface AutomationCopy {
   /** When this one sends, in the guest's terms. */
   subtitle: string;
   placeholder: string;
-  /** The policy's, carried for the page. */
-  canSwitchOff: boolean;
-  /** Which follow-up stages this campaign's offers get: derived via `stageFollows`, never written by hand. */
-  hasReminder: boolean;
-  hasReview: boolean;
   /** Who gets the email, in this campaign's own terms. */
   emailAudience: string;
+  /** The policy's, carried for the page. */
+  canSwitchOff: boolean;
+  /** Which follow-up stages this campaign's offers get, from `stageFollows`. */
+  hasReminder: boolean;
+  hasReview: boolean;
 }
 
+/**
+ * An automation's own words, with the facts its policy and the stage records
+ * decide: those are derived, never written by hand.
+ */
+const described = (
+  type: AutomationType,
+  words: Pick<AutomationCopy, 'title' | 'subtitle' | 'placeholder' | 'emailAudience'>
+): AutomationCopy => ({
+  ...words,
+  canSwitchOff: AUTOMATION_POLICY[type].canSwitchOff,
+  hasReminder: stageFollows('reminder', type),
+  hasReview: stageFollows('review-request', type)
+});
+
 /** How each automation introduces itself, in the guest's terms. */
-export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
-  welcome: {
+const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
+  welcome: described('welcome', {
     title: 'Welcome offer',
     subtitle: 'Sent the moment a guest joins your VIP list.',
     placeholder: 'A free tiramisù on your next visit',
-    canSwitchOff: AUTOMATION_POLICY.welcome.canSwitchOff,
-    hasReminder: stageFollows('reminder', 'welcome'),
-    hasReview: stageFollows('review-request', 'welcome'),
     emailAudience: 'Every guest who joins your VIP list is emailed this.'
-  },
-  birthday: {
+  }),
+  birthday: described('birthday', {
     title: 'Birthday offer',
     subtitle: "Sent on a guest's birthday, in the morning.",
     placeholder: 'A free dessert to celebrate your birthday',
-    canSwitchOff: AUTOMATION_POLICY.birthday.canSwitchOff,
-    hasReminder: stageFollows('reminder', 'birthday'),
-    hasReview: stageFollows('review-request', 'birthday'),
     emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
-  },
-  referral: {
+  }),
+  referral: described('referral', {
     title: 'Refer a friend',
     subtitle:
       'Guests who joined at your restaurant are invited to share a personal link about an hour after using their welcome gift. When a friend they invite uses theirs, the guest gets this reward.',
     placeholder: REFERRAL_DEFAULTS.description,
-    canSwitchOff: AUTOMATION_POLICY.referral.canSwitchOff,
-    hasReminder: stageFollows('reminder', 'referral'),
-    hasReview: stageFollows('review-request', 'referral'),
     emailAudience:
       'The invite is emailed to guests who joined at your restaurant, and the reward to guests whose friend came in.'
-  }
+  })
 };
+
+/** "1 guest is", "3 guests are": the count an audience sentence opens with. */
+const guests = (n: number, one: string, many: string) =>
+  `${countOf(n, 'guest')} ${n === 1 ? one : many}`;
+
+/** Guests of this restaurant who agreed to texts, narrowed by `where`. */
+async function textableGuests(restaurantId: string, where: SQL): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(customer)
+    .where(and(eq(customer.restaurantId, restaurantId), smsEligible(), where));
+  return n;
+}
 
 /**
  * What turning this automation's texts on would actually reach, in words.
  * Not the size of the SMS list: the welcome text fires at signup, so it reaches
  * nobody already on the list.
  */
-async function ownMessageAudience(restaurantId: string, type: AutomationType): Promise<string> {
+async function ownMessageAudience(
+  restaurantId: string,
+  type: AutomationType,
+  status: string
+): Promise<string> {
   if (type === 'referral') {
     // The opposite of the welcome switch, like the reminder's: guests already
     // inside the invite window are owed a text on the next hourly pass. While
     // the programme is off nothing is owed at all, and the sentence says so
     // rather than counting nobody. The job's own restaurant gates apply.
-    const programme = await automationRow(restaurantId, 'referral');
-    if (programme?.status !== 'active') {
+    if (status !== 'active') {
       return 'The programme is switched off, so no text goes out until you turn it on. When it is on, the invite, and each reward a guest earns, goes by text as well as email.';
     }
     const waiting = await countOwedTexts('referral-invite', { restaurantId });
@@ -124,40 +152,21 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
     if (waiting === 0) {
       return `Nobody is currently inside the invite window, so nothing goes out immediately. ${after}`;
     }
-    return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
+    return `${guests(waiting, 'is', 'are')} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
   }
 
   if (type === 'birthday') {
     // The pool over a year: a guest is texted on their birthday, once.
-    const [row] = await db
-      .select({ n: count() })
-      .from(customer)
-      .where(
-        and(
-          eq(customer.restaurantId, restaurantId),
-          isNotNull(customer.birthdayMonth),
-          isNotNull(customer.smsConsentAt),
-          isNull(customer.smsOptedOutAt)
-        )
-      );
-    const n = Number(row?.n ?? 0);
-    return `${NUM.format(n)} guest${n === 1 ? '' : 's'} have a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
+    const n = await textableGuests(restaurantId, isNotNull(customer.birthdayMonth));
+    return `${guests(n, 'has', 'have')} a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
   }
 
   // Driven by new signups, so the bound is the recent joining rate, not the list.
-  const [row] = await db
-    .select({ n: count() })
-    .from(customer)
-    .where(
-      and(
-        eq(customer.restaurantId, restaurantId),
-        isNotNull(customer.smsConsentAt),
-        isNull(customer.smsOptedOutAt),
-        gte(customer.createdAt, sql`now() - interval '30 days'`)
-      )
-    );
-  const n = Number(row?.n ?? 0);
-  return `Guests already on your list are not texted by this. It goes out as people join. ${NUM.format(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
+  const n = await textableGuests(
+    restaurantId,
+    gte(customer.createdAt, sql`now() - interval '30 days'`)
+  );
+  return `Guests already on your list are not texted by this. It goes out as people join. ${formatCount(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
 }
 
 /**
@@ -170,7 +179,7 @@ async function reminderAudience(restaurantId: string, campaignId: string): Promi
   if (waiting === 0) {
     return 'Nobody is currently inside the reminder window, so nothing goes out immediately. Guests reaching it from now on will be texted as well as emailed.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder window and would be texted on the next hourly run, not just guests from here on. Everyone reaching it afterwards is texted too.`;
+  return `${guests(waiting, 'is', 'are')} already inside the reminder window and would be texted on the next hourly run, not just guests from here on. Everyone reaching it afterwards is texted too.`;
 }
 
 /**
@@ -192,77 +201,49 @@ async function reviewAudience(
   if (waiting === 0) {
     return 'Nobody is currently owed a review text, so nothing goes out immediately. From here on, the text follows a day or two after a guest uses their gift, online or in store.';
   }
-  return `${NUM.format(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
+  return `${guests(waiting, 'has', 'have')} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
 }
 
-const NUM = new Intl.NumberFormat('en-US');
-
-export async function automationPageData(
-  rest: {
-    id: string;
-    timezone: string;
-    pausedAt: Date | null;
-    googleReviewUrl: string | null;
-    redemption: string;
-  },
-  type: AutomationType,
-  origin: string
-) {
+export async function automationPageData(rest: Restaurant, type: AutomationType, origin: string) {
   const found = await findAutomation(rest.id, type);
   // A restaurant provisioned before this automation existed has no row until
   // the admin form's self-heal runs.
-  if (!found) {
-    error(404, `This restaurant has no ${type} offer set up yet.`);
-  }
+  if (!found) error(404, notSetUp(type));
 
   const scope = {
     campaignId: found.campaignId,
     timezone: rest.timezone,
     redemption: modeOf(rest.redemption)
   };
-  const [
-    preview,
-    stats,
-    offers,
-    retired,
-    ownAudience,
-    reminderAudienceText,
-    reviewAudienceText,
-    referral
-  ] = await Promise.all([
-    previewAutomation(rest.id, type, found, origin),
-    automationStats(scope),
-    offerStats(scope),
-    automationTemplates(found.campaignId, { includeRetired: true }),
-    ownMessageAudience(rest.id, type),
-    AUTOMATION_COPY[type].hasReminder
-      ? reminderAudience(rest.id, found.campaignId)
-      : Promise.resolve(null),
-    AUTOMATION_COPY[type].hasReview
-      ? reviewAudience(rest.id, found.campaignId, Boolean(rest.googleReviewUrl))
-      : Promise.resolve(null),
-    type === 'referral'
-      ? automationRow(rest.id, 'welcome').then((welcome) =>
-          referralStats(rest.id, found.campaignId, welcome?.campaignId)
-        )
-      : Promise.resolve(null)
-  ]);
+  const copy = AUTOMATION_COPY[type];
+  const preview = previewAutomation(rest, type, found, origin);
+  const [stats, offers, retired, ownAudience, reminderAudienceText, reviewAudienceText, referral] =
+    await Promise.all([
+      automationStats(scope),
+      offerStats(scope),
+      automationTemplates(found.campaignId, { includeRetired: true }),
+      ownMessageAudience(rest.id, type, found.status),
+      copy.hasReminder ? reminderAudience(rest.id, found.campaignId) : null,
+      copy.hasReview
+        ? reviewAudience(rest.id, found.campaignId, Boolean(rest.googleReviewUrl))
+        : null,
+      type === 'referral'
+        ? automationRow(rest.id, 'welcome').then((welcome) =>
+            referralStats(rest.id, found.campaignId, welcome?.campaignId)
+          )
+        : null
+    ]);
 
   return {
-    type,
-    copy: AUTOMATION_COPY[type],
+    copy,
     /** The offers this automation issues, in the set's own order. */
     offers: found.offers,
     retired: retired.filter((t) => t.retiredAt !== null),
     /** The same figures as the tiles, per offer. */
     offerStats: offers,
     maxOffers: AUTOMATION_POLICY[type].maxOffers,
-    canAddOffer: found.offers.length < AUTOMATION_POLICY[type].maxOffers,
-    plural: AUTOMATION_POLICY[type].maxOffers > 1,
+    canAddOffer: hasRoom(type, found.offers.length),
     status: found.status,
-    // A paused restaurant sends nothing (`canEmail`/`canSms` gate on it), so
-    // the page must not read "Active".
-    paused: rest.pausedAt !== null,
     // The columns themselves, not a boolean: the page renders all three values.
     channels: found.channels,
     reminderChannels: found.reminderChannels,
@@ -281,20 +262,12 @@ export async function automationPageData(
     },
     // The restaurant's day, not the browser's: `new Date()` in the component
     // would shift every bucket.
-    today: localToday(rest.timezone),
-    timezone: rest.timezone
+    today: localToday(rest.timezone)
   };
 }
 
-/** What a refused toggle tells the owner. */
-const TOGGLE_MESSAGES: Record<'no-campaign' | 'text-only', (type: AutomationType) => string> = {
-  'no-campaign': (type) => `This restaurant has no ${type} offer set up yet.`,
-  'text-only': () =>
-    'This campaign is set to send by text only, so this switch cannot turn texts off. That would leave it with no way to reach anyone. Change its channels first.'
-};
-
 export interface AutomationRouteContext {
-  /** Whose restaurant this is — `params.id` for admin, the session for owners. */
+  /** Whose restaurant this is; admins pass the same membership check owners do. */
   resolve: Resolve;
   /** Which automation this page is about, from the route and never the body. */
   type: (event: RequestEvent) => AutomationType;
@@ -302,7 +275,7 @@ export interface AutomationRouteContext {
 
 /** What a refused edit to the offer set tells the owner. */
 const OFFER_SET_MESSAGES: Record<OfferSetFailure, (type: AutomationType) => string> = {
-  'no-campaign': (type) => `This restaurant has no ${type} offer set up yet.`,
+  'no-campaign': notSetUp,
   missing: () => 'That offer is no longer here. Reload the page.',
   cap: (type) =>
     AUTOMATION_POLICY[type].maxOffers === 1
@@ -334,7 +307,7 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     const rest = await resolve(event);
     const kind = type(event);
     const formData = await event.request.formData();
-    return { rest, kind, formData, templateId: formData.get('templateId')?.toString() ?? '' };
+    return { rest, kind, formData, templateId: formText(formData, 'templateId') };
   }
 
   /**
@@ -343,10 +316,10 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
    * empty means "back to the ordering page".
    */
   function offerFields(formData: FormData, kind: AutomationType) {
-    const description = (formData.get('description')?.toString() ?? '').trim();
-    const promo = parsePromoCode(formData.get('promoCode')?.toString() ?? '');
+    const description = formText(formData, 'description');
+    const promo = parsePromoCode(formText(formData, 'promoCode'));
     const link = formData.has('orderingUrl')
-      ? parseOfferLink(formData.get('orderingUrl')?.toString() ?? '')
+      ? parseOfferLink(formText(formData, 'orderingUrl'))
       : { url: undefined, message: null };
     if (!description) return { message: `Please describe the ${kind} offer.` } as const;
     if (promo.message) return { message: promo.message } as const;
@@ -359,12 +332,12 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
     const rest = await resolve(event);
     const kind = type(event);
     const result = await switchTexts(rest.id, kind, column);
-    if (!result.ok) {
-      return fail(result.reason === 'no-campaign' ? 404 : 409, {
-        message: TOGGLE_MESSAGES[result.reason](kind)
-      });
-    }
-    return result;
+    if (result.ok) return result;
+    if (result.reason === 'no-campaign') return fail(404, { message: notSetUp(kind) });
+    return fail(409, {
+      message:
+        'This campaign is set to send by text only, so this switch cannot turn texts off. That would leave it with no way to reach anyone. Change its channels first.'
+    });
   }
 
   const actions: Actions = {
@@ -395,7 +368,7 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
      */
     moveOffer: async (event) => {
       const { rest, kind, formData, templateId } = await offerEdit(event);
-      const direction = formData.get('direction')?.toString();
+      const direction = formText(formData, 'direction');
       if (direction !== 'up' && direction !== 'down') {
         return fail(400, { message: 'That is not a direction.' });
       }
@@ -425,7 +398,7 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
       if (result.ok) return { active: result.active };
       return result.reason === 'always-on'
         ? fail(400, { message: 'The welcome offer cannot be switched off.' })
-        : fail(404, { message: `This restaurant has no ${kind} offer set up yet.` });
+        : fail(404, { message: notSetUp(kind) });
     },
 
     /** How many rewards one guest may earn. Referral only: no other campaign reads the column. */
@@ -436,11 +409,11 @@ export function automationActions({ resolve, type }: AutomationRouteContext) {
         return fail(400, { capMessage: 'Only the referral programme has a reward limit.' });
       }
       const formData = await event.request.formData();
-      const cap = Number((formData.get('cap')?.toString() ?? '').trim() || NaN);
+      const cap = Number(formText(formData, 'cap') || NaN);
       const problem = rewardCapProblem(cap);
       if (problem) return fail(400, { capMessage: problem });
       if (!(await setRewardCap(rest.id, cap))) {
-        return fail(404, { capMessage: `This restaurant has no ${kind} offer set up yet.` });
+        return fail(404, { capMessage: notSetUp(kind) });
       }
       return { capSaved: true as const };
     },

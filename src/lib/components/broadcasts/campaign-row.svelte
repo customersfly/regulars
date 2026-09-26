@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import type { Snippet } from 'svelte';
+  import { ROW } from './lamp';
 
   /**
    * One row in a campaigns list — the shell every one-time campaign is drawn
@@ -35,7 +36,7 @@
      date into one paragraph-long accessible name, where this keeps the link's
      name the title alone. A hairline separates rows inside the card. -->
 <div
-  class="group relative flex items-center gap-3.5 border-t border-muted py-3.5 first:border-t-0 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
+  class="group relative flex items-center gap-3.5 {ROW} has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
 >
   <span
     class="flex size-11 shrink-0 items-center justify-center rounded-xl {filled

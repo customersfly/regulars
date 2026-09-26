@@ -1,13 +1,16 @@
+import { error } from '@sveltejs/kit';
 import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
-import { FETCH_DAYS, localDay } from './dashboard-history';
+import { historyStart, localDay } from './dashboard-history';
 import { REFERRAL_SOURCE, REFERRAL_SOURCE_ID } from './referrals';
 import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { SourceStats } from '$lib/dashboard/stats';
 import type { Redemption } from '$lib/redemption';
-import { countUsed } from './use-rule';
+import { countUsed, welcomeOfferJoin } from './use-rule';
+import { signupUrl } from '$lib/guest-links';
+import { DIRECT_SOURCE } from '$lib/constants';
 
 // Partner codes: a key on the one signup URL. A partner is a source
 // (`customer.partner_id`, written once at signup), not a campaign. A key is only
@@ -18,16 +21,9 @@ export type Partner = typeof partner.$inferSelect;
 /** The query parameter a partner code carries. */
 export const VIA_PARAM = 'via';
 
-/** What a signup with no partner is called wherever sources are listed. */
-export const DIRECT_SOURCE = 'Table card / direct';
-
 /** `/{slug}/vip?via={key}`: the one place a partner code's URL is spelled. */
-export function partnerSignupPath(slug: string, key: string): string {
-  return `/${slug}/vip?${VIA_PARAM}=${encodeURIComponent(key)}`;
-}
-
 export function partnerSignupUrl(origin: string, slug: string, key: string): string {
-  return `${origin}${partnerSignupPath(slug, key)}`;
+  return `${signupUrl(origin, slug)}?${VIA_PARAM}=${encodeURIComponent(key)}`;
 }
 
 /** Keys are stored lowercase; a scanned or typed one is compared the same way. */
@@ -52,6 +48,13 @@ export async function findPartner(restaurantId: string, key: string): Promise<Pa
     .where(and(eq(partner.restaurantId, restaurantId), eq(partner.key, normalized)))
     .limit(1);
   return row;
+}
+
+/** The partner a route's `[key]` names, inside the restaurant the route resolved, or a 404. */
+export async function requirePartner(restaurantId: string, key: string): Promise<Partner> {
+  const found = await findPartner(restaurantId, key);
+  if (!found) error(404, 'There is no partner code with that name.');
+  return found;
 }
 
 export type CreatePartnerResult =
@@ -93,14 +96,6 @@ export async function setPartnerRetired(
   return row;
 }
 
-/** Points a partner at its printable card, or at none. */
-export async function setPartnerPdf(partnerId: string, pdfKey: string | null): Promise<void> {
-  await db
-    .update(partner)
-    .set({ qrPdfKey: pdfKey, qrPdfUploadedAt: pdfKey ? new Date() : null })
-    .where(eq(partner.id, partnerId));
-}
-
 export interface SourceCounts {
   /** Guests who joined through this source. */
   signups: number;
@@ -109,18 +104,9 @@ export interface SourceCounts {
 }
 
 /**
- * The welcome offer joined to each guest, for the "used" half of a count.
- * `offer_customer_active_uq` gives a guest at most one, so the join cannot fan out.
- */
-const welcomeOfferJoin = (welcomeCampaignId: string | undefined) =>
-  welcomeCampaignId
-    ? and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))
-    : sql`false`;
-
-/**
  * Where a guest came from, as one key: the referrals sentinel for a friend's
  * link, else the partner's id, else null for direct. A referred guest never
- * carries a partner (the signup action sees to it), so the order is moot.
+ * carries a partner (`attributionFor` sees to it), so the order is moot.
  */
 const sourceKey = sql<
   string | null
@@ -147,9 +133,7 @@ export async function sourceCounts(
     .where(eq(customer.restaurantId, restaurantId))
     // By position, for the reason given in `signupSources`.
     .groupBy(sql`1`);
-  return new Map(
-    rows.map((r) => [r.partnerId, { signups: Number(r.signups), used: Number(r.used) }])
-  );
+  return new Map(rows.map(({ partnerId, ...counts }) => [partnerId, counts]));
 }
 
 const ZERO: SourceCounts = { signups: 0, used: 0 };
@@ -194,10 +178,7 @@ export async function signupSources(scope: {
     .from(customer)
     .leftJoin(offer, welcomeOfferJoin(scope.welcomeCampaignId))
     .where(
-      and(
-        eq(customer.restaurantId, scope.restaurantId),
-        gte(customer.createdAt, sql`now() - make_interval(days => ${FETCH_DAYS})`)
-      )
+      and(eq(customer.restaurantId, scope.restaurantId), gte(customer.createdAt, historyStart()))
     )
     // By position: Drizzle qualifies a column inside `group by` but not in the
     // select list, so repeating the expression would not match.
@@ -207,8 +188,8 @@ export async function signupSources(scope: {
   const series = new Map<string | null, { signups: DayPoint[]; used: DayPoint[] }>();
   for (const row of rows) {
     const entry = series.get(row.partnerId) ?? { signups: [], used: [] };
-    entry.signups.push({ day: row.day, value: Number(row.signups) });
-    entry.used.push({ day: row.day, value: Number(row.used) });
+    entry.signups.push({ day: row.day, value: row.signups });
+    entry.used.push({ day: row.day, value: row.used });
     series.set(row.partnerId, entry);
   }
 

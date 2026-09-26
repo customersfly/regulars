@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countOf } from '$lib/format';
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import BanIcon from '@lucide/svelte/icons/ban';
@@ -17,15 +18,15 @@
     basePath,
     recipients,
     timezone,
-    /** The restaurant is paused, so a send started now would be refused. */
-    paused = false
+    paused
   }: {
     broadcasts: BroadcastSummary[];
     basePath: string;
     recipients: number;
     /** The restaurant's IANA zone — send times render in it, not the viewer's. */
     timezone: string;
-    paused?: boolean;
+    /** The restaurant is paused, so a send started now would be refused. */
+    paused: boolean;
   } = $props();
 
   // Pinned to the restaurant's zone so SSR and the viewer's browser agree.
@@ -37,7 +38,6 @@
       minute: '2-digit'
     })
   );
-  const num = new Intl.NumberFormat('en-US');
 
   // Keyed by the closed union, so a sixth status is a compile error; the
   // render-site fallback stays because the column reaches this type through a cast.
@@ -65,8 +65,7 @@
       <h2 class={SECTION_TITLE}>One-time campaigns</h2>
       <p class="mt-2 {SECTION_TEXT}">
         Write a message and send it to your VIP list once, with an offer or just news.
-        <span class="tabular-nums">{num.format(recipients)}</span>
-        guest{recipients === 1 ? '' : 's'} would receive one today.
+        <span class="tabular-nums">{countOf(recipients, 'guest')}</span> would receive one today.
         {#if paused}
           <span class="text-destructive">Sending is paused.</span>
         {/if}
@@ -91,7 +90,7 @@
           description={b.subject || b.smsBody || undefined}
         >
           {#snippet badge()}
-            <BroadcastStatus broadcast={b} showCounts />
+            <BroadcastStatus broadcast={b} />
           {/snippet}
           {#snippet right()}
             {#if sendTime}

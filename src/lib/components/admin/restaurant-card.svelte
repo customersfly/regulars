@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countOf, formatCount } from '$lib/format';
   import Chip from '$lib/components/admin/chip.svelte';
   import MarkTile from '$lib/components/admin/mark-tile.svelte';
   import RestaurantLinks from '$lib/components/admin/restaurant-links.svelte';
@@ -23,7 +24,7 @@
         clicks: number;
         lastSignup: string | null;
         quiet: boolean;
-        /** One point per local day, oldest first; see `SPARK_DAYS`. */
+        /** One point per local day, oldest first; see `restaurantActivity`. */
         signupDays: readonly number[];
       };
     };
@@ -61,9 +62,7 @@
         <!-- Zero-suppressed; links straight to the worklist. -->
         {#if r.failedSends}
           <a href="/admin/restaurants/{r.id}/sends" class="underline-offset-4 hover:underline">
-            <Chip tone="alert">
-              {r.failedSends} failed {r.failedSends === 1 ? 'send' : 'sends'}
-            </Chip>
+            <Chip tone="alert">{countOf(r.failedSends, 'failed send')}</Chip>
           </a>
         {/if}
       </div>
@@ -80,17 +79,13 @@
           <div class="w-16">
             <Sparkline values={r.activity.signupDays} form="line" />
           </div>
-          <p class="font-display text-xl whitespace-nowrap">
-            {r.activity.vips}
-            {r.activity.vips === 1 ? 'VIP' : 'VIPs'}
-          </p>
+          <p class="font-display text-xl whitespace-nowrap">{countOf(r.activity.vips, 'VIP')}</p>
         </div>
         <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-          {r.activity.clicks} clicked, all offers
+          {formatCount(r.activity.clicks)} clicked, all offers
         </p>
         <p class="text-[13px] leading-relaxed text-muted-foreground">
-          {weekTotal}
-          {weekTotal === 1 ? 'signup' : 'signups'} in the last 7 days{#if r.activity.lastSignup}
+          {countOf(weekTotal, 'signup')} in the last 7 days{#if r.activity.lastSignup}
             <!-- A quiet restaurant loses the muting rather than gaining a colour: a nudge, not an alert. -->
             &nbsp;·
             <span class={r.activity.quiet ? 'text-foreground' : ''}>

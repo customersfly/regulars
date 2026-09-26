@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEnv } from '../../../tests/support/env';
-import { server, TWILIO_SEND_URL } from '../../../tests/support/msw';
+import { interceptRequests, server, TWILIO_SEND_URL } from '../../../tests/support/msw';
 
 /**
  * The Twilio adapter against a fake Twilio. `configure` sets every variable
@@ -18,9 +18,7 @@ function configure(over: Record<string, string> = {}) {
   });
 }
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
-afterAll(() => server.close());
+interceptRequests();
 
 async function freshTwilio() {
   vi.resetModules();

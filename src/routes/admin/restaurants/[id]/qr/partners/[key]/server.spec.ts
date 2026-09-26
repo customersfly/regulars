@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findPartner } from '$lib/server/partners';
 import { resetDb } from '../../../../../../../tests/support/db';
-import { fakeBucket, type FakeBucket } from '../../../../../../../tests/support/r2';
+import { thrownBy } from '../../../../../../../tests/support/thrown';
+import { fakeBucket, pdfFile, type FakeBucket } from '../../../../../../../tests/support/r2';
+import { formEvent } from '../../../../../../../tests/support/requests';
 import { makePartner, makeRestaurant, makeWelcome } from '../../../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
@@ -11,28 +13,15 @@ import { actions, load } from './+page.server';
  * the `calls` log on the fake bucket is what proves it held.
  */
 
-function eventFor(id: string, key: string, opts: { file?: File | null; bucket?: FakeBucket } = {}) {
-  const form = new FormData();
-  if (opts.file) form.set('pdf', opts.file);
-  return {
+const eventFor = (id: string, key: string, opts: { file?: File; bucket?: FakeBucket } = {}) =>
+  ({
     params: { id, key },
-    url: new URL(`https://test.local/admin/restaurants/${id}/qr/partners/${key}`),
-    request: { formData: async () => form },
+    ...formEvent(
+      `https://test.local/admin/restaurants/${id}/qr/partners/${key}`,
+      opts.file ? { pdf: opts.file } : {}
+    ),
     platform: { env: { UPLOADS: opts.bucket ?? fakeBucket() } }
-  } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
-}
-
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
-}
-
-const pdfFile = () => new File(['%PDF-1.7\nfake body'], 'card.pdf', { type: 'application/pdf' });
+  }) as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
 
 type Loaded = {
   signupUrl: string;

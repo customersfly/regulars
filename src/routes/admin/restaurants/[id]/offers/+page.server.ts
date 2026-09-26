@@ -4,8 +4,8 @@ import { parsePage } from '$lib/server/paging';
 import { listOffers, offerTotals, parseFilter } from '$lib/server/offer-list';
 import type { PageServerLoad } from './$types';
 
-// Wiring only. Authorization is the /admin guard in +layout.server.ts, which
-// every route under the prefix inherits.
+// Wiring only. Authorization is the /admin guard in hooks.server.ts, which the
+// admin layout repeats.
 //
 // No actions: an offer is a tracked link, and there is nothing on it to
 // correct by hand — no redemption to undo, no check to record, no expiry to
@@ -19,14 +19,5 @@ export const load: PageServerLoad = async (event) => {
     listOffers(rest.id, parsePage(event.url), filter, query),
     offerTotals(rest.id)
   ]);
-  return {
-    restaurant: rest,
-    filter,
-    query,
-    offers,
-    totals,
-    // Which doors the links have, so the page offers the redemption filter
-    // only where a guest could produce one.
-    redemption: rest.redemption
-  };
+  return { filter, query, offers, totals };
 };
