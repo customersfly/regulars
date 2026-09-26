@@ -68,46 +68,51 @@ export interface AutomationCopy {
   /** When this one sends, in the guest's terms. */
   subtitle: string;
   placeholder: string;
-  /** The policy's, carried for the page. */
-  canSwitchOff: boolean;
-  /** Which follow-up stages this campaign's offers get: derived via `stageFollows`, never written by hand. */
-  hasReminder: boolean;
-  hasReview: boolean;
   /** Who gets the email, in this campaign's own terms. */
   emailAudience: string;
+  /** The policy's, carried for the page. */
+  canSwitchOff: boolean;
+  /** Which follow-up stages this campaign's offers get, from `stageFollows`. */
+  hasReminder: boolean;
+  hasReview: boolean;
 }
 
+/**
+ * An automation's own words, with the facts its policy and the stage records
+ * decide: those are derived, never written by hand.
+ */
+const described = (
+  type: AutomationType,
+  words: Pick<AutomationCopy, 'title' | 'subtitle' | 'placeholder' | 'emailAudience'>
+): AutomationCopy => ({
+  ...words,
+  canSwitchOff: AUTOMATION_POLICY[type].canSwitchOff,
+  hasReminder: stageFollows('reminder', type),
+  hasReview: stageFollows('review-request', type)
+});
+
 /** How each automation introduces itself, in the guest's terms. */
-export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
-  welcome: {
+const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
+  welcome: described('welcome', {
     title: 'Welcome offer',
     subtitle: 'Sent the moment a guest joins your VIP list.',
     placeholder: 'A free tiramisù on your next visit',
-    canSwitchOff: AUTOMATION_POLICY.welcome.canSwitchOff,
-    hasReminder: stageFollows('reminder', 'welcome'),
-    hasReview: stageFollows('review-request', 'welcome'),
     emailAudience: 'Every guest who joins your VIP list is emailed this.'
-  },
-  birthday: {
+  }),
+  birthday: described('birthday', {
     title: 'Birthday offer',
     subtitle: "Sent on a guest's birthday, in the morning.",
     placeholder: 'A free dessert to celebrate your birthday',
-    canSwitchOff: AUTOMATION_POLICY.birthday.canSwitchOff,
-    hasReminder: stageFollows('reminder', 'birthday'),
-    hasReview: stageFollows('review-request', 'birthday'),
     emailAudience: 'Emailed to guests who gave you their birthday, on the day itself.'
-  },
-  referral: {
+  }),
+  referral: described('referral', {
     title: 'Refer a friend',
     subtitle:
       'Guests who joined at your restaurant are invited to share a personal link about an hour after using their welcome gift. When a friend they invite uses theirs, the guest gets this reward.',
     placeholder: REFERRAL_DEFAULTS.description,
-    canSwitchOff: AUTOMATION_POLICY.referral.canSwitchOff,
-    hasReminder: stageFollows('reminder', 'referral'),
-    hasReview: stageFollows('review-request', 'referral'),
     emailAudience:
       'The invite is emailed to guests who joined at your restaurant, and the reward to guests whose friend came in.'
-  }
+  })
 };
 
 /** "1 guest is", "3 guests are": the count an audience sentence opens with. */
