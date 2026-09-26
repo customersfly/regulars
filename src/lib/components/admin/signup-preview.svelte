@@ -26,7 +26,7 @@
     /** The first welcome offer, the one this form edits. A welcome can offer several; this draws one. */
     offerDescription: string;
     welcomePromoCode: string;
-    /** The form's raw select value; anything but the two in-store modes draws the online hop. */
+    /** The form's raw select value; each door the mode has draws its own row. */
     redemption: string;
     orderingUrl: string;
     /** A logo picked but not yet uploaded. */

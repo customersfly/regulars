@@ -83,21 +83,21 @@
 
   // Where each setup gap is repaired: the owner-owned ones open the owner's
   // Settings in a new tab, the rest are sections of this page.
-  let SETUP_TARGETS = $derived<
-    Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>
-  >({
-    'ordering-url': {
-      href: `/dashboard/${data.restaurant.slug}/settings#ordering-site`,
-      external: true
-    },
-    address: { href: '#identity' },
-    'review-link': { href: '#contact' },
-    'contact-email': {
-      href: `/dashboard/${data.restaurant.slug}/settings#guest-replies`,
-      external: true
-    },
-    owner: { href: '#access' }
-  });
+  let setupTargets = $derived<Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>>(
+    {
+      'ordering-url': {
+        href: `/dashboard/${data.restaurant.slug}/settings#ordering-site`,
+        external: true
+      },
+      address: { href: '#identity' },
+      'review-link': { href: '#contact' },
+      'contact-email': {
+        href: `/dashboard/${data.restaurant.slug}/settings#guest-replies`,
+        external: true
+      },
+      owner: { href: '#access' }
+    }
+  );
 
   // The demo's rows are visitors' walkthroughs, purged after a week, so its counts say so.
   let isDemo = $derived(data.setup.kind === 'demo');
@@ -230,7 +230,7 @@
           state={data.setup}
           variant="checklist"
           checks={data.setupChecks}
-          targets={SETUP_TARGETS}
+          targets={setupTargets}
         />
       </div>
     </section>
