@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
@@ -47,6 +48,13 @@ export async function findPartner(restaurantId: string, key: string): Promise<Pa
     .where(and(eq(partner.restaurantId, restaurantId), eq(partner.key, normalized)))
     .limit(1);
   return row;
+}
+
+/** The partner a route's `[key]` names, inside the restaurant the route resolved, or a 404. */
+export async function requirePartner(restaurantId: string, key: string): Promise<Partner> {
+  const found = await findPartner(restaurantId, key);
+  if (!found) error(404, 'There is no partner code with that name.');
+  return found;
 }
 
 export type CreatePartnerResult =

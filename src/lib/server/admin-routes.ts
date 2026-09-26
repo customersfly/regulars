@@ -2,7 +2,7 @@ import { error, type RequestEvent } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { restaurant } from './db/schema';
-import { findPartner } from './partners';
+import { requirePartner } from './partners';
 import { modeOf } from '$lib/redemption';
 
 /**
@@ -24,9 +24,7 @@ export async function restaurantFromParams(event: Pick<RequestEvent, 'params'>) 
 /** The partner code an `…/qr/partners/[key]/…` route is about, looked up inside its restaurant. */
 export async function partnerFromParams(event: Pick<RequestEvent, 'params'>) {
   const rest = await restaurantFromParams(event);
-  const partner = await findPartner(rest.id, event.params.key ?? '');
-  if (!partner) error(404, 'There is no partner code with that name.');
-  return { rest, partner };
+  return { rest, partner: await requirePartner(rest.id, event.params.key ?? '') };
 }
 
 /**
