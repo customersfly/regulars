@@ -195,28 +195,22 @@ async function countRemainingRecipients(
 
 /** Recipients by state, messages by channel, per run. */
 const PROGRESS_COLUMNS = {
-  sent: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'sent')`,
-  failed: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'failed')`,
-  pending: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'pending')`,
+  sent: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'sent')::int`,
+  failed: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'failed')::int`,
+  pending: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} = 'pending')::int`,
   // The per-status counts overlap on a two-channel run; `worked` is the overlap-free one.
-  worked: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} <> 'pending')`,
-  smsSent: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'sent')`,
-  smsFailed: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'failed')`
+  worked: sql<number>`count(distinct ${message.customerId}) filter (where ${message.status} <> 'pending')::int`,
+  smsSent: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'sent')::int`,
+  smsFailed: sql<number>`count(*) filter (where ${message.channel} = 'sms' and ${message.status} = 'failed')::int`
 } as const;
 
-/** A run's counts as numbers, or zeros for a campaign with no run yet. Always a fresh object. */
-function toProgress(
-  row?: Record<Exclude<keyof BroadcastProgress, 'remaining'>, unknown>
-): BroadcastProgress {
-  return {
-    sent: Number(row?.sent ?? 0),
-    failed: Number(row?.failed ?? 0),
-    pending: Number(row?.pending ?? 0),
-    worked: Number(row?.worked ?? 0),
-    remaining: null,
-    smsSent: Number(row?.smsSent ?? 0),
-    smsFailed: Number(row?.smsFailed ?? 0)
-  };
+type RunCounts = Omit<BroadcastProgress, 'remaining'>;
+
+const NO_RUN: RunCounts = { sent: 0, failed: 0, pending: 0, worked: 0, smsSent: 0, smsFailed: 0 };
+
+/** A run's counts, or zeros for a campaign with no run yet. Always a fresh object. */
+function toProgress(counts: RunCounts = NO_RUN): BroadcastProgress {
+  return { ...counts, remaining: null };
 }
 
 /**
@@ -246,7 +240,7 @@ async function summarize(
         .where(inArray(message.runId, runIds))
         .groupBy(message.runId)
     : [];
-  const countsByRun = new Map(counts.map((c) => [c.runId, c]));
+  const countsByRun = new Map(counts.map(({ runId, ...c }) => [runId, c]));
 
   return Promise.all(
     campaigns.map(async (c) => {

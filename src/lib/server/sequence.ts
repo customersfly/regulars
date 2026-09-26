@@ -23,8 +23,8 @@ import { logError } from './log';
 /**
  * The hourly run of the message sequence: the referral rewards, then each
  * follow-up stage (`stages.ts`) drained across pages rather than sent as one
- * fixed batch, all spending from one `Pass`. The welcome send lives in the
- * signup action.
+ * fixed batch, all spending from one `Pass`. The welcome is sent at signup, by
+ * `enrollment.ts`.
  */
 
 /**

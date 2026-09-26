@@ -1,15 +1,15 @@
-import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { offer, offerItem, offerTemplate } from './db/schema';
-import { BY_DAY, localDay } from './dashboard-history';
+import { offersByDay } from './dashboard-history';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { Redemption } from '$lib/redemption';
 import { countUsed, useRate } from './use-rule';
 
 /**
- * How one campaign is doing. The bucketing helpers come from
- * `dashboard-history.ts`: a second `to_char(… at time zone …)` would be a
- * second answer to which day a late-evening click fell on.
+ * How one campaign is doing. The daily series is `offersByDay`, the
+ * dashboard's own: a second `to_char(… at time zone …)` would be a second
+ * answer to which day a late-evening click fell on.
  */
 
 /** Days fetched for the series: the chart's 30, plus margin at the edges. */
@@ -109,25 +109,13 @@ export async function offerStats(scope: StatsScope): Promise<OfferStat[]> {
 
 /** The totals, plus the daily series the automation's own page charts. */
 export async function automationStats(scope: StatsScope): Promise<AutomationStats> {
-  /** This campaign's offers stamped at `column`, counted by the restaurant's day. */
-  const daily = (column: typeof offer.clickedAt | typeof offer.redeemedAt) =>
-    db
-      .select({ day: localDay(column, scope.timezone), value: sql<number>`count(*)::int` })
-      .from(offer)
-      .where(
-        and(
-          eq(offer.campaignId, scope.campaignId),
-          isNotNull(column),
-          gte(column, sql`now() - make_interval(days => ${WINDOW_DAYS})`)
-        )
-      )
-      .groupBy(BY_DAY)
-      .orderBy(BY_DAY);
+  const since = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
+  const campaignOffers = eq(offer.campaignId, scope.campaignId);
 
   const [totals, clicks, redemptions] = await Promise.all([
     automationTotals(scope),
-    daily(offer.clickedAt),
-    daily(offer.redeemedAt)
+    offersByDay(offer.clickedAt, scope.timezone, since, campaignOffers),
+    offersByDay(offer.redeemedAt, scope.timezone, since, campaignOffers)
   ]);
 
   return { ...totals, clicks, redemptions };

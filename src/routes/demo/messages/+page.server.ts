@@ -1,7 +1,7 @@
 import { generateToken } from '$lib/server/codes';
 import { giftsToShow } from '$lib/server/offer-items';
 import { DEMO_SLUG, demoVisit } from '$lib/server/demo';
-import { previewMessage } from '$lib/server/automation-preview';
+import { previewMessage, SAMPLE_GUEST } from '$lib/server/automation-preview';
 import type { Message } from '$lib/server/messages';
 import { sendsSms } from '$lib/sms';
 import { firstName } from '$lib/guest-name';
@@ -30,10 +30,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   // would leave the text room the real send has to clamp, and report a segment
   // count no real message has. The previews are sandboxed, so no link is followed.
   const offer = { token: visitor?.token ?? generateToken() };
-  const guest = {
-    name: visitor?.name ?? 'Sofia',
-    unsubscribeToken: visitor?.unsubscribeToken ?? 'sample'
-  };
+  const guest = visitor ?? SAMPLE_GUEST;
 
   /** One stage's two messages, composed as the real send composes them. */
   const render = (message: Message, texts: boolean, live = false) => {

@@ -4,12 +4,10 @@ import { campaignRun, customer, message, offer } from './db/schema';
 import { deliver, heldBudget, Pacer, runLedger, sendBudget, type SmsBudget } from './delivery';
 import { isEmailConfigured } from './email/resend';
 import { compose, type Message, type Sender } from './messages';
-import { ensureOfferItems, issueOffer, listOfferItems, type PlannedItem } from './offer-items';
-import { generateToken } from './codes';
+import { ensureOfferItems, issueOrAdopt, listOfferItems, type PlannedItem } from './offer-items';
 import { emailEligibleRow, smsEligibleRow } from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
-import { uniqueViolationConstraint } from './validation';
 import { logError } from './log';
 
 /**
@@ -192,38 +190,30 @@ async function ensureOffer(
 ): Promise<IssuedOffer> {
   const items = singleItem(planned);
 
-  for (let attempt = 1; ; attempt++) {
-    try {
-      // Offer and gift in one statement; it returns everything the message
-      // needs, so the per-recipient path stays at one query.
-      const created = await issueOffer({ ...args, token: generateToken() }, items);
-      return { id: created.id, token: created.token, promoCode: created.items[0].promoCode };
-    } catch (e) {
-      const constraint = uniqueViolationConstraint(e);
-      if (constraint === null) throw e;
-      if (constraint.includes('offer_customer_active')) {
-        // The full unique index guarantees at most one row per (customer,
-        // send), so customer + run names it exactly.
-        const [existing] = await db
-          .select({ id: offer.id, token: offer.token })
-          .from(offer)
-          .where(and(eq(offer.customerId, args.customerId), eq(offer.runId, args.runId)))
-          .limit(1);
-        if (existing) {
-          // Top the adopted offer up before reading its gift back: an offer
-          // with no gift is a page that 404s at the guest.
-          await ensureOfferItems(existing.id, items);
-          const [gift] = await listOfferItems(existing.id);
-          return { ...existing, promoCode: gift?.promoCode ?? planned.promoCode };
-        }
-        // Conflicted a moment ago and gone now: deleted from under us. The
-        // next tick's insert goes through cleanly.
-        throw e;
-      }
-      // A token collision — vanishingly rare, retry with fresh values.
-      if (attempt >= 3) throw e;
-    }
+  const result = await issueOrAdopt(args, items, async () => {
+    // The full unique index guarantees at most one row per (customer, send),
+    // so customer + run names it exactly.
+    const [existing] = await db
+      .select({ id: offer.id, token: offer.token })
+      .from(offer)
+      .where(and(eq(offer.customerId, args.customerId), eq(offer.runId, args.runId)))
+      .limit(1);
+    return existing;
+  });
+
+  // Offer and gift in one statement; it returns everything the message needs,
+  // so the per-recipient path stays at one query.
+  if ('created' in result) {
+    const { id, token, items: issued } = result.created;
+    return { id, token, promoCode: issued[0].promoCode };
   }
+
+  // Top the adopted offer up before reading its gift back: an offer with no
+  // gift is a page that 404s at the guest.
+  const { id, token } = result.adopted;
+  await ensureOfferItems(id, items);
+  const [gift] = await listOfferItems(id);
+  return { id, token, promoCode: gift?.promoCode ?? planned.promoCode };
 }
 
 /**

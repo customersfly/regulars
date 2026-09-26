@@ -11,7 +11,7 @@ export interface LeadNotificationData {
 }
 
 // Internal alert to CustomersFly (LEAD_NOTIFY_EMAIL) when a demo visitor
-// checks "I run a restaurant — tell me about CustomersFly."
+// checks "I run a restaurant. Tell me about CustomersFly."
 export function leadNotificationEmail(data: LeadNotificationData): EmailMessage {
   const subject = `New demo lead: ${data.name}`;
   const rows: [string, string][] = [

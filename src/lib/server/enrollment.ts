@@ -12,7 +12,7 @@ import { compose, senderLetterhead } from './messages';
 import {
   ensureOfferItems,
   giftsToShow,
-  issueOffer,
+  issueOrAdopt,
   listOfferItems,
   type OfferItemSnapshot
 } from './offer-items';
@@ -456,35 +456,17 @@ async function welcomeOffer(
   };
 
   let adopted = returning ? await held() : undefined;
-  for (let attempt = 1; !adopted; attempt++) {
-    try {
-      const created = await issueOffer(
-        {
-          token: generateToken(),
-          restaurantId,
-          customerId,
-          campaignId: welcome.campaignId
-        },
-        planned
-      );
-      return {
-        offer: { id: created.id, token: created.token },
-        gifts: created.items,
-        adopted: false
-      };
-    } catch (e) {
-      const constraint = uniqueViolationConstraint(e);
-      if (constraint === null) throw e;
-      // Matched by name, which is why offer_customer_active_uq keeps that name
-      // across schema changes. A concurrent request issued it first: adopt it.
-      if (constraint.includes('offer_customer_active')) {
-        adopted = await held();
-        if (!adopted) throw e;
-        break;
-      }
-      // A token collision: retry with fresh values a few times.
-      if (attempt >= 3) throw e;
+  if (!adopted) {
+    const result = await issueOrAdopt(
+      { restaurantId, customerId, campaignId: welcome.campaignId },
+      planned,
+      held
+    );
+    if ('created' in result) {
+      const { id, token, items } = result.created;
+      return { offer: { id, token }, gifts: items, adopted: false };
     }
+    adopted = result.adopted;
   }
 
   await ensureOfferItems(adopted.id, planned);
