@@ -177,12 +177,15 @@
   </div>
 {:else}
   <!-- A search is checked before the filter: "none issued yet" under a search
-       for one guest would read as the restaurant having no offers at all. -->
+       for one guest would read as the restaurant having no offers at all. With
+       a filter too, the guest may well exist and only the filter left nothing. -->
   <EmptyCard
     title={data.offers.total
       ? 'No offers on this page'
       : data.query
-        ? 'No guest matches that'
+        ? data.filter === 'all'
+          ? 'No guest matches that'
+          : 'Nothing matches that search and filter'
         : data.filter === 'all'
           ? 'No offers issued yet'
           : 'Nothing matches that filter'}
@@ -190,8 +193,10 @@
   >
     {#if data.offers.total}
       That page number is past the end of the list.
-    {:else if data.query}
+    {:else if data.query && data.filter === 'all'}
       Nobody's name, email or phone contains “{data.query}”.
+    {:else if data.query}
+      No offer to a guest whose name, email or phone contains “{data.query}” fits that filter.
     {:else if data.filter === 'all'}
       An offer is issued the moment a guest signs up, and again by each automation that runs.
     {:else if data.filter === 'clicked'}

@@ -1,12 +1,14 @@
-import { DAY_MS } from '$lib/wall-clock';
 /**
  * Turning a restaurant's daily history into the buckets a chart draws. Framework-free.
  *
  * A day is `'YYYY-MM-DD'` in the restaurant's timezone, decided by the server;
  * nothing here asks the browser what day it is. Date arithmetic uses UTC
- * midnight so DST can never skip or repeat a day, which means a bucket's `date`
- * must be formatted with `timeZone: 'UTC'` (`dayFormat` does).
+ * midnight so DST can never skip or repeat a day, which means a day read as a
+ * `Date` (a bucket's `date`) must be formatted with `timeZone: 'UTC'`, as
+ * `dayFormat` does with a bucket's `start` day.
  */
+
+import { DAY_MS } from '$lib/wall-clock';
 
 export type Grain = 'day' | 'week';
 
@@ -197,8 +199,7 @@ export function levelAt(
 
 /**
  * The day before a range's first day. A level gained "in the last 30 days" is
- * measured from the reading before they began, by `levelDelta` and the review
- * chart alike, so the two cannot disagree.
+ * measured from the reading before they began; the review chart opens there.
  */
 export function windowOpenedOn(today: string, range: Range): string {
   return addDays(today, -range.days);

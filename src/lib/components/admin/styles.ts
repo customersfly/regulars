@@ -2,8 +2,9 @@
  * The class strings the console repeats: two secondary buttons and its tables.
  *
  * They live here rather than in `ui/` because the shared components they are
- * applied over (`Button`, `Table`) are not the console's to restyle. When the
- * foundation grows a charcoal button variant, the buttons collapse into it.
+ * applied over (`Button`, `Table`) are not the console's to restyle. `Button`
+ * has since grown `cta-charcoal` with the same fill, but moving `INK_BUTTON` onto
+ * it drops the ghost variant's dark-mode hover: a design call, not a tidy-up.
  */
 
 /** Charcoal: the brief's `bg-foreground text-background`. Applied over `variant="ghost"`. */

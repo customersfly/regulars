@@ -26,7 +26,7 @@ export type ReviewChartState =
  * Net new reviews across the window, bucketed for the chart. Plotted as the gain
  * rather than the total, so the y-axis starts at zero without being truncated.
  * The opening level is the reading on the day before the window's first day
- * (`windowOpenedOn`), the same one `levelDelta` measures a window's gain from.
+ * (`windowOpenedOn`).
  */
 export function reviewChartState(input: {
   today: string;

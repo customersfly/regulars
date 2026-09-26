@@ -18,7 +18,7 @@ export type SetupCheckKey = 'ordering-url' | 'address' | 'review-link' | 'contac
 
 export interface SetupCheck {
   key: SetupCheckKey;
-  /** The check named as the gap, for a table cell. */
+  /** The check named as the gap: a chip, and the checklist's missing lines. */
   label: string;
   /** The check named as the thing, for surfaces that list settled checks under a tick. */
   have: string;

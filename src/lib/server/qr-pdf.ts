@@ -14,7 +14,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 export const QR_PDF_ACCEPT_ATTR = 'application/pdf,.pdf';
 
-export type QrPdfUpload =
+type QrPdfUpload =
   | { status: 'none' }
   | { status: 'invalid'; message: string }
   | ({ status: 'ok'; body: ArrayBuffer } & Upload);

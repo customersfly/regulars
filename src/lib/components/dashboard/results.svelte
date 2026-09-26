@@ -209,7 +209,7 @@
 <!-- The shape of the thing the page is about, beside what just happened. -->
 <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
   <TrendCard
-    title="Signups by day"
+    title="Signups by {range.grain}"
     description={signupsCaption}
     form="bar"
     buckets={signupBuckets}

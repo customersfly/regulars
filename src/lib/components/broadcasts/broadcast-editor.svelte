@@ -435,12 +435,15 @@
         {#if editable}
           <Field.Field>
             <Field.FieldLabel for="scheduledFor" class={LABEL}>Send at</Field.FieldLabel>
-            <!-- Posted by the confirmation dialog's own form, which carries it hidden. -->
+            <!-- Posted by the confirmation dialog's own form, which carries it hidden.
+                 Unnamed but still `form`-associated, so its `min` refuses a past time
+                 before that form submits. -->
             <Input
               id="scheduledFor"
               type="datetime-local"
               min={nowLocal}
               bind:value={values.scheduledFor}
+              form="start-form"
               class={INPUT}
             />
             <Field.FieldDescription class={HINT}>
@@ -483,7 +486,7 @@
               </AlertDialog.Header>
               <AlertDialog.Footer class={DIALOG_FOOT}>
                 <AlertDialog.Cancel size="cta-sm" class={OUTLINE_BTN}>Cancel</AlertDialog.Cancel>
-                <form method="post" action="?/start" use:enhance={track}>
+                <form id="start-form" method="post" action="?/start" use:enhance={track}>
                   <input type="hidden" name="scheduledFor" value={values.scheduledFor} />
                   <AlertDialog.Action
                     type="submit"
