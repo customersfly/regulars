@@ -111,7 +111,9 @@
     <SearchIcon
       class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
     />
+    <!-- The id is the one `restaurant-fields` labels the lookup with. -->
     <Input
+      id="place-search"
       bind:value={query}
       {onkeydown}
       autocomplete="off"
