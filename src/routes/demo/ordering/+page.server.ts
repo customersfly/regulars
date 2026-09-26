@@ -1,4 +1,4 @@
-import { DEMO_SLUG, demoVisit } from '$lib/server/demo';
+import { demoVisit } from '$lib/server/demo';
 import { chosenOf } from '$lib/server/offer-items';
 import { findAutomation } from '$lib/server/automations';
 import type { PageServerLoad } from './$types';
@@ -17,7 +17,6 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
   return {
     restaurantName: rest.name,
-    demoSlug: DEMO_SLUG,
     offerDescription: own?.description ?? welcome?.description ?? '',
     promoCode: own?.promoCode ?? welcome?.promoCode ?? null,
     /** Whether the visitor got here with an offer of their own behind them. */
