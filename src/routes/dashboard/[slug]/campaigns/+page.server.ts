@@ -6,12 +6,12 @@ import type { Actions, PageServerLoad } from './$types';
 // a POST runs no parent load, so it is the only thing in front of them.
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
   return listPageData(rest);
 };
 
 export const actions: Actions = broadcastActions({
-  resolve: (event) => requireMembership(event, event.params.slug ?? ''),
+  resolve: requireMembership,
   basePath: (event) => `/dashboard/${event.params.slug ?? ''}/campaigns`,
   campaignId: () => ''
 });

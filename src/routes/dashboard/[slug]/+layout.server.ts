@@ -10,7 +10,7 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async (event) => {
   const user = ownerAccount(event);
   const [restaurant, restaurants] = await Promise.all([
-    requireMembership(event, event.params.slug),
+    requireMembership(event),
     restaurantsFor(user)
   ]);
 

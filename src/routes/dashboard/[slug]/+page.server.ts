@@ -6,7 +6,7 @@ import { qrSvg } from '$lib/server/qr';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
 
   // The demo restaurant's view draws the same numbers `/demo/dashboard` does.
   // Its activity list is empty rather than invented: every row in that card is

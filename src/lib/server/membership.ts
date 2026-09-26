@@ -59,12 +59,13 @@ export function ownerAccount(event: Pick<RequestEvent, 'locals' | 'url'>): Sessi
 }
 
 /**
- * The restaurant an owner-facing route is looking at, verified. For an owner
- * the membership lookup is the whole authorization; for an admin the role is,
- * so the slug only has to exist.
+ * The restaurant a `/dashboard/[slug]/…` route is looking at, verified. For an
+ * owner the membership lookup is the whole authorization; for an admin the
+ * role is, so the slug only has to exist.
  */
-export async function requireMembership(event: RequestEvent, slug: string) {
+export async function requireMembership(event: Pick<RequestEvent, 'locals' | 'url' | 'params'>) {
   const account = ownerAccount(event);
+  const slug = event.params.slug ?? '';
 
   const [row] = isAdmin(account)
     ? await db

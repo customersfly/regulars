@@ -7,6 +7,6 @@ import type { RequestHandler } from './$types';
  * `requireMembership` here is the entire authorization.
  */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
   return signupQrFile(event.url.origin, rest.slug, 'png');
 };

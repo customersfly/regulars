@@ -13,7 +13,7 @@ import type { RequestHandler } from './$types';
  * `requireMembership` is the whole authorization.
  */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
   const partner = await requirePartner(rest.id, event.params.key);
   if (!partner.qrPdfKey) error(404, 'No card has been made for this partner yet.');
   return cardPdfFile(event.platform, partner.qrPdfKey, rest.slug, partner.key);

@@ -17,7 +17,7 @@ import type { Actions, PageServerLoad } from './$types';
  * provisioning facts (name, address, review link) stay with the admin form.
  */
 export const load: PageServerLoad = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
   return {
     restaurantName: rest.name,
     slug: rest.slug,
@@ -59,7 +59,7 @@ export const actions: Actions = {
 
   /** Validation matches the admin form: required when the mode has an online door, http(s) when present. */
   saveOrderingUrl: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
+    const rest = await requireMembership(event);
     const orderingUrl = formText(await event.request.formData(), 'orderingUrl');
 
     if (!orderingUrl && redeemsOnline(rest.redemption)) {
@@ -84,7 +84,7 @@ export const actions: Actions = {
    * contact email is a state `setupGaps` and the templates already handle.
    */
   saveContactEmail: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
+    const rest = await requireMembership(event);
     const contactEmail = formText(await event.request.formData(), 'contactEmail').toLowerCase();
 
     if (contactEmail && !EMAIL_RE.test(contactEmail)) {
@@ -102,7 +102,7 @@ export const actions: Actions = {
    * there is measured for AA on the guest cream. The house amber stores null.
    */
   saveAccent: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
+    const rest = await requireMembership(event);
     const accent = parseGuestAccent(formText(await event.request.formData(), 'accent'));
     if (!accent) return fail(400, { accentMessage: 'Please choose one of the inks shown.' });
 
@@ -115,7 +115,7 @@ export const actions: Actions = {
 
   /** `replaceUpload`'s order: a failure part-way never leaves the row naming a logo already gone. */
   uploadLogo: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
+    const rest = await requireMembership(event);
     const upload = readLogoUpload((await event.request.formData()).get('logo'));
     if (upload.status === 'none') return fail(400, { message: 'Choose an image first.' });
     if (upload.status === 'invalid') return fail(400, { message: upload.message });
@@ -135,7 +135,7 @@ export const actions: Actions = {
   },
 
   removeLogo: async (event) => {
-    const rest = await requireMembership(event, event.params.slug);
+    const rest = await requireMembership(event);
     if (!rest.logoKey) return { removed: true as const };
 
     const removed = await removeUpload(event.platform?.env.UPLOADS, rest.logoKey, () =>

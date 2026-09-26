@@ -13,7 +13,7 @@ import type { RequestHandler } from './$types';
  * matches nothing.
  */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
   const partner = await requirePartner(rest.id, event.params.key);
   return signupQrFile(event.url.origin, rest.slug, 'png', partner.key);
 };
