@@ -101,7 +101,7 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
   /** What one recipient is sent; both channels cite the one offer issued. */
   message(recipient: FanOutRecipient, issued: Offer extends null ? null : IssuedOffer): Message;
   /**
-   * Asked every `stopCheckEvery` recipients: may this run still send? Returning
+   * Asked every `STOP_CHECK_EVERY` recipients: may this run still send? Returning
    * false stops the batch. Omit when nothing can revoke it mid-flight.
    */
   stillRunning?(): Promise<boolean>;
@@ -115,6 +115,9 @@ export interface FanOutSpec<Offer extends PlannedOffer | null = PlannedOffer | n
  */
 const GAP_MS = 125;
 
+/** How often the loop asks `stillRunning`: the most guests mailed after a stop. */
+const STOP_CHECK_EVERY = 20;
+
 export interface FanOutOptions {
   /** Most recipients to mail in this pass. */
   limit: number;
@@ -122,8 +125,6 @@ export interface FanOutOptions {
   deadline: number;
   /** Minimum spacing between send *starts*; `GAP_MS` when omitted. */
   gapMs?: number;
-  /** How often to ask `stillRunning`. */
-  stopCheckEvery?: number;
 }
 
 export interface FanOutResult {
@@ -282,7 +283,7 @@ export async function fanOutRun<Offer extends PlannedOffer | null>(
     }
 
     // So "Stop sending" and a pause take effect mid-batch, not at its end.
-    if (spec.stillRunning && ++sinceStopCheck > (opts.stopCheckEvery ?? 20)) {
+    if (spec.stillRunning && ++sinceStopCheck > STOP_CHECK_EVERY) {
       sinceStopCheck = 0;
       if (!(await spec.stillRunning())) {
         result.stopped = true;

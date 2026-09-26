@@ -1,14 +1,6 @@
-import { and, asc, eq, isNull, lt } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt, lte, sql } from 'drizzle-orm';
 import { broadcastPerMinute } from '$lib/constants';
-import {
-  audienceWhere,
-  campaignsNeedingDrain,
-  countRecipients,
-  ensureRun,
-  owedOn,
-  promoteScheduled,
-  repairCrashedCancels
-} from './broadcasts';
+import { countRecipients, ensureRun, owedByRun, type LiveRun } from './broadcasts';
 import { db } from './db';
 import { emptyFanOut, fanOutRun, recipientColumns, type FanOutResult } from './fan-out';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
@@ -67,27 +59,120 @@ async function sweepStale(now: Date): Promise<number> {
   return swept.length;
 }
 
+/** Moves due schedules to `sending`. One statement, so a concurrent tick matches nothing. */
+export async function promoteScheduled(now: Date): Promise<number> {
+  const promoted = await db
+    .update(campaign)
+    .set({ status: 'sending' })
+    .where(
+      and(
+        eq(campaign.type, 'broadcast'),
+        eq(campaign.status, 'scheduled'),
+        lte(campaign.scheduledFor, now)
+      )
+    )
+    .returning({ id: campaign.id });
+  return promoted.length;
+}
+
+/**
+ * Completes a cancel that crashed between `cancelBroadcast`'s two updates (no
+ * transaction behind them). A run left `running` under a cancelled campaign
+ * would block any future run through `campaign_run_live_uq`. Returns how many
+ * it completed.
+ */
+async function repairCrashedCancels(): Promise<number> {
+  const stuck = await db
+    .select({ id: campaignRun.id })
+    .from(campaignRun)
+    .innerJoin(campaign, eq(campaign.id, campaignRun.campaignId))
+    .where(
+      and(
+        eq(campaign.type, 'broadcast'),
+        eq(campaign.status, 'cancelled'),
+        eq(campaignRun.status, 'running')
+      )
+    );
+
+  for (const run of stuck) {
+    await db
+      .update(campaignRun)
+      .set({ status: 'cancelled', finishedAt: new Date() })
+      .where(and(eq(campaignRun.id, run.id), eq(campaignRun.status, 'running')));
+    console.warn(`broadcast: completed a crashed cancel for run ${run.id}`);
+  }
+  return stuck.length;
+}
+
+/**
+ * Completes a flip that crashed between the run's `done` and the campaign's
+ * `sent`: a `sending` campaign with no live run but a finished one. True when
+ * it found one. Creating a run instead would mail an announcement's whole list twice.
+ */
+async function repairCrashedFlip(campaignId: string): Promise<boolean> {
+  const [finished] = await db
+    .select({ finishedAt: campaignRun.finishedAt })
+    .from(campaignRun)
+    .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'done')))
+    .limit(1);
+  if (!finished) return false;
+
+  await db
+    .update(campaign)
+    .set({ status: 'sent', sentAt: finished.finishedAt ?? new Date() })
+    .where(and(eq(campaign.id, campaignId), eq(campaign.status, 'sending')));
+  console.warn(`broadcast: completed a crashed flip for ${campaignId}`);
+  return true;
+}
+
+/** Broadcasts with work outstanding, longest-waiting first, with their live run if they have one. */
+export async function campaignsNeedingDrain(limit: number) {
+  return (
+    db
+      .select({
+        campaignId: campaign.id,
+        restaurantId: campaign.restaurantId,
+        // The planned count must be measured by the same rule the drain sends by.
+        channels: campaign.channels,
+        // Null for a campaign with no live run: the left join matched nothing.
+        run: { id: campaignRun.id, startedAt: campaignRun.startedAt }
+      })
+      .from(campaign)
+      .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
+      .leftJoin(
+        campaignRun,
+        and(eq(campaignRun.campaignId, campaign.id), eq(campaignRun.status, 'running'))
+      )
+      .where(
+        and(
+          eq(campaign.type, 'broadcast'),
+          eq(campaign.status, 'sending'),
+          // The demo collects real signups from the marketing site and must never blast them.
+          eq(restaurant.isDemo, false),
+          // A restaurant paused mid-drain should stop being selected, not merely stop being sent to.
+          isNull(restaurant.pausedAt)
+        )
+      )
+      // NULLS FIRST is load-bearing: a campaign with no run yet would otherwise sort
+      // behind long-running broadcasts on every tick and never start.
+      .orderBy(sql`${campaignRun.startedAt} asc nulls first`)
+      .limit(limit)
+  );
+}
+
+type DrainWork = Awaited<ReturnType<typeof campaignsNeedingDrain>>[number];
+
 /**
  * The next recipients this run has not reached, oldest signup first. The
  * audience is frozen at `startedAt`; the claim anti-join is the only thing
  * that drops a recipient, never offer state, so a refunded claim is re-selected
  * still holding this run's offer.
  */
-function dueRecipients(
-  restaurantId: string,
-  runId: string,
-  startedAt: Date,
-  limit: number,
-  channels: string
-) {
-  // Owed on either channel selects the guest; `owedOn` is shared with the
-  // progress page's remaining count.
+function dueRecipients(restaurantId: string, run: LiveRun, limit: number, channels: string) {
   return db
     .select(recipientColumns)
     .from(customer)
-    .where(
-      and(audienceWhere(restaurantId, { before: startedAt, channels }), owedOn(runId, channels))
-    )
+    .where(owedByRun(restaurantId, run, channels))
     .orderBy(asc(customer.createdAt))
     .limit(limit);
 }
@@ -103,9 +188,6 @@ async function loadContext(campaignId: string) {
     .limit(1);
   return row;
 }
-
-/** How often the loop re-asks whether it should still be sending: the most guests mailed after a stop. */
-const STOP_CHECK_EVERY = 20;
 
 /**
  * Whether this run may still send. Campaign leaving `sending`, run leaving
@@ -131,14 +213,15 @@ async function stillSending(campaignId: string, runId: string): Promise<boolean>
 }
 
 async function drainRun(
-  work: { campaignId: string; restaurantId: string; runId: string; startedAt: Date },
+  work: DrainWork,
+  run: LiveRun,
   origin: string,
   deadline: number
 ): Promise<DrainSummary> {
-  const ids = { campaignId: work.campaignId, runId: work.runId };
+  const ids = { campaignId: work.campaignId, runId: run.id };
   const ctx = await loadContext(work.campaignId);
   // A pause or cancel since the batch query at the top of the tick means stop.
-  if (!ctx || !(await stillSending(work.campaignId, work.runId))) {
+  if (!ctx || !(await stillSending(work.campaignId, run.id))) {
     return { ...ids, ...emptyFanOut() };
   }
 
@@ -146,11 +229,11 @@ async function drainRun(
 
   const result = await fanOutRun(
     {
-      runId: work.runId,
+      runId: run.id,
       campaignId: work.campaignId,
       restaurantId: work.restaurantId,
       label: 'broadcast',
-      due: (limit) => dueRecipients(work.restaurantId, work.runId, work.startedAt, limit, channels),
+      due: (limit) => dueRecipients(work.restaurantId, run, limit, channels),
       // An announcement issues nothing; the template's presence is the distinction.
       offer: ctx.t
         ? {
@@ -178,7 +261,7 @@ async function drainRun(
               }
             : null
       }),
-      stillRunning: () => stillSending(work.campaignId, work.runId)
+      stillRunning: () => stillSending(work.campaignId, run.id)
     },
     {
       // Bounded by `DRAIN_DEADLINE_MS`, not by subrequests: a Resend round trip
@@ -186,8 +269,7 @@ async function drainRun(
       // from the second run of the tick. The text-only figure rests on no
       // measured Twilio latency; `sendSms` logs its duration to settle it.
       limit: broadcastPerMinute(channels),
-      deadline,
-      stopCheckEvery: STOP_CHECK_EVERY
+      deadline
     }
   );
 
@@ -218,60 +300,25 @@ export async function runDueBroadcasts(
     summary.promoted = await promoteScheduled(now);
     summary.repaired += await repairCrashedCancels();
 
-    const work = await campaignsNeedingDrain(MAX_RUNS_PER_TICK);
-    for (const item of work) {
+    for (const work of await campaignsNeedingDrain(MAX_RUNS_PER_TICK)) {
       if (Date.now() > deadline) break;
       try {
-        let runId = item.runId;
-        if (!runId) {
-          // A `done` run means the Worker died between closing the run and
-          // flipping the campaign: complete the flip. Creating a run instead
-          // would mail an announcement's whole list twice.
-          const [finished] = await db
-            .select({ finishedAt: campaignRun.finishedAt })
-            .from(campaignRun)
-            .where(and(eq(campaignRun.campaignId, item.campaignId), eq(campaignRun.status, 'done')))
-            .limit(1);
-          if (finished) {
-            await db
-              .update(campaign)
-              .set({ status: 'sent', sentAt: finished.finishedAt ?? new Date() })
-              .where(and(eq(campaign.id, item.campaignId), eq(campaign.status, 'sending')));
+        let run = work.run;
+        if (!run) {
+          if (await repairCrashedFlip(work.campaignId)) {
             summary.repaired++;
-            console.warn(`broadcast: completed a crashed flip for ${item.campaignId}`);
             continue;
           }
-          // Otherwise promoted a moment ago, or the Worker died before ensureRun.
-          runId = await ensureRun(
-            item.campaignId,
-            // Counted by the rule the drain sends by, so the progress denominator matches.
-            await countRecipients(item.restaurantId, { channels: item.channels })
+          // Promoted a moment ago, or the Worker died before `ensureRun`. Counted
+          // by the rule the drain sends by, so the progress denominator matches.
+          run = await ensureRun(
+            work.campaignId,
+            await countRecipients(work.restaurantId, { channels: work.channels })
           );
         }
-        const startedAt =
-          item.startedAt ??
-          (
-            await db
-              .select({ startedAt: campaignRun.startedAt })
-              .from(campaignRun)
-              .where(eq(campaignRun.id, runId))
-              .limit(1)
-          )[0].startedAt;
-
-        summary.runs.push(
-          await drainRun(
-            {
-              campaignId: item.campaignId,
-              restaurantId: item.restaurantId,
-              runId,
-              startedAt
-            },
-            origin,
-            deadline
-          )
-        );
+        summary.runs.push(await drainRun(work, run, origin, deadline));
       } catch (e) {
-        logError(`broadcast: run for ${item.campaignId} failed`, e);
+        logError(`broadcast: run for ${work.campaignId} failed`, e);
       }
     }
   } catch (e) {

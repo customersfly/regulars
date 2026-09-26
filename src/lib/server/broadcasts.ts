@@ -4,7 +4,6 @@ import {
   desc,
   eq,
   inArray,
-  isNotNull,
   isNull,
   lte,
   ne,
@@ -16,6 +15,7 @@ import {
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
+import type { Channel } from './ledger';
 import { compose } from './messages';
 import { emailEligible, isPaused, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
 import { consumeRateLimit } from './rate-limit';
@@ -130,7 +130,7 @@ interface AudienceOptions {
  * ever sent one for good. The message-claim anti-join in the drain's due query
  * is what prevents a double send.
  */
-export function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
+function audienceWhere(restaurantId: string, opts: AudienceOptions = {}) {
   const { before, channels = 'email' } = opts;
   return and(
     eq(customer.restaurantId, restaurantId),
@@ -150,13 +150,21 @@ export async function countRecipients(
   return Number(row?.n ?? 0);
 }
 
+/** A run in progress, as the drain and the progress count read it. */
+export interface LiveRun {
+  id: string;
+  /** Where the audience is frozen. */
+  startedAt: Date;
+}
+
 /**
- * Still owed by this run on at least one of its channels. One predicate for both
- * the drain's `dueRecipients` and `countRemainingRecipients`, so progress cannot
+ * The recipients this run still owes: its audience as of the run's start, less
+ * whoever it has reached on every channel it sends on. One predicate for the
+ * drain's batch and the progress page's remaining count, so progress cannot
  * disagree with what the drain still intends to send.
  */
-export function owedOn(runId: string, channels: string) {
-  const owed = (channel: 'email' | 'sms', eligible: SQL | undefined) =>
+export function owedByRun(restaurantId: string, run: LiveRun, channels: string) {
+  const owed = (channel: Channel, eligible: SQL | undefined) =>
     and(
       eligible,
       notExists(
@@ -165,7 +173,7 @@ export function owedOn(runId: string, channels: string) {
           .from(message)
           .where(
             and(
-              eq(message.runId, runId),
+              eq(message.runId, run.id),
               eq(message.customerId, customer.id),
               eq(message.channel, channel)
             )
@@ -173,11 +181,13 @@ export function owedOn(runId: string, channels: string) {
       )
     );
 
-  const arms = [
-    sendsEmail(channels) ? owed('email', emailEligible()) : undefined,
-    sendsSms(channels) ? owed('sms', smsEligible()) : undefined
-  ].filter(Boolean);
-  return arms.length > 1 ? or(...arms) : arms[0];
+  return and(
+    audienceWhere(restaurantId, { before: run.startedAt, channels }),
+    or(
+      sendsEmail(channels) ? owed('email', emailEligible()) : undefined,
+      sendsSms(channels) ? owed('sms', smsEligible()) : undefined
+    )
+  );
 }
 
 /**
@@ -186,18 +196,13 @@ export function owedOn(runId: string, channels: string) {
  */
 async function countRemainingRecipients(
   restaurantId: string,
-  run: { id: string; startedAt: Date },
+  run: LiveRun,
   channels: string
 ): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(customer)
-    .where(
-      and(
-        audienceWhere(restaurantId, { before: run.startedAt, channels }),
-        owedOn(run.id, channels)
-      )
-    );
+    .where(owedByRun(restaurantId, run, channels));
   return Number(row?.n ?? 0);
 }
 
@@ -482,22 +487,23 @@ export async function deleteBroadcast(restaurantId: string, campaignId: string):
 }
 
 /** Creates the live run for a campaign, or returns the one already there. Idempotent by `campaign_run_live_uq`. */
-export async function ensureRun(campaignId: string, plannedRecipients: number): Promise<string> {
+export async function ensureRun(campaignId: string, plannedRecipients: number): Promise<LiveRun> {
+  const columns = { id: campaignRun.id, startedAt: campaignRun.startedAt };
   // Two passes: the winner's run can finish between our failed insert and our lookup.
   for (let attempt = 1; attempt <= 2; attempt++) {
     const [created] = await db
       .insert(campaignRun)
       .values({ campaignId, status: 'running', plannedRecipients })
       .onConflictDoNothing({ target: [campaignRun.campaignId], where: sql`status = 'running'` })
-      .returning({ id: campaignRun.id });
-    if (created) return created.id;
+      .returning(columns);
+    if (created) return created;
 
     const [live] = await db
-      .select({ id: campaignRun.id })
+      .select(columns)
       .from(campaignRun)
       .where(and(eq(campaignRun.campaignId, campaignId), eq(campaignRun.status, 'running')))
       .limit(1);
-    if (live) return live.id;
+    if (live) return live;
   }
   throw new Error(`ensureRun: no live run for campaign ${campaignId} after two attempts`);
 }
@@ -590,35 +596,6 @@ export async function cancelBroadcast(restaurantId: string, campaignId: string):
   return true;
 }
 
-/**
- * Completes a cancel that crashed between `cancelBroadcast`'s two updates (no
- * transaction behind them). A run left `running` under a cancelled campaign
- * would block any future run through `campaign_run_live_uq`. Run by the drain
- * every tick; returns how many it completed.
- */
-export async function repairCrashedCancels(): Promise<number> {
-  const stuck = await db
-    .select({ id: campaignRun.id })
-    .from(campaignRun)
-    .innerJoin(campaign, eq(campaign.id, campaignRun.campaignId))
-    .where(
-      and(
-        eq(campaign.type, 'broadcast'),
-        eq(campaign.status, 'cancelled'),
-        eq(campaignRun.status, 'running')
-      )
-    );
-
-  for (const run of stuck) {
-    await db
-      .update(campaignRun)
-      .set({ status: 'cancelled', finishedAt: new Date() })
-      .where(and(eq(campaignRun.id, run.id), eq(campaignRun.status, 'running')));
-    console.warn(`broadcast: completed a crashed cancel for run ${run.id}`);
-  }
-  return stuck.length;
-}
-
 /** The composed email, built by the catalogue the drain sends through, so a preview cannot drift. */
 async function buildSample(restaurantId: string, found: BroadcastSummary, origin: string) {
   const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
@@ -665,56 +642,4 @@ export async function sendTestBroadcast(
 
   const sent = await sendEmail(to, { ...built, subject: `[Test] ${built.subject}` });
   return sent.ok;
-}
-
-/** Broadcasts with work outstanding, longest-waiting first. Used only by the drain. */
-export async function campaignsNeedingDrain(limit: number) {
-  return (
-    db
-      .select({
-        campaignId: campaign.id,
-        restaurantId: campaign.restaurantId,
-        // The planned count must be measured by the same rule the drain sends by.
-        channels: campaign.channels,
-        runId: campaignRun.id,
-        startedAt: campaignRun.startedAt
-      })
-      .from(campaign)
-      .innerJoin(restaurant, eq(restaurant.id, campaign.restaurantId))
-      .leftJoin(
-        campaignRun,
-        and(eq(campaignRun.campaignId, campaign.id), eq(campaignRun.status, 'running'))
-      )
-      .where(
-        and(
-          eq(campaign.type, 'broadcast'),
-          eq(campaign.status, 'sending'),
-          // The demo collects real signups from the marketing site and must never blast them.
-          eq(restaurant.isDemo, false),
-          // A restaurant paused mid-drain should stop being selected, not merely stop being sent to.
-          isNull(restaurant.pausedAt)
-        )
-      )
-      // NULLS FIRST is load-bearing: a campaign with no run yet would otherwise sort
-      // behind long-running broadcasts on every tick and never start.
-      .orderBy(sql`${campaignRun.startedAt} asc nulls first`)
-      .limit(limit)
-  );
-}
-
-/** Moves due schedules to `sending`. One statement, so a concurrent tick matches nothing. */
-export async function promoteScheduled(now: Date): Promise<number> {
-  const promoted = await db
-    .update(campaign)
-    .set({ status: 'sending' })
-    .where(
-      and(
-        eq(campaign.type, 'broadcast'),
-        eq(campaign.status, 'scheduled'),
-        isNotNull(campaign.scheduledFor),
-        lte(campaign.scheduledFor, now)
-      )
-    )
-    .returning({ id: campaign.id });
-  return promoted.length;
 }
