@@ -48,9 +48,11 @@ export function referralUrl(origin: string, code: string): string {
   return `${origin}${referralPath(code)}`;
 }
 
-/** The unsubscribe confirmation every marketing email links to. */
+/** `/unsubscribe`: the confirmation every marketing email links to. */
+export const UNSUBSCRIBE_PATH = '/unsubscribe';
+
 export function unsubscribeUrl(origin: string, token: string): string {
-  return `${origin}/unsubscribe?token=${encodeURIComponent(token)}`;
+  return `${origin}${UNSUBSCRIBE_PATH}?token=${encodeURIComponent(token)}`;
 }
 
 /** The tokenised way back onto the email list. */
