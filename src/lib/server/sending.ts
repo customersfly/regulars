@@ -1,8 +1,9 @@
-import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { sendsEmail, sendsSms } from '$lib/sms';
 import { db } from './db';
 import { campaign, customer, offer, restaurant } from './db/schema';
+import type { Channel } from './ledger';
 
 /**
  * Who may receive an automated message. Each rule exists in a row form and a
@@ -64,6 +65,18 @@ export function reachableOn(channels: string) {
   return or(
     sendsEmail(channels) ? emailEligible() : undefined,
     sendsSms(channels) ? smsEligible() : undefined
+  );
+}
+
+/**
+ * Still owed on some channel of this send: eligible there, and `noRowOn` (the
+ * caller's "not reached on this channel yet") holds for it. Some channel, not
+ * all: a guest whose email went out is still owed their text.
+ */
+export function owedOn(channels: string, noRowOn: (channel: Channel) => SQL) {
+  return or(
+    sendsEmail(channels) ? and(emailEligible(), noRowOn('email')) : undefined,
+    sendsSms(channels) ? and(smsEligible(), noRowOn('sms')) : undefined
   );
 }
 

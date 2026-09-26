@@ -1,11 +1,11 @@
-import { and, asc, count, eq, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, notExists, sql } from 'drizzle-orm';
 import { firstActiveOfferId } from './automations';
 import { claimDailyRun } from './daily-run';
 import { fanOutRun, recipientColumns } from './fan-out';
 import type { Channel } from './ledger';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
-import { emailEligible, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
+import { owedOn, reachableOn, sendsEmail, sendsSms } from './sending';
 import { isSmsConfigured } from './sms/twilio';
 import { todayInZone } from './time';
 import { logError } from './log';
@@ -144,17 +144,7 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
   return db
     .select(recipientColumns)
     .from(customer)
-    .where(
-      and(
-        birthdayWhere(scope),
-        // Per channel, not per guest: a guest whose email went out but whose
-        // text did not is still due.
-        or(
-          sendsEmail(scope.channels) ? and(emailEligible(), notReachedOn('email')) : undefined,
-          sendsSms(scope.channels) ? and(smsEligible(), notReachedOn('sms')) : undefined
-        )
-      )
-    )
+    .where(and(birthdayWhere(scope), owedOn(scope.channels, notReachedOn)))
     .orderBy(asc(customer.createdAt))
     .limit(limit);
 }

@@ -102,12 +102,10 @@ export class Pass {
 }
 
 /**
- * Owed on some channel `knob` sends on that this pass can still send: the guest
- * is eligible there and `noRowOn` holds for it. "Some channel", not all: a guest
- * whose email went out is still owed their text. An arm this pass cannot send
- * (no provider, throttled, the restaurant's texts spent) is dropped, or its rows
- * win every page and hold it against everything behind them. Needs `customer`
- * and `restaurant` in scope.
+ * `owedOn` for a knob read in SQL, on the channels this pass can still send. An
+ * arm it cannot send (no provider, throttled, the restaurant's texts spent) is
+ * dropped, or its rows win every page and hold it against everything behind
+ * them. Needs `customer` and `restaurant` in scope.
  */
 export function owedThisPass(pass: Pass, knob: SQL, noRowOn: (channel: Channel) => SQL): SQL {
   return (

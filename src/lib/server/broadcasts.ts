@@ -1,23 +1,10 @@
-import {
-  and,
-  count,
-  desc,
-  eq,
-  inArray,
-  isNull,
-  lte,
-  ne,
-  notExists,
-  or,
-  sql,
-  type SQL
-} from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, campaignRun, customer, message, offerTemplate, restaurant } from './db/schema';
 import { sendEmail } from './email/resend';
 import type { Channel } from './ledger';
 import { compose } from './messages';
-import { emailEligible, isPaused, reachableOn, sendsEmail, sendsSms, smsEligible } from './sending';
+import { isPaused, owedOn, reachableOn, sendsEmail } from './sending';
 import { consumeRateLimit } from './rate-limit';
 import { isForeignKeyViolation } from './validation';
 
@@ -151,29 +138,23 @@ export interface LiveRun {
  * disagree with what the drain still intends to send.
  */
 export function owedByRun(restaurantId: string, run: LiveRun, channels: string) {
-  const owed = (channel: Channel, eligible: SQL | undefined) =>
-    and(
-      eligible,
-      notExists(
-        db
-          .select({ one: sql`1` })
-          .from(message)
-          .where(
-            and(
-              eq(message.runId, run.id),
-              eq(message.customerId, customer.id),
-              eq(message.channel, channel)
-            )
+  const noRowOn = (channel: Channel) =>
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(message)
+        .where(
+          and(
+            eq(message.runId, run.id),
+            eq(message.customerId, customer.id),
+            eq(message.channel, channel)
           )
-      )
+        )
     );
 
   return and(
     audienceWhere(restaurantId, { before: run.startedAt, channels }),
-    or(
-      sendsEmail(channels) ? owed('email', emailEligible()) : undefined,
-      sendsSms(channels) ? owed('sms', smsEligible()) : undefined
-    )
+    owedOn(channels, noRowOn)
   );
 }
 
