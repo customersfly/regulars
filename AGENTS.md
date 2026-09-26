@@ -30,8 +30,8 @@ and `.env.example` when affected.
   are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. Charcoal blocks use
   `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
 - CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
-  `cta` / `cta-sm`; guest doors use size `guest` in the restaurant's ink, a second door variant
-  `guest-outline`.
+  `cta` / `cta-sm`; guest doors use size `guest` in the restaurant's ink, and a second door
+  uses variant `guest-outline`.
 - Scrolling tab rails use the `rail` action and `rail-fade`. `CONTACT_EMAIL` in `$lib/constants.ts`
   is the sole address literal.
 
