@@ -24,8 +24,8 @@
   let seen = $state('');
   let current = $derived(seen || (sections[0]?.id ?? ''));
 
-  // The same thin band the header's scroll-spy uses, so at most one section is
-  // ever intersecting and the list never flickers between two.
+  // A thin band a fifth of the way down, so at most one section is ever
+  // intersecting and the list never flickers between two.
   $effect(() => {
     const nodes = sections
       .map(({ id }) => document.getElementById(id))
