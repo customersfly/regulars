@@ -9,7 +9,6 @@ import {
   makeMember,
   makeRestaurant,
   makeRun,
-  makeTemplate,
   makeUser,
   makeWelcome
 } from '../../../tests/support/seed';

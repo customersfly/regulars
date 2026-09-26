@@ -8,7 +8,6 @@ import {
   makeCustomer,
   makeOffer,
   makeRestaurant,
-  makeTemplate,
   makeWelcome
 } from '../../tests/support/seed';
 import { automationActions, automationPageData, automationTypeFrom } from './automation-routes';

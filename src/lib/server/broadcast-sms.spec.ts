@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
@@ -6,7 +6,6 @@ import {
   makeBroadcast,
   makeCustomer,
   makeMessage,
-  makeOffer,
   makeRestaurant,
   makeRun,
   makeTemplate
