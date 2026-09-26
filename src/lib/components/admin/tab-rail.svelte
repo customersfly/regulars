@@ -1,0 +1,60 @@
+<script lang="ts" module>
+  export interface RailTab {
+    href: string;
+    label: string;
+    current: boolean;
+    /** Said beside the label; zero and null say nothing. */
+    count?: number | null;
+    /** Leaves the console: opens in a new tab, marked with an arrow. */
+    external?: boolean;
+  }
+</script>
+
+<script lang="ts">
+  import { rail } from '$lib/actions/rail';
+  import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
+  import { cn } from '$lib/utils';
+
+  /**
+   * The console's segmented pill of links, one charcoal: its sections, a
+   * restaurant's pages, the handbook's sections on a phone, the offer filters.
+   * The scroller carries the fade, since a mask fades everything its element
+   * paints; `class` places it.
+   */
+  let {
+    label,
+    tabs,
+    currentAs = 'page',
+    class: className
+  }: {
+    label: string;
+    tabs: readonly RailTab[];
+    /** `true` for in-page anchors, which are not pages. */
+    currentAs?: 'page' | 'true';
+    class?: string;
+  } = $props();
+</script>
+
+<nav use:rail aria-label={label} class={cn('-mx-4 overflow-x-auto rail-fade px-4', className)}>
+  <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
+    {#each tabs as tab (tab.href)}
+      <a
+        href={tab.href}
+        target={tab.external ? '_blank' : undefined}
+        rel={tab.external ? 'noopener' : undefined}
+        aria-current={tab.current ? currentAs : undefined}
+        class={cn(
+          'flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
+          tab.current ? 'bg-foreground font-bold text-background' : 'font-medium'
+        )}
+      >
+        <span>
+          {tab.label}{#if tab.count}<span class="tabular-nums">&nbsp;· {tab.count}</span>{/if}
+        </span>
+        {#if tab.external}
+          <ArrowUpRightIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
+        {/if}
+      </a>
+    {/each}
+  </div>
+</nav>

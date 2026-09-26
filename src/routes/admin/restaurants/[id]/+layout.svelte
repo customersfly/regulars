@@ -1,15 +1,14 @@
 <script lang="ts">
   import { signupPath } from '$lib/guest-links';
   import { page } from '$app/state';
-  import { rail } from '$lib/actions/rail';
   import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import Chip from '$lib/components/admin/chip.svelte';
   import MarkTile from '$lib/components/admin/mark-tile.svelte';
+  import TabRail, { type RailTab } from '$lib/components/admin/tab-rail.svelte';
   import RestaurantSwitcher from '$lib/components/restaurant-switcher.svelte';
   import { Button } from '$lib/components/ui/button';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-  import { cn } from '$lib/utils';
   import type { LayoutData } from './$types';
 
   // One restaurant's band inside the admin console: identity, the doors out
@@ -21,19 +20,21 @@
   let base = $derived(`/admin/restaurants/${data.restaurant.id}`);
   let paused = $derived(data.restaurant.pausedAt !== null);
 
-  let sections = $derived([
-    { href: base, label: 'Overview', count: 0 },
-    { href: `${base}/customers`, label: 'Customers', count: 0 },
-    { href: `${base}/offers`, label: 'Offers', count: 0 },
-    { href: `${base}/sends`, label: 'Failed sends', count: data.failedSends },
-    { href: `${base}/qr`, label: 'QR & print', count: 0 }
-  ]);
-
   // The overview is the bare path, so it is current only when nothing follows it.
   function isCurrent(href: string): boolean {
     const path = page.url.pathname;
     return href === base ? path === base : path.startsWith(href);
   }
+
+  let tabs: RailTab[] = $derived(
+    [
+      { href: base, label: 'Overview' },
+      { href: `${base}/customers`, label: 'Customers' },
+      { href: `${base}/offers`, label: 'Offers' },
+      { href: `${base}/sends`, label: 'Failed sends', count: data.failedSends },
+      { href: `${base}/qr`, label: 'QR & print' }
+    ].map((tab) => ({ ...tab, current: isCurrent(tab.href) }))
+  );
 </script>
 
 <!-- The way back is the console's breadcrumb above this band (`admin/+layout.svelte`). -->
@@ -118,30 +119,7 @@
     </div>
   </div>
 
-  <!-- The scroller carries the fade: a mask fades everything its element paints. -->
-  <nav
-    use:rail
-    class="-mx-4 overflow-x-auto rail-fade px-4 pb-1"
-    aria-label="{data.restaurant.name} sections"
-  >
-    <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
-      {#each sections as section (section.href)}
-        {@const current = isCurrent(section.href)}
-        <a
-          href={section.href}
-          class={cn(
-            'flex items-center rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
-            current ? 'bg-foreground font-bold text-background' : 'font-medium'
-          )}
-          aria-current={current ? 'page' : undefined}
-        >
-          {section.label}{#if section.count}<span class="tabular-nums">
-              &nbsp;· {section.count}</span
-            >{/if}
-        </a>
-      {/each}
-    </div>
-  </nav>
+  <TabRail label="{data.restaurant.name} sections" {tabs} class="pb-1" />
 </div>
 
 {@render children()}

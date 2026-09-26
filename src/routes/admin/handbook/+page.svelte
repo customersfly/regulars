@@ -6,8 +6,8 @@
   import { HANDBOOK_SECTIONS } from '$lib/components/admin/handbook/sections';
   import { setHandbookActive } from '$lib/components/admin/handbook/step.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
+  import TabRail from '$lib/components/admin/tab-rail.svelte';
   import Seo from '$lib/components/seo.svelte';
-  import { rail } from '$lib/actions/rail';
   import { cn } from '$lib/utils';
 
   // The operator's manual. It has no load and must not gain one: the page most
@@ -85,27 +85,16 @@
 
 <!-- Below `lg` the column is hidden and this strip stands in; `rail` keeps the
      current section in view as the scroll-spy moves it. -->
-<nav
-  use:rail
-  aria-label="Handbook sections"
-  class="-mx-4 mb-6 overflow-x-auto rail-fade px-4 py-1 lg:hidden"
->
-  <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
-    {#each HANDBOOK_SECTIONS as section (section.id)}
-      {@const current = activeSection === section.id}
-      <a
-        href="#{section.id}"
-        aria-current={current ? 'true' : undefined}
-        class={cn(
-          'rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
-          current ? 'bg-foreground font-bold text-background' : 'font-medium'
-        )}
-      >
-        {section.label}
-      </a>
-    {/each}
-  </div>
-</nav>
+<TabRail
+  label="Handbook sections"
+  tabs={HANDBOOK_SECTIONS.map((section) => ({
+    href: `#${section.id}`,
+    label: section.label,
+    current: activeSection === section.id
+  }))}
+  currentAs="true"
+  class="mb-6 py-1 lg:hidden"
+/>
 
 <div class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
   <nav aria-label="Handbook contents" class="hidden lg:block">

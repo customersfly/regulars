@@ -1,11 +1,11 @@
 <script lang="ts">
   import { formatCount, formatPercent } from '$lib/format';
   import { redeemsInStore } from '$lib/redemption';
-  import { rail } from '$lib/actions/rail';
   import Chip from '$lib/components/admin/chip.svelte';
   import GuestSearch from '$lib/components/admin/guest-search.svelte';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
+  import TabRail from '$lib/components/admin/tab-rail.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { zonedDateFormat } from '$lib/wall-clock';
@@ -14,7 +14,6 @@
   import DownloadIcon from '@lucide/svelte/icons/download';
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import StoreIcon from '@lucide/svelte/icons/store';
-  import { cn } from '$lib/utils';
   import type { OfferFilter } from '$lib/server/offer-list';
   import type { PageData } from './$types';
 
@@ -73,28 +72,15 @@
 
 <!-- Each filter is a real link, so a filtered view is shareable and the back button works. -->
 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-  <!-- The scroller carries the fade: a mask fades everything its element paints. -->
-  <nav
-    use:rail
-    class="-mx-4 max-w-full overflow-x-auto rail-fade px-4 py-1"
-    aria-label="Filter offers"
-  >
-    <div class="inline-flex gap-1 rounded-3xl bg-card p-1 shadow-hard">
-      {#each filters as f (f.value)}
-        {@const current = data.filter === f.value}
-        <a
-          href={viewHref(f.value, data.query)}
-          class={cn(
-            'rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
-            current ? 'bg-foreground font-bold text-background' : 'font-medium'
-          )}
-          aria-current={current ? 'page' : undefined}
-        >
-          {f.label}
-        </a>
-      {/each}
-    </div>
-  </nav>
+  <TabRail
+    label="Filter offers"
+    tabs={filters.map((f) => ({
+      href: viewHref(f.value, data.query),
+      label: f.label,
+      current: data.filter === f.value
+    }))}
+    class="max-w-full py-1"
+  />
   <GuestSearch
     query={data.query}
     keep={data.filter === 'all' ? {} : { filter: data.filter }}
