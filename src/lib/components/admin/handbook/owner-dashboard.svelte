@@ -14,7 +14,7 @@
     <p>
       Tiles show lifetime VIP signups, welcome-offer clicks or in-store redemptions and the use
       rate. Redemption mode determines which actions appear, so a restaurant sees three or four
-      tiles. Each tile shows its change over the selected period. VIP signups is the highlighted
+      tiles. Each count shows its change over the selected period. VIP signups is the highlighted
       tile: it is the number the page is about. Google review figures sit on the New Google reviews
       chart below, which states the total, the starting count and the reading date.
     </p>
@@ -124,7 +124,10 @@
         <strong>Welcome, birthday, referral and welcome review-request texts:</strong> start on (the referral
         programme itself starts off). One switch covers the referral invite and its rewards.
       </li>
-      <li><strong>Reminder texts:</strong> start off, separately on welcome and birthday.</li>
+      <li>
+        <strong>Reminder texts:</strong> start off, separately on welcome, birthday and Refer a friend,
+        whose reminder follows an unused reward.
+      </li>
       <li><strong>One-time campaign texts:</strong> chosen per campaign, initially off.</li>
     </ul>
     <p>

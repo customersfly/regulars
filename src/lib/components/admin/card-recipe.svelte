@@ -2,15 +2,13 @@
   import type { Snippet } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
-  import { toast } from 'svelte-sonner';
   import Notice from '$lib/components/admin/notice.svelte';
   import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
+  import CopyButton from '$lib/components/copy-button.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
-  import CheckIcon from '@lucide/svelte/icons/check';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-  import CopyIcon from '@lucide/svelte/icons/copy';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import FileTextIcon from '@lucide/svelte/icons/file-text';
   import UploadIcon from '@lucide/svelte/icons/upload';
@@ -50,7 +48,6 @@
   let uploading = $state(false);
   let removing = $state(false);
   let removeOpen = $state(false);
-  let copied = $state(false);
   let promptOpen = $state(false);
 
   // The file input is visually hidden, so the chosen file's name is what says something is staged.
@@ -81,18 +78,6 @@
         await update({ reset: result.type === 'success' });
       };
     };
-  }
-
-  async function copyPrompt() {
-    try {
-      await navigator.clipboard.writeText(prompt ?? '');
-    } catch {
-      toast.error("Couldn't copy. Select the prompt and copy it by hand.");
-      return;
-    }
-    copied = true;
-    setTimeout(() => (copied = false), 2000);
-    toast.success('Prompt copied.');
   }
 </script>
 
@@ -229,15 +214,13 @@
             <div class="overflow-hidden rounded-xl bg-background">
               <div class="flex items-center justify-between gap-2 px-3 py-2">
                 <span class="text-xs font-bold text-muted-foreground">Prompt</span>
-                <Button variant="ghost" size="sm" class="rounded-lg font-bold" onclick={copyPrompt}>
-                  {#if copied}
-                    <CheckIcon />
-                    Copied
-                  {:else}
-                    <CopyIcon />
-                    Copy
-                  {/if}
-                </Button>
+                <CopyButton
+                  value={prompt}
+                  what="prompt"
+                  variant="ghost"
+                  size="sm"
+                  class="rounded-lg font-bold"
+                />
               </div>
               <pre
                 class={[

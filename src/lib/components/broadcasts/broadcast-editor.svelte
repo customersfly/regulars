@@ -199,7 +199,7 @@
     <h2 class="font-display text-3xl sm:text-4xl">
       {broadcast.name || 'New one-time campaign'}
     </h2>
-    <BroadcastStatus {broadcast} showCounts pace />
+    <BroadcastStatus {broadcast} pace />
   </div>
 
   {#if message}

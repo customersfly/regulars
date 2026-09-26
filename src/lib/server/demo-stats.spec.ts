@@ -13,7 +13,6 @@ function counted(over: Partial<DashboardStats> = {}): DashboardStats {
     timezone: 'America/New_York',
     redemption: 'both',
     signups: 0,
-    signupsThisWeek: 0,
     issued: 0,
     clicked: 0,
     redeemed: 0,
@@ -30,12 +29,11 @@ function counted(over: Partial<DashboardStats> = {}): DashboardStats {
 describe('the demo baseline, laid over the counted figures', () => {
   it('adds the live counts to the baseline and rates the sum', () => {
     const stats = withDemoBaseline(
-      counted({ signups: 2, signupsThisWeek: 2, issued: 2, clicked: 1, redeemed: 1, used: 2 })
+      counted({ signups: 2, issued: 2, clicked: 1, redeemed: 1, used: 2 })
     );
 
     expect(stats).toMatchObject({
       signups: DEMO_BASELINE.totalSignups + 2,
-      signupsThisWeek: DEMO_BASELINE.signupsThisWeek + 2,
       issued: DEMO_BASELINE.totalSignups + 2,
       clicked: DEMO_BASELINE.offersClicked + 1,
       redeemed: DEMO_BASELINE.offersRedeemed + 1,

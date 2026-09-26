@@ -63,8 +63,6 @@
     offerStats: OfferStat[];
     maxOffers: number;
     canAddOffer: boolean;
-    /** Whether this automation may send more than one offer at all. */
-    plural: boolean;
     status: string;
     paused: boolean;
     /** `campaign.channels` verbatim: 'email' | 'sms' | 'both'. */
@@ -95,7 +93,6 @@
     offerStats,
     maxOffers,
     canAddOffer,
-    plural,
     status,
     paused,
     channels,
@@ -251,7 +248,6 @@
       {retired}
       canAdd={canAddOffer}
       {maxOffers}
-      {plural}
       showLink={showClicks}
       {showRedemptions}
       placeholder={copy.placeholder}

@@ -93,7 +93,6 @@ describe('listOffers', () => {
     const page = (n: number) => ({ page: n, perPage: 2, offset: (n - 1) * 2 });
     const first = await listOffers(rest.id, page(1), 'all');
     expect(first.total).toBe(3);
-    expect(first.pageCount).toBe(2);
     expect(first.rows[0].id).toBe(newest.id);
 
     const last = await listOffers(rest.id, page(2), 'all');

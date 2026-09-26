@@ -42,22 +42,18 @@ describe('/dashboard/[slug]/settings', () => {
   beforeEach(resetDb);
 
   describe('load', () => {
-    it('hands a member their restaurant, its logo, ordering site and reply address', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png', contactEmail: 'hello@bella.test' });
+    it('hands a member their ordering site and reply address', async () => {
+      const rest = await makeRestaurant({ contactEmail: 'hello@bella.test' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
 
       const data = (await load(eventFor(owner, rest.slug))) as {
-        slug: string;
-        logoKey: string | null;
         orderingUrl: string;
         contactEmail: string;
         sendingAddress: string;
         logoAccept: string;
       };
 
-      expect(data.slug).toBe(rest.slug);
-      expect(data.logoKey).toBe('old.png');
       expect(data.orderingUrl).toBe(rest.orderingUrl);
       expect(data.contactEmail).toBe('hello@bella.test');
       // `.env.test`'s EMAIL_FROM, read from the environment rather than hardcoded in the page.
@@ -86,16 +82,12 @@ describe('/dashboard/[slug]/settings', () => {
     });
 
     it('hands an admin any restaurant, membership or not', async () => {
-      const rest = await makeRestaurant({ logoKey: 'old.png' });
+      const rest = await makeRestaurant({ contactEmail: 'hello@bella.test' });
       const admin = await makeUser({ role: 'admin' });
 
-      const data = (await load(eventFor(admin, rest.slug))) as {
-        slug: string;
-        logoKey: string | null;
-      };
+      const data = (await load(eventFor(admin, rest.slug))) as { contactEmail: string };
 
-      expect(data.slug).toBe(rest.slug);
-      expect(data.logoKey).toBe('old.png');
+      expect(data.contactEmail).toBe('hello@bella.test');
     });
 
     it('sends a signed-out visitor to the login page', async () => {

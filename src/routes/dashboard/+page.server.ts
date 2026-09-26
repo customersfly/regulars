@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { isAdmin } from '$lib/server/auth';
 import { ownerAccount, restaurantChoicesFor } from '$lib/server/membership';
-import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/setup-state';
+import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/restaurant-activity';
 import type { PageServerLoad } from './$types';
 
 // The chooser: one restaurant redirects straight through; an admin always has

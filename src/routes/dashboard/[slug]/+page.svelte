@@ -27,7 +27,7 @@
        twice on purpose — as a status up there, as its consequence down here —
        because "paused" beside the name does not say that the numbers below
        have stopped moving. -->
-  {#if data.paused}
+  {#if data.restaurant.paused}
     <Alert.Root class="mt-7 rounded-xl">
       <CirclePauseIcon />
       <Alert.Title>Automated messages are paused</Alert.Title>
@@ -79,7 +79,7 @@
 
           {#if data.card.ready}
             <Button
-              href="/dashboard/{data.slug}/qr/pdf"
+              href="/dashboard/{data.restaurant.slug}/qr/pdf"
               download
               variant="cta-charcoal"
               size="cta-sm"
@@ -131,7 +131,7 @@
           </p>
 
           <Button
-            href="/dashboard/{data.slug}/qr"
+            href="/dashboard/{data.restaurant.slug}/qr"
             download
             variant="outline"
             size="cta-sm"

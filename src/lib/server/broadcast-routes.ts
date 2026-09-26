@@ -61,11 +61,10 @@ async function libraryTemplates(restaurantId: string) {
   return (await listTemplates(restaurantId)).filter(inLibrary);
 }
 
+/** The campaigns list. Whether the restaurant is paused is the layout's `restaurant.paused`. */
 export async function listPageData(rest: {
   id: string;
   timezone: string;
-  /** A paused restaurant sends nothing, whatever a campaign's status says. */
-  pausedAt: Date | null;
   /** Which doors the links have, so the cards caption their rate honestly. */
   redemption: string;
 }) {
@@ -133,8 +132,6 @@ export async function listPageData(rest: {
     referral: automation('referral'),
     // Raw: $lib/wall-clock is where an unusable zone falls back to UTC.
     timezone: rest.timezone,
-    // A paused restaurant sends nothing, so an "Active" badge alone would mislead.
-    paused: rest.pausedAt !== null,
     redemption: mode,
     partners: partners.map((p) => ({
       key: p.key,
@@ -186,7 +183,6 @@ export async function editorPageData(
     recipients,
     previewHtml,
     timezone: rest.timezone,
-    restaurantName: rest.name,
     redemption: modeOf(rest.redemption),
     smsBudget: {
       withoutOffer: budget(null),

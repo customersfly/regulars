@@ -15,7 +15,6 @@ import { useRate } from './use-rule';
 // of 214 links clicked, 27 redeemed at the counter, 9 did both, so 149 used.
 export const DEMO_BASELINE = {
   totalSignups: 214,
-  signupsThisWeek: 9,
   offersClicked: 131,
   offersRedeemed: 27,
   offersUsed: 149,
@@ -46,7 +45,6 @@ export function withDemoBaseline(live: DashboardStats): DashboardStats {
   return {
     ...live,
     signups: b.totalSignups + live.signups,
-    signupsThisWeek: b.signupsThisWeek + live.signupsThisWeek,
     issued,
     clicked: b.offersClicked + live.clicked,
     redeemed: b.offersRedeemed + live.redeemed,

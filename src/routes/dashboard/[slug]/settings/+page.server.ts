@@ -15,13 +15,11 @@ import type { Actions, PageServerLoad } from './$types';
 /**
  * The owner's own settings: logo, ordering site, reply-to address, ink. The
  * provisioning facts (name, address, review link) stay with the admin form.
+ * The name, slug and logo come from the layout's `restaurant`.
  */
 export const load: PageServerLoad = async (event) => {
   const rest = await requireMembership(event);
   return {
-    restaurantName: rest.name,
-    slug: rest.slug,
-    logoKey: rest.logoKey,
     /** Read-only here: the mode changes what every link already in inboxes does. */
     redemption: rest.redemption,
     orderingUrl: rest.orderingUrl ?? '',

@@ -24,7 +24,7 @@
         clicks: number;
         lastSignup: string | null;
         quiet: boolean;
-        /** One point per local day, oldest first; see `SPARK_DAYS`. */
+        /** One point per local day, oldest first; see `restaurantActivity`. */
         signupDays: readonly number[];
       };
     };

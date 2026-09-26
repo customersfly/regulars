@@ -1,14 +1,27 @@
 <script lang="ts">
-  import { Button } from '$lib/components/ui/button';
+  import { Button, type ButtonSize, type ButtonVariant } from '$lib/components/ui/button';
   import CheckIcon from '@lucide/svelte/icons/check';
   import CopyIcon from '@lucide/svelte/icons/copy';
   import { toast } from 'svelte-sonner';
 
   /**
-   * Copies one link and says so for two seconds. `navigator.clipboard`
+   * Copies one value and says so for two seconds. `navigator.clipboard`
    * refuses in an unfocused or untrusted document, so the failure is said aloud.
    */
-  let { value }: { value: string } = $props();
+  let {
+    value,
+    /** What is being copied, as the toasts name it. */
+    what = 'link',
+    variant = 'outline',
+    size,
+    class: className = 'rounded-full'
+  }: {
+    value: string;
+    what?: string;
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    class?: string;
+  } = $props();
 
   let copied = $state(false);
 
@@ -16,16 +29,16 @@
     try {
       await navigator.clipboard.writeText(value);
     } catch {
-      toast.error("Couldn't copy. Select the link and copy it by hand.");
+      toast.error(`Couldn't copy. Select the ${what} and copy it by hand.`);
       return;
     }
     copied = true;
     setTimeout(() => (copied = false), 2000);
-    toast.success('Link copied.');
+    toast.success(`${what[0].toUpperCase()}${what.slice(1)} copied.`);
   }
 </script>
 
-<Button variant="outline" class="rounded-full" onclick={copy}>
+<Button {variant} {size} class={className} onclick={copy}>
   {#if copied}
     <CheckIcon />
     Copied
