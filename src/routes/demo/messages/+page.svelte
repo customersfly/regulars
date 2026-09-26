@@ -7,7 +7,7 @@
   import { Button } from '$lib/components/ui/button';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import MailIcon from '@lucide/svelte/icons/mail';
-  import { offerPath } from '$lib/guest-links';
+  import { offerPath, signupPath } from '$lib/guest-links';
   import { STEPS_DONE } from '$lib/components/demo/steps';
   import type { PageData } from './$types';
 
@@ -24,7 +24,7 @@
       ? { href: '/demo/dashboard', label: 'See the owner dashboard' }
       : data.offerToken
         ? { href: offerPath(data.offerToken), label: 'Pick your gift' }
-        : { href: `/${data.demoSlug}/vip`, label: 'Start as the guest' }
+        : { href: signupPath(data.demoSlug), label: 'Start as the guest' }
   );
 </script>
 

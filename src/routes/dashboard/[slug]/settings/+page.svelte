@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { signupPath } from '$lib/guest-links';
   import { hostOf } from '$lib/utils';
   import { REDEMPTION_LABELS, redeemsOnline } from '$lib/redemption';
   import { monogramLetter } from '$lib/monogram';
@@ -522,7 +523,7 @@
           </div>
 
           <Button
-            href="/{data.slug}/vip"
+            href={signupPath(data.slug)}
             target="_blank"
             rel="noreferrer"
             variant="outline"

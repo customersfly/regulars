@@ -1,5 +1,5 @@
 import { requireMembership } from '$lib/server/membership';
-import { restaurantSignupUrl } from '$lib/server/partners';
+import { signupUrl } from '$lib/guest-links';
 import { qrFile } from '$lib/server/qr-files';
 import type { RequestHandler } from './$types';
 
@@ -9,5 +9,5 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
-  return qrFile(restaurantSignupUrl(event.url.origin, rest.slug), `${rest.slug}-signup-qr`, 'png');
+  return qrFile(signupUrl(event.url.origin, rest.slug), `${rest.slug}-signup-qr`, 'png');
 };

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { signupPath } from '$lib/guest-links';
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import { STEPS_DONE } from '$lib/components/demo/steps';
@@ -195,7 +196,7 @@
         See how it works for yours
         <ArrowRightIcon />
       </Button>
-      <Button href="/{data.demoSlug}/vip" variant="outline" size="cta">
+      <Button href={signupPath(data.demoSlug)} variant="outline" size="cta">
         Replay as another guest
       </Button>
     </div>

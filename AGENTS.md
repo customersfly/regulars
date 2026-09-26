@@ -62,8 +62,8 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   action in `retries.ts`.
 - **Messages:** every guest message (the send, the retry, the owner's preview, the demo) is
   composed through `compose` in `messages.ts`, which owns each type's links and both channels;
-  nothing else imports a guest template. Guest links (`offerUrl`, `reviewUrl`, `referralUrl`,
-  `unsubscribeUrl`) are spelled only in `$lib/guest-links`.
+  nothing else imports a guest template. Guest links (`signupUrl`, `offerUrl`, `reviewUrl`,
+  `referralUrl`, `unsubscribeUrl`) are spelled only in `$lib/guest-links`.
 - **Email:** use `email/templates/layout.ts` helpers, no template-local `style=` strings; a guest
   template builds through `guestEmail`.
   `paragraph` and `detailRows` accept already-escaped markup. Use `logoUrl(origin, restaurant)`
@@ -72,7 +72,7 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   `UPLOADS_FALLBACK` must not be named elsewhere in app code. Swap or clear a stored file with
   `replaceUpload` / `removeUpload`, which own the store, point, delete order.
 - **QR:** `qrSvg` is for screens, `qrPng` for downloads. Do not share their options or add a
-  raster library. `restaurantSignupUrl` and `partnerSignupUrl` are the signup URL builders;
+  raster library. `signupUrl` and `partnerSignupUrl` are the signup URL builders;
   `qr-files.ts` builds every QR and card download.
 - **Campaigns:** owners and admins share `/dashboard/[slug]/campaigns`. Route factories in
   `broadcast-routes.ts` and `automation-routes.ts` authorize every action through `resolve`;

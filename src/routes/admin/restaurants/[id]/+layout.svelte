@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { signupPath } from '$lib/guest-links';
   import { page } from '$app/state';
   import { rail } from '$lib/actions/rail';
   import { OUTLINE_BUTTON } from '$lib/components/admin/styles';
@@ -92,7 +93,7 @@
         <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
       </Button>
       <Button
-        href="/{data.restaurant.slug}/vip"
+        href={signupPath(data.restaurant.slug)}
         target="_blank"
         rel="noopener"
         variant="outline"

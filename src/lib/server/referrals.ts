@@ -3,6 +3,7 @@ import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { qualifiedAt } from './use-rule';
 import { firstName } from '$lib/guest-name';
+import { signupPath } from '$lib/guest-links';
 
 // Refer a friend: a guest's personal link onto the one signup page. Like a
 // partner code it is a source (`customer.referred_by_customer_id`, written once
@@ -26,7 +27,7 @@ export const REWARD_CAP_MAX = 50;
 
 /** Where `/r/{code}` lands: the ordinary signup page, carrying the code. */
 export function referralSignupPath(slug: string, code: string): string {
-  return `/${slug}/vip?${REF_PARAM}=${encodeURIComponent(code)}`;
+  return `${signupPath(slug)}?${REF_PARAM}=${encodeURIComponent(code)}`;
 }
 
 /** Codes are generated lowercase; a typed or pasted one is compared the same way. */

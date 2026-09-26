@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { signupPath } from '$lib/guest-links';
   import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
   import { Button } from '$lib/components/ui/button';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
@@ -32,7 +33,7 @@
     <ExternalLinkIcon data-icon="inline-end" class="size-3 text-muted-foreground" />
   </Button>
   <Button
-    href="/{slug}/vip"
+    href={signupPath(slug)}
     target="_blank"
     rel="noopener"
     aria-label="Guest signup: {name}"

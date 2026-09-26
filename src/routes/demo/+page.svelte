@@ -8,7 +8,7 @@
   import MousePointerClickIcon from '@lucide/svelte/icons/mouse-pointer-click';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
-  import { offerPath } from '$lib/guest-links';
+  import { offerPath, signupPath } from '$lib/guest-links';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -23,7 +23,7 @@
   });
 
   let hrefs = $derived([
-    `/${data.demoSlug}/vip`,
+    signupPath(data.demoSlug),
     data.offerToken ? '/demo/messages' : null,
     data.offerToken ? offerPath(data.offerToken) : null,
     data.progress === 'used' ? '/demo/dashboard' : null
@@ -40,7 +40,7 @@
 
   // The pass repeats whichever card is `current`; below `lg` it hides it.
   let primary = $derived({
-    href: hrefs[done] ?? `/${data.demoSlug}/vip`,
+    href: hrefs[done] ?? signupPath(data.demoSlug),
     label: ctas[done]
   });
 

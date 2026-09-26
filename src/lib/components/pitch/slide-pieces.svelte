@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { signupUrl } from '$lib/guest-links';
   import { renderSVG } from 'uqr';
   import { reveal } from '$lib/actions/reveal';
   import { SITE_URL } from '$lib/constants';
@@ -55,7 +56,7 @@
   // component cannot import. Safe to {@html}: the URL is built from a slug the
   // profile file fixes, never user input.
   const qr = $derived(
-    renderSVG(`${SITE_URL}/${who.restaurantSlug}/vip`, {
+    renderSVG(signupUrl(SITE_URL, who.restaurantSlug), {
       border: 0,
       blackColor: '#1c1917',
       whiteColor: '#ffffff'

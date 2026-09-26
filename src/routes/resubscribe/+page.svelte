@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { signupPath } from '$lib/guest-links';
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
@@ -69,7 +70,7 @@
              offer is the VIP page's job, so point them back at it rather
              than issuing one from an email link. -->
         <a
-          href="/{data.restaurantSlug}/vip"
+          href={signupPath(data.restaurantSlug)}
           class="inline-flex min-h-13 items-center justify-center rounded-[0.875rem] border-2 border-primary px-6 text-center text-base font-bold text-primary-ink"
         >
           Go to the {data.restaurantName} VIP page

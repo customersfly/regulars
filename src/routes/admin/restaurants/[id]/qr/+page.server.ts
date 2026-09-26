@@ -10,7 +10,6 @@ import {
   listPartners,
   normalizePartnerKey,
   partnerSignupUrl,
-  restaurantSignupUrl,
   setPartnerRetired,
   sourceCounts
 } from '$lib/server/partners';
@@ -18,6 +17,7 @@ import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
 import { qrSvg } from '$lib/server/qr';
 import { QR_PDF_ACCEPT_ATTR, qrPdfPrompt, removeCardPdf, uploadCardPdf } from '$lib/server/qr-pdf';
 import { partnerKeyProblem } from '$lib/server/validation';
+import { signupUrl } from '$lib/guest-links';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 // The signup QR page: the code and its downloads, the PDF prompt and upload
@@ -31,7 +31,7 @@ export const load: PageServerLoad = async (event) => {
     listPartners(rest.id)
   ]);
 
-  const signupUrl = restaurantSignupUrl(event.url.origin, rest.slug);
+  const url = signupUrl(event.url.origin, rest.slug);
 
   // No welcome offer, no prompt: a card printed then would advertise a gift nobody can claim.
   const offerDescription = welcome?.description.trim();
@@ -42,12 +42,12 @@ export const load: PageServerLoad = async (event) => {
   const referred = countsFor(counts, REFERRAL_SOURCE_ID);
 
   return {
-    signupUrl,
-    qrSvg: qrSvg(signupUrl),
+    signupUrl: url,
+    qrSvg: qrSvg(url),
     prompt: offerDescription
       ? qrPdfPrompt({
           restaurantName: rest.name,
-          signupUrl,
+          signupUrl: url,
           offerDescription,
           address: rest.address
         })

@@ -1,5 +1,5 @@
 import { restaurantFromParams } from '$lib/server/admin-routes';
-import { restaurantSignupUrl } from '$lib/server/partners';
+import { signupUrl } from '$lib/guest-links';
 import { qrFile, qrFormat } from '$lib/server/qr-files';
 import type { RequestHandler } from './$types';
 
@@ -11,7 +11,7 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async (event) => {
   const rest = await restaurantFromParams(event);
   return qrFile(
-    restaurantSignupUrl(event.url.origin, rest.slug),
+    signupUrl(event.url.origin, rest.slug),
     `${rest.slug}-signup-qr`,
     qrFormat(event.url)
   );
