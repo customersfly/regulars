@@ -93,7 +93,7 @@ async function mailJobHealth(
   );
   if (!sent.ok) {
     const what = kind === 'down' ? 'outage' : 'recovery';
-    console.error(`job-health: ${what} mail for ${job} failed: ${sent.error}`);
+    logError(`job-health: ${what} mail for ${job} failed`, sent.error);
   }
 }
 
@@ -212,7 +212,7 @@ export async function alertAgedOut(counts: AgedOutData, origin: string): Promise
     if (!(await consumeRateLimit('sequence:aged-out-alert', 1, AGED_OUT_COOLDOWN_SECONDS))) return;
 
     const sent = await sendEmail(recipients, agedOutEmail(counts));
-    if (!sent.ok) console.error(`job-health: age-out mail failed: ${sent.error}`);
+    if (!sent.ok) logError('job-health: age-out mail failed', sent.error);
   } catch (e) {
     // Never throws: an alert must not turn a run that already delivered mail into a 500.
     logError('job-health: could not raise the age-out alert', e);
