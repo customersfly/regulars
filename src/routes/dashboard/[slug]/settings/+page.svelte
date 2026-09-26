@@ -3,6 +3,7 @@
   import { hostOf } from '$lib/utils';
   import { REDEMPTION_LABELS, redeemsOnline } from '$lib/redemption';
   import { monogramLetter } from '$lib/monogram';
+  import { DEFAULT_GUEST_ACCENT } from '$lib/guest-accent';
   import { untrack } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
@@ -325,7 +326,7 @@
                     type="radio"
                     name="accent"
                     value={accent.key}
-                    checked={(data.accent ?? 'amber') === accent.key}
+                    checked={(data.accent ?? DEFAULT_GUEST_ACCENT) === accent.key}
                     class="sr-only"
                   />
                   <span
