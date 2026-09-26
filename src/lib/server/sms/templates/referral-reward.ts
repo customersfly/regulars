@@ -9,18 +9,12 @@ import {
   STOP_NOTICE
 } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
-import { textMessage } from './text-message';
+import { textMessage, type OfferSmsData } from './text-message';
 import { firstName } from '$lib/guest-name';
 
-export interface ReferralRewardSmsData {
-  restaurantName: string;
+export interface ReferralRewardSmsData extends OfferSmsData {
   /** The friend whose visit earned this, as they typed their name. Empty reads as "A friend". */
   friendName: string;
-  offerDescription: string;
-  /** The literal ordering-site promo code, when the reward has one. */
-  promoCode: string | null;
-  /** The tracked /go/{token} link. */
-  offerUrl: string;
 }
 
 /**
@@ -46,6 +40,5 @@ export function referralRewardSms(data: ReferralRewardSmsData): SmsMessage {
   const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;
   const description = room >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room) : '';
 
-  const body = [lead, greeting, description, tail].filter(Boolean).join(' ');
-  return textMessage('referral reward', body);
+  return textMessage('referral reward', [lead, greeting, description, tail]);
 }

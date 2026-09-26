@@ -24,9 +24,7 @@ export function reviewRequestSms(data: ReviewRequestSmsData): SmsMessage {
   const tail = `${gsm7(data.reviewUrl)} ${STOP_NOTICE}`;
   const room = SMS_LIMIT - septets(`${lead} ${tail}`) - 1;
 
-  // The shortest is used even when it does not fit; the warning below is how that gets noticed.
+  // The shortest is used even when it does not fit; `textMessage`'s warning is how that gets noticed.
   const ask = ASKS.find((a) => septets(a) <= room) ?? ASKS[ASKS.length - 1];
-  const body = `${lead} ${ask} ${tail}`;
-
-  return textMessage('review request', body);
+  return textMessage('review request', [lead, ask, tail]);
 }

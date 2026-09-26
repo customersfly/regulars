@@ -1,5 +1,5 @@
 import type { SmsMessage } from '../twilio';
-import { textMessage } from './text-message';
+import { textMessage, type OfferSmsData } from './text-message';
 import {
   clampBrand,
   clamp,
@@ -10,15 +10,6 @@ import {
   SMS_LIMIT,
   STOP_NOTICE
 } from '$lib/sms';
-
-export interface OfferSmsData {
-  restaurantName: string;
-  offerDescription: string;
-  /** The literal ordering-site promo code, when the campaign has one. */
-  promoCode: string | null;
-  /** The tracked /go/{token} link to the restaurant's own ordering site. */
-  offerUrl: string;
-}
 
 /**
  * The welcome text, assembled against a septet budget rather than a fixed
@@ -37,6 +28,5 @@ export function welcomeOfferSms(data: OfferSmsData): SmsMessage {
   const trimmed = room >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room) : '';
   const description = trimmed && !/[.!?]$/.test(trimmed) ? `${trimmed}.` : trimmed;
 
-  const body = [lead, description, tail].filter(Boolean).join(' ');
-  return textMessage('welcome offer', body);
+  return textMessage('welcome offer', [lead, description, tail]);
 }

@@ -9,22 +9,13 @@ import {
   STOP_NOTICE
 } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
-import { textMessage } from './text-message';
-
-export interface ReminderSmsData {
-  restaurantName: string;
-  offerDescription: string;
-  /** The literal ordering-site promo code, when the campaign has one. */
-  promoCode: string | null;
-  /** The tracked /go/{token} link to the restaurant's own ordering site. */
-  offerUrl: string;
-}
+import { textMessage, type OfferSmsData } from './text-message';
 
 /**
  * The reminder text, assembled against a septet budget: the offer URL is ~35
  * septets longer on a preview than in production. The description gives way.
  */
-export function reminderSms(data: ReminderSmsData): SmsMessage {
+export function reminderSms(data: OfferSmsData): SmsMessage {
   // The code, the link and the STOP notice have no shorter form; everything
   // else is measured against what they leave.
   const tail = `${offerTail(data.offerUrl, data.promoCode)} ${STOP_NOTICE}`;
@@ -40,6 +31,5 @@ export function reminderSms(data: ReminderSmsData): SmsMessage {
   const description =
     room - 1 >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room - 1) : '';
 
-  const body = [lead, withNudge, description, tail].filter(Boolean).join(' ');
-  return textMessage('reminder', body);
+  return textMessage('reminder', [lead, withNudge, description, tail]);
 }

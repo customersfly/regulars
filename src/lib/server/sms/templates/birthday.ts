@@ -9,17 +9,12 @@ import {
   STOP_NOTICE
 } from '$lib/sms';
 import type { SmsMessage } from '../twilio';
-import { textMessage } from './text-message';
+import { textMessage, type OfferSmsData } from './text-message';
 import { firstName } from '$lib/guest-name';
 
-export interface BirthdaySmsData {
-  restaurantName: string;
+export interface BirthdaySmsData extends OfferSmsData {
+  /** The guest's name as they typed it. */
   name: string;
-  offerDescription: string;
-  /** The literal ordering-site promo code, when the campaign has one. */
-  promoCode: string | null;
-  /** The tracked /go/{token} link to the restaurant's own ordering site. */
-  offerUrl: string;
 }
 
 /**
@@ -41,6 +36,5 @@ export function birthdaySms(data: BirthdaySmsData): SmsMessage {
   const room = SMS_LIMIT - septets(`${lead} ${greeting} ${tail}`) - 1;
   const description = room >= MIN_DESCRIPTION ? clamp(gsm7(data.offerDescription), room) : '';
 
-  const body = [lead, greeting, description, tail].filter(Boolean).join(' ');
-  return textMessage('birthday', body);
+  return textMessage('birthday', [lead, greeting, description, tail]);
 }

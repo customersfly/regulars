@@ -27,10 +27,8 @@ export function referralInviteSms(data: ReferralInviteSmsData): SmsMessage {
   const tail = `${gsm7(data.referralUrl)} ${STOP_NOTICE}`;
   const room = SMS_LIMIT - septets(`${lead} ${tail}`) - 1;
 
-  // The shortest is used even when it does not fit; the warning below is how that gets noticed.
+  // The shortest is used even when it does not fit; `textMessage`'s warning is how that gets noticed.
   const options = asks(clamp(gsm7(data.reward), REWARD_MAX));
   const ask = options.find((a) => septets(a) <= room) ?? options[options.length - 1];
-  const body = `${lead} ${ask} ${tail}`;
-
-  return textMessage('referral invite', body);
+  return textMessage('referral invite', [lead, ask, tail]);
 }

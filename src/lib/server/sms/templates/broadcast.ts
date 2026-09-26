@@ -49,6 +49,5 @@ export function broadcastSms(data: BroadcastSmsData): SmsMessage {
   const room = SMS_LIMIT - septets(lead) - septets(tail) - 2;
   const body = clamp(gsm7(data.body), Math.max(room, 0));
 
-  const message = [lead, body, tail].filter(Boolean).join(' ');
-  return textMessage('broadcast', message);
+  return textMessage('broadcast', [lead, body, tail]);
 }
