@@ -116,14 +116,17 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
  * Not the size of the SMS list: the welcome text fires at signup, so it reaches
  * nobody already on the list.
  */
-async function ownMessageAudience(restaurantId: string, type: AutomationType): Promise<string> {
+async function ownMessageAudience(
+  restaurantId: string,
+  type: AutomationType,
+  status: string
+): Promise<string> {
   if (type === 'referral') {
     // The opposite of the welcome switch, like the reminder's: guests already
     // inside the invite window are owed a text on the next hourly pass. While
     // the programme is off nothing is owed at all, and the sentence says so
     // rather than counting nobody. The job's own restaurant gates apply.
-    const programme = await automationRow(restaurantId, 'referral');
-    if (programme?.status !== 'active') {
+    if (status !== 'active') {
       return 'The programme is switched off, so no text goes out until you turn it on. When it is on, the invite, and each reward a guest earns, goes by text as well as email.';
     }
     const waiting = await countOwedTexts('referral-invite', { restaurantId });
@@ -149,7 +152,7 @@ async function ownMessageAudience(restaurantId: string, type: AutomationType): P
         )
       );
     const n = Number(row?.n ?? 0);
-    return `${NUM.format(n)} guest${n === 1 ? '' : 's'} have a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
+    return `${NUM.format(n)} guest${n === 1 ? ' has' : 's have'} a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
   }
 
   // Driven by new signups, so the bound is the recent joining rate, not the list.
@@ -228,7 +231,7 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
     automationStats(scope),
     offerStats(scope),
     automationTemplates(found.campaignId, { includeRetired: true }),
-    ownMessageAudience(rest.id, type),
+    ownMessageAudience(rest.id, type, found.status),
     AUTOMATION_COPY[type].hasReminder ? reminderAudience(rest.id, found.campaignId) : null,
     AUTOMATION_COPY[type].hasReview
       ? reviewAudience(rest.id, found.campaignId, Boolean(rest.googleReviewUrl))
