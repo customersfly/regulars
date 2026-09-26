@@ -5,42 +5,25 @@ import { redeemsInStore, redeemsOnline, modeOf } from '$lib/redemption';
 import {
   button,
   emailInk,
-  emailShell,
   escapeHtml,
+  guestEmail,
   heading,
   note,
   offerTickets,
   paragraph,
-  textFooter
+  type GuestLetterhead
 } from './layout';
-
-export interface OfferEmailData {
-  restaurantName: string;
-  name: string;
-  offerDescription: string;
-  /** The literal code the guest uses at the ordering checkout, when there is one. */
-  promoCode: string | null;
-  /** The tracked /go/{token} link. */
-  offerUrl: string;
-  /** `restaurant.redemption` as the column's string; absent or unknown reads as online. */
-  redemption?: string;
-  unsubscribeUrl: string;
-  /** Reply-To, so a guest replying reaches the restaurant rather than the send-only sender. */
-  contactEmail?: string;
-  /** The restaurant's postal address for the compliance footer. */
-  postalAddress?: string;
-  /** Absolute URL of the restaurant's logo, if it has one. */
-  logoUrl?: string;
-  /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
-  accent?: string | null;
-}
 
 /**
  * For the welcome and reminder templates, whose offer is a set of gifts. One
  * tracked link for the whole set: the page behind it is where each gift has its doors.
  */
-export interface OfferSetEmailData extends Omit<OfferEmailData, 'offerDescription' | 'promoCode'> {
+export interface OfferSetEmailData extends GuestLetterhead {
   offers: OfferLike[];
+  /** The tracked /go/{token} link. */
+  offerUrl: string;
+  /** `restaurant.redemption` as the column's string; absent or unknown reads as online. */
+  redemption?: string;
 }
 
 /**
@@ -108,6 +91,12 @@ export function offerCta(
   };
 }
 
+/** `offerCta` for a set of gifts: any gift's code asks for the code wording. */
+export function offerSetCta(data: OfferSetEmailData): ReturnType<typeof offerCta> {
+  const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
+  return offerCta(data.redemption, anyCode, 'gift', data.offers.length);
+}
+
 /** The plain-text offer block the single-gift templates share: code line (if any) + link. */
 export function offerTextLines(
   data: { promoCode: string | null; offerUrl: string; redemption?: string },
@@ -118,29 +107,21 @@ export function offerTextLines(
 }
 
 /** The plain-text block for a set: a line per gift with its own code, then the one link. */
-export function offerSetTextLines(data: OfferSetEmailData, thing = 'gift'): string {
-  const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
-  const cta = offerCta(data.redemption, anyCode, thing, data.offers.length);
+export function offerSetTextLines(data: OfferSetEmailData): string {
   const lines = data.offers
     .map((offer) => `- ${offer.description}${offer.promoCode ? ` (code ${offer.promoCode})` : ''}`)
     .join('\n');
-  return `${lines}\n\n${cta.textLabel}: ${data.offerUrl}`;
+  return `${lines}\n\n${offerSetCta(data).textLabel}: ${data.offerUrl}`;
 }
 
 export function welcomeOfferEmail(data: OfferSetEmailData): EmailMessage {
   const many = data.offers.length > 1;
-  const subject = many
-    ? `Welcome to ${data.restaurantName}: pick your gift inside`
-    : `Welcome to ${data.restaurantName}: your gift is inside`;
-  const anyCode = data.offers.find((o) => o.promoCode)?.promoCode ?? null;
-  const cta = offerCta(data.redemption, anyCode, 'gift', data.offers.length);
+  const cta = offerSetCta(data);
   const ink = emailInk(data.accent);
-  const html = emailShell({
-    brandName: data.restaurantName,
-    logoUrl: data.logoUrl,
-    ink,
-    unsubscribeUrl: data.unsubscribeUrl,
-    postalAddress: data.postalAddress,
+  return guestEmail(data, {
+    subject: many
+      ? `Welcome to ${data.restaurantName}: pick your gift inside`
+      : `Welcome to ${data.restaurantName}: your gift is inside`,
     preheader: joinOffers(data.offers.map((o) => o.description)),
     contentHtml: `
 ${heading(`You're officially a VIP, ${firstName(data.name)}!`)}
@@ -148,19 +129,11 @@ ${paragraph(`Thanks for joining the ${escapeHtml(data.restaurantName)} VIP list.
 ${offerTickets(data.offers, ink)}
 ${paragraph(cta.lead, { muted: true })}
 ${button(data.offerUrl, cta.button, ink)}
-${note('See you soon!')}`
-  });
-  const text = `You're officially a VIP, ${firstName(data.name)}!
+${note('See you soon!')}`,
+    text: `You're officially a VIP, ${firstName(data.name)}!
 
 Thanks for joining the ${data.restaurantName} VIP list. As a welcome gift${many ? ', pick one of these' : ''}:
 
-${offerSetTextLines(data)}${textFooter(data.restaurantName, data.unsubscribeUrl, data.postalAddress)}`;
-  return {
-    subject,
-    html,
-    text,
-    listUnsubscribeUrl: data.unsubscribeUrl,
-    fromName: data.restaurantName,
-    replyTo: data.contactEmail
-  };
+${offerSetTextLines(data)}`
+  });
 }

@@ -5,6 +5,7 @@ import { birthdayEmail } from './email/templates/birthday';
 import { broadcastEmail } from './email/templates/broadcast';
 import { referralInviteEmail } from './email/templates/referral-invite';
 import { referralRewardEmail } from './email/templates/referral-reward';
+import type { GuestLetterhead } from './email/templates/layout';
 import { reminderEmail } from './email/templates/reminder';
 import { reviewRequestEmail } from './email/templates/review-request';
 import { welcomeOfferEmail } from './email/templates/welcome-offer';
@@ -93,7 +94,7 @@ export interface Composed {
  */
 export function compose(message: Message, from: Sender, to: Recipient, origin: string): Composed {
   // What every email carries about its sender, whatever it is about.
-  const letterhead = {
+  const letterhead: GuestLetterhead = {
     restaurantName: from.name,
     name: to.name,
     unsubscribeUrl: unsubscribeUrl(origin, to.unsubscribeToken),

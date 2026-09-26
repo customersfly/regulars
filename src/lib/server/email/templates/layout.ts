@@ -7,6 +7,7 @@
 import { COMPANY_ADDRESS, SITE_NAME, SITE_URL } from '$lib/constants';
 import { DEFAULT_GUEST_ACCENT, parseGuestAccent, type GuestAccentKey } from '$lib/guest-accent';
 import { monogramLetter } from '$lib/monogram';
+import type { EmailMessage } from '../resend';
 
 /**
  * Hex transcriptions of the app's oklch tokens in src/routes/layout.css, copied
@@ -304,16 +305,55 @@ ${poweredBy}
 </html>`;
 }
 
-/** Plain-text footer mirroring emailShell's, appended to each email's text body. */
-export function textFooter(
-  brandName: string,
-  unsubscribeUrl?: string,
-  postalAddress?: string
-): string {
+/** Plain-text footer mirroring emailShell's, appended to each guest email's text body. */
+function textFooter(brandName: string, unsubscribeUrl?: string, postalAddress?: string): string {
   const lines = [
     `Sent by CustomersFly on behalf of ${brandName}`,
     postalAddress || COMPANY_ADDRESS
   ];
   if (unsubscribeUrl) lines.push(`Unsubscribe: ${unsubscribeUrl}`);
   return `\n\n---\n${lines.join('\n')}`;
+}
+
+/** What every guest email says about who sends it and to whom (`compose`'s letterhead). */
+export interface GuestLetterhead {
+  restaurantName: string;
+  /** The guest's name as they typed it; greetings take the first word. */
+  name: string;
+  unsubscribeUrl: string;
+  /** Reply-To, so a guest who replies reaches the restaurant rather than the send-only sender. */
+  contactEmail?: string;
+  /** The restaurant's postal address for the compliance footer. */
+  postalAddress?: string;
+  /** Absolute URL of the restaurant's logo, if it has one. */
+  logoUrl?: string;
+  /** The restaurant's ink, a `$lib/guest-accent` key. Absent, the house amber. */
+  accent?: string | null;
+}
+
+/**
+ * A guest email from its parts: the body in the restaurant's shell, the text
+ * with its footer, and the headers that reply to the restaurant and unsubscribe.
+ * `unsubscribeUrl` is optional for the resubscribe confirmation alone.
+ */
+export function guestEmail(
+  from: Omit<GuestLetterhead, 'name' | 'unsubscribeUrl'> & { unsubscribeUrl?: string },
+  parts: { subject: string; preheader: string; contentHtml: string; text: string }
+): EmailMessage {
+  return {
+    subject: parts.subject,
+    html: emailShell({
+      brandName: from.restaurantName,
+      logoUrl: from.logoUrl,
+      ink: emailInk(from.accent),
+      unsubscribeUrl: from.unsubscribeUrl,
+      postalAddress: from.postalAddress,
+      preheader: parts.preheader,
+      contentHtml: parts.contentHtml
+    }),
+    text: `${parts.text}${textFooter(from.restaurantName, from.unsubscribeUrl, from.postalAddress)}`,
+    listUnsubscribeUrl: from.unsubscribeUrl,
+    fromName: from.restaurantName,
+    replyTo: from.contactEmail
+  };
 }
