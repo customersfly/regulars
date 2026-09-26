@@ -119,14 +119,11 @@ export const actions: Actions = {
       .limit(1);
 
     if (existing && existing.role !== 'owner') {
-      // `role` is nullable, so "not an owner" carries no further information on its own.
-      const REFUSALS: Record<string, string> = {
-        admin: 'That email is a CustomersFly admin account, which already reaches every restaurant.'
-      };
       return fail(400, {
         inviteMessage:
-          REFUSALS[existing.role ?? ''] ??
-          'That email already has a CustomersFly account that is not an owner.'
+          existing.role === 'admin'
+            ? 'That email is a CustomersFly admin account, which already reaches every restaurant.'
+            : 'That email already has a CustomersFly account that is not an owner.'
       });
     }
 
