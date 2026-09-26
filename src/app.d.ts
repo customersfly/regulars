@@ -1,4 +1,4 @@
-import type { SessionUser, Session } from '$lib/server/auth';
+import type { SessionUser } from '$lib/server/auth';
 import type { R2Bucket } from '@cloudflare/workers-types';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
@@ -10,12 +10,7 @@ declare global {
       // restaurants the account reaches is a `restaurant_member` lookup, not a
       // field on the session.
       user?: SessionUser;
-      session?: Session;
     }
-
-    // interface Error {}
-    // interface PageData {}
-    // interface PageState {}
 
     interface Platform {
       env: {
