@@ -245,7 +245,7 @@ export async function runSequence(
     }
     // Before the budget, so an environment with no Twilio secrets cannot spend
     // a restaurant's daily texts proving it cannot text.
-    if (!pass.texts(row.restaurant.id) || !canSms(row.restaurant, row.customer)) return 0;
+    if (!pass.texts(row.restaurant.id)) return 0;
     const outcome = await deliver({
       channel: 'sms',
       phone: row.customer.phone,
@@ -283,7 +283,7 @@ export async function runSequence(
     if (sendsEmail(row.stageChannels) && canEmail(row.restaurant, row.customer)) {
       legs.push({ max: UNIT.email, run: () => emailLeg(stage, row, render.email) });
     }
-    if (sendsSms(row.stageChannels)) {
+    if (sendsSms(row.stageChannels) && canSms(row.restaurant, row.customer)) {
       legs.push({ max: UNIT.sms, run: () => smsLeg(stage, row, render.sms) });
     }
 

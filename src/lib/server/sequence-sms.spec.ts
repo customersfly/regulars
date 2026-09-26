@@ -246,6 +246,16 @@ describe('the reminder stage by text', () => {
     expect(second.reminders).toMatchObject({ sent: 0, sentSms: 1 });
   });
 
+  it('does not hold back the units of a text the guest never consented to', async () => {
+    // Only a leg the guest can receive is weighed against the budget: the
+    // email alone fits, and the stage is not cut short for a text it owes nobody.
+    await reminderDue({}, {});
+
+    const { reminders } = await runSequence(ORIGIN, NOW, { budgetUnits: 1 });
+
+    expect(reminders).toMatchObject({ sent: 1, sentSms: 0, stopped: false });
+  });
+
   it('stops texting on a throttle, without re-selecting the released claim', async () => {
     // A throttle releases the claim rather than settling it; once the run knows it
     // cannot text, those rows stop being selected, so `stopped` stays false.
