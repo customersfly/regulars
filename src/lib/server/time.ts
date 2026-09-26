@@ -5,7 +5,7 @@ import { partsInZone, zonedDateFormat } from '$lib/wall-clock';
 import { countOf } from '$lib/format';
 
 /** "July 29, 2026", rendered in the given timezone. */
-export function formatOfferDate(date: Date, timeZone: string): string {
+export function formatDate(date: Date, timeZone: string): string {
   return zonedDateFormat(timeZone, { month: 'long', day: 'numeric', year: 'numeric' }).format(date);
 }
 

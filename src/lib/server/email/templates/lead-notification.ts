@@ -1,5 +1,5 @@
 import type { EmailMessage } from '../resend';
-import { formatOfferDate } from '../../time';
+import { formatDate } from '../../time';
 import { contactLink, detailRows, platformShell, escapeHtml, heading, paragraph } from './layout';
 
 export interface LeadNotificationData {
@@ -18,7 +18,7 @@ export function leadNotificationEmail(data: LeadNotificationData): EmailMessage 
     ['Name', escapeHtml(data.name)],
     ['Email', contactLink('mailto', data.email)],
     ...(data.phone ? [['Phone', contactLink('tel', data.phone)] as [string, string]] : []),
-    ['Signed up', escapeHtml(formatOfferDate(data.createdAt, 'UTC'))]
+    ['Signed up', escapeHtml(formatDate(data.createdAt, 'UTC'))]
   ];
   const html = platformShell({
     preheader: `${data.name} tried the demo and wants to hear from you`,
@@ -31,7 +31,7 @@ ${detailRows(rows)}`
 
 Name: ${data.name}
 Email: ${data.email}
-${data.phone ? `Phone: ${data.phone}\n` : ''}Signed up: ${formatOfferDate(data.createdAt, 'UTC')}
+${data.phone ? `Phone: ${data.phone}\n` : ''}Signed up: ${formatDate(data.createdAt, 'UTC')}
 
 They checked "I run a restaurant. Tell me about CustomersFly."`;
   return { subject, html, text };
