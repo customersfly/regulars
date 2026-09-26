@@ -5,6 +5,7 @@ import { BY_DAY, localDay, localToday } from './dashboard-history';
 import { formatAge } from './time';
 import { addDays } from '$lib/dashboard/series';
 import { redeemsOnline, modeOf } from '$lib/redemption';
+import { DAY_MS } from '$lib/wall-clock';
 
 /**
  * What is still missing from a restaurant's setup. No `pausedAt` check (a state
@@ -164,7 +165,7 @@ export async function restaurantActivity(
       })
       .from(customer)
       .innerJoin(restaurant, eq(restaurant.id, customer.restaurantId))
-      .where(gte(customer.createdAt, new Date(now.getTime() - SPARK_FETCH_DAYS * 86_400_000)))
+      .where(gte(customer.createdAt, new Date(now.getTime() - SPARK_FETCH_DAYS * DAY_MS)))
       .groupBy(BY_DAY, restaurant.id, restaurant.timezone)
   ]);
 

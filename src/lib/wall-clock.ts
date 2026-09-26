@@ -3,6 +3,9 @@
 // possibly-invalid zone to Intl: an unusable stored value degrades to UTC
 // instead of throwing mid-render.
 
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 24 * HOUR_MS;
+
 // Constructing an Intl.DateTimeFormat is the expensive part, so both are
 // cached. Keys are bounded: zones from the restaurant table, options from call-site literals.
 const safeZones = new Map<string, string>();

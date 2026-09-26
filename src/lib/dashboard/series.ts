@@ -1,3 +1,4 @@
+import { DAY_MS } from '$lib/wall-clock';
 /**
  * Turning a restaurant's daily history into the buckets a chart draws. Framework-free.
  *
@@ -54,8 +55,6 @@ export interface Bucket {
 
 /** A bucket of a level series; `null` means no reading had been taken by then, not `0`. */
 export type LevelBucket = Omit<Bucket, 'value'> & { value: number | null };
-
-const DAY_MS = 86_400_000;
 
 /** UTC midnight of a `'YYYY-MM-DD'` day. */
 export function parseDay(day: string): Date {

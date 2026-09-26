@@ -6,13 +6,14 @@ import { failedSendCounts } from '$lib/server/retries';
 import { countAgedOut } from '$lib/server/stages';
 import { EMPTY_ACTIVITY, restaurantActivity, setupGaps } from '$lib/server/setup-state';
 import { logError } from '$lib/server/log';
+import { DAY_MS } from '$lib/wall-clock';
 import type { PageServerLoad } from './$types';
 
 /** How long without a signup before the list stops muting the date. */
 const QUIET_SECONDS = 30 * 24 * 3_600;
 
 /** How far back the health strip counts guests who aged out of the sequence unsent. */
-const AGED_OUT_BAND_MS = 24 * 3_600_000;
+const AGED_OUT_BAND_MS = DAY_MS;
 
 /** Logs a failed age-out count and reports it as unknown, never as zero. */
 const agedOutUnknown = (kind: string) => (e: unknown) => {

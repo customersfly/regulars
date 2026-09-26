@@ -32,6 +32,7 @@ import {
   smsEligible,
   unengaged
 } from './sending';
+import { DAY_MS, HOUR_MS } from '$lib/wall-clock';
 
 /**
  * The follow-up stages of the message sequence, each described once: which
@@ -41,9 +42,6 @@ import {
  * derived from these records, so none of them can drift from the others.
  * See docs/decisions.md, "Each follow-up stage has its own channel column".
  */
-
-const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
 
 /** Page size per stage, per pass. The pass's budget bounds the run. */
 export const SEQUENCE_PAGE = 15;

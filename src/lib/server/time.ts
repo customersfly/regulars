@@ -1,7 +1,7 @@
 // Timezone-aware date helpers. Every Intl call passes an explicit timeZone, so
 // results are identical on the Node dev server and on workerd (default zone UTC).
 
-import { partsInZone, zonedDateFormat } from '$lib/wall-clock';
+import { DAY_MS, partsInZone, zonedDateFormat } from '$lib/wall-clock';
 import { countOf } from '$lib/format';
 
 /** "July 29, 2026", rendered in the given timezone. */
@@ -89,8 +89,6 @@ function offsetAt(instant: number, timeZone: string): number {
   const p = partsInZone(new Date(instant), timeZone);
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - instant;
 }
-
-const DAY_MS = 86_400_000;
 
 // UTC instant of a wall-clock minute in a timezone. The offset is sampled a day
 // either side; when they disagree the candidate the zone confirms wins, with

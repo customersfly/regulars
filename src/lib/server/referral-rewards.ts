@@ -18,6 +18,7 @@ import { referralCampaign, referralJoin, sendsEmail, sendsSms } from './sending'
 import { GAP_MS, owedThisPass, UNIT, type Pass, type StageLimit } from './pass';
 import { qualifiedAt } from './use-rule';
 import { logError } from './log';
+import { DAY_MS } from '$lib/wall-clock';
 
 /**
  * Referral rewards: when a friend uses their welcome gift, the guest who
@@ -113,7 +114,7 @@ function noRowOn(channel: Channel) {
  * channel is not selected, so they spend no slot.
  */
 export async function dueRewards(now: Date, pass: Pass) {
-  const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * 86_400_000);
+  const lookback = new Date(now.getTime() - REWARD_LOOKBACK_DAYS * DAY_MS);
   return (
     db
       .select({
