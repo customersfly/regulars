@@ -96,14 +96,6 @@ export async function setPartnerRetired(
   return row;
 }
 
-/** Points a partner at its printable card, or at none. */
-export async function setPartnerPdf(partnerId: string, pdfKey: string | null): Promise<void> {
-  await db
-    .update(partner)
-    .set({ qrPdfKey: pdfKey, qrPdfUploadedAt: pdfKey ? new Date() : null })
-    .where(eq(partner.id, partnerId));
-}
-
 export interface SourceCounts {
   /** Guests who joined through this source. */
   signups: number;

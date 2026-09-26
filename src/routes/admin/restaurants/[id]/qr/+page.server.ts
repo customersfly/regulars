@@ -1,8 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import { restaurantFromParams } from '$lib/server/admin-routes';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
 import { findAutomation } from '$lib/server/automations';
 import {
   countsFor,
@@ -15,7 +12,13 @@ import {
 } from '$lib/server/partners';
 import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
 import { qrSvg } from '$lib/server/qr';
-import { QR_PDF_ACCEPT_ATTR, qrPdfPrompt, removeCardPdf, uploadCardPdf } from '$lib/server/qr-pdf';
+import {
+  QR_PDF_ACCEPT_ATTR,
+  qrPdfPrompt,
+  removeCardPdf,
+  restaurantCard,
+  uploadCardPdf
+} from '$lib/server/qr-pdf';
 import { formText, partnerKeyProblem } from '$lib/server/validation';
 import { signupUrl } from '$lib/guest-links';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -75,13 +78,6 @@ export const load: PageServerLoad = async (event) => {
 
 const NAME_MAX = 80;
 
-/** Points the restaurant's row at its card, or at none. */
-const setCardKey = (id: string) => (key: string | null) =>
-  db
-    .update(restaurant)
-    .set({ qrPdfKey: key, qrPdfUploadedAt: key ? new Date() : null })
-    .where(eq(restaurant.id, id));
-
 async function retire(event: RequestEvent, retired: boolean) {
   const rest = await restaurantFromParams(event);
   const key = formText(await event.request.formData(), 'key');
@@ -93,12 +89,12 @@ async function retire(event: RequestEvent, retired: boolean) {
 export const actions: Actions = {
   uploadPdf: async (event) => {
     const rest = await restaurantFromParams(event);
-    return uploadCardPdf(event, rest.qrPdfKey, setCardKey(rest.id));
+    return uploadCardPdf(event, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   removePdf: async (event) => {
     const rest = await restaurantFromParams(event);
-    return removeCardPdf(event, rest.qrPdfKey, setCardKey(rest.id));
+    return removeCardPdf(event, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   /** The key is printed on the code, so there is deliberately no rename action. */

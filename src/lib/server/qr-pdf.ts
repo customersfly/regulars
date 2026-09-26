@@ -1,4 +1,7 @@
 import { fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import { db } from './db';
+import { partner, restaurant } from './db/schema';
 import { removeUpload, replaceUpload, type Upload } from './uploads';
 
 /**
@@ -45,6 +48,21 @@ export async function readQrPdfUpload(value: FormDataEntryValue | null): Promise
 
 /** Points a card's row at a stored PDF, or at none. */
 type SetCardKey = (key: string | null) => Promise<unknown>;
+
+const cardColumns = (key: string | null) => ({
+  qrPdfKey: key,
+  qrPdfUploadedAt: key ? new Date() : null
+});
+
+/** The restaurant's own table card, for the two actions below. */
+export function restaurantCard(id: string): SetCardKey {
+  return (key) => db.update(restaurant).set(cardColumns(key)).where(eq(restaurant.id, id));
+}
+
+/** A partner's window card, for the two actions below. */
+export function partnerCard(id: string): SetCardKey {
+  return (key) => db.update(partner).set(cardColumns(key)).where(eq(partner.id, id));
+}
 
 /**
  * The `uploadPdf` action the restaurant's card and every partner's share:
