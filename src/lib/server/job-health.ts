@@ -36,7 +36,8 @@ export const JOBS: Record<JobName, JobConfig> = {
     label: 'the hourly message sequence',
     staleAfterSeconds: 150 * 60,
     cooldownSeconds: 6 * 60 * 60,
-    consequence: 'Reminders and review requests are not going out.'
+    consequence:
+      'Reminders, review requests, referral invites and referral rewards are not going out.'
   },
   birthdays: {
     label: 'the birthday automation',
