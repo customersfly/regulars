@@ -3,7 +3,7 @@
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import { resubscribePath } from '$lib/guest-links';
@@ -35,16 +35,7 @@
       </p>
     </section>
   {:else}
-    <header class="flex flex-col items-center gap-5 text-center">
-      <BrandMark
-        name={data.restaurantName}
-        logoKey={data.logoKey}
-        size="xl"
-        tone="filled"
-        framed={false}
-      />
-      <p class="font-display text-[2.375rem] text-balance">{data.restaurantName}</p>
-    </header>
+    <GuestMasthead name={data.restaurantName} logoKey={data.logoKey} />
 
     <section class="paper-card mt-7 flex flex-col gap-3.5 px-5 py-6">
       <h1 class="font-display text-[2rem] text-balance">

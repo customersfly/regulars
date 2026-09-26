@@ -30,7 +30,8 @@ and `.env.example` when affected.
   are `rounded-xl` (14px), tiles `rounded-3xl` (22px), big blocks `rounded-4xl`. Charcoal blocks use
   `cta-charcoal` for their plain button; `cta-inverse` lights its text and counts as the lamp.
 - CTAs use `Button` variants `cta` (the lamp) / `cta-inverse` (charcoal, lit text), sizes
-  `cta` / `cta-sm`; guest doors use `guest` in the restaurant's ink.
+  `cta` / `cta-sm`; guest doors use size `guest` in the restaurant's ink, a second door variant
+  `guest-outline`.
 - Scrolling tab rails use the `rail` action and `rail-fade`. `CONTACT_EMAIL` in `$lib/constants.ts`
   is the sole address literal.
 
@@ -44,8 +45,8 @@ schedules. The cron README owns schedule and invocation details. A new job must 
 ## Architecture
 
 - **Shared modules:** `dashboard/`, `wall-clock.ts`, `sms.ts`, `monogram.ts`, `guest-name.ts`,
-  `redemption.ts`, `redeem-window.ts`, `offer-text.ts` and `guest-links.ts` must not import
-  `$lib/server`.
+  `redemption.ts`, `redeem-window.ts`, `offer-text.ts`, `guest-links.ts`, `guest-accent.ts` and
+  `slugify.ts` must not import `$lib/server`.
   Use their existing helpers for timezone handling, septet counts, greetings and SMS offer text.
 - **Sending:** campaign fan-out goes through `fan-out.ts`; callers select runs and audiences.
   Each follow-up stage is one record in `STAGES` (`stages.ts`): the campaigns it follows, its

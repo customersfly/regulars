@@ -85,10 +85,13 @@ export function gsm7(value: string): string {
   return out;
 }
 
+/** One folded character's cost: an extension character rides behind an escape byte. */
+const septetsOf = (char: string) => (GSM7_EXTENDED.includes(char) ? 2 : 1);
+
 /** Septet cost of an already-folded string; extension characters cost two. */
 export function septets(value: string): number {
   let total = 0;
-  for (const char of value) total += GSM7_EXTENDED.includes(char) ? 2 : 1;
+  for (const char of value) total += septetsOf(char);
   return total;
 }
 
@@ -130,7 +133,7 @@ export function clamp(value: string, budget: number): string {
   let out = '';
   let used = 0;
   for (const char of value) {
-    const cost = GSM7_EXTENDED.includes(char) ? 2 : 1;
+    const cost = septetsOf(char);
     if (used + cost > budget) break;
     out += char;
     used += cost;

@@ -62,9 +62,7 @@
 </svelte:head>
 
 <div class="guest-page flex min-h-svh flex-col bg-background text-foreground">
-  {#if stepper}
-    {@render stepper()}
-  {/if}
+  {@render stepper?.()}
 
   <div class="flex flex-1 flex-col items-center px-4 pt-10 pb-8">
     <div class="w-full max-w-md">

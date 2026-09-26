@@ -3,7 +3,8 @@
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
+  import { offerPath } from '$lib/guest-links';
   import { midSentence } from '$lib/offer-text';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -37,6 +38,12 @@
   ];
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
 
+  // The fields at a thumb's size. 16px text keeps iOS Safari from zooming on focus.
+  const FIELD =
+    'h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base';
+  const SELECT =
+    'w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base';
+
   let submitting = $state(false);
   let consentError = $state(false);
 
@@ -45,16 +52,16 @@
   let invalidField = $derived(form && 'field' in form ? form.field : null);
   let formMessage = $derived(form && 'message' in form ? form.message : null);
   const errorId = (field: string) => `${field}-error`;
+  // `true` or absent, as `data-invalid` and `aria-invalid` want it.
+  const invalid = (field: string) => invalidField === field || undefined;
   let succeeded = $derived(form && 'status' in form ? form : null);
   // Only for a new signup of the demo restaurant. A real restaurant's guest
   // gets the token by message alone: it is the credential.
   let continueToken = $derived(succeeded && 'token' in succeeded ? succeeded.token : null);
 
   // Which channels actually delivered; both can fail independently.
-  let emailSent = $derived(
-    succeeded && 'emailSent' in succeeded ? succeeded.emailSent !== false : false
-  );
-  let smsSent = $derived(succeeded && 'smsSent' in succeeded ? succeeded.smsSent === true : false);
+  let emailSent = $derived(Boolean(succeeded && 'emailSent' in succeeded && succeeded.emailSent));
+  let smsSent = $derived(Boolean(succeeded && 'smsSent' in succeeded && succeeded.smsSent));
   let anySent = $derived(emailSent || smsSent);
   // "your phone and your email" / "your phone" / "your email"
   let inbox = $derived(
@@ -113,18 +120,14 @@
     </p>
   {/if}
 
-  {#if succeeded}
-    <header class="flex flex-col items-center gap-5 text-center">
-      <BrandMark
-        name={data.restaurant.name}
-        logoKey={data.restaurant.logoKey}
-        size="xl"
-        tone="filled"
-        framed={false}
-      />
-      <p class="font-display text-[2.375rem] text-balance">{data.restaurant.name}</p>
-    </header>
+  <!-- The name heads the form; after it, the result's own headline does. -->
+  <GuestMasthead
+    name={data.restaurant.name}
+    logoKey={data.restaurant.logoKey}
+    heading={!succeeded}
+  />
 
+  {#if succeeded}
     <section class="mt-8 flex flex-col items-center gap-7 text-center">
       <div class="flex flex-col items-center gap-4 px-2">
         <!-- A stamp over the headline: what just happened, before the words say it. -->
@@ -208,10 +211,10 @@
           <!-- The same tracked link the message carries. An outline door: the
                gift block above it is the screen's one filled thing. -->
           <Button
-            href="/go/{continueToken}"
+            href={offerPath(continueToken)}
             size="guest"
-            variant="outline"
-            class="w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
+            variant="guest-outline"
+            class="w-full"
           >
             Open your gift
             <ArrowRightIcon />
@@ -230,12 +233,7 @@
             We just sent it to {inbox}. Open it to view your offer.
           </p>
         {:else if data.restaurant.isDemo}
-          <Button
-            href="/demo/dashboard"
-            size="guest"
-            variant="outline"
-            class="w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
-          >
+          <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="w-full">
             See the owner dashboard
             <ArrowRightIcon />
           </Button>
@@ -243,19 +241,6 @@
       </div>
     </section>
   {:else}
-    <header class="flex flex-col items-center gap-5 text-center">
-      <BrandMark
-        name={data.restaurant.name}
-        logoKey={data.restaurant.logoKey}
-        size="xl"
-        tone="filled"
-        framed={false}
-      />
-      <h1 class="font-display text-[2.375rem] text-balance">
-        {data.restaurant.name}
-      </h1>
-    </header>
-
     <p class="mt-5 px-3 text-center text-[17px] leading-[1.5] text-balance">{intro}</p>
 
     {#if welcomeGifts.length > 1}
@@ -309,70 +294,71 @@
         }}
       >
         {#snippet fieldError(field: string)}
-          {#if invalidField === field && formMessage}
+          {#if invalid(field) && formMessage}
             <Field.FieldError id={errorId(field)}>{formMessage}</Field.FieldError>
           {/if}
         {/snippet}
         <Field.FieldGroup>
-          <Field.Field data-invalid={invalidField === 'name' ? true : undefined}>
+          <Field.Field data-invalid={invalid('name')}>
             <Field.FieldLabel for="name">Full name</Field.FieldLabel>
             <Input
               id="name"
-              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
+              class={FIELD}
               name="name"
               autocomplete="name"
               required
-              aria-invalid={invalidField === 'name' ? true : undefined}
-              aria-describedby={invalidField === 'name' ? errorId('name') : undefined}
+              aria-invalid={invalid('name')}
+              aria-describedby={invalid('name') && errorId('name')}
               value={form?.values?.name ?? ''}
             />
             {@render fieldError('name')}
           </Field.Field>
-          <Field.Field data-invalid={invalidField === 'email' ? true : undefined}>
+          <Field.Field data-invalid={invalid('email')}>
             <Field.FieldLabel for="email">Email</Field.FieldLabel>
             <Input
               id="email"
-              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
+              class={FIELD}
               name="email"
               type="email"
               autocomplete="email"
               required
-              aria-invalid={invalidField === 'email' ? true : undefined}
-              aria-describedby={invalidField === 'email' ? errorId('email') : undefined}
+              aria-invalid={invalid('email')}
+              aria-describedby={invalid('email') && errorId('email')}
               value={form?.values?.email ?? ''}
             />
             {@render fieldError('email')}
           </Field.Field>
-          <Field.Field data-invalid={invalidField === 'phone' ? true : undefined}>
+          <Field.Field data-invalid={invalid('phone')}>
             <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
             <Input
               id="phone"
-              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
+              class={FIELD}
               name="phone"
               type="tel"
               autocomplete="tel"
               inputmode="tel"
               required
-              aria-invalid={invalidField === 'phone' ? true : undefined}
-              aria-describedby={invalidField === 'phone' ? errorId('phone') : undefined}
+              aria-invalid={invalid('phone')}
+              aria-describedby={invalid('phone') && errorId('phone')}
               value={form?.values?.phone ?? ''}
             />
             {@render fieldError('phone')}
           </Field.Field>
 
-          <Field.Field>
+          <Field.Field data-invalid={invalid('birthday')}>
             <Field.FieldLabel for="birthdayMonth"
               >Birthday <span class="font-normal text-muted-foreground">(optional)</span
               ></Field.FieldLabel
             >
-            <!-- 16px text keeps iOS Safari from zooming on focus. Option values
-                 are strings so a restored form value re-selects after a failed
-                 submit. -->
+            <!-- Option values are strings so a restored form value re-selects
+                 after a failed submit. -->
             <div class="grid grid-cols-2 gap-2">
               <NativeSelect.Root
                 id="birthdayMonth"
                 name="birthdayMonth"
-                class="w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base"
+                class={SELECT}
+                aria-invalid={invalid('birthday')}
+                aria-describedby={invalid('birthday') && errorId('birthday')}
                 value={form?.values?.birthdayMonth ?? ''}
               >
                 <NativeSelect.Option value="">Month</NativeSelect.Option>
@@ -383,7 +369,7 @@
               <NativeSelect.Root
                 name="birthdayDay"
                 aria-label="Birthday day"
-                class="w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base"
+                class={SELECT}
                 value={form?.values?.birthdayDay ?? ''}
               >
                 <NativeSelect.Option value="">Day</NativeSelect.Option>

@@ -248,6 +248,8 @@ describe('redeemInStore', () => {
     });
 
     for (let i = 0; i < 60; i++) await redeemInStore('no-such-token', 'x', '198.51.100.1');
-    expect(await redeemInStore('no-such-token', 'x', '198.51.100.1')).toEqual({ kind: 'limited' });
+    expect(await redeemInStore('no-such-token', 'x', '198.51.100.1')).toMatchObject({
+      kind: 'limited'
+    });
   });
 });

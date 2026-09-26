@@ -51,7 +51,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
     restaurant: {
       name: found.name,
       slug: found.slug,
-      // In the set's order; the page joins them with "or" (`joinOffers`).
+      // In the set's order: the page names a lone gift and numbers several.
       offerDescriptions: welcome.offers.map((o) => o.description),
       logoKey: found.logoKey,
       /** The restaurant's ink for the guest paper (`$lib/guest-accent`). */

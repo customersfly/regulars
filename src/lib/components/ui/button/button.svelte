@@ -31,7 +31,11 @@
         // Charcoal in both modes: `primary-foreground` never flips, so the pair
         // stays 10.69:1 in the dark, where `foreground` would be near-white.
         'cta-inverse':
-          'rounded-[0.875rem] bg-primary-foreground font-bold text-primary hover:bg-primary-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5'
+          'rounded-[0.875rem] bg-primary-foreground font-bold text-primary hover:bg-primary-foreground/90 [&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5',
+        // A guest page's other door, with size `guest`: the restaurant's ink as
+        // an outline, so the one filled thing on the screen stays the lamp.
+        'guest-outline':
+          'border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10 hover:text-foreground'
       },
       size: {
         // Sized for the call-to-action variants, and for any control a guest
