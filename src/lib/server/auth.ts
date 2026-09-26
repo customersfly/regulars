@@ -92,7 +92,7 @@ export const auth = betterAuth({
         // Throwing here would vanish; see otpEmailFailures.
         const request = currentRequest();
         if (request) otpEmailFailures.set(request, result.error ?? 'Unknown error');
-        console.error(`auth: sign-in OTP email failed: ${result.error}`);
+        logError('auth: sign-in OTP email failed', result.error);
       }
     }),
     sveltekitCookies(getRequestEvent) // make sure this is the last plugin in the array

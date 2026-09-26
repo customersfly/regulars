@@ -8,6 +8,7 @@ import { leadNotificationEmail } from './email/templates/lead-notification';
 import { toE164 } from './sms/phone';
 import { offerItemsJson, parseItems } from './offer-items';
 import { upsertSeedOffer, upsertAutomation } from './automations';
+import { logError } from './log';
 import { CONTACT_EMAIL } from '$lib/constants';
 
 export const DEMO_SLUG = 'trattoria-sole';
@@ -136,7 +137,7 @@ export async function purgeDemoData(): Promise<void> {
       );
     await db.delete(rateLimit).where(lt(rateLimit.windowStart, sql`now() - interval '2 days'`));
   } catch (e) {
-    console.error('demo purge failed', e);
+    logError('demo: purge failed', e);
   }
 }
 
@@ -176,6 +177,6 @@ export async function captureDemoLead(name: string, email: string, phone: string
       }
     }
   } catch (e) {
-    console.error('demo lead capture failed', e);
+    logError('demo: lead capture failed', e);
   }
 }
