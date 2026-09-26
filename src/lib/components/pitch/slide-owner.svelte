@@ -1,5 +1,6 @@
 <script lang="ts">
   import TableIcon from '@lucide/svelte/icons/table';
+  import Bullet from './bullet.svelte';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC } from './prospects';
   import type { SlideProps } from './slides';
@@ -50,20 +51,11 @@
   {/snippet}
   {#snippet aside()}
     <ul class="flex flex-col gap-3 text-muted-foreground">
-      <li class="flex items-start gap-3">
-        <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-foreground"></span>
-        <span>One range control (7, 30 or 90 days) scopes everything below the tiles</span>
-      </li>
-      <li class="flex items-start gap-3">
-        <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-foreground"></span>
-        <span>
-          Every chart has a <span class="font-bold text-foreground">View as table</span> twin
-        </span>
-      </li>
-      <li class="flex items-start gap-3">
-        <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-foreground"></span>
-        <span>No POS connection, no new hardware, nothing for your staff to do</span>
-      </li>
+      <Bullet>One range control (7, 30 or 90 days) scopes everything below the tiles</Bullet>
+      <Bullet>
+        Every chart has a <span class="font-bold text-foreground">View as table</span> twin
+      </Bullet>
+      <Bullet>No POS connection, no new hardware, nothing for your staff to do</Bullet>
     </ul>
     <p class="mt-6 rounded-2xl bg-card p-4 leading-[1.5] text-pretty shadow-hard">
       There is no revenue figure anywhere in it. The order is placed on your own site and we never

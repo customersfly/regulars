@@ -10,6 +10,7 @@
   import Seo from '$lib/components/seo.svelte';
   import SignInArt from '$lib/components/login/sign-in-art.svelte';
   import { CONTACT_EMAIL } from '$lib/constants';
+  import { countdown } from '$lib/redeem-window';
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
   import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -39,10 +40,8 @@
   let resendIn = $derived(
     sentAt ? Math.max(0, Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000)) : 0
   );
-  let clock = $derived.by(() => {
-    const total = Math.ceil(remaining / 1000);
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-  });
+  // The offer page's countdown format, rounded up so "0:00" means expired.
+  let clock = $derived(countdown(remaining));
 
   $effect(() => {
     if (!onCodeStep) return;

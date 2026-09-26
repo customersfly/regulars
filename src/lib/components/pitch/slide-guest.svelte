@@ -2,6 +2,7 @@
   import { reveal } from '$lib/actions/reveal';
   import MailIcon from '@lucide/svelte/icons/mail';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+  import Bullet from './bullet.svelte';
   import FakeQr from './fake-qr.svelte';
   import { countOf } from '$lib/format';
   import { segments, septets } from '$lib/sms';
@@ -17,14 +18,6 @@
   const welcomeSms = $derived(sampleWelcomeSms(who.name));
 </script>
 
-<!-- Declared outside <SlideShell>: a snippet inside a component's tag becomes one of its props. -->
-{#snippet bullet(text: string)}
-  <li class="flex items-start gap-3">
-    <span class="mt-2.5 size-1.5 shrink-0 rounded-full bg-foreground"></span>
-    <span>{text}</span>
-  </li>
-{/snippet}
-
 <SlideShell eyebrow="What your guests see" {index} layout="split">
   {#snippet title()}
     A gift, not a newsletter.
@@ -36,12 +29,10 @@
 
   {#snippet aside()}
     <ul class="flex flex-col gap-3 text-muted-foreground">
-      {@render bullet('Branded to your restaurant, sent the moment they join')}
-      {@render bullet(
-        'A promo code your own checkout honours, and a link that proves they used it'
-      )}
-      {@render bullet('No expiry date to miss: the offer waits until they are ready')}
-      {@render bullet('One email reminder on day four if the link goes unused')}
+      <Bullet>Branded to your restaurant, sent the moment they join</Bullet>
+      <Bullet>A promo code your own checkout honours, and a link that proves they used it</Bullet>
+      <Bullet>No expiry date to miss: the offer waits until they are ready</Bullet>
+      <Bullet>One email reminder on day four if the link goes unused</Bullet>
     </ul>
   {/snippet}
 
