@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, stampsOf } from '../../../tests/support/db';
 import { makeCustomer, makeOffer, makeWelcomedOffer } from '../../../tests/support/seed';
+import { formOf } from '../../../tests/support/requests';
 import { thrownBy } from '../../../tests/support/thrown';
 import { actions, load } from './+page.server';
 
@@ -25,14 +26,12 @@ function eventFor(
   method = 'GET',
   item?: string
 ) {
-  const body = new FormData();
-  if (item !== undefined) body.set('item', item);
   return {
     params: { token },
     request: new Request('https://app.test/go/' + token, {
       method,
       headers,
-      ...(item === undefined ? {} : { body })
+      ...(item === undefined ? {} : { body: formOf({ item }) })
     }),
     getClientAddress: () => '203.0.113.9'
   };
