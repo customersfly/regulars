@@ -35,14 +35,6 @@ export interface ReviewRefreshSummary {
   skipped: boolean;
 }
 
-const empty = (): ReviewRefreshSummary => ({
-  due: 0,
-  written: 0,
-  missing: 0,
-  errors: 0,
-  skipped: false
-});
-
 /**
  * Restaurants whose last reading is old enough to take another. Paused
  * restaurants are excluded: every reading is a metered API call.
@@ -78,7 +70,13 @@ function dueForRefresh() {
  * and a review count is not worth failing a run that has delivered mail.
  */
 export async function refreshReviewCounts(): Promise<ReviewRefreshSummary> {
-  const summary = empty();
+  const summary: ReviewRefreshSummary = {
+    due: 0,
+    written: 0,
+    missing: 0,
+    errors: 0,
+    skipped: false
+  };
 
   // Not an error: an absent Places key just means no reading today.
   if (!isPlacesConfigured()) {
