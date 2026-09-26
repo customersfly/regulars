@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { PREVIEW_ORIGIN as PREVIEW } from '../../../../tests/support/sms-fixtures';
 import { broadcastSms, smsBodyBudget } from './broadcast';
 
 const PROD = 'https://customersfly.com';
-// A preview host is ~35 septets longer: a message can fit in CI and cost two segments in production.
-const PREVIEW = 'https://pr-142-customersfly-com.pages.dev';
 
 const base = {
   restaurantName: 'Testaurant',

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { LONG_NAME, LONG_OFFER, PREVIEW_ORIGIN } from '../../../../tests/support/sms-fixtures';
 import { referralInviteSms } from './referral-invite';
 import { referralRewardSms } from './referral-reward';
 
@@ -8,11 +9,9 @@ import { referralRewardSms } from './referral-reward';
 
 const CODE = 'a1b2c3d4e5f6';
 const PROD_LINK = `https://customersfly.com/r/${CODE}`;
-const PREVIEW_LINK = `https://pr-142-customersfly-com.pages.dev/r/${CODE}`;
+const PREVIEW_LINK = `${PREVIEW_ORIGIN}/r/${CODE}`;
 const PROD_OFFER = `https://customersfly.com/go/${'a'.repeat(32)}`;
-const PREVIEW_OFFER = `https://pr-142-customersfly-com.pages.dev/go/${'a'.repeat(32)}`;
-const LONG_NAME = 'The Extraordinarily Long Restaurant Name Company Limited';
-const LONG_OFFER = 'A completely free three course dinner for two including a bottle of wine';
+const PREVIEW_OFFER = `${PREVIEW_ORIGIN}/go/${'a'.repeat(32)}`;
 const EM_DASH = '—';
 
 describe('referralInviteSms', () => {

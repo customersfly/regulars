@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { segments, septets, SMS_LIMIT, STOP_NOTICE } from '$lib/sms';
+import { LONG_NAME, LONG_OFFER, PREVIEW_ORIGIN } from '../../../../tests/support/sms-fixtures';
 import { birthdaySms } from './birthday';
 import { reminderSms } from './reminder';
 import { reviewRequestSms } from './review-request';
 
-// Every text must hold one segment, the restaurant's name and the STOP notice.
-// A preview URL is ~35 characters longer than production's, so "it fitted
-// locally" proves nothing.
+// Every text must hold one segment, the restaurant's name and the STOP notice,
+// on a production link and a preview one.
 
 const PROD_URL = `https://customersfly.com/go/${'a'.repeat(32)}`;
-const PREVIEW_URL = `https://pr-142-customersfly-com.pages.dev/go/${'a'.repeat(32)}`;
-const LONG_NAME = 'The Extraordinarily Long Restaurant Name Company Limited';
-const LONG_OFFER = 'A completely free three course dinner for two including a bottle of wine';
+const PREVIEW_URL = `${PREVIEW_ORIGIN}/go/${'a'.repeat(32)}`;
 
 describe('reminderSms', () => {
   const base = {
@@ -91,7 +89,7 @@ describe('reviewRequestSms', () => {
   it('fits with a long restaurant name and a preview-length link', () => {
     const { body } = reviewRequestSms({
       restaurantName: LONG_NAME,
-      reviewUrl: `https://pr-142-customersfly-com.pages.dev/review/${'a'.repeat(32)}`
+      reviewUrl: `${PREVIEW_ORIGIN}/review/${'a'.repeat(32)}`
     });
     expect(segments(body)).toBe(1);
     expect(body).toContain(STOP_NOTICE);
