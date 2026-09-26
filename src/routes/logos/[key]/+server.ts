@@ -8,10 +8,7 @@ import type { RequestHandler } from './$types';
  * immutably; guest emails use the stable `/{slug}/logo` instead.
  */
 export const GET: RequestHandler = async ({ params, platform }) => {
-  const env = platform?.env;
-  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
-
-  const object = await getUpload(env, params.key);
+  const object = await getUpload(platform, params.key);
   if (!object) error(404, 'Not found');
 
   return new Response(object.body as unknown as BodyInit, {

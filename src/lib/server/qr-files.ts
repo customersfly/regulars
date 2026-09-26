@@ -59,10 +59,7 @@ export async function cardPdfFile(
   partnerKey?: string
 ): Promise<Response> {
   const filename = partnerKey ? `${slug}-${partnerKey}-card.pdf` : `${slug}-table-card.pdf`;
-  const env = platform?.env;
-  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
-
-  const object = await getUpload(env, key);
+  const object = await getUpload(platform, key);
   if (!object) error(404, 'The card is no longer in storage.');
 
   return new Response(object.body as unknown as BodyInit, {

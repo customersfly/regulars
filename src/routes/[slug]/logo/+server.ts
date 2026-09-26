@@ -50,9 +50,6 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   if (key === undefined) error(404, 'Not found');
   if (!key) return pixel();
 
-  const env = platform?.env;
-  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
-
   // `etagDoesNotMatch` wants the bare etag: no quotes, no weak `W/`.
   // The two `getUpload` calls stay separate: it is overloaded like
   // `R2Bucket.get`, and only the `onlyIf` branch is typed as possibly
@@ -61,7 +58,8 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
   const onlyIf = inm
     ? { etagDoesNotMatch: inm.replace(/^W\//, '').replaceAll('"', '') }
     : undefined;
-  const read = (k: string) => (onlyIf ? getUpload(env, k, { onlyIf }) : getUpload(env, k));
+  const read = (k: string) =>
+    onlyIf ? getUpload(platform, k, { onlyIf }) : getUpload(platform, k);
 
   let object = await read(key);
 

@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import type {
   R2Bucket,
   R2Conditional,
@@ -17,30 +18,31 @@ import { logError } from './log';
  * docs/decisions.md, "A preview reads uploads through".
  */
 
-type UploadsEnv = { UPLOADS: R2Bucket; UPLOADS_FALLBACK?: R2Bucket };
-
 /**
- * The object at `key`, or null when neither bucket holds it. Overloaded the
- * way `R2Bucket.get` is: a conditional read is typed as possibly returning a
- * bodiless `R2Object` only when `onlyIf` is passed in a call the compiler can
- * see it in, so `/[slug]/logo` branches its two calls rather than folding
- * them into one.
+ * The object at `key`, or null when neither bucket holds it; a 500 when no
+ * bucket is bound, which is the deployment's fault, not a missing object.
+ * Overloaded the way `R2Bucket.get` is: a conditional read is typed as possibly
+ * returning a bodiless `R2Object` only when `onlyIf` is passed in a call the
+ * compiler can see it in, so `/[slug]/logo` branches its two calls rather than
+ * folding them into one.
  */
 export function getUpload(
-  env: UploadsEnv,
+  platform: App.Platform | undefined,
   key: string,
   options: R2GetOptions & { onlyIf: R2Conditional | Headers }
 ): Promise<R2ObjectBody | R2Object | null>;
 export function getUpload(
-  env: UploadsEnv,
+  platform: App.Platform | undefined,
   key: string,
   options?: R2GetOptions
 ): Promise<R2ObjectBody | null>;
 export async function getUpload(
-  env: UploadsEnv,
+  platform: App.Platform | undefined,
   key: string,
   options?: R2GetOptions
 ): Promise<R2ObjectBody | R2Object | null> {
+  const env = platform?.env;
+  if (!env?.UPLOADS) error(500, 'Uploads are not configured.');
   const object = await env.UPLOADS.get(key, options);
   if (object) return object;
   return (await env.UPLOADS_FALLBACK?.get(key, options)) ?? null;
