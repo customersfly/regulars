@@ -51,8 +51,8 @@ const DEMO_WELCOME_SECOND = {
   promoCode: 'PROSECCO'
 };
 
-// No `channels` here: `upsertAutomation` rewrites neither status nor channels on
-// an existing row, and passing it would half-migrate the existing demo.
+// No `channels` here: `upsertAutomation` rewrites an existing row's channels when
+// given them but never its status, so passing them would half-migrate the demo.
 const DEMO_BIRTHDAY = {
   description: 'A complimentary dessert to celebrate your birthday'
 };
