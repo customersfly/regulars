@@ -289,19 +289,16 @@ export function broadcastActions({ resolve, basePath, campaignId }: BroadcastRou
     save: async (event) => {
       const rest = await resolve(event);
       const form = parseBroadcastForm(await event.request.formData(), {
-        timeZone: rest.timezone,
         restaurantName: rest.name,
         // The SMS budget is measured against the selected template's promo code.
         templates: await listTemplates(rest.id),
         origin: event.url.origin
       });
-      if (form.message) return fail(400, { values: form.values, message: form.message });
+      if (form.message) return fail(400, { message: form.message });
 
       const existing = campaignId(event);
       const saved = await saveBroadcast(rest.id, form.parsed, existing || undefined);
-      if (!saved.ok) {
-        return fail(400, { values: form.values, message: SAVE_MESSAGES[saved.reason] });
-      }
+      if (!saved.ok) return fail(400, { message: SAVE_MESSAGES[saved.reason] });
       // A new one gets its own URL so the editor has something to save against.
       if (!existing) redirect(303, `${basePath(event)}/${saved.id}`);
       return { saved: true as const };
