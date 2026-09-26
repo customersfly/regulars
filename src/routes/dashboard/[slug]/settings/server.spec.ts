@@ -11,13 +11,12 @@ import { actions, load } from './+page.server';
 
 type Bucket = { put: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
 
-function fakeBucket(): Bucket {
+/** A bucket whose writes are spies, so a test can see the row as each one found it. */
+function spyBucket(): Bucket {
   return { put: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) };
 }
 
-function pngFile(bytes = 16): File {
-  return new File([new Uint8Array(bytes)], 'logo.png', { type: 'image/png' });
-}
+const pngFile = () => new File([new Uint8Array(16)], 'logo.png', { type: 'image/png' });
 
 function eventFor(
   user: unknown,
@@ -25,7 +24,7 @@ function eventFor(
   opts: { file?: File | null; bucket?: Bucket | null; fields?: Record<string, string> } = {}
 ) {
   const platform =
-    opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? fakeBucket() } };
+    opts.bucket === null ? undefined : { env: { UPLOADS: opts.bucket ?? spyBucket() } };
   return {
     locals: { user },
     params: { slug },
@@ -303,7 +302,7 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
       const order: string[] = [];
       bucket.put.mockImplementation(async () => {
         order.push('put');
@@ -331,7 +330,7 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
       const svg = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });
 
       const result = await actions.uploadLogo(eventFor(owner, rest.slug, { file: svg, bucket }));
@@ -369,7 +368,7 @@ describe('/dashboard/[slug]/settings', () => {
       const theirs = await makeRestaurant();
       const owner = await makeUser();
       await makeMember(owner.id, mine.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
 
       const thrown = await thrownBy(() =>
         actions.uploadLogo(eventFor(owner, theirs.slug, { file: pngFile(), bucket }))
@@ -385,7 +384,7 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant({ logoKey: 'old.png' });
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
       let keyAtDelete: string | null | undefined = 'unset';
       bucket.delete.mockImplementation(async () => {
         keyAtDelete = await logoKeyOf(rest.id);
@@ -403,7 +402,7 @@ describe('/dashboard/[slug]/settings', () => {
       const rest = await makeRestaurant();
       const owner = await makeUser();
       await makeMember(owner.id, rest.id);
-      const bucket = fakeBucket();
+      const bucket = spyBucket();
 
       const result = await actions.removeLogo(eventFor(owner, rest.slug, { bucket }));
 
