@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { unpaced } from '../../tests/support/pacing';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeBroadcast,
@@ -254,190 +255,160 @@ describe('the reminder stage by text', () => {
   it('stops texting on a throttle, without re-selecting the released claim', async () => {
     // A throttle releases the claim rather than settling it; once the run knows it
     // cannot text, those rows stop being selected, so `stopped` stays false.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest, welcome } = await makeWelcomedGuest(
-        {},
-        { smsConsentAt: new Date() },
-        {
-          channels: 'both',
-          reminderChannels: 'sms'
-        }
-      );
-      const offers = [];
-      for (let i = 0; i < SEQUENCE_PAGE + 1; i++) {
-        const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
-        offers.push(
-          await makeOffer(
-            { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
-            {
-              issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
-            }
-          )
-        );
+    const { rest, welcome } = await makeWelcomedGuest(
+      {},
+      { smsConsentAt: new Date() },
+      {
+        channels: 'both',
+        reminderChannels: 'sms'
       }
-
-      const { sendSms } = await smsSpy();
-      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
-
-      const first = await runSequence(ORIGIN, NOW);
-
-      expect(first.reminders).toMatchObject({ sentSms: 0, failedSms: 0, throttled: true });
-      expect(sendSms).toHaveBeenCalledTimes(1);
-      expect(await rowsFor(offers[0].id)).toEqual([]);
-
-      sendSms.mockResolvedValue({ ok: true, sid: 'SM_ok', status: 'queued' });
-      const second = await runSequence(ORIGIN, NOW);
-      expect(second.reminders).toMatchObject({ sentSms: SEQUENCE_PAGE + 1, stopped: false });
-    } finally {
-      vi.unstubAllGlobals();
+    );
+    const offers = [];
+    for (let i = 0; i < SEQUENCE_PAGE + 1; i++) {
+      const cust = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+      offers.push(
+        await makeOffer(
+          { restaurantId: rest.id, customerId: cust.id, campaignId: welcome.id },
+          {
+            issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
+          }
+        )
+      );
     }
+
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+    const first = await runSequence(ORIGIN, NOW);
+
+    expect(first.reminders).toMatchObject({ sentSms: 0, failedSms: 0, throttled: true });
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(await rowsFor(offers[0].id)).toEqual([]);
+
+    sendSms.mockResolvedValue({ ok: true, sid: 'SM_ok', status: 'queued' });
+    const second = await runSequence(ORIGIN, NOW);
+    expect(second.reminders).toMatchObject({ sentSms: SEQUENCE_PAGE + 1, stopped: false });
   });
 
   it('does not let a page of capped-out texts hold the page against email', async () => {
     // The cap is refused before the claim, so the page claims nothing; the pass
     // must count that as progress or the no-progress stop ends the stage early.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      // Text-only, so there is no email leg on these rows to make progress with.
-      const texter = await makeWelcomedGuest(
-        {},
-        { smsConsentAt: new Date() },
-        {
-          channels: 'both',
-          reminderChannels: 'sms'
-        }
-      );
-      for (let i = 0; i < SEQUENCE_PAGE; i++) {
-        const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
-        await makeOffer(
-          { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
-          {
-            issuedAt: new Date(NOW.getTime() - 6 * DAYS)
-          }
-        );
+    // Text-only, so there is no email leg on these rows to make progress with.
+    const texter = await makeWelcomedGuest(
+      {},
+      { smsConsentAt: new Date() },
+      {
+        channels: 'both',
+        reminderChannels: 'sms'
       }
-
-      const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
+    );
+    for (let i = 0; i < SEQUENCE_PAGE; i++) {
+      const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
       await makeOffer(
-        { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
+        { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
         {
-          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
+          issuedAt: new Date(NOW.getTime() - 6 * DAYS)
         }
       );
-
-      const db = await testDb();
-      await db.execute(
-        sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
-      );
-
-      const { reminders } = await runSequence(ORIGIN, NOW);
-
-      expect(reminders.sent).toBe(1);
-      expect(await sentTo()).toEqual([mailer.cust.email]);
-      const { sendSms } = await smsSpy();
-      expect(sendSms).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
     }
+
+    const mailer = await makeWelcomedOffer(
+      { issuedAt: new Date(NOW.getTime() - 4.5 * DAYS) },
+      {},
+      {},
+      { reminderChannels: 'email' }
+    );
+
+    const db = await testDb();
+    await db.execute(
+      sql`insert into rate_limit (key, window_start, count) values ('sms:global', now(), 100000)`
+    );
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders.sent).toBe(1);
+    expect(await sentTo()).toEqual([mailer.cust.email]);
+    const { sendSms } = await smsSpy();
+    expect(sendSms).not.toHaveBeenCalled();
   });
 
   it('does not let a full page of owed texts hold the page against email', async () => {
     // A full page of older throttled offers wins the age-ordered page every pass
     // and claims nothing; the debt has to leave the query, not just the send.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const texter = await makeWelcomedGuest(
-        {},
-        { smsConsentAt: new Date() },
-        {
-          channels: 'both',
-          reminderChannels: 'both'
-        }
-      );
-      for (let i = 0; i < SEQUENCE_PAGE; i++) {
-        const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
-        await makeOffer(
-          { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
-          {
-            // Older than the email-only offer below, so they fill the page.
-            issuedAt: new Date(NOW.getTime() - 6 * DAYS)
-          }
-        );
+    const texter = await makeWelcomedGuest(
+      {},
+      { smsConsentAt: new Date() },
+      {
+        channels: 'both',
+        reminderChannels: 'both'
       }
-
-      const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
+    );
+    for (let i = 0; i < SEQUENCE_PAGE; i++) {
+      const cust = await makeCustomer(texter.rest.id, { smsConsentAt: new Date() });
       await makeOffer(
-        { restaurantId: mailer.rest.id, customerId: mailer.cust.id, campaignId: mailer.welcome.id },
+        { restaurantId: texter.rest.id, customerId: cust.id, campaignId: texter.welcome.id },
         {
-          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
+          // Older than the email-only offer below, so they fill the page.
+          issuedAt: new Date(NOW.getTime() - 6 * DAYS)
         }
       );
-
-      const { sendSms } = await smsSpy();
-      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
-
-      const { reminders } = await runSequence(ORIGIN, NOW);
-
-      expect(reminders.sent).toBe(SEQUENCE_PAGE + 1);
-      expect(await sentTo()).toContain(mailer.cust.email);
-      expect(reminders.throttled).toBe(true);
-    } finally {
-      vi.unstubAllGlobals();
     }
+
+    const mailer = await makeWelcomedOffer(
+      { issuedAt: new Date(NOW.getTime() - 4.5 * DAYS) },
+      {},
+      {},
+      { reminderChannels: 'email' }
+    );
+
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders.sent).toBe(SEQUENCE_PAGE + 1);
+    expect(await sentTo()).toContain(mailer.cust.email);
+    expect(reminders.throttled).toBe(true);
   });
 
   it('does not let one restaurant’s throttle truncate another’s emails', async () => {
     // The throttle flag is per run; the stop must key on page progress, not on it.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      // Oldest offer in the window, so its text is the first thing tried.
-      const texter = await makeWelcomedGuest(
-        {},
-        { smsConsentAt: new Date() },
-        {
-          channels: 'both',
-          reminderChannels: 'both'
-        }
-      );
+    // Oldest offer in the window, so its text is the first thing tried.
+    await makeWelcomedOffer(
+      { issuedAt: new Date(NOW.getTime() - 6 * DAYS) },
+      {},
+      { smsConsentAt: new Date() },
+      { channels: 'both', reminderChannels: 'both' }
+    );
+
+    // A different restaurant, on email alone, with more than one page of them.
+    const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
+    for (let i = 0; i < SEQUENCE_PAGE + 10; i++) {
+      const cust = await makeCustomer(mailer.rest.id);
       await makeOffer(
-        { restaurantId: texter.rest.id, customerId: texter.cust.id, campaignId: texter.welcome.id },
+        { restaurantId: mailer.rest.id, customerId: cust.id, campaignId: mailer.welcome.id },
         {
-          issuedAt: new Date(NOW.getTime() - 6 * DAYS)
+          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
         }
       );
-
-      // A different restaurant, on email alone, with more than one page of them.
-      const mailer = await makeWelcomedGuest({}, {}, { reminderChannels: 'email' });
-      for (let i = 0; i < SEQUENCE_PAGE + 10; i++) {
-        const cust = await makeCustomer(mailer.rest.id);
-        await makeOffer(
-          { restaurantId: mailer.rest.id, customerId: cust.id, campaignId: mailer.welcome.id },
-          {
-            issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
-          }
-        );
-      }
-
-      const { sendSms } = await smsSpy();
-      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
-
-      const { reminders } = await runSequence(ORIGIN, NOW);
-
-      expect(reminders.sent).toBe(SEQUENCE_PAGE + 11);
-      expect(await sentTo()).toHaveLength(SEQUENCE_PAGE + 11);
-      expect(sendSms).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.unstubAllGlobals();
     }
+
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+
+    const { reminders } = await runSequence(ORIGIN, NOW);
+
+    expect(reminders.sent).toBe(SEQUENCE_PAGE + 11);
+    expect(await sentTo()).toHaveLength(SEQUENCE_PAGE + 11);
+    expect(sendSms).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -588,47 +559,42 @@ describe('counting age-out when the run could not text', () => {
   it('still counts a text nobody could send, after a throttle', async () => {
     // `stillOwed` drops the SMS arm after a throttle; the counter must not reuse
     // that pass state, or it subtracts exactly the losses worth reporting.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest, welcome } = await makeWelcomedGuest(
-        {},
-        { smsConsentAt: new Date() },
-        {
-          channels: 'both',
-          reminderChannels: 'sms'
-        }
-      );
+    const { rest, welcome } = await makeWelcomedGuest(
+      {},
+      { smsConsentAt: new Date() },
+      {
+        channels: 'both',
+        reminderChannels: 'sms'
+      }
+    );
 
-      // One still due, whose refused text throttles the run.
-      const due = await makeCustomer(rest.id, { smsConsentAt: new Date() });
-      await makeOffer(
-        { restaurantId: rest.id, customerId: due.id, campaignId: welcome.id },
-        {
-          issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
-        }
-      );
+    // One still due, whose refused text throttles the run.
+    const due = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: due.id, campaignId: welcome.id },
+      {
+        issuedAt: new Date(NOW.getTime() - 4.5 * DAYS)
+      }
+    );
 
-      // And one that has just fallen out of the window still owed its text.
-      const lost = await makeCustomer(rest.id, { smsConsentAt: new Date() });
-      await makeOffer(
-        { restaurantId: rest.id, customerId: lost.id, campaignId: welcome.id },
-        {
-          issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS)
-        }
-      );
+    // And one that has just fallen out of the window still owed its text.
+    const lost = await makeCustomer(rest.id, { smsConsentAt: new Date() });
+    await makeOffer(
+      { restaurantId: rest.id, customerId: lost.id, campaignId: welcome.id },
+      {
+        issuedAt: new Date(NOW.getTime() - (7 + 1 / 24) * DAYS)
+      }
+    );
 
-      const { sendSms } = await smsSpy();
-      sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
+    const { sendSms } = await smsSpy();
+    sendSms.mockResolvedValue({ ok: false, error: 'too many requests', rateLimited: true });
 
-      const { reminders } = await runSequence(ORIGIN, NOW);
+    const { reminders } = await runSequence(ORIGIN, NOW);
 
-      expect(reminders.throttled).toBe(true);
-      expect(reminders.agedOut).toBe(1);
-      expect(await countAgedOut('reminder', NOW)).toBe(1);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(reminders.throttled).toBe(true);
+    expect(reminders.agedOut).toBe(1);
+    expect(await countAgedOut('reminder', NOW)).toBe(1);
   });
 });

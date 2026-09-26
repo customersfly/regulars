@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { unpaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
 import {
   makeAutomation,
@@ -205,26 +206,19 @@ describe('who gets a birthday offer', () => {
   });
 
   it('stops at the batch ceiling and carries on next tick', async () => {
-    // Pacing collapsed to zero. Not fake timers: PGlite resolves on real timers
-    // and freezing the clock deadlocks it.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest } = await birthdayRestaurant();
-      for (let i = 0; i < BATCH + 3; i++) await guestBornToday(rest.id);
+    const { rest } = await birthdayRestaurant();
+    for (let i = 0; i < BATCH + 3; i++) await guestBornToday(rest.id);
 
-      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
-      expect(first).toMatchObject({ sent: BATCH, stopped: true });
+    const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+    expect(first).toMatchObject({ sent: BATCH, stopped: true });
 
-      const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'), {
-        batchUnits: BATCH
-      });
-      expect(second).toMatchObject({ sent: 3, stopped: false });
-      expect(new Set(await sentTo()).size).toBe(BATCH + 3);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const second = await runBirthdays(ORIGIN, new Date('2026-07-30T18:00:00Z'), {
+      batchUnits: BATCH
+    });
+    expect(second).toMatchObject({ sent: 3, stopped: false });
+    expect(new Set(await sentTo()).size).toBe(BATCH + 3);
   });
 
   it('does not let an overlapping tick close a run still being sent', async () => {
@@ -280,26 +274,21 @@ describe('who gets a birthday offer', () => {
   it('holds the batch ceiling when nothing actually sends', async () => {
     // The ceiling bounds subrequests, and a recipient costs the same whether
     // the send succeeds or throws; budgeting by `sent + failed` charged nothing.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      for (let r = 0; r < 3; r++) {
-        const { rest } = await birthdayRestaurant();
-        for (let i = 0; i < BATCH; i++) await guestBornToday(rest.id);
-      }
-
-      const { sendEmail } = await emailSpy();
-      // Throws rather than returning `{ok: false}`: neither `sent` nor `failed` counts it.
-      sendEmail.mockRejectedValue(new Error('socket hang up'));
-
-      const summary = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
-
-      expect(sendEmail.mock.calls.length).toBeLessThanOrEqual(BATCH);
-      expect(summary.stopped).toBe(true);
-    } finally {
-      vi.unstubAllGlobals();
+    for (let r = 0; r < 3; r++) {
+      const { rest } = await birthdayRestaurant();
+      for (let i = 0; i < BATCH; i++) await guestBornToday(rest.id);
     }
+
+    const { sendEmail } = await emailSpy();
+    // Throws rather than returning `{ok: false}`: neither `sent` nor `failed` counts it.
+    sendEmail.mockRejectedValue(new Error('socket hang up'));
+
+    const summary = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+
+    expect(sendEmail.mock.calls.length).toBeLessThanOrEqual(BATCH);
+    expect(summary.stopped).toBe(true);
   });
 
   it('gives one offer a year even if the birthday moves', async () => {
@@ -401,51 +390,41 @@ describe('birthday texts', () => {
   it('halves the batch for a both-channel campaign, not just the charge', async () => {
     // The budget is in units and the engine's limit in recipients, so the
     // conversion has to happen before the run, not after the subrequests are spent.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest } = await textingBirthday();
-      for (let i = 0; i < BATCH / 2 + 3; i++) {
-        await guestBornToday(rest.id, { smsConsentAt: new Date() });
-      }
-
-      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
-
-      expect(first).toMatchObject({ sent: BATCH / 2, sentSms: BATCH / 2 });
-      expect(first.stopped).toBe(true);
-
-      const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
-      expect(second.sent).toBe(4);
-      expect(new Set(await sentTo()).size).toBe(BATCH / 2 + 4);
-    } finally {
-      vi.unstubAllGlobals();
+    const { rest } = await textingBirthday();
+    for (let i = 0; i < BATCH / 2 + 3; i++) {
+      await guestBornToday(rest.id, { smsConsentAt: new Date() });
     }
+
+    const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+
+    expect(first).toMatchObject({ sent: BATCH / 2, sentSms: BATCH / 2 });
+    expect(first.stopped).toBe(true);
+
+    const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+    expect(second.sent).toBe(4);
+    expect(new Set(await sentTo()).size).toBe(BATCH / 2 + 4);
   });
 
   it('halves the batch for a text-only campaign too', async () => {
     // channels='sms' is reachable by seed or admin SQL and must pay the texting rate.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest, campaign: camp } = await birthdayRestaurant();
-      const db = await testDb();
-      await db.update(campaign).set({ channels: 'sms' }).where(eq(campaign.id, camp.id));
-      for (let i = 0; i < BATCH / 2 + 3; i++) {
-        await guestBornToday(rest.id, { smsConsentAt: new Date() });
-      }
-
-      const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
-
-      expect(first).toMatchObject({ sent: 0, sentSms: BATCH / 2 });
-      expect(first.stopped).toBe(true);
-
-      const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
-      expect(second.sentSms).toBe(3);
-    } finally {
-      vi.unstubAllGlobals();
+    const { rest, campaign: camp } = await birthdayRestaurant();
+    const db = await testDb();
+    await db.update(campaign).set({ channels: 'sms' }).where(eq(campaign.id, camp.id));
+    for (let i = 0; i < BATCH / 2 + 3; i++) {
+      await guestBornToday(rest.id, { smsConsentAt: new Date() });
     }
+
+    const first = await runBirthdays(ORIGIN, NOW, { batchUnits: BATCH });
+
+    expect(first).toMatchObject({ sent: 0, sentSms: BATCH / 2 });
+    expect(first.stopped).toBe(true);
+
+    const second = await runBirthdays(ORIGIN, new Date(NOW.getTime() + 3_600_000));
+    expect(second.sentSms).toBe(3);
   });
 
   it('comes back an hour later for a text the day’s budget refused', async () => {

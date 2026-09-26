@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
+import { unpaced } from '../../tests/support/pacing';
 import { emailSpy, resetProviders, sentTo } from '../../tests/support/providers';
 import {
   daysFromNow,
@@ -316,60 +317,49 @@ describe('runDueBroadcasts', () => {
 
   it('stops mid-batch when the broadcast is cancelled while it sends', async () => {
     // The stop-check fires every STOP_CHECK_EVERY recipients, so the drain's
-    // GAP_MS pacing is collapsed to zero. Not fake timers: PGlite's own async
-    // work resolves on real timers and freezing the clock would deadlock it.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    // GAP_MS pacing is collapsed to zero.
+    unpaced();
 
-    try {
-      const { rest, broadcast, customers } = await sending(40);
-      const { sendEmail } = await emailSpy();
-      let calls = 0;
-      sendEmail.mockImplementation(async () => {
-        if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
-        return { ok: true, id: `re_${calls}` };
-      });
+    const { rest, broadcast, customers } = await sending(40);
+    const { sendEmail } = await emailSpy();
+    let calls = 0;
+    sendEmail.mockImplementation(async () => {
+      if (++calls === 1) await cancelBroadcast(rest.id, broadcast.id);
+      return { ok: true, id: `re_${calls}` };
+    });
 
-      const tick = await runDueBroadcasts(ORIGIN);
+    const tick = await runDueBroadcasts(ORIGIN);
 
-      expect(tick.runs[0].stopped).toBe(true);
-      expect(tick.runs[0].finished).toBe(false);
-      expect(calls).toBeLessThan(customers.length);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(tick.runs[0].stopped).toBe(true);
+    expect(tick.runs[0].finished).toBe(false);
+    expect(calls).toBeLessThan(customers.length);
   });
 
   it('does not call a paused broadcast sent when recipients are left', async () => {
     // Unlike a cancel, a pause leaves the run `running`, so the completion
     // CAS could fire with guests unreached.
-    const realSetTimeout = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout);
+    unpaced();
 
-    try {
-      const { rest, broadcast, run } = await sending(40);
-      const db = await testDb();
-      const { sendEmail } = await emailSpy();
-      let calls = 0;
-      sendEmail.mockImplementation(async () => {
-        if (++calls === 1) {
-          await db.execute(sql`update "restaurant" set paused_at = now() where id = ${rest.id}`);
-        }
-        return { ok: true, id: `re_${calls}` };
-      });
+    const { rest, broadcast, run } = await sending(40);
+    const db = await testDb();
+    const { sendEmail } = await emailSpy();
+    let calls = 0;
+    sendEmail.mockImplementation(async () => {
+      if (++calls === 1) {
+        await db.execute(sql`update "restaurant" set paused_at = now() where id = ${rest.id}`);
+      }
+      return { ok: true, id: `re_${calls}` };
+    });
 
-      const tick = await runDueBroadcasts(ORIGIN);
+    const tick = await runDueBroadcasts(ORIGIN);
 
-      expect(tick.runs[0].stopped).toBe(true);
-      expect(tick.runs[0].finished).toBe(false);
+    expect(tick.runs[0].stopped).toBe(true);
+    expect(tick.runs[0].finished).toBe(false);
 
-      const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
-      expect(c.status).toBe('sending');
-      const [r] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
-      expect(r.status).toBe('running');
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const [c] = await db.select().from(campaign).where(eq(campaign.id, broadcast.id));
+    expect(c.status).toBe('sending');
+    const [r] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    expect(r.status).toBe('running');
   });
 
   it('refuses to drain a paused restaurant', async () => {
