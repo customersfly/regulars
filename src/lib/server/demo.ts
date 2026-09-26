@@ -1,3 +1,4 @@
+import type { Cookies } from '@sveltejs/kit';
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, demoLead, offer, rateLimit, restaurant, type Restaurant } from './db/schema';
@@ -107,6 +108,12 @@ export async function demoVisitor(restaurantId: string, token: string | undefine
     .where(and(eq(offer.token, token), eq(offer.restaurantId, restaurantId)))
     .limit(1);
   return row ? { ...row, items: parseItems(row.items) } : null;
+}
+
+/** What every walkthrough page starts from: the demo restaurant, and the visitor's own offer if their cookie names one. */
+export async function demoVisit(cookies: Cookies) {
+  const rest = await ensureDemoRestaurant();
+  return { rest, visitor: await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE)) };
 }
 
 /**

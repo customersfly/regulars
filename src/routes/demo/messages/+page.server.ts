@@ -1,6 +1,6 @@
 import { generateToken } from '$lib/server/codes';
 import { giftsToShow } from '$lib/server/offer-items';
-import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from '$lib/server/demo';
+import { DEMO_SLUG, demoVisit } from '$lib/server/demo';
 import { compose, type Message } from '$lib/server/messages';
 import { segments, sendsSms } from '$lib/sms';
 import { firstName } from '$lib/guest-name';
@@ -15,10 +15,8 @@ import type { PageServerLoad } from './$types';
  * stage uses is read from the campaign's columns, never described in prose.
  */
 export const load: PageServerLoad = async ({ cookies, url }) => {
-  const rest = await ensureDemoRestaurant();
-
   // The visitor's own offer when there is one, sample data otherwise.
-  const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
+  const { rest, visitor } = await demoVisit(cookies);
 
   const welcome = await findAutomation(rest.id, 'welcome');
 

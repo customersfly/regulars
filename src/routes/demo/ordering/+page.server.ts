@@ -1,4 +1,4 @@
-import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from '$lib/server/demo';
+import { DEMO_SLUG, demoVisit } from '$lib/server/demo';
 import { chosenOf } from '$lib/server/offer-items';
 import { findAutomation } from '$lib/server/automations';
 import type { PageServerLoad } from './$types';
@@ -8,10 +8,8 @@ import type { PageServerLoad } from './$types';
  * never hard-coded: it must be the code in the guest's message.
  */
 export const load: PageServerLoad = async ({ cookies }) => {
-  const rest = await ensureDemoRestaurant();
-
   // The gift the visitor picked on the way here; the first gift while a choice is still open.
-  const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
+  const { rest, visitor } = await demoVisit(cookies);
   const own = visitor
     ? (chosenOf(visitor.items, visitor.chosenItemId) ?? visitor.items[0])
     : undefined;

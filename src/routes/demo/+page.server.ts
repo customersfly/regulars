@@ -1,19 +1,11 @@
-import {
-  DEMO_OFFER_COOKIE,
-  DEMO_OFFER_DAYS,
-  DEMO_SLUG,
-  demoVisitor,
-  ensureDemoRestaurant
-} from '$lib/server/demo';
+import { DEMO_OFFER_DAYS, DEMO_SLUG, demoVisit } from '$lib/server/demo';
 import { firstName } from '$lib/guest-name';
 import { demoProgress } from '$lib/components/demo/steps';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
-  const rest = await ensureDemoRestaurant();
-
   // Personalized from the visitor's demo-offer cookie.
-  const visitor = await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE));
+  const { visitor } = await demoVisit(cookies);
 
   return {
     progress: demoProgress(visitor),
