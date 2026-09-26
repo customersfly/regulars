@@ -1,5 +1,6 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
+import { csvResponse } from './csv';
 import { db } from './db';
 import { restaurant } from './db/schema';
 import { requirePartner } from './partners';
@@ -27,17 +28,20 @@ export async function partnerFromParams(event: Pick<RequestEvent, 'params'>) {
   return { rest, partner: await requirePartner(rest.id, event.params.key ?? '') };
 }
 
-/**
- * The demo's guests are real people, purged after eight days; a CSV is the one
- * path by which that data would outlive the purge.
- */
-export function assertExportable(rest: { isDemo: boolean }) {
-  if (rest.isDemo) {
-    error(403, 'The demo restaurant is excluded from exports.');
-  }
-}
+type AdminRestaurant = Awaited<ReturnType<typeof restaurantFromParams>>;
 
-/** A filename for an export. The slug is `SLUG_RE`-validated, so it needs no escaping for the header. */
-export function exportFilename(rest: { slug: string }, what: string): string {
-  return `customersfly-${rest.slug}-${what}.csv`;
+/**
+ * An export of the route's restaurant, as `customersfly-{slug}-{what}.csv`. The
+ * slug is `SLUG_RE`-validated, so the filename needs no escaping for the header.
+ * The demo is refused: its guests are real people, purged after eight days, and
+ * a CSV is the one path by which that data would outlive the purge.
+ */
+export async function restaurantCsv(
+  event: Pick<RequestEvent, 'params'>,
+  what: string,
+  rowsFor: (rest: AdminRestaurant) => Promise<string[][]>
+): Promise<Response> {
+  const rest = await restaurantFromParams(event);
+  if (rest.isDemo) error(403, 'The demo restaurant is excluded from exports.');
+  return csvResponse(`customersfly-${rest.slug}-${what}.csv`, await rowsFor(rest));
 }

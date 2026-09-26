@@ -1,10 +1,6 @@
-import { assertExportable, exportFilename, restaurantFromParams } from '$lib/server/admin-routes';
-import { csvResponse } from '$lib/server/csv';
+import { restaurantCsv } from '$lib/server/admin-routes';
 import { customerCsvRows } from '$lib/server/customers';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async (event) => {
-  const rest = await restaurantFromParams(event);
-  assertExportable(rest);
-  return csvResponse(exportFilename(rest, 'customers'), await customerCsvRows(rest.id));
-};
+export const GET: RequestHandler = (event) =>
+  restaurantCsv(event, 'customers', (rest) => customerCsvRows(rest.id));
