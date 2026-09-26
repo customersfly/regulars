@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { formatCount, countOf } from '$lib/format';
   import { broadcastPerMinute } from '$lib/constants';
   import StatusChip, { type ChipTone } from './status-chip.svelte';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
@@ -66,7 +66,7 @@
     Sending continues on its own. You can close this page. Roughly
     {formatCount(perMinute)} guests a minute.
     {#if total > done}
-      About {minutesLeft} minute{minutesLeft === 1 ? '' : 's'} left.
+      About {countOf(minutesLeft, 'minute')} left.
     {/if}
   </p>
 {/if}

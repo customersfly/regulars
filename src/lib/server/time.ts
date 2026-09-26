@@ -2,6 +2,7 @@
 // results are identical on the Node dev server and on workerd (default zone UTC).
 
 import { partsInZone, zonedDateFormat } from '$lib/wall-clock';
+import { countOf } from '$lib/format';
 
 /** "July 29, 2026", rendered in the given timezone. */
 export function formatOfferDate(date: Date, timeZone: string): string {
@@ -40,7 +41,7 @@ export function formatDuration(seconds: number): string {
   for (const [limit, size, name] of units) {
     if (seconds >= limit) continue;
     const n = Math.floor(seconds / size);
-    return `${n} ${name}${n === 1 ? '' : 's'}`;
+    return countOf(n, name);
   }
   return '0 seconds'; // unreachable: the last limit is Infinity
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from '$lib/format';
+  import { formatCount, countOf } from '$lib/format';
   import { redeemsInStore, type Redemption } from '$lib/redemption';
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
@@ -430,12 +430,11 @@
           <p class="mt-1 {HINT}">
             {#if broadcast.status === 'sent'}
               <span class="font-bold text-foreground tabular-nums">
-                {formatCount(broadcast.progress.sent)}
-                guest{broadcast.progress.sent === 1 ? '' : 's'}
+                {countOf(broadcast.progress.sent, 'guest')}
               </span> reached
             {:else}
               <span class="font-bold text-foreground tabular-nums">
-                {formatCount(recipients)} guest{recipients === 1 ? '' : 's'}
+                {countOf(recipients, 'guest')}
               </span> on your list right now
             {/if}
           </p>
@@ -476,7 +475,7 @@
             <AlertDialog.Content class={DIALOG}>
               <AlertDialog.Header class={DIALOG_HEAD}>
                 <AlertDialog.Title class={DIALOG_TITLE}>
-                  Send to {formatCount(recipients)} guest{recipients === 1 ? '' : 's'}?
+                  Send to {countOf(recipients, 'guest')}?
                 </AlertDialog.Title>
                 <AlertDialog.Description class={DIALOG_TEXT}>
                   This cannot be undone once it starts. You can stop it partway, but anyone already

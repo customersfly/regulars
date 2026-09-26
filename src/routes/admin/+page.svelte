@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countOf, listAnd } from '$lib/format';
   import RestaurantCard from '$lib/components/admin/restaurant-card.svelte';
   import { INK_BUTTON } from '$lib/components/admin/styles';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
@@ -21,15 +22,10 @@
   let agedOutParts = $derived(
     AGED_OUT_NOUNS.flatMap(([field, noun]) => {
       const n = data.agedOut[field];
-      return n ? [`${n} ${noun}${n === 1 ? '' : 's'}`] : [];
+      return n ? [countOf(n, noun)] : [];
     })
   );
-  // "a and b" for two, commas once there are three.
-  let agedOutSentence = $derived(
-    agedOutParts.length > 1
-      ? `${agedOutParts.slice(0, -1).join(', ')} and ${agedOutParts.at(-1)}`
-      : agedOutParts.join('')
-  );
+  let agedOutSentence = $derived(listAnd(agedOutParts));
 
   let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);
 

@@ -8,3 +8,14 @@ export const formatCount = (n: number): string => COUNT.format(n);
 
 /** A share from 0 to 1, as a whole percent. */
 export const formatPercent = (share: number): string => PERCENT.format(share);
+
+/** A count and its noun, for nouns that take an s: "1 reminder", "1,204 reminders". */
+export const countOf = (n: number, noun: string): string =>
+  `${formatCount(n)} ${noun}${n === 1 ? '' : 's'}`;
+
+/** "a", "a and b", "a, b and c". */
+export function listAnd(parts: readonly string[]): string {
+  return parts.length > 1
+    ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+    : (parts[0] ?? '');
+}
