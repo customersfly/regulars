@@ -337,14 +337,17 @@ export async function retryMessage(
         offerItems: offerItemsJson(),
         offerChosenItemId: offer.chosenItemId,
         offerToken: offer.token,
-        restaurantName: restaurant.name,
-        slug: restaurant.slug,
-        contactEmail: restaurant.contactEmail,
-        address: restaurant.address,
-        logoKey: restaurant.logoKey,
-        accent: restaurant.accent,
-        redemption: restaurant.redemption,
-        isDemo: restaurant.isDemo
+        isDemo: restaurant.isDemo,
+        sender: {
+          name: restaurant.name,
+          slug: restaurant.slug,
+          logoKey: restaurant.logoKey,
+          accent: restaurant.accent,
+          contactEmail: restaurant.contactEmail,
+          address: restaurant.address,
+          redemption: restaurant.redemption,
+          googleReviewUrl: restaurant.googleReviewUrl
+        }
       })
       .from(message)
       .$dynamic()
@@ -371,21 +374,7 @@ export async function retryMessage(
     ...row,
     offerItems: giftsToShow(parseItems(row.offerItems), row.offerChosenItemId)
   };
-  const composed = compose(
-    messageFor(rendered),
-    {
-      name: row.restaurantName,
-      slug: row.slug,
-      logoKey: row.logoKey,
-      accent: row.accent,
-      contactEmail: row.contactEmail,
-      address: row.address,
-      redemption: row.redemption,
-      googleReviewUrl: row.googleReviewUrl
-    },
-    row,
-    origin
-  );
+  const composed = compose(messageFor(rendered), row.sender, row, origin);
   const ledger = retryLedger(row, restaurantId);
   const outcome =
     row.channel === 'sms'
