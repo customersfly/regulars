@@ -2,6 +2,7 @@ import { modeOf } from '$lib/redemption';
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
 import { and, count, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
+import type { Sender } from './messages';
 import { automationStats, offerStats } from './campaign-stats';
 import { localToday } from './dashboard-history';
 import { db } from './db';
@@ -41,13 +42,11 @@ import { countOwedTexts, stageFollows } from './stages';
  * so the `resolve` a route passes is the whole authorization in front of every action.
  */
 
-/** The restaurant columns this page and its actions read. */
-interface Restaurant {
+/** The restaurant columns this page and its actions read; the previews need a whole sender. */
+interface Restaurant extends Sender {
   id: string;
   timezone: string;
   pausedAt: Date | null;
-  googleReviewUrl: string | null;
-  redemption: string;
 }
 
 type Resolve = (event: RequestEvent) => Promise<Restaurant>;
@@ -217,31 +216,23 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
     timezone: rest.timezone,
     redemption: modeOf(rest.redemption)
   };
-  const [
-    preview,
-    stats,
-    offers,
-    retired,
-    ownAudience,
-    reminderAudienceText,
-    reviewAudienceText,
-    referral
-  ] = await Promise.all([
-    previewAutomation(rest.id, type, found, origin),
-    automationStats(scope),
-    offerStats(scope),
-    automationTemplates(found.campaignId, { includeRetired: true }),
-    ownMessageAudience(rest.id, type, found.status),
-    AUTOMATION_COPY[type].hasReminder ? reminderAudience(rest.id, found.campaignId) : null,
-    AUTOMATION_COPY[type].hasReview
-      ? reviewAudience(rest.id, found.campaignId, Boolean(rest.googleReviewUrl))
-      : null,
-    type === 'referral'
-      ? automationRow(rest.id, 'welcome').then((welcome) =>
-          referralStats(rest.id, found.campaignId, welcome?.campaignId)
-        )
-      : null
-  ]);
+  const preview = previewAutomation(rest, type, found, origin);
+  const [stats, offers, retired, ownAudience, reminderAudienceText, reviewAudienceText, referral] =
+    await Promise.all([
+      automationStats(scope),
+      offerStats(scope),
+      automationTemplates(found.campaignId, { includeRetired: true }),
+      ownMessageAudience(rest.id, type, found.status),
+      AUTOMATION_COPY[type].hasReminder ? reminderAudience(rest.id, found.campaignId) : null,
+      AUTOMATION_COPY[type].hasReview
+        ? reviewAudience(rest.id, found.campaignId, Boolean(rest.googleReviewUrl))
+        : null,
+      type === 'referral'
+        ? automationRow(rest.id, 'welcome').then((welcome) =>
+            referralStats(rest.id, found.campaignId, welcome?.campaignId)
+          )
+        : null
+    ]);
 
   return {
     copy: AUTOMATION_COPY[type],

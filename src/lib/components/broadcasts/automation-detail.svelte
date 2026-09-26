@@ -70,7 +70,7 @@
     channels: string;
     reminderChannels: string;
     reviewChannels: string;
-    preview: AutomationPreview | null;
+    preview: AutomationPreview;
     stats: AutomationStats;
     /** The restaurant's doors: which tiles are drawn and how a use is worded. */
     redemption: Redemption;
@@ -480,7 +480,7 @@
     </div>
 
     <ol class="flex flex-col">
-      {#each preview?.stages ?? [] as stage, i (stage.label)}
+      {#each preview.stages as stage, i (stage.label)}
         <li class="flex gap-3.5 {ROW}">
           <!-- `aria-hidden`: the ordinal is already carried by the <ol>. -->
           <span
@@ -526,7 +526,7 @@
                 </p>
                 {#if stage.sms}
                   <SmsPreview
-                    restaurantName={preview!.restaurantName}
+                    restaurantName={preview.restaurantName}
                     body={stage.sms.body}
                     segments={stage.sms.segments}
                   />

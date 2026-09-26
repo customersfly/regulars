@@ -1,8 +1,5 @@
-import { eq } from 'drizzle-orm';
-import { db } from './db';
-import { restaurant } from './db/schema';
 import { generateOfferToken } from './codes';
-import { compose, type Message } from './messages';
+import { compose, type Message, type Sender } from './messages';
 import { redeemsInStore, modeOf } from '$lib/redemption';
 import type { AutomationCampaign, AutomationType } from './automations';
 import { REFERRAL_DEFAULTS } from './referrals';
@@ -43,20 +40,16 @@ const SAMPLE_CODE = 'a1b2c3d4e5f6';
 
 /**
  * Renders every message an automation sends, as a guest would receive it: its
- * own messages, then each follow-up stage that follows it. Takes the campaign
- * the caller already resolved (a second lookup is a second HTTP round trip
- * over neon-http) but fetches the restaurant itself, for the columns
- * `restaurantFromParams` does not select. Null only when the restaurant has vanished.
+ * own messages, then each follow-up stage that follows it. Takes the restaurant
+ * and campaign the caller already resolved: a second lookup is a second HTTP
+ * round trip over neon-http.
  */
-export async function previewAutomation(
-  restaurantId: string,
+export function previewAutomation(
+  rest: Sender,
   type: AutomationType,
   found: AutomationCampaign,
   origin: string
-): Promise<AutomationPreview | null> {
-  const [rest] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId)).limit(1);
-  if (!rest) return null;
-
+): AutomationPreview {
   // A real-length token, not a word: the text is measured against its link,
   // and a short stand-in would report a segment count no real message has.
   const offer = { token: generateOfferToken() };

@@ -21,6 +21,12 @@ import { findAutomation, type AutomationType } from './automations';
 
 const REST = {
   id: '',
+  name: 'Testaurant',
+  slug: 'testaurant',
+  logoKey: null,
+  accent: null,
+  contactEmail: null,
+  address: null,
   timezone: 'America/New_York',
   pausedAt: null as Date | null,
   googleReviewUrl: null as string | null,
@@ -525,7 +531,7 @@ describe('what an automation page is given', () => {
 
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
-    expect(data.preview?.stages.map((s) => s.label)).toEqual([
+    expect(data.preview.stages.map((s) => s.label)).toEqual([
       'Welcome offer',
       'Reminder',
       'Review request'
@@ -560,7 +566,7 @@ describe('what an automation page is given', () => {
 
     const data = await automationPageData(rest, 'birthday', ORIGIN);
 
-    expect(data.preview?.stages.map((s) => s.label)).toEqual(['Birthday offer', 'Reminder']);
+    expect(data.preview.stages.map((s) => s.label)).toEqual(['Birthday offer', 'Reminder']);
     expect(data.copy.hasReminder).toBe(true);
     expect(data.copy.hasReview).toBe(false);
     expect(data.copy.canSwitchOff).toBe(true);
@@ -775,11 +781,7 @@ describe('the referral programme’s page', () => {
     const rest = await programme();
     expect(automationTypeFrom('referral')).toBe('referral');
 
-    const data = await automationPageData(
-      { ...REST, id: rest.id },
-      'referral',
-      'https://customersfly.com'
-    );
+    const data = await automationPageData(rest, 'referral', 'https://customersfly.com');
 
     expect(data.copy).toMatchObject({ canSwitchOff: true, hasReview: false, hasReminder: true });
     expect(data.plural).toBe(false);
@@ -788,7 +790,7 @@ describe('the referral programme’s page', () => {
       capMax: 50,
       stats: { invited: 0, joined: 0, qualified: 0 }
     });
-    expect(data.preview?.stages.map((s) => s.label)).toEqual([
+    expect(data.preview.stages.map((s) => s.label)).toEqual([
       'Referral invite',
       'Referral reward',
       'Reminder'
@@ -797,11 +799,7 @@ describe('the referral programme’s page', () => {
 
   it('leaves the other automations’ pages without one', async () => {
     const rest = await programme();
-    const data = await automationPageData(
-      { ...REST, id: rest.id },
-      'welcome',
-      'https://customersfly.com'
-    );
+    const data = await automationPageData(rest, 'welcome', 'https://customersfly.com');
     expect(data.referral).toBeNull();
   });
 
