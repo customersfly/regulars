@@ -19,10 +19,10 @@ import { modeOf, redeemsInStore, redeemsOnline } from '$lib/redemption';
  * tap" and "A welcome offers several gifts".
  */
 
-/** The refusals' wording, once, for every surface that shows them. */
-export const REDEEM_REFUSED = 'This gift has already been redeemed.';
-export const CHOICE_REFUSED = "You've already picked a different gift. It's the one shown here.";
-export const TOO_MANY = 'Too many attempts. Please try again in a little while.';
+/** The refusals' wording, once, for every door that gives them. */
+const REDEEM_REFUSED = 'This gift has already been redeemed.';
+const CHOICE_REFUSED = "You've already picked a different gift. It's the one shown here.";
+const TOO_MANY = 'Too many attempts. Please try again in a little while.';
 
 async function lookup(token: string) {
   const [row] = await db
@@ -124,8 +124,10 @@ function viewOf(row: Found) {
 
 export type OfferView = ReturnType<typeof viewOf>;
 
-export type Opened =
-  { kind: 'gone' } | { kind: 'redirect'; to: string } | { kind: 'page'; view: OfferView };
+type Gone = { kind: 'gone' };
+type Redirect = { kind: 'redirect'; to: string };
+
+export type Opened = Gone | Redirect | { kind: 'page'; view: OfferView };
 
 /**
  * What opening the link does. An online-only restaurant with one answer (one
@@ -165,10 +167,7 @@ export type Refusal = {
  * to its ordering site. Any gift on the offer may be named, not just the ones
  * shown, so a tap from a stale tab is refused with a reason rather than a dead end.
  */
-export async function useOnline(
-  token: string,
-  itemId: string
-): Promise<{ kind: 'gone' } | { kind: 'redirect'; to: string } | Refusal> {
+export async function useOnline(token: string, itemId: string): Promise<Gone | Redirect | Refusal> {
   const row = await lookup(token);
   const item = row?.items.find((i) => i.id === itemId);
   if (!row || !item || !redeemsOnline(row.mode)) return { kind: 'gone' };
@@ -193,15 +192,15 @@ export async function redeemInStore(
   itemId: string,
   clientAddress: string
 ): Promise<
-  | { kind: 'gone' }
-  | { kind: 'limited' }
+  | Gone
+  | { kind: 'limited'; message: string }
   | { kind: 'redeemed'; item: string; redeemedAgoMs: number }
   | Refusal
 > {
   const row = await lookup(token);
   if (!row) {
     if (!(await consumeRateLimit(`go-redeem:ip:${clientAddress}`, 60, 3600))) {
-      return { kind: 'limited' };
+      return { kind: 'limited', message: TOO_MANY };
     }
     return { kind: 'gone' };
   }
