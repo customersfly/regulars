@@ -35,7 +35,7 @@
 
   /**
    * The offers one automation sends, in the order a guest is shown them. The
-   * birthday page renders the same list with `plural` false. Offers are
+   * birthday page renders the same list for a set of one. Offers are
    * retired, never deleted: issued gifts point at them and the figures are
    * their history.
    */
@@ -45,7 +45,6 @@
     retired,
     canAdd,
     maxOffers,
-    plural,
     showLink,
     showRedemptions,
     placeholder,
@@ -58,8 +57,6 @@
     /** Whether "Add an offer" is drawn — false at the cap, and for birthdays. */
     canAdd: boolean;
     maxOffers: number;
-    /** Whether this automation may send more than one offer at all. */
-    plural: boolean;
     /** The restaurant has an online door, so an offer may carry its own link. */
     showLink: boolean;
     /** …and a counter, so the code's caption says the till as well. */
@@ -69,6 +66,9 @@
     /** What these are called here, e.g. "Welcome offer". */
     label: string;
   } = $props();
+
+  // Whether this automation may send more than one offer at all.
+  let plural = $derived(maxOffers > 1);
 
   // Which offer is open for editing, and which is being retired, by id.
   let editing = $state<string | null>(null);

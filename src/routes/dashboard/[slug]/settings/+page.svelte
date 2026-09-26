@@ -215,7 +215,7 @@
             <p class="flex flex-wrap items-baseline gap-x-2">
               <span class="text-muted-foreground">From:</span>
               <span class="font-mono break-all">
-                {data.restaurantName} &lt;{data.sendingAddress}&gt;
+                {data.restaurant.name} &lt;{data.sendingAddress}&gt;
               </span>
             </p>
             <p class="flex flex-wrap items-baseline gap-x-2">
@@ -334,7 +334,7 @@
                     style="background-color: {accent.fill}; color: {accent.onFill}"
                     aria-hidden="true"
                   >
-                    {monogramLetter(data.restaurantName)}
+                    {monogramLetter(data.restaurant.name)}
                   </span>
                   <span class="text-[0.8125rem] font-medium">{accent.label}</span>
                 </label>
@@ -370,7 +370,7 @@
           >
             <Field.Field>
               <Field.FieldLabel for="logo">
-                {data.logoKey ? 'Replace the logo' : 'Upload a logo'}
+                {data.restaurant.logoKey ? 'Replace the logo' : 'Upload a logo'}
               </Field.FieldLabel>
               <Input
                 id="logo"
@@ -393,10 +393,10 @@
                 disabled={uploading || removing}
               >
                 {#if uploading}<Spinner />{/if}
-                {data.logoKey ? 'Replace logo' : 'Upload logo'}
+                {data.restaurant.logoKey ? 'Replace logo' : 'Upload logo'}
               </Button>
 
-              {#if data.logoKey}
+              {#if data.restaurant.logoKey}
                 <!-- The form lives inside the dialog's content: that is portalled to the
                      end of the document, so a button in there is in no form that wraps the dialog. -->
                 <AlertDialog.Root bind:open={removeOpen}>
@@ -449,8 +449,8 @@
           <div
             class="flex flex-col items-center gap-2 rounded-[1rem] bg-background p-4.5 text-center"
           >
-            <BrandMark name={data.restaurantName} logoKey={data.logoKey} size="md" />
-            <p class="mt-1 font-bold">{data.restaurantName}</p>
+            <BrandMark name={data.restaurant.name} logoKey={data.restaurant.logoKey} size="md" />
+            <p class="mt-1 font-bold">{data.restaurant.name}</p>
             <p class="text-[0.8125rem] text-muted-foreground">Your signup page</p>
           </div>
 
@@ -461,8 +461,8 @@
             style="background-color: #fcf8f3"
           >
             <BrandMark
-              name={data.restaurantName}
-              logoKey={data.logoKey}
+              name={data.restaurant.name}
+              logoKey={data.restaurant.logoKey}
               size="xs"
               framed={false}
               class="ring-offset-0"
@@ -476,7 +476,7 @@
           </div>
 
           <Button
-            href={signupPath(data.slug)}
+            href={signupPath(data.restaurant.slug)}
             target="_blank"
             rel="noreferrer"
             variant="outline"

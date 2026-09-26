@@ -478,13 +478,6 @@ describe('what an automation page is given', () => {
 
   const ORIGIN = 'https://customersfly.com';
 
-  /** A second, unpaused restaurant with a welcome offer, for the pause test. */
-  async function open() {
-    const rest = await makeRestaurant();
-    await makeWelcome(rest.id);
-    return rest;
-  }
-
   it('404s for an automation the restaurant was never provisioned with', async () => {
     const rest = await makeRestaurant();
 
@@ -595,14 +588,6 @@ describe('what an automation page is given', () => {
     const data = await automationPageData(rest, 'welcome', ORIGIN);
 
     expect(data.preview!.stages.every((s) => s.blocked === null)).toBe(true);
-  });
-
-  it('reports a paused restaurant as paused', async () => {
-    const rest = await makeRestaurant({ pausedAt: new Date() });
-    await makeWelcome(rest.id);
-
-    expect((await automationPageData(rest, 'welcome', ORIGIN)).paused).toBe(true);
-    expect((await automationPageData(await open(), 'welcome', ORIGIN)).paused).toBe(false);
   });
 
   it('describes who a text switch reaches, without claiming the whole list', async () => {
@@ -778,7 +763,7 @@ describe('the referral programme’s page', () => {
     const data = await automationPageData(rest, 'referral', 'https://customersfly.com');
 
     expect(data.copy).toMatchObject({ canSwitchOff: true, hasReview: false, hasReminder: true });
-    expect(data.plural).toBe(false);
+    expect(data.maxOffers).toBe(1);
     expect(data.referral).toEqual({
       cap: 5,
       capMax: 50,

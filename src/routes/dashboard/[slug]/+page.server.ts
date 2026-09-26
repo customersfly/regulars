@@ -19,8 +19,6 @@ export const load: PageServerLoad = async (event) => {
   const url = signupUrl(event.url.origin, rest.slug);
 
   return {
-    slug: rest.slug,
-    paused: rest.pausedAt !== null,
     stats,
     activity,
     signupUrl: url,

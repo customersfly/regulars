@@ -32,7 +32,7 @@ import {
   rewardCapProblem,
   setRewardCap
 } from './referrals';
-import { isPaused, smsEligible } from './sending';
+import { smsEligible } from './sending';
 import { parseOfferLink, parsePromoCode, formText } from './validation';
 // Who each switch would text comes from the stage records the job selects by;
 // the page must not compute its own.
@@ -49,7 +49,6 @@ import { countOf, formatCount } from '$lib/format';
 interface Restaurant extends Sender {
   id: string;
   timezone: string;
-  pausedAt: Date | null;
 }
 
 type Resolve = (event: RequestEvent) => Promise<Restaurant>;
@@ -244,11 +243,7 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
     offerStats: offers,
     maxOffers: AUTOMATION_POLICY[type].maxOffers,
     canAddOffer: hasRoom(type, found.offers.length),
-    plural: AUTOMATION_POLICY[type].maxOffers > 1,
     status: found.status,
-    // A paused restaurant sends nothing (`canEmail`/`canSms` gate on it), so
-    // the page must not read "Active".
-    paused: isPaused(rest),
     // The columns themselves, not a boolean: the page renders all three values.
     channels: found.channels,
     reminderChannels: found.reminderChannels,
@@ -272,7 +267,7 @@ export async function automationPageData(rest: Restaurant, type: AutomationType,
 }
 
 export interface AutomationRouteContext {
-  /** Whose restaurant this is — `params.id` for admin, the session for owners. */
+  /** Whose restaurant this is; admins pass the same membership check owners do. */
   resolve: Resolve;
   /** Which automation this page is about, from the route and never the body. */
   type: (event: RequestEvent) => AutomationType;

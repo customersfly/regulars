@@ -17,9 +17,8 @@
     offerStats={data.offerStats}
     maxOffers={data.maxOffers}
     canAddOffer={data.canAddOffer}
-    plural={data.plural}
     status={data.status}
-    paused={data.paused}
+    paused={data.restaurant.paused}
     channels={data.channels}
     reminderChannels={data.reminderChannels}
     reviewChannels={data.reviewChannels}

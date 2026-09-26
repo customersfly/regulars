@@ -20,7 +20,7 @@
     previewHtml={data.previewHtml}
     timezone={data.timezone}
     smsBudget={data.smsBudget}
-    restaurantName={data.restaurantName}
+    restaurantName={data.restaurant.name}
     redemption={data.redemption}
     basePath="/dashboard/{data.restaurant.slug}/campaigns"
     {form}
