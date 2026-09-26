@@ -126,6 +126,9 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   Specs using `vi.resetModules()` belong in `src/tests/isolated.ts`.
 - Opt into DB tests with `beforeEach(resetDb)`. Use `resetProviders()`, not `vi.clearAllMocks()`,
   and `setEnv`, not `vi.stubEnv`. PGlite races must be written as explicit interleavings.
+- Build rows, requests, rate-limit states and pacing with the helpers in `src/tests/support/`
+  before writing a per-spec one. A spec that reaches an outside API (Places, the provider
+  adapters) intercepts it with `msw.ts`.
 - `meta.spec.ts` guards architecture; `handbook/sections.spec.ts` checks handbook anchors and links.
 - IMPORTANT: Use the **svelte-code-writer** and **svelte-core-bestpractices** skills for writing Svelte / SvelteKit code and the **shadcn-svelte** skill for UI
   components and design. Do not guess fast-moving APIs.
