@@ -43,8 +43,8 @@
   );
 </script>
 
-<!-- Charcoal, not the lamp: the heading above already carries the lit
-     "New restaurant", and this is the same door a second time. -->
+<!-- The empty list's door. Charcoal, not the lamp: the Restaurants heading
+     already carries the lit "New restaurant", and this is the same door again. -->
 {#snippet newRestaurant()}
   <Button href="/admin/restaurants/new" variant="ghost" size="cta-sm" class={INK_BUTTON}>
     New restaurant
