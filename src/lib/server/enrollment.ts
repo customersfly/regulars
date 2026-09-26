@@ -56,6 +56,23 @@ export interface SignupProblem {
 // Max day per month with no year, so Feb allows 29 (mirrors the DB CHECK).
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+/**
+ * Both parts of a birthday or neither, on a day the month has. The integer
+ * checks are required: Number('abc') is NaN and every NaN comparison is false,
+ * so non-numeric input would slip past the ranges and 500.
+ */
+function validBirthday(month: number | null, day: number | null): boolean {
+  if (month === null || day === null) return month === null && day === null;
+  return (
+    Number.isInteger(month) &&
+    Number.isInteger(day) &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= DAYS_IN_MONTH[month - 1]
+  );
+}
+
 /** The signup form as a `SignupInput`, or the first thing wrong with it. */
 export function parseSignup(form: {
   name: string;
@@ -90,17 +107,7 @@ export function parseSignup(form: {
 
   const birthdayMonth = form.birthdayMonth ? Number(form.birthdayMonth) : null;
   const birthdayDay = form.birthdayDay ? Number(form.birthdayDay) : null;
-  // Integer checks are required: Number('abc') is NaN and every NaN comparison
-  // is false, so non-numeric input would slip past the ranges and 500.
-  const birthdayValid =
-    (birthdayMonth === null && birthdayDay === null) ||
-    (Number.isInteger(birthdayMonth) &&
-      Number.isInteger(birthdayDay) &&
-      birthdayMonth! >= 1 &&
-      birthdayMonth! <= 12 &&
-      birthdayDay! >= 1 &&
-      birthdayDay! <= DAYS_IN_MONTH[birthdayMonth! - 1]);
-  if (!birthdayValid) {
+  if (!validBirthday(birthdayMonth, birthdayDay)) {
     return {
       problem: {
         field: 'birthday',
