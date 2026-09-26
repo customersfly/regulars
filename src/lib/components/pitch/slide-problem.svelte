@@ -15,14 +15,14 @@
       number: '02',
       title: 'No reason',
       copy: 'People rarely come back on memory alone. A good offer at the right moment is what turns "we should go back there" into an order.',
-      surface: 'bg-[var(--peach)]'
+      surface: 'bg-peach'
     },
     {
       number: '03',
       // No revenue claim: the product deliberately has no such number.
       title: 'No proof',
       copy: 'Marketing money disappears into likes and impressions. You never find out which of it brought a single person back through the door.',
-      surface: 'bg-[var(--lilac)]'
+      surface: 'bg-lilac'
     }
   ];
 

@@ -9,8 +9,7 @@
 
   /**
    * The owner dashboard as it actually is: nothing here is a figure the real page
-   * does not carry. Same numbers as the landing page's `results.svelte`, so a
-   * prospect who visits the site after the pitch meets the same restaurant.
+   * does not carry.
    *
    * `lit` marks the signups tile, the number this slide is about and the only
    * amber on it. The dashboard's own `stat-tile` lights exactly one the same way.

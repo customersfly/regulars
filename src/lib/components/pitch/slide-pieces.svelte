@@ -38,7 +38,7 @@
     (prospect?.placements ?? GENERIC_PLACEMENTS)
       .filter((p) => p.group === 'yours')
       .slice(0, SHAPES.length)
-      .map((p, i) => ({ shape: SHAPES[i], placement: p as Placement }))
+      .map((p, i) => ({ shape: SHAPES[i], placement: p }))
   );
   const hookOf = (p: Placement) => p.hook ?? 'First time here?';
   const initial = $derived(who.shortName.trim().charAt(0).toUpperCase());

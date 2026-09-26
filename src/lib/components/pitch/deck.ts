@@ -42,8 +42,6 @@ export const DECK = [
 
 export type SlideId = (typeof DECK)[number]['id'];
 
-export const SLIDE_IDS: readonly SlideId[] = DECK.map((s) => s.id);
-
 /** The slides a given deck shows, in order. */
 export function deckFor(prospect: Prospect | null): DeckSlide[] {
   return DECK.filter((s) => !('when' in s) || s.when(prospect));

@@ -2,7 +2,7 @@
   import { reveal } from '$lib/actions/reveal';
   import MailIcon from '@lucide/svelte/icons/mail';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-  import FakeQr from '$lib/components/landing/fake-qr.svelte';
+  import FakeQr from './fake-qr.svelte';
   import { segments, septets, STOP_NOTICE } from '$lib/sms';
   import SlideShell from './slide-shell.svelte';
   import { GENERIC } from './prospects';
