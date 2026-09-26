@@ -1,6 +1,6 @@
 import { modeOf } from '$lib/redemption';
 import { error, fail, type Actions, type RequestEvent } from '@sveltejs/kit';
-import { and, count, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gte, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { previewAutomation } from './automation-preview';
 import type { Sender } from './messages';
 import { automationStats, offerStats } from './campaign-stats';
@@ -31,11 +31,12 @@ import {
   rewardCapProblem,
   setRewardCap
 } from './referrals';
+import { smsEligible } from './sending';
 import { parseOfferLink, parsePromoCode, formText } from './validation';
 // Who each switch would text comes from the stage records the job selects by;
 // the page must not compute its own.
 import { countOwedTexts, stageFollows } from './stages';
-import { formatCount } from '$lib/format';
+import { countOf, formatCount } from '$lib/format';
 
 /**
  * The load function and actions behind one automation's own page,
@@ -109,6 +110,19 @@ export const AUTOMATION_COPY: Record<AutomationType, AutomationCopy> = {
   }
 };
 
+/** "1 guest is", "3 guests are": the count an audience sentence opens with. */
+const guests = (n: number, one: string, many: string) =>
+  `${countOf(n, 'guest')} ${n === 1 ? one : many}`;
+
+/** Guests of this restaurant who agreed to texts, narrowed by `where`. */
+async function textableGuests(restaurantId: string, where: SQL): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(customer)
+    .where(and(eq(customer.restaurantId, restaurantId), smsEligible(), where));
+  return n;
+}
+
 /**
  * What turning this automation's texts on would actually reach, in words.
  * Not the size of the SMS list: the welcome text fires at signup, so it reaches
@@ -133,39 +147,20 @@ async function ownMessageAudience(
     if (waiting === 0) {
       return `Nobody is currently inside the invite window, so nothing goes out immediately. ${after}`;
     }
-    return `${formatCount(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
+    return `${guests(waiting, 'is', 'are')} already inside the invite window and would be texted on the next hourly run, not just guests from here on. ${after}`;
   }
 
   if (type === 'birthday') {
     // The pool over a year: a guest is texted on their birthday, once.
-    const [row] = await db
-      .select({ n: count() })
-      .from(customer)
-      .where(
-        and(
-          eq(customer.restaurantId, restaurantId),
-          isNotNull(customer.birthdayMonth),
-          isNotNull(customer.smsConsentAt),
-          isNull(customer.smsOptedOutAt)
-        )
-      );
-    const n = Number(row?.n ?? 0);
-    return `${formatCount(n)} guest${n === 1 ? ' has' : 's have'} a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
+    const n = await textableGuests(restaurantId, isNotNull(customer.birthdayMonth));
+    return `${guests(n, 'has', 'have')} a birthday on file and agreed to texts. Each gets one text a year, on the day.`;
   }
 
   // Driven by new signups, so the bound is the recent joining rate, not the list.
-  const [row] = await db
-    .select({ n: count() })
-    .from(customer)
-    .where(
-      and(
-        eq(customer.restaurantId, restaurantId),
-        isNotNull(customer.smsConsentAt),
-        isNull(customer.smsOptedOutAt),
-        gte(customer.createdAt, sql`now() - interval '30 days'`)
-      )
-    );
-  const n = Number(row?.n ?? 0);
+  const n = await textableGuests(
+    restaurantId,
+    gte(customer.createdAt, sql`now() - interval '30 days'`)
+  );
   return `Guests already on your list are not texted by this. It goes out as people join. ${formatCount(n)} joined in the last 30 days and agreed to texts, so that is roughly the month ahead.`;
 }
 
@@ -179,7 +174,7 @@ async function reminderAudience(restaurantId: string, campaignId: string): Promi
   if (waiting === 0) {
     return 'Nobody is currently inside the reminder window, so nothing goes out immediately. Guests reaching it from now on will be texted as well as emailed.';
   }
-  return `${formatCount(waiting)} guest${waiting === 1 ? ' is' : 's are'} already inside the reminder window and would be texted on the next hourly run, not just guests from here on. Everyone reaching it afterwards is texted too.`;
+  return `${guests(waiting, 'is', 'are')} already inside the reminder window and would be texted on the next hourly run, not just guests from here on. Everyone reaching it afterwards is texted too.`;
 }
 
 /**
@@ -201,7 +196,7 @@ async function reviewAudience(
   if (waiting === 0) {
     return 'Nobody is currently owed a review text, so nothing goes out immediately. From here on, the text follows a day or two after a guest uses their gift, online or in store.';
   }
-  return `${formatCount(waiting)} guest${waiting === 1 ? ' has' : 's have'} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
+  return `${guests(waiting, 'has', 'have')} used their gift in the review window without a review text and would be texted on the next hourly run. From here on, the text follows a day or two after a guest uses it, online or in store.`;
 }
 
 export async function automationPageData(rest: Restaurant, type: AutomationType, origin: string) {
