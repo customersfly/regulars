@@ -126,9 +126,10 @@
   let offOpen = $state(false);
 
   const range = rangeFor('30d');
-  let buckets = $derived(bucketSum(stats.clicks, buildBuckets(today, range)));
-  let clickSpark = $derived(buckets.map((b) => b.value));
-  let redemptionBuckets = $derived(bucketSum(stats.redemptions, buildBuckets(today, range)));
+  let days = $derived(buildBuckets(today, range));
+  let clickBuckets = $derived(bucketSum(stats.clicks, days));
+  let clickSpark = $derived(clickBuckets.map((b) => b.value));
+  let redemptionBuckets = $derived(bucketSum(stats.redemptions, days));
   let redemptionSpark = $derived(redemptionBuckets.map((b) => b.value));
 
   // One tile per door the restaurant has.
@@ -441,7 +442,7 @@
         title="Link clicks"
         description="The last 30 days."
         form="bar"
-        {buckets}
+        buckets={clickBuckets}
         grain={range.grain}
         color="var(--chart-2)"
         seriesLabel="Clicks"

@@ -18,15 +18,15 @@
     basePath,
     recipients,
     timezone,
-    /** The restaurant is paused, so a send started now would be refused. */
-    paused = false
+    paused
   }: {
     broadcasts: BroadcastSummary[];
     basePath: string;
     recipients: number;
     /** The restaurant's IANA zone — send times render in it, not the viewer's. */
     timezone: string;
-    paused?: boolean;
+    /** The restaurant is paused, so a send started now would be refused. */
+    paused: boolean;
   } = $props();
 
   // Pinned to the restaurant's zone so SSR and the viewer's browser agree.

@@ -35,16 +35,16 @@
     birthday,
     referral,
     basePath,
-    paused = false,
-    /** The restaurant's doors; decide the caption under the rate. */
-    redemption = 'online'
+    paused,
+    redemption
   }: {
     welcome: Automation | undefined;
     birthday: Automation | undefined;
     referral: Automation | undefined;
     basePath: string;
-    paused?: boolean;
-    redemption?: Redemption;
+    paused: boolean;
+    /** The restaurant's doors; decide the caption under the rate. */
+    redemption: Redemption;
   } = $props();
 
   let counted = $derived(USE_WORDING[redemption].counted);
