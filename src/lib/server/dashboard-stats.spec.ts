@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { resetDb } from '../../tests/support/db';
 import {
   makeBroadcast,
   makeCustomer,
   makeOffer,
   makeRestaurant,
+  makeReviewReading,
   makeWelcome,
   makeWelcomedGuest
 } from '../../tests/support/seed';
-import { reviewCountEntry } from './db/schema';
 import { localToday } from './dashboard-history';
 import { dashboardStats } from './dashboard-stats';
 import { DEMO_BASELINE } from './demo-stats';
@@ -106,18 +106,11 @@ describe('the headline figures', () => {
 });
 
 describe('the review summary', () => {
-  async function addReading(restaurantId: string, count: number, createdAt: Date, rating = 4.5) {
-    const db = await testDb();
-    await db
-      .insert(reviewCountEntry)
-      .values({ restaurantId, count, rating, source: 'places', createdAt });
-  }
-
   it('takes the oldest reading as the baseline and the newest as now', async () => {
     const rest = await makeRestaurant();
     const first = new Date(Date.now() - 40 * 86_400_000);
-    await addReading(rest.id, 87, first);
-    await addReading(rest.id, 114, new Date(), 4.6);
+    await makeReviewReading(rest.id, 87, first);
+    await makeReviewReading(rest.id, 114, new Date(), { rating: 4.6 });
 
     const stats = await dashboardStats(rest);
     expect(stats.reviews).toMatchObject({ start: 87, current: 114, rating: 4.6 });
@@ -126,7 +119,7 @@ describe('the review summary', () => {
 
   it('makes a lone reading its own baseline rather than leaving start unset', async () => {
     const rest = await makeRestaurant();
-    await addReading(rest.id, 40, new Date());
+    await makeReviewReading(rest.id, 40, new Date());
 
     const stats = await dashboardStats(rest);
     expect(stats.reviews).toMatchObject({ start: 40, current: 40 });
@@ -134,7 +127,7 @@ describe('the review summary', () => {
 
   it('serialises the timestamps, since the component receives them over the wire', async () => {
     const rest = await makeRestaurant();
-    await addReading(rest.id, 40, new Date());
+    await makeReviewReading(rest.id, 40, new Date());
 
     const stats = await dashboardStats(rest);
     // The component is written against strings; this pins the contract.

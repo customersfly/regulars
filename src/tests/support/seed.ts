@@ -10,6 +10,7 @@ import {
   partner,
   restaurant,
   restaurantMember,
+  reviewCountEntry,
   user
 } from '$lib/server/db/schema';
 import { generateToken } from '$lib/server/codes';
@@ -355,6 +356,21 @@ export async function makeMessage(
       status: 'sent',
       ...over
     })
+    .returning();
+  return row;
+}
+
+/** A Google review count as the refresh job records one, taken at `createdAt`. */
+export async function makeReviewReading(
+  restaurantId: string,
+  count: number,
+  createdAt: Date,
+  over: Insert<typeof reviewCountEntry> = {}
+) {
+  const db = await testDb();
+  const [row] = await db
+    .insert(reviewCountEntry)
+    .values({ restaurantId, count, createdAt, rating: 4.5, source: 'places', ...over })
     .returning();
   return row;
 }
