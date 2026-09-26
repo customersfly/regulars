@@ -1,5 +1,4 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { formEvent } from '../../tests/support/requests';
@@ -111,12 +110,9 @@ describe('adding an offer to the library', () => {
       );
 
     const added = (await post('https://order.example/items/tiramisu')) as { templateId: string };
-    const db = await testDb();
-    const [row] = await db
-      .select()
-      .from(offerTemplate)
-      .where(eq(offerTemplate.id, added.templateId));
-    expect(row.orderingUrl).toBe('https://order.example/items/tiramisu');
+    expect((await findRow(offerTemplate, added.templateId)).orderingUrl).toBe(
+      'https://order.example/items/tiramisu'
+    );
 
     const refused = (await post('order.example/tiramisu')) as {
       status: number;
@@ -127,11 +123,7 @@ describe('adding an offer to the library', () => {
 
     // Empty is the ordinary case and means the restaurant's ordering page.
     const bare = (await post('')) as { templateId: string };
-    const [plain] = await db
-      .select()
-      .from(offerTemplate)
-      .where(eq(offerTemplate.id, bare.templateId));
-    expect(plain.orderingUrl).toBeNull();
+    expect((await findRow(offerTemplate, bare.templateId)).orderingUrl).toBeNull();
   });
 
   it('returns the new id, so the composer can select what it just created', async () => {
@@ -146,12 +138,8 @@ describe('adding an offer to the library', () => {
     );
 
     expect(result).toEqual({ templateAdded: true, templateId: expect.any(String) });
-    const db = await testDb();
-    const [row] = await db
-      .select()
-      .from(offerTemplate)
-      .where(eq(offerTemplate.id, (result as { templateId: string }).templateId));
-    expect(row).toMatchObject({
+    const { templateId } = result as { templateId: string };
+    expect(await findRow(offerTemplate, templateId)).toMatchObject({
       restaurantId: rest.id,
       name: 'Slow Tuesday',
       description: 'A free starter on your next visit',
@@ -171,12 +159,8 @@ describe('adding an offer to the library', () => {
       })
     );
 
-    const db = await testDb();
-    const [row] = await db
-      .select()
-      .from(offerTemplate)
-      .where(eq(offerTemplate.id, (result as { templateId: string }).templateId));
-    expect(row.promoCode).toBeNull();
+    const { templateId } = result as { templateId: string };
+    expect((await findRow(offerTemplate, templateId)).promoCode).toBeNull();
   });
 
   it('rejects a nameless, descriptionless, or invalid-code post', async () => {
