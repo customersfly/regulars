@@ -8,8 +8,8 @@ import type { PageServerLoad } from './$types';
  * never hard-coded: it must be the code in the guest's message.
  */
 export const load: PageServerLoad = async ({ cookies }) => {
-  // The gift the visitor picked on the way here; the first gift while a choice is still open.
   const { rest, visitor } = await demoVisit(cookies);
+  // The gift the visitor picked on the way here; the first gift while a choice is still open.
   const own = visitor
     ? (chosenOf(visitor.items, visitor.chosenItemId) ?? visitor.items[0])
     : undefined;
