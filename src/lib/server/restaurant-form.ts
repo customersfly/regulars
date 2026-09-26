@@ -20,8 +20,21 @@ import { readLogoUpload, type LogoUpload } from './logos';
 const MESSAGES = {
   name: 'Please enter the restaurant name.',
   redemption: 'Please choose how guests redeem their offer.',
-  timezone: 'Please choose a valid timezone.'
+  timezone: 'Please choose a valid timezone.',
+  reviewUrl: 'The Google review link must be a full http(s) address.'
 };
+
+/** The Google listing's facts, which both forms carry. */
+function listingFields(formData: FormData) {
+  return {
+    googleReviewUrl: formText(formData, 'googleReviewUrl') || null,
+    googlePlaceId: formText(formData, 'googlePlaceId') || null,
+    address: formText(formData, 'address') || null
+  };
+}
+
+/** Every review request's `/review/{token}` redirects here, so only http(s) will do. */
+const badReviewUrl = (url: string | null) => url !== null && !isHttpUrl(url);
 
 export interface ParsedRestaurantForm {
   logo: LogoUpload;
@@ -55,11 +68,13 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   const orderingUrl = formText(formData, 'orderingUrl');
   const timezone = formText(formData, 'timezone');
   const contactEmail = formText(formData, 'contactEmail').toLowerCase();
+  const listing = listingFields(formData);
   const logo = readLogoUpload(formData.get('logo'));
+  const badSlug = slugProblem(slug);
 
   let message: string | null = null;
   if (!name) message = MESSAGES.name;
-  else if (slugProblem(slug)) message = slugProblem(slug);
+  else if (badSlug) message = badSlug;
   else if (!offerDescription) message = 'Please describe the welcome offer.';
   else if (promo.message) message = promo.message;
   else if (!redemption) message = MESSAGES.redemption;
@@ -72,7 +87,8 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
   } else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
   else if (contactEmail && !EMAIL_RE.test(contactEmail)) {
     message = 'Please enter a valid reply-to address.';
-  } else if (logo.status === 'invalid') message = logo.message;
+  } else if (badReviewUrl(listing.googleReviewUrl)) message = MESSAGES.reviewUrl;
+  else if (logo.status === 'invalid') message = logo.message;
 
   return {
     logo,
@@ -87,9 +103,7 @@ export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
       orderingUrl: orderingUrl || null,
       timezone,
       contactEmail: contactEmail || null,
-      googleReviewUrl: formText(formData, 'googleReviewUrl') || null,
-      googlePlaceId: formText(formData, 'googlePlaceId') || null,
-      address: formText(formData, 'address') || null
+      ...listing
     }
   };
 }
@@ -117,11 +131,13 @@ export function parseRestaurantSettings(formData: FormData): ParsedRestaurantSet
   const name = formText(formData, 'name');
   const redemption = parseRedemption(formText(formData, 'redemption'));
   const timezone = formText(formData, 'timezone');
+  const listing = listingFields(formData);
 
   let message: string | null = null;
   if (!name) message = MESSAGES.name;
   else if (!redemption) message = MESSAGES.redemption;
   else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
+  else if (badReviewUrl(listing.googleReviewUrl)) message = MESSAGES.reviewUrl;
 
   return {
     message,
@@ -129,9 +145,7 @@ export function parseRestaurantSettings(formData: FormData): ParsedRestaurantSet
       name,
       redemption: redemption ?? 'online',
       timezone,
-      googleReviewUrl: formText(formData, 'googleReviewUrl') || null,
-      googlePlaceId: formText(formData, 'googlePlaceId') || null,
-      address: formText(formData, 'address') || null
+      ...listing
     }
   };
 }

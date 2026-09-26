@@ -100,6 +100,15 @@ describe('parseRestaurantForm', () => {
     expect(parse({ timezone: 'Mars/Olympus_Mons' }).message).toContain('timezone');
   });
 
+  it.each(['g.page/r/test/review', 'javascript:alert(1)'])(
+    'rejects a review link /review cannot redirect to: %s',
+    (googleReviewUrl) => {
+      expect(parse({ googleReviewUrl }).message).toBe(
+        'The Google review link must be a full http(s) address.'
+      );
+    }
+  );
+
   it('names the reply-to address when it is not a real one', () => {
     expect(parse({ contactEmail: 'not an address' }).message).toBe(
       'Please enter a valid reply-to address.'
@@ -162,5 +171,8 @@ describe('parseRestaurantSettings', () => {
     expect(parseRestaurantSettings(formWith({ ...SETTINGS, timezone: 'Nowhere' })).message).toBe(
       'Please choose a valid timezone.'
     );
+    expect(
+      parseRestaurantSettings(formWith({ ...SETTINGS, googleReviewUrl: 'g.page/r/test' })).message
+    ).toBe('The Google review link must be a full http(s) address.');
   });
 });
