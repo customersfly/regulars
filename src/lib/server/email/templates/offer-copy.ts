@@ -122,9 +122,7 @@ export function offerBlock(
     html: `${offerTicket({ description: offer.description, promoCode: offer.promoCode }, ink)}
 ${paragraph(cta.lead, { muted: true })}
 ${button(offer.offerUrl, cta.button, ink)}`,
-    text: `${offer.description}
-
-${codeLine}${cta.textLabel}: ${offer.offerUrl}`
+    text: `${offer.description}\n\n${codeLine}${cta.textLabel}: ${offer.offerUrl}`
   };
 }
 
