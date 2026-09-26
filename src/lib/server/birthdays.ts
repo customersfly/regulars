@@ -157,20 +157,18 @@ async function dueBirthdayGuests(scope: BirthdayScope, limit: number) {
         )
     );
 
-  // Per channel, not per guest: a guest whose email went out but whose text
-  // did not is still due.
-  const arms = [
-    sendsEmail(scope.channels) ? and(emailEligible(), notReachedOn('email')) : undefined,
-    sendsSms(scope.channels) ? and(smsEligible(), notReachedOn('sms')) : undefined
-  ].filter(Boolean);
-
   return db
     .select(recipientColumns)
     .from(customer)
     .where(
       and(
         birthdayWhere(scope.restaurantId, scope.month, scope.day, scope.channels),
-        arms.length > 1 ? or(...arms) : arms[0]
+        // Per channel, not per guest: a guest whose email went out but whose
+        // text did not is still due.
+        or(
+          sendsEmail(scope.channels) ? and(emailEligible(), notReachedOn('email')) : undefined,
+          sendsSms(scope.channels) ? and(smsEligible(), notReachedOn('sms')) : undefined
+        )
       )
     )
     .orderBy(asc(customer.createdAt))

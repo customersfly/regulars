@@ -23,6 +23,14 @@ export function canEmail(
   return !isPaused(rest) && emailEligibleRow(cust);
 }
 
+/** Whether an automated text may go to this guest. Email is opt-out; SMS is opt-in. */
+export function canSms(
+  rest: { pausedAt: Date | null },
+  cust: { smsConsentAt: Date | null; smsOptedOutAt: Date | null }
+): boolean {
+  return !isPaused(rest) && smsEligibleRow(cust);
+}
+
 /** The customer half of `canEmail`, for callers that answer the pause separately. */
 export function emailEligibleRow(cust: { emailOptedOutAt: Date | null }): boolean {
   return cust.emailOptedOutAt === null;
@@ -53,11 +61,10 @@ export function smsEligible() {
  * `skipped` row rather than shrinking the denominator.
  */
 export function reachableOn(channels: string) {
-  const arms = [
+  return or(
     sendsEmail(channels) ? emailEligible() : undefined,
     sendsSms(channels) ? smsEligible() : undefined
-  ].filter(Boolean);
-  return arms.length > 1 ? or(...arms) : arms[0];
+  );
 }
 
 /**
@@ -70,14 +77,6 @@ export async function cacheSmsOptOut(customerId: string): Promise<void> {
     .update(customer)
     .set({ smsOptedOutAt: new Date() })
     .where(and(eq(customer.id, customerId), isNull(customer.smsOptedOutAt)));
-}
-
-/** Whether an automated text may go to this guest. Email is opt-out; SMS is opt-in. */
-export function canSms(
-  rest: { pausedAt: Date | null },
-  cust: { smsConsentAt: Date | null; smsOptedOutAt: Date | null }
-): boolean {
-  return !isPaused(rest) && smsEligibleRow(cust);
 }
 
 /** Re-exported from `$lib/sms` (shared with the browser composer) so server code has one address for eligibility. */
