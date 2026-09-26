@@ -94,6 +94,7 @@ export async function referralStats(
   campaignId: string,
   welcomeCampaignId: string | undefined
 ): Promise<ReferralStats> {
+  // Aggregates with no GROUP BY: each always returns its one row.
   const [[invites], [friends]] = await Promise.all([
     db
       .select({ n: sql<number>`count(distinct ${message.offerId})::int` })
@@ -121,9 +122,5 @@ export async function referralStats(
       )
       .where(and(eq(customer.restaurantId, restaurantId), isNotNull(customer.referredByCustomerId)))
   ]);
-  return {
-    invited: Number(invites?.n ?? 0),
-    joined: Number(friends?.joined ?? 0),
-    qualified: Number(friends?.qualified ?? 0)
-  };
+  return { invited: invites.n, joined: friends.joined, qualified: friends.qualified };
 }

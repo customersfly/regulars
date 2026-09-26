@@ -79,7 +79,7 @@ const destinationOf = (item: { orderingUrl: string | null }, row: Found) =>
 function referFor(row: Found) {
   if (row.isDemo || row.pausedAt !== null || !row.reward) return null;
   if (!inReferralProgrammeRow(row.referralStatus, row)) return null;
-  if (Number(row.rewardsEarned) >= (row.rewardCap ?? REFERRAL_DEFAULTS.cap)) return null;
+  if (row.rewardsEarned >= (row.rewardCap ?? REFERRAL_DEFAULTS.cap)) return null;
   return { code: row.referralCode, reward: row.reward };
 }
 
