@@ -70,6 +70,11 @@ describe('qrPdfPrompt', () => {
     expect(prompt).not.toMatch(/#[0-9a-f]{6}/i);
   });
 
+  it('is withheld without a welcome offer, rather than inventing one', () => {
+    expect(qrPdfPrompt({ ...opts, offerDescription: undefined })).toBeNull();
+    expect(qrPdfPrompt({ ...opts, offerDescription: '  ' })).toBeNull();
+  });
+
   it('puts the address on the card, and omits the line entirely without one', () => {
     expect(qrPdfPrompt(opts)).toContain('12 Leonard St, Belmont, MA 02478');
     // No blank for the agent to improvise into.

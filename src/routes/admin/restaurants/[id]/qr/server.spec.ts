@@ -64,7 +64,7 @@ describe('/admin/restaurants/[id]/qr load', () => {
   });
 
   it('offers no prompt when the welcome campaign is missing', async () => {
-    // The signup page 500s in this state (`requireWelcome`); the prompt is withheld, the QR stays.
+    // The signup page 500s in this state; the prompt is withheld, the QR stays.
     const rest = await makeRestaurant();
     const data = await loadData(eventFor(rest.id));
     expect(data.prompt).toBeNull();

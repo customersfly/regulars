@@ -36,9 +36,6 @@ export const load: PageServerLoad = async (event) => {
 
   const url = signupUrl(event.url.origin, rest.slug);
 
-  // No welcome offer, no prompt: a card printed then would advertise a gift nobody can claim.
-  const offerDescription = welcome?.description.trim();
-
   const counts = partners.length
     ? await sourceCounts(rest.id, welcome?.campaignId, rest.redemption)
     : new Map();
@@ -47,14 +44,12 @@ export const load: PageServerLoad = async (event) => {
   return {
     signupUrl: url,
     qrSvg: qrSvg(url),
-    prompt: offerDescription
-      ? qrPdfPrompt({
-          restaurantName: rest.name,
-          signupUrl: url,
-          offerDescription,
-          address: rest.address
-        })
-      : null,
+    prompt: qrPdfPrompt({
+      restaurantName: rest.name,
+      signupUrl: url,
+      offerDescription: welcome?.description,
+      address: rest.address
+    }),
     pdfAccept: QR_PDF_ACCEPT_ATTR,
     pdf: { uploaded: rest.qrPdfKey !== null, uploadedAt: rest.qrPdfUploadedAt },
     partners: partners.map((p) => {

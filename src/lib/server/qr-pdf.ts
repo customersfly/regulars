@@ -101,20 +101,22 @@ export async function removeCardPdf(
 /**
  * The prompt an admin hands to an AI agent, with the QR SVG, to get the card
  * designed. Deliberately short and leaves colour to the agent: prescribing the
- * palette got back bland cards. The offer is required, never invented. The
- * prompt makes the agent supply the quiet zone, since `qrSvg` leans on the
- * white backing its callers give it.
+ * palette got back bland cards. The offer is required, never invented: with no
+ * welcome offer there is no prompt, since a card printed then would advertise
+ * a gift nobody can claim. The prompt makes the agent supply the quiet zone,
+ * since `qrSvg` leans on the white backing its callers give it.
  */
 export function qrPdfPrompt(opts: {
   restaurantName: string;
   signupUrl: string;
-  offerDescription: string;
+  offerDescription: string | undefined;
   address: string | null;
   /** The partner business whose window this card hangs in, for a partner code's card. */
-  partner?: { name: string } | null;
-}): string {
+  partner?: { name: string };
+}): string | null {
   // Lowercased the way the VIP page renders it mid-sentence.
-  const offer = opts.offerDescription.toLowerCase();
+  const offer = opts.offerDescription?.trim().toLowerCase();
+  if (!offer) return null;
   // No address, no line: nothing for the agent to improvise into.
   const address = opts.address ? `\n- Somewhere quiet, the address: ${opts.address}` : '';
   const piece = opts.partner ? 'window card' : 'table card';
