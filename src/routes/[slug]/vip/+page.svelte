@@ -4,6 +4,7 @@
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
   import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
+  import { offerPath } from '$lib/guest-links';
   import { midSentence } from '$lib/offer-text';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -209,7 +210,12 @@
           {/if}
           <!-- The same tracked link the message carries. An outline door: the
                gift block above it is the screen's one filled thing. -->
-          <Button href="/go/{continueToken}" size="guest" variant="guest-outline" class="w-full">
+          <Button
+            href={offerPath(continueToken)}
+            size="guest"
+            variant="guest-outline"
+            class="w-full"
+          >
             Open your gift
             <ArrowRightIcon />
           </Button>
