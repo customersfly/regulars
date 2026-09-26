@@ -514,7 +514,11 @@
                   <MailIcon class="size-3.5 shrink-0" />
                   <span class="truncate">{stage.email.subject}</span>
                 </p>
-                <EmailPreview subject={stage.email.subject} html={stage.email.html} class="h-110" />
+                <EmailPreview
+                  subject={stage.email.subject}
+                  html={stage.email.html}
+                  class="h-110 rounded-xl border"
+                />
               </div>
               <div class="flex flex-col gap-2">
                 <p class="flex items-center gap-1.5 {HINT}">
