@@ -332,6 +332,16 @@ export function emptyBroadcast(): BroadcastSummary {
 }
 
 /** The restaurant's offer templates, for the compose form's picker. */
+/** A library offer as the composer and the library list show it. */
+export interface LibraryOffer {
+  id: string;
+  name: string;
+  description: string;
+  promoCode: string | null;
+  /** This offer's own online destination; null means the restaurant's ordering page. */
+  orderingUrl: string | null;
+}
+
 export async function listTemplates(restaurantId: string) {
   return db
     .select({

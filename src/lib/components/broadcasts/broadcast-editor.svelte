@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { LibraryOffer } from '$lib/server/broadcasts';
   import { formatCount, countOf } from '$lib/format';
   import { redeemsInStore, type Redemption } from '$lib/redemption';
   import { untrack } from 'svelte';
@@ -49,15 +50,6 @@
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
-  interface Template {
-    id: string;
-    name: string;
-    description: string;
-    promoCode: string | null;
-    /** This offer's own online destination; null means the restaurant's ordering page. */
-    orderingUrl: string | null;
-  }
-
   let {
     broadcast,
     templates,
@@ -71,7 +63,7 @@
     form
   }: {
     broadcast: BroadcastSummary;
-    templates: Template[];
+    templates: LibraryOffer[];
     recipients: number;
     basePath: string;
     previewHtml: string;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { LibraryOffer } from '$lib/server/broadcasts';
   import { enhance } from '$app/forms';
   import { toast } from 'svelte-sonner';
   import { Button } from '$lib/components/ui/button';
@@ -22,16 +23,7 @@
   import { hostOf } from '$lib/utils';
   import type { SubmitFunction } from '@sveltejs/kit';
 
-  interface Template {
-    id: string;
-    name: string;
-    description: string;
-    promoCode: string | null;
-    /** This offer's own online destination; null means the restaurant's ordering page. */
-    orderingUrl: string | null;
-  }
-
-  let { templates }: { templates: Template[] } = $props();
+  let { templates }: { templates: LibraryOffer[] } = $props();
 
   // Which template's delete is being confirmed, by id: only one dialog can be open.
   let confirming = $state<string | null>(null);
