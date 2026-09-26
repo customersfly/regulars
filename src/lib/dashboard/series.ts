@@ -198,8 +198,8 @@ export function levelAt(
 
 /**
  * The day before a range's first day. A level gained "in the last 30 days" is
- * measured from the reading before they began; shared with the review chart so
- * the tile's delta and the chart's climb are one number.
+ * measured from the reading before they began, by `levelDelta` and the review
+ * chart alike, so the two cannot disagree.
  */
 export function windowOpenedOn(today: string, range: Range): string {
   return addDays(today, -range.days);

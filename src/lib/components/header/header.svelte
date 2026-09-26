@@ -23,7 +23,7 @@
   // landing nav, "Log in" or demo CTA, and the wordmark goes to the dashboard.
   let { app = false }: { app?: boolean } = $props();
 
-  const AVATAR_FALLBACK = 'bg-foreground font-display text-sm text-background dark:text-background';
+  const AVATAR_FALLBACK = 'bg-foreground font-display text-sm text-background';
 
   let mobileMenuOpen = $state(false);
   let signOutDialogOpen = $state(false);
