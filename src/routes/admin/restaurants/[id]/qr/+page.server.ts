@@ -107,20 +107,17 @@ export const actions: Actions = {
     const form = await event.request.formData();
     const name = String(form.get('name') ?? '').trim();
     const key = normalizePartnerKey(String(form.get('key') ?? ''));
-    const values = { name, key };
 
-    if (!name) return fail(400, { partnerMessage: 'Give the partner a name.', values });
-    if (name.length > NAME_MAX) {
-      return fail(400, { partnerMessage: 'That name is too long.', values });
-    }
+    // No echo of what was typed: the dialog keeps its own fields open on a refusal.
+    if (!name) return fail(400, { partnerMessage: 'Give the partner a name.' });
+    if (name.length > NAME_MAX) return fail(400, { partnerMessage: 'That name is too long.' });
     const problem = partnerKeyProblem(key);
-    if (problem) return fail(400, { partnerMessage: problem, values });
+    if (problem) return fail(400, { partnerMessage: problem });
 
-    const result = await createPartner(rest.id, values);
+    const result = await createPartner(rest.id, { name, key });
     if (!result.ok) {
       return fail(409, {
-        partnerMessage: 'This restaurant already has a partner code by that name. Pick another.',
-        values
+        partnerMessage: 'This restaurant already has a partner code by that name. Pick another.'
       });
     }
     return { partnerAdded: result.partner.name };

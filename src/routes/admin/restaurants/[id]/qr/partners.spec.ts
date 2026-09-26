@@ -40,7 +40,7 @@ type Loaded = {
   direct: { signups: number; used: number };
 };
 
-type Failure = { status: number; data: { partnerMessage: string; values?: { key: string } } };
+type Failure = { status: number; data: { partnerMessage: string } };
 
 describe('partner codes on the QR page', () => {
   beforeEach(resetDb);
@@ -79,7 +79,7 @@ describe('partner codes on the QR page', () => {
     expect((await findPartner(rest.id, 'main-street'))?.name).toBe('Main Street Barber');
   });
 
-  it('refuses a malformed key, a missing name and a taken key, keeping what was typed', async () => {
+  it('refuses a malformed key, a missing name and a taken key, creating nothing', async () => {
     const rest = await makeRestaurant();
     await makePartner(rest.id, { key: 'taken' });
 
@@ -87,12 +87,14 @@ describe('partner codes on the QR page', () => {
       eventFor(rest.id, { name: 'Gym', key: 'no spaces here' })
     )) as unknown as Failure;
     expect(malformed.status).toBe(400);
-    expect(malformed.data.values?.key).toBe('no spaces here');
+    expect(malformed.data.partnerMessage).toBeTruthy();
+    expect(await findPartner(rest.id, 'no spaces here')).toBeUndefined();
 
     const nameless = (await actions.addPartner(
       eventFor(rest.id, { name: '  ', key: 'gym' })
     )) as unknown as Failure;
     expect(nameless.status).toBe(400);
+    expect(await findPartner(rest.id, 'gym')).toBeUndefined();
 
     const taken = (await actions.addPartner(
       eventFor(rest.id, { name: 'Another', key: 'taken' })

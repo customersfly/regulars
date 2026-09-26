@@ -6,7 +6,8 @@ import { readLogoUpload, type LogoUpload } from './logos';
  * Parsing and validation for the two admin restaurant forms. Two parsers, not
  * one with a flag: the settings form holds the provisioning facts alone, and a
  * parser that could read the owner's fields is a form a crafted post could
- * write them through.
+ * write them through. Neither echoes what was typed: both pages keep their own
+ * field state across a refused submit.
  */
 
 const MESSAGES = {
@@ -15,22 +16,7 @@ const MESSAGES = {
   timezone: 'Please choose a valid timezone.'
 };
 
-export interface RestaurantFormValues {
-  name: string;
-  slug: string;
-  offerDescription: string;
-  welcomePromoCode: string;
-  redemption: string;
-  orderingUrl: string;
-  timezone: string;
-  contactEmail: string;
-  googleReviewUrl: string;
-  googlePlaceId: string;
-  address: string;
-}
-
 export interface ParsedRestaurantForm {
-  values: RestaurantFormValues;
   logo: LogoUpload;
   /** Null when everything validates. */
   message: string | null;
@@ -52,79 +38,61 @@ export interface ParsedRestaurantForm {
   };
 }
 
+/** A field, trimmed; absent is empty. */
 function str(formData: FormData, key: string): string {
   return (formData.get(key)?.toString() ?? '').trim();
 }
 
 /** The create form: every field a new restaurant is provisioned with. */
 export function parseRestaurantForm(formData: FormData): ParsedRestaurantForm {
-  const values: RestaurantFormValues = {
-    name: str(formData, 'name'),
-    slug: str(formData, 'slug').toLowerCase(),
-    offerDescription: str(formData, 'offerDescription'),
-    welcomePromoCode: str(formData, 'welcomePromoCode'),
-    redemption: str(formData, 'redemption'),
-    orderingUrl: str(formData, 'orderingUrl'),
-    timezone: str(formData, 'timezone'),
-    contactEmail: str(formData, 'contactEmail').toLowerCase(),
-    googleReviewUrl: str(formData, 'googleReviewUrl'),
-    googlePlaceId: str(formData, 'googlePlaceId'),
-    address: str(formData, 'address')
-  };
-
+  const name = str(formData, 'name');
+  const slug = str(formData, 'slug').toLowerCase();
+  const offerDescription = str(formData, 'offerDescription');
+  const promo = parsePromoCode(str(formData, 'welcomePromoCode'));
+  const redemption = parseRedemption(str(formData, 'redemption'));
+  const orderingUrl = str(formData, 'orderingUrl');
+  const timezone = str(formData, 'timezone');
+  const contactEmail = str(formData, 'contactEmail').toLowerCase();
   const logo = readLogoUpload(formData.get('logo'));
-  const promo = parsePromoCode(values.welcomePromoCode);
-  const redemption = parseRedemption(values.redemption);
 
   let message: string | null = null;
-  if (!values.name) message = MESSAGES.name;
-  else if (slugProblem(values.slug)) message = slugProblem(values.slug);
-  else if (!values.offerDescription) message = 'Please describe the welcome offer.';
+  if (!name) message = MESSAGES.name;
+  else if (slugProblem(slug)) message = slugProblem(slug);
+  else if (!offerDescription) message = 'Please describe the welcome offer.';
   else if (promo.message) message = promo.message;
   else if (!redemption) message = MESSAGES.redemption;
-  else if (redeemsOnline(redemption) && !values.orderingUrl) {
+  else if (redeemsOnline(redemption) && !orderingUrl) {
     // Required whenever the offer has an online door; in-store-only may leave it empty.
     message = "Please enter the link to the restaurant's online ordering site.";
-  } else if (values.orderingUrl && !isHttpUrl(values.orderingUrl)) {
+  } else if (orderingUrl && !isHttpUrl(orderingUrl)) {
     // Refused in every mode: a later switch to online must not inherit a broken link.
     message = 'The ordering site link must be a full http(s) address.';
-  } else if (!isValidTimeZone(values.timezone)) message = MESSAGES.timezone;
-  else if (values.contactEmail && !EMAIL_RE.test(values.contactEmail)) {
+  } else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
+  else if (contactEmail && !EMAIL_RE.test(contactEmail)) {
     message = 'Please enter a valid reply-to address.';
   } else if (logo.status === 'invalid') message = logo.message;
 
   return {
-    values,
     logo,
     message,
     parsed: {
-      name: values.name,
-      slug: values.slug,
-      offerDescription: values.offerDescription,
+      name,
+      slug,
+      offerDescription,
       welcomePromoCode: promo.code,
-      // The fallback only ever reaches a failure payload nobody writes.
+      // The fallback only ever reaches a refused form, which writes nothing.
       redemption: redemption ?? 'online',
-      orderingUrl: values.orderingUrl || null,
-      timezone: values.timezone,
-      contactEmail: values.contactEmail || null,
-      googleReviewUrl: values.googleReviewUrl || null,
-      googlePlaceId: values.googlePlaceId || null,
-      address: values.address || null
+      orderingUrl: orderingUrl || null,
+      timezone,
+      contactEmail: contactEmail || null,
+      googleReviewUrl: str(formData, 'googleReviewUrl') || null,
+      googlePlaceId: str(formData, 'googlePlaceId') || null,
+      address: str(formData, 'address') || null
     }
   };
 }
 
-export interface RestaurantSettingsValues {
-  name: string;
-  redemption: string;
-  timezone: string;
-  googleReviewUrl: string;
-  googlePlaceId: string;
-  address: string;
-}
-
 export interface ParsedRestaurantSettings {
-  values: RestaurantSettingsValues;
   /** Null when everything validates. */
   message: string | null;
   /** Exactly the columns the settings save writes, and no others. */
@@ -144,32 +112,24 @@ export interface ParsedRestaurantSettings {
  * logo, so no crafted post can reach them.
  */
 export function parseRestaurantSettings(formData: FormData): ParsedRestaurantSettings {
-  const values: RestaurantSettingsValues = {
-    name: str(formData, 'name'),
-    redemption: str(formData, 'redemption'),
-    timezone: str(formData, 'timezone'),
-    googleReviewUrl: str(formData, 'googleReviewUrl'),
-    googlePlaceId: str(formData, 'googlePlaceId'),
-    address: str(formData, 'address')
-  };
-
-  const redemption = parseRedemption(values.redemption);
+  const name = str(formData, 'name');
+  const redemption = parseRedemption(str(formData, 'redemption'));
+  const timezone = str(formData, 'timezone');
 
   let message: string | null = null;
-  if (!values.name) message = MESSAGES.name;
+  if (!name) message = MESSAGES.name;
   else if (!redemption) message = MESSAGES.redemption;
-  else if (!isValidTimeZone(values.timezone)) message = MESSAGES.timezone;
+  else if (!isValidTimeZone(timezone)) message = MESSAGES.timezone;
 
   return {
-    values,
     message,
     parsed: {
-      name: values.name,
+      name,
       redemption: redemption ?? 'online',
-      timezone: values.timezone,
-      googleReviewUrl: values.googleReviewUrl || null,
-      googlePlaceId: values.googlePlaceId || null,
-      address: values.address || null
+      timezone,
+      googleReviewUrl: str(formData, 'googleReviewUrl') || null,
+      googlePlaceId: str(formData, 'googlePlaceId') || null,
+      address: str(formData, 'address') || null
     }
   };
 }

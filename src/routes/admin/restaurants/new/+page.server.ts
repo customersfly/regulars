@@ -20,11 +20,11 @@ export const actions: Actions = {
   default: async (event) => {
     const formData = await event.request.formData();
     const form = parseRestaurantForm(formData);
-    if (form.message) return fail(400, { values: form.values, message: form.message });
+    if (form.message) return fail(400, { message: form.message });
 
     const bucket = event.platform?.env.UPLOADS;
     if (form.logo.status === 'ok' && !bucket) {
-      return fail(500, { values: form.values, message: 'Uploads are not configured.' });
+      return fail(500, { message: 'Uploads are not configured.' });
     }
 
     // Upload before the insert, so a saved row never points at a logo that was never stored.
@@ -34,7 +34,7 @@ export const actions: Actions = {
         await putUpload(bucket, newLogo);
       } catch (e) {
         console.error(`admin: uploading logo failed: ${e instanceof Error ? e.message : e}`);
-        return fail(500, { values: form.values, message: "Couldn't upload that logo." });
+        return fail(500, { message: "Couldn't upload that logo." });
       }
     }
 
@@ -53,12 +53,11 @@ export const actions: Actions = {
 
       if (uniqueViolationConstraint(e) !== null) {
         return fail(409, {
-          values: form.values,
           message: 'That signup URL is already taken. Choose another.'
         });
       }
       console.error(`admin: creating restaurant failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { values: form.values, message: "Couldn't create that restaurant." });
+      return fail(500, { message: "Couldn't create that restaurant." });
     }
 
     try {
@@ -72,7 +71,7 @@ export const actions: Actions = {
       console.error(`admin: creating automations failed: ${e instanceof Error ? e.message : e}`);
       await db.delete(restaurant).where(eq(restaurant.id, created.id));
       if (newLogo && bucket) await deleteUpload(bucket, newLogo.key);
-      return fail(500, { values: form.values, message: "Couldn't create that restaurant." });
+      return fail(500, { message: "Couldn't create that restaurant." });
     }
 
     redirect(303, `/admin/restaurants/${created.id}?created=1`);

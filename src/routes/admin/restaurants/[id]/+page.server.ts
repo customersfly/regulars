@@ -55,7 +55,7 @@ export const actions: Actions = {
     const row = await restaurantFromParams(event);
 
     const form = parseRestaurantSettings(await event.request.formData());
-    if (form.message) return fail(400, { values: form.values, message: form.message });
+    if (form.message) return fail(400, { message: form.message });
 
     // A switch to a mode with an online door needs an ordering site already
     // stored, or every sent link 404s. Only a switch is refused, never a save
@@ -66,7 +66,6 @@ export const actions: Actions = {
       !row.orderingUrl
     ) {
       return fail(400, {
-        values: form.values,
         message:
           "This restaurant has no ordering site yet. Add it from the owner's Settings first, then change the mode."
       });
@@ -76,7 +75,7 @@ export const actions: Actions = {
       await db.update(restaurant).set(form.parsed).where(eq(restaurant.id, row.id));
     } catch (e) {
       console.error(`admin: saving restaurant failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { values: form.values, message: "Couldn't save those changes." });
+      return fail(500, { message: "Couldn't save those changes." });
     }
 
     // A welcome left with nothing to issue, and a birthday or referral
