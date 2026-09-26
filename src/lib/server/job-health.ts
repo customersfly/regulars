@@ -186,12 +186,11 @@ export async function jobHealth(): Promise<JobHealthRow[]> {
     if (!row) {
       return { job, label: JOBS[job].label, status: 'never', ageLabel: null };
     }
-    const age = Number(row.ageSeconds);
     return {
       job,
       label: JOBS[job].label,
-      status: age > JOBS[job].staleAfterSeconds ? 'stale' : 'ok',
-      ageLabel: formatAge(age)
+      status: row.ageSeconds > JOBS[job].staleAfterSeconds ? 'stale' : 'ok',
+      ageLabel: formatAge(row.ageSeconds)
     };
   });
 }

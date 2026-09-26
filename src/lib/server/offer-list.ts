@@ -12,7 +12,7 @@ import { paged, type PageRequest, type Paged } from './paging';
 
 export type OfferFilter = 'all' | 'clicked' | 'redeemed' | 'unused';
 
-export const OFFER_FILTERS: OfferFilter[] = ['all', 'clicked', 'redeemed', 'unused'];
+const OFFER_FILTERS: OfferFilter[] = ['all', 'clicked', 'redeemed', 'unused'];
 
 /** `unclicked` was the old name for `unused`; a bookmarked URL still works. */
 export function parseFilter(value: string | null): OfferFilter {

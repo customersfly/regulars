@@ -23,7 +23,7 @@ export async function consumeRateLimit(
         THEN now() ELSE rate_limit."window_start" END
     RETURNING "count"
   `);
-  return Number(result.rows[0].count) <= limit;
+  return result.rows[0].count <= limit;
 }
 
 /**
