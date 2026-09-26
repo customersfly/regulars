@@ -10,7 +10,7 @@ import {
   paragraph,
   type GuestLetterhead
 } from './layout';
-import { offerCta, offerTextLines } from './welcome-offer';
+import { offerCta, offerTextLines } from './offer-copy';
 
 export interface BirthdayEmailData extends GuestLetterhead {
   offerDescription: string;

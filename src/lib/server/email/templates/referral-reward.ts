@@ -10,7 +10,7 @@ import {
   paragraph,
   type GuestLetterhead
 } from './layout';
-import { offerCta, offerTextLines } from './welcome-offer';
+import { offerCta, offerTextLines } from './offer-copy';
 
 export interface ReferralRewardData extends GuestLetterhead {
   /** The friend whose visit earned this, as they typed their name. Empty reads as "A friend". */

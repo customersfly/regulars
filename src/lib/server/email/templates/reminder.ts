@@ -8,7 +8,7 @@ import {
   offerTickets,
   paragraph
 } from './layout';
-import { offerSetCta, offerSetTextLines, type OfferSetEmailData } from './welcome-offer';
+import { offerSetCta, offerSetTextLines, type OfferSetEmailData } from './offer-copy';
 import { firstName } from '$lib/guest-name';
 import { joinOffers } from '$lib/offer-text';
 
