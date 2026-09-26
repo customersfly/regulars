@@ -8,12 +8,12 @@ import type {
 
 /**
  * Every read of an uploaded object goes through here; writes are handed the
- * bucket their caller names (`UPLOADS`), never the fallback. A preview's database is a Neon branch of production, so
- * its rows name objects that live only in production's bucket; a preview
- * binds that bucket read-through as `UPLOADS_FALLBACK`. Cloudflare has no
- * read-only R2 binding, so the guard in `src/tests/meta.spec.ts` keeps the
- * name out of every other module. See docs/decisions.md, "A preview reads
- * uploads through".
+ * bucket their caller names (`UPLOADS`), never the fallback. A preview's
+ * database is a Neon branch of production, so its rows name objects that live
+ * only in production's bucket; a preview binds that bucket read-through as
+ * `UPLOADS_FALLBACK`. Cloudflare has no read-only R2 binding, so the guard in
+ * `src/tests/meta.spec.ts` keeps the name out of every other module. See
+ * docs/decisions.md, "A preview reads uploads through".
  */
 
 type UploadsEnv = { UPLOADS: R2Bucket; UPLOADS_FALLBACK?: R2Bucket };

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { REDEMPTION_LABELS } from '$lib/redemption';
+  import { monogramLetter } from '$lib/monogram';
   import { untrack } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
@@ -368,7 +369,7 @@
                     style="background-color: {accent.fill}; color: {accent.onFill}"
                     aria-hidden="true"
                   >
-                    {data.restaurantName.charAt(0).toUpperCase()}
+                    {monogramLetter(data.restaurantName)}
                   </span>
                   <span class="text-[0.8125rem] font-medium">{accent.label}</span>
                 </label>
