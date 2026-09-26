@@ -7,7 +7,7 @@ import { chosenOf, giftsToShow, offerItemsJson, parseItems } from './offer-items
 import { consumeRateLimit } from './rate-limit';
 import { rewardsEarned } from './referral-rewards';
 import { programmeRewardCap } from './referrals';
-import { inReferralProgrammeRow, referralCampaign, referralJoin } from './sending';
+import { inReferralProgrammeRow, isPaused, referralCampaign, referralJoin } from './sending';
 import { modeOf, redeemsInStore, redeemsOnline } from '$lib/redemption';
 
 /**
@@ -78,7 +78,7 @@ const destinationOf = (item: { orderingUrl: string | null }, row: Found) =>
  * offer token and opens nothing.
  */
 function referFor(row: Found) {
-  if (row.isDemo || row.pausedAt !== null || !row.reward) return null;
+  if (row.isDemo || isPaused(row) || !row.reward) return null;
   if (!inReferralProgrammeRow(row.referralStatus, row)) return null;
   if (row.rewardsEarned >= row.rewardCap) return null;
   return { code: row.referralCode, reward: row.reward };
