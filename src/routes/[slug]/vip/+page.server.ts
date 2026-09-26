@@ -50,7 +50,6 @@ export const load: PageServerLoad = async ({ params, url }) => {
     invitedBy: credit.referrer?.firstName || null,
     restaurant: {
       name: found.name,
-      slug: found.slug,
       // In the set's order: the page names a lone gift and numbers several.
       offerDescriptions: welcome.offers.map((o) => o.description),
       logoKey: found.logoKey,
