@@ -22,13 +22,22 @@
 
   let base = $derived(`/admin/restaurants/${data.restaurant.id}/offers`);
 
+  /** This page under a filter and a search, defaults left off so one view has one URL. */
+  function viewHref(filter: OfferFilter, query = ''): string {
+    const params = new URLSearchParams();
+    if (filter !== 'all') params.set('filter', filter);
+    if (query) params.set('q', query);
+    const search = params.toString();
+    return search ? `${base}?${search}` : base;
+  }
+
   // Dates are rendered in the restaurant's zone, not the viewer's.
   let dateFormat = $derived(
     zonedDateFormat(data.restaurant.timezone, { month: 'short', day: 'numeric', year: 'numeric' })
   );
 
   // The redemption filter is offered only where a guest could produce one.
-  let inStore = $derived(redeemsInStore(data.redemption));
+  let inStore = $derived(redeemsInStore(data.restaurant.redemption));
   let filters = $derived<{ value: OfferFilter; label: string }[]>([
     { value: 'all', label: 'All' },
     { value: 'clicked', label: 'Clicked' },
@@ -75,10 +84,7 @@
       {#each filters as f (f.value)}
         {@const current = data.filter === f.value}
         <a
-          href={`${base}?${new URLSearchParams({ ...(f.value === 'all' ? {} : { filter: f.value }), ...(data.query ? { q: data.query } : {}) })}`.replace(
-            /\?$/,
-            ''
-          )}
+          href={viewHref(f.value, data.query)}
           class={cn(
             'rounded-lg px-4 py-2.5 text-[15px] whitespace-nowrap',
             current ? 'bg-foreground font-bold text-background' : 'font-medium'
@@ -93,7 +99,7 @@
   <GuestSearch
     query={data.query}
     keep={data.filter === 'all' ? {} : { filter: data.filter }}
-    clearHref={data.filter === 'all' ? base : `${base}?filter=${data.filter}`}
+    clearHref={viewHref(data.filter)}
     on="ground"
   />
 </div>

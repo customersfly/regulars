@@ -1,4 +1,5 @@
-import type { R2Bucket } from '@cloudflare/workers-types';
+import { fail } from '@sveltejs/kit';
+import { removeUpload, replaceUpload, type Upload } from './uploads';
 
 /**
  * The printable QR PDF: a table card designed outside the app and uploaded
@@ -13,7 +14,7 @@ export const QR_PDF_ACCEPT_ATTR = 'application/pdf,.pdf';
 export type QrPdfUpload =
   | { status: 'none' }
   | { status: 'invalid'; message: string }
-  | { status: 'ok'; key: string; body: ArrayBuffer };
+  | ({ status: 'ok'; body: ArrayBuffer } & Upload);
 
 const MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
 
@@ -34,27 +35,49 @@ export async function readQrPdfUpload(value: FormDataEntryValue | null): Promise
     return { status: 'invalid', message: "That file isn't a PDF." };
   }
   // Flat key: an R2 route param cannot contain a slash.
-  return { status: 'ok', key: `qr-pdf-${crypto.randomUUID()}.pdf`, body };
+  return {
+    status: 'ok',
+    key: `qr-pdf-${crypto.randomUUID()}.pdf`,
+    contentType: 'application/pdf',
+    body
+  };
 }
 
-/** Stores the object. Content type is our constant, never the client's. */
-export async function putQrPdf(bucket: R2Bucket, upload: Extract<QrPdfUpload, { status: 'ok' }>) {
-  await bucket.put(upload.key, upload.body, {
-    httpMetadata: { contentType: 'application/pdf' }
-  });
-}
+/** Points a card's row at a stored PDF, or at none. */
+type SetCardKey = (key: string | null) => Promise<unknown>;
 
 /**
- * Best-effort removal of a replaced PDF. Never throws: an orphaned object is
- * cheaper than failing a save that has otherwise succeeded.
+ * The `uploadPdf` action the restaurant's card and every partner's share:
+ * validate, then swap the stored card through `replaceUpload`.
  */
-export async function deleteQrPdf(bucket: R2Bucket, key: string | null | undefined) {
-  if (!key) return;
-  try {
-    await bucket.delete(key);
-  } catch (e) {
-    console.error(`qr-pdf: could not delete ${key}: ${e instanceof Error ? e.message : e}`);
-  }
+export async function uploadCardPdf(
+  event: { request: Request; platform?: App.Platform },
+  oldKey: string | null,
+  setKey: SetCardKey
+) {
+  const upload = await readQrPdfUpload((await event.request.formData()).get('pdf'));
+  if (upload.status === 'none') return fail(400, { pdfMessage: 'Choose a PDF file first.' });
+  if (upload.status === 'invalid') return fail(400, { pdfMessage: upload.message });
+
+  const bucket = event.platform?.env.UPLOADS;
+  if (!bucket) return fail(500, { pdfMessage: 'Uploads are not configured.' });
+
+  const failed = await replaceUpload(bucket, upload, () => setKey(upload.key), oldKey);
+  if (failed === 'store') return fail(500, { pdfMessage: "Couldn't upload that PDF." });
+  if (failed === 'point') return fail(500, { pdfMessage: "Couldn't save that PDF just now." });
+  return { pdfSaved: true as const };
+}
+
+/** The shared `removePdf` action. A card already gone is the outcome asked for, not a failure. */
+export async function removeCardPdf(
+  event: { platform?: App.Platform },
+  oldKey: string | null,
+  setKey: SetCardKey
+) {
+  if (!oldKey) return { pdfRemoved: true as const };
+  const removed = await removeUpload(event.platform?.env.UPLOADS, oldKey, () => setKey(null));
+  if (!removed) return fail(500, { pdfMessage: "Couldn't remove the PDF just now." });
+  return { pdfRemoved: true as const };
 }
 
 /**

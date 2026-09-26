@@ -1,5 +1,6 @@
-import { error, fail } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { and, asc, count, eq } from 'drizzle-orm';
+import { restaurantFromParams } from '$lib/server/admin-routes';
 import { apiErrorCode, auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { customer, restaurant, restaurantMember, user } from '$lib/server/db/schema';
@@ -14,14 +15,8 @@ import { SETUP_CHECKS, setupGaps } from '$lib/server/setup-state';
 import { EMAIL_RE } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
-async function findRestaurant(id: string) {
-  const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id)).limit(1);
-  return row;
-}
-
 export const load: PageServerLoad = async (event) => {
-  const row = await findRestaurant(event.params.id);
-  if (!row) error(404, 'Restaurant not found');
+  const row = await restaurantFromParams(event);
 
   const [members, guests, offers] = await Promise.all([
     db
@@ -57,11 +52,10 @@ export const actions: Actions = {
    * returns exactly the columns written, so a post carrying owner fields reaches none.
    */
   save: async (event) => {
-    const row = await findRestaurant(event.params.id);
-    if (!row) error(404, 'Restaurant not found');
+    const row = await restaurantFromParams(event);
 
     const form = parseRestaurantSettings(await event.request.formData());
-    if (form.message) return fail(400, { values: form.values, message: form.message });
+    if (form.message) return fail(400, { message: form.message });
 
     // A switch to a mode with an online door needs an ordering site already
     // stored, or every sent link 404s. Only a switch is refused, never a save
@@ -72,7 +66,6 @@ export const actions: Actions = {
       !row.orderingUrl
     ) {
       return fail(400, {
-        values: form.values,
         message:
           "This restaurant has no ordering site yet. Add it from the owner's Settings first, then change the mode."
       });
@@ -82,7 +75,7 @@ export const actions: Actions = {
       await db.update(restaurant).set(form.parsed).where(eq(restaurant.id, row.id));
     } catch (e) {
       console.error(`admin: saving restaurant failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { values: form.values, message: "Couldn't save those changes." });
+      return fail(500, { message: "Couldn't save those changes." });
     }
 
     // A welcome left with nothing to issue, and a birthday or referral
@@ -93,8 +86,7 @@ export const actions: Actions = {
   },
 
   togglePause: async (event) => {
-    const row = await findRestaurant(event.params.id);
-    if (!row) error(404, 'Restaurant not found');
+    const row = await restaurantFromParams(event);
 
     const pausedAt = row.pausedAt ? null : new Date();
     await db.update(restaurant).set({ pausedAt }).where(eq(restaurant.id, row.id));
@@ -107,8 +99,7 @@ export const actions: Actions = {
    * `message` inside the settings form, where it would read as a failed save.
    */
   inviteOwner: async (event) => {
-    const row = await findRestaurant(event.params.id);
-    if (!row) error(404, 'Restaurant not found');
+    const row = await restaurantFromParams(event);
 
     const formData = await event.request.formData();
     const email = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
@@ -127,14 +118,11 @@ export const actions: Actions = {
       .limit(1);
 
     if (existing && existing.role !== 'owner') {
-      // `role` is nullable, so "not an owner" carries no further information on its own.
-      const REFUSALS: Record<string, string> = {
-        admin: 'That email is a CustomersFly admin account, which already reaches every restaurant.'
-      };
       return fail(400, {
         inviteMessage:
-          REFUSALS[existing.role ?? ''] ??
-          'That email already has a CustomersFly account that is not an owner.'
+          existing.role === 'admin'
+            ? 'That email is a CustomersFly admin account, which already reaches every restaurant.'
+            : 'That email already has a CustomersFly account that is not an owner.'
       });
     }
 
@@ -204,8 +192,7 @@ export const actions: Actions = {
    * re-checks the pair on every request.
    */
   removeOwner: async (event) => {
-    const row = await findRestaurant(event.params.id);
-    if (!row) error(404, 'Restaurant not found');
+    const row = await restaurantFromParams(event);
 
     const userId = (await event.request.formData()).get('userId')?.toString() ?? '';
     const [member] = await db

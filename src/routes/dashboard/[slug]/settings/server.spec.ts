@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../tests/support/db';
+import { thrownBy } from '../../../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
 import { actions, load } from './+page.server';
 
@@ -36,16 +37,6 @@ function eventFor(
     request: { formData: async () => form },
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadLogo>[0];
-}
-
-/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number; location?: string };
-  }
 }
 
 async function logoKeyOf(id: string) {

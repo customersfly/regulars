@@ -1,3 +1,12 @@
+<script lang="ts" module>
+  /**
+   * The form's four field groups. The create page gathers them into steps and
+   * the settings page shows the three it edits as sections, whose ids the
+   * setup checklist links to.
+   */
+  export type RestaurantSectionId = 'identity' | 'offer' | 'brand' | 'contact';
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
@@ -6,10 +15,10 @@
   import * as Field from '$lib/components/ui/field';
   import * as NativeSelect from '$lib/components/ui/native-select';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-  import { REDEMPTION_LABELS, REDEMPTION_MODES } from '$lib/redemption';
+  import { REDEMPTION_LABELS, REDEMPTION_MODES, modeOf, redeemsOnline } from '$lib/redemption';
   import { slugify } from '$lib/slugify';
-  import PlaceSearch, { type PlaceDetails } from './place-search.svelte';
-  import type { RestaurantSectionId } from './restaurant-form-sections';
+  import type { PlaceDetails } from '$lib/server/places';
+  import PlaceSearch from './place-search.svelte';
 
   /** The owner-owned fields are optional: the settings page does not carry them. */
   interface Values {
@@ -26,18 +35,16 @@
     contactEmail?: string;
   }
 
-  // The restaurant form's fields, one `section` per instance (groups and order
-  // in `restaurant-form-sections.ts`), shared by the create and settings pages.
-  // A caller must render every section its mode lists: `googlePlaceId` is a
-  // hidden input inside `identity`, and a group left out is a column submitted empty.
+  // The restaurant form's fields, one `section` per instance, shared by the
+  // create and settings pages. A caller must render every section its mode
+  // edits: `googlePlaceId` is a hidden input inside `identity`, and a group
+  // left out is a column submitted empty.
   let {
     values = $bindable(),
     section,
     mode = 'create',
     timezones,
     placesEnabled,
-    seedsBirthdayOffer = false,
-    currentLogoKey = null,
     logoAccept = '',
     onlogo
   }: {
@@ -47,15 +54,14 @@
     mode?: 'create' | 'settings';
     timezones: string[];
     placesEnabled: boolean;
-    /** True where this text also opens the birthday campaign; its own flag so the note tracks provisioning. */
-    seedsBirthdayOffer?: boolean;
-    currentLogoKey?: string | null;
     logoAccept?: string;
     /** The file the admin just picked, or null when cleared, for the create page's preview. */
     onlogo?: (file: File | null) => void;
   } = $props();
 
   let settings = $derived(mode === 'settings');
+  // Whether the link has an online door, so the ordering site is required.
+  let online = $derived(redeemsOnline(modeOf(values.redemption)));
 
   let matched = $state<PlaceDetails | null>(null);
   // Suppresses slug auto-suggestion once the admin types their own.
@@ -244,10 +250,10 @@
         name="orderingUrl"
         type="url"
         bind:value={values.orderingUrl}
-        required={values.redemption !== 'in-store'}
+        required={online}
       />
       <Field.FieldDescription>
-        {#if values.redemption === 'in-store'}
+        {#if !online}
           Optional for an in-store restaurant. Nothing links to it until the mode above changes.
         {:else}
           Where guests order online. The online door of every offer link sends them here, unless an
@@ -267,14 +273,12 @@
         class="py-3"
       />
       <Field.FieldDescription>
-        Shown to guests exactly as written, e.g. "A free tiramisù on your next visit".
-        {#if seedsBirthdayOffer}
-          It also opens the <strong class="font-medium">birthday offer</strong>, which starts
-          sending on guests' birthdays right away. The owner rewords that one separately on their
-          Campaigns page, so write something worth honouring on any day, not only at signup.
-        {/if}
-        Once the restaurant exists, the owner can reword it and add up to four more for guests to choose
-        from, on their Campaigns page.
+        Shown to guests exactly as written, e.g. "A free tiramisù on your next visit". It also opens
+        the <strong class="font-medium">birthday offer</strong>, which starts sending on guests'
+        birthdays right away. The owner rewords that one separately on their Campaigns page, so
+        write something worth honouring on any day, not only at signup. Once the restaurant exists,
+        the owner can reword it and add up to four more for guests to choose from, on their
+        Campaigns page.
       </Field.FieldDescription>
     </Field.Field>
 
@@ -303,13 +307,11 @@
     <Field.FieldLabel for="logo">Logo</Field.FieldLabel>
     <!-- Wrapped on purpose: `Field` puts `w-full` on every direct child and would stretch the mark. -->
     <div class="flex items-center gap-3 rounded-xl bg-background p-4">
-      <BrandMark name={values.name} logoKey={currentLogoKey} size="md" class="ring-offset-0" />
+      <BrandMark name={values.name} logoKey={null} size="md" class="ring-offset-0" />
       <div class="min-w-0 flex-1">
-        <p class="text-sm font-bold">{currentLogoKey ? 'Current logo' : 'No logo yet'}</p>
+        <p class="text-sm font-bold">No logo yet</p>
         <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
-          {currentLogoKey
-            ? 'What guests see on the signup page and at the top of every email.'
-            : 'Guests see this initial instead, on the signup page and in every email.'}
+          Guests see this initial instead, on the signup page and in every email.
         </p>
       </div>
     </div>

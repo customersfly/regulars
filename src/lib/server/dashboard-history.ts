@@ -3,7 +3,7 @@ import { db } from './db';
 import { customer, offer, reviewCountEntry } from './db/schema';
 import { HISTORY_DAYS, type DayPoint } from '$lib/dashboard/series';
 import type { DashboardHistory } from '$lib/dashboard/stats';
-import { dateInZone } from './time';
+import { todayInZone } from './time';
 
 /**
  * The daily history behind the dashboard's charts and deltas: one point per
@@ -26,7 +26,7 @@ export interface HistoryScope {
 
 /** Today in the restaurant's zone, as the `'YYYY-MM-DD'` the series work in. */
 export function localToday(timezone: string, now = new Date()): string {
-  return dateInZone(now, timezone);
+  return todayInZone(now, timezone).date;
 }
 
 /**

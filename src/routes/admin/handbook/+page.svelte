@@ -4,11 +4,10 @@
   import OwnerDashboard from '$lib/components/admin/handbook/owner-dashboard.svelte';
   import RunningIt from '$lib/components/admin/handbook/running-it.svelte';
   import { HANDBOOK_SECTIONS } from '$lib/components/admin/handbook/sections';
-  import { HANDBOOK_ACTIVE } from '$lib/components/admin/handbook/step.svelte';
+  import { setHandbookActive } from '$lib/components/admin/handbook/step.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
   import Seo from '$lib/components/seo.svelte';
   import { rail } from '$lib/actions/rail';
-  import { setContext } from 'svelte';
   import { cn } from '$lib/utils';
 
   // The operator's manual. It has no load and must not gain one: the page most
@@ -24,7 +23,7 @@
 
   // Published to the steps, which light the chip of the one being read. A
   // getter, not the value: the context is read once, on mount.
-  setContext(HANDBOOK_ACTIVE, {
+  setHandbookActive({
     get id() {
       return activeId;
     }

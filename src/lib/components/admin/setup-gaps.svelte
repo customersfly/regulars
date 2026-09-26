@@ -8,21 +8,20 @@
   import type { SetupCheck, SetupCheckKey, SetupState } from '$lib/server/setup-state';
 
   /**
-   * What a restaurant still needs, in four variants: `chips` (list card),
-   * `full` (detail page, with consequences), `compact` (table cell) and
-   * `checklist` (settings page, every check). `checklist` needs the full
-   * `SETUP_CHECKS` list as `checks`, because a component cannot import it from
-   * `$lib/server`. Muted, not destructive: every new restaurant has gaps.
+   * What a restaurant still needs, as `chips` (list card) or as a `checklist`
+   * (detail page, every check). `checklist` needs the full `SETUP_CHECKS` list
+   * as `checks`, because a component cannot import it from `$lib/server`.
+   * Muted, not destructive: every new restaurant has gaps.
    */
   let {
     state,
-    variant = 'compact',
+    variant,
     checks = [],
     targets = {}
   }: {
     state: SetupState;
-    variant?: 'compact' | 'full' | 'chips' | 'checklist';
-    /** Required by `checklist`, ignored by every other variant. */
+    variant: 'chips' | 'checklist';
+    /** Required by `checklist`, ignored by `chips`. */
     checks?: readonly SetupCheck[];
     /** Where each outstanding check is fixed; `external` opens the owner's Settings in a new tab. */
     targets?: Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>;
@@ -73,15 +72,11 @@
     {/each}
   </ul>
 {:else if state.kind === 'ready'}
-  {#if variant === 'chips'}
-    <Chip size="sm">
-      <CheckIcon class="size-3.5 shrink-0" aria-hidden="true" />
-      Nothing outstanding
-    </Chip>
-  {:else}
-    <Chip size="sm">Ready</Chip>
-  {/if}
-{:else if variant === 'chips'}
+  <Chip size="sm">
+    <CheckIcon class="size-3.5 shrink-0" aria-hidden="true" />
+    Nothing outstanding
+  </Chip>
+{:else}
   <ul class="flex flex-wrap gap-1.5">
     {#each state.gaps as gap (gap.key)}
       <li>
@@ -89,29 +84,6 @@
           <CircleAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />
           {gap.label}
         </Chip>
-      </li>
-    {/each}
-  </ul>
-{:else if variant === 'full'}
-  <ul class="grid gap-3 sm:grid-cols-2 sm:gap-x-6">
-    {#each state.gaps as gap (gap.key)}
-      <li class="h-full rounded-xl bg-background p-3.5">
-        <span class="flex items-center gap-2 text-sm font-bold">
-          <CircleAlertIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          {gap.label}
-        </span>
-        <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">{gap.consequence}</p>
-      </li>
-    {/each}
-  </ul>
-{:else}
-  <ul class="flex flex-col gap-1">
-    {#each state.gaps as gap (gap.key)}
-      <li>
-        <span class="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-          <CircleAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />
-          {gap.label}
-        </span>
       </li>
     {/each}
   </ul>

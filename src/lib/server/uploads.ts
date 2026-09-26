@@ -7,13 +7,13 @@ import type {
 } from '@cloudflare/workers-types';
 
 /**
- * Every read of an uploaded object goes through here; only writes name a
- * bucket directly. A preview's database is a Neon branch of production, so
- * its rows name objects that live only in production's bucket; a preview
- * binds that bucket read-through as `UPLOADS_FALLBACK`. Cloudflare has no
- * read-only R2 binding, so the guard in `src/tests/meta.spec.ts` keeps the
- * name out of every other module. See docs/decisions.md, "A preview reads
- * uploads through".
+ * Every read of an uploaded object goes through here; writes are handed the
+ * bucket their caller names (`UPLOADS`), never the fallback. A preview's
+ * database is a Neon branch of production, so its rows name objects that live
+ * only in production's bucket; a preview binds that bucket read-through as
+ * `UPLOADS_FALLBACK`. Cloudflare has no read-only R2 binding, so the guard in
+ * `src/tests/meta.spec.ts` keeps the name out of every other module. See
+ * docs/decisions.md, "A preview reads uploads through".
  */
 
 type UploadsEnv = { UPLOADS: R2Bucket; UPLOADS_FALLBACK?: R2Bucket };
@@ -43,4 +43,85 @@ export async function getUpload(
   const object = await env.UPLOADS.get(key, options);
   if (object) return object;
   return (await env.UPLOADS_FALLBACK?.get(key, options)) ?? null;
+}
+
+/** A validated file, ready to store. The key is flat: an R2 route param cannot contain a slash. */
+export interface Upload {
+  key: string;
+  /** Ours, from validation, never the client's. */
+  contentType: string;
+  body: ArrayBuffer | Blob;
+}
+
+/**
+ * Stores the object. A Blob is read into an ArrayBuffer rather than handed to
+ * R2: the DOM `File` and workers-types' `Blob` do not line up structurally.
+ */
+export async function putUpload(bucket: R2Bucket, upload: Upload): Promise<void> {
+  const body = upload.body instanceof Blob ? await upload.body.arrayBuffer() : upload.body;
+  await bucket.put(upload.key, body, { httpMetadata: { contentType: upload.contentType } });
+}
+
+/**
+ * Best-effort removal of an object no row points at any more. Never throws: an
+ * orphaned object is cheaper than failing a save that has otherwise succeeded.
+ */
+export async function deleteUpload(bucket: R2Bucket, key: string | null): Promise<void> {
+  if (!key) return;
+  try {
+    await bucket.delete(key);
+  } catch (e) {
+    console.error(`uploads: could not delete ${key}: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/**
+ * Swaps the object a row points at: stores the new one, points the row at it
+ * (`point`), and only then deletes the old one, so a failure part-way can
+ * orphan an object but never leave the row naming one that is gone. Resolves
+ * to the step that failed, or null.
+ */
+export async function replaceUpload(
+  bucket: R2Bucket,
+  upload: Upload,
+  point: () => Promise<unknown>,
+  oldKey: string | null
+): Promise<'store' | 'point' | null> {
+  try {
+    await putUpload(bucket, upload);
+  } catch (e) {
+    console.error(`uploads: storing ${upload.key} failed: ${e instanceof Error ? e.message : e}`);
+    return 'store';
+  }
+  try {
+    await point();
+  } catch (e) {
+    console.error(
+      `uploads: pointing at ${upload.key} failed: ${e instanceof Error ? e.message : e}`
+    );
+    await deleteUpload(bucket, upload.key);
+    return 'point';
+  }
+  await deleteUpload(bucket, oldKey);
+  return null;
+}
+
+/**
+ * Clears the row's reference (`clear`), then deletes the object: the reverse
+ * order could leave a row pointing at a deleted one. False when the row could
+ * not be cleared. An unbound bucket only skips the delete.
+ */
+export async function removeUpload(
+  bucket: R2Bucket | undefined,
+  key: string,
+  clear: () => Promise<unknown>
+): Promise<boolean> {
+  try {
+    await clear();
+  } catch (e) {
+    console.error(`uploads: unlinking ${key} failed: ${e instanceof Error ? e.message : e}`);
+    return false;
+  }
+  if (bucket) await deleteUpload(bucket, key);
+  return true;
 }

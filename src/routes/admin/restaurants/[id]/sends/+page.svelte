@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import Pager from '$lib/components/admin/pager.svelte';
   import SectionHeading from '$lib/components/admin/section-heading.svelte';
@@ -61,10 +62,10 @@
 
   const number = new Intl.NumberFormat('en-US');
 
-  function track(id: string) {
+  function track(id: string): SubmitFunction {
     return () => {
       submitting = id;
-      return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+      return async ({ update }) => {
         submitting = '';
         await update({ reset: false });
       };

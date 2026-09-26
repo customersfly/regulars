@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { REDEMPTION_LABELS } from '$lib/redemption';
+  import { REDEMPTION_LABELS, redeemsOnline } from '$lib/redemption';
+  import { monogramLetter } from '$lib/monogram';
   import { untrack } from 'svelte';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import Seo from '$lib/components/seo.svelte';
   import BrandMark from '$lib/components/guest/brand-mark.svelte';
@@ -20,12 +22,6 @@
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
-
-  /** What `enhance` hands its callback, for the forms that echo the stored value back. */
-  type EnhanceResult = {
-    result: { type: string };
-    update: (opts?: { reset?: boolean }) => Promise<void>;
-  };
 
   let uploading = $state(false);
   let removing = $state(false);
@@ -53,8 +49,7 @@
   // Read from the saved value, not the box: the warning is about what is happening now.
   let repliesLand = $derived(data.contactEmail !== '');
 
-  // An unknown mode reads as online, the same fallback the server's setup check makes.
-  let inStoreOnly = $derived(data.redemption === 'in-store');
+  let inStoreOnly = $derived(!redeemsOnline(data.redemption));
   // The admin form's own labels, so one vocabulary names the mode everywhere.
   let redemptionLabel = $derived(REDEMPTION_LABELS[data.redemption].toLowerCase());
 
@@ -69,22 +64,18 @@
 
   // The remove dialog is closed from here: an `AlertDialog.Action` given
   // `type="submit"` no longer dismisses itself.
-  function track(which: 'upload' | 'remove') {
-    if (which === 'upload') uploading = true;
-    else {
-      removing = true;
-      removeOpen = false;
-    }
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
-      uploading = false;
-      removing = false;
-      await update({ reset: result.type === 'success' });
+  function track(which: 'upload' | 'remove'): SubmitFunction {
+    return () => {
+      if (which === 'upload') uploading = true;
+      else {
+        removing = true;
+        removeOpen = false;
+      }
+      return async ({ result, update }) => {
+        uploading = false;
+        removing = false;
+        await update({ reset: result.type === 'success' });
+      };
     };
   }
 
@@ -173,7 +164,7 @@
           action="?/saveOrderingUrl"
           use:enhance={() => {
             savingOrdering = true;
-            return async ({ result, update }: EnhanceResult) => {
+            return async ({ result, update }) => {
               savingOrdering = false;
               await update({ reset: false });
               // `update` has re-run the load, so `data` holds what was stored, not what was typed.
@@ -264,7 +255,7 @@
             action="?/saveContactEmail"
             use:enhance={() => {
               savingContact = true;
-              return async ({ result, update }: EnhanceResult) => {
+              return async ({ result, update }) => {
                 savingContact = false;
                 await update({ reset: false });
                 // As above; `saveContactEmail` lower-cases as well as trims.
@@ -378,7 +369,7 @@
                     style="background-color: {accent.fill}; color: {accent.onFill}"
                     aria-hidden="true"
                   >
-                    {data.restaurantName.charAt(0).toUpperCase()}
+                    {monogramLetter(data.restaurantName)}
                   </span>
                   <span class="text-[0.8125rem] font-medium">{accent.label}</span>
                 </label>
@@ -425,7 +416,7 @@
             method="post"
             action="?/uploadLogo"
             enctype="multipart/form-data"
-            use:enhance={() => track('upload')}
+            use:enhance={track('upload')}
             class="flex flex-col gap-4"
           >
             <Field.Field>
@@ -485,7 +476,7 @@
                     </AlertDialog.Header>
                     <AlertDialog.Footer>
                       <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
-                      <form method="post" action="?/removeLogo" use:enhance={() => track('remove')}>
+                      <form method="post" action="?/removeLogo" use:enhance={track('remove')}>
                         <AlertDialog.Action type="submit" variant="destructive">
                           Remove logo
                         </AlertDialog.Action>

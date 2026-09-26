@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { qrSvg } from '$lib/server/qr';
 import { setPartnerRetired } from '$lib/server/partners';
 import { resetDb } from '../../../../../../../../tests/support/db';
+import { thrownBy } from '../../../../../../../../tests/support/thrown';
 import { makePartner, makeRestaurant } from '../../../../../../../../tests/support/seed';
 import { GET } from './+server';
 
@@ -18,16 +19,6 @@ const eventFor = (id: string, key: string, query = '') =>
     params: { id, key },
     url: new URL(`https://test.local/admin/restaurants/${id}/qr/partners/${key}/download${query}`)
   }) as unknown as Parameters<typeof GET>[0];
-
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
-}
 
 beforeEach(resetDb);
 

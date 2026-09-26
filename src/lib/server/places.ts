@@ -1,4 +1,5 @@
 import { env } from '$env/dynamic/private';
+import { consumeRateLimit } from './rate-limit';
 
 /**
  * Google Places (New). The key stays on the server; the browser talks to
@@ -11,6 +12,20 @@ const DETAILS_URL = 'https://places.googleapis.com/v1/places';
 
 export function isPlacesConfigured(): boolean {
   return Boolean(env.GOOGLE_PLACES_API_KEY);
+}
+
+/**
+ * Whether the admin's lookup endpoints may make one more call. They sit under
+ * /admin, so the limits are not about abuse by an admin: per-IP is a ceiling
+ * on what a runaway keystroke loop can do, and the daily global is the hard
+ * spend cap every metered API here carries (compare sms:global). Places bills
+ * per session, so this is what bounds the bill if a session is ever hijacked.
+ */
+export async function placesLookupAllowed(ip: string): Promise<boolean> {
+  return (
+    (await consumeRateLimit(`places:ip:${ip}`, 300, 3600)) &&
+    (await consumeRateLimit('places:global', 2000, 86_400))
+  );
 }
 
 export interface PlaceSuggestion {
@@ -35,7 +50,7 @@ export interface PlaceDetails {
 }
 
 /** Opens Google's "write a review" box. Constructed, since Places only returns a URI for viewing a place. */
-export function reviewUrlForPlace(placeId: string): string {
+function reviewUrlForPlace(placeId: string): string {
   return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
 }
 

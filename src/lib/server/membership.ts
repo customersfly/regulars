@@ -22,42 +22,27 @@ const CHOICE_COLUMNS = {
   isDemo: restaurant.isDemo
 };
 
-/** The restaurants an account can reach, for the picker and the switcher. */
-export async function membershipsFor(userId: string) {
+/**
+ * The restaurants an account reaches on the owner surface, by name, for the
+ * `/dashboard` chooser: its memberships, or for an admin, who holds none and is
+ * an owner of every restaurant, the whole table.
+ */
+export async function restaurantChoicesFor(account: { id: string; role?: string | null }) {
+  if (isAdmin(account)) {
+    return db.select(CHOICE_COLUMNS).from(restaurant).orderBy(asc(restaurant.name));
+  }
   return db
     .select(CHOICE_COLUMNS)
     .from(restaurantMember)
     .innerJoin(restaurant, eq(restaurant.id, restaurantMember.restaurantId))
-    .where(eq(restaurantMember.userId, userId))
+    .where(eq(restaurantMember.userId, account.id))
     .orderBy(asc(restaurant.name));
-}
-
-/**
- * The restaurants an account reaches on the owner surface, for the `/dashboard`
- * chooser. An admin holds no memberships and is an owner of every restaurant,
- * so the answer is the whole table. Same shape as `membershipsFor`.
- */
-export async function restaurantChoicesFor(account: { id: string; role?: string | null }) {
-  if (!isAdmin(account)) return membershipsFor(account.id);
-  return db.select(CHOICE_COLUMNS).from(restaurant).orderBy(asc(restaurant.name));
 }
 
 /** The same restaurants, narrowed for the layout's switcher so the admin rule above stays the only one. */
 export async function restaurantsFor(account: { id: string; role?: string | null }) {
   const rows = await restaurantChoicesFor(account);
   return rows.map(({ id, name, slug }) => ({ id, name, slug }));
-}
-
-/** Whether this account may act on this restaurant. One indexed lookup. */
-export async function isMember(userId: string, restaurantId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: restaurantMember.id })
-    .from(restaurantMember)
-    .where(
-      and(eq(restaurantMember.userId, userId), eq(restaurantMember.restaurantId, restaurantId))
-    )
-    .limit(1);
-  return Boolean(row);
 }
 
 /**

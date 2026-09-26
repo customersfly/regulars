@@ -67,9 +67,11 @@ schedules. The cron README owns schedule and invocation details. A new job must 
   `paragraph` and `detailRows` accept already-escaped markup. Use `logoUrl(origin, restaurant)`
   with the request origin, never `SITE_URL`.
 - **Uploads:** all reads go through `getUpload` in `uploads.ts`. Never read `UPLOADS` directly;
-  `UPLOADS_FALLBACK` must not be named elsewhere in app code.
+  `UPLOADS_FALLBACK` must not be named elsewhere in app code. Swap or clear a stored file with
+  `replaceUpload` / `removeUpload`, which own the store, point, delete order.
 - **QR:** `qrSvg` is for screens, `qrPng` for downloads. Do not share their options or add a
-  raster library. `partnerSignupUrl` is the single partner URL builder.
+  raster library. `restaurantSignupUrl` and `partnerSignupUrl` are the signup URL builders;
+  `qr-files.ts` builds every QR and card download.
 - **Campaigns:** owners and admins share `/dashboard/[slug]/campaigns`. Route factories in
   `broadcast-routes.ts` and `automation-routes.ts` authorize every action through `resolve`;
   specs exercise that boundary. Offers belong to campaigns through `offer_template.campaign_id`;

@@ -3,8 +3,9 @@ import { eq } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { LOGO_ACCEPT_ATTR, deleteLogo, putLogo, readLogoUpload } from '$lib/server/logos';
+import { LOGO_ACCEPT_ATTR, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
+import { removeUpload, replaceUpload } from '$lib/server/uploads';
 import { EMAIL_RE, isHttpUrl } from '$lib/server/validation';
 import { redeemsOnline, modeOf } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
@@ -113,10 +114,7 @@ export const actions: Actions = {
     return { accentSaved: true as const };
   },
 
-  /**
-   * Store the new object, point the row at it, only then delete the old one, so
-   * a failure part-way never leaves the row referencing a logo already gone.
-   */
+  /** `replaceUpload`'s order: a failure part-way never leaves the row naming a logo already gone. */
   uploadLogo: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
     const upload = readLogoUpload((await event.request.formData()).get('logo'));
@@ -126,40 +124,25 @@ export const actions: Actions = {
     const bucket = event.platform?.env.UPLOADS;
     if (!bucket) return fail(500, { message: 'Uploads are not configured.' });
 
-    try {
-      await putLogo(bucket, upload);
-    } catch (e) {
-      console.error(`settings: uploading logo failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { message: "Couldn't upload that logo just now." });
-    }
-
-    try {
-      await db.update(restaurant).set({ logoKey: upload.key }).where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`settings: saving logo failed: ${e instanceof Error ? e.message : e}`);
-      // Best-effort clean-up of the orphaned object, never a second error.
-      await deleteLogo(bucket, upload.key);
-      return fail(500, { message: "Couldn't save that logo just now." });
-    }
-
-    await deleteLogo(bucket, rest.logoKey);
+    const failed = await replaceUpload(
+      bucket,
+      upload,
+      () => db.update(restaurant).set({ logoKey: upload.key }).where(eq(restaurant.id, rest.id)),
+      rest.logoKey
+    );
+    if (failed === 'store') return fail(500, { message: "Couldn't upload that logo just now." });
+    if (failed === 'point') return fail(500, { message: "Couldn't save that logo just now." });
     return { uploaded: true as const };
   },
 
-  /** Row first, object second, for the same reason. */
   removeLogo: async (event) => {
     const rest = await requireMembership(event, event.params.slug);
     if (!rest.logoKey) return { removed: true as const };
 
-    try {
-      await db.update(restaurant).set({ logoKey: null }).where(eq(restaurant.id, rest.id));
-    } catch (e) {
-      console.error(`settings: removing logo failed: ${e instanceof Error ? e.message : e}`);
-      return fail(500, { message: "Couldn't remove the logo just now." });
-    }
-
-    const bucket = event.platform?.env.UPLOADS;
-    if (bucket) await deleteLogo(bucket, rest.logoKey);
+    const removed = await removeUpload(event.platform?.env.UPLOADS, rest.logoKey, () =>
+      db.update(restaurant).set({ logoKey: null }).where(eq(restaurant.id, rest.id))
+    );
+    if (!removed) return fail(500, { message: "Couldn't remove the logo just now." });
     return { removed: true as const };
   }
 };

@@ -2,30 +2,31 @@ import { error, type RequestEvent } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { restaurant } from './db/schema';
+import { findPartner } from './partners';
 import { modeOf } from '$lib/redemption';
 
 /**
- * Which restaurant an `/admin/restaurants/[id]/…` page is about. The `/admin`
- * guard is the authorization; this enforces that the id comes from the route,
- * never a request body.
+ * Which restaurant an `/admin/restaurants/[id]/…` page is about, as its whole
+ * row. The `/admin` guard is the authorization; this enforces that the id comes
+ * from the route, never a request body.
  */
-export async function restaurantFromParams(event: RequestEvent) {
-  const id = event.params.id ?? '';
+export async function restaurantFromParams(event: Pick<RequestEvent, 'params'>) {
   const [row] = await db
-    .select({
-      id: restaurant.id,
-      name: restaurant.name,
-      slug: restaurant.slug,
-      timezone: restaurant.timezone,
-      isDemo: restaurant.isDemo,
-      redemption: restaurant.redemption
-    })
+    .select()
     .from(restaurant)
-    .where(eq(restaurant.id, id))
+    .where(eq(restaurant.id, event.params.id ?? ''))
     .limit(1);
   if (!row) error(404, 'That restaurant no longer exists.');
   // Parsed here, once: every page below words its figures by the doors.
   return { ...row, redemption: modeOf(row.redemption) };
+}
+
+/** The partner code an `…/qr/partners/[key]/…` route is about, looked up inside its restaurant. */
+export async function partnerFromParams(event: Pick<RequestEvent, 'params'>) {
+  const rest = await restaurantFromParams(event);
+  const partner = await findPartner(rest.id, event.params.key ?? '');
+  if (!partner) error(404, 'There is no partner code with that name.');
+  return { rest, partner };
 }
 
 /**

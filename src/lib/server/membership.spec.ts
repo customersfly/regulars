@@ -1,14 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import { resetDb } from '../../tests/support/db';
+import { thrownBy } from '../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
-import {
-  isMember,
-  membershipsFor,
-  requireMembership,
-  restaurantChoicesFor,
-  restaurantsFor
-} from './membership';
+import { requireMembership, restaurantChoicesFor, restaurantsFor } from './membership';
 
 // The restaurant arrives in the URL as a public slug, so these assertions are
 // what stands between an owner and someone else's guest list.
@@ -19,16 +14,6 @@ function eventFor(user: unknown): RequestEvent {
     locals: { user },
     url: new URL('https://test.local/dashboard/whatever')
   } as unknown as RequestEvent;
-}
-
-/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
-async function thrownBy(fn: () => Promise<unknown>) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number; location?: string };
-  }
 }
 
 describe('requireMembership', () => {
@@ -130,36 +115,6 @@ describe('requireMembership', () => {
   });
 });
 
-describe('membershipsFor', () => {
-  beforeEach(resetDb);
-
-  it('lists every restaurant an account reaches, by name', async () => {
-    const owner = await makeUser();
-    const zulu = await makeRestaurant({ name: 'Zulu' });
-    const alpha = await makeRestaurant({ name: 'Alpha' });
-    await makeMember(owner.id, zulu.id);
-    await makeMember(owner.id, alpha.id);
-
-    expect((await membershipsFor(owner.id)).map((r) => r.name)).toEqual(['Alpha', 'Zulu']);
-  });
-
-  it('gives an account with none an empty list rather than failing', async () => {
-    const owner = await makeUser();
-    expect(await membershipsFor(owner.id)).toEqual([]);
-  });
-
-  it('does not leak another account’s restaurants', async () => {
-    const mine = await makeRestaurant();
-    const theirs = await makeRestaurant();
-    const me = await makeUser();
-    const them = await makeUser();
-    await makeMember(me.id, mine.id);
-    await makeMember(them.id, theirs.id);
-
-    expect((await membershipsFor(me.id)).map((r) => r.id)).toEqual([mine.id]);
-  });
-});
-
 describe('restaurantsFor', () => {
   beforeEach(resetDb);
 
@@ -196,6 +151,32 @@ describe('restaurantsFor', () => {
 describe('restaurantChoicesFor', () => {
   beforeEach(resetDb);
 
+  it('lists every restaurant an owner reaches, by name', async () => {
+    const owner = await makeUser();
+    const zulu = await makeRestaurant({ name: 'Zulu' });
+    const alpha = await makeRestaurant({ name: 'Alpha' });
+    await makeMember(owner.id, zulu.id);
+    await makeMember(owner.id, alpha.id);
+
+    expect((await restaurantChoicesFor(owner)).map((r) => r.name)).toEqual(['Alpha', 'Zulu']);
+  });
+
+  it('gives an owner with none an empty list rather than failing', async () => {
+    const owner = await makeUser();
+    expect(await restaurantChoicesFor(owner)).toEqual([]);
+  });
+
+  it('does not leak another account’s restaurants', async () => {
+    const mine = await makeRestaurant();
+    const theirs = await makeRestaurant();
+    const me = await makeUser();
+    const them = await makeUser();
+    await makeMember(me.id, mine.id);
+    await makeMember(them.id, theirs.id);
+
+    expect((await restaurantChoicesFor(me)).map((r) => r.id)).toEqual([mine.id]);
+  });
+
   it('carries what the chooser draws a restaurant with', async () => {
     const rest = await makeRestaurant({ logoKey: 'logos/abc', pausedAt: new Date() });
     const owner = await makeUser();
@@ -222,19 +203,5 @@ describe('restaurantChoicesFor', () => {
     await makeMember(owner.id, rest.id);
 
     expect(Object.keys((await restaurantsFor(owner))[0]).sort()).toEqual(['id', 'name', 'slug']);
-  });
-});
-
-describe('isMember', () => {
-  beforeEach(resetDb);
-
-  it('answers true only for a pair that exists', async () => {
-    const rest = await makeRestaurant();
-    const other = await makeRestaurant();
-    const staff = await makeUser({ role: 'staff' });
-    await makeMember(staff.id, rest.id);
-
-    expect(await isMember(staff.id, rest.id)).toBe(true);
-    expect(await isMember(staff.id, other.id)).toBe(false);
   });
 });

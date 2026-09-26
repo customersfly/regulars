@@ -11,30 +11,24 @@
   // Display only: everything done to a restaurant belongs on its own page.
   let { data }: { data: PageData } = $props();
 
-  // `null` is a count that could not be taken, not zero, so it stays out of the total.
-  let agedOutTotal = $derived(
-    (data.agedOut.reminders ?? 0) +
-      (data.agedOut.reviewRequests ?? 0) +
-      (data.agedOut.referralInvites ?? 0)
+  const AGED_OUT_NOUNS = [
+    ['reminders', 'reminder'],
+    ['reviewRequests', 'review request'],
+    ['referralInvites', 'referral invite']
+  ] as const;
+
+  // Zero and `null` (a count that could not be taken, not zero) both say nothing.
+  let agedOutParts = $derived(
+    AGED_OUT_NOUNS.flatMap(([field, noun]) => {
+      const n = data.agedOut[field];
+      return n ? [`${n} ${noun}${n === 1 ? '' : 's'}`] : [];
+    })
   );
+  // "a and b" for two, commas once there are three.
   let agedOutSentence = $derived(
-    [
-      data.agedOut.reminders
-        ? `${data.agedOut.reminders} reminder${data.agedOut.reminders === 1 ? '' : 's'}`
-        : null,
-      data.agedOut.reviewRequests
-        ? `${data.agedOut.reviewRequests} review request${data.agedOut.reviewRequests === 1 ? '' : 's'}`
-        : null,
-      data.agedOut.referralInvites
-        ? `${data.agedOut.referralInvites} referral invite${data.agedOut.referralInvites === 1 ? '' : 's'}`
-        : null
-    ]
-      .filter(Boolean)
-      // "a and b" for two, commas once there are three.
-      .reduce((said, part, index, all) => {
-        if (index === 0) return `${part}`;
-        return `${said}${index === all.length - 1 ? ' and ' : ', '}${part}`;
-      }, '')
+    agedOutParts.length > 1
+      ? `${agedOutParts.slice(0, -1).join(', ')} and ${agedOutParts.at(-1)}`
+      : agedOutParts.join('')
   );
 
   let needAttention = $derived(data.restaurants.filter((r) => r.setup.kind === 'gaps').length);
@@ -99,7 +93,7 @@
   </div>
 
   <!-- Zero-suppressed: silence means healthy. Not red either, since nothing has failed. -->
-  {#if agedOutTotal > 0}
+  {#if agedOutParts.length}
     <p
       class="mt-5 border-t border-background pt-4 text-[13px] leading-relaxed text-muted-foreground"
     >

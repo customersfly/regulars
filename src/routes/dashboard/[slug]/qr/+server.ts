@@ -1,5 +1,6 @@
 import { requireMembership } from '$lib/server/membership';
-import { qrPng } from '$lib/server/qr-png';
+import { restaurantSignupUrl } from '$lib/server/partners';
+import { qrFile } from '$lib/server/qr-files';
 import type { RequestHandler } from './$types';
 
 /**
@@ -8,13 +9,5 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
-
-  return new Response(await qrPng(`${event.url.origin}/${rest.slug}/vip`), {
-    headers: {
-      'content-type': 'image/png',
-      'content-disposition': `attachment; filename="${rest.slug}-signup-qr.png"`,
-      // Behind a membership check, so never a shared cache's to keep.
-      'cache-control': 'private, no-store'
-    }
-  });
+  return qrFile(restaurantSignupUrl(event.url.origin, rest.slug), `${rest.slug}-signup-qr`, 'png');
 };

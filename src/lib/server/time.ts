@@ -52,12 +52,6 @@ export function formatAge(seconds: number): string {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** The calendar date an instant falls on in a timezone, as ISO `YYYY-MM-DD`. */
-export function dateInZone(date: Date, timeZone: string): string {
-  const p = partsInZone(date, timeZone);
-  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
-}
-
 /**
  * An instant as local wall-clock `YYYY-MM-DD HH:MM:SS`, no zone suffix, so a
  * spreadsheet parses it. Within a DST fall-back hour two instants render

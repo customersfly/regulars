@@ -1,14 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
   import Seo from '$lib/components/seo.svelte';
   import Notice from '$lib/components/admin/notice.svelte';
-  import RestaurantFields from '$lib/components/admin/restaurant-fields.svelte';
+  import RestaurantFields, {
+    type RestaurantSectionId
+  } from '$lib/components/admin/restaurant-fields.svelte';
   import SetupGaps from '$lib/components/admin/setup-gaps.svelte';
   import Chip from '$lib/components/admin/chip.svelte';
   import { INK_BUTTON, OUTLINE_BUTTON } from '$lib/components/admin/styles';
-  import { SETTINGS_SECTIONS } from '$lib/components/admin/restaurant-form-sections';
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -27,6 +29,32 @@
    * cards on this page.
    */
   let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  /**
+   * The provisioning facts alone, since the owner fields are edited on the
+   * owner dashboard: no `brand`, and `offer` and `contact` reduced to one admin
+   * field each. The ids stay the create form's, and the setup checklist links to them.
+   */
+  const SETTINGS_SECTIONS: readonly { id: RestaurantSectionId; title: string; blurb: string }[] = [
+    {
+      id: 'identity',
+      title: 'The restaurant',
+      blurb:
+        'Who this is, where its signup page lives, the clock its send times are read against, and the address the law puts in the footer of every guest email.'
+    },
+    {
+      id: 'offer',
+      title: 'How guests redeem',
+      blurb:
+        'Whether an offer link opens the ordering site, a page for staff, or both. Set by us, because it changes what every link already in guests’ inboxes does.'
+    },
+    {
+      id: 'contact',
+      title: 'Reviews',
+      blurb:
+        'Where the review request sends a guest a day or two after they use their gift. Without it, no review request is ever sent.'
+    }
+  ];
 
   let submitting = $state(false);
   let pauseDialogOpen = $state(false);
@@ -71,11 +99,9 @@
 
   let paused = $derived(data.restaurant.pausedAt !== null);
   let base = $derived(`/admin/restaurants/${data.restaurant.id}`);
-  let outstanding = $derived(
-    new Set<SetupCheckKey>(data.setup.kind === 'gaps' ? data.setup.gaps.map((g) => g.key) : [])
+  let settled = $derived(
+    data.setupChecks.length - (data.setup.kind === 'gaps' ? data.setup.gaps.length : 0)
   );
-  let gapCount = $derived(outstanding.size);
-  let settled = $derived(data.setupChecks.length - gapCount);
 
   let invited = $derived(form && 'invited' in form ? form : null);
   let inviteMessage = $derived(form && 'inviteMessage' in form ? form.inviteMessage : null);
@@ -84,21 +110,21 @@
 
   // Where each setup gap is repaired: the owner-owned ones open the owner's
   // Settings in a new tab, the rest are sections of this page.
-  let SETUP_TARGETS = $derived<
-    Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>
-  >({
-    'ordering-url': {
-      href: `/dashboard/${data.restaurant.slug}/settings#ordering-site`,
-      external: true
-    },
-    address: { href: '#identity' },
-    'review-link': { href: '#contact' },
-    'contact-email': {
-      href: `/dashboard/${data.restaurant.slug}/settings#guest-replies`,
-      external: true
-    },
-    owner: { href: '#access' }
-  });
+  let setupTargets = $derived<Partial<Record<SetupCheckKey, { href: string; external?: boolean }>>>(
+    {
+      'ordering-url': {
+        href: `/dashboard/${data.restaurant.slug}/settings#ordering-site`,
+        external: true
+      },
+      address: { href: '#identity' },
+      'review-link': { href: '#contact' },
+      'contact-email': {
+        href: `/dashboard/${data.restaurant.slug}/settings#guest-replies`,
+        external: true
+      },
+      owner: { href: '#access' }
+    }
+  );
 
   // The demo's rows are visitors' walkthroughs, purged after a week, so its counts say so.
   let isDemo = $derived(data.setup.kind === 'demo');
@@ -136,40 +162,26 @@
     }
   ]);
 
-  function track() {
+  // Also the settings form's: `reset: false` keeps what was typed on a refusal.
+  const track: SubmitFunction = () => {
     submitting = true;
-    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+    return async ({ update }) => {
       submitting = false;
       pauseDialogOpen = false;
       removing = null;
       await update({ reset: false });
     };
-  }
-
-  /** The settings form's own callback: it keeps what was typed on a refusal. */
-  function trackSave() {
-    submitting = true;
-    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
-      submitting = false;
-      await update({ reset: false });
-    };
-  }
+  };
 
   // Unlike `track`, this must not close the dialog: the result renders inside
   // it, and only a success clears the fields.
-  function trackInvite() {
+  const trackInvite: SubmitFunction = () => {
     submitting = true;
-    return async ({
-      result,
-      update
-    }: {
-      result: { type: string };
-      update: (opts?: { reset?: boolean }) => Promise<void>;
-    }) => {
+    return async ({ result, update }) => {
       submitting = false;
       await update({ reset: result.type === 'success' });
     };
-  }
+  };
 </script>
 
 <Seo title={data.restaurant.name} description="Restaurant settings." noindex />
@@ -226,9 +238,7 @@
     <section class="rounded-3xl bg-card p-6 shadow-hard">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-xl font-bold">Setup</h2>
-        {#if gapCount}
-          <Chip class="tabular-nums">{settled} of {data.setupChecks.length} done</Chip>
-        {/if}
+        <Chip class="tabular-nums">{settled} of {data.setupChecks.length} done</Chip>
       </div>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         Each of these still works without the missing piece. It just quietly does less.
@@ -247,18 +257,14 @@
           state={data.setup}
           variant="checklist"
           checks={data.setupChecks}
-          targets={SETUP_TARGETS}
+          targets={setupTargets}
         />
       </div>
     </section>
   {/if}
 
   <div class="flex flex-col gap-4">
-    <section
-      id="access"
-      data-settings-section
-      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
-    >
+    <section id="access" class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
       <h2 class="text-xl font-bold">Owner access</h2>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         {#if data.owners.length}
@@ -317,11 +323,7 @@
     </section>
 
     <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
-    <section
-      id="sending"
-      data-settings-section
-      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
-    >
+    <section id="sending" class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
       <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         {#if paused}
@@ -366,13 +368,9 @@
 </div>
 
 <!-- No table-of-contents rail beside the sections: the setup checklist jumps to them. -->
-<form method="post" action="?/save" use:enhance={trackSave} class="flex flex-col gap-4">
+<form method="post" action="?/save" use:enhance={track} class="flex flex-col gap-4">
   {#each SETTINGS_SECTIONS as section (section.id)}
-    <section
-      id={section.id}
-      data-settings-section
-      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
-    >
+    <section id={section.id} class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
       <h2 class="text-xl font-bold">{section.title}</h2>
       <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
         {section.blurb}
