@@ -75,7 +75,7 @@ when the restaurant resumes.
 | Stage             | Audience and timing                                                                                | Default channels |
 | ----------------- | -------------------------------------------------------------------------------------------------- | ---------------- |
 | Welcome           | At signup; email can be re-sent, SMS only for a new customer                                       | Email + SMS      |
-| Reminder          | Unused welcome or birthday offer, 4-7 days after issue                                             | Email            |
+| Reminder          | Unused welcome, birthday or referral-reward offer, 4-7 days after issue                            | Email            |
 | Referral invite   | Welcome offer of a guest who joined at the restaurant, from an hour after first use, 9am-9pm local | Email + SMS      |
 | Review request    | Welcome offer, 1-3 days after first click or redemption; needs a Google review URL                 | Email + SMS      |
 | Referral reward   | Within the hour after a referred friend uses their welcome gift                                    | Email + SMS      |
