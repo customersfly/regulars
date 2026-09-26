@@ -3,7 +3,7 @@
   import Seo from '$lib/components/seo.svelte';
   import DemoStepper from '$lib/components/demo/demo-stepper.svelte';
   import GuestPage from '$lib/components/guest/guest-page.svelte';
-  import BrandMark from '$lib/components/guest/brand-mark.svelte';
+  import GuestMasthead from '$lib/components/guest/guest-masthead.svelte';
   import { midSentence } from '$lib/offer-text';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -37,6 +37,12 @@
   ];
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
 
+  // The fields at a thumb's size. 16px text keeps iOS Safari from zooming on focus.
+  const FIELD =
+    'h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base';
+  const SELECT =
+    'w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base';
+
   let submitting = $state(false);
   let consentError = $state(false);
 
@@ -51,10 +57,8 @@
   let continueToken = $derived(succeeded && 'token' in succeeded ? succeeded.token : null);
 
   // Which channels actually delivered; both can fail independently.
-  let emailSent = $derived(
-    succeeded && 'emailSent' in succeeded ? succeeded.emailSent !== false : false
-  );
-  let smsSent = $derived(succeeded && 'smsSent' in succeeded ? succeeded.smsSent === true : false);
+  let emailSent = $derived(Boolean(succeeded && 'emailSent' in succeeded && succeeded.emailSent));
+  let smsSent = $derived(Boolean(succeeded && 'smsSent' in succeeded && succeeded.smsSent));
   let anySent = $derived(emailSent || smsSent);
   // "your phone and your email" / "your phone" / "your email"
   let inbox = $derived(
@@ -113,18 +117,14 @@
     </p>
   {/if}
 
-  {#if succeeded}
-    <header class="flex flex-col items-center gap-5 text-center">
-      <BrandMark
-        name={data.restaurant.name}
-        logoKey={data.restaurant.logoKey}
-        size="xl"
-        tone="filled"
-        framed={false}
-      />
-      <p class="font-display text-[2.375rem] text-balance">{data.restaurant.name}</p>
-    </header>
+  <!-- The name heads the form; after it, the result's own headline does. -->
+  <GuestMasthead
+    name={data.restaurant.name}
+    logoKey={data.restaurant.logoKey}
+    heading={!succeeded}
+  />
 
+  {#if succeeded}
     <section class="mt-8 flex flex-col items-center gap-7 text-center">
       <div class="flex flex-col items-center gap-4 px-2">
         <!-- A stamp over the headline: what just happened, before the words say it. -->
@@ -207,12 +207,7 @@
           {/if}
           <!-- The same tracked link the message carries. An outline door: the
                gift block above it is the screen's one filled thing. -->
-          <Button
-            href="/go/{continueToken}"
-            size="guest"
-            variant="outline"
-            class="w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
-          >
+          <Button href="/go/{continueToken}" size="guest" variant="guest-outline" class="w-full">
             Open your gift
             <ArrowRightIcon />
           </Button>
@@ -230,12 +225,7 @@
             We just sent it to {inbox}. Open it to view your offer.
           </p>
         {:else if data.restaurant.isDemo}
-          <Button
-            href="/demo/dashboard"
-            size="guest"
-            variant="outline"
-            class="w-full border-2 border-primary bg-transparent text-primary-ink hover:bg-primary/10"
-          >
+          <Button href="/demo/dashboard" size="guest" variant="guest-outline" class="w-full">
             See the owner dashboard
             <ArrowRightIcon />
           </Button>
@@ -243,19 +233,6 @@
       </div>
     </section>
   {:else}
-    <header class="flex flex-col items-center gap-5 text-center">
-      <BrandMark
-        name={data.restaurant.name}
-        logoKey={data.restaurant.logoKey}
-        size="xl"
-        tone="filled"
-        framed={false}
-      />
-      <h1 class="font-display text-[2.375rem] text-balance">
-        {data.restaurant.name}
-      </h1>
-    </header>
-
     <p class="mt-5 px-3 text-center text-[17px] leading-[1.5] text-balance">{intro}</p>
 
     {#if welcomeGifts.length > 1}
@@ -318,7 +295,7 @@
             <Field.FieldLabel for="name">Full name</Field.FieldLabel>
             <Input
               id="name"
-              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
+              class={FIELD}
               name="name"
               autocomplete="name"
               required
@@ -332,7 +309,7 @@
             <Field.FieldLabel for="email">Email</Field.FieldLabel>
             <Input
               id="email"
-              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
+              class={FIELD}
               name="email"
               type="email"
               autocomplete="email"
@@ -347,7 +324,7 @@
             <Field.FieldLabel for="phone">Phone number</Field.FieldLabel>
             <Input
               id="phone"
-              class="h-12 rounded-[0.875rem] border-2 border-input bg-card px-3.5 text-base md:text-base"
+              class={FIELD}
               name="phone"
               type="tel"
               autocomplete="tel"
@@ -365,14 +342,13 @@
               >Birthday <span class="font-normal text-muted-foreground">(optional)</span
               ></Field.FieldLabel
             >
-            <!-- 16px text keeps iOS Safari from zooming on focus. Option values
-                 are strings so a restored form value re-selects after a failed
-                 submit. -->
+            <!-- Option values are strings so a restored form value re-selects
+                 after a failed submit. -->
             <div class="grid grid-cols-2 gap-2">
               <NativeSelect.Root
                 id="birthdayMonth"
                 name="birthdayMonth"
-                class="w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base"
+                class={SELECT}
                 value={form?.values?.birthdayMonth ?? ''}
               >
                 <NativeSelect.Option value="">Month</NativeSelect.Option>
@@ -383,7 +359,7 @@
               <NativeSelect.Root
                 name="birthdayDay"
                 aria-label="Birthday day"
-                class="w-full [&>select]:h-12 [&>select]:rounded-[0.875rem] [&>select]:border-2 [&>select]:border-input [&>select]:bg-card [&>select]:pl-3.5 [&>select]:text-base"
+                class={SELECT}
                 value={form?.values?.birthdayDay ?? ''}
               >
                 <NativeSelect.Option value="">Day</NativeSelect.Option>

@@ -48,22 +48,24 @@
     tone?: 'soft' | 'filled';
     class?: string;
   } = $props();
+
+  let logo = $derived(src ?? (logoKey ? `/logos/${logoKey}` : null));
 </script>
 
-{#if (src || logoKey) && framed}
+{#if logo && framed}
   <!-- Two elements: a mask clips its own element's shadow, so the wrapper carries it. -->
   <div class={cn('stub-edge w-fit shrink-0', SIZES[size].pad, className)}>
     <div class="stub">
       <img
-        src={src ?? `/logos/${logoKey}`}
+        src={logo}
         alt="{name} logo"
         class={cn(SIZES[size].logo, 'block h-auto w-auto rounded-[3px]')}
       />
     </div>
   </div>
-{:else if src || logoKey}
+{:else if logo}
   <img
-    src={src ?? `/logos/${logoKey}`}
+    src={logo}
     alt="{name} logo"
     class={cn(SIZES[size].logo, 'block h-auto w-auto shrink-0 rounded-lg', className)}
   />
