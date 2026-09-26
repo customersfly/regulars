@@ -162,7 +162,7 @@ writes the chosen item and engagement together. A spent offer never frees a seco
 
 **The chart palette is a measured ramp per mode.** Light leads with charcoal and continues in amber
 at ink weight; dark leads with the lamp. A shared ramp did not meet contrast on both cards, and the
-lamp itself is 1.3:1 on a light card, so it never draws a series there. Recompute contrast before
+lamp itself is 1.5:1 on a light card, so it never draws a series there. Recompute contrast before
 changing `--chart-*`; one hue cannot identify unrelated categorical series. Review charts need an
 opening baseline, which is why every history provider owes `HISTORY_DAYS + 1` days.
 
