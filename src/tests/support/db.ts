@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import * as schema from '$lib/server/db/schema';
 
@@ -38,6 +39,20 @@ export function createTestDb(): Promise<TestDb> {
 export async function testDb(): Promise<TestDb> {
   const { db } = await import('$lib/server/db');
   return db as unknown as TestDb;
+}
+
+/** One row by its `id`, as the code under test left it. */
+export async function findRow<T extends PgTable & { id: PgColumn }>(
+  table: T,
+  id: string
+): Promise<T['$inferSelect']> {
+  const db = await testDb();
+  // Widened for drizzle, which cannot check a generic table's selection.
+  const [row] = await db
+    .select()
+    .from(table as PgTable)
+    .where(eq(table.id, id));
+  return row as T['$inferSelect'];
 }
 
 /**

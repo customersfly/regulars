@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
-import { resetDb } from '../../../../tests/support/db';
+import { findRow, resetDb } from '../../../../tests/support/db';
 import { thrownBy } from '../../../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../../../tests/support/seed';
 import { actions, load } from './+page.server';
@@ -39,13 +37,7 @@ function eventFor(
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadLogo>[0];
 }
 
-async function logoKeyOf(id: string) {
-  const [row] = await db
-    .select({ logoKey: restaurant.logoKey })
-    .from(restaurant)
-    .where(eq(restaurant.id, id));
-  return row?.logoKey;
-}
+const logoKeyOf = async (id: string) => (await findRow(restaurant, id)).logoKey;
 
 describe('/dashboard/[slug]/settings', () => {
   beforeEach(resetDb);
@@ -123,13 +115,7 @@ describe('/dashboard/[slug]/settings', () => {
   });
 
   describe('saveOrderingUrl', () => {
-    async function orderingUrlOf(id: string) {
-      const [row] = await db
-        .select({ orderingUrl: restaurant.orderingUrl })
-        .from(restaurant)
-        .where(eq(restaurant.id, id));
-      return row?.orderingUrl;
-    }
+    const orderingUrlOf = async (id: string) => (await findRow(restaurant, id)).orderingUrl;
 
     it('lets a member point their offer links at a new ordering site', async () => {
       const rest = await makeRestaurant();
@@ -206,13 +192,7 @@ describe('/dashboard/[slug]/settings', () => {
   });
 
   describe('saveContactEmail', () => {
-    async function contactEmailOf(id: string) {
-      const [row] = await db
-        .select({ contactEmail: restaurant.contactEmail })
-        .from(restaurant)
-        .where(eq(restaurant.id, id));
-      return row?.contactEmail;
-    }
+    const contactEmailOf = async (id: string) => (await findRow(restaurant, id)).contactEmail;
 
     it('points guest replies at a new address, lower-cased like the admin form', async () => {
       const rest = await makeRestaurant();
@@ -273,13 +253,7 @@ describe('/dashboard/[slug]/settings', () => {
   });
 
   describe('saveAccent', () => {
-    async function accentOf(id: string) {
-      const [row] = await db
-        .select({ accent: restaurant.accent })
-        .from(restaurant)
-        .where(eq(restaurant.id, id));
-      return row?.accent;
-    }
+    const accentOf = async (id: string) => (await findRow(restaurant, id)).accent;
 
     it('stores a known ink, and stores the house amber as no choice at all', async () => {
       const rest = await makeRestaurant();

@@ -1,8 +1,6 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
-import { makeWelcomedOffer } from '../../tests/support/seed';
-import { offer } from './db/schema';
+import { resetDb } from '../../tests/support/db';
+import { makeWelcomedOffer, stampsOf } from '../../tests/support/seed';
 import { openOffer, redeemInStore, redeemOffer, stampClick, useOnline } from './offer-doors';
 
 /**
@@ -10,16 +8,6 @@ import { openOffer, redeemInStore, redeemOffer, stampClick, useOnline } from './
  * outcome, and the conditional UPDATEs behind "one-time use" and the pick. The
  * route's specs drive the same rules through HTTP.
  */
-
-async function stampsOf(id: string) {
-  const db = await testDb();
-  const [row] = await db
-    .select({ redeemedAt: offer.redeemedAt, chosenItemId: offer.chosenItemId })
-    .from(offer)
-    .where(eq(offer.id, id))
-    .limit(1);
-  return row;
-}
 
 const freshOffer = async () => (await makeWelcomedOffer({}, { redemption: 'both' })).off;
 
@@ -85,7 +73,11 @@ describe('redeemOffer', () => {
     expect(await stampClick(off.id, dessert.id)).toBe(true);
 
     expect(await redeemOffer(off.id, starter.id)).toEqual({ ok: false, reason: 'chosen' });
-    expect(await stampsOf(off.id)).toEqual({ redeemedAt: null, chosenItemId: dessert.id });
+    expect(await stampsOf(off.id)).toEqual({
+      clickedAt: expect.any(Date),
+      redeemedAt: null,
+      chosenItemId: dessert.id
+    });
   });
 
   it('refuses the other gift once one was redeemed, naming the pick as the reason', async () => {
@@ -103,8 +95,9 @@ describe('redeemOffer', () => {
     const theirs = await freshOffer();
 
     expect((await redeemOffer(mine.id, theirs.items[0].id)).ok).toBe(false);
-    expect(await stampsOf(mine.id)).toEqual({ redeemedAt: null, chosenItemId: null });
-    expect(await stampsOf(theirs.id)).toEqual({ redeemedAt: null, chosenItemId: null });
+    const untouched = { clickedAt: null, redeemedAt: null, chosenItemId: null };
+    expect(await stampsOf(mine.id)).toEqual(untouched);
+    expect(await stampsOf(theirs.id)).toEqual(untouched);
   });
 
   it('does nothing for an id that names no offer', async () => {
@@ -124,11 +117,7 @@ async function offerAt(
   return (await makeWelcomedOffer({}, { redemption, orderingUrl }, {}, {}, templates)).off;
 }
 
-async function clickedAt(id: string) {
-  const db = await testDb();
-  const [row] = await db.select({ at: offer.clickedAt }).from(offer).where(eq(offer.id, id));
-  return row.at;
-}
+const clickedAt = async (id: string) => (await stampsOf(id)).clickedAt;
 
 describe('openOffer', () => {
   beforeEach(resetDb);

@@ -1,6 +1,6 @@
 import { asc, eq, like, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
 import {
   daysFromNow,
@@ -50,11 +50,7 @@ async function reasonFor(restaurantId: string, messageId: string): Promise<Retry
   return listed.rows.find((r) => r.id === messageId)?.blockedReason ?? null;
 }
 
-async function rowById(id: string) {
-  const db = await testDb();
-  const [row] = await db.select().from(message).where(eq(message.id, id));
-  return row;
-}
+const rowById = (id: string) => findRow(message, id);
 
 describe('listFailedSends', () => {
   beforeEach(async () => {

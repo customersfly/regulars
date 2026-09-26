@@ -1,9 +1,7 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
-import { makeCustomer, makeOffer, makeWelcomedOffer } from '../../../tests/support/seed';
+import { resetDb } from '../../../tests/support/db';
+import { makeCustomer, makeOffer, makeWelcomedOffer, stampsOf } from '../../../tests/support/seed';
 import { thrownBy } from '../../../tests/support/thrown';
-import { offer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
 
 // The tracked offer link: a redirect for an online-only restaurant with one
@@ -85,19 +83,6 @@ const TWO = [
     orderingUrl: 'https://order.example/dessert'
   }
 ];
-
-async function stampsOf(id: string) {
-  const db = await testDb();
-  const [row] = await db
-    .select({
-      clickedAt: offer.clickedAt,
-      redeemedAt: offer.redeemedAt,
-      chosenItemId: offer.chosenItemId
-    })
-    .from(offer)
-    .where(eq(offer.id, id));
-  return row;
-}
 
 describe('an online-only restaurant’s link', () => {
   beforeEach(resetDb);

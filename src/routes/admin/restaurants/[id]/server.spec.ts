@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { upsertAutomation, findAutomation } from '$lib/server/automations';
-import { resetDb } from '../../../../tests/support/db';
+import { findRow, resetDb } from '../../../../tests/support/db';
 import { thrownBy } from '../../../../tests/support/thrown';
 import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
 import { makeMember, makeRestaurant, makeUser, makeWelcome } from '../../../../tests/support/seed';
@@ -221,8 +221,7 @@ describe('save', () => {
     } as unknown as Parameters<typeof actions.save>[0];
   }
 
-  const rowOf = async (id: string) =>
-    (await db.select().from(restaurant).where(eq(restaurant.id, id)))[0];
+  const rowOf = (id: string) => findRow(restaurant, id);
 
   it('saves the provisioning facts', async () => {
     const rest = await makeRestaurant();

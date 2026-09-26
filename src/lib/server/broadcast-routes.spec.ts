@@ -1,7 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
 import {
   makeBroadcast,
   makeCustomer,
@@ -81,11 +81,7 @@ describe('the wall clocks the composer posts', () => {
   // Pins the stored instant: a wall clock misread as UTC sends four hours
   // early in New York.
 
-  async function rowFor(id: string) {
-    const db = await testDb();
-    const [row] = await db.select().from(campaign).where(eq(campaign.id, id));
-    return row;
-  }
+  const rowFor = (id: string) => findRow(campaign, id);
 
   it('start schedules at the restaurant reading of the picked time', async () => {
     const rest = await makeRestaurant(); // America/New_York

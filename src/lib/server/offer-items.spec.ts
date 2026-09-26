@@ -1,19 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../tests/support/db';
-import { makeTemplate, makeWelcomedOffer } from '../../tests/support/seed';
-import { customer, offer, offerItem } from './db/schema';
+import { makeTemplate, makeWelcomedOffer, stampsOf } from '../../tests/support/seed';
+import { customer, offerItem } from './db/schema';
 import { stampClick } from './offer-doors';
 import { chosenOf, ensureOfferItems, giftsToShow, listOfferItems } from './offer-items';
-
-async function stampsOf(id: string) {
-  const db = await testDb();
-  const [row] = await db
-    .select({ clickedAt: offer.clickedAt, chosenItemId: offer.chosenItemId })
-    .from(offer)
-    .where(eq(offer.id, id));
-  return row;
-}
 
 const twoGiftOffer = () =>
   makeWelcomedOffer({}, {}, {}, {}, [
@@ -76,7 +67,11 @@ describe('stampClick', () => {
     const theirs = await twoGiftOffer();
 
     expect(await stampClick(mine.off.id, theirs.off.items[0].id)).toBe(false);
-    expect(await stampsOf(mine.off.id)).toEqual({ clickedAt: null, chosenItemId: null });
+    expect(await stampsOf(mine.off.id)).toEqual({
+      clickedAt: null,
+      redeemedAt: null,
+      chosenItemId: null
+    });
   });
 });
 

@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
+import { findRow, resetDb } from '../../../tests/support/db';
 import { makeMessage, makeWelcomedOffer } from '../../../tests/support/seed';
 import { signedRequest } from '../../../tests/support/svix-sign';
 import { message } from '$lib/server/db/schema';
@@ -20,11 +19,7 @@ async function sentMessage(over: Parameters<typeof makeMessage>[1] = {}) {
   return { rest, cust, row };
 }
 
-async function rowById(id: string) {
-  const db = await testDb();
-  const [row] = await db.select().from(message).where(eq(message.id, id));
-  return row;
-}
+const rowById = (id: string) => findRow(message, id);
 
 /** Posts an event, correctly signed unless told otherwise. */
 async function post(payload: unknown, opts: Partial<Parameters<typeof signedRequest>[0]> = {}) {

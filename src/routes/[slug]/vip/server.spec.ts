@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../../tests/support/db';
 import { emailSpy, resetProviders, sentTo } from '../../../tests/support/providers';
 import { makeCustomer, makeOffer, makeRestaurant, makeWelcome } from '../../../tests/support/seed';
 import { signUpAs } from '../../../tests/support/signup';
@@ -23,11 +23,7 @@ async function restaurantWith(over: Parameters<typeof makeRestaurant>[0] = {}) {
 
 const signUp = signUpAs({ name: 'Nadia', email: 'guest@example.test', phone: PHONE });
 
-async function row(customerId: string) {
-  const db = await testDb();
-  const [found] = await db.select().from(customer).where(eq(customer.id, customerId));
-  return found;
-}
+const row = (customerId: string) => findRow(customer, customerId);
 
 async function offerCount(customerId: string) {
   const db = await testDb();
