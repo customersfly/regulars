@@ -115,7 +115,7 @@ const welcomeOfferJoin = (welcomeCampaignId: string | undefined) =>
 /**
  * Where a guest came from, as one key: the referrals sentinel for a friend's
  * link, else the partner's id, else null for direct. A referred guest never
- * carries a partner (the signup action sees to it), so the order is moot.
+ * carries a partner (`attributionFor` sees to it), so the order is moot.
  */
 const sourceKey = sql<
   string | null
