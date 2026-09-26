@@ -4,6 +4,7 @@ import { isAdmin, type SessionUser } from './auth';
 import { db } from './db';
 import { restaurant, restaurantMember } from './db/schema';
 import { loginUrlFor } from './redirect';
+import { modeOf } from '$lib/redemption';
 
 /**
  * Which restaurants an account may act on. The slug in the URL is untrusted
@@ -82,5 +83,6 @@ export async function requireMembership(event: RequestEvent, slug: string) {
 
   // The same 404 whether the restaurant does not exist or is not theirs.
   if (!row) error(404, 'That restaurant was not found.');
-  return row.rest;
+  // Parsed here, once, as `restaurantFromParams` does for the admin's pages.
+  return { ...row.rest, redemption: modeOf(row.rest.redemption) };
 }

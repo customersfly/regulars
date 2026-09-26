@@ -7,7 +7,7 @@ import { LOGO_ACCEPT_ATTR, readLogoUpload } from '$lib/server/logos';
 import { requireMembership } from '$lib/server/membership';
 import { removeUpload, replaceUpload } from '$lib/server/uploads';
 import { EMAIL_RE, isHttpUrl, formText } from '$lib/server/validation';
-import { redeemsOnline, modeOf } from '$lib/redemption';
+import { redeemsOnline } from '$lib/redemption';
 import { DEFAULT_GUEST_ACCENT, GUEST_ACCENTS, parseGuestAccent } from '$lib/guest-accent';
 import { logError } from '$lib/server/log';
 import type { Actions, PageServerLoad } from './$types';
@@ -23,7 +23,7 @@ export const load: PageServerLoad = async (event) => {
     slug: rest.slug,
     logoKey: rest.logoKey,
     /** Read-only here: the mode changes what every link already in inboxes does. */
-    redemption: modeOf(rest.redemption),
+    redemption: rest.redemption,
     orderingUrl: rest.orderingUrl ?? '',
     contactEmail: rest.contactEmail ?? '',
     /** The guest paper's ink; null is the house amber (`$lib/guest-accent`). */
@@ -43,7 +43,7 @@ export const actions: Actions = {
     const rest = await requireMembership(event, event.params.slug);
     const orderingUrl = formText(await event.request.formData(), 'orderingUrl');
 
-    if (!orderingUrl && redeemsOnline(modeOf(rest.redemption))) {
+    if (!orderingUrl && redeemsOnline(rest.redemption)) {
       return fail(400, {
         orderingMessage: 'Please enter the link to your online ordering site.'
       });
