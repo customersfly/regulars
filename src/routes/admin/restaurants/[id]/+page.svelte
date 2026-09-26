@@ -71,11 +71,9 @@
 
   let paused = $derived(data.restaurant.pausedAt !== null);
   let base = $derived(`/admin/restaurants/${data.restaurant.id}`);
-  let outstanding = $derived(
-    new Set<SetupCheckKey>(data.setup.kind === 'gaps' ? data.setup.gaps.map((g) => g.key) : [])
+  let settled = $derived(
+    data.setupChecks.length - (data.setup.kind === 'gaps' ? data.setup.gaps.length : 0)
   );
-  let gapCount = $derived(outstanding.size);
-  let settled = $derived(data.setupChecks.length - gapCount);
 
   let invited = $derived(form && 'invited' in form ? form : null);
   let inviteMessage = $derived(form && 'inviteMessage' in form ? form.inviteMessage : null);
@@ -136,21 +134,13 @@
     }
   ]);
 
+  // Also the settings form's: `reset: false` keeps what was typed on a refusal.
   function track() {
     submitting = true;
     return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
       submitting = false;
       pauseDialogOpen = false;
       removing = null;
-      await update({ reset: false });
-    };
-  }
-
-  /** The settings form's own callback: it keeps what was typed on a refusal. */
-  function trackSave() {
-    submitting = true;
-    return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
-      submitting = false;
       await update({ reset: false });
     };
   }
@@ -226,9 +216,7 @@
     <section class="rounded-3xl bg-card p-6 shadow-hard">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-xl font-bold">Setup</h2>
-        {#if gapCount}
-          <Chip class="tabular-nums">{settled} of {data.setupChecks.length} done</Chip>
-        {/if}
+        <Chip class="tabular-nums">{settled} of {data.setupChecks.length} done</Chip>
       </div>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         Each of these still works without the missing piece. It just quietly does less.
@@ -254,11 +242,7 @@
   {/if}
 
   <div class="flex flex-col gap-4">
-    <section
-      id="access"
-      data-settings-section
-      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
-    >
+    <section id="access" class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
       <h2 class="text-xl font-bold">Owner access</h2>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         {#if data.owners.length}
@@ -317,11 +301,7 @@
     </section>
 
     <!-- Last: the only control here that changes what guests receive the moment it is clicked. -->
-    <section
-      id="sending"
-      data-settings-section
-      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
-    >
+    <section id="sending" class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
       <h2 class="text-xl font-bold">{paused ? 'Paused' : 'Sending'}</h2>
       <p class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
         {#if paused}
@@ -366,13 +346,9 @@
 </div>
 
 <!-- No table-of-contents rail beside the sections: the setup checklist jumps to them. -->
-<form method="post" action="?/save" use:enhance={trackSave} class="flex flex-col gap-4">
+<form method="post" action="?/save" use:enhance={track} class="flex flex-col gap-4">
   {#each SETTINGS_SECTIONS as section (section.id)}
-    <section
-      id={section.id}
-      data-settings-section
-      class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard"
-    >
+    <section id={section.id} class="scroll-mt-24 rounded-3xl bg-card p-6 shadow-hard">
       <h2 class="text-xl font-bold">{section.title}</h2>
       <p class="mt-1.5 max-w-prose text-[13px] leading-relaxed text-muted-foreground">
         {section.blurb}
