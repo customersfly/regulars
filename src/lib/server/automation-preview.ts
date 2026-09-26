@@ -51,8 +51,8 @@ export interface AutomationPreview {
   restaurantName: string;
 }
 
-/** The stand-in guest. Named, because two of these messages greet by name. */
-const SAMPLE_NAME = 'Sofia';
+/** The stand-in guest of every preview. Named, because some messages greet by name. */
+export const SAMPLE_GUEST: Recipient = { name: 'Sofia', unsubscribeToken: 'sample' };
 
 /** The stand-in friend the reward names, and a code the length of a real one. */
 const SAMPLE_FRIEND = 'Marco';
@@ -73,7 +73,6 @@ export function previewAutomation(
   // A real-length token, not a word: the text is measured against its link,
   // and a short stand-in would report a segment count no real message has.
   const offer = { token: generateToken() };
-  const guest = { name: SAMPLE_NAME, unsubscribeToken: 'sample' };
   const gifts = found.offers.map((o) => ({ description: o.description, promoCode: o.promoCode }));
   // The real promo code, not a stand-in: the SMS budget is measured against it.
   const gift = { description: found.description, promoCode: found.promoCode };
@@ -92,7 +91,7 @@ export function previewAutomation(
     label,
     when,
     blocked,
-    ...previewMessage(message, rest, guest, origin, texts)
+    ...previewMessage(message, rest, SAMPLE_GUEST, origin, texts)
   });
 
   const own: Record<AutomationType, () => PreviewStage[]> = {
