@@ -29,7 +29,7 @@ async function restWithPdf(bucket: FakeBucket, key = 'qr-pdf-test.pdf') {
 describe('GET /admin/restaurants/[id]/qr/pdf', () => {
   beforeEach(resetDb);
 
-  it('serves the stored bytes as an attachment named after the restaurant', async () => {
+  it('serves the stored bytes under the name the owner downloads them by', async () => {
     const bucket = fakeBucket();
     const rest = await restWithPdf(bucket);
 
@@ -38,7 +38,7 @@ describe('GET /admin/restaurants/[id]/qr/pdf', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/pdf');
     expect(res.headers.get('content-disposition')).toBe(
-      `attachment; filename="${rest.slug}-signup-qr.pdf"`
+      `attachment; filename="${rest.slug}-table-card.pdf"`
     );
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');

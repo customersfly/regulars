@@ -11,5 +11,5 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async (event) => {
   const { rest, partner } = await partnerFromParams(event);
   if (!partner.qrPdfKey) error(404, 'No card has been uploaded for this partner.');
-  return cardPdfFile(event.platform, partner.qrPdfKey, `${rest.slug}-${partner.key}-card.pdf`);
+  return cardPdfFile(event.platform, partner.qrPdfKey, rest.slug, partner.key);
 };

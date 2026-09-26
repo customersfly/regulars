@@ -1,6 +1,5 @@
 import { partnerFromParams } from '$lib/server/admin-routes';
-import { partnerSignupUrl } from '$lib/server/partners';
-import { qrFile, qrFormat } from '$lib/server/qr-files';
+import { qrFormat, signupQrFile } from '$lib/server/qr-files';
 import type { RequestHandler } from './$types';
 
 /**
@@ -10,9 +9,5 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async (event) => {
   const { rest, partner } = await partnerFromParams(event);
-  return qrFile(
-    partnerSignupUrl(event.url.origin, rest.slug, partner.key),
-    `${rest.slug}-${partner.key}-signup-qr`,
-    qrFormat(event.url)
-  );
+  return signupQrFile(event.url.origin, rest.slug, qrFormat(event.url), partner.key);
 };

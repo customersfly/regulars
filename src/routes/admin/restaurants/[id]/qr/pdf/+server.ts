@@ -12,5 +12,5 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async (event) => {
   const rest = await restaurantFromParams(event);
   if (!rest.qrPdfKey) error(404, 'No PDF has been uploaded for this restaurant.');
-  return cardPdfFile(event.platform, rest.qrPdfKey, `${rest.slug}-signup-qr.pdf`);
+  return cardPdfFile(event.platform, rest.qrPdfKey, rest.slug);
 };

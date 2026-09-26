@@ -12,5 +12,5 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async (event) => {
   const rest = await requireMembership(event, event.params.slug);
   if (!rest.qrPdfKey) error(404, 'No printable card has been made for this restaurant yet.');
-  return cardPdfFile(event.platform, rest.qrPdfKey, `${rest.slug}-table-card.pdf`);
+  return cardPdfFile(event.platform, rest.qrPdfKey, rest.slug);
 };

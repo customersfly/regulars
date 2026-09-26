@@ -18,5 +18,5 @@ export const GET: RequestHandler = async (event) => {
   if (!found) error(404, 'There is no partner code with that name.');
   if (!found.qrPdfKey) error(404, 'No card has been made for this partner yet.');
 
-  return cardPdfFile(event.platform, found.qrPdfKey, `${rest.slug}-${found.key}-card.pdf`);
+  return cardPdfFile(event.platform, found.qrPdfKey, rest.slug, found.key);
 };
