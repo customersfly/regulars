@@ -532,7 +532,7 @@
                   />
                 {:else}
                   <p class="rounded-xl border-2 border-dashed border-border p-4 {HINT}">
-                    Texts are off for this message, so only the email goes out. Switch them on below
+                    Texts are off for this message, so only the email goes out. Switch them on above
                     to see what the text would say.
                   </p>
                 {/if}
