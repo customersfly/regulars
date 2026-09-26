@@ -1,6 +1,6 @@
 <script lang="ts">
   import { broadcastPerMinute } from '$lib/constants';
-  import { CHIP } from './lamp';
+  import StatusChip, { type ChipTone } from './status-chip.svelte';
   import type { BroadcastSummary } from '$lib/server/broadcasts';
 
   let {
@@ -16,18 +16,17 @@
 
   const num = new Intl.NumberFormat('en-US');
 
-  // `live` is charcoal carrying the amber disc, the way the owner band marks a
-  // running restaurant; the rest are quiet.
-
-  const LABELS: Record<string, { text: string; tone: 'quiet' | 'live' | 'bad' }> = {
+  const LABELS: Record<string, { text: string; tone: ChipTone }> = {
     draft: { text: 'Draft', tone: 'quiet' },
     scheduled: { text: 'Scheduled', tone: 'quiet' },
     sending: { text: 'Sending', tone: 'live' },
     sent: { text: 'Sent', tone: 'quiet' },
-    cancelled: { text: 'Stopped', tone: 'bad' }
+    cancelled: { text: 'Stopped', tone: 'alert' }
   };
 
-  let label = $derived(LABELS[broadcast.status] ?? { text: broadcast.status, tone: 'quiet' });
+  let label = $derived(
+    LABELS[broadcast.status] ?? { text: broadcast.status, tone: 'quiet' as const }
+  );
   let total = $derived(broadcast.run?.plannedRecipients ?? 0);
   // `remaining` when the page has it, since `worked` is only a floor on a both-channel
   // run; never `sent + failed`, whose halves overlap and can exceed the denominator.
@@ -41,18 +40,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
-  <span
-    class="{CHIP} {label.tone === 'live'
-      ? 'bg-foreground text-background'
-      : label.tone === 'bad'
-        ? 'bg-destructive/10 text-destructive'
-        : 'bg-background text-foreground'}"
-  >
-    {#if label.tone === 'live'}
-      <span class="size-[7px] rounded-full bg-primary"></span>
-    {/if}
-    {label.text}
-  </span>
+  <StatusChip tone={label.tone}>{label.text}</StatusChip>
 
   {#if showCounts && broadcast.run}
     <span class="text-[13px] text-muted-foreground tabular-nums">
@@ -66,9 +54,9 @@
       {/if}
     </span>
     {#if broadcast.progress.failed > 0}
-      <span class="{CHIP} bg-destructive/10 text-destructive">
+      <StatusChip tone="alert">
         {num.format(broadcast.progress.failed)} couldn't be delivered
-      </span>
+      </StatusChip>
     {/if}
   {/if}
 </div>

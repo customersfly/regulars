@@ -5,7 +5,8 @@
   import SparklesIcon from '@lucide/svelte/icons/sparkles';
   import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import { sendsEmail, sendsSms } from '$lib/sms';
-  import { CHIP, SECTION_TEXT, SECTION_TITLE } from './lamp';
+  import { SECTION_TEXT, SECTION_TITLE } from './lamp';
+  import StatusChip, { type ChipTone } from './status-chip.svelte';
 
   interface Automation {
     /** The first offer in the set. */
@@ -90,8 +91,8 @@
   }
 
   // Paused outranks active: `canEmail` and `canSms` refuse while paused.
-  function state(status: string): { label: string; tone: 'live' | 'paused' | 'off' } {
-    if (paused && status === 'active') return { label: 'Paused', tone: 'paused' };
+  function state(status: string): { label: string; tone: ChipTone } {
+    if (paused && status === 'active') return { label: 'Paused', tone: 'alert' };
     return status === 'active' ? { label: 'Active', tone: 'live' } : { label: 'Off', tone: 'off' };
   }
 </script>
@@ -129,18 +130,9 @@
               >
                 {card.title}
               </a>
-              <span
-                class="{CHIP} shrink-0 whitespace-nowrap {status.tone === 'live'
-                  ? 'bg-foreground text-background'
-                  : status.tone === 'paused'
-                    ? 'bg-destructive/10 text-destructive'
-                    : 'bg-background text-muted-foreground'}"
-              >
-                {#if status.tone === 'live'}
-                  <span class="size-[7px] rounded-full bg-primary"></span>
-                {/if}
+              <StatusChip tone={status.tone} class="shrink-0 whitespace-nowrap">
                 {status.label}
-              </span>
+              </StatusChip>
             </div>
             <p class="mt-1 text-[13px] leading-snug text-muted-foreground">{card.when}</p>
           </div>

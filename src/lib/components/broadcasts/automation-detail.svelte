@@ -15,13 +15,16 @@
   import ChannelSwitch from './channel-switch.svelte';
   import OfferResults from './offer-results.svelte';
   import OfferSet from './offer-set.svelte';
+  import StatusChip from './status-chip.svelte';
   import {
     CARD,
     CARD_TITLE,
     CHARCOAL_BTN,
-    CHIP,
+    DIALOG,
     DIALOG_FOOT,
     DIALOG_HEAD,
+    DIALOG_TEXT,
+    DIALOG_TITLE,
     HINT,
     INPUT,
     LABEL,
@@ -42,13 +45,14 @@
   import type { AutomationTemplate } from '$lib/server/automations';
   import type { ReferralStats } from '$lib/server/referrals';
   import { USE_WORDING, redeemsInStore, redeemsOnline, type Redemption } from '$lib/redemption';
+  import type { SubmitFunction } from '@sveltejs/kit';
 
   // One automation's own page. Every preview is rendered by the same template
   // function the real send calls.
 
   interface Props {
+    /** The campaigns list this page belongs to. */
     backHref: string;
-    backLabel: string;
     copy: AutomationCopy;
     /** The offers this automation sends, active and in the set's own order. */
     offers: AutomationTemplate[];
@@ -84,7 +88,6 @@
 
   let {
     backHref,
-    backLabel,
     copy,
     offers,
     retired,
@@ -138,16 +141,10 @@
 
   // Posts a form and toasts. `closes` dismisses the dialog itself: an
   // `AlertDialog.Action` given `type="submit"` no longer closes on click.
-  function announce(success: string, closes = false) {
+  function announce(success: string, closes = false): SubmitFunction {
     return () => {
       if (closes) offOpen = false;
-      return async ({
-        result,
-        update
-      }: {
-        result: { type: string };
-        update: (opts?: { reset?: boolean }) => Promise<void>;
-      }) => {
+      return async ({ result, update }) => {
         await update({ reset: false });
         if (result.type === 'success') toast.success(success);
       };
@@ -161,7 +158,7 @@
     class="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
   >
     <ArrowLeftIcon class="size-4" />
-    {backLabel}
+    Campaigns
   </a>
 
   {#if message}
@@ -188,18 +185,9 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <!-- `h2`: the dashboard layout's header band is the page's `h1`. -->
         <h2 class="font-display text-3xl sm:text-4xl">{copy.title}</h2>
-        <span
-          class="{CHIP} {paused
-            ? 'bg-destructive/10 text-destructive'
-            : active
-              ? 'bg-foreground text-background'
-              : 'bg-background text-muted-foreground'}"
-        >
-          {#if active && !paused}
-            <span class="size-[7px] rounded-full bg-primary"></span>
-          {/if}
+        <StatusChip tone={paused ? 'alert' : active ? 'live' : 'off'}>
           {paused ? 'Paused' : active ? 'Active' : 'Off'}
-        </span>
+        </StatusChip>
       </div>
       <p class="mt-2 {SECTION_TEXT}">
         {copy.subtitle}
@@ -220,12 +208,12 @@
               </Button>
             {/snippet}
           </AlertDialog.Trigger>
-          <AlertDialog.Content class="gap-3.5 rounded-3xl p-6 sm:max-w-lg">
+          <AlertDialog.Content class={DIALOG}>
             <AlertDialog.Header class={DIALOG_HEAD}>
-              <AlertDialog.Title class="font-display text-2xl">
+              <AlertDialog.Title class={DIALOG_TITLE}>
                 Turn off the {copy.title.toLowerCase()}?
               </AlertDialog.Title>
-              <AlertDialog.Description class="text-[15px] leading-relaxed">
+              <AlertDialog.Description class={DIALOG_TEXT}>
                 Guests who qualify from now on get nothing, and nobody is told. Offers already sent
                 keep working. You can turn it back on whenever you like.
               </AlertDialog.Description>
@@ -529,11 +517,7 @@
                   <MailIcon class="size-3.5 shrink-0" />
                   <span class="truncate">{stage.email.subject}</span>
                 </p>
-                <EmailPreview
-                  subject={stage.email.subject}
-                  html={stage.email.html}
-                  class="h-110 rounded-xl"
-                />
+                <EmailPreview subject={stage.email.subject} html={stage.email.html} class="h-110" />
               </div>
               <div class="flex flex-col gap-2">
                 <p class="flex items-center gap-1.5 {HINT}">

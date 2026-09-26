@@ -626,11 +626,7 @@
           {broadcast.subject || 'No subject yet'}
         </p>
         <!-- srcdoc + sandbox="", so the composed body cannot run anything or reach the page. -->
-        <EmailPreview
-          subject={broadcast.subject}
-          html={previewHtml}
-          class="mt-1 h-130 rounded-xl"
-        />
+        <EmailPreview subject={broadcast.subject} html={previewHtml} class="mt-1 h-130" />
       </div>
     </section>
   {/if}
