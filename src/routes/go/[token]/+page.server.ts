@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { openOffer, redeemInStore, useOnline } from '$lib/server/offer-doors';
+import { formText } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -22,7 +23,7 @@ function isPrefetch(request: Request): boolean {
 }
 
 /** The gift the posted form names. */
-const itemOf = async (request: Request) => (await request.formData()).get('item')?.toString() ?? '';
+const itemOf = async (request: Request) => formText(await request.formData(), 'item');
 
 export const load: PageServerLoad = async ({ params, request }) => {
   const opened = await openOffer(params.token, { prefetch: isPrefetch(request) });

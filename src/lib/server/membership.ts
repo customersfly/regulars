@@ -1,9 +1,10 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
-import { isAdmin } from './auth';
+import { isAdmin, type SessionUser } from './auth';
 import { db } from './db';
 import { restaurant, restaurantMember } from './db/schema';
 import { loginUrlFor } from './redirect';
+import { modeOf } from '$lib/redemption';
 
 /**
  * Which restaurants an account may act on. The slug in the URL is untrusted
@@ -46,19 +47,27 @@ export async function restaurantsFor(account: { id: string; role?: string | null
 }
 
 /**
- * The restaurant an owner-facing route is looking at, verified. For an owner
- * the membership lookup is the whole authorization; for an admin the role is,
- * so the slug only has to exist.
+ * The signed-in account, if it may use the owner surface at all: an owner, or
+ * an admin, who is an owner of every restaurant. Which restaurant is a separate
+ * question (`requireMembership`).
  */
-export async function requireMembership(event: RequestEvent, slug: string) {
-  const { user: signedIn } = event.locals;
-  // `pathname`, not the whole URL: inside a form action the query string is
-  // the action marker, not the page's own.
-  if (!signedIn) redirect(302, loginUrlFor(event.url.pathname));
-  const admin = isAdmin(signedIn);
-  if (!admin && signedIn.role !== 'owner') error(403, 'This area is for restaurant owners.');
+export function ownerAccount(event: Pick<RequestEvent, 'locals' | 'url'>): SessionUser {
+  const { user } = event.locals;
+  if (!user) redirect(302, loginUrlFor(event.url));
+  if (!isAdmin(user) && user.role !== 'owner') error(403, 'This area is for restaurant owners.');
+  return user;
+}
 
-  const [row] = admin
+/**
+ * The restaurant a `/dashboard/[slug]/…` route is looking at, verified. For an
+ * owner the membership lookup is the whole authorization; for an admin the
+ * role is, so the slug only has to exist.
+ */
+export async function requireMembership(event: Pick<RequestEvent, 'locals' | 'url' | 'params'>) {
+  const account = ownerAccount(event);
+  const slug = event.params.slug ?? '';
+
+  const [row] = isAdmin(account)
     ? await db
         .select({ rest: restaurant })
         .from(restaurant)
@@ -68,10 +77,11 @@ export async function requireMembership(event: RequestEvent, slug: string) {
         .select({ rest: restaurant })
         .from(restaurantMember)
         .innerJoin(restaurant, eq(restaurant.id, restaurantMember.restaurantId))
-        .where(and(eq(restaurantMember.userId, signedIn.id), eq(restaurant.slug, slug)))
+        .where(and(eq(restaurantMember.userId, account.id), eq(restaurant.slug, slug)))
         .limit(1);
 
   // The same 404 whether the restaurant does not exist or is not theirs.
   if (!row) error(404, 'That restaurant was not found.');
-  return row.rest;
+  // Parsed here, once, as `restaurantFromParams` does for the admin's pages.
+  return { ...row.rest, redemption: modeOf(row.rest.redemption) };
 }

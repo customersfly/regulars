@@ -2,6 +2,7 @@ import { count, gte, eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, restaurant } from './db/schema';
 import { BY_DAY, localDay, localToday } from './dashboard-history';
+import { formatAge } from './time';
 import { addDays } from '$lib/dashboard/series';
 import { redeemsOnline, modeOf } from '$lib/redemption';
 
@@ -110,6 +111,11 @@ export interface RestaurantActivity {
   clicks: number;
   /** Seconds since the most recent signup, or null if nobody has ever signed up. Derived in SQL. */
   lastSignupAgeSeconds: number | null;
+  /**
+   * The same age in words. Finished on the server because `formatAge` is
+   * server-only, and the browser would re-derive an instant against its own clock.
+   */
+  lastSignup: string | null;
   /** Signups per local day for the last `SPARK_DAYS` days, oldest first, zero-filled. */
   signupDays: readonly number[];
 }
@@ -118,6 +124,7 @@ export const EMPTY_ACTIVITY: RestaurantActivity = {
   vips: 0,
   clicks: 0,
   lastSignupAgeSeconds: null,
+  lastSignup: null,
   signupDays: ZERO_WEEK
 };
 
@@ -140,10 +147,7 @@ export async function restaurantActivity(
       .from(customer)
       .groupBy(customer.restaurantId),
     db
-      .select({
-        restaurantId: offer.restaurantId,
-        clicks: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`
-      })
+      .select({ restaurantId: offer.restaurantId, clicks: count(offer.clickedAt) })
       .from(offer)
       .groupBy(offer.restaurantId),
 
@@ -164,16 +168,17 @@ export async function restaurantActivity(
       .groupBy(BY_DAY, restaurant.id, restaurant.timezone)
   ]);
 
-  const clicksBy = new Map(offers.map((row) => [row.restaurantId, Number(row.clicks)]));
+  const clicksBy = new Map(offers.map((row) => [row.restaurantId, row.clicks]));
   const sparkBy = sparklines(spark, now);
 
   return new Map(
     signups.map((row) => [
       row.restaurantId,
       {
-        vips: Number(row.vips),
+        vips: row.vips,
         clicks: clicksBy.get(row.restaurantId) ?? 0,
-        lastSignupAgeSeconds: Number(row.lastSignupAgeSeconds),
+        lastSignupAgeSeconds: row.lastSignupAgeSeconds,
+        lastSignup: formatAge(row.lastSignupAgeSeconds),
         signupDays: sparkBy.get(row.restaurantId) ?? ZERO_WEEK
       }
     ])
@@ -196,7 +201,7 @@ function sparklines(
       entry = { timezone: row.timezone, days: new Map() };
       byRestaurant.set(row.restaurantId, entry);
     }
-    entry.days.set(row.day, Number(row.value));
+    entry.days.set(row.day, row.value);
   }
 
   const series = new Map<string, number[]>();

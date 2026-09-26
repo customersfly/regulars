@@ -1,7 +1,6 @@
-import { error } from '@sveltejs/kit';
 import { requireMembership } from '$lib/server/membership';
-import { findPartner, partnerSignupUrl } from '$lib/server/partners';
-import { qrFile } from '$lib/server/qr-files';
+import { requirePartner } from '$lib/server/partners';
+import { signupQrFile } from '$lib/server/qr-files';
 import type { RequestHandler } from './$types';
 
 /**
@@ -14,13 +13,7 @@ import type { RequestHandler } from './$types';
  * matches nothing.
  */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
-  const found = await findPartner(rest.id, event.params.key);
-  if (!found) error(404, 'There is no partner code with that name.');
-
-  return qrFile(
-    partnerSignupUrl(event.url.origin, rest.slug, found.key),
-    `${rest.slug}-${found.key}-signup-qr`,
-    'png'
-  );
+  const rest = await requireMembership(event);
+  const partner = await requirePartner(rest.id, event.params.key);
+  return signupQrFile(event.url.origin, rest.slug, 'png', partner.key);
 };

@@ -24,11 +24,8 @@ export const load: PageServerLoad = async () => {
     .orderBy(desc(demoLead.createdAt));
 
   return {
-    leads: rows.map((row) => {
-      const ageSeconds = Number(row.ageSeconds);
-      // Formatted here because `formatAge` is server-only, and shipping the
-      // instant would have the browser re-derive it against a different clock.
-      return { ...row, ageSeconds, agoLabel: formatAge(ageSeconds) };
-    })
+    // Formatted here because `formatAge` is server-only, and shipping the
+    // instant would have the browser re-derive it against a different clock.
+    leads: rows.map((row) => ({ ...row, agoLabel: formatAge(row.ageSeconds) }))
   };
 };

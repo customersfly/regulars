@@ -1,20 +1,14 @@
 import { error, redirect } from '@sveltejs/kit';
 import { isAdmin } from '$lib/server/auth';
-import { restaurantChoicesFor } from '$lib/server/membership';
-import { loginUrlFor } from '$lib/server/redirect';
+import { ownerAccount, restaurantChoicesFor } from '$lib/server/membership';
 import { EMPTY_ACTIVITY, restaurantActivity } from '$lib/server/setup-state';
-import { formatAge } from '$lib/server/time';
 import type { PageServerLoad } from './$types';
 
 // The chooser: one restaurant redirects straight through; an admin always has
 // the choice, since `restaurantChoicesFor` lists every restaurant for them.
 export const load: PageServerLoad = async (event) => {
-  const { user } = event.locals;
-  if (!user) redirect(302, loginUrlFor(event.url.pathname));
+  const user = ownerAccount(event);
   const admin = isAdmin(user);
-  if (!admin && user.role !== 'owner') {
-    error(403, 'This area is for restaurant owners.');
-  }
 
   const restaurants = await restaurantChoicesFor(user);
   if (restaurants.length === 0) {
@@ -41,9 +35,7 @@ export const load: PageServerLoad = async (event) => {
         paused: r.pausedAt !== null,
         vips: seen.vips,
         clicks: seen.clicks,
-        // Formatted server-side, so the browser never re-derives it against its own clock.
-        lastSignup:
-          seen.lastSignupAgeSeconds === null ? null : formatAge(seen.lastSignupAgeSeconds),
+        lastSignup: seen.lastSignup,
         // The week's total is summed in the template from this series, not sent beside it.
         signupDays: seen.signupDays
       };

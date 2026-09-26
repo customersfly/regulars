@@ -10,7 +10,7 @@ import type { RequestHandler } from './$types';
  * the entire authorization.
  */
 export const GET: RequestHandler = async (event) => {
-  const rest = await requireMembership(event, event.params.slug);
+  const rest = await requireMembership(event);
   if (!rest.qrPdfKey) error(404, 'No printable card has been made for this restaurant yet.');
-  return cardPdfFile(event.platform, rest.qrPdfKey, `${rest.slug}-table-card.pdf`);
+  return cardPdfFile(event.platform, rest.qrPdfKey, rest.slug);
 };

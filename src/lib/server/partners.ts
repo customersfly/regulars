@@ -1,7 +1,8 @@
+import { error } from '@sveltejs/kit';
 import { and, asc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
-import { FETCH_DAYS, localDay } from './dashboard-history';
+import { historyStart, localDay } from './dashboard-history';
 import { REFERRAL_SOURCE, REFERRAL_SOURCE_ID } from './referrals';
 import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';
@@ -49,6 +50,13 @@ export async function findPartner(restaurantId: string, key: string): Promise<Pa
   return row;
 }
 
+/** The partner a route's `[key]` names, inside the restaurant the route resolved, or a 404. */
+export async function requirePartner(restaurantId: string, key: string): Promise<Partner> {
+  const found = await findPartner(restaurantId, key);
+  if (!found) error(404, 'There is no partner code with that name.');
+  return found;
+}
+
 export type CreatePartnerResult =
   { ok: true; partner: Partner } | { ok: false; reason: 'key-taken' };
 
@@ -86,14 +94,6 @@ export async function setPartnerRetired(
     .where(and(eq(partner.restaurantId, restaurantId), eq(partner.key, normalizePartnerKey(key))))
     .returning();
   return row;
-}
-
-/** Points a partner at its printable card, or at none. */
-export async function setPartnerPdf(partnerId: string, pdfKey: string | null): Promise<void> {
-  await db
-    .update(partner)
-    .set({ qrPdfKey: pdfKey, qrPdfUploadedAt: pdfKey ? new Date() : null })
-    .where(eq(partner.id, partnerId));
 }
 
 export interface SourceCounts {
@@ -142,9 +142,7 @@ export async function sourceCounts(
     .where(eq(customer.restaurantId, restaurantId))
     // By position, for the reason given in `signupSources`.
     .groupBy(sql`1`);
-  return new Map(
-    rows.map((r) => [r.partnerId, { signups: Number(r.signups), used: Number(r.used) }])
-  );
+  return new Map(rows.map(({ partnerId, ...counts }) => [partnerId, counts]));
 }
 
 const ZERO: SourceCounts = { signups: 0, used: 0 };
@@ -189,10 +187,7 @@ export async function signupSources(scope: {
     .from(customer)
     .leftJoin(offer, welcomeOfferJoin(scope.welcomeCampaignId))
     .where(
-      and(
-        eq(customer.restaurantId, scope.restaurantId),
-        gte(customer.createdAt, sql`now() - make_interval(days => ${FETCH_DAYS})`)
-      )
+      and(eq(customer.restaurantId, scope.restaurantId), gte(customer.createdAt, historyStart()))
     )
     // By position: Drizzle qualifies a column inside `group by` but not in the
     // select list, so repeating the expression would not match.
@@ -202,8 +197,8 @@ export async function signupSources(scope: {
   const series = new Map<string | null, { signups: DayPoint[]; used: DayPoint[] }>();
   for (const row of rows) {
     const entry = series.get(row.partnerId) ?? { signups: [], used: [] };
-    entry.signups.push({ day: row.day, value: Number(row.signups) });
-    entry.used.push({ day: row.day, value: Number(row.used) });
+    entry.signups.push({ day: row.day, value: row.signups });
+    entry.used.push({ day: row.day, value: row.used });
     series.set(row.partnerId, entry);
   }
 

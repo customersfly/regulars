@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
 import { csvDate } from './csv';
 import { db } from './db';
 import { customer, offer, partner } from './db/schema';
@@ -74,7 +74,7 @@ export async function listCustomers(
   const stats = await offerStats(rows.map((r) => r.id));
   return paged(
     rows.map((r) => ({ ...r, ...(stats.get(r.id) ?? EMPTY_STATS) })),
-    Number(totals?.total ?? 0),
+    totals.total,
     req
   );
 }
@@ -107,23 +107,14 @@ async function offerStats(customerIds: string[]) {
   const rows = await db
     .select({
       customerId: offer.customerId,
-      issued: count(),
-      clicked: sql<number>`count(*) filter (where ${offer.clickedAt} is not null)`,
-      redeemed: sql<number>`count(*) filter (where ${offer.redeemedAt} is not null)`
+      offersIssued: count(),
+      offersClicked: count(offer.clickedAt),
+      offersRedeemed: count(offer.redeemedAt)
     })
     .from(offer)
     .where(inArray(offer.customerId, customerIds))
     .groupBy(offer.customerId);
-  return new Map(
-    rows.map((r) => [
-      r.customerId,
-      {
-        offersIssued: Number(r.issued),
-        offersClicked: Number(r.clicked),
-        offersRedeemed: Number(r.redeemed)
-      }
-    ])
-  );
+  return new Map(rows.map(({ customerId, ...stats }) => [customerId, stats]));
 }
 
 /** A birthday as `MM-DD`, or empty: there is no year to render. */

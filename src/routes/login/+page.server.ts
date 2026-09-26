@@ -81,7 +81,7 @@ export const actions: Actions = {
     const formData = await event.request.formData();
     const email = emailFrom(formData);
     const otp = formText(formData, 'otp');
-    const target = safeRedirect(formData.get('redirect')?.toString());
+    const target = safeRedirect(formText(formData, 'redirect'));
 
     if (!email || !otp) return refuse(400, 'code', email, BAD_CODE);
 

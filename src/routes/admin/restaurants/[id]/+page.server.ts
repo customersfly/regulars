@@ -19,7 +19,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
   const row = await restaurantFromParams(event);
 
-  const [members, guests, offers] = await Promise.all([
+  const [members, [guests], offers] = await Promise.all([
     db
       .select({ id: user.id, email: user.email, name: user.name, role: user.role })
       .from(restaurantMember)
@@ -41,7 +41,7 @@ export const load: PageServerLoad = async (event) => {
     // A component cannot import `$lib/server`, so the full list travels with the data.
     setupChecks: SETUP_CHECKS,
     // `failedSends` is the layout's: its count rides the rail on every page.
-    activity: { guests: Number(guests[0]?.total ?? 0), ...offers },
+    activity: { guests: guests.total, ...offers },
     placesEnabled: isPlacesConfigured(),
     timezones: Intl.supportedValuesOf('timeZone')
   };

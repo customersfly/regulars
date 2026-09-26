@@ -8,11 +8,12 @@ import { requireMembership, restaurantChoicesFor, restaurantsFor } from './membe
 // The restaurant arrives in the URL as a public slug, so these assertions are
 // what stands between an owner and someone else's guest list.
 
-/** A request as the guard sees it: a signed-in user and a path to return to. */
-function eventFor(user: unknown): RequestEvent {
+/** A request as the guard sees it: a signed-in user, the slug in the URL and a path to return to. */
+function eventFor(user: unknown, slug: string): RequestEvent {
   return {
     locals: { user },
-    url: new URL('https://test.local/dashboard/whatever')
+    params: { slug },
+    url: new URL(`https://test.local/dashboard/${slug}`)
   } as unknown as RequestEvent;
 }
 
@@ -24,7 +25,7 @@ describe('requireMembership', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    const got = await requireMembership(eventFor(owner), rest.slug);
+    const got = await requireMembership(eventFor(owner, rest.slug));
 
     expect(got.id).toBe(rest.id);
     expect(got.slug).toBe(rest.slug);
@@ -36,7 +37,7 @@ describe('requireMembership', () => {
     const owner = await makeUser();
     await makeMember(owner.id, mine.id);
 
-    const thrown = await thrownBy(() => requireMembership(eventFor(owner), theirs.slug));
+    const thrown = await thrownBy(() => requireMembership(eventFor(owner, theirs.slug)));
 
     expect(thrown?.status).toBe(404);
   });
@@ -44,10 +45,10 @@ describe('requireMembership', () => {
   it('says the same thing for a restaurant that does not exist', async () => {
     // To somebody holding no membership, "not yours" and "no such thing" are the same answer.
     const owner = await makeUser();
-    const missing = await thrownBy(() => requireMembership(eventFor(owner), 'no-such-slug'));
+    const missing = await thrownBy(() => requireMembership(eventFor(owner, 'no-such-slug')));
 
     const rest = await makeRestaurant();
-    const notMine = await thrownBy(() => requireMembership(eventFor(owner), rest.slug));
+    const notMine = await thrownBy(() => requireMembership(eventFor(owner, rest.slug)));
 
     expect(missing?.status).toBe(404);
     expect(notMine?.status).toBe(missing?.status);
@@ -58,14 +59,14 @@ describe('requireMembership', () => {
     const owner = await makeUser();
     await makeMember(owner.id, rest.id);
 
-    expect((await thrownBy(() => requireMembership(eventFor(owner), rest.id)))?.status).toBe(404);
+    expect((await thrownBy(() => requireMembership(eventFor(owner, rest.id))))?.status).toBe(404);
   });
 
   it('refuses an owner with no memberships at all', async () => {
     const rest = await makeRestaurant();
     const stranger = await makeUser();
 
-    expect((await thrownBy(() => requireMembership(eventFor(stranger), rest.slug)))?.status).toBe(
+    expect((await thrownBy(() => requireMembership(eventFor(stranger, rest.slug))))?.status).toBe(
       404
     );
   });
@@ -75,7 +76,7 @@ describe('requireMembership', () => {
     const rest = await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
-    const got = await requireMembership(eventFor(admin), rest.slug);
+    const got = await requireMembership(eventFor(admin, rest.slug));
 
     expect(got.id).toBe(rest.id);
     expect(got.slug).toBe(rest.slug);
@@ -84,7 +85,7 @@ describe('requireMembership', () => {
   it('still tells an admin a restaurant that does not exist is not found', async () => {
     const admin = await makeUser({ role: 'admin' });
 
-    expect((await thrownBy(() => requireMembership(eventFor(admin), 'no-such-slug')))?.status).toBe(
+    expect((await thrownBy(() => requireMembership(eventFor(admin, 'no-such-slug'))))?.status).toBe(
       404
     );
   });
@@ -93,7 +94,7 @@ describe('requireMembership', () => {
     const rest = await makeRestaurant();
     const admin = await makeUser({ role: 'admin' });
 
-    expect((await thrownBy(() => requireMembership(eventFor(admin), rest.id)))?.status).toBe(404);
+    expect((await thrownBy(() => requireMembership(eventFor(admin, rest.id))))?.status).toBe(404);
   });
 
   it('refuses a staff account, which has no business on the owner surface', async () => {
@@ -102,13 +103,13 @@ describe('requireMembership', () => {
     const staff = await makeUser({ role: 'staff' });
     await makeMember(staff.id, rest.id);
 
-    expect((await thrownBy(() => requireMembership(eventFor(staff), rest.slug)))?.status).toBe(403);
+    expect((await thrownBy(() => requireMembership(eventFor(staff, rest.slug))))?.status).toBe(403);
   });
 
   it('sends a signed-out visitor to log in, with somewhere to come back to', async () => {
     const rest = await makeRestaurant();
 
-    const thrown = await thrownBy(() => requireMembership(eventFor(undefined), rest.slug));
+    const thrown = await thrownBy(() => requireMembership(eventFor(undefined, rest.slug)));
 
     expect(thrown?.status).toBe(302);
     expect(thrown?.location).toContain('/login');

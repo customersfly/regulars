@@ -1,3 +1,4 @@
+import type { Cookies } from '@sveltejs/kit';
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from './db';
 import { customer, demoLead, offer, rateLimit, restaurant, type Restaurant } from './db/schema';
@@ -7,6 +8,7 @@ import { leadNotificationEmail } from './email/templates/lead-notification';
 import { toE164 } from './sms/phone';
 import { offerItemsJson, parseItems } from './offer-items';
 import { upsertSeedOffer, upsertAutomation } from './automations';
+import { logError } from './log';
 import { CONTACT_EMAIL } from '$lib/constants';
 
 export const DEMO_SLUG = 'trattoria-sole';
@@ -109,10 +111,17 @@ export async function demoVisitor(restaurantId: string, token: string | undefine
   return row ? { ...row, items: parseItems(row.items) } : null;
 }
 
+/** What every walkthrough page starts from: the demo restaurant, and the visitor's own offer if their cookie names one. */
+export async function demoVisit(cookies: Cookies) {
+  const rest = await ensureDemoRestaurant();
+  return { rest, visitor: await demoVisitor(rest.id, cookies.get(DEMO_OFFER_COOKIE)) };
+}
+
 /**
  * Opportunistic purge, called from demo request handlers in place of a cron.
- * Demo leads are never purged. Failures are swallowed: a purge hiccup must
- * never break the demo itself.
+ * Demo leads are never purged. Stale rate-limit counters, which nothing else
+ * prunes, go too. Failures are swallowed: a purge hiccup must never break the
+ * demo itself.
  */
 export async function purgeDemoData(): Promise<void> {
   try {
@@ -129,7 +138,7 @@ export async function purgeDemoData(): Promise<void> {
       );
     await db.delete(rateLimit).where(lt(rateLimit.windowStart, sql`now() - interval '2 days'`));
   } catch (e) {
-    console.error('demo purge failed', e);
+    logError('demo: purge failed', e);
   }
 }
 
@@ -169,6 +178,6 @@ export async function captureDemoLead(name: string, email: string, phone: string
       }
     }
   } catch (e) {
-    console.error('demo lead capture failed', e);
+    logError('demo: lead capture failed', e);
   }
 }

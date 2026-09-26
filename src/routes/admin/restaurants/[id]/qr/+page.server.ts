@@ -1,8 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import { restaurantFromParams } from '$lib/server/admin-routes';
-import { db } from '$lib/server/db';
-import { restaurant } from '$lib/server/db/schema';
 import { findAutomation } from '$lib/server/automations';
 import {
   countsFor,
@@ -15,8 +12,14 @@ import {
 } from '$lib/server/partners';
 import { REFERRAL_SOURCE_ID } from '$lib/server/referrals';
 import { qrSvg } from '$lib/server/qr';
-import { QR_PDF_ACCEPT_ATTR, qrPdfPrompt, removeCardPdf, uploadCardPdf } from '$lib/server/qr-pdf';
-import { partnerKeyProblem } from '$lib/server/validation';
+import {
+  QR_PDF_ACCEPT_ATTR,
+  qrPdfPrompt,
+  removeCardPdf,
+  restaurantCard,
+  uploadCardPdf
+} from '$lib/server/qr-pdf';
+import { formText, partnerKeyProblem } from '$lib/server/validation';
 import { signupUrl } from '$lib/guest-links';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -33,9 +36,6 @@ export const load: PageServerLoad = async (event) => {
 
   const url = signupUrl(event.url.origin, rest.slug);
 
-  // No welcome offer, no prompt: a card printed then would advertise a gift nobody can claim.
-  const offerDescription = welcome?.description.trim();
-
   const counts = partners.length
     ? await sourceCounts(rest.id, welcome?.campaignId, rest.redemption)
     : new Map();
@@ -44,14 +44,12 @@ export const load: PageServerLoad = async (event) => {
   return {
     signupUrl: url,
     qrSvg: qrSvg(url),
-    prompt: offerDescription
-      ? qrPdfPrompt({
-          restaurantName: rest.name,
-          signupUrl: url,
-          offerDescription,
-          address: rest.address
-        })
-      : null,
+    prompt: qrPdfPrompt({
+      restaurantName: rest.name,
+      signupUrl: url,
+      offerDescription: welcome?.description,
+      address: rest.address
+    }),
     pdfAccept: QR_PDF_ACCEPT_ATTR,
     pdf: { uploaded: rest.qrPdfKey !== null, uploadedAt: rest.qrPdfUploadedAt },
     partners: partners.map((p) => {
@@ -75,16 +73,9 @@ export const load: PageServerLoad = async (event) => {
 
 const NAME_MAX = 80;
 
-/** Points the restaurant's row at its card, or at none. */
-const setCardKey = (id: string) => (key: string | null) =>
-  db
-    .update(restaurant)
-    .set({ qrPdfKey: key, qrPdfUploadedAt: key ? new Date() : null })
-    .where(eq(restaurant.id, id));
-
 async function retire(event: RequestEvent, retired: boolean) {
   const rest = await restaurantFromParams(event);
-  const key = String((await event.request.formData()).get('key') ?? '');
+  const key = formText(await event.request.formData(), 'key');
   const found = await setPartnerRetired(rest.id, key, retired);
   if (!found) return fail(404, { partnerMessage: 'There is no partner code with that name.' });
   return retired ? { partnerRetired: found.name } : { partnerRestored: found.name };
@@ -93,20 +84,20 @@ async function retire(event: RequestEvent, retired: boolean) {
 export const actions: Actions = {
   uploadPdf: async (event) => {
     const rest = await restaurantFromParams(event);
-    return uploadCardPdf(event, rest.qrPdfKey, setCardKey(rest.id));
+    return uploadCardPdf(event, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   removePdf: async (event) => {
     const rest = await restaurantFromParams(event);
-    return removeCardPdf(event, rest.qrPdfKey, setCardKey(rest.id));
+    return removeCardPdf(event, rest.qrPdfKey, restaurantCard(rest.id));
   },
 
   /** The key is printed on the code, so there is deliberately no rename action. */
   addPartner: async (event) => {
     const rest = await restaurantFromParams(event);
     const form = await event.request.formData();
-    const name = String(form.get('name') ?? '').trim();
-    const key = normalizePartnerKey(String(form.get('key') ?? ''));
+    const name = formText(form, 'name');
+    const key = normalizePartnerKey(formText(form, 'key'));
 
     // No echo of what was typed: the dialog keeps its own fields open on a refusal.
     if (!name) return fail(400, { partnerMessage: 'Give the partner a name.' });

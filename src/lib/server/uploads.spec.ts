@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { R2Bucket } from '@cloudflare/workers-types';
 import { fakeBucket } from '../../tests/support/r2';
+import { thrownBy } from '../../tests/support/thrown';
 import { getUpload, removeUpload, replaceUpload } from './uploads';
 
 /** The fallback is consulted only on a miss, never written to, and absent where unbound. */
@@ -28,15 +29,16 @@ function bucketWith(...keys: string[]) {
 
 type Fake = ReturnType<typeof bucketWith>;
 
-/** The shape the routes pass: `platform.env`, with the fallback only sometimes bound. */
+/** The shape the routes pass: `platform`, with the fallback only sometimes bound. */
 function envOf(uploads: Fake, fallback?: Fake) {
-  return { UPLOADS: uploads, UPLOADS_FALLBACK: fallback } as unknown as {
-    UPLOADS: R2Bucket;
-    UPLOADS_FALLBACK?: R2Bucket;
-  };
+  return { env: { UPLOADS: uploads, UPLOADS_FALLBACK: fallback } } as unknown as App.Platform;
 }
 
 describe('getUpload', () => {
+  it('fails plainly when no bucket is bound, rather than answering "not found"', async () => {
+    expect((await thrownBy(() => getUpload(undefined, 'logo.webp')))?.status).toBe(500);
+  });
+
   describe('where no fallback is bound — production and local dev', () => {
     it('serves from the only bucket there is', async () => {
       const uploads = bucketWith('logo.webp');

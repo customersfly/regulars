@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, testDb } from '../../../tests/support/db';
 import { makeCustomer, makeOffer, makeWelcomedGuest } from '../../../tests/support/seed';
+import { thrownBy } from '../../../tests/support/thrown';
 import { offer } from '$lib/server/db/schema';
 import { actions, load } from './+page.server';
 
@@ -41,12 +42,11 @@ function eventFor(
 
 /** Runs the load and returns the thrown redirect or error response. */
 async function visit(token: string, headers: Record<string, string> = {}, method = 'GET') {
-  try {
-    await load(eventFor(token, headers, method) as unknown as Parameters<typeof load>[0]);
-    throw new Error('load returned without redirecting');
-  } catch (thrown) {
-    return thrown as Thrown;
-  }
+  const thrown = await thrownBy(() =>
+    load(eventFor(token, headers, method) as unknown as Parameters<typeof load>[0])
+  );
+  if (!thrown) throw new Error('load returned without redirecting');
+  return thrown as Thrown;
 }
 
 /** Runs the load expecting page data. */
