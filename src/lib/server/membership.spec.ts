@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import { resetDb } from '../../tests/support/db';
+import { thrownBy } from '../../tests/support/thrown';
 import { makeMember, makeRestaurant, makeUser } from '../../tests/support/seed';
 import { requireMembership, restaurantChoicesFor, restaurantsFor } from './membership';
 
@@ -13,16 +14,6 @@ function eventFor(user: unknown): RequestEvent {
     locals: { user },
     url: new URL('https://test.local/dashboard/whatever')
   } as unknown as RequestEvent;
-}
-
-/** SvelteKit's `error`/`redirect` throw; this reads what they threw. */
-async function thrownBy(fn: () => Promise<unknown>) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number; location?: string };
-  }
 }
 
 describe('requireMembership', () => {

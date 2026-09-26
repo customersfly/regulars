@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../../tests/support/db';
+import { thrownBy } from '../../../../../tests/support/thrown';
 import { fakeBucket, type FakeBucket } from '../../../../../tests/support/r2';
 import { makeRestaurant, makeWelcome } from '../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
@@ -20,16 +21,6 @@ function eventFor(id: string, opts: { file?: File | null; bucket?: FakeBucket | 
     request: { formData: async () => form },
     platform
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
-}
-
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
 }
 
 function pdfFile(): File {

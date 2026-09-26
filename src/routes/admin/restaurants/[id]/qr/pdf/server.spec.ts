@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { restaurant } from '$lib/server/db/schema';
 import { resetDb } from '../../../../../../tests/support/db';
+import { thrownBy } from '../../../../../../tests/support/thrown';
 import { fakeBucket, type FakeBucket } from '../../../../../../tests/support/r2';
 import { makeRestaurant } from '../../../../../../tests/support/seed';
 import { GET } from './+server';
@@ -19,16 +20,6 @@ const eventFor = (id: string, bucket: FakeBucket | null, fallback?: FakeBucket) 
     url: new URL(`https://test.local/admin/restaurants/${id}/qr/pdf`),
     platform: bucket === null ? undefined : { env: { UPLOADS: bucket, UPLOADS_FALLBACK: fallback } }
   }) as unknown as Parameters<typeof GET>[0];
-
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
-}
 
 const BODY = new TextEncoder().encode('%PDF-1.7\nfake body');
 

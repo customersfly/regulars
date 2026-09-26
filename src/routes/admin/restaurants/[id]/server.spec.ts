@@ -4,6 +4,7 @@ import { db } from '$lib/server/db';
 import { offerTemplate, restaurant, restaurantMember, user } from '$lib/server/db/schema';
 import { upsertAutomation, findAutomation } from '$lib/server/automations';
 import { resetDb } from '../../../../tests/support/db';
+import { thrownBy } from '../../../../tests/support/thrown';
 import { emailSpy, resetProviders, sentTo } from '../../../../tests/support/providers';
 import { makeMember, makeRestaurant, makeUser, makeWelcome } from '../../../../tests/support/seed';
 import { actions } from './+page.server';
@@ -25,16 +26,6 @@ function eventFor(id: string, fields: Record<string, string>) {
 
 /** A `fail()` return, which is a value rather than a throw. */
 type Failure = { status: number; data: Record<string, string | undefined> };
-
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
-}
 
 const membershipsOf = (userId: string) =>
   db

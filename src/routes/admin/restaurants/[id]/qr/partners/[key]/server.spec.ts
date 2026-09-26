@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findPartner } from '$lib/server/partners';
 import { resetDb } from '../../../../../../../tests/support/db';
+import { thrownBy } from '../../../../../../../tests/support/thrown';
 import { fakeBucket, type FakeBucket } from '../../../../../../../tests/support/r2';
 import { makePartner, makeRestaurant, makeWelcome } from '../../../../../../../tests/support/seed';
 import { actions, load } from './+page.server';
@@ -20,16 +21,6 @@ function eventFor(id: string, key: string, opts: { file?: File | null; bucket?: 
     request: { formData: async () => form },
     platform: { env: { UPLOADS: opts.bucket ?? fakeBucket() } }
   } as unknown as Parameters<typeof load>[0] & Parameters<typeof actions.uploadPdf>[0];
-}
-
-/** SvelteKit's `error` throws; this reads what it threw. */
-async function thrownBy(fn: () => unknown) {
-  try {
-    await fn();
-    return null;
-  } catch (e) {
-    return e as { status?: number };
-  }
 }
 
 const pdfFile = () => new File(['%PDF-1.7\nfake body'], 'card.pdf', { type: 'application/pdf' });
