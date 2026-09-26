@@ -231,7 +231,6 @@
               <div
                 class="mx-auto size-24 shrink-0 rounded-lg bg-white p-1.5 sm:mx-0 [&_svg]:size-full"
               >
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 {@html partner.qrSvg}
               </div>
 

@@ -32,7 +32,6 @@
   <div class="mt-5 flex flex-wrap items-start gap-6">
     <!-- A printed code is black on white whatever the console's theme. -->
     <div class="w-44 shrink-0 rounded-xl bg-white p-3 ring-1 ring-border [&_svg]:size-full">
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       {@html qrSvg}
     </div>
     <div class="flex min-w-56 flex-1 flex-col gap-5">
