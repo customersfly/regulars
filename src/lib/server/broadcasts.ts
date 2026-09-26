@@ -133,7 +133,7 @@ export async function countRecipients(
     .select({ n: count() })
     .from(customer)
     .where(audienceWhere(restaurantId, opts));
-  return Number(row?.n ?? 0);
+  return row.n;
 }
 
 /** A run in progress, as the drain and the progress count read it. */
@@ -189,7 +189,7 @@ async function countRemainingRecipients(
     .select({ n: count() })
     .from(customer)
     .where(owedByRun(restaurantId, run, channels));
-  return Number(row?.n ?? 0);
+  return row.n;
 }
 
 /** Recipients by state, messages by channel, per run. */

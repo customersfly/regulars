@@ -112,7 +112,7 @@ function birthdayWhere(scope: BirthdayScope) {
 /** The audience size, for the run's denominator. */
 async function countBirthdayGuests(scope: BirthdayScope) {
   const [row] = await db.select({ n: count() }).from(customer).where(birthdayWhere(scope));
-  return Number(row?.n ?? 0);
+  return row.n;
 }
 
 /**

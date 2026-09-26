@@ -210,7 +210,7 @@ export async function listFailedSends(
       campaignName: r.campaignName,
       blockedReason: blockingReason(r)
     })),
-    Number(totals?.total ?? 0),
+    totals.total,
     req
   );
 }
@@ -221,7 +221,7 @@ export async function countFailedSends(restaurantId: string): Promise<number> {
     .select({ total: count() })
     .from(message)
     .where(and(eq(message.restaurantId, restaurantId), eq(message.status, 'failed')));
-  return Number(row?.total ?? 0);
+  return row.total;
 }
 
 /** Failed-send counts for every restaurant at once; restaurants with none are absent from the map. */
@@ -231,7 +231,7 @@ export async function failedSendCounts(): Promise<Map<string, number>> {
     .from(message)
     .where(eq(message.status, 'failed'))
     .groupBy(message.restaurantId);
-  return new Map(rows.map((row) => [row.restaurantId, Number(row.total)]));
+  return new Map(rows.map((row) => [row.restaurantId, row.total]));
 }
 
 type Joined = {
