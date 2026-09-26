@@ -1,4 +1,5 @@
 import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll } from 'vitest';
 
 /**
  * HTTP interception, for the two spec files that test the provider adapters
@@ -11,6 +12,13 @@ import { setupServer } from 'msw/node';
  * reaches the network fails loudly rather than quietly calling Resend.
  */
 export const server = setupServer();
+
+/** Runs `server` for the calling spec file, dropping each test's handlers after it. */
+export function interceptRequests(): void {
+  beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+  afterEach(() => server.resetHandlers());
+  afterAll(() => server.close());
+}
 
 export const RESEND_SEND_URL = 'https://api.resend.com/emails';
 export const TWILIO_SEND_URL =
