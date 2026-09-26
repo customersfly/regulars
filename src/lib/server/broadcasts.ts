@@ -331,7 +331,6 @@ export function emptyBroadcast(): BroadcastSummary {
   };
 }
 
-/** The restaurant's offer templates, for the compose form's picker. */
 /** A library offer as the composer and the library list show it. */
 export interface LibraryOffer {
   id: string;
@@ -342,6 +341,7 @@ export interface LibraryOffer {
   orderingUrl: string | null;
 }
 
+/** The restaurant's offer templates, automations' own included; `campaignId` tells them apart. */
 export async function listTemplates(restaurantId: string) {
   return db
     .select({
