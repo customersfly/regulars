@@ -204,13 +204,12 @@ export async function upsertAutomation(
   restaurantId: string,
   type: AutomationType,
   values: OfferValues & {
-    name?: string;
     channels?: string;
     statusOnCreate?: 'active' | 'draft';
   }
 ): Promise<void> {
   const policy = AUTOMATION_POLICY[type];
-  const name = values.name ?? policy.name;
+  const { name } = policy;
 
   const templateValues = {
     name,
