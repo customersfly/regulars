@@ -1,4 +1,4 @@
-import { generateOfferToken } from './codes';
+import { generateToken } from './codes';
 import { compose, type Message, type Sender } from './messages';
 import { redeemsInStore, modeOf } from '$lib/redemption';
 import type { AutomationCampaign, AutomationType } from './automations';
@@ -52,7 +52,7 @@ export function previewAutomation(
 ): AutomationPreview {
   // A real-length token, not a word: the text is measured against its link,
   // and a short stand-in would report a segment count no real message has.
-  const offer = { token: generateOfferToken() };
+  const offer = { token: generateToken() };
   const guest = { name: SAMPLE_NAME, unsubscribeToken: 'sample' };
   const gifts = found.offers.map((o) => ({ description: o.description, promoCode: o.promoCode }));
   // The real promo code, not a stand-in: the SMS budget is measured against it.

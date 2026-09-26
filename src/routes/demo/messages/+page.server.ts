@@ -1,4 +1,4 @@
-import { generateOfferToken } from '$lib/server/codes';
+import { generateToken } from '$lib/server/codes';
 import { giftsToShow } from '$lib/server/offer-items';
 import { DEMO_OFFER_COOKIE, DEMO_SLUG, demoVisitor, ensureDemoRestaurant } from '$lib/server/demo';
 import { compose, type Message } from '$lib/server/messages';
@@ -30,7 +30,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   // The visitor's own offer, or a real-length stand-in: a short placeholder
   // would leave the text room the real send has to clamp, and report a segment
   // count no real message has. The previews are sandboxed, so no link is followed.
-  const offer = { token: visitor?.token ?? generateOfferToken() };
+  const offer = { token: visitor?.token ?? generateToken() };
   const guest = {
     name: visitor?.name ?? 'Sofia',
     unsubscribeToken: visitor?.unsubscribeToken ?? 'sample'

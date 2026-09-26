@@ -19,7 +19,7 @@ export interface BroadcastSmsData {
 
 /**
  * How many septets the owner's SMS body may use. The offer arm measures a
- * representative token: `generateOfferToken` is always 32 characters, so the
+ * representative token: `generateToken` is always 32 characters, so the
  * budget is exact before any offer exists. The promo code varies per template.
  */
 export function smsBodyBudget(opts: {

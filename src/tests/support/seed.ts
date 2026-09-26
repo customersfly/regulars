@@ -12,7 +12,7 @@ import {
   restaurantMember,
   user
 } from '$lib/server/db/schema';
-import { generateOfferToken } from '$lib/server/codes';
+import { generateToken } from '$lib/server/codes';
 import { DEFAULT_PER_PAGE, type PageRequest } from '$lib/server/paging';
 import { testDb } from './db';
 
@@ -55,7 +55,7 @@ export async function makeUser(over: Insert<typeof user> = {}) {
   const [row] = await db
     .insert(user)
     .values({
-      id: `user-${i}-${generateOfferToken()}`,
+      id: `user-${i}-${generateToken()}`,
       name: `Owner ${i}`,
       email: `owner${i}@test.local`,
       role: 'owner',
@@ -84,7 +84,7 @@ export async function makeCustomer(restaurantId: string, over: Insert<typeof cus
       // A real NANP number: `toE164` rejects a lazier fake.
       phone: `+1212555${String(1000 + (i % 9000)).padStart(4, '0')}`,
       emailConsentAt: new Date(),
-      unsubscribeToken: `unsub-${i}-${generateOfferToken()}`,
+      unsubscribeToken: `unsub-${i}-${generateToken()}`,
       ...over
     })
     .returning();
@@ -254,7 +254,7 @@ export async function makeOffer(
       customerId: where.customerId,
       campaignId: where.campaignId,
       runId: where.runId ?? null,
-      token: generateOfferToken(),
+      token: generateToken(),
       ...offerOver
     })
     .returning();

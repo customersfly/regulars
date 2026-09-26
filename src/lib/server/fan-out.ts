@@ -5,7 +5,7 @@ import { deliver, heldBudget, Pacer, runLedger, sendBudget, type SmsBudget } fro
 import { isEmailConfigured } from './email/resend';
 import { compose, type Message, type Sender } from './messages';
 import { ensureOfferItems, issueOffer, listOfferItems, type PlannedItem } from './offer-items';
-import { generateOfferToken } from './codes';
+import { generateToken } from './codes';
 import { emailEligibleRow, smsEligibleRow } from './sending';
 import { toE164 } from './sms/phone';
 import { isSmsConfigured } from './sms/twilio';
@@ -193,7 +193,7 @@ async function ensureOffer(
       // Offer and gift in one statement; it returns everything the message
       // needs, so the per-recipient path stays at one query.
       const created = await issueOffer(
-        { ...args, token: generateOfferToken(), runId: args.runId },
+        { ...args, token: generateToken(), runId: args.runId },
         items
       );
       return { id: created.id, token: created.token, promoCode: created.items[0].promoCode };

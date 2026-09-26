@@ -2,7 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { db } from './db';
 import { customer, offer } from './db/schema';
 import { findAutomation, plannedItemsFor, type AutomationCampaign } from './automations';
-import { generateOfferToken } from './codes';
+import { generateToken } from './codes';
 import { deliver, recordLedger, signupBudget, type LegOutcome } from './delivery';
 import { purgeDemoData, type Restaurant } from './demo';
 import { sendEmail } from './email/resend';
@@ -410,7 +410,7 @@ async function admit(
         birthdayDay: input.birthdayDay,
         emailConsentAt: new Date(),
         smsConsentAt: new Date(),
-        unsubscribeToken: generateOfferToken(),
+        unsubscribeToken: generateToken(),
         partnerId: partner?.id ?? null,
         referredByCustomerId: referrer?.id ?? null
       })
@@ -457,7 +457,7 @@ async function welcomeOffer(
     try {
       const created = await issueOffer(
         {
-          token: generateOfferToken(),
+          token: generateToken(),
           restaurantId,
           customerId,
           campaignId: welcome.campaignId
