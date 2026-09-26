@@ -1,4 +1,4 @@
-import { asc, eq, like, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { emailSpy, resetProviders, smsSpy } from '../../tests/support/providers';
@@ -17,7 +17,7 @@ import {
   makeWelcomedOffer,
   FIRST_PAGE
 } from '../../tests/support/seed';
-import { customer, message, rateLimit } from './db/schema';
+import { customer, message } from './db/schema';
 import { listFailedSends, retryMessage, sendStopped, type RetryFailure } from './retries';
 
 const ORIGIN = 'https://test.local';
@@ -323,17 +323,14 @@ describe('retryMessage', () => {
 
     for (let i = 0; i < 5; i++) await retryMessage(rest.id, row.id, ORIGIN);
 
-    const db = await testDb();
-    expect(await db.select().from(rateLimit).where(like(rateLimit.key, 'retry:%'))).toHaveLength(0);
+    expect((await rateLimitCounts('retry:')).size).toBe(0);
   });
 
   it('consumes exactly one allowance for a genuine attempt', async () => {
     const { rest, row } = await failedWelcome();
     await retryMessage(rest.id, row.id, ORIGIN);
 
-    const db = await testDb();
-    const [limit] = await db.select().from(rateLimit).where(like(rateLimit.key, 'retry:email:%'));
-    expect(limit.count).toBe(1);
+    expect(await rateLimitCount(`retry:email:${rest.id}`)).toBe(1);
   });
 
   it('rewrites the error when the provider declines on its own limits', async () => {
@@ -526,9 +523,7 @@ describe('retryMessage', () => {
     expect(after.status).toBe('skipped');
     expect(after.error).toContain('21610');
 
-    const db = await testDb();
-    const [guest] = await db.select().from(customer).where(eq(customer.id, cust.id));
-    expect(guest.smsOptedOutAt).not.toBeNull();
+    expect((await findRow(customer, cust.id)).smsOptedOutAt).not.toBeNull();
 
     // Billed, so the spend is not handed back.
     expect(await rateLimitCount(`sms:rest:${rest.id}`)).toBe(1);

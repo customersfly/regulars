@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, testDb } from '../../tests/support/db';
+import { findRow, resetDb, testDb } from '../../tests/support/db';
 import { unpaced } from '../../tests/support/pacing';
 import { exhaustRateLimit, rateLimitCounts } from '../../tests/support/rate-limit';
 import { resetProviders, sentTo, smsSpy } from '../../tests/support/providers';
@@ -212,9 +212,7 @@ describe('the reminder stage by text', () => {
     const [sms] = (await rowsFor(off.id)).filter((r) => r.channel === 'sms');
     expect(sms.status).toBe('skipped');
 
-    const db = await testDb();
-    const [guest] = await db.select().from(customer).where(eq(customer.id, cust.id));
-    expect(guest.smsOptedOutAt).toBeInstanceOf(Date);
+    expect((await findRow(customer, cust.id)).smsOptedOutAt).toBeInstanceOf(Date);
   });
 
   it('leaves the guest owed a text when the day’s budget is gone, and claims nothing', async () => {

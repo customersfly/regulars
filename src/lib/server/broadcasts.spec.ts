@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findRow, resetDb, testDb } from '../../tests/support/db';
 import {
@@ -24,8 +23,6 @@ import {
 } from './broadcasts';
 import { campaign, campaignRun, offer } from './db/schema';
 import { consumeRateLimit } from './rate-limit';
-
-const statusOf = (campaignId: string) => findRow(campaign, campaignId);
 
 describe('countRecipients', () => {
   beforeEach(resetDb);
@@ -82,7 +79,7 @@ describe('saveBroadcast', () => {
 
     const again = await saveBroadcast(rest.id, { ...input, subject: 'Changed' }, id);
     expect(again).toEqual({ ok: true, id });
-    expect((await statusOf(id)).subject).toBe('Changed');
+    expect((await findRow(campaign, id)).subject).toBe('Changed');
   });
 
   it('refuses to edit a broadcast that is already going out', async () => {
@@ -163,8 +160,7 @@ describe('ensureRun', () => {
     const broadcast = await makeBroadcast(rest.id, { status: 'sending' });
     const { id } = await ensureRun(broadcast.id, 42);
 
-    const db = await testDb();
-    const [run] = await db.select().from(campaignRun).where(eq(campaignRun.id, id));
+    const run = await findRow(campaignRun, id);
     expect(run.status).toBe('running');
     expect(run.plannedRecipients).toBe(42);
   });
@@ -206,7 +202,7 @@ describe('startBroadcast', () => {
 
     const result = await startBroadcast(rest.id, broadcast.id);
     expect(result).toEqual({ ok: true, scheduled: false });
-    expect((await statusOf(broadcast.id)).status).toBe('sending');
+    expect((await findRow(campaign, broadcast.id)).status).toBe('sending');
 
     const db = await testDb();
     const [run] = await db.select().from(campaignRun);
@@ -222,7 +218,7 @@ describe('startBroadcast', () => {
       scheduled: true
     });
 
-    const row = await statusOf(broadcast.id);
+    const row = await findRow(campaign, broadcast.id);
     expect(row.status).toBe('scheduled');
     expect(row.scheduledFor).toEqual(when);
 
@@ -236,7 +232,7 @@ describe('startBroadcast', () => {
       ok: false,
       reason: 'past-schedule'
     });
-    expect((await statusOf(broadcast.id)).status).toBe('draft');
+    expect((await findRow(campaign, broadcast.id)).status).toBe('draft');
   });
 
   it('lets only one of two submissions start the same broadcast', async () => {
@@ -267,7 +263,7 @@ describe('startBroadcast', () => {
       reason: 'rate-limited'
     });
 
-    const row = await statusOf(broadcast.id);
+    const row = await findRow(campaign, broadcast.id);
     expect(row.status).toBe('draft');
     expect(row.scheduledFor).toBeNull();
     const db = await testDb();
@@ -299,7 +295,7 @@ describe('startBroadcast', () => {
       ok: false,
       reason
     });
-    expect((await statusOf(broadcast.id)).status).toBe('draft');
+    expect((await findRow(campaign, broadcast.id)).status).toBe('draft');
   });
 
   it('refuses when there is nobody to send to', async () => {
@@ -350,10 +346,9 @@ describe('cancelBroadcast', () => {
     const run = await makeRun(broadcast.id);
 
     expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
-    expect((await statusOf(broadcast.id)).status).toBe('cancelled');
+    expect((await findRow(campaign, broadcast.id)).status).toBe('cancelled');
 
-    const db = await testDb();
-    const [after] = await db.select().from(campaignRun).where(eq(campaignRun.id, run.id));
+    const after = await findRow(campaignRun, run.id);
     expect(after.status).toBe('cancelled');
     expect(after.finishedAt).toBeInstanceOf(Date);
   });
@@ -394,12 +389,11 @@ describe('cancelBroadcast', () => {
 
     expect(await cancelBroadcast(rest.id, broadcast.id)).toBe(true);
 
-    const db = await testDb();
-    const [keptMailed] = await db.select().from(offer).where(eq(offer.id, mailedOffer.id));
+    const keptMailed = await findRow(offer, mailedOffer.id);
     // The builder hands back the gifts alongside the row; only the row is compared.
     const { items: _mailedGifts, ...mintedMailed } = mailedOffer;
     expect(keptMailed).toEqual(mintedMailed);
-    const [keptOrphan] = await db.select().from(offer).where(eq(offer.id, orphan.id));
+    const keptOrphan = await findRow(offer, orphan.id);
     const { items: _orphanGifts, ...mintedOrphan } = orphan;
     expect(keptOrphan).toEqual(mintedOrphan);
   });

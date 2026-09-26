@@ -415,15 +415,15 @@ export async function retryMessage(
   }
 }
 
+/** The failed row as `retryMessage` read it, with what its claim compares. */
+type ClaimedRow = Joined & { campaignId: string; customerId: string; attempts: number };
+
 /**
  * The retry's ledger adapter: the claim is a compare-and-set bumping `attempts`
  * on the failed row itself, which stays `failed` while the provider is called.
  * Every outcome is written back onto that row, with the recipient as dialled.
  */
-function retryLedger(
-  row: Joined & { campaignId: string; customerId: string; attempts: number },
-  restaurantId: string
-): Ledger {
+function retryLedger(row: ClaimedRow, restaurantId: string): Ledger {
   const write = async (values: Partial<typeof message.$inferInsert>) => {
     await db.update(message).set(values).where(eq(message.id, row.id));
   };
@@ -478,10 +478,7 @@ function retryLedger(
  * folded in because the compare-and-set only serialises retries of the same
  * row; two admins retrying two failed rows for one offer would otherwise both send.
  */
-function claimGuards(
-  row: Joined & { campaignId: string; customerId: string; attempts: number },
-  restaurantId: string
-) {
+function claimGuards(row: ClaimedRow, restaurantId: string) {
   const one = { one: sql<number>`1` };
 
   return [
