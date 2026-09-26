@@ -67,14 +67,14 @@ export const actions: Actions = {
     if (!rest) error(404, 'Restaurant not found');
 
     const formData = await event.request.formData();
-    const lead = formData.get('lead') === 'on';
+    // As typed, for the form to show again; `parseSignup` normalises.
     const values = {
       name: formText(formData, 'name'),
-      email: formText(formData, 'email').toLowerCase(),
+      email: formText(formData, 'email'),
       phone: formText(formData, 'phone'),
       birthdayMonth: formText(formData, 'birthdayMonth'),
       birthdayDay: formText(formData, 'birthdayDay'),
-      lead
+      lead: formData.get('lead') === 'on'
     };
 
     const parsed = parseSignup({
@@ -105,8 +105,9 @@ export const actions: Actions = {
       return fail(409, { values, message: 'Looks like you just signed up. Check your email.' });
     }
 
-    if (rest.isDemo && lead) {
-      await captureDemoLead(values.name, values.email, values.phone);
+    if (rest.isDemo && values.lead) {
+      const { name, email, phone } = parsed.input;
+      await captureDemoLead(name, email, phone);
     }
 
     // The copy says "check your email", never "you unsubscribed": the reason
