@@ -12,6 +12,7 @@
 
 <script lang="ts">
   import { rail } from '$lib/actions/rail';
+  import { formatCount } from '$lib/format';
   import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
   import { cn } from '$lib/utils';
 
@@ -49,7 +50,9 @@
         )}
       >
         <span>
-          {tab.label}{#if tab.count}<span class="tabular-nums">&nbsp;· {tab.count}</span>{/if}
+          {tab.label}{#if tab.count}<span class="tabular-nums"
+              >&nbsp;· {formatCount(tab.count)}</span
+            >{/if}
         </span>
         {#if tab.external}
           <ArrowUpRightIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
