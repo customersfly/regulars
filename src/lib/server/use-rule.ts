@@ -1,5 +1,5 @@
-import { isNotNull, or, sql } from 'drizzle-orm';
-import { offer, restaurant } from './db/schema';
+import { and, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { customer, offer, restaurant } from './db/schema';
 import type { Redemption } from '$lib/redemption';
 
 /**
@@ -29,6 +29,17 @@ function usedWhere(mode: Redemption) {
  */
 export function countUsed(mode: Redemption) {
   return sql<number>`count(${offer.id}) filter (where ${usedWhere(mode)})::int`;
+}
+
+/**
+ * Each guest's welcome offer, as the condition of a LEFT JOIN from `customer`,
+ * for the "used" half of a count. `offer_customer_active_uq` gives a guest at
+ * most one, so the join cannot fan out; with no welcome campaign it finds none.
+ */
+export function welcomeOfferJoin(welcomeCampaignId: string | undefined) {
+  return welcomeCampaignId
+    ? and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))
+    : sql`false`;
 }
 
 /**

@@ -8,7 +8,7 @@ import { uniqueViolationConstraint } from './validation';
 import type { DayPoint } from '$lib/dashboard/series';
 import type { SourceStats } from '$lib/dashboard/stats';
 import type { Redemption } from '$lib/redemption';
-import { countUsed } from './use-rule';
+import { countUsed, welcomeOfferJoin } from './use-rule';
 import { signupUrl } from '$lib/guest-links';
 import { DIRECT_SOURCE } from '$lib/constants';
 
@@ -102,15 +102,6 @@ export interface SourceCounts {
   /** Of those, the ones who have used their welcome offer, through a door the restaurant has. */
   used: number;
 }
-
-/**
- * The welcome offer joined to each guest, for the "used" half of a count.
- * `offer_customer_active_uq` gives a guest at most one, so the join cannot fan out.
- */
-const welcomeOfferJoin = (welcomeCampaignId: string | undefined) =>
-  welcomeCampaignId
-    ? and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))
-    : sql`false`;
 
 /**
  * Where a guest came from, as one key: the referrals sentinel for a friend's

@@ -2,7 +2,7 @@ import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import { campaign, customer, message, offer, restaurant } from './db/schema';
 import { referralCampaign } from './sending';
-import { qualifiedAt } from './use-rule';
+import { qualifiedAt, welcomeOfferJoin } from './use-rule';
 import { firstName } from '$lib/guest-name';
 import { signupPath } from '$lib/guest-links';
 
@@ -118,13 +118,7 @@ export async function referralStats(
       })
       .from(customer)
       .innerJoin(restaurant, eq(restaurant.id, customer.restaurantId))
-      // `offer_customer_active_uq` gives a guest at most one welcome offer, so this cannot fan out.
-      .leftJoin(
-        offer,
-        welcomeCampaignId
-          ? and(eq(offer.customerId, customer.id), eq(offer.campaignId, welcomeCampaignId))
-          : sql`false`
-      )
+      .leftJoin(offer, welcomeOfferJoin(welcomeCampaignId))
       .where(and(eq(customer.restaurantId, restaurantId), isNotNull(customer.referredByCustomerId)))
   ]);
   return { invited: invites.n, joined: friends.joined, qualified: friends.qualified };
