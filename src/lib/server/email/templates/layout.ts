@@ -28,8 +28,6 @@ export const PALETTE = {
   amber: '#ffc921',
   /** --primary-ink: amber dark enough to read as text or a border */
   amberInk: '#985700',
-  /** --accent: a warm tint. The ticket and code blocks are filled in `INK` now. */
-  amberTint: '#f5ecd8',
   /** --primary-foreground: text on the lamp */
   onAmber: '#241e1a'
 } as const;
@@ -67,10 +65,10 @@ export const INK: Record<GuestAccentKey, EmailInk> = {
  * CustomersFly's own mail knows no restaurant, so it prints in charcoal: the
  * masthead rule and the code block. Its one button is the lamp instead.
  */
-export const PLATFORM_INK: EmailInk = { fill: PALETTE.ink, onFill: CREAM };
+const PLATFORM_INK: EmailInk = { fill: PALETTE.ink, onFill: CREAM };
 
 /** The lamp, for the single button on CustomersFly's own mail. */
-export const LAMP: EmailInk = { fill: PALETTE.amber, onFill: PALETTE.onAmber };
+const LAMP: EmailInk = { fill: PALETTE.amber, onFill: PALETTE.onAmber };
 
 /** The ink to print a guest email in: the restaurant's stored accent, else the house amber. */
 export function emailInk(accent?: string | null): EmailInk {
@@ -78,9 +76,10 @@ export function emailInk(accent?: string | null): EmailInk {
 }
 
 // Rubik is the app's face; mail clients that block webfonts get the system sans.
-export const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-export const FONT_DISPLAY = FONT_SANS;
-export const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
+// The display face is the same family at its heaviest weight.
+const FONT_SANS = "'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const FONT_DISPLAY = FONT_SANS;
+const FONT_MONO = 'ui-monospace,Menlo,Consolas,monospace';
 
 export function escapeHtml(value: string): string {
   return value
@@ -185,6 +184,11 @@ export function quoteBlock(text: string, label?: string): string {
 <td bgcolor="${PALETTE.canvas}" style="border:1px solid ${PALETTE.hairline};border-radius:16px;background:${PALETTE.canvas};padding:18px 20px;">
 ${caption}<div style="font-family:${FONT_SANS};font-size:15px;line-height:1.65;color:${PALETTE.ink};">${body}</div>
 </td></tr></table>`;
+}
+
+/** A `mailto:` or `tel:` link for a detail row: the address or number, reachable from the inbox. */
+export function contactLink(scheme: 'mailto' | 'tel', value: string): string {
+  return `<a href="${scheme}:${escapeHtml(value)}" style="color:${PALETTE.ink};">${escapeHtml(value)}</a>`;
 }
 
 /**
@@ -308,7 +312,7 @@ ${poweredBy}
 /** Plain-text footer mirroring emailShell's, appended to each guest email's text body. */
 function textFooter(brandName: string, unsubscribeUrl?: string, postalAddress?: string): string {
   const lines = [
-    `Sent by CustomersFly on behalf of ${brandName}`,
+    `Sent by ${SITE_NAME} on behalf of ${brandName}`,
     postalAddress || COMPANY_ADDRESS
   ];
   if (unsubscribeUrl) lines.push(`Unsubscribe: ${unsubscribeUrl}`);

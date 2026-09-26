@@ -1,6 +1,6 @@
 import type { EmailMessage } from '../resend';
 import {
-  PALETTE,
+  contactLink,
   detailRows,
   emailShell,
   escapeHtml,
@@ -32,12 +32,10 @@ export interface ContactMessageData {
 export function contactMessageEmail(data: ContactMessageData): EmailMessage {
   const who = data.restaurant ? `${data.name} (${data.restaurant})` : data.name;
   const subject = `Contact form: ${who}`;
-  const link = (scheme: string, value: string) =>
-    `<a href="${scheme}:${escapeHtml(value)}" style="color:${PALETTE.ink};">${escapeHtml(value)}</a>`;
   const rows: [string, string][] = [
     ['Name', escapeHtml(data.name)],
-    ['Email', link('mailto', data.email)],
-    ...(data.phone ? [['Phone', link('tel', data.phone)] as [string, string]] : []),
+    ['Email', contactLink('mailto', data.email)],
+    ...(data.phone ? [['Phone', contactLink('tel', data.phone)] as [string, string]] : []),
     ...(data.restaurant ? [['Restaurant', escapeHtml(data.restaurant)] as [string, string]] : [])
   ];
   const html = emailShell({
