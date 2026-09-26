@@ -53,9 +53,7 @@ export async function restaurantsFor(account: { id: string; role?: string | null
  */
 export function ownerAccount(event: Pick<RequestEvent, 'locals' | 'url'>): SessionUser {
   const { user } = event.locals;
-  // `pathname`, not the whole URL: inside a form action the query string is
-  // the action marker, not the page's own.
-  if (!user) redirect(302, loginUrlFor(event.url.pathname));
+  if (!user) redirect(302, loginUrlFor(event.url));
   if (!isAdmin(user) && user.role !== 'owner') error(403, 'This area is for restaurant owners.');
   return user;
 }

@@ -1,10 +1,24 @@
-import { error, type RequestEvent } from '@sveltejs/kit';
+import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
+import { isAdmin, type SessionUser } from './auth';
 import { csvResponse } from './csv';
 import { db } from './db';
 import { restaurant } from './db/schema';
 import { requirePartner } from './partners';
+import { loginUrlFor } from './redirect';
 import { modeOf } from '$lib/redemption';
+
+/**
+ * The signed-in account, if it is an administrator. Signed out goes to log in;
+ * any other role gets a 403 rather than a login redirect, which would loop for
+ * a signed-in owner.
+ */
+export function adminAccount(event: Pick<RequestEvent, 'locals' | 'url'>): SessionUser {
+  const { user } = event.locals;
+  if (!user) redirect(302, loginUrlFor(event.url));
+  if (!isAdmin(user)) error(403, 'This area is for CustomersFly administrators.');
+  return user;
+}
 
 /**
  * Which restaurant an `/admin/restaurants/[id]/…` page is about, as its whole

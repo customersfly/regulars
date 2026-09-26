@@ -31,11 +31,11 @@ export function landingPath(user: { role?: string | null } | undefined): string 
 
 /**
  * Builds the login URL that returns to `target` once signed in. Form-action
- * marker keys (`?/redeem`) are stripped from a URL. Inside a form action pass a
- * string: the submission already replaced the page's real query.
+ * marker keys (`?/redeem`) are stripped, so a POST to an action returns to its
+ * page rather than wearing the marker as a GET query.
  */
-export function loginUrlFor(target: URL | string): string {
-  const path = typeof target === 'string' ? target : pageHref(target);
+export function loginUrlFor(target: URL): string {
+  const path = pageHref(target);
   return path === '/' ? '/login' : `/login?redirect=${encodeURIComponent(path)}`;
 }
 
