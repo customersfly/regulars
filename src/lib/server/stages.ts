@@ -162,8 +162,7 @@ export const STAGES: Record<ScheduledKind, StageRecord> = {
     applies: () => and(inReferralProgramme(), isNotNull(rewardDescription())),
     // The hours say when this pass may send, not who is inside the window.
     sendable: inviteHours,
-    stillApplies: (row) =>
-      inReferralProgrammeRow({ status: row.programmeStatus ?? '' }, row.customer),
+    stillApplies: (row) => inReferralProgrammeRow(row.programmeStatus, row.customer),
     message: (row) => ({
       type: 'referral-invite',
       referralCode: row.customer.referralCode,

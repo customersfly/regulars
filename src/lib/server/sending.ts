@@ -144,12 +144,12 @@ export function referralJoin() {
   );
 }
 
-/** Row form of `inReferralProgramme`. */
+/** Row form of `inReferralProgramme`, off the joined programme's status: null when there is none. */
 export function inReferralProgrammeRow(
-  programme: { status: string } | null | undefined,
+  programmeStatus: string | null,
   cust: { partnerId: string | null }
 ): boolean {
-  return programme?.status === 'active' && cust.partnerId === null;
+  return programmeStatus === 'active' && cust.partnerId === null;
 }
 
 /**
